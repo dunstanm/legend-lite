@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -190,12 +191,17 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
-     *  wherever its lines end. A whole number written with an exponent is a double to it, refused above what a double
-     *  holds exactly. */
+     *  wherever its lines end. A line with a name twice, its own or one inside a member, it refuses itself, in its own
+     *  words. A whole number written with
+     *  an exponent is a double to it, refused above what a double holds exactly. */
     @Test
     void itsReaderTakesTheJsonReadersOwn() throws Exception {
         for (var file : JSON_READERS_OWN.entrySet()) {
             assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains("duplicate object attribute") && said.contains("/T-"), said);
         }
         for (String file : List.of(JSON_EXPONENT, JSON_FRACTION)) {
             String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());

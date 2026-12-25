@@ -1139,9 +1139,10 @@ abstract class HistoryLoads {
     }
 
     /** A JSON file is one object a line, whose members are its dataset's columns by their names, in any order: a member
-     *  it has not, or has as null, is no value; a number is its value however it is written; a date and a time are texts
-     *  as ISO 8601 has them, a time that says no offset UTC's; a document is a value of any kind. A line of nothing is no
-     *  row. A database where lite lands no JSON file yet refuses the ingest by name. */
+     *  it has not, or has as null, is no value, and one of no column's name is not read; a number is its value however it
+     *  is written, in quotes too; a date and a time are texts as ISO 8601 has them, a time that says no offset UTC's; a
+     *  document is a value of any kind. A line of nothing is no row. A database where lite lands no JSON file yet refuses
+     *  the ingest by name. */
     @Test
     void aJsonFileLandsByItsMembersNames() throws Exception {
         String a = "{\"ID\":\"a\",\"Free Text\":\"says \\\"hi\\\", twice\",\"N\":9223372036854775807,\"I\":-2147483648,"
@@ -1151,7 +1152,11 @@ abstract class HistoryLoads {
         String b = "{\"DOC\":[1,\"x\"],\"OK\":false,\"DAY\":\"2026-02-28\",\"SEEN\":null,\"AT\":\"2026-12-22T15:00:00+01:00\","
                 + "\"Q\":0,\"P\":-0.014,\"D\":1e3,\"F\":-0.25,\"T\":0.0,\"S\":0e0,\"I\":0,\"N\":-9223372036854775808,"
                 + "\"Free Text\":\"\\u00e9 \\u00fcn\\u00ef\",\"ID\":\"b\"}";
-        String file = a + "\n\n" + b + "\n   \n{\"ID\":\"c\"}\n";
+        // numbers and a boolean in quotes, and members of no column's name: one differs from a column's only in its case
+        String q = "{\"MORE\":{\"deep\":[1,2]},\"ID\":\"q\",\"id\":\"other\",\"N\":\"-9223372036854775808\","
+                + "\"I\":\"2147483647\",\"S\":\"1e3\",\"T\":\"1.0\",\"F\":\"0.5\",\"D\":\"1e3\",\"P\":\"12.345\","
+                + "\"Q\":\"-0.0005\",\"day\":\"2026-01-01\",\"OK\":\"false\",\"more\":null}";
+        String file = a + "\n\n" + b + "\n   \n{\"ID\":\"c\"}\n" + q + "\n";
         if (!readsJson()) {
             String said = refused("a JSON file", () -> new Project(database(), "t::Every", "JSON", EVERY).load(null, "EVERY",
                     file));
@@ -1159,13 +1164,13 @@ abstract class HistoryLoads {
             return;
         }
         Project p = new Project(database(), "t::Every", "JSON", EVERY);
-        assertEquals(List.of("EVERY,1,false,3,3,0,0"), p.load(null, "EVERY", file));
+        assertEquals(List.of("EVERY,1,false,4,4,0,0"), p.load(null, "EVERY", file));
         assertEquals(List.of("ID,Free Text,N,I,S,T,F,D,P,Q,AT,SEEN,DAY,OK,px",
                 "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1125.000,"
                         + "2026-12-22T09:00:00.123456000Z,2026-12-22T09:00:00.120000000Z,2026-12-22,true,1.5",
                 "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,,2026-02-28,"
                         + "false,",
-                "c,,,,,,,,,,,,,,"), p.query("|#I{t::Every.EVERY}#->extend(~px:x|$x.DOC->get('px')->to(@Float))->select(~[ID,"
+                "c,,,,,,,,,,,,,,", "q,,-9223372036854775808,2147483647,1000,1,0.5,1000.0,12.35,-0.001,,,,false,"), p.query("|#I{t::Every.EVERY}#->extend(~px:x|$x.DOC->get('px')->to(@Float))->select(~[ID,"
                         + " 'Free Text', N, I, S, T, F, D, P, Q, AT, SEEN, DAY, OK, px])->sort(~ID->ascending())"));
         // lines that end as Windows ends them
         assertEquals(List.of("EVERY,2,false,2,2,0,0"), p.load(null, "EVERY", "{\"ID\":\"d\"}\r\n{\"ID\":\"e\"}\r\n"));
@@ -1180,9 +1185,10 @@ abstract class HistoryLoads {
         assertTrue(kept.contains("\"y\":12345678901234567.89") && kept.contains("2.5") && kept.contains("a1.50"), kept);
     }
 
-    /** A JSON file with a line that is no object, a member its dataset does not declare, or a value that is not of its
-     *  column's kind or that its column does not hold, is refused by its name, and leaves nothing: a number in quotes is
-     *  a text, and no number. */
+    /** A JSON file with a line that is no object, or a value that is not of its column's kind or that its column does
+     *  not hold, is refused by its name, and leaves nothing: a text is a number only where it is exactly one as JSON
+     *  writes it, and a boolean only as {@code true} or {@code false}; a number is no text. A member whose name is not
+     *  its column's is not read, so a column that must have a value is refused for having none, by its name. */
     @Test
     void aJsonFileThatIsNotAsItsDatasetIsRefused() throws Exception {
         if (!readsJson()) {
@@ -1190,19 +1196,30 @@ abstract class HistoryLoads {
         }
         Project p = new Project(database(), "t::Every", "JSON", EVERY);
         Map<String, String> files = new LinkedHashMap<>();
+        files.put("{\"id\":\"a\"}", ": one of its lines has no value in its column ID, which must have one");
+        files.put("{\"ID\":null,\"N\":1}", ": one of its lines has no value in its column ID, which must have one");
         files.put("[1, 2]", ": one of its lines is not one JSON object");
         files.put("\"a\"", ": one of its lines is not one JSON object");
-        files.put("{\"ID\":\"a\",\"MORE\":1}", " has a column the model does not declare");
-        files.put("{\"id\":\"a\"}", " has a column the model does not declare");
-        files.put("{\"ID\":\"a\",\"N\":\"1\"}", ": a value in its column N is not a whole number the column holds");
+        for (String text : List.of("1.5", " 1", "1 ", "", "+1", "01", "1_000", "0x1F", "1e-20", "9223372036854775808", "one")) {
+            files.put("{\"ID\":\"a\",\"N\":\"" + text + "\"}", ": a value in its column N is not a whole number the column holds");
+        }
+        files.put("{\"ID\":\"a\",\"I\":\"2147483648\"}", ": a value in its column I is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"N\":1.5}", ": a value in its column N is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"N\":9223372036854775808}", ": a value in its column N is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"I\":2147483648}", ": a value in its column I is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"N\":1e-20}", ": a value in its column N is not a whole number the column holds");
-        files.put("{\"ID\":\"a\",\"D\":\"0.1\"}", ": a value in its column D is not written as a number the column holds");
+        for (String text : List.of("NaN", "inf", "-Infinity", ".5", "1.", "1e", "0,1", "")) {
+            files.put("{\"ID\":\"a\",\"D\":\"" + text + "\"}", ": a value in its column D is not written as a number the column"
+                    + " holds");
+            files.put("{\"ID\":\"a\",\"P\":\"" + text + "\"}", ": a value in its column P is not written as a number the column"
+                    + " holds");
+        }
         files.put("{\"ID\":\"a\",\"P\":true}", ": a value in its column P is not written as a number the column holds");
-        files.put("{\"ID\":\"a\",\"OK\":1}", ": a value in its column OK is not written as true or false");
+        for (String value : List.of("1", "\"1\"", "\"yes\"", "\"TRUE\"", "\"t\"", "\"\"")) {
+            files.put("{\"ID\":\"a\",\"OK\":" + value + "}", ": a value in its column OK is not written as true or false");
+        }
         files.put("{\"ID\":\"a\",\"Free Text\":5}", ": a value in its column Free Text is not written as a text in quotes");
+        files.put("{\"ID\":\"a\",\"Free Text\":true}", ": a value in its column Free Text is not written as a text in quotes");
         files.put("{\"ID\":5}", ": a value in its column ID is not written as a text in quotes");
         files.put("{\"ID\":\"" + "a".repeat(21) + "\"}", ": a text in its column ID has more than 20 characters");
         files.put("{\"ID\":\"a\",\"DAY\":\"22/12/2026\"}", ": a value in its column DAY is not written as yyyy-MM-dd");
@@ -1258,6 +1275,15 @@ abstract class HistoryLoads {
     static final Map<String, List<String>> JSON_READERS_OWN = Map.of("{\"ID\":\"a\",\"N\":1,}\n", List.of("a,1"),
             "{'ID':'a','N':1}\n", List.of("a,1"), "{\"ID\":\"a\",\"N\":1} {\"ID\":\"b\",\"N\":2}\n", List.of("a,1", "b,2"),
             "{\"ID\":\"a\",\n \"N\":1}\n", List.of("a,1"), "\uFEFF{\"ID\":\"a\",\"N\":1}\n", List.of("a,1"));
+
+    /** Lines with two members of one name, a column's and no column's: a reader that would take one of the two is not
+     *  asked, and one that refuses such a line says so in its own words. */
+    static final List<String> JSON_NAMES_TWICE = List.of("{\"ID\":\"a\",\"N\":1,\"N\":2}\n",
+            "{\"ID\":\"a\",\"MORE\":1,\"MORE\":1}\n");
+
+    /** A line whose own names are each once, with a name twice inside a member that is not read: a reader of the whole
+     *  line refuses it, and one that is asked the line's own names lands it. */
+    static final String JSON_NAME_TWICE_WITHIN = "{\"ID\":\"a\",\"N\":1,\"MORE\":{\"x\":1,\"x\":2}}\n";
 
     /** A whole number written with an exponent, above what a double holds exactly: a reader that keeps such a number as a
      *  double cannot tell it from its neighbours, and refuses it. */

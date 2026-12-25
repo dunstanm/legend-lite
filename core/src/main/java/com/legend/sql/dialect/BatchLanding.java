@@ -58,8 +58,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         record Parquet(String name, @Nullable Boolean vectorized, Trim trim) implements Delivered {
         }
 
-        /** A JSON file: one object a line, whose members are its dataset's columns by their names, in any order, each
-         *  value of its column's kind; a date and a time is a text, written as {@code dates} says of its column. */
+        /** A JSON file: one object a line. A member of a column's name is that column's value, in any order, and a
+         *  member of any other name is not read. Each value is of its column's kind, or, in a column of numbers or of
+         *  booleans, a text that writes one; a date and a time is a text, written as {@code dates} says of its column. */
         record Json(String name, Map<String, Written> dates, Trim trim) implements Delivered {
         }
     }
@@ -72,6 +73,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     static final String NUMBER = "a number the column holds";
     static final String TRUTH = "true or false";
     static final String QUOTED = "a text in quotes";
+
+    /** A number as JSON writes one, the whole of a text. */
+    static final String JSON_NUMBER = "^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?$";
 
     /** What a Parquet file's column holds for a dataset's: what a refusal says, and the types of its that are of the
      *  kind. A file's whole number, floating point number and text are no such values of one another: none is converted
@@ -309,9 +313,17 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     /** A JSON file's member as {@code c}'s value: no value where its object has it not, or has it as {@code null}
-     *  ({@code none}); {@code value} where it is of its column's kind ({@code holds}); and else refused, by the file's name
-     *  and the column's: a value of one kind is none of another, so a number in quotes is a text. */
+     *  ({@code none}), refused where the column must have one; {@code value} where it is of its column's kind
+     *  ({@code holds}); and else refused, by the file's name and the column's: a value of one kind is none of another. */
     final String member(SqlDdl.Column c, Delivered.Json file, String none, String holds, String value) {
+        return member(c, file, none, holds, value, null, null);
+    }
+
+    /** {@link #member(SqlDdl.Column, Delivered.Json, String, String, String)}, and {@code written} where the member is a
+     *  text that writes a value its column holds ({@code inQuotes}): a number in quotes is that number, held to its
+     *  column as one out of them is. Asked last, so of no member that is of its column's kind. */
+    final String member(SqlDdl.Column c, Delivered.Json file, String none, String holds, String value,
+            @Nullable String inQuotes, @Nullable String written) {
         String raise = switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> otherwise(c, file, QUOTED);
             case SqlDdl.ColumnType.Scaled s -> otherwise(c, file, NUMBER);
@@ -327,7 +339,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
-        return "CASE WHEN " + none + " THEN NULL WHEN " + holds + " THEN " + value + " ELSE " + typed(raise, c) + " END";
+        // a database's own words for a value that is missing may name neither the file nor the column
+        String missing = c.primaryKey() || c.notNull() ? typed(raise(RaiseKind.FILE_VALUE_MISSING, file.name(), c.name()), c)
+                : "NULL";
+        return "CASE WHEN " + none + " THEN " + missing + " WHEN " + holds + " THEN " + value + (inQuotes == null ? ""
+                : " WHEN " + inQuotes + " THEN " + written) + " ELSE " + typed(raise, c) + " END";
     }
 
     private String otherwise(SqlDdl.Column c, Delivered.Json file, String words) {

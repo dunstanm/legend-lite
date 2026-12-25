@@ -220,11 +220,12 @@ and data only; exec opens the session and runs it.
   file that is otherwise, or holds a value its column does not, is refused by the file's name and the column's (the
   register's `ingest-parquet-files`). (Added 2026-12-24, with step 2(f).)
 - *A JSON file* is one object a line where the ingest's format says so (`Delta<JSON>`, `Snapshot<JSON>`), on DuckDB,
-  Postgres and Snowflake: an object's members are the dataset's columns by their names, in any order, each value of
-  its column's kind, a date and a time a text as ISO 8601 writes one. A line that is no such object, a member the
-  dataset does not declare and a value of another kind are refused by the file's name (the register's
-  `ingest-json-files`). A file handed to `load` is a file whatever its format: where rows come from is the source's
-  to say. (Added 2026-12-25, with step 2(f). The user, asked whether a `Delta<JSON>` is a file or a topic: "why would
+  Postgres and Snowflake: a member of a column's name is that column's value, in any order, and a member of any other
+  name is not read, as in legend-engine's open loader. Each value is of its column's kind, a date and a time a text
+  as ISO 8601 writes one; a number in quotes is that number, and `"true"` and `"false"` a boolean's. A line that is
+  no object or has a name twice, a column that must have a value and has none, and a value of another kind are
+  refused by the file's name (the register's `ingest-json-files`). A file handed to `load` is a file whatever its
+  format: where rows come from is the source's to say. (Added 2026-12-25, with step 2(f). The user, asked whether a `Delta<JSON>` is a file or a topic: "why would
   file type dictate anything about topic or file?  That should be the source no?")
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
   Postgres, a `JSON` on DuckDB and on BigQuery. One that is not JSON is refused, but for what a database's own reader

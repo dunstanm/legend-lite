@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -85,13 +86,19 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertTrue(said.contains("line 4 is only \\."), said);
     }
 
-    /** Its JSON is the standard's alone: each file of the JSON readers' own is refused by its name. It keeps a number by
-     *  its digits, however it is written. */
+    /** Its JSON is the standard's alone: each file of the JSON readers' own is refused by its name, and a line with a
+     *  name twice, its own or one inside a member, of which its document would keep the last. It keeps a number by its
+     *  digits, however it is written. */
     @Test
     void itsReaderRefusesTheJsonReadersOwn() throws Exception {
         for (String file : JSON_READERS_OWN.keySet()) {
             String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
             assertTrue(said.startsWith("the file 'T-"), said);
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object, or has a"
+                    + " name twice"), said);
         }
         assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
         String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(JSON_FRACTION)).getMessage());

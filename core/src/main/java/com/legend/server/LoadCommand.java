@@ -58,8 +58,9 @@ final class LoadCommand {
                                    line of the columns' names and values in double quotes is
                                    CSV(parseHeader=true, quoteCharacter='"'). A Parquet file (DuckDB and Snowflake) has
                                    those columns by their names, in any order, each of its column's kind. A JSON file
-                                   (DuckDB, Postgres and Snowflake) is one object a line, its members those columns by
-                                   their names, a date and a time a text as ISO 8601 writes one
+                                   (DuckDB, Postgres and Snowflake) is one object a line: a member of a column's name
+                                   is its value, a number in quotes or out of them, a date and a time a text as ISO
+                                   8601 writes one; a member of any other name is not read
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same

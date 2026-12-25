@@ -199,11 +199,13 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     /** The query of a JSON {@code file}'s rows, each line read whole and its members by its own JSON functions: what
-     *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes. A
-     *  whole number written with digits past its point or with an exponent is asked as a double too ({@code __w}): its
-     *  nineteen digits past the point do not hold a smaller fraction. A document is read of the line with its texts and
-     *  numbers tagged ({@code __d}), so each number is as its file writes it. A line that is no JSON is no document, so
-     *  none of them is asked of it. Its JSON functions read a comma after an object's last member, which is its own. */
+     *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes, a
+     *  text that writes a number as that number. A whole number written with digits past its point or with an exponent
+     *  is asked as a double too ({@code __w}): its nineteen digits past the point do not hold a smaller fraction. A
+     *  document is read of the line with its texts and numbers tagged ({@code __d}), so each number is as its file
+     *  writes it. A line that is no JSON is no document, so none of them is asked of it. Its JSON functions read the
+     *  first of two members of one name, so a line that has one is refused; and a comma after an object's last member,
+     *  which is its own. */
     private List<String> json(SqlDdl.CreateTable staged, Delivered.Json file) {
         List<SqlDdl.Column> columns = staged.columns();
         List<String> values = new ArrayList<>();
@@ -218,6 +220,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
             String number = kind + " IN " + NUMBERS + " AND " + member + " IS NOT NULL";
             String path = literal("$." + quoted(c.name()));
             String type = dialect.ddlType(c.type());
+            String text = "json_extract_string(__line, " + path + ")";
+            String inQuotes = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER) + " AND " + member + " IS NOT NULL";
             String value;
             if (writtenAsText(c)) {
                 type = "VARCHAR";
@@ -226,17 +230,25 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 // nineteen digits before the point hold every 64-bit number
                 type = "DECIMAL(38,19)";
                 whole.add(path);
-                String floating = "CAST(__w[" + whole.size() + "] AS DOUBLE)";
-                value = member(c, file, none, number + " AND " + member + " = trunc(" + member + ") AND (" + kind
-                        + " <> 'DOUBLE' OR " + floating + " = trunc(" + floating + ")) AND " + member + " BETWEEN "
-                        + (-most(c) - 1) + " AND " + most(c), "CAST(" + member + " AS " + dialect.ddlType(c.type()) + ")");
+                String written = "__w[" + whole.size() + "]";
+                // a text that is no number is no double, whichever part of a condition is asked first
+                String floating = "TRY_CAST(" + written + " AS DOUBLE)";
+                String sized = member + " = trunc(" + member + ") AND " + member + " BETWEEN " + (-most(c) - 1) + " AND "
+                        + most(c);
+                String cast = "CAST(" + member + " AS " + dialect.ddlType(c.type()) + ")";
+                value = member(c, file, none, number + " AND (" + kind + " <> 'DOUBLE' OR " + floating + " = trunc("
+                        + floating + ")) AND " + sized, cast, kind + " = 'VARCHAR' AND " + matches(written, JSON_NUMBER)
+                                + " AND " + member + " IS NOT NULL AND " + floating + " = trunc(" + floating + ") AND "
+                                + sized, cast);
             } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
-                value = member(c, file, none, number, member);
+                value = member(c, file, none, number, member, inQuotes, member);
             } else {
                 value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
                     // a number no double holds is read as one that has no end
-                    case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member);
-                    case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member);
+                    case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member,
+                            inQuotes + " AND isfinite(" + member + ")", member);
+                    case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member, kind + " = 'VARCHAR' AND " + text
+                            + " IN ('true', 'false')", member);
                     case JSON -> {
                         documents.add(literal("$." + quoted("s" + c.name())));
                         yield member(c, file, none, "true", untagged("__d[" + documents.size() + "]"));
@@ -246,18 +258,17 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 };
             }
             if (i == 0) {
-                value = "CASE WHEN __kind IS DISTINCT FROM 'OBJECT' THEN " + typed(raise(RaiseKind.FILE_LINE_NOT_AN_OBJECT,
-                        file.name()), c) + " WHEN __n <> " + IntStream.rangeClosed(1, columns.size()).mapToObj(n ->
-                                "CAST(__t[" + n + "] IS NOT NULL AS INTEGER)").collect(Collectors.joining(" + ")) + " THEN "
-                        + typed(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name()), c) + " ELSE " + value + " END";
+                value = "CASE WHEN __kind IS DISTINCT FROM 'OBJECT' OR __twice THEN " + typed(raise(
+                        RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END";
             }
             values.add(value + " AS " + name(c));
             shape.add(quoted(c.name()) + ":" + quoted(type));
         }
         String paths = columns.stream().map(c -> literal("$." + quoted(c.name()))).collect(Collectors.joining(", "));
-        return new ArrayList<>(List.of("SELECT " + String.join(", ", values) + " FROM (SELECT json_type(__line) AS __kind,"
-                + " json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{" + String.join(",",
-                        shape) + "}") + ") AS __v, len(json_keys(__line)) AS __n"
+        return new ArrayList<>(List.of("SELECT " + String.join(", ", values) + " FROM (SELECT __line, json_type(__line) AS"
+                + " __kind, json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{"
+                        + String.join(",", shape) + "}") + ") AS __v, len(json_keys(__line)) <> list_unique(json_keys("
+                + "__line)) AS __twice"
                 + (whole.isEmpty() ? "" : ", json_extract_string(__line, [" + String.join(", ", whole) + "]) AS __w")
                 + (documents.isEmpty() ? "" : ", json_extract(" + tagged("__line") + ", [" + String.join(", ", documents)
                         + "]) AS __d")

@@ -66,7 +66,7 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
                 "1.10", "-5", "true", "\"\"", "\"s\"", "\"n\"", "\"n1.5\"", "\"name\"", "\"say \\\"no\\\" 12 \\\\\"",
                 "\"\\u0001\\u0002true\"", "[\"\\u0001\\u00025\"]", "{\"a\":\"say \\\"\\u0001\\u0002hi\"}",
                 "\"\\u0002\\u0003\\u0004\"", "[1,2.50,{\"k 1.5\":\"v\",\"n\":null,\"s\":true,\"\":\"\"}]",
-                "{\"a\":[1.10,{\"b\":[2.20,{\"c\":3.30}]}]}", "[1.0,\"s1.0\",\"n1.0\"]");
+                "{\"a\":[1.10,{\"b\":[2.20,{\"c\":3.30}]}]}", "[1.0,\"s1.0\",\"n1.0\"]", "{\"x\":1,\"x\":2.50}");
         StringBuilder file = new StringBuilder();
         for (int i = 0; i < documents.size(); i++) {
             file.append("{\"ID\": ").append(i).append(", \"DOC\": ").append(documents.get(i)).append(" }\n");
@@ -77,7 +77,9 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
     }
 
     /** Its JSON functions read a comma after an object's last member, and its reader of text leaves a byte-order mark
-     *  out; any other line that is no JSON object is refused by the file's name. */
+     *  out; any other line that is no JSON object is refused by the file's name, and one with a name twice, of which
+     *  its JSON functions would read the first. They are asked the line's own names: one twice inside a member is as
+     *  its file writes it. */
     @Test
     void itsReaderTakesSomeOfTheJsonReadersOwn() throws Exception {
         for (var file : JSON_READERS_OWN.entrySet()) {
@@ -89,6 +91,12 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
                 assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object"), said);
             }
         }
+        for (String file : JSON_NAMES_TWICE) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object, or has a"
+                    + " name twice"), said);
+        }
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_NAME_TWICE_WITHIN));
         assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
         // it reads a whole number's column by nineteen digits past the point, and as a double
         assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION));

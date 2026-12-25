@@ -327,7 +327,8 @@ A file is laid out as the ingest's format says, and what that leaves out is Lege
 no header and no quote. A file with a first line of its columns' names and values in double quotes is
 `Delta<CSV(parseHeader=true, quoteCharacter='"')>`. On DuckDB and Snowflake a file may be a Parquet one
 (`Delta<Parquet>`): its columns are the dataset's by their names. On DuckDB, Postgres and Snowflake it may be a JSON
-one (`Delta<JSON>`): one object a line, its members the dataset's columns by their names.
+one (`Delta<JSON>`): one object a line, a member of a column's name that column's value; a member of any other name
+is not read.
 `java -jar server_deploy.jar load --help` says the rest: a delivery's id, a snapshot that may have no rows, how a load
 signs in, what it answers. Snowflake's JDBC driver and BigQuery's are not in the jar: with one, a load is
 `java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.

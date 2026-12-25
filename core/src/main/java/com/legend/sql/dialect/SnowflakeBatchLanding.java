@@ -254,10 +254,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 case Delivered.Json file -> {
                     String value = member(c, "$1:" + dialect.delimited(c.name()), file);
                     values.add(i > 1 ? value : "CASE WHEN TYPEOF($1) <> 'OBJECT' THEN " + typed(raise(
-                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " WHEN ARRAY_SIZE(OBJECT_KEYS($1)) <> "
-                            + columns.stream().map(x -> "IFF($1:" + dialect.delimited(x.name()) + " IS NULL, 0, 1)")
-                                    .collect(Collectors.joining(" + ")) + " THEN " + typed(raise(
-                                            RaiseKind.FILE_NOT_AS_DECLARED, file.name()), c) + " ELSE " + value + " END");
+                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END");
                 }
                 case Delivered.Csv file -> {
                     String value = value(c, trimmed(c, "NULLIF($" + i + ", '')", file), file);
@@ -317,39 +314,61 @@ final class SnowflakeBatchLanding extends LandingInOneText {
 
     /** {@code cell}, a JSON file's member, as {@code c}'s value. Its reader keeps a number with digits past its point by
      *  those digits; a whole one written with an exponent is a double to it, and is whole where a double holds it
-     *  exactly; and a number no double holds is one that has no end, refused. */
+     *  exactly; and a number no double holds is one that has no end, refused. A text that writes a number is read as
+     *  its reader reads that number out of quotes, and then is held as one. */
     private String member(SqlDdl.Column c, String cell, Delivered.Json file) {
         String kind = "TYPEOF(" + cell + ")";
         String none = cell + " IS NULL OR IS_NULL_VALUE(" + cell + ")";
+        String text = "CAST(" + cell + " AS VARCHAR)";
         if (writtenAsText(c)) {
-            return member(c, file, none, kind + " = 'VARCHAR'", ofText(c, "CAST(" + cell + " AS VARCHAR)", file));
+            return member(c, file, none, kind + " = 'VARCHAR'", ofText(c, text, file));
         }
+        String inQuotes = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER) + " AND ";
+        // it asks both sides of a condition, so a text that is no JSON must be read as nothing
+        String read = "TRY_PARSE_JSON(" + text + ")";
         if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
-            return member(c, file, none, kind + NUMBERS, converted(c, cell));
+            return member(c, file, none, kind + NUMBERS, converted(c, cell), inQuotes + "TYPEOF(" + read + ")" + NUMBERS,
+                    converted(c, read));
         }
-        String floating = "CAST(" + cell + " AS DOUBLE)";
         return switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
-            case BIGINT -> whole(c, cell, file, none, Long.MIN_VALUE, Long.MAX_VALUE);
-            case INTEGER -> whole(c, cell, file, none, Integer.MIN_VALUE, Integer.MAX_VALUE);
-            case SMALLINT -> whole(c, cell, file, none, Short.MIN_VALUE, Short.MAX_VALUE);
-            case TINYINT -> whole(c, cell, file, none, Byte.MIN_VALUE, Byte.MAX_VALUE);
-            case FLOAT, DOUBLE, REAL -> member(c, file, none, "CASE WHEN " + kind + NUMBERS + " THEN ABS(" + floating
-                    + ") <= 1.7976931348623157e308 ELSE FALSE END", converted(c, cell));
-            case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", converted(c, cell));
+            case BIGINT -> whole(c, cell, read, inQuotes, file, none, Long.MIN_VALUE, Long.MAX_VALUE);
+            case INTEGER -> whole(c, cell, read, inQuotes, file, none, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            case SMALLINT -> whole(c, cell, read, inQuotes, file, none, Short.MIN_VALUE, Short.MAX_VALUE);
+            case TINYINT -> whole(c, cell, read, inQuotes, file, none, Byte.MIN_VALUE, Byte.MAX_VALUE);
+            case FLOAT, DOUBLE, REAL -> member(c, file, none, finite(cell), converted(c, cell), inQuotes + finite(read),
+                    converted(c, read));
+            case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", converted(c, cell), kind + " = 'VARCHAR' AND " + text
+                    + " IN ('true', 'false')", text + " = 'true'");
             case JSON -> member(c, file, none, "TRUE", cell);
             case DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                     throw new IllegalStateException("no member is read as " + ((SqlDdl.ColumnType.Plain) c.type()).kind());
         };
     }
 
-    private String whole(SqlDdl.Column c, String cell, Delivered.Json file, String none, long least, long most) {
-        String kind = "TYPEOF(" + cell + ")";
-        String floating = "CAST(" + cell + " AS DOUBLE)";
-        return member(c, file, none, "CASE " + kind + " WHEN 'INTEGER' THEN CAST(" + cell + " AS NUMBER(38, 0)) BETWEEN "
-                + least + " AND " + most + " WHEN 'DOUBLE' THEN " + floating + " = TRUNC(" + floating + ") AND ABS(" + floating
-                + ") < 9007199254740992 AND " + floating + " BETWEEN " + least + " AND " + most + " ELSE FALSE END",
-                "CASE " + kind + " WHEN 'DOUBLE' THEN CAST(" + floating + " AS " + dialect.ddlType(c.type()) + ") ELSE "
-                        + converted(c, cell) + " END");
+    /** Whether {@code number}, of a JSON file, is one a double holds. */
+    private static String finite(String number) {
+        return "CASE WHEN TYPEOF(" + number + ")" + NUMBERS + " THEN ABS(CAST(" + number
+                + " AS DOUBLE)) <= 1.7976931348623157e308 ELSE FALSE END";
+    }
+
+    /** {@code cell}, a JSON file's member, as {@code c}'s whole number: itself, or what it writes where it is a text
+     *  ({@code read}, {@code inQuotes}). */
+    private String whole(SqlDdl.Column c, String cell, String read, String inQuotes, Delivered.Json file, String none,
+            long least, long most) {
+        return member(c, file, none, wholeWithin(cell, least, most), wholeOf(c, cell), inQuotes + wholeWithin(read, least,
+                most), wholeOf(c, read));
+    }
+
+    private static String wholeWithin(String number, long least, long most) {
+        String floating = "CAST(" + number + " AS DOUBLE)";
+        return "CASE TYPEOF(" + number + ") WHEN 'INTEGER' THEN CAST(" + number + " AS NUMBER(38, 0)) BETWEEN " + least
+                + " AND " + most + " WHEN 'DOUBLE' THEN " + floating + " = TRUNC(" + floating + ") AND ABS(" + floating
+                + ") < 9007199254740992 AND " + floating + " BETWEEN " + least + " AND " + most + " ELSE FALSE END";
+    }
+
+    private String wholeOf(SqlDdl.Column c, String number) {
+        return "CASE TYPEOF(" + number + ") WHEN 'DOUBLE' THEN CAST(CAST(" + number + " AS DOUBLE) AS "
+                + dialect.ddlType(c.type()) + ") ELSE " + converted(c, number) + " END";
     }
 
     private String within(SqlDdl.Column c, String cell, Delivered file, long least, long most) {

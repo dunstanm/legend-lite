@@ -79,8 +79,11 @@ public enum RaiseKind {
     FILE_NOT_AS_DECLARED,
     /** A delivered file's row with more values than its header has, or fewer. Operand: the file. */
     FILE_ROW_WIDTH_DIFFERS,
-    /** A delivered JSON file's line that is not one JSON object. Operand: the file. */
+    /** A delivered JSON file's line that is not one JSON object, or is one with two members of one name. Operand: the
+     *  file. */
     FILE_LINE_NOT_AN_OBJECT,
+    /** A delivered JSON file's line with no value for a column that must have one. Operands: the file, the column. */
+    FILE_VALUE_MISSING,
     /** A delivered file's value that is no whole number of its column's size. Operands: the file, the column. */
     FILE_NUMBER_NOT_WHOLE,
     /** A delivered file's date or time that is not written as its ingest says, or a value a file of typed values holds

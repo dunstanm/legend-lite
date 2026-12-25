@@ -153,8 +153,10 @@ final class PostgresBatchLanding extends LandingInSteps {
     }
 
     /** A JSON file's lines are copied whole into a table of their own, and its rows are made from there by its JSON
-     *  functions: of a line that is no JSON nothing is asked but that. A name an object has twice is counted twice by
-     *  the text's own members, where the document keeps one. */
+     *  functions: of a line that is no JSON nothing is asked but that. A member is read as its text, a number's as it
+     *  is written and a text's as what it holds, so a text that writes a number is converted as that number is. Its
+     *  document keeps the last of two members of one name, so a line with an object that has one is refused: the text
+     *  is asked, in one more reading of it. */
     private Staging json(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered.Json file) {
         List<SqlDdl.Column> columns = staged.columns();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
@@ -165,32 +167,30 @@ final class PostgresBatchLanding extends LandingInSteps {
                 String text = "j ->> " + literal(c.name());
                 String none = kind + " IS NULL OR " + kind + " = 'null'";
                 String type = dialect.ddlType(c.type());
+                String number = "CASE " + kind + " WHEN 'number' THEN true WHEN 'string' THEN " + matches(text, JSON_NUMBER)
+                        + " ELSE false END";
                 String value;
                 if (writtenAsText(c)) {
                     value = member(c, file, none, kind + " = 'string'", ofText(c, text, file));
                 } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
-                    value = member(c, file, none, kind + " = 'number'", "CAST(" + text + " AS " + type + ")");
+                    value = member(c, file, none, number, "CAST(" + text + " AS " + type + ")");
                 } else {
-                    String number = "CAST(" + text + " AS NUMERIC)";
                     value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
-                        case BIGINT -> whole(c, file, none, kind, number, Long.MIN_VALUE, Long.MAX_VALUE);
-                        case INTEGER -> whole(c, file, none, kind, number, Integer.MIN_VALUE, Integer.MAX_VALUE);
-                        case SMALLINT -> whole(c, file, none, kind, number, Short.MIN_VALUE, Short.MAX_VALUE);
-                        case TINYINT -> whole(c, file, none, kind, number, Byte.MIN_VALUE, Byte.MAX_VALUE);
-                        case FLOAT, DOUBLE, REAL -> member(c, file, none, kind + " = 'number'", "CAST(" + text + " AS " + type
-                                + ")");
-                        case BIT -> member(c, file, none, kind + " = 'boolean'", "CAST(" + text + " AS " + type + ")");
+                        case BIGINT -> whole(c, file, none, number, text, Long.MIN_VALUE, Long.MAX_VALUE);
+                        case INTEGER -> whole(c, file, none, number, text, Integer.MIN_VALUE, Integer.MAX_VALUE);
+                        case SMALLINT -> whole(c, file, none, number, text, Short.MIN_VALUE, Short.MAX_VALUE);
+                        case TINYINT -> whole(c, file, none, number, text, Byte.MIN_VALUE, Byte.MAX_VALUE);
+                        case FLOAT, DOUBLE, REAL -> member(c, file, none, number, "CAST(" + text + " AS " + type + ")");
+                        case BIT -> member(c, file, none, "CASE " + kind + " WHEN 'boolean' THEN true WHEN 'string' THEN "
+                                + text + " IN ('true', 'false') ELSE false END", "CAST(" + text + " AS " + type + ")");
                         case JSON -> member(c, file, none, "true", "CAST(" + member + " AS " + type + ")");
                         case DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                                 throw new IllegalStateException("no member is read as " + type);
                     };
                 }
                 if (values.isEmpty()) {
-                    value = "CASE WHEN j IS NULL OR jsonb_typeof(j) <> 'object' THEN " + typed(raise(
-                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " WHEN (SELECT count(*) FROM json_object_keys("
-                            + "CAST(line AS JSON))) <> " + columns.stream().map(x -> "CAST((j -> " + literal(x.name())
-                                    + ") IS NOT NULL AS INTEGER)").collect(Collectors.joining(" + ")) + " THEN "
-                            + typed(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name()), c) + " ELSE " + value + " END";
+                    value = "CASE WHEN j IS NULL OR line IS NOT JSON OBJECT WITH UNIQUE KEYS THEN " + typed(raise(
+                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END";
                 }
                 values.add(value + " AS " + name(c));
             }
@@ -215,11 +215,13 @@ final class PostgresBatchLanding extends LandingInSteps {
                                 digest.column().type()))).collect(Collectors.joining(", ")) + ")"), reading);
     }
 
-    /** A JSON file's number as {@code c}'s whole one: its value whole, however it is written, and of the column's size. */
-    private String whole(SqlDdl.Column c, Delivered.Json file, String none, String kind, String number, long least,
+    /** A JSON file's number as {@code c}'s whole one, where its {@code text} {@code writes} one: its value whole, however
+     *  it is written, and of the column's size. */
+    private String whole(SqlDdl.Column c, Delivered.Json file, String none, String writes, String text, long least,
             long most) {
-        return member(c, file, none, "CASE WHEN " + kind + " = 'number' THEN " + number + " = trunc(" + number + ") AND "
-                + number + " BETWEEN " + least + " AND " + most + " ELSE false END", "CAST(" + number + " AS "
+        String number = "CAST(" + text + " AS NUMERIC)";
+        return member(c, file, none, "CASE WHEN " + writes + " THEN " + number + " = trunc(" + number + ") AND " + number
+                + " BETWEEN " + least + " AND " + most + " ELSE false END", "CAST(" + number + " AS "
                         + dialect.ddlType(c.type()) + ")");
     }
 
