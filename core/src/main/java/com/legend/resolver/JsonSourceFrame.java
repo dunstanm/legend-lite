@@ -36,8 +36,7 @@ import java.util.Map;
  * reading (every property binds as a typed variant extraction over the
  * {@code data} cell: registered {@code get} + the {@code to(@T)} cast +
  * {@code toOne}). The CLASS DECLARATION is the schema (model-driven DDL
- * discipline); class-typed properties contribute nothing (reads through them
- * keep their own walls).
+ * discipline).
  */
 final class JsonSourceFrame {
 
@@ -81,10 +80,10 @@ final class JsonSourceFrame {
      *  read of a record's {@code data} cell. */
     static ClassSource frame(ModelContext ctx, String mappingFqn,
             String classFqn, String url, StoreResolver.Context context) {
-        String prefix = "data:application/json,";
-        if (!url.startsWith(prefix)) {
+        boolean payload = url.startsWith("data:application/json,");
+        if (!payload && !url.startsWith("file:")) {
             throw new NotImplementedException("JsonModelConnection url for '"
-                    + classFqn + "' is not a data:application/json literal —"
+                    + classFqn + "' is not a data:application/json literal or a file —"
                     + " remote/parameterized sources are not supported yet");
         }
         if (ctx.findClass(classFqn).isEmpty()) {
@@ -102,12 +101,12 @@ final class JsonSourceFrame {
         // property: excluded from bindings, so no serialize leaf or query
         // read ever sees it. The payload's records are the planner's cut
         // (DataSources), loaded by the plan: never rows in the statement.
-        Type.RelationType rowType = new Type.RelationType(List.of(
-                new Type.Column("data", variant, one),
-                new Type.Column(FRAME_ORDINAL, Type.Primitive.INTEGER, one)));
+        Type.Column record = new Type.Column("data", variant, one);
+        Type.RelationType rowType = new Type.RelationType(payload
+                ? List.of(record, new Type.Column(FRAME_ORDINAL, Type.Primitive.INTEGER, one)) : List.of(record));
         ExprType rowInfo = new ExprType(rowType, one);
         TypedSpec pipeline = new TypedSourceUrl(url,
-                new ExprType(Type.relation(rowType), one), true);
+                new ExprType(Type.relation(rowType), one), payload);
         String rowVar = "src_json";
         TypedSpec data = new TypedPropertyAccess(
                 new TypedVariable(rowVar, rowInfo), "data",
@@ -127,9 +126,8 @@ final class JsonSourceFrame {
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (Property.Stored p : ctx.storedProperties(classFqn)) {
-            // Variant IS a column carrier; other class-typed properties
-            // contribute nothing (reads through them keep their own walls)
-            if (Type.asClassType(p.type()) instanceof Type.ClassType ct
+            // a list of objects has no reader yet: with no binding, a read through it is refused by name
+            if (p.multiplicity().isMany() && Type.asClassType(p.type()) instanceof Type.ClassType ct
                     && !PlatformTypes.isVariant(ct)) {
                 continue;
             }
@@ -141,14 +139,15 @@ final class JsonSourceFrame {
                 bindings.put(p.name(), valuesIn(ctx, v, p.type(), p.multiplicity()));
                 continue;
             }
+            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
             if (p.type() == Type.Primitive.DATE || p.type() == Type.Primitive.DATE_TIME) {
                 v = valuesIn(ctx, v, p.type(), zeroOne);
             } else if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),
-                        new ExprType(p.type(), zeroOne), TypedCast.PURE_CAST);
+                        new ExprType(p.type(), object ? p.multiplicity() : zeroOne), TypedCast.PURE_CAST);
             }
-            if (one.equals(p.multiplicity())) {
+            if (one.equals(p.multiplicity()) && !object) {
                 // conform to the declared [1] BY EMISSION (toOne erases
                 // value-wise in SQL — an absent key stays a NULL cell)
                 v = new TypedNativeCall(toOneFn, List.of(v),

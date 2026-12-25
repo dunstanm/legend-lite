@@ -291,7 +291,7 @@ final class AssociationSynthesis {
         return switch (set) {
             case ClassMapping.Relational r -> new ClassMapping.Relational(r.className(), r.setId(), r.extendsSetId(),
                     root, r.mainTable(), r.filter(), r.distinct(), r.groupBy(), r.primaryKey(), r.propertyMappings(),
-                    r.sourceUrl(), r.propertyTargetSets(), r.aggregation());
+                    r.propertyTargetSets(), r.aggregation());
             case ClassMapping.Pure p -> new ClassMapping.Pure(p.className(), p.setId(), p.extendsSetId(), root,
                     p.sourceClass(), p.filter(), p.propertyBindings(), p.aggregateViews());
             case ClassMapping.Union u -> new ClassMapping.Union(u.className(), u.setId(), u.extendsSetId(), root,
@@ -377,8 +377,7 @@ final class AssociationSynthesis {
         return new ClassMapping.Relational(
                 rcm.className(), rcm.setId(), rcm.extendsSetId(), rcm.root(),
                 rcm.mainTable(), rcm.filter(), rcm.distinct(), rcm.groupBy(),
-                rcm.primaryKey(), pms, rcm.sourceUrl(),
-                rcm.propertyTargetSets(), rcm.aggregation());
+                rcm.primaryKey(), pms, rcm.propertyTargetSets(), rcm.aggregation());
     }
 
 

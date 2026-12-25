@@ -65,6 +65,7 @@ import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.spec.typed.TypedWrite;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
@@ -4401,6 +4402,11 @@ public final class Lowerer {
                 while (cur instanceof TypedPropertyAccess pa) {
                     path.addFirst(pa.property());
                     cur = pa.source();
+                    if (cur instanceof TypedPropertyAccess list && list.info().multiplicity().isMany()) {
+                        throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'"
+                                + pa.property() + "' read through the list '" + list.property()
+                                + "' of a JSON document is not supported yet");
+                    }
                 }
                 var vc = (TypedCast) cur;
                 SqlExpr e = scalar(vc.source(), columns);
@@ -5072,6 +5078,9 @@ public final class Lowerer {
             case com.legend.compiler.spec.typed.TypedMatchRuntime mr ->
                     scalar(MatchFold.fold(mr), columns);
             // SANCTIONED frontier default — see relation() above.
+            case com.legend.compiler.spec.typed.TypedNewInstanceCast c -> throw new NotImplementedException(
+                    CatalogFeature.M2M_NESTED_SET, "a read through the '" + c.classFqn()
+                    + "' that a set of its own maps, inside an expression, is not supported yet");
             default -> throw new NotImplementedException("scalar lowering not yet implemented for "
                     + spec.getClass().getSimpleName());
         };
