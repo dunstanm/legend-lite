@@ -1,0 +1,97 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.planner;
+
+import com.legend.compiler.element.ModelContext;
+import com.legend.model.IngestDefinition;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * WHAT A LOAD OR A REFRESH GOES ON TO (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3): the
+ * ingests marked {@code autoTrigger=true} whose views read a dataset of the command's ingest, directly or through other
+ * views, each refreshed once, after those its views read. Read from the model alone: whether one is behind is its own
+ * refresh's to find, in the database.
+ */
+final class AutoTrigger {
+
+    private AutoTrigger() {
+    }
+
+    /** What follows a command that landed {@code ingest} on {@code deployment}: a load of its files, or, where {@code
+     *  refreshed}, a refresh of its views, which is not repeated unless one that follows puts it behind. */
+    static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed) {
+        Map<String, Set<String>> reads = new LinkedHashMap<>();
+        Set<String> marked = new LinkedHashSet<>();
+        for (DataProducts.Dataset view : DeploymentPlanner.landed(ctx, deployment).views()) {
+            IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
+            if (own.autoTriggers()) {
+                marked.add(view.ingest());
+            }
+            var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
+            Set<String> read = reads.computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>());
+            DataProducts.datasets(ctx, function).datasets().forEach(d -> read.add(d.ingest()));
+        }
+        marked.retainAll(reached(reads, ingest));
+        if (refreshed && before(ingest, reads, marked).isEmpty()) {
+            marked.remove(ingest);
+        }
+        List<DeploymentCommand.Follower> commands = new ArrayList<>();
+        Set<String> left = new LinkedHashSet<>(marked);
+        while (!left.isEmpty()) {
+            List<String> ready = left.stream().filter(i -> before(i, reads, left).isEmpty()).toList();
+            if (ready.isEmpty()) {
+                return new DeploymentCommand.Next(List.of(), loop(reads, left));
+            }
+            for (String i : ready) {
+                commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of()),
+                        before(i, reads, marked)));
+            }
+            ready.forEach(left::remove);
+        }
+        return new DeploymentCommand.Next(commands, null);
+    }
+
+    /** The ingests whose views read {@code ingest}, or one of these. */
+    private static Set<String> reached(Map<String, Set<String>> reads, String ingest) {
+        Set<String> reached = new LinkedHashSet<>();
+        while (true) {
+            int before = reached.size();
+            reads.forEach((i, read) -> {
+                if (read.contains(ingest) || read.stream().anyMatch(reached::contains)) {
+                    reached.add(i);
+                }
+            });
+            if (reached.size() == before) {
+                return reached;
+            }
+        }
+    }
+
+    /** Those of {@code among} that the views of {@code ingest} read, itself aside: its views land together. */
+    private static List<String> before(String ingest, Map<String, Set<String>> reads, Set<String> among) {
+        Set<String> read = reads.getOrDefault(ingest, Set.of());
+        return among.stream().filter(i -> !i.equals(ingest) && read.contains(i)).toList();
+    }
+
+    /** Why the ingests {@code left}, some of which read each other's views, have no order: those in a loop named, and
+     *  none that is only after one. */
+    private static String loop(Map<String, Set<String>> reads, Set<String> left) {
+        Set<String> loop = new LinkedHashSet<>(left);
+        List<String> unread;
+        do {
+            unread = loop.stream().filter(i -> loop.stream().noneMatch(j -> before(j, reads, loop).contains(i)))
+                    .toList();
+            unread.forEach(loop::remove);
+        } while (!unread.isEmpty());
+        return "the ingests " + String.join(" and ", loop) + " are marked autoTrigger=true and read each other's views,"
+                + " so each one's refresh puts another behind: nothing that follows is refreshed. Refresh them by hand,"
+                + " or take the mark off one of them";
+    }
+}

@@ -73,10 +73,21 @@ public final class DataProducts {
         return read;
     }
 
+    /** What the function of {@code view} reads. */
+    static Read datasets(ModelContext ctx, IngestDefinition.View view) {
+        Read read = new Read();
+        read(ctx, view.function(), new HashSet<>(), read);
+        return read;
+    }
+
     private static void read(ModelContext ctx, DataProductDefinition product, Protocol.PLakehouseAccessPoint ap,
             Read into) {
+        read(ctx, ap.func(), new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())), into);
+    }
+
+    private static void read(ModelContext ctx, ValueSpecification function, Set<String> entered, Read into) {
         List<IngestDefinition.TableRead> reads = new ArrayList<>();
-        scan(ctx, ap.func(), reads, new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())), into.unlanded());
+        scan(ctx, function, reads, entered, into.unlanded());
         for (IngestDefinition.TableRead r : reads) {
             land(ctx, r.database(), r.schema() == null ? r.table() : r.schema() + "." + r.table(), into);
         }
