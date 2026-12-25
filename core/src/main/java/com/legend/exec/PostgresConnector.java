@@ -40,7 +40,7 @@ final class PostgresConnector implements DatabaseConnector {
                 String database)) {
             // the model's words are the host and the name and nothing more: the driver reads its settings, another role
             // or another host among them, from the rest of the address
-            if (host.matches(".*[/?#&%\\s].*")) {
+            if (!host.matches("[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\]")) {
                 throw new com.legend.error.NotImplementedException("connection '" + def.qualifiedName() + "' names the"
                         + " host '" + host + "', which is no host's name");
             }

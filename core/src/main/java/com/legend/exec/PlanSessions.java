@@ -153,10 +153,9 @@ public final class PlanSessions {
             throw new com.legend.error.NotSignedIn(opens + "this request carried no Kerberos ticket that was read: send"
                     + " one (Authorization: Negotiate) to lite's own API, on a server started with --kerberos-keytab");
         }
-        if (!caller.handedOn()) {
-            throw new com.legend.error.NotSignedIn(opens + "the ticket of " + caller.principal() + " was not handed on:"
-                    + " ask for a forwardable one (kinit -f), let the client hand it on (curl --delegation always), and"
-                    + " have the login server trust this server's account to use it");
+        String unproven = caller.unproven();
+        if (unproven != null) {
+            throw new com.legend.error.NotSignedIn(opens + unproven);
         }
         refuseFill(target, d, "a database reached by a URL");
         return Sessions.asCaller(server, connector, access, caller, target.settings());

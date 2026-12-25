@@ -54,7 +54,7 @@ class KerberosPostgresTest {
     static void aCompany() throws Exception {
         realm = new EmbeddedKerberosPostgres(Path.of(System.getenv("TEST_TMPDIR")));
         String reader = "COALESCE(NULLIF(current_setting('role'), 'none'), session_user)";
-        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN",
+        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN", "GRANT bob TO alice",
                 "CREATE TABLE deals (owner text, item text)",
                 "INSERT INTO deals VALUES ('alice', 'a1'), ('alice', 'a2'), ('bob', 'b1')",
                 "CREATE TABLE policed AS SELECT * FROM deals", "ALTER TABLE policed ENABLE ROW LEVEL SECURITY",
@@ -296,10 +296,14 @@ class KerberosPostgresTest {
             assertTrue(answer.body().contains("database \\\"" + name + "\\\" does not exist"), answer.body());
         }
         long before = opened();
-        HttpResponse<String> host = send(ask(lite, "run", SERVER.replace("'localhost'", "'localhost:" + realm.port()
-                + "/postgres?user=bob&x='"), ASKED), "Authorization", ticket(alice));
-        assertNotEquals(200, host.statusCode());
-        assertTrue(host.body().contains("no host's name"), host.body());
+        String rest = "localhost:" + realm.port() + "/postgres?options=-c%20role=bob&x=";
+        for (String host : List.of(rest, rest + "\\n", rest + "\\n\\n", rest + "\n\n", "localhost:1,localhost", "localhost ",
+                "")) {
+            HttpResponse<String> answer = send(ask(lite, "run", SERVER.replace("'localhost'", "'" + host + "'"), ASKED),
+                    "Authorization", ticket(alice));
+            assertEquals(400, answer.statusCode(), host + ": " + answer.body());
+            assertTrue(answer.body().contains("no host's name"), answer.body());
+        }
         assertEquals(before, opened());
     }
 

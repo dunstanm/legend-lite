@@ -84,9 +84,9 @@ final class BusyTest {
     }
 
     @Test
-    @DisplayName("a server that reads tickets (--kerberos-keytab) answers a request with none as before, on a database"
-            + " that asks for none")
-    void aRequestWithNoTicketRunsAsBefore(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    @DisplayName("a server that reads tickets (--kerberos-keytab) answers a request on a database that asks for none as"
+            + " before: with no ticket, or with one it cannot read")
+    void aRequestOnADatabaseThatAsksForNoTicketRunsAsBefore(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         java.nio.file.Path keytab = java.nio.file.Files.createFile(dir.resolve("lite.keytab"));
         Served.Carried carried = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES,
                 Transport.Listen.DEFAULT_STALL, Transport.Listen.DEFAULT_KEEP_ALIVE,
@@ -95,6 +95,11 @@ final class BusyTest {
             carried.server().start();
             HttpResponse<String> answer = client.send(post(carried), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, answer.statusCode(), answer.body());
+            // what a Windows client sends where it has no ticket: NTLM's first message
+            HttpResponse<String> other = client.send(HttpRequest.newBuilder(post(carried), (name, value) -> true)
+                    .header("Authorization", "Negotiate TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAA=").build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, other.statusCode(), other.body());
         } finally {
             carried.server().stop();
         }

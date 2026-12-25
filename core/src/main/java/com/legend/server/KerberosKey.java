@@ -4,7 +4,6 @@
 package com.legend.server;
 
 import com.legend.base.Nullable;
-import com.legend.error.NotSignedIn;
 import com.legend.base.Caller;
 import org.ietf.jgss.GSSContext;
 import org.ietf.jgss.GSSCredential;
@@ -47,8 +46,9 @@ final class KerberosKey {
         return new KerberosKey(file);
     }
 
-    /** Who sent {@code authorization}, a request's header: null where it carries no ticket; refused where the ticket is
-     *  forged, ended, sent twice or for another service. {@code proof} is given the server's half, which a client that
+    /** Who sent {@code authorization}, a request's header: null where it carries no ticket; unproven where the ticket is
+     *  forged, ended, sent twice, for another service or not handed on, which only a run that opens a database as them
+     *  is refused for. {@code proof} is given the server's half, which a client that
      *  asks who it reached checks. */
     @Nullable Caller caller(@Nullable String authorization, Consumer<String> proof) {
         if (authorization == null || !authorization.regionMatches(true, 0, SCHEME, 0, SCHEME.length())) {
@@ -58,7 +58,7 @@ final class KerberosKey {
             byte[] ticket = Base64.getDecoder().decode(authorization.substring(SCHEME.length()).strip());
             return Subject.callAs(server, () -> accepted(ticket, proof));
         } catch (IllegalArgumentException | CompletionException e) {
-            throw new NotSignedIn("the request's Kerberos ticket is not one this server takes: it is forged, ended, was"
+            return Caller.unproven("this request's Kerberos ticket is not one this server takes: it is forged, ended, was"
                     + " sent before or is for another service");
         }
     }
@@ -76,8 +76,11 @@ final class KerberosKey {
             if (answer != null) {
                 proof.accept(SCHEME + Base64.getEncoder().encodeToString(answer));
             }
-            return new Caller(context.getSrcName().toString(),
-                    context.getCredDelegState() ? context.getDelegCred() : null);
+            String principal = context.getSrcName().toString();
+            return context.getCredDelegState() ? Caller.of(principal, context.getDelegCred())
+                    : Caller.unproven("the ticket of " + principal + " was not handed on: ask for a forwardable one (kinit"
+                            + " -f), let the client hand it on (curl --delegation always), and have the login server trust"
+                            + " this server's account to use it");
         } finally {
             context.dispose();
         }

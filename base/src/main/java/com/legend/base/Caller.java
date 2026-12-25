@@ -19,22 +19,27 @@ public final class Caller implements AutoCloseable {
 
     private final String principal;
     private final @Nullable GSSCredential ticket;
+    private final @Nullable String unproven;
 
-    /** {@code principal}, as Kerberos names them ({@code alice@EXAMPLE.COM}); {@code ticket} null where they handed none
-     *  on. */
-    public Caller(String principal, @Nullable GSSCredential ticket) {
+    private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven) {
         this.principal = principal;
         this.ticket = ticket;
+        this.unproven = unproven;
     }
 
-    /** Their name as Kerberos says it, for a refusal's words. */
-    public String principal() {
-        return principal;
+    /** {@code principal}, as Kerberos names them ({@code alice@EXAMPLE.COM}), who handed {@code ticket} on. */
+    public static Caller of(String principal, GSSCredential ticket) {
+        return new Caller(principal, ticket, null);
     }
 
-    /** Whether they handed a ticket on: without one no session opens as them. */
-    public boolean handedOn() {
-        return ticket != null;
+    /** Someone who sent a ticket no session can be opened with, and {@code why}: a run that opens none as them goes on. */
+    public static Caller unproven(String why) {
+        return new Caller("", null, why);
+    }
+
+    /** Why no session can be opened as them, or null where one can. */
+    public @Nullable String unproven() {
+        return unproven;
     }
 
     /** The database user they ask to be: their name without its realm. The database holds it against the ticket. */
