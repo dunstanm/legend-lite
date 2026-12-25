@@ -392,7 +392,7 @@ Postgres	Postgres	call	INT_DIVIDE	emulated	CAST(div(…, …) AS BIGINT)		40
 Postgres	Postgres	call	REPEAT_STR	spelled	repeat		4
 Postgres	Postgres	call	JARO_WINKLER	emulated	jaroWinkler		2
 Postgres	Postgres	call	DECODE_BASE64	emulated	paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')		4
-Postgres	Postgres	call	CURRENT_USER_FN	spelled	current_user		2
+Postgres	Postgres	call	CURRENT_USER_FN	emulated	keptText: current_user		2
 Postgres	Postgres	call	LIST_LENGTH	emulated	listOf: cardinality(…)		27
 Postgres	Postgres	call	LIST_ZIP	refused	collections over the jsonb carrier are leg P4 reached Postgres:		0
 Postgres	Postgres	call	LIST_DISTINCT	emulated	unnest: (CASE WHEN … IS NULL THEN NULL ELSE ARRAY(SELECT FROM … WITH ORDINALITY AS __...	via Postgres.listCall	0
@@ -633,7 +633,7 @@ Snowflake	Snowflake	call	INT_DIVIDE	emulated	intDivide		40
 Snowflake	Snowflake	call	REPEAT_STR	spelled	repeat		4
 Snowflake	Snowflake	call	JARO_WINKLER	emulated	jaroWinkler		2
 Snowflake	Snowflake	call	DECODE_BASE64	spelled	base64_decode_string		4
-Snowflake	Snowflake	call	CURRENT_USER_FN	spelled	CURRENT_USER		2
+Snowflake	Snowflake	call	CURRENT_USER_FN	emulated	COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'), SYS_...		2
 Snowflake	Snowflake	call	LIST_LENGTH	spelled	array_size		52
 Snowflake	Snowflake	call	LIST_ZIP	refused	ARRAYS_ZIP names its fields $1, $2 (the IR's are 1, 2) reached Snowflake:	via Snowflake.list	0
 Snowflake	Snowflake	call	LIST_DISTINCT	emulated	ARRAY_DISTINCT(ARRAY_COMPACT(…))	via Snowflake.list	0

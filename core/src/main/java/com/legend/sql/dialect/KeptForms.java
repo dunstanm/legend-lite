@@ -29,13 +29,14 @@ import java.util.Set;
  * set up, whose settings an account, a database or a user's profile may have chosen. So such a text holds only the forms
  * its dialect names ({@code AnsiSqlRenderer#keptForms}), each of which a session with every such setting another way has
  * read through a view and answered as lite does ({@code exec.DeployedAccessPoints}, which holds the dialect's forms to
- * those it read); any other is refused by name.
+ * those it read); any other is refused by name. One kind of form answers each reader otherwise, as it is meant to:
+ * {@code ofItsReader}, the functions that say who is reading, each read by other users than the one who deployed it.
  */
 public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Class<? extends SqlExpr>> kinds,
-        Set<String> casts, Set<String> units, Set<String> shapes) {
+        Set<String> casts, Set<String> units, Set<String> shapes, Set<SqlFn> ofItsReader) {
 
     /** No form: a dialect whose database keeps no text of lite's. */
-    static final KeptForms NONE = new KeptForms(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
+    static final KeptForms NONE = new KeptForms(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 
     /** What {@code body} holds. */
     public static KeptForms of(SqlQuery body) {
@@ -116,13 +117,19 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
         }.rewrite(body);
         return new KeptForms(Collections.unmodifiableSet(functions), Collections.unmodifiableSet(aggregates),
                 Collections.unmodifiableSet(kinds), Collections.unmodifiableSet(casts), Collections.unmodifiableSet(units),
-                Collections.unmodifiableSet(shapes));
+                Collections.unmodifiableSet(shapes), Set.of());
+    }
+
+    /** Whether this statement asks who is reading it, as {@code named} says that is asked. */
+    public boolean asksItsReader(KeptForms named) {
+        return functions.stream().anyMatch(named.ofItsReader::contains);
     }
 
     /** Those of this statement's forms that {@code named} does not hold, each in words. */
     List<String> beyond(KeptForms named) {
         List<String> out = new ArrayList<>();
-        functions.stream().filter(f -> !named.functions.contains(f)).forEach(f -> out.add(f.toString()));
+        functions.stream().filter(f -> !named.functions.contains(f) && !named.ofItsReader.contains(f)).forEach(f ->
+                out.add(f.toString()));
         aggregates.stream().filter(a -> !named.aggregates.contains(a)).forEach(a -> out.add("the aggregate " + a));
         kinds.stream().filter(k -> !named.kinds.contains(k)).forEach(k -> out.add("a " + k.getSimpleName()));
         casts.stream().filter(c -> !named.casts.contains(c)).forEach(c -> out.add("a cast of " + c));
