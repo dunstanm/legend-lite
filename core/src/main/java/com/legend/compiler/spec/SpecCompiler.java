@@ -687,6 +687,17 @@ public final class SpecCompiler {
                                     com.legend.protocol.spec.IngestAccessor.reading(ingest.qualifiedName(),
                                             view.name()), Env.empty(), Expected.infer())))));
         }
+        // an ingest's barrier, a function of the batches it is given
+        if (everyFunction) {
+            ctx.index().ifPresent(index -> index.ingests().toList().forEach(ingest -> {
+                com.legend.protocol.spec.LambdaFunction barrier = ingest.ingest().barrier();
+                if (barrier != null) {
+                    refusalOf(ingest.qualifiedName() + ".barrier", mappingFailures, everyFunction,
+                            () -> IngestBarriers.answers(ingest.qualifiedName(), typeQueryBody(IngestBarriers.typed(
+                                    barrier))));
+                }
+            }));
+        }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();
         // the functions typed here with nothing refused in them: an M2M set's checked each value where it was typed

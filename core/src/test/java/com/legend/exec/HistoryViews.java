@@ -421,7 +421,92 @@ abstract class HistoryViews {
 
     private static DeploymentCommand dated(String day) {
         return new DeploymentCommand.Refresh("t::Views", Set.of(), com.legend.json.Json.parseObject("{\"day\": \"" + day
-                + "\"}"));
+                + "\"}"), DeploymentCommand.AtItsBarrier.REFUSED);
+    }
+
+    /** Every feed has a new batch that says its business date, and they all say the same one. */
+    private static final String ONE_DAY = "{latest | $latest->filter(r | !$r.is_new || $r.batch_attributes->to(@t::Info)"
+            + ".businessDate->isEmpty())->size() == 0 && $latest->extend(~DAY: r | $r.batch_attributes->to(@t::Info)"
+            + ".businessDate)->distinct(~[DAY])->size() == 1}";
+
+    /** An ingest's views land together over the newest batch of each ingest they read, or not at all: held until its
+     *  barrier holds, though one of them reads one alone; one that is current is not asked; and one told to ignore its
+     *  barrier lands, and its record says so. */
+    @Test
+    void anIngestsViewsWaitForItsBarrier() throws Exception {
+        String lands = FEED + " batchAttributesType=t::Info";
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", lands, rows),
+                new HistoryLoads.Declared("t::Prices", lands, rows), new HistoryLoads.Declared("t::Fallback", lands, rows),
+                new HistoryLoads.Declared("t::OneDay", "barrier=" + ONE_DAY, waiting("A", "Trades").replace("; ]", "; ")
+                        + waiting("B", "Trades", "Prices").substring(2)),
+                new HistoryLoads.Declared("t::Either", "barrier={latest | $latest->filter(r | $r.ingest_path == 't::Trades'"
+                        + " && $r.is_new)->size() == 1 && ($latest->filter(r | $r.ingest_path->in(['t::Prices',"
+                        + " 't::Fallback']) && $r.is_new)->size() > 0)}", waiting("C", "Trades", "Prices", "Fallback")),
+                new HistoryLoads.Declared("t::Every", "barrier={latest | $latest->filter(r | !$r.is_new)->size() == 0}",
+                        waiting("D", "Trades", "Prices", "Fallback"))),
+                "###Pure\nClass t::Info { businessDate: StrictDate[1]; }\n");
+        if (!lands(p, "t::OneDay")) {
+            return;
+        }
+        String eve = "{\"businessDate\": \"2026-12-24\"}";
+        String none = "t::Prices,whichhaslandednothing";
+        String trades = "t::Trades1,new,saying{businessDate:2026-12-24}";
+        p.saying("t::Trades", eve, "t1", "ID,N\na,1\n");
+        List<String> landed = p.everything();
+        assertEquals(List.of(none, trades), waits(p, "t::OneDay"));
+        assertEquals(List.of("t::Fallback,whichhaslandednothing", none, trades), waits(p, "t::Either"));
+        assertEquals(List.of("t::Fallback,whichhaslandednothing", none, trades), waits(p, "t::Every"));
+        String said = HistoryLoads.refused("a refresh by hand", () -> p.refresh("t::OneDay"));
+        assertTrue(said.contains("the views of t::OneDay wait, and none is refreshed: their barrier does not hold over"
+                + " t::Trades 1, new, saying {") && said.contains("; t::Prices, which has landed nothing"), said);
+        assertEquals(landed.stream().filter(l -> l.contains("a,1")).toList(), p.everything().stream().filter(l ->
+                l.contains("a,1")).toList(), "nothing landed");
+
+        p.saying("t::Prices", "{\"businessDate\": \"2026-12-25\"}", "p1", "ID,N\nx,1\n");
+        assertEquals(List.of("t::Prices1,new,saying{businessDate:2026-12-25}", trades), waits(p, "t::OneDay"));
+        assertEquals(List.of("C,1,false,2,2,0,0,t::Trades 1, t::Prices 1, t::Fallback 0,"), triggered(p, "t::Either"));
+        assertEquals(3, waits(p, "t::Every").size());
+
+        p.saying("t::Prices", eve, "p2", "ID,N\nx,2\n");
+        assertEquals(List.of("A,1,false,1,1,0,0,t::Trades 1,", "B,1,false,2,2,0,0,t::Trades 1, t::Prices 2,"),
+                triggered(p, "t::OneDay"));
+        assertEquals(List.of("A,1,true,1,1,0,0,t::Trades 1,", "B,1,true,2,2,0,0,t::Trades 1, t::Prices 2,"),
+                triggered(p, "t::OneDay"), "current, so its barrier, which holds no more, is not asked");
+        assertEquals(2, p.refresh("t::OneDay").size(), "nor by hand");
+
+        p.saying("t::Trades", null, "t2", "ID,N\na,5\n");
+        assertEquals(List.of("t::Prices2,readalready,saying{businessDate:2026-12-24}", "t::Trades2,new"),
+                waits(p, "t::OneDay"));
+        assertEquals(List.of("A,2,false,1,0,1,0,t::Trades 2", "B,2,false,2,0,1,0,\"t::Trades 2, t::Prices 2\""),
+                p.run(new DeploymentCommand.Refresh("t::OneDay", Set.of(), null, DeploymentCommand.AtItsBarrier.IGNORES)));
+        assertEquals(List.of("table_batch_id,ignored", "1,", "2,true"), p.query("|#I{t::OneDay.B|metadata}#->extend(~ignored:"
+                + " r|$r.batch_source_info->get('barrier_ignored')->to(@Boolean))->select(~[table_batch_id, ignored])"
+                + "->sort(~table_batch_id->ascending())"));
+
+        p.saying("t::Fallback", eve, "f1", "ID,N\nz,1\n");
+        assertEquals(List.of("D,1,false,3,3,0,0,t::Trades 2, t::Prices 2, t::Fallback 1,"), triggered(p, "t::Every"));
+    }
+
+    /** An ingest's view of the rows of each of {@code feeds}. */
+    private static String waiting(String view, String... feeds) {
+        String read = String.join("", java.util.stream.Stream.of(feeds).map(f -> "#I{t::" + f + ".T}#->latest()"
+                + "->select(~[ID, N])").toList()).replace("])#", "])->concatenate(#");
+        return "[ " + view + "( |" + read + ")".repeat(feeds.length - 1) + " ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+    }
+
+    /** What a refresh that a run goes on to answers, in order: no quotes. */
+    private static List<String> triggered(HistoryLoads.Project p, String ingest) throws Exception {
+        return p.run(new DeploymentCommand.Refresh(ingest, Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS)).stream()
+                .map(line -> line.replace("\"", "")).toList();
+    }
+
+    /** The batches such a refresh of {@code ingest} waits for, without the spaces a database writes a document with. */
+    private static List<String> waits(HistoryLoads.Project p, String ingest) throws Exception {
+        return triggered(p, ingest).stream().map(line -> {
+            assertTrue(line.startsWith(",,,,,,,,"), line);
+            return line.substring(8).replace(" ", "");
+        }).sorted().toList();
     }
 
     /** A load goes on to the marked ingests whose views read it: one whose view gives a key twice leaves nothing and undoes

@@ -84,8 +84,10 @@ final class LoadCommand {
             each that reads it, which is passed by; the rest are refreshed, and what has landed stays landed. A delivery
             that had landed already goes on all the same, so this command again brings up what was left behind.
             A refresh whose ingest names the same class for its batch attributes is given these.
-            Exits with 0 where the delivery has landed and every ingest it goes on to is current, 1 where any of them is
-            refused or fails, 2 where this command line is wrong.
+            One whose barrier does not hold waits: nothing of it lands, its line says in the column waits_for which batch
+            of each ingest its barrier was given, and it is no failure.
+            Exits with 0 where the delivery has landed and every ingest it goes on to is current or waits, 1 where any of
+            them is refused or fails, 2 where this command line is wrong.
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
@@ -109,7 +111,7 @@ final class LoadCommand {
     /** Where {@code command} is among {@code args}, or their length where it is not: a command's word is the first
      *  that is neither an option nor an option's value. */
     static int word(String[] args, String command) {
-        for (int i = 0; i < args.length; i += 2) {
+        for (int i = 0; i < args.length; i += args[i].equals(RefreshCommand.IGNORE_BARRIER) ? 1 : 2) {
             if (args[i].equals(command)) {
                 return i;
             }

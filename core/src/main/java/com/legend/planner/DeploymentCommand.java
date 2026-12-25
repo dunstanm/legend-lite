@@ -32,7 +32,18 @@ public sealed interface DeploymentCommand {
 
     /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them;
      *  {@code attributes} as a load's. */
-    record Refresh(String ingest, Set<String> mayBeEmpty, Json.@Nullable Obj attributes) implements DeploymentCommand {
+    record Refresh(String ingest, Set<String> mayBeEmpty, Json.@Nullable Obj attributes, AtItsBarrier barrier)
+            implements DeploymentCommand {
+    }
+
+    /** What a refresh does where its ingest's barrier does not hold ({@link IngestBarrier}). */
+    enum AtItsBarrier {
+        /** It is refused: a person's own. */
+        REFUSED,
+        /** It lands nothing and answers what its views wait for: one that a run goes on to. */
+        WAITS,
+        /** The barrier is not asked, and each view's record says so: a person's, who says it. */
+        IGNORES
     }
 
     /** The plan that does {@code command} on {@code deployment}. */
@@ -41,7 +52,8 @@ public sealed interface DeploymentCommand {
             case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request(),
                     l.attributes());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
-            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty(), r.attributes());
+            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty(), r.attributes(),
+                    r.barrier());
         };
     }
 

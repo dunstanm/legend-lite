@@ -108,6 +108,8 @@ public enum RaiseKind {
     /** A load whose request has landed with other batch attributes, or none, or some where it has none. Operand: the
      *  request's id. */
     REQUEST_LANDED_WITH_OTHER_ATTRIBUTES,
+    /** A refresh whose ingest's barrier does not hold. Operands: the ingest, what its barrier was given. */
+    BARRIER_DOES_NOT_HOLD,
     /** A snapshot of no rows whose load does not say that it may be. Operand: its dataset. */
     SNAPSHOT_EMPTY,
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.

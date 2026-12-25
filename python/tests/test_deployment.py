@@ -61,7 +61,10 @@ class TheSharedCases(OnAFile):
         if kind == "deploy":
             rows = ll.deploy(model, DEPLOYMENT)
         elif kind == "refresh":
-            rows = ll.refresh(model, DEPLOYMENT, asked["ingest"], attributes=asked.get("attributes"))
+            ignored = asked.get("barrier") == "ignore"
+            rows = ll.refresh(
+                model, DEPLOYMENT, asked["ingest"], attributes=asked.get("attributes"), ignore_barrier=ignored
+            )
         else:
             files = {
                 f["dataset"]: self.delivered(f["name"], f.get("text") or base64.b64decode(f["base64"]))

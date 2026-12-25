@@ -4,7 +4,8 @@ the deployment's database, all of it or nothing. The plan holds all the SQL: thi
 files. DuckDB for now; any other database is refused by name.
 
 A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
-refreshes each: their rows come after its own.
+refreshes each: their rows come after its own. One whose barrier does not hold waits, which is no failure: its rows say in
+``waits_for`` which batches the barrier was given.
 
     import legend_lite as ll
 
@@ -78,14 +79,18 @@ def refresh(
     *,
     may_be_empty: Iterable[str] = (),
     attributes: Mapping[str, Any] | None = None,
+    ignore_barrier: bool = False,
     opens: Callable[[], Any] | None = None,
 ) -> Rows:
     """``ingest``'s materialized views worked out from what has landed, their new rows its next batch: a row for each view,
     as a load answers one for each dataset. Nothing lands where nothing they read has changed. ``attributes`` as a
-    load's."""
+    load's. It is refused where the ingest's barrier does not hold; ``ignore_barrier`` lands it all the same, and each
+    view's record says so."""
     asked: dict[str, Any] = {"ingest": ingest, "mayBeEmpty": list(may_be_empty)}
     if attributes is not None:
         asked["attributes"] = dict(attributes)
+    if ignore_barrier:
+        asked["barrier"] = "ignore"
     return _run(model, deployment, {"refresh": asked}, {}, opens)
 
 

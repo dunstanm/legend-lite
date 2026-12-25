@@ -38,9 +38,10 @@ final class CommandRequest {
         }
         if (asked.has("refresh")) {
             Json.Obj refresh = object(asked.get("refresh"), "a refresh");
-            only(refresh, "a refresh", "ingest", "mayBeEmpty", "attributes");
+            only(refresh, "a refresh", "ingest", "mayBeEmpty", "attributes", "barrier");
             return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"),
-                    attributes(refresh, "a refresh"));
+                    attributes(refresh, "a refresh"), !refresh.has("barrier") ? DeploymentCommand.AtItsBarrier.REFUSED
+                            : atItsBarrier(text(refresh, "a refresh", "barrier")));
         }
         only(object(asked.get("deploy"), "a deploy"), "a deploy");
         return new DeploymentCommand.Deploy();
@@ -61,6 +62,9 @@ final class CommandRequest {
             refresh.put("ingest", f.command().ingest());
             if (f.command().attributes() != null) {
                 refresh.put("attributes", f.command().attributes());
+            }
+            if (f.command().barrier() == DeploymentCommand.AtItsBarrier.WAITS) {
+                refresh.put("barrier", WAIT);
             }
             follower.put("command", Map.of("refresh", refresh));
             follower.put("after", f.after());
@@ -96,6 +100,19 @@ final class CommandRequest {
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
+    }
+
+    /** What a refresh does at a barrier that does not hold, where it is not refused. */
+    private static final String WAIT = "wait";
+    private static final String IGNORE = "ignore";
+
+    private static DeploymentCommand.AtItsBarrier atItsBarrier(String said) {
+        return switch (said) {
+            case WAIT -> DeploymentCommand.AtItsBarrier.WAITS;
+            case IGNORE -> DeploymentCommand.AtItsBarrier.IGNORES;
+            default -> throw new LiteV1Api.MalformedRequest("a refresh's barrier is " + WAIT + " or " + IGNORE + ", not "
+                    + said);
+        };
     }
 
     private static Json.@Nullable Obj attributes(Json.Obj command, String what) {

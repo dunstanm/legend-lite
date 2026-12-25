@@ -26,7 +26,7 @@ import java.util.Set;
  *
  * and every other field is spelled by that form's conventions, {@code key=value} on the header and each dataset, the
  * key the wire's field name: {@code datasetGroup=}, {@code writeMode=}, {@code deleteIndicator=}, {@code autoTrigger=},
- * {@code batchAttributesType=}, {@code retention=}, {@code privacyClassification=} and the partition and cluster column lists. The read modes and formats are Legend's
+ * {@code barrier=}, {@code batchAttributesType=}, {@code retention=}, {@code privacyClassification=} and the partition and cluster column lists. The read modes and formats are Legend's
  * ({@code Snapshot}, {@code Delta}; {@code CSV}, {@code Parquet}, {@code JSON}, {@code Avro}); an ingest of materialized
  * views alone writes none, as legend-studio's fixtures hold one. Lite's additions (docs/DEPLOYMENT_DESIGN_2026_11_14.md
  * §5): a pull's {@code schedule=}, a dataset's {@code retention}, and a dataset made by a read of another store's table
@@ -209,6 +209,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         String datasetGroup = null;
         String writeMode = null;
         Boolean autoTrigger = null;
+        com.legend.protocol.spec.LambdaFunction barrier = null;
         String batchAttributesType = null;
         Set<String> seen = new HashSet<>();
         while (c.peek() != TokenType.BRACKET_OPEN) {
@@ -222,10 +223,11 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 case "deleteIndicator" -> deleteIndicator = parseDeleteIndicator(c);
                 case "schedule" -> schedule = parseSchedule(c);
                 case "autoTrigger" -> autoTrigger = SectionParse.booleanValue(c);
+                case "barrier" -> barrier = parseBarrier(c);
                 case "batchAttributesType" -> batchAttributesType = c.parseQualifiedName();
                 default -> throw c.error("unknown Ingest field '" + key
                         + "' (owner, datasetGroup, writeMode, deleteIndicator, schedule, autoTrigger,"
-                        + " batchAttributesType)");
+                        + " barrier, batchAttributesType)");
             }
         }
         if (deleteIndicator != null && !"Delta".equals(kind)) {
@@ -253,8 +255,28 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             throw c.error("the ingest '" + h.name() + "' declares no dataset");
         }
         return new Protocol.PIngest(h.pkg(), h.name(), h.dec().stereotypes(), h.dec().taggedValues(), readMode,
-                schedule, owner, datasetGroup, writeMode, autoTrigger, batchAttributesType, datasets,
+                schedule, owner, datasetGroup, writeMode, autoTrigger, barrier, batchAttributesType, datasets,
                 c.spanOf(h.declStart(), c.pos() - 1));
+    }
+
+    /** {@code {latest | $latest->filter(r|!$r.is_new)->size() == 0}}. */
+    private static com.legend.protocol.spec.LambdaFunction parseBarrier(TokenStreamCursor c) {
+        int from = c.pos();
+        if (c.peek() == TokenType.BRACE_OPEN) {
+            int depth = 0;
+            do {
+                if (c.atEnd()) {
+                    throw c.error("the barrier's function is not closed");
+                }
+                depth += c.peek() == TokenType.BRACE_OPEN ? 1 : c.peek() == TokenType.BRACE_CLOSE ? -1 : 0;
+                c.advance();
+            } while (depth > 0);
+            if (com.legend.parser.SpecParser.parse(c.tokens().slice(from, c.pos()), c.dialect())
+                    instanceof com.legend.protocol.spec.LambdaFunction barrier) {
+                return barrier;
+            }
+        }
+        throw c.error("a barrier is a function in braces, {latest | <true where the views are to be refreshed>}");
     }
 
     /** {@code CSV}, or {@code CSV(fieldDelimiter='|', headerRowsToSkipCount=0, dateFormat='dd/MM/yyyy',

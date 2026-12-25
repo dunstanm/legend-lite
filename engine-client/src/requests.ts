@@ -184,7 +184,10 @@ export type DeploymentCommand =
       readonly attributes?: BatchAttributes;
     };
   }
-  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[]; readonly attributes?: BatchAttributes } }
+  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[]; readonly attributes?: BatchAttributes;
+    /** Where the ingest's barrier does not hold: refused unless said; `wait`, answered with what its views wait for (one a
+     *  run goes on to); `ignore`, landed all the same, its record saying so. */
+    readonly barrier?: 'wait' | 'ignore' } }
   | { readonly deploy: Readonly<Record<string, never>> };
 
 /** The planner's answer for a command: its plan, and what its run goes on to once that has landed. */

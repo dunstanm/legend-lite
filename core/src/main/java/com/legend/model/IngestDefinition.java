@@ -176,6 +176,16 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
      *  typed. */
     public DatabaseDefinition database(TableLookup tables, java.util.function.Predicate<TableRead> ingestMakes) {
         boolean pull = ingest.schedule() != null;
+        if (ingest.barrier() != null) {
+            String its = "the ingest '" + qualifiedName + "' has a barrier";
+            if (ingest.datasets().stream().noneMatch(d -> isView(d, ingestMakes))) {
+                throw new IllegalArgumentException(its + ", and no materialized view that waits for it");
+            }
+            if (ingest.barrier().parameters().size() != 1) {
+                throw new IllegalArgumentException(its + " of " + ingest.barrier().parameters().size() + " parameters: it takes"
+                        + " one, the newest batch of each ingest its views read ({latest | ...})");
+            }
+        }
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
         for (Protocol.PIngestDataset d : ingest.datasets()) {

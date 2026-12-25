@@ -896,6 +896,10 @@ class JavaEvalLedgerTest {
                     // in, refused or written out as one text for the statement that records the batch; no row, and nothing
                     // computed from it: the database reads it
                     "BatchDocument.java",
+                    // 2026-12-25 (the same step): an ingest's barrier as a statement over the batches a refresh holds, its
+                    // function planned as any query is -- model text and typed trees in, no row and no value: the database
+                    // answers it, and a refresh's own statements carry it
+                    "IngestBarrier.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one

@@ -2073,6 +2073,9 @@ public final class Protocol {
                           /** whether a load or a refresh of what its views read goes on to refresh them; null when
                            *  unwritten, which is no */
                           @com.legend.base.Nullable Boolean autoTrigger,
+                          /** whether its views are refreshed over the newest batch of each ingest they read, a function
+                           *  of those batches; null when they never wait */
+                          com.legend.protocol.spec.@com.legend.base.Nullable LambdaFunction barrier,
                           /** the class of the document a batch may say of itself (its business date); null when it
                            *  takes none */
                           @com.legend.base.Nullable String batchAttributesType,
@@ -2084,9 +2087,10 @@ public final class Protocol {
         }
 
         /** This ingest with these in place of its own (the name resolver's rewrite to full paths). */
-        public PIngest withNames(@com.legend.base.Nullable String batchAttributesType, List<PIngestDataset> datasets) {
+        public PIngest withNames(com.legend.protocol.spec.@com.legend.base.Nullable LambdaFunction barrier,
+                @com.legend.base.Nullable String batchAttributesType, List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
-                    autoTrigger, batchAttributesType, datasets, sourceInformation);
+                    autoTrigger, barrier, batchAttributesType, datasets, sourceInformation);
         }
     }
 

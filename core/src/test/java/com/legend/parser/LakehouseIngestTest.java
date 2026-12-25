@@ -169,7 +169,7 @@ class LakehouseIngestTest {
 
     private static final String TRIGGERED = """
             ###Lakehouse
-            Ingest v::Views autoTrigger=true
+            Ingest v::Views autoTrigger=true barrier={latest | $latest->filter(r|!$r.is_new)->size() == 0 && {| true}->eval()}
             [
               V( |#>{v::DB.T}#->filter(r|$r.X > 0) );
             ]
@@ -186,7 +186,7 @@ class LakehouseIngestTest {
         assertEquals(false, ingest(TRIGGERED, "v::Fed").autoTrigger());
         assertEquals(null, ingest(DESK, "desk::Feed").autoTrigger());
         String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Views"));
-        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,"), json);
+        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,\"barrier\":{\"_type\":\"lambda\","), json);
     }
 
     /** The class of what a batch says of itself is upstream's field, a class's path, resolved as any name is. */
@@ -538,7 +538,7 @@ class LakehouseIngestTest {
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
         String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
                 feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
-                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), feed.batchAttributesType(),
+                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), feed.barrier(), feed.batchAttributesType(),
                 List.of(), null)));
         assertTrue(empty.contains("\"datasets\":[]"), empty);
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
@@ -552,6 +552,7 @@ class LakehouseIngestTest {
         refused("Ingest a::I Snapshot<Xml> [ T( c: Int ); ]", "unknown format 'Xml'");
         refused("Ingest a::I Snapshot schedule=Every('15 minutes') [ T( c: Int ); ]", "an ISO 8601 duration");
         refused("Ingest a::I autoTrigger=yes [ T( c: Int ); ]", "expected true or false, got yes");
+        refused("Ingest a::I barrier=true [ T( c: Int ); ]", "a barrier is a function in braces, {latest | ");
         refused("Ingest a::I Snapshot schedule=Daily('6am', 'America/New_York') [ T( c: Int ); ]", "HH:MM");
         refused("Ingest a::I Snapshot schedule=Daily('06:00', 'Eastern') [ T( c: Int ); ]", "a named zone");
         refused("Ingest a::I Delta<JSON> schedule=Every('PT15M') [ T( c: Int ); ]", "not Snapshot");

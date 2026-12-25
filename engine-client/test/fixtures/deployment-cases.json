@@ -1,6 +1,6 @@
 {
   "_comment": "THE RUNNERS' SHARED CASES (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): deployments' commands run one after another on a database of each case's own, by every runner that runs a deployment's plan, each held to the same answers. A case's steps run in order. A step's command is deployment/plan's, but that a load's file is said by its 'text', or by its bytes in 'base64': its reader works out the size and the SHA-256, and hands the runner that file, or the text in 'handed' where the step says another. The step's plan is asked of the reader's own build of the compiler. It then answers 'answer', a row for each dataset, view or access point, each cell as JSON, or is refused in words that hold 'refused'. 'next' says what the run then goes on to (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3), in its order: each command that the plan's answer names, sent back as it stands, by its name, with its 'answer' or with words its failure holds ('refused'), a run that goes on to nothing where they have no order having those words alone; a step with no 'next' goes on to nothing and says so. 'failed' says that the run then ends as failed, what landed staying landed. 'tables' says what the database then holds: each query's rows, every cell a text or null. {CONNECTION} in the model is the reader's to fill: its database's type, specification and auth. Java's runner is the one the others are held to.",
-  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Moves Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly autoTrigger=true\n[\n  MOVE( ID: Varchar(20)[1], SKU: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ];\n  STOCK( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SKU ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Calls autoTrigger=true\n[ CALL( |#I{feed::Low.LOW}#->latest()->select(~[SKU]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Low autoTrigger=true\n[ LOW( |#I{feed::Moves.STOCK}#->latest()->filter(s|$s.QTY < 5)->select(~[SKU, QTY]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Busy autoTrigger=true\n[ MOVES( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[MOVES: x | $x.ID : y | $y->count()]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Rates Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ RATE( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Left autoTrigger=true\n[\n  FROM_RATES( |#I{feed::Rates.RATE}#->filter(r|$r.N > 0) ) pk=[ ID ] writeMode=BatchMilestoned;\n  FROM_RIGHT( |#I{feed::Right.FROM_LEFT}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Right autoTrigger=true\n[ FROM_LEFT( |#I{feed::Left.FROM_RATES}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nIngest feed::Fills Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly batchAttributesType=feed::BatchInfo\n[ FILL( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Filled autoTrigger=true batchAttributesType=feed::BatchInfo\n[ FILLED( |#I{feed::Fills.FILL}#->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nIngest feed::Count autoTrigger=true\n[ COUNTED( |#I{feed::Filled.FILLED}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nDeployment feed::Deployed\n{\n  deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Marks, feed::Views, feed::Moves, feed::Calls, feed::Low, feed::Busy,\n    feed::Rates, feed::Left, feed::Right, feed::Fills, feed::Filled, feed::Count, feed::Desk ];\n  history: feed::History;\n}\n\n###DataProduct\nDataProduct feed::Desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Pure\nClass feed::BatchInfo { businessDate: StrictDate[1]; note: String[0..1]; }\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
+  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Moves Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly autoTrigger=true\n[\n  MOVE( ID: Varchar(20)[1], SKU: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ];\n  STOCK( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SKU ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Calls autoTrigger=true\n[ CALL( |#I{feed::Low.LOW}#->latest()->select(~[SKU]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Low autoTrigger=true\n[ LOW( |#I{feed::Moves.STOCK}#->latest()->filter(s|$s.QTY < 5)->select(~[SKU, QTY]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Busy autoTrigger=true\n[ MOVES( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[MOVES: x | $x.ID : y | $y->count()]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Rates Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ RATE( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Left autoTrigger=true\n[\n  FROM_RATES( |#I{feed::Rates.RATE}#->filter(r|$r.N > 0) ) pk=[ ID ] writeMode=BatchMilestoned;\n  FROM_RIGHT( |#I{feed::Right.FROM_LEFT}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Right autoTrigger=true\n[ FROM_LEFT( |#I{feed::Left.FROM_RATES}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nIngest feed::Fills Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly batchAttributesType=feed::BatchInfo\n[ FILL( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Filled autoTrigger=true batchAttributesType=feed::BatchInfo\n[ FILLED( |#I{feed::Fills.FILL}#->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nIngest feed::Count autoTrigger=true\n[ COUNTED( |#I{feed::Filled.FILLED}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nIngest feed::Buys Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly batchAttributesType=feed::BatchInfo\n[ BUY( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Sells Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly batchAttributesType=feed::BatchInfo\n[ SELL( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Net autoTrigger=true batchAttributesType=feed::BatchInfo barrier={latest |\n    $latest->filter(r | !$r.is_new || $r.batch_attributes->to(@feed::BatchInfo).businessDate->isEmpty())->size() == 0\n && $latest->extend(~DAY: r | $r.batch_attributes->to(@feed::BatchInfo).businessDate)->distinct(~[DAY])->size() == 1}\n[\n  BOUGHT( |#I{feed::Buys.BUY}#->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;\n  NET( |#I{feed::Buys.BUY}#->select(~[ID, N])->concatenate(#I{feed::Sells.SELL}#->select(~[ID, N])) ) pk=[ ID ] writeMode=BatchMilestoned;\n]\n\nDeployment feed::Deployed\n{\n  deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Marks, feed::Views, feed::Moves, feed::Calls, feed::Low, feed::Busy,\n    feed::Rates, feed::Left, feed::Right, feed::Fills, feed::Filled, feed::Count, feed::Buys, feed::Sells, feed::Net, feed::Desk ];\n  history: feed::History;\n}\n\n###DataProduct\nDataProduct feed::Desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Pure\nClass feed::BatchInfo { businessDate: StrictDate[1]; note: String[0..1]; }\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
   "deployment": "feed::Deployed",
   "cases": [
     {
@@ -2176,6 +2176,351 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "an ingest's views wait for its barrier, all of them, and the run is no failure; a refresh by hand is refused, and lands where it is told to ignore it",
+      "steps": [
+        {
+          "says": "one feed of two: both views wait, though one reads that feed alone",
+          "command": {
+            "load": {
+              "ingest": "feed::Buys",
+              "files": [
+                {
+                  "dataset": "BUY",
+                  "name": "day.csv",
+                  "text": "ID,N\nb1,1\n"
+                }
+              ],
+              "request": "buys-24",
+              "attributes": {
+                "businessDate": "2026-12-24"
+              }
+            }
+          },
+          "answer": [
+            [
+              "BUY",
+              1,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Net",
+              "answer": [
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Buys 1, new, saying {\"businessDate\":\"2026-12-24\"}"
+                ],
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Sells, which has landed nothing"
+                ]
+              ]
+            }
+          ],
+          "tables": [
+            {
+              "sql": "SELECT table_name, CAST(table_batch_id AS VARCHAR), batch_source_info ->> 'barrier_ignored' FROM batch_metadata WHERE table_name IN ('bought', 'net') ORDER BY 1, 2",
+              "rows": []
+            }
+          ]
+        },
+        {
+          "says": "by hand it is refused, and names what it waits for",
+          "command": {
+            "refresh": {
+              "ingest": "feed::Net"
+            }
+          },
+          "refused": "their barrier does not hold over feed::Buys 1, new, saying",
+          "tables": []
+        },
+        {
+          "says": "the other feed, of another day",
+          "command": {
+            "load": {
+              "ingest": "feed::Sells",
+              "files": [
+                {
+                  "dataset": "SELL",
+                  "name": "day.csv",
+                  "text": "ID,N\ns0,1\n"
+                }
+              ],
+              "request": "sells-23",
+              "attributes": {
+                "businessDate": "2026-12-23"
+              }
+            }
+          },
+          "answer": [
+            [
+              "SELL",
+              1,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Net",
+              "answer": [
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Buys 1, new, saying {\"businessDate\":\"2026-12-24\"}"
+                ],
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Sells 1, new, saying {\"businessDate\":\"2026-12-23\"}"
+                ]
+              ]
+            }
+          ],
+          "tables": []
+        },
+        {
+          "says": "both of one day: both views land as one batch, which says the day",
+          "command": {
+            "load": {
+              "ingest": "feed::Sells",
+              "files": [
+                {
+                  "dataset": "SELL",
+                  "name": "day.csv",
+                  "text": "ID,N\ns1,2\n"
+                }
+              ],
+              "request": "sells-24",
+              "attributes": {
+                "businessDate": "2026-12-24"
+              }
+            }
+          },
+          "answer": [
+            [
+              "SELL",
+              2,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Net",
+              "answer": [
+                [
+                  "BOUGHT",
+                  1,
+                  false,
+                  1,
+                  1,
+                  0,
+                  0,
+                  "feed::Buys 1",
+                  null
+                ],
+                [
+                  "NET",
+                  1,
+                  false,
+                  3,
+                  3,
+                  0,
+                  0,
+                  "feed::Buys 1, feed::Sells 2",
+                  null
+                ]
+              ]
+            }
+          ],
+          "tables": [
+            {
+              "sql": "SELECT table_name, CAST(table_batch_id AS VARCHAR), batch_source_info ->> 'barrier_ignored' FROM batch_metadata WHERE table_name IN ('bought', 'net') ORDER BY 1, 2",
+              "rows": [
+                [
+                  "bought",
+                  "1",
+                  null
+                ],
+                [
+                  "net",
+                  "1",
+                  null
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "the next day's first feed",
+          "command": {
+            "load": {
+              "ingest": "feed::Buys",
+              "files": [
+                {
+                  "dataset": "BUY",
+                  "name": "day.csv",
+                  "text": "ID,N\nb2,3\n"
+                }
+              ],
+              "request": "buys-25",
+              "attributes": {
+                "businessDate": "2026-12-25"
+              }
+            }
+          },
+          "answer": [
+            [
+              "BUY",
+              2,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Net",
+              "answer": [
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Buys 2, new, saying {\"businessDate\":\"2026-12-25\"}"
+                ],
+                [
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  "feed::Sells 2, read already, saying {\"businessDate\":\"2026-12-24\"}"
+                ]
+              ]
+            }
+          ],
+          "tables": []
+        },
+        {
+          "says": "by hand, its barrier ignored",
+          "command": {
+            "refresh": {
+              "ingest": "feed::Net",
+              "barrier": "ignore"
+            }
+          },
+          "answer": [
+            [
+              "BOUGHT",
+              2,
+              false,
+              2,
+              1,
+              0,
+              0,
+              "feed::Buys 2"
+            ],
+            [
+              "NET",
+              2,
+              false,
+              4,
+              1,
+              0,
+              0,
+              "feed::Buys 2, feed::Sells 2"
+            ]
+          ],
+          "tables": [
+            {
+              "sql": "SELECT table_name, CAST(table_batch_id AS VARCHAR), batch_source_info ->> 'barrier_ignored' FROM batch_metadata WHERE table_name IN ('bought', 'net') ORDER BY 1, 2",
+              "rows": [
+                [
+                  "bought",
+                  "1",
+                  null
+                ],
+                [
+                  "bought",
+                  "2",
+                  "true"
+                ],
+                [
+                  "net",
+                  "1",
+                  null
+                ],
+                [
+                  "net",
+                  "2",
+                  "true"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "an ingest with no barrier has none to ignore",
+          "command": {
+            "refresh": {
+              "ingest": "feed::Filled",
+              "barrier": "ignore"
+            }
+          },
+          "refused": "was told to ignore its barrier (--ignore-barrier), and it has none",
+          "tables": []
         }
       ]
     }

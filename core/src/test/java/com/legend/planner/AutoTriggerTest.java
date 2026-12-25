@@ -59,6 +59,7 @@ class AutoTriggerTest {
     }
 
     private static final String MARKED = "autoTrigger=true";
+    private static final DeploymentCommand.AtItsBarrier HAND = DeploymentCommand.AtItsBarrier.REFUSED;
 
     /** Named out of their order, so that what orders them is what they read. */
     private static final ModelContext CHAIN = model("t::Fourth, t::Third, t::Second, t::First, t::Beside, t::Both, t::Off,"
@@ -85,7 +86,7 @@ class AutoTriggerTest {
     }
 
     private static DeploymentCommand refresh(String ingest) {
-        return new DeploymentCommand.Refresh("t::" + ingest, Set.of(), null);
+        return new DeploymentCommand.Refresh("t::" + ingest, Set.of(), null, HAND);
     }
 
     /** What follows {@code command}, each as its name and what it is after. */
@@ -93,7 +94,7 @@ class AutoTriggerTest {
         DeploymentCommand.Next next = DeploymentCommand.next(ctx, "t::On", command);
         assertNull(next.refused());
         return next.commands().stream().map(f -> {
-            assertEquals(new DeploymentCommand.Refresh(f.name(), Set.of(), null), f.command());
+            assertEquals(new DeploymentCommand.Refresh(f.name(), Set.of(), null, HAND), f.command());
             return f.name().substring(3) + " " + f.after().stream().map(a -> a.substring(3)).toList();
         }).toList();
     }
@@ -170,12 +171,22 @@ class AutoTriggerTest {
                         + views("Last", MARKED + said, "None.V0")));
         Json.Obj day = Json.parseObject("{\"day\": \"2026-12-24\"}");
         for (DeploymentCommand command : List.of(new DeploymentCommand.Load("t::Feed", Map.of(), Set.of(), null, day),
-                new DeploymentCommand.Refresh("t::Same", Set.of(), day))) {
+                new DeploymentCommand.Refresh("t::Same", Set.of(), day, HAND))) {
             for (DeploymentCommand.Follower f : DeploymentCommand.next(ctx, "t::On", command).commands()) {
                 assertEquals(f.name().equals("t::Same") || f.name().equals("t::Last") ? day : null,
                         f.command().attributes(), f.name());
             }
         }
+    }
+
+    /** A refresh a run goes on to waits where its ingest has a barrier: its author said when its views are refreshed. */
+    @Test
+    void aRefreshThatFollowsWaitsAtItsBarrier() {
+        ModelContext ctx = model("t::First, t::Apart", views("First", MARKED + " barrier={latest | $latest->filter(r|"
+                + "!$r.is_new)->size() == 0}", "Feed.D"), views("Apart", MARKED, "Feed.D"));
+        assertEquals(List.of(new DeploymentCommand.Refresh("t::First", Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS),
+                new DeploymentCommand.Refresh("t::Apart", Set.of(), null, HAND)), DeploymentCommand.next(ctx, "t::On",
+                        load("Feed")).commands().stream().map(DeploymentCommand.Follower::command).toList());
     }
 
     /** What a view reads is found wherever its function reads it: through a store, an access point and a function. */

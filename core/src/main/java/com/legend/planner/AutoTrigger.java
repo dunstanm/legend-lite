@@ -63,7 +63,9 @@ final class AutoTrigger {
             }
             for (String i : ready) {
                 commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of(),
-                        Objects.equals(attributesType(ctx, i), attributesType(ctx, ingest)) ? attributes : null),
+                        Objects.equals(attributesType(ctx, i), attributesType(ctx, ingest)) ? attributes : null,
+                        ctx.findIngest(i).orElseThrow().ingest().barrier() == null ? DeploymentCommand.AtItsBarrier.REFUSED
+                                : DeploymentCommand.AtItsBarrier.WAITS),
                         before(i, readsViews, marked)));
             }
             ready.forEach(left::remove);

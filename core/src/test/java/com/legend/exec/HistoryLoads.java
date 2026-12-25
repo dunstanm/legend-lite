@@ -232,6 +232,11 @@ abstract class HistoryLoads {
 
         /** {@link #load}, of {@code rows} for the dataset T, its batch saying {@code attributes} of itself, or nothing. */
         List<String> saying(@com.legend.base.Nullable String attributes, String request, String rows) throws IOException {
+            return saying(ingest, attributes, request, rows);
+        }
+
+        List<String> saying(String ingest, @com.legend.base.Nullable String attributes, String request, String rows)
+                throws IOException {
             Path file = Files.writeString(dir.resolve("T-" + ++files + ".csv"), rows, encoding);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
             return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of("T", ref),

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What the server program's {@code load} and {@code refresh} print, and end with, where other ingests follow them. The
  *  run itself is held by the shared cases (engine-client/test/fixtures/deployment-cases.json). */
@@ -76,9 +77,10 @@ class CommandRunTest {
                 "desk::OnFile", "--ingest", "desk::Trades", "--file", "TRADES=" + trades);
     }
 
-    private Answer refresh(String ingest) {
-        return run(RefreshCommand::run, "refresh", "--model", dir.resolve("model.pure").toString(), "--deployment",
-                "desk::OnFile", "--ingest", ingest);
+    private Answer refresh(String ingest, String... more) {
+        return run(RefreshCommand::run, java.util.stream.Stream.concat(java.util.stream.Stream.of("refresh", "--model",
+                dir.resolve("model.pure").toString(), "--deployment", "desk::OnFile", "--ingest", ingest),
+                java.util.stream.Stream.of(more)).toArray(String[]::new));
     }
 
     /** One that fails leaves the load landed and the program ending with 1, and names what reads it. Once its function is
@@ -103,6 +105,24 @@ class CommandRunTest {
                 + REFRESHED + "LARGE,1,false,1,1,0,0,desk::Views 1\r\n", ""), load(rows));
         assertEquals(new Answer(RefreshCommand.LANDED, REFRESHED + "BY_VENUE,1,true,2,2,0,0,desk::Trades 1\r\n"
                 + REFRESHED + "LARGE,1,true,1,1,0,0,desk::Views 1\r\n", ""), refresh("desk::Views"));
+    }
+
+    /** One that waits for its barrier says so and is no failure; by hand it is refused, and lands where it is told to. */
+    @Test
+    void oneThatWaitsIsNoFailure() throws Exception {
+        model(BY_VENUE, """
+                Ingest desk::Never autoTrigger=true barrier={latest | $latest->filter(r|$r.is_new)->size() == 2}
+                [ N( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+                """, ", desk::Never");
+        Answer load = load("a,XLON,1\n");
+        assertEquals(LoadCommand.LANDED, load.code(), load.err());
+        assertTrue(load.out().contains(REFRESHED.replace(",read\r\n", ",read,waits_for\r\n")
+                + ",,,,,,,,\"desk::Trades 1, new\"\r\n"), load.out());
+        assertEquals(new Answer(RefreshCommand.REFUSED, "", "ERROR: the views of desk::Never wait, and none is refreshed: their"
+                + " barrier does not hold over desk::Trades 1, new (--ignore-barrier refreshes them all the same)\n"),
+                refresh("desk::Never"));
+        assertEquals(new Answer(RefreshCommand.LANDED, REFRESHED + "N,1,false,1,1,0,0,desk::Trades 1\r\n", ""),
+                refresh("desk::Never", RefreshCommand.IGNORE_BARRIER));
     }
 
     @Test
