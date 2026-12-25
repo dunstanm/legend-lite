@@ -337,12 +337,11 @@ final class Typer {
             new java.util.IdentityHashMap<>();
 
     /** {@code fn}'s body as its own edition reads its calls ({@link PlatformPaths}): what types or folds a function's body
-     *  takes it from here. A body the normalizer built of nodes is lite's own code, and stands as it is. */
+     *  takes it from here. A function the normalizer built of nodes has no statements to take. */
     List<ValueSpecification> bodyOf(com.legend.compiler.element.TypedFunction fn) {
-        List<ValueSpecification> body = fn.body().orElseThrow();
+        List<ValueSpecification> body = fn.statements().orElseThrow();
         com.legend.compiler.spec.edition.Edition own = editions.of(fn.qualifiedName());
-        return body instanceof com.legend.model.SetBody || body instanceof com.legend.model.NodeBody ? body
-                : bodies.computeIfAbsent(body, b -> b.stream().map(statement -> takenUp(statement, own)).toList());
+        return bodies.computeIfAbsent(body, b -> b.stream().map(statement -> takenUp(statement, own)).toList());
     }
 
     /** {@code code}, of the edition being typed now, as that edition reads its calls ({@link PlatformPaths}): what
@@ -730,16 +729,6 @@ final class Typer {
         TypedSpec pre = pretyped.isEmpty() ? null : pretyped.get(vs);
         if (pre != null) {
             return pre;
-        }
-        // a node of a set's record, typed as the node where a rule types it: its Pure is typed only where none does
-        com.legend.model.SetNode origin = env.origin(vs);
-        if (origin != null) {
-            int refused = env.refusedSoFar();
-            TypedSpec direct = SetTyper.direct(this, origin, env);
-            if (direct != null) {
-                return direct;
-            }
-            env.refusedBackTo(refused);
         }
         // a legacy TDS call's source, met by its form for the first time: typed once, kept for the call (typingOnce)
         LegacyTdsColumns.Sources source = unmet.isEmpty() ? null : unmet.remove(vs);

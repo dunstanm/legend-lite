@@ -150,38 +150,31 @@ final class NewChecker {
         requireClass(t, classFqn);
         for (int i = 0; i < set.lines().size(); i++) {
             com.legend.model.SetBody.Line line = set.lines().get(i);
-            int at = i;
-            // the line's value typed as the node it is; its Pure is written only where no rule types the node
-            bind(t, classFqn, line.property(), line.local(), () -> t.takenUp(set.written().values().get(at).value()),
+            bind(t, classFqn, line.property(), line.local(),
+                    line.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
                     () -> value(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
     }
 
-    /** The instance a construction among a set's nodes builds, each binding typed as the node it is; null where
-     *  one has no rule yet, or is refused in words its Pure gives. */
+    /** The instance a construction among a set's nodes builds, each binding typed as the node it is; null for a
+     *  construction no rule types. */
     static @com.legend.base.Nullable TypedSpec ofMade(Typer t, com.legend.model.SetNode.Made made, Env env) {
         String classFqn = made.className();
         if (classFqn.isEmpty() || JsonChecker.isArray(t, classFqn)) {
             return null;
         }
-        int refused = env.refusedSoFar();
-        try {
-            Map<String, TypedSpec> properties = new LinkedHashMap<>();
-            requireClass(t, classFqn);
-            for (com.legend.model.SetNode.Bound bound : made.properties()) {
-                // an expression a person wrote is the Pure a refusal of it shows
-                bind(t, classFqn, bound.name(), bound.isLocal(),
-                        bound.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
-                        () -> value(t, bound.value(), env), properties, env);
-            }
-            return made(t, classFqn, java.util.List.of(), properties,
-                    com.legend.compiler.spec.typed.Evaluation.of(made), env);
-        } catch (NoRule none) {
-            env.refusedBackTo(refused);
-            return null;
+        Map<String, TypedSpec> properties = new LinkedHashMap<>();
+        requireClass(t, classFqn);
+        for (com.legend.model.SetNode.Bound bound : made.properties()) {
+            // an expression a person wrote is the Pure a refusal of it shows
+            bind(t, classFqn, bound.name(), bound.isLocal(),
+                    bound.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
+                    () -> value(t, bound.value(), env), properties, env);
         }
+        return made(t, classFqn, java.util.List.of(), properties,
+                com.legend.compiler.spec.typed.Evaluation.of(made), env);
     }
 
     /** A binding's value typed as the node it is: an expression a person wrote as a record's field is
@@ -196,20 +189,12 @@ final class NewChecker {
         return t.synthRecordField(written, env);
     }
 
-    /** A binding that is typed, or refused, from its Pure, which its holder does not have. */
-    private static final class NoRule extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        NoRule() {
-            super(null, null, false, false);
-        }
-    }
-
-    /** The Pure a binding is written as, from {@code written}. */
-    private static com.legend.protocol.spec.ValueSpecification pure(
+    /** The Pure {@code name}'s binding is written as. A binding the normalizer built has none, and is typed as the
+     *  node it is: one no rule types is an error of lite's own. */
+    private static com.legend.protocol.spec.ValueSpecification pure(String classFqn, String name,
             java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written) {
         if (written == null) {
-            throw new NoRule();
+            throw new IllegalStateException("no rule types the value of '" + name + "' of '" + classFqn + "'");
         }
         return written.get();
     }
@@ -232,7 +217,7 @@ final class NewChecker {
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
             TypedSpec known = read == null ? null : read.get();
-            properties.put(name, known != null ? known : field(t, pure(written), env));
+            properties.put(name, known != null ? known : field(t, pure(classFqn, name, written), env));
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -383,7 +368,7 @@ final class NewChecker {
             java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
         TypedSpec known = read == null ? null : read.get();
-        TypedSpec value = known != null ? known : field(t, pure(written), env);
+        TypedSpec value = known != null ? known : field(t, pure(classFqn, name, written), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
@@ -391,7 +376,7 @@ final class NewChecker {
             if (written == null || env.setFunction()) {
                 throw new TypeInferenceException("property '" + name + "' of '" + classFqn + "': " + e.getMessage());
             }
-            String v = String.valueOf(pure(written));
+            String v = String.valueOf(written.get());
             throw new TypeInferenceException("property '" + name + "' of '"
                     + classFqn + "': " + e.getMessage()
                     + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)

@@ -126,16 +126,17 @@ public final class SpecCompiler {
         return compile(fn, true);
     }
 
-    /** {@link #compile(TypedFunction)} with {@code fn} typed whole, from its body written as Pure: what a set typed
-     *  from its record, with its parent's parts, must type the same as ({@link #checkSet}; the comparison is
+    /** {@link #compile(TypedFunction)} with {@code fn} typed whole, from its own record alone: what a set typed
+     *  with its parent's parts must type the same as ({@link #checkSet}; the comparison is
      *  {@code ExtendedSetTest}'s). */
     CompiledFunction compileWhole(TypedFunction fn) {
         return compile(fn, false);
     }
 
-    private CompiledFunction compile(TypedFunction fn, boolean fromRecord) {
+    /** {@code sharing}: a set that extends another takes its parent's parts, and the typing is kept. */
+    private CompiledFunction compile(TypedFunction fn, boolean sharing) {
         com.legend.base.RunScope.planning("type a spec");
-        CompiledFunction cached = fromRecord ? memo.get(fn) : null;
+        CompiledFunction cached = sharing ? memo.get(fn) : null;
         if (cached != null) {
             return cached;
         }
@@ -151,8 +152,8 @@ public final class SpecCompiler {
         List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
             // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
-            cf = fromRecord && fn.body().orElse(null) instanceof com.legend.model.SetBody set
-                    ? checkSet(fn, set, refused) : check(fn, refused, fromRecord);
+            cf = sharing && fn.body().orElse(null) instanceof com.legend.model.SetBody set
+                    ? checkSet(fn, set, refused) : check(fn, refused);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -198,7 +199,7 @@ public final class SpecCompiler {
                 refusing.add(fn);
             }
         }
-        if (fromRecord) {
+        if (sharing) {
             memo.put(fn, cf);
         }
         return cf;
@@ -215,23 +216,23 @@ public final class SpecCompiler {
             @com.legend.base.Nullable List<TypedRefusal> refused) {
         TypedFunction parent = refused == null ? null : ExtendedSet.parentOf(fn, ctx);
         if (refused == null || parent == null || raised.contains(parent)) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         CompiledFunction typedParent;
         try {
             typedParent = compile(parent);
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             raised.add(parent);
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         Map<com.legend.model.SetNode, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
         if (shared.isEmpty()) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         List<TypedRefusal> met = new ArrayList<>();
-        CompiledFunction typed = typer.withPretypedNodes(shared, () -> check(fn, met, true));
+        CompiledFunction typed = typer.withPretypedNodes(shared, () -> check(fn, met));
         if (!ExtendedSet.sameRows(typed, typedParent)) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         refused.addAll(met);
         return typed;
@@ -335,9 +336,8 @@ public final class SpecCompiler {
      * are the common path; earlier statements in a multi-statement body are
      * inferred.
      */
-    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
-            boolean fromRecord) {
-        return typer.inFunctionScope(fn, () -> checkBody(fn, refused, fromRecord));
+    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
+        return typer.inFunctionScope(fn, () -> checkBody(fn, refused));
     }
 
     /** The scope {@code fn}'s body is typed in. {@code refused}: a relational set's function's refusals, added as the
@@ -400,11 +400,19 @@ public final class SpecCompiler {
         return value;
     }
 
+    /** {@code node} of {@code fn}'s body, typed. Every node the normalizer builds has a rule: one without is an error
+     *  of lite's own, never typed another way. */
+    private TypedSpec typed(TypedFunction fn, com.legend.model.SetNode node, Env scope) {
+        TypedSpec typed = SetTyper.direct(typer, node, scope);
+        if (typed == null) {
+            throw new IllegalStateException("no rule types a node of '" + fn.qualifiedName() + "'");
+        }
+        return typed;
+    }
+
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
-     *  function. {@code fromRecord}: a body held as a set's record is typed from the record ({@link SetChecker}),
-     *  its rows typed as a statement is; else from the Pure it reads as. */
-    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
-            boolean fromRecord) {
+     *  function. A body the normalizer built is typed from its nodes ({@link SetTyper}, {@link SetChecker}). */
+    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
         // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
         // or the model's error raised at run)
         RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
@@ -415,23 +423,17 @@ public final class SpecCompiler {
             throw new TypeInferenceException(
                     "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)");
         }
+        Env scope = scopeOf(fn, refused);
+        if (fn.body().get() instanceof com.legend.model.SetBody set) {
+            TypedSpec rows = typed(fn, set.rows(), scope);
+            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
+        }
+        if (fn.body().get() instanceof com.legend.model.NodeBody nodes) {
+            return new CompiledFunction(fn, List.of(returning(fn, typed(fn, nodes.expression(), scope))));
+        }
         List<ValueSpecification> body = typer.bodyOf(fn);
         if (body.isEmpty()) {
             throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
-        }
-
-        Env scope = scopeOf(fn, refused);
-        if (fromRecord && body instanceof com.legend.model.SetBody set) {
-            Env ofSet = scope.withSet(set);
-            TypedSpec direct = SetTyper.direct(typer, set.rows(), ofSet);
-            TypedSpec rows = direct != null ? direct : statement(typer.takenUp(set.written().rows()), ofSet);
-            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, ofSet))));
-        }
-        if (fromRecord && body instanceof com.legend.model.NodeBody nodes) {
-            Env ofNodes = scope.withSet(nodes);
-            TypedSpec direct = SetTyper.direct(typer, nodes.expression(), ofNodes);
-            return new CompiledFunction(fn, List.of(returning(fn, direct != null ? direct
-                    : statement(typer.takenUp(nodes.written().expression()), ofNodes))));
         }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());
