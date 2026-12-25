@@ -212,6 +212,10 @@ and data only; exec opens the session and runs it.
   readers do not read alike is refused by name (the register's `ingest-csv-layout`). (Added 2026-12-24, with step
   2(f). The user, asked whether a format that says nothing keeps lite's header and double quote or follows Legend
   everywhere: "CSV option B unless it's expensive", B being Legend everywhere.)
+- *A Parquet file* is read by DuckDB's and Snowflake's own readers where the ingest's format says so
+  (`Delta<Parquet>`): its columns are the dataset's by their names, in any order, each of its column's kind, and a
+  file that is otherwise, or holds a value its column does not, is refused by the file's name and the column's (the
+  register's `ingest-parquet-files`). (Added 2026-12-24, with step 2(f).)
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
   Postgres, a `JSON` on DuckDB and on BigQuery. One that is not JSON is refused, but for what a database's own reader
   takes (a comma after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a

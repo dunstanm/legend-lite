@@ -115,6 +115,12 @@ final class LakehouseComposer {
     private static String format(Protocol.PIngestFormat f) {
         List<String> said = layout(f.layout());
         said.addAll(times(f.times()));
+        if (f.scanned().useVectorizedScanner() != null) {
+            said.add("useVectorizedScanner=" + f.scanned().useVectorizedScanner());
+        }
+        if (f.scanned().replaceInvalidCharacters() != null) {
+            said.add("replaceInvalidCharacters=" + f.scanned().replaceInvalidCharacters());
+        }
         if (!f.columnOverrides().isEmpty()) {
             List<String> overrides = new ArrayList<>();
             for (Protocol.PIngestColumnOverride o : f.columnOverrides()) {
