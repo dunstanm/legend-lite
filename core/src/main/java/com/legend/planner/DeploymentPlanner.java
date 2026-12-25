@@ -721,6 +721,11 @@ public final class DeploymentPlanner {
                     if (unlanded != null) {
                         problems.add(of + "'s materialized view " + view.name() + " " + unlanded);
                     }
+                    if (HistoryPlanner.cleaned(view)) {
+                        problems.add(of + "'s materialized view " + view.name() + " has its rows cleaned"
+                                + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its"
+                                + " function gives");
+                    }
                 }
                 if (views) {
                     return;

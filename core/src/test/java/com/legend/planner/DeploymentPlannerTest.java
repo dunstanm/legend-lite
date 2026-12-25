@@ -148,6 +148,11 @@ class DeploymentPlannerTest {
                   BY_DAY( |#I{t::Seen.TRADES}#->select(~[ID, DAY, PX]) ) pk=[ ID ] ingestPartitionColumns=[ DAY ]
                     writeMode=BatchMilestoned;
                 ]
+                Ingest t::Cleaned
+                [
+                  ONCE( |#I{t::Seen.TRADES}#->select(~[ID, PX]) ) writeMode=AppendOnly
+                    preprocessors=[ FilterOutExactDuplicateRecords ];
+                ]
                 """;
         String sources = "sources: [ t::World: [ t::Topics ] ]; ";
         String inTab = sources + "live: t::InTab keep [ appended: LastRows(500) ];";
@@ -156,6 +161,7 @@ class DeploymentPlannerTest {
                 + "Deployment t::InTabDeployment { deploys: [ t::Seen ]; " + inTab + " }\n"
                 + "Deployment t::OfViews { deploys: [ t::Seen, t::Views ]; " + inTab + " }\n"
                 + "Deployment t::OfParts { deploys: [ t::Seen, t::Parted ]; " + inTab + " }\n"
+                + "Deployment t::OfCleaned { deploys: [ t::Seen, t::Cleaned ]; " + inTab + " }\n"
                 + "Deployment t::Served { deploys: [ t::Seen ]; " + onServer + " }\n"
                 + "Deployment t::ServedViews { deploys: [ t::Seen, t::Views ]; " + onServer + " }\n");
         assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
@@ -177,6 +183,10 @@ class DeploymentPlannerTest {
         assertTrue(ofParts.stream().anyMatch(p -> p.contains("the deployment t::OfParts's ingest t::Parted's materialized"
                 + " view BY_DAY is partitioned by [DAY] (ingestPartitionColumns), which its key [ID] does not hold")),
                 ofParts.toString());
+        // and its rows are what its function gives: a setting that cleans a delivery's is refused by name
+        assertEquals(List.of("the deployment t::OfCleaned's ingest t::Cleaned's materialized view ONCE has its rows cleaned"
+                + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its function gives"),
+                DeploymentPlanner.validate(ctx, "t::OfCleaned"));
         // a server whose tables are made at its start
         assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Served"));
         assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, "|#I{t::Seen.DEAR}#")
