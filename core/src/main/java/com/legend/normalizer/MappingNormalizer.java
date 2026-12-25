@@ -2043,7 +2043,15 @@ public final class MappingNormalizer {
     /** A synthesized relational body BEFORE its map terminal composes. {@code again}: the second binding of each
      *  property the set maps twice ({@link #putField}); empty for nearly every set. */
     record RelationalParts(SetNode pipeline, SetNode.Row rowBind,
-                           Map<String, SetNode.Bound> fields, Map<String, SetNode.Bound> again) {
+                           Map<String, SetNode.Bound> fields, Map<String, SetNode.Bound> again, Pipeline state) {
+    }
+
+    /**
+     * A relational set as its mapping's expansion built it, kept while the mapping is expanded: a set that extends
+     * it and maps nothing of its own is built from it ({@link #extended}), not expanded again. {@code set}: the set
+     * as it was expanded; {@code lines}: its record's lines.
+     */
+    record Built(ClassMapping.Relational set, RelationalParts parts, List<com.legend.model.SetBody.Line> lines) {
     }
 
     /** A binding as the set's record holds it, its column named where its value reads one column of the set's own
@@ -2062,17 +2070,122 @@ public final class MappingNormalizer {
                                                               ModelBuilder model,
                                                               MappingLedger ledger,
                                                               @com.legend.base.Nullable SetNode sourceOverride) {
-        RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
         String classFqn = rcm.className();
-        java.util.Set<String> trusted = new java.util.HashSet<>();
-        Map<String, SetNode.Bound> declared = declaredValues(classFqn, parts.fields(), model, trusted);
-        Map<String, SetNode.Bound> again = parts.again();
-        List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
-        declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
-        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key.value(), key.isLocal(),
-                null, false)));
+        Built parent = sourceOverride == null ? ledger.built(rcm.extendsSetId()) : null;
+        Built built = parent == null ? null : extended(md, rcm, parent, model);
+        if (built == null) {
+            int written = ledger.written();
+            RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
+            java.util.Set<String> trusted = new java.util.HashSet<>();
+            Map<String, SetNode.Bound> declared = declaredValues(classFqn, parts.fields(), model, trusted);
+            Map<String, SetNode.Bound> again = parts.again();
+            List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
+            declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
+            again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key.value(),
+                    key.isLocal(), null, false)));
+            built = new Built(rcm, parts, List.copyOf(lines));
+            if (sourceOverride != null || ledger.written() != written) {
+                // what the expansion recorded is recorded against this set's class: a set built from this one
+                // would record nothing
+                return body(built);
+            }
+        }
+        ledger.built(ResolvedMapping.idOf(rcm), built);
+        return body(built);
+    }
+
+    private static com.legend.model.SetBody body(Built built) {
+        String classFqn = built.set().className();
+        RelationalParts parts = built.parts();
+        List<com.legend.model.SetBody.Line> lines = built.lines();
         return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
                 () -> PureWriter.written(classFqn, parts.pipeline(), parts.rowBind(), lines));
+    }
+
+    /**
+     * The set {@code rcm} built from {@code parent}, the set it extends, where it maps its parent's lines and no
+     * other, over its parent's table: its rows are its parent's, under its own filter where it has one, and its
+     * lines its parent's. Null where it is not so, and the set is expanded as any other is.
+     *
+     * <p>A set's expansion reads its lines, its table, its filter, and of its class the declaration of each
+     * property a line names. So a set whose lines are its parent's own, over the same table, whose class declares
+     * each of those properties as its parent's class does, expands to its parent's parts, but for its filter. A
+     * filter that walks no join adds nothing to the pipeline, and is read against the parent's as it would be
+     * against the set's own.
+     */
+    private static @com.legend.base.Nullable Built extended(ResolvedMapping md, ClassMapping.Relational rcm,
+            Built parent, ModelBuilder model) {
+        ClassMapping.Relational of = parent.set();
+        if (!sameLines(rcm.propertyMappings(), of.propertyMappings())
+                || !java.util.Objects.equals(rcm.mainTable(), of.mainTable())
+                || rcm.distinct() || of.distinct() || !rcm.groupBy().isEmpty() || !of.groupBy().isEmpty()
+                || rcm.aggregation() != null || of.aggregation() != null
+                || rcm.sourceUrl() != null || of.sourceUrl() != null
+                || !declaredAlike(rcm.className(), of.className(), rcm.propertyMappings(), model)) {
+            return null;
+        }
+        RelationalParts parts = parent.parts();
+        if (java.util.Objects.equals(rcm.filter(), of.filter())) {
+            return new Built(rcm, parts, parent.lines());
+        }
+        if (of.filter() != null || !(rcm.filter() instanceof FilterMapping.Direct direct)) {
+            return null;
+        }
+        var main = java.util.Objects.requireNonNull(rcm.mainTable(), "relational set without ~mainTable");
+        String mainDb = main.database();
+        String filterDb = switch (direct.filter()) {
+            case FilterPointer.Cross c -> c.db();
+            case FilterPointer.Local l -> mainDb;
+        };
+        DatabaseDefinition.FilterDefinition filter = model.findFilter(filterDb, direct.filter().name()).orElse(null);
+        List<JoinChainEmission.JoinNavSpec> walked = new ArrayList<>();
+        if (filter != null) {
+            JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
+        }
+        if (filter == null || !walked.isEmpty()) {
+            return null;
+        }
+        SetNode rows = applyDirectFilter(parts.pipeline(), rcm, parts.rowBind(), mainDb,
+                canonicalTable(main.table()), parts.state(), model, direct, md);
+        return new Built(rcm, new RelationalParts(rows, parts.rowBind(), parts.fields(), parts.again(),
+                parts.state()), parent.lines());
+    }
+
+    /** Whether {@code lines} are {@code others}, line for line the same objects: a set that extends another and
+     *  writes no line of its own holds its parent's ({@code MappingPrePass}). */
+    private static boolean sameLines(List<PropertyMapping> lines, List<PropertyMapping> others) {
+        if (lines.size() != others.size()) {
+            return false;
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i) != others.get(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether {@code classFqn} declares the property of each of {@code lines} as {@code otherFqn} does: the same
+     *  type, and the same stored property where it is one. */
+    private static boolean declaredAlike(String classFqn, String otherFqn, List<PropertyMapping> lines,
+            ModelBuilder model) {
+        if (classFqn.equals(otherFqn)) {
+            return true;
+        }
+        ClassDefinition cd = model.knowledge().hierarchyClass(classFqn).orElse(null);
+        ClassDefinition other = model.knowledge().hierarchyClass(otherFqn).orElse(null);
+        if (cd == null || other == null) {
+            return false;
+        }
+        for (PropertyMapping line : lines) {
+            String name = line.propertyName();
+            if (!java.util.Objects.equals(model.knowledge().propertyType(cd, name),
+                            model.knowledge().propertyType(other, name))
+                    || model.knowledge().propertyDef(cd, name) != model.knowledge().propertyDef(other, name)) {
+                return false;
+            }
+        }
+        return true;
     }
 
 
@@ -2305,7 +2418,7 @@ public final class MappingNormalizer {
                     rcm.className(), md, model, grouped);
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
-        return new RelationalParts(p.expr, rowBind, fields, again);
+        return new RelationalParts(p.expr, rowBind, fields, again, p);
     }
 
     /**
