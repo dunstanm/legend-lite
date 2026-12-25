@@ -3,11 +3,14 @@
 
 package com.legend.exec;
 
+import com.legend.Compiler;
+import com.legend.Execution;
 import com.legend.executionplan.DataRef;
 import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.planner.DeploymentCommand;
 import com.legend.planner.DeploymentCommand.DatasetFile;
+import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
@@ -123,6 +126,15 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         Sessions.Session held = TestBackends.of(DatabaseType.Databricks).openSession();
         Fixture.on(held).execute("USE SCHEMA " + p.database.own());
         return held;
+    }
+
+    /** {@inheritDoc} Its server signs in to no such database, so on the suite's session. */
+    @Override
+    void answer(Project p, String query, String runtime, Output output) throws IOException {
+        try (Sessions.Session held = session(p, false)) {
+            Execution.run(Compiler.query(p.ctx, query), runtime, SessionSource.given(held), PlanSessions.refusing("a read"),
+                    ProductRun.Establish.AS_GIVEN, output);
+        }
     }
 
     private static final Pattern ITS_OWN_WORDS = Pattern.compile("'[^']*'|\"([^\"]*)\"|\\bVARCHAR\\b");
