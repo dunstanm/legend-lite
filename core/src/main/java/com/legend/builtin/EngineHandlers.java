@@ -48,6 +48,8 @@ public final class EngineHandlers {
     private static final List<String> UNDECLARED_BY_EXTENSIONS;
     /** The platform's surface function ids no declaration carries (EngineHandlersTest holds this empty). */
     private static final List<String> UNMATCHED_SURFACE;
+    /** The packages the registry's functions are declared in ({@link #lastNameReadAt}). */
+    private static final java.util.Set<String> PACKAGES;
     /** The overloads the platform declares nowhere (both censuses), each with its qualified name and parameters read
      *  off its id, under each way a call may write its function: the registry's bare name, and the qualified name
      *  (what {@link #undeclaredAt} answers, by the name as written: no name is cut to find them). */
@@ -82,6 +84,7 @@ public final class EngineHandlers {
         List<String> undeclared = new ArrayList<>();
         List<String> undeclaredByExtensions = new ArrayList<>();
         Map<String, List<Undeclared>> undeclaredByWritten = new LinkedHashMap<>();
+        java.util.Set<String> packages = new java.util.LinkedHashSet<>();
         for (String line : read().split("\n")) {
             if (line.strip().isEmpty() || line.startsWith("#") || line.equals("name\tid\tsource")) {
                 continue;
@@ -92,6 +95,8 @@ public final class EngineHandlers {
             }
             Function f = declared.get(c[1]);
             add(ids, fqns, c[0], c[1], f == null ? null : f.qualifiedName());
+            String path = f == null ? undeclared(c[0], c[1]).fqn() : f.qualifiedName();
+            packages.add(path.substring(0, nameStart(path)));
             if (f == null) {
                 (c[2].equals(CORE) ? undeclared : undeclaredByExtensions).add(c[1]);
                 Undeclared u = undeclared(c[0], c[1]);
@@ -122,6 +127,23 @@ public final class EngineHandlers {
         UNMATCHED_SURFACE = List.copyOf(unmatched);
         undeclaredByWritten.replaceAll((k, v) -> List.copyOf(v));
         UNDECLARED_BY_WRITTEN = java.util.Collections.unmodifiableMap(undeclaredByWritten);
+        PACKAGES = java.util.Collections.unmodifiableSet(packages);
+    }
+
+    /** Where {@code path}'s last name starts, past its package's {@code ::}; 0 for a bare name. */
+    private static int nameStart(String path) {
+        int end = path.lastIndexOf("::");
+        return end < 0 ? 0 : end + 2;
+    }
+
+    /** The name legend-engine reads {@code path} as, which the platform declares nothing at: its last name, where its
+     *  package is one a platform function is registered in, whatever the function; else null. Null too where
+     *  legend-engine registers a function at {@code path} itself, which lite does not carry: that is lite's gap, never
+     *  another function of the same name. */
+    public static @com.legend.base.Nullable String lastNameReadAt(String path) {
+        int start = nameStart(path);
+        return start > 0 && PACKAGES.contains(path.substring(0, start)) && !UNDECLARED_BY_WRITTEN.containsKey(path)
+                ? path.substring(start) : null;
     }
 
     /** The overload {@code id} the registry holds under {@code name}, which the platform declares nowhere: its

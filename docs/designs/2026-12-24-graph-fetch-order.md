@@ -29,10 +29,13 @@ threads, over a table stored in its key's order and over one that is not (median
 | the whole answer | 1,115 / 1,066 ms | 884 / 969 ms |
 | the memory DuckDB takes for 3 million, beyond the table | 225 MB | 5 MB |
 
-**The whole answer of a fetch with no arrays gets no faster, and slower over a table stored in key order.** DuckDB
-streams an unsorted answer in the table's order, so its threads wait on each other: four are no faster than one. Every
-unsorted query of the product streams so today. With DuckDB's `preserve_insertion_order=false` that fetch takes about
-240 ms, but an unsorted answer's order would then change from run to run: the user's choice, not made here.
+**The whole answer of a fetch with no arrays gets no faster, and slower over a table stored in key order.** The cause is
+a fault of DuckDB 2.0.1, not the missing sort: it runs a prepared statement that asks for no order on one core, and lite
+prepares every statement it sends. The sort ran on two or three cores and hid it; every large unsorted query of the
+product pays it today. DuckDB has fixed it for 2.0.2, planned for 2027-01-13. DuckDB alone, one query, prepared: 863 ms
+unsorted and 332 sorted on 2.0.1, 328 and 328 on the test build 2.0.2.dev2612181210. Moving to 2.0.2 is the fix, a
+follow-up. `preserve_insertion_order=false` is no way round it: with it DuckDB 2.0.1 answers a prepared `ORDER BY` out
+of order (6 runs of 6).
 
 ## The rulings it rests on
 
@@ -68,7 +71,8 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 
 - **A union sorted or cut before a graph fetch answers now.** It failed with an internal error, the added sort reading a
   column the cut had dropped. legend-engine sorts and cuts each set of the union apart, a bug of its own (F103), so this
-  is a new difference: register `union-cut-before-a-graph-fetch`, for the user to rule.
+  is a new difference: register `union-cut-before-a-graph-fetch`, ruled by the user, 2026-12-25 ("I accept the 2
+  objects").
 - **A checked fetch's arrays compare strictly.** A defect names its element by its place (`addresses[1]`), so moving
   elements would move what it says. Place and array are read from one array, so they agree at every run.
 - **A constraint over a to-many still picks one row by primary key** (`GraphEmission.firstOf`), where its predicate has
@@ -111,4 +115,4 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 ## Tier and landing
 
 Tier 2, one pull request, with `run-cloud` on its last commit: a graph fetch runs on Snowflake in
-`LookedUpRowsTest`. The user's word for the change is above; the union's row waits for theirs.
+`LookedUpRowsTest`. The user's word for the change is above, and for the union's row in the register.

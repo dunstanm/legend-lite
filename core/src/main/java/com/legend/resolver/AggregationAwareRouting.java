@@ -176,7 +176,7 @@ public final class AggregationAwareRouting {
         }
         for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, classFqn)) {
             if (cb instanceof MappingDefinition.ClassBinding.Relational rb
-                    && rb.source() instanceof MappingDefinition.RelationalSource.Table t
+                    && rb.source() instanceof MappingDefinition.RelationalSource t
                     && t.aggregationAwareMain()) {
                 return cb.setId();
             }

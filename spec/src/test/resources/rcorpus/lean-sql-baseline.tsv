@@ -7,7 +7,7 @@ corpus	DuckDB	meta::pure::executionPlan::tests	0	0	0	0	0	48
 corpus	DuckDB	meta::pure::executionPlan::tests::datetime	0	0	0	0	0	6
 corpus	DuckDB	meta::pure::executionPlan::tests::execution	0	0	0	0	0	3
 corpus	DuckDB	meta::pure::graphFetch::tests::XStore::inMemoryAndRelational	0	0	0	0	0	2
-corpus	DuckDB	meta::pure::graphFetch::tests::XStore::milestoning	4	1961	26644	6	0	2
+corpus	DuckDB	meta::pure::graphFetch::tests::XStore::milestoning	4	1855	26330	6	0	2
 corpus	DuckDB	meta::pure::graphFetch::tests::XStore::ordered	0	0	0	0	0	0
 corpus	DuckDB	meta::pure::graphFetch::tests::XStoreUnion::inMemoryAndRelational	0	0	536	0	0	0
 corpus	DuckDB	meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToMilestonedTargetProperty	1	517	8586	1	0	0
@@ -320,7 +320,7 @@ corpus	H2	meta::pure::executionPlan::tests	0	0	0	0	0	48
 corpus	H2	meta::pure::executionPlan::tests::datetime	0	0	0	0	0	6
 corpus	H2	meta::pure::executionPlan::tests::execution	0	0	0	0	0	3
 corpus	H2	meta::pure::graphFetch::tests::XStore::inMemoryAndRelational	0	0	0	0	0	4
-corpus	H2	meta::pure::graphFetch::tests::XStore::milestoning	4	2525	28748	4	258	2
+corpus	H2	meta::pure::graphFetch::tests::XStore::milestoning	4	2477	28492	4	258	2
 corpus	H2	meta::pure::graphFetch::tests::XStore::ordered	0	0	0	0	0	4
 corpus	H2	meta::pure::graphFetch::tests::XStoreUnion::inMemoryAndRelational	0	0	0	0	0	4
 corpus	H2	meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToMilestonedTargetProperty	1	547	9153	1	0	0

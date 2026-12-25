@@ -103,14 +103,6 @@ final class MappingValidation {
         if (writtenTwice != null) {
             throw ModelBuilder.duplicateClassMappingIds(writtenTwice, md.qualifiedName());
         }
-        // and the index's own rule, as it was: the sets the model holds, the ones lite adds for a runtime's JSON
-        // connections among them, have distinct ids (two it keeps of one id are written twice, and refused above)
-        List<String> dupIds = closure.duplicateIds();
-        if (!dupIds.isEmpty()) {
-            // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
-            throw ModelBuilder.duplicateClassMappingIds(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")),
-                    md.qualifiedName());
-        }
         // the same of the closure's enumeration mappings' ids, after the class mappings' as legend-engine's
         // validateMappingElementIds checks them (legend-pure: "Duplicate mapping found with id"); let through until
         // 2026-12-19 (legend-engine's own compile tests, testDuplicatedEnumerationMappingIds)
@@ -310,8 +302,7 @@ final class MappingValidation {
             @com.legend.base.Nullable Map<String, ClassMapping.Relational> written,
             Map<String, PropertyMapping> lines, ModelBuilder model, ResolvedMapping r) {
         ClassDefinition cd = mappedClass(rcm, model);
-        // a JSON-source set reads its class's properties, nothing else
-        if (cd == null || rcm.sourceUrl() != null) {
+        if (cd == null) {
             return;
         }
         String mapping = r.raw().qualifiedName();
@@ -371,11 +362,10 @@ final class MappingValidation {
         }
     }
 
-    /** Every line of {@code rcm} names a property of {@code cd}, and an embedded mapping's lines one of its class
-     *  (a JSON-source set reads its class's properties, nothing else). {@code view}: {@code rcm} is a view's set. */
+    /** Every line of {@code rcm} names a property of {@code cd}, and an embedded mapping's lines one of its class.
+     *  {@code view}: {@code rcm} is a view's set. */
     private static void lineNames(ClassMapping.Relational rcm, ClassDefinition cd, boolean view, ModelBuilder model,
             LegacyMappingDefinition md) {
-        boolean shaped = rcm.sourceUrl() == null;
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
@@ -397,18 +387,13 @@ final class MappingValidation {
             }
             if (type instanceof com.legend.protocol.TypeExpression.NameRef named) {
                 MappingReferences.binding(pm, named, md.qualifiedName(), model);
-                if (shaped) {
-                    MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
-                }
+                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
             }
         }
     }
 
-    /** No line of {@code rcm} writes a join type on its first join (a JSON-source set has no joins). */
+    /** No line of {@code rcm} writes a join type on its first join. */
     private static void firstJoins(ClassMapping.Relational rcm, LegacyMappingDefinition md) {
-        if (rcm.sourceUrl() != null) {
-            return;
-        }
         for (PropertyMapping pm : rcm.propertyMappings()) {
             MappingReferences.firstJoinUntyped(pm, md.qualifiedName());
         }

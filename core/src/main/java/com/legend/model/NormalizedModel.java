@@ -30,8 +30,7 @@ import java.util.Map;
  * @param elements       structural elements + all functions (user-written and lifted)
  * @param imports        import scope carried through from the parsed model
  * @param legacySurfaces READ-ONLY archive of the pre-Door-1 mapping DSL (the
- *                       authored mapping plus its JSON identity sets) for
- *                       ANALYSIS consumers (static lineage #44) &mdash; the
+ *                       authored mapping) for ANALYSIS consumers (static lineage #44) &mdash; the
  *                       compilation pipeline never reads it
  * @param expansions     the legacy mappings whose expansion waits for the
  *                       first lookup that needs it, in element order (the

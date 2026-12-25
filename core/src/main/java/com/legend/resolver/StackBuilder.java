@@ -998,7 +998,7 @@ final class StackBuilder {
         MappingDefinition.ClassBinding cb = arm.setId() == null ? null
                 : sources.findBinding(mapping, arm.classFqn(), arm.setId(), new LinkedHashSet<>());
         if (cb instanceof MappingDefinition.ClassBinding.Relational rb
-                && rb.source() instanceof MappingDefinition.RelationalSource.Table st) {
+                && rb.source() instanceof MappingDefinition.RelationalSource st) {
             return st.database().equals(store)
                     && bareTable(st.table()).equalsIgnoreCase(bareTable(table));
         }
