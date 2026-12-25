@@ -8,7 +8,10 @@ connection. Asked of legend-engine with 32 texts, each as a `Date`, a `DateTime`
 | `2020-01-02T03:04:05-0500`, `...+0100`, also after a minute or a fraction | the instant, in UTC | the offset dropped: a wrong time | the instant, in UTC |
 | `...+01:00`, `...-05`, an offset after an hour alone, an offset with a space for the `T` | refused | the offset dropped, or refused | refused by name |
 | `.123456789`, any digit past the sixth that is not zero | kept | cut to six digits | refused by name (register: `json-source-date-digits`), on Trino and Snowflake kept |
-| nine digits that end in zeros, no offset, `Z`, a day alone | answers | answers | the same |
+| nine digits that end in zeros, no offset, `Z`, a day alone | answers | answers; on ClickHouse a date that ends in `Z` was null | the same, on ClickHouse too |
+
+Held on DuckDB, H2 and SQLite (`JsonM2MIntegrationTest`) and on MariaDB, MySQL, Trino, ClickHouse and Postgres
+(`DataSourceServersTest`); not run on Snowflake, BigQuery and Databricks.
 
 What was wrong: the text was cast to a date-time, and a cast drops an offset and cuts digits. Now `valuesIn`, the reader of
 a document's lists, reads a date too, as `SqlFn.JSON_DATE_TIME`, which every dialect writes (`dialect.JsonDateTime`).

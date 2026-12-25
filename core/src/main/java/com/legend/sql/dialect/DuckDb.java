@@ -269,8 +269,7 @@ public class DuckDb extends AnsiSqlRenderer {
     /** {@inheritDoc} Its cast to a zoned date-time, one without an offset read in the session's zone, UTC. */
     @Override
     protected SqlExpr dateTimeInUtc(SqlExpr text) {
-        return SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"),
-                new SqlExpr.Cast(text, com.legend.sql.SqlType.Scalar.TIMESTAMPTZ, SqlExpr.Reason.USER));
+        return JsonDateTime.zoned(text);
     }
 
     /** A Date and a DateTime parameter are upstream's own type, DuckDB's microsecond {@code TIMESTAMP}

@@ -66,6 +66,11 @@ final class JsonDateTime {
                 SqlExpr.Reason.USER);
     }
 
+    /** {@code text} cast to a zoned date-time, as its date-time in UTC. */
+    static SqlExpr zoned(SqlExpr text) {
+        return SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), cast(text, SqlType.Scalar.TIMESTAMPTZ));
+    }
+
     private static SqlExpr cast(SqlExpr e, SqlType to) {
         return new SqlExpr.Cast(e, to, SqlExpr.Reason.USER);
     }
