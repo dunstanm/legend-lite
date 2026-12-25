@@ -258,6 +258,10 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         if (!com.legend.protocol.IngestWords.FORMATS.contains(type)) {
             throw c.error("unknown format '" + type + "' (CSV, Parquet, JSON, Avro)");
         }
+        if (type.equals("Parquet") && c.peek() == TokenType.PAREN_OPEN) {
+            return new Protocol.PIngestFormat(type, Protocol.PIngestLayout.UNSAID, new Protocol.PIngestTimes(null, null,
+                    null), List.of(), parseScan(c));
+        }
         if (!type.equals("CSV") || c.peek() != TokenType.PAREN_OPEN) {
             return new Protocol.PIngestFormat(type);
         }
@@ -306,6 +310,30 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 (String) layout.get("recordDelimiter"), (Long) layout.get("headerRowsToSkipCount"),
                 (Boolean) layout.get("parseHeader"), (String) layout.get("quoteCharacter"),
                 (String) layout.get("escapeCharacter"), (Boolean) layout.get("replaceInvalidCharacters")), times, overrides);
+    }
+
+    /** {@code (useVectorizedScanner=true, replaceInvalidCharacters=false)}. */
+    private static Protocol.PIngestScan parseScan(TokenStreamCursor c) {
+        Boolean vectorized = null;
+        Boolean replace = null;
+        Set<String> seen = new HashSet<>();
+        c.expect(TokenType.PAREN_OPEN);
+        while (c.peek() != TokenType.PAREN_CLOSE) {
+            String key = c.parseIdentifier();
+            TokenStreamCursor.once(seen, key, c);
+            c.expect(TokenType.EQUAL);
+            switch (key) {
+                case "useVectorizedScanner" -> vectorized = SectionParse.booleanValue(c);
+                case "replaceInvalidCharacters" -> replace = SectionParse.booleanValue(c);
+                default -> throw c.error("unknown Parquet field '" + key + "' (useVectorizedScanner,"
+                        + " replaceInvalidCharacters)");
+            }
+            if (c.peek() != TokenType.PAREN_CLOSE) {
+                c.expect(TokenType.COMMA);
+            }
+        }
+        c.expect(TokenType.PAREN_CLOSE);
+        return new Protocol.PIngestScan(vectorized, replace);
     }
 
     /** {@code (dateFormat='...', timestampFormat='...', timeZone='...')}, and the fields {@code of} has {@code besides},
