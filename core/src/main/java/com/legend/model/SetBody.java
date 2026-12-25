@@ -50,7 +50,6 @@ public final class SetBody extends AbstractList<ValueSpecification> implements R
     private final Supplier<Written> writer;
     private final Object construction = new Object();
     private volatile @Nullable Written written;
-    private volatile @Nullable List<ValueSpecification> statements;
 
     public SetBody(String classFqn, SetNode rows, SetNode.Row row, List<Line> lines, Supplier<Written> writer) {
         this.classFqn = Objects.requireNonNull(classFqn, "classFqn");
@@ -106,12 +105,8 @@ public final class SetBody extends AbstractList<ValueSpecification> implements R
 
     @Override
     public ValueSpecification get(int index) {
-        List<ValueSpecification> s = statements;
-        if (s == null) {
-            s = List.of(written().function());
-            statements = s;
-        }
-        return s.get(index);
+        Objects.checkIndex(index, 1);
+        return written().function();
     }
 
     @Override

@@ -22,9 +22,12 @@ final class TdsNullForms {
     }
 
     static boolean isBareTdsNull(ValueSpecification v) {
-        return v instanceof PackageableElementPtr ref
-                && (ref.fullPath().equals("TDSNull")
-                        || ref.fullPath().equals("meta::pure::tds::TDSNull"));
+        return v instanceof PackageableElementPtr ref && named(ref.fullPath());
+    }
+
+    /** Whether {@code fullPath} is the name a bare reference to the null of a cell is written by. */
+    static boolean named(String fullPath) {
+        return fullPath.equals("TDSNull") || fullPath.equals("meta::pure::tds::TDSNull");
     }
 
     /** A collection literal's element: the bare TDSNull becomes the

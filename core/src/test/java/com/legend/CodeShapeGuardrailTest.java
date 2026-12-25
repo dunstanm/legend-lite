@@ -203,6 +203,14 @@ class CodeShapeGuardrailTest {
             // set's record read as its function's body written as Pure writes that Pure on the first read and keeps
             // it -- set once, under the record's own lock, never reassigned after; LazyRows.computed's shape
             "SetBody.written",
+            // 2026-12-25 (the mapping compile's step 2, PR #601): SetBody.written's shape for the other functions the
+            // normalizer writes (an association's, a view's, a union's): the body's nodes written as Pure on the
+            // first read and kept -- set once, under the body's own lock, never reassigned after
+            "NodeBody.written",
+            // 2026-12-25 (the mapping compile's step 2, PR #601): how many times an expansion wrote to its ledger,
+            // one ledger an expansion. Read before and after one set is expanded: a set whose expansion wrote
+            // nothing is kept for the sets that extend it, which are built from it and so write nothing either
+            "MappingLedger.written",
             // a session's write mark (2026-10-29, the result boundary program's track B, B1b): set when a writing
             // statement is about to run on the session, cleared when its seeds are re-established; the same
             // lifecycle as the session's connection (SessionState lives in a weak map keyed by it). The body

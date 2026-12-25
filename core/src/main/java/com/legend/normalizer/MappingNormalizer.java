@@ -2046,12 +2046,13 @@ public final class MappingNormalizer {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> mainDb;
         };
-        DatabaseDefinition.FilterDefinition filter = model.findFilter(filterDb, direct.filter().name()).orElse(null);
+        // the record refuses an unknown filter first (MappingReferences)
+        DatabaseDefinition.FilterDefinition filter = model.findFilter(filterDb, direct.filter().name())
+                .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.filterNotFound(
+                        direct.filter().name(), filterDb, rcm.className(), md.qualifiedName())));
         List<JoinChainEmission.JoinNavSpec> walked = new ArrayList<>();
-        if (filter != null) {
-            JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
-        }
-        if (filter == null || !walked.isEmpty()) {
+        JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
+        if (!walked.isEmpty()) {
             return null;
         }
         SetNode rows = applyDirectFilter(parts.pipeline(), rcm, parts.rowBind(), mainDb,
@@ -2081,11 +2082,14 @@ public final class MappingNormalizer {
         if (classFqn.equals(otherFqn)) {
             return true;
         }
-        ClassDefinition cd = model.knowledge().hierarchyClass(classFqn).orElse(null);
-        ClassDefinition other = model.knowledge().hierarchyClass(otherFqn).orElse(null);
-        if (cd == null || other == null) {
+        // a class the model lacks is like no other: its set is expanded as any set is
+        java.util.Optional<ClassDefinition> own = model.knowledge().hierarchyClass(classFqn);
+        java.util.Optional<ClassDefinition> parents = model.knowledge().hierarchyClass(otherFqn);
+        if (own.isEmpty() || parents.isEmpty()) {
             return false;
         }
+        ClassDefinition cd = own.get();
+        ClassDefinition other = parents.get();
         for (PropertyMapping line : lines) {
             String name = line.propertyName();
             if (!java.util.Objects.equals(model.knowledge().propertyType(cd, name),
@@ -3426,8 +3430,7 @@ public final class MappingNormalizer {
             if (v instanceof SetNode.Pure user) {
                 // a value a person wrote as Pure takes the same wraps, read as it was written
                 ValueSpecification w = user.written();
-                if (w instanceof AppliedFunction gf && com.legend.builtin.NativeFn.RowGetter.GET.property().equals(gf.function())
-                        && primitiveName != null) {
+                if (w instanceof AppliedFunction gf && untypedGet(gf.function()) && primitiveName != null) {
                     w = Calls.platform("to", List.of(w, Calls.type(primitiveName)));
                 }
                 if ("Boolean".equals(primitiveName)) {
@@ -3436,8 +3439,7 @@ public final class MappingNormalizer {
                 exempt = w instanceof AppliedFunction af && takenAsItIs(af.function(), af.referents());
                 v = w == user.written() ? v : new SetNode.Pure(w);
             } else {
-                if (v instanceof SetNode.Call gf && com.legend.builtin.NativeFn.RowGetter.GET.property().equals(gf.function())
-                        && primitiveName != null) {
+                if (v instanceof SetNode.Call gf && untypedGet(gf.function()) && primitiveName != null) {
                     v = SetNodes.platform("to", List.of(v,
                             SetNodes.type(primitiveName)));
                 }
@@ -3456,6 +3458,11 @@ public final class MappingNormalizer {
                     : new SetNode.Bound(name, value, key.isLocal()));
         });
         return wrapped;
+    }
+
+    /** Whether {@code function} is the read of a variant's field with no type stated. */
+    private static boolean untypedGet(String function) {
+        return com.legend.builtin.NativeFn.RowGetter.GET.property().equals(function);
     }
 
     /** Whether a call of these names is a value a to-one property takes as it is: a navigation or a construction. */

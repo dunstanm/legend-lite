@@ -167,8 +167,7 @@ final class Overloads {
             return null;
         }
         TypedSpec recv = a.args().get(0);
-        int cut = af.function().lastIndexOf("::");
-        String simple = cut < 0 ? af.function() : af.function().substring(cut + 2);
+        String simple = d.name();
         java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
         if (!(recv.info().multiplicity() instanceof Multiplicity.Bounded rb1
                 && rb1.lower() == 1)) {

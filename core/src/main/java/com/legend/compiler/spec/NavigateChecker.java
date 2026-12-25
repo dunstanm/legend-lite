@@ -65,11 +65,12 @@ final class NavigateChecker {
                     + " (rel, ~alias: Target.all(), <target rows>, {s,t|cond}[, 'setId'])");
         }
         LambdaFunction extent = cs.function1();
+        java.util.function.IntFunction<TypedSpec> operand = i -> t.synth(af.parameters().get(i), env);
         TypedSpec navigate = legacyOf(t, sig, cs.name(), cs.alias(),
                 arity == 5 ? ((CString) af.parameters().get(4)).value() : null,
-                () -> t.synth(af.parameters().get(0), env),
+                () -> operand.apply(0),
                 (against, b) -> t.typeLambda(extent, against, b, env),
-                () -> t.synth(af.parameters().get(2), env),
+                () -> operand.apply(2),
                 (against, b) -> t.typeLambda(condLam, against, b, env));
         return java.util.Objects.requireNonNull(navigate, "navigate");
     }

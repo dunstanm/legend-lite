@@ -77,8 +77,8 @@ final class SetTyper {
             case SetNode.EnumOf value -> t.enumValue(value.fullPath(), value.value());
             case SetNode.Many many -> t.collectionOf(many.values().size(),
                     at -> direct(t, many.values().get(at), env));
-            // TDSNull, written bare, is the null of a cell: the typing of its Pure
-            case SetNode.Element element -> element.fullPath().endsWith("TDSNull") ? null
+            // the null of a cell, written bare: the typing of its Pure
+            case SetNode.Element element -> TdsNullForms.named(element.fullPath()) ? null
                     : t.classReference(element.fullPath());
             case SetNode.TypeOf type -> t.typeRef(type.name());
             // a column that states a function is typed against the call it is given to
@@ -133,9 +133,8 @@ final class SetTyper {
             }
             args.add(arg);
         }
-        // a getter of a legacy TDS's row is a read of the row's column
-        if (!args.isEmpty() && com.legend.builtin.NativeFn.RowGetter.of(call.function()).isPresent()
-                && Typer.tdsReceiver(args.get(0).info().type())) {
+        // a call on a legacy TDS's row may be a getter, which is a read of the row's column
+        if (!args.isEmpty() && Typer.tdsReceiver(args.get(0).info().type())) {
             return null;
         }
         return t.applyGenericTyped(call.function(), call.referents(), args, env);
@@ -198,13 +197,13 @@ final class SetTyper {
                 }
                 Application applied = t.resolveTyped(call.function(), call.referents(),
                         List.of(value, t.typeRef(to.name())));
-                yield applied == null ? null : CastChecker.of(t, applied, call.function(), null);
+                yield applied == null ? null : t.cast(applied, call.function(), null);
             }
             case NEW -> parameters.size() == 2 && parameters.get(0) instanceof SetNode.Element
                     && parameters.get(1) instanceof SetNode.Made made ? NewChecker.ofMade(t, made, env) : null;
             case GET_ALL -> {
                 if (parameters.size() != 1 || !(parameters.get(0) instanceof SetNode.Element of)
-                        || of.fullPath().endsWith("TDSNull")) {
+                        || TdsNullForms.named(of.fullPath())) {
                     yield null;
                 }
                 Application applied = t.resolveTyped(call.function(), call.referents(),
@@ -350,7 +349,7 @@ final class SetTyper {
 
     /** {@code call} by the form's own name where it is written by its full name, as the form's rule reads it. */
     private static SetNode.Call named(SetNode.Call call, String form) {
-        return call.function().contains("::") ? SetNodes.platform(form, call.parameters()) : call;
+        return ResolvedNames.full(call.function()) ? SetNodes.platform(form, call.parameters()) : call;
     }
 
     /** Whether {@code node} is one column specification or a list of them, none an aggregate and, where

@@ -1034,10 +1034,7 @@ final class Typer {
         if (rt != null) {
             Property.Derived d = ownedByVariable(af.function(), rt, af.parameters().size());
             if (d != null && rt.multiplicity() instanceof Multiplicity.Bounded rb) {
-                // the call may already carry an import-resolved FQN (meta::pure::tds::join):
-                // the property is looked up by its simple name
-                int sep = af.function().lastIndexOf("::");
-                String simple = sep < 0 ? af.function() : af.function().substring(sep + 2);
+                String simple = d.name();
                 java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
                 if (rb.lower() != 1) {
                     qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
@@ -1329,7 +1326,7 @@ final class Typer {
                 }
                 yield applyGeneric(af, env);
             }
-            case CAST, TO, TO_MANY -> CastChecker.check(this, af, env);
+            case CAST, TO, TO_MANY -> cast(checkGeneric(af, env), af.function(), af.pos());
             // typeAsDeclared: the MAPPING-side type assertion (engine
             // parity — the engine types binding reads by the DECLARED
             // property and never casts the SQL). Shape (value, @Type):
@@ -1439,6 +1436,12 @@ final class Typer {
 
     Application checkGeneric(AppliedFunction af, Env env) {
         return overloads.checkGeneric(af, env);
+    }
+
+    /** {@code function}, a cast or a conversion, applied as {@code applied}: the cast's rules, for operands typed
+     *  from syntax and from a set's nodes alike. */
+    TypedSpec cast(Application applied, String function, com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
+        return CastChecker.check(this, applied, function, pos);
     }
 
     Application checkGeneric(AppliedFunction af, Env env, @com.legend.base.Nullable Type expected) {

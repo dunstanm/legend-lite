@@ -5,7 +5,6 @@ import com.legend.error.TypeInferenceException;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTypeRef;
-import com.legend.protocol.spec.AppliedFunction;
 
 /**
  * Type conversions (engine {@code CastChecker} + {@code TypeConversionChecker}):
@@ -22,12 +21,8 @@ final class CastChecker {
     private CastChecker() {
     }
 
-    static TypedSpec check(Typer t, AppliedFunction af, Env env) {
-        return of(t, t.checkGeneric(af, env), af.function(), af.pos());
-    }
-
     /** {@code function}, a cast or a conversion, applied as {@code a}. */
-    static TypedSpec of(Typer t, Application a, String function,
+    static TypedSpec check(Typer t, Application a, String function,
             com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
         if (a.args().size() != 2 || !(a.args().get(1) instanceof TypedTypeRef ref)) {
             throw new TypeInferenceException(function + " expects (source, @Type)");
