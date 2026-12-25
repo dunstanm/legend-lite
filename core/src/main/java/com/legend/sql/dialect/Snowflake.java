@@ -75,6 +75,12 @@ public class Snowflake extends AnsiSqlRenderer {
         return "Snowflake";
     }
 
+    /** {@inheritDoc} Nine: its {@code TIMESTAMP_NTZ} is of nine. */
+    @Override
+    protected int castFractionDigits() {
+        return 9;
+    }
+
     /** {@inheritDoc} 9: its {@code TIMESTAMP_NTZ} keeps nanoseconds (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {
@@ -1676,7 +1682,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, a.get(0));
             // a Float's full-precision text: Snowflake's own casts, never laid out (floatFullText)
             case FLOAT_FULL_TEXT -> floatFullText(writer, a.get(0));
-            case ERF, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case ERF, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());

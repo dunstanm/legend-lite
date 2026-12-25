@@ -4414,10 +4414,7 @@ public final class Lowerer {
                             LegendCompileException.Phase.LOWER,
                             com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
                 }
-                yield p.info().multiplicity().isMany()
-                        ? new SqlExpr.Cast(e,
-                                new SqlType.Array(PureSql.type(leaf)), SqlExpr.Reason.DECLARED)
-                        : new SqlExpr.Cast(e, PureSql.type(leaf), SqlExpr.Reason.DECLARED);
+                yield VariantShapes.leafOf(p, vc, e);
             }
             case TypedPropertyAccess p when p.source()
                         instanceof TypedNewInstance ni -> {
