@@ -321,7 +321,8 @@ interface Sql {
 // 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
 // statement's sort keys; this runner reads a plan's statements, not its tree
 // 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be `located`, a
-// file the database reads where it is; this runner's databases read none, so it refuses one by name
+// file the database reads where it is: nothing is sent for it where the plan is sent whole (wholePlan), and a DuckDB, which
+// reads none, refuses one by name
 const PLAN_VERSION = 68;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
@@ -782,6 +783,66 @@ export async function runPlanRows(plan: PlanText, session: PlanSession, o: RunOp
   let answered: PlanRows | undefined;
   await runAnswer(plan, session, o, (columns, rows) => { answered = { columns, rows }; });
   return answered;
+}
+
+/** The connection a plan runs on, as the model declares it. */
+interface PlanConnection { readonly name: string; readonly specification: unknown }
+
+/** A statement of a plan sent whole, and what a raise of its own means. */
+export interface WholeStatement { readonly sql: PlannedSql; readonly sites: readonly Site[] }
+
+/** A plan to be sent whole: the connection it runs on, its statements in order, and the columns its last one answers. */
+export interface WholePlan {
+  readonly connection: PlanConnection;
+  readonly statements: readonly WholeStatement[];
+  readonly columns: readonly Column[];
+}
+
+/**
+ * A DEPLOYMENT'S COMMAND AS ONE REQUEST, for a database asked over HTTPS, whose session is one request's (Snowflake's): its
+ * target's session statements, then its steps' in order, the last one's rows its answer. Refused by name, before anything is
+ * sent, where it cannot go so: a file whose bytes its runner would send, a value bound, or a transaction its runner would
+ * open.
+ */
+export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
+  const { root, parameters } = read(plan);
+  const steps = root?._type === 'sequence' ? (root as { readonly steps: readonly Step[] }).steps : undefined;
+  if (steps === undefined || !Array.isArray(parameters) || parameters.length > 0) {
+    throw new PlanRefusal(`a deployment's command is a sequence of steps with no parameters, not a ${String(root?._type)}`);
+  }
+  const last = steps.at(-1) as Extract<Step, { _type: 'tdsResult' }> | undefined;
+  if (last?._type !== 'tdsResult' || steps.some((s) => s._type === 'tdsResult' && s !== last)) {
+    throw new PlanRefusal("a deployment's command answers one typed result, its last step's");
+  }
+  const target = checkTarget(last.sql, { databaseType, run: async () => [] }, {});
+  if (target.transaction !== undefined && target.transaction !== null) throw new PlanRefusal('a plan whose runner opens its transaction is not sent whole');
+  const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = required(target.session, "its target's session").map((text) => ({ text }));
+  for (const step of steps) {
+    const its = isLoad(step) ? step.target : stepSql(step).target;
+    if (JSON.stringify(its) !== JSON.stringify(target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
+    if (isLoad(step)) {
+      statements.push(...carried(step).map((text) => ({ text })));
+      continue;
+    }
+    const sql = stepSql(step);
+    if (sql.slots.length > 0 || (sql.regions ?? []).length > 0 || sql.stamp !== undefined || (step as { readonly count?: unknown }).count != null) {
+      throw new PlanRefusal('a statement sent with others binds no value and counts none');
+    }
+    statements.push({ text: sql.statement, ...(sql.sites && { sites: sql.sites }) });
+  }
+  const { connection } = target.database as { readonly connection: PlanConnection };
+  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), columns: last.columns };
+}
+
+/** The statements of a load sent with the rest of its plan: a file its database reads where it is sends none. */
+function carried(load: LoadNode): string[] {
+  if (load.cadence !== 'AT_STEP') throw new PlanRefusal(`a load among a plan's steps is AT_STEP, not ${load.cadence}`);
+  return load.steps.flatMap((step) => {
+    if (step._type === 'statement') return [(step as { readonly sql: string }).sql];
+    if (step._type === 'located') return [];
+    throw new PlanRefusal(step._type === 'file' ? `the file '${(step as Extract<LoadStep, { _type: 'file' }>).ref.name}' is sent to its database by its runner,`
+      + ' and a page sends this one none: name it by the address its database reads it at' : `a delivery's step is a statement or a file, not a ${step._type}`);
+  });
 }
 
 /** The run both share: the plan's steps run on `session`, its one answer handed to `answer`, which decides nothing. */

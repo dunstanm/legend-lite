@@ -1287,6 +1287,7 @@
     "//engine-client:duckdb_live_test",
     "//engine-client:node_duckdb_test",
     "//engine-client:plan_runner_test",
+    "//engine-client:snowflake_commands_test",
     "//engine-client:warehouse_corpus_test",
     "//query-store:wasm_test",
     "//query:load_test",
@@ -2354,6 +2355,7 @@
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",
    "//engine-client:snap_test",
+   "//engine-client:snowflake_commands_test",
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
@@ -2410,6 +2412,7 @@
  "unmeasured": [
   "//core:deployment_cases_test",
   "//engine-client:deployment_cases_test",
+  "//engine-client:snowflake_commands_test",
   "//python:deployment_test"
  ]
 }
