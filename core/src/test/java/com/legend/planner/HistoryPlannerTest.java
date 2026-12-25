@@ -338,8 +338,10 @@ class HistoryPlannerTest {
             refused(appended(versioned.replace(" pk=[ ID ]", "") + " preprocessors=[ " + highest + " ];"), on,
                     "says TakeMaxVersionFieldRecord and names no key (pk=[ ... ]): the highest version is each key's");
         }
-        refused(appended(versioned + " preprocessors=[ TrimTrailingWhitespace ];"), "t::Billed", "has its deliveries cleaned"
-                + " (preprocessors=[ ... ]), which lite does not do on a BigQuery database yet");
+        for (String setting : List.of("TrimTrailingWhitespace", "TakeMaxVersionFieldRecord")) {
+            refused(appended(versioned + " preprocessors=[ " + setting + " ];"), "t::Billed", "has its deliveries cleaned"
+                    + " (preprocessors=[ ... ]), which lite does not do on a BigQuery database yet");
+        }
         for (String[] wrong : new String[][] {
                 {"'NOPE'", "'s version field 'NOPE' is not one of its columns"},
                 {"'NOTE'", "'s version field 'NOTE' is typed VARCHAR"},
@@ -360,8 +362,10 @@ class HistoryPlannerTest {
                     + settings + " ]; ]", "t::Trades, t::Views", on);
             String cleaned = "the deployment t::D's materialized view t::Views.V has its rows cleaned (preprocessors=[ ... ]),"
                     + " which a refresh does not do yet: a view's rows are what its function gives";
+            // one that says too little to clean anything among them
             for (String setting : List.of("FilterOutExactDuplicateRecords", highest, "TrimLeadingWhitespace",
-                    "OverwriteOnSnapshot, TrimTrailingWhitespace")) {
+                    "OverwriteOnSnapshot, TrimTrailingWhitespace", "TakeMaxVersionFieldRecord", "TakeMaxVersionFieldRecord()",
+                    "TakeMaxVersionFieldRecord(requireIncreasingVersion=true)")) {
                 assertEquals(List.of(cleaned), DeploymentPlanner.validate(view.apply(setting), "t::D"), on + " " + setting);
                 // and no refresh of it is planned
                 assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(view.apply(

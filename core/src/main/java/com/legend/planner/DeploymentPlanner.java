@@ -697,8 +697,7 @@ public final class DeploymentPlanner {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
-                if (deployed.datasetNames(ctx).contains(d.name()) && d.preprocessors().stream().anyMatch(p ->
-                        !(p instanceof Protocol.PIngestOverwriteOnSnapshot))) {
+                if (deployed.datasetNames(ctx).contains(d.name()) && HistoryPlanner.cleaned(d)) {
                     problems.add(where + "'s dataset " + ingest.qualifiedName() + "." + d.name() + " has its deliveries cleaned"
                             + " (preprocessors=[ ... ]), which a live target does not do yet");
                 }

@@ -200,6 +200,12 @@ public final class HistoryPlanner {
         }
     }
 
+    /** Whether {@code d} names a setting that cleans a delivery: any of its preprocessors but the one that says how a
+     *  snapshot lands. One that says too little to clean anything is named all the same. */
+    static boolean cleaned(Protocol.PIngestDataset d) {
+        return d.preprocessors().stream().anyMatch(p -> !(p instanceof Protocol.PIngestOverwriteOnSnapshot));
+    }
+
     private static Cleaning cleaning(Protocol.PIngestDataset d) {
         Protocol.PIngestTakeMaxVersionFieldRecord highest = d.preprocessors().stream()
                 .filter(Protocol.PIngestTakeMaxVersionFieldRecord.class::isInstance)
@@ -717,7 +723,7 @@ public final class HistoryPlanner {
                     + " is replaced";
         }
         Cleaning cleaning = cleaning(d);
-        if (cleaning.any() && !landingOn(type).cleansADelivery()) {
+        if (cleaned(d) && !landingOn(type).cleansADelivery()) {
             return "has its deliveries cleaned (preprocessors=[ ... ]), which lite does not do on a " + type
                     + " database yet";
         }
@@ -767,7 +773,7 @@ public final class HistoryPlanner {
      *  it is planned ({@link Reads}). */
     static @Nullable String unkeptView(IngestDefinition ingest, Protocol.PIngestDataset d,
             ConnectionDefinition.DatabaseType type) {
-        if (cleaning(d).any()) {
+        if (cleaned(d)) {
             return "has its rows cleaned (preprocessors=[ ... ]), which a refresh does not do yet: a view's rows are what"
                     + " its function gives";
         }
