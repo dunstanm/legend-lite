@@ -1217,6 +1217,229 @@ abstract class HistoryLoads {
                 deltas.rows(kept.formatted("changed")));
     }
 
+    // ---- JSON files
+
+    private boolean readsJson() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).readsJson();
+    }
+
+    /** A JSON file is one object a line, whose members are its dataset's columns by their names, in any order: a member
+     *  it has not, or has as null, is no value, and one of no column's name is not read; a number is its value however it
+     *  is written, in quotes too; a date and a time are texts as ISO 8601 has them, a time that says no offset UTC's; a
+     *  document is a value of any kind. A line of nothing is no row. A database where lite lands no JSON file yet refuses
+     *  the ingest by name. */
+    @Test
+    void aJsonFileLandsByItsMembersNames() throws Exception {
+        String a = "{\"ID\":\"a\",\"Free Text\":\"says \\\"hi\\\", twice\",\"N\":9223372036854775807,\"I\":-2147483648,"
+                + "\"S\":32767,\"T\":1,\"F\":1.5,\"D\":0.1,\"P\":12.3,\"Q\":1125,\"AT\":\"2026-12-22T09:00:00.123456Z\","
+                + "\"SEEN\":\"2026-12-22 09:00:00.12\",\"DAY\":\"2026-12-22\",\"OK\":true,\"DOC\":{\"px\":1.5}}";
+        // its members the other way round, numbers written with a point and with an exponent, and a time with an offset
+        String b = "{\"DOC\":[1,\"x\"],\"OK\":false,\"DAY\":\"2026-02-28\",\"SEEN\":null,\"AT\":\"2026-12-22T15:00:00+01:00\","
+                + "\"Q\":0,\"P\":-0.014,\"D\":1e3,\"F\":-0.25,\"T\":0.0,\"S\":0e0,\"I\":0,\"N\":-9223372036854775808,"
+                + "\"Free Text\":\"\\u00e9 \\u00fcn\\u00ef\",\"ID\":\"b\"}";
+        // numbers and a boolean in quotes, and members of no column's name: one differs from a column's only in its case
+        String q = "{\"MORE\":{\"deep\":[1,2]},\"ID\":\"q\",\"id\":\"other\",\"N\":\"-9223372036854775808\","
+                + "\"I\":\"2147483647\",\"S\":\"1e3\",\"T\":\"1.0\",\"F\":\"0.5\",\"D\":\"1e3\",\"P\":\"12.345\","
+                + "\"Q\":\"-0.0005\",\"day\":\"2026-01-01\",\"OK\":\"false\",\"more\":null}";
+        String file = a + "\n\n" + b + "\n   \n{\"ID\":\"c\"}\n" + q + "\n";
+        if (!readsJson()) {
+            String said = refused("a JSON file", () -> new Project(database(), "t::Every", "JSON", EVERY).load(null, "EVERY",
+                    file));
+            assertTrue(said.contains("is delivered as JSON files, which lite does not land on a "), said);
+            return;
+        }
+        Project p = new Project(database(), "t::Every", "JSON", EVERY);
+        assertEquals(List.of("EVERY,1,false,4,4,0,0"), p.load(null, "EVERY", file));
+        assertEquals(List.of("ID,Free Text,N,I,S,T,F,D,P,Q,AT,SEEN,DAY,OK,px",
+                "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1125.000,"
+                        + "2026-12-22T09:00:00.123456000Z,2026-12-22T09:00:00.120000000Z,2026-12-22,true,1.5",
+                "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,,2026-02-28,"
+                        + "false,",
+                "c,,,,,,,,,,,,,,", "q,,-9223372036854775808,2147483647,1000,1,0.5,1000.0,12.35,-0.001,,,,false,"), p.query("|#I{t::Every.EVERY}#->extend(~px:x|$x.DOC->get('px')->to(@Float))->select(~[ID,"
+                        + " 'Free Text', N, I, S, T, F, D, P, Q, AT, SEEN, DAY, OK, px])->sort(~ID->ascending())"));
+        // lines that end as Windows ends them
+        assertEquals(List.of("EVERY,2,false,2,2,0,0"), p.load(null, "EVERY", "{\"ID\":\"d\"}\r\n{\"ID\":\"e\"}\r\n"));
+        // a document of each kind; one written as null is none
+        Project documents = new Project(database(), "t::Documents", "JSON", "[ DOCUMENTS( ID: BigInt[1], DOC: Variant ); ]");
+        assertEquals(List.of("DOCUMENTS,1,false,6,6,0,0"), documents.load(null, "DOCUMENTS", "{\"ID\":1,\"DOC\":7}\n"
+                + "{\"ID\":2,\"DOC\":\"t\"}\n{\"ID\":3,\"DOC\":true}\n{\"ID\":4,\"DOC\":null}\n{\"ID\":5,\"DOC\":{\"a\":null}}\n"
+                + "{\"ID\":6,\"DOC\":{\"y\":12345678901234567.89,\"t\":\"a 1.50 \\\"b\\\"\",\"l\":[1,2.5]}}\n"));
+        assertEquals(List.of("4"), documents.rows("SELECT id FROM documents WHERE doc IS NULL"));
+        // a document's number keeps the digits its file writes, past those a double holds
+        String kept = String.join("", documents.rows("SELECT CAST(doc AS VARCHAR) FROM documents WHERE id = 6")).replace(" ", "");
+        assertTrue(kept.contains("\"y\":12345678901234567.89") && kept.contains("2.5") && kept.contains("a1.50"), kept);
+        // a decimal keeps the digits its file writes, more of them than a double holds: in quotes however it is
+        // written, an exponent too, and out of them as every reader keeps one
+        Project decimals = new Project(database(), "t::Decimals", "JSON", DECIMALS);
+        assertEquals(List.of("DECIMALS,1,false,5,5,0,0"), decimals.load(null, "DECIMALS", "{\"ID\":\"a\",\"P\":\"1.005e0\","
+                + "\"M\":\"1.1e0\"}\n{\"ID\":\"b\",\"P\":\"1234567890123456789e-2\",\"M\":\"1e-20\"}\n"
+                + "{\"ID\":\"c\",\"P\":\"123456789012345678901.1234567890123456789\",\"M\":\"-2.5E-19\"}\n"
+                + "{\"ID\":\"d\",\"P\":123456789012345678901.125,\"M\":0.00000000000000000001}\n"
+                + "{\"ID\":\"e\",\"P\":\"2.675E0\",\"M\":-2.675}\n"));
+        assertEquals(List.of("a,1.01,1.10000000000000000000", "b,12345678901234567.89,0.00000000000000000001",
+                "c,123456789012345678901.12,-0.00000000000000000025", "d,123456789012345678901.13,0.00000000000000000001",
+                "e,2.68,-2.67500000000000000000"), decimals(decimals));
+    }
+
+    private static final String DECIMALS = "[ DECIMALS( ID: Varchar(3)[1], P: Decimal(38,2), M: Decimal(38,20) ); ]";
+
+    private static List<String> decimals(Project p) throws Exception {
+        return p.rows("SELECT id, CAST(p AS VARCHAR), CAST(m AS VARCHAR) FROM decimals ORDER BY id");
+    }
+
+    /** A JSON file with a line that is no object, or a value that is not of its column's kind or that its column does
+     *  not hold, is refused by its name, and leaves nothing: a text is a number only where it is exactly one as JSON
+     *  writes it, and a boolean only as {@code true} or {@code false}; a number is no text. A member whose name is not
+     *  its column's is not read, so a column that must have a value is refused for having none, by its name. */
+    @Test
+    void aJsonFileThatIsNotAsItsDatasetIsRefused() throws Exception {
+        if (!readsJson()) {
+            return;
+        }
+        Project p = new Project(database(), "t::Every", "JSON", EVERY);
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("{\"id\":\"a\"}", ": one of its lines has no value in its column ID, which must have one");
+        files.put("{\"ID\":null,\"N\":1}", ": one of its lines has no value in its column ID, which must have one");
+        files.put("[1, 2]", ": one of its lines is not one JSON object");
+        files.put("\"a\"", ": one of its lines is not one JSON object");
+        for (String text : List.of("1.5", " 1", "1 ", "", "+1", "01", "1_000", "0x1F", "1e-20", "9223372036854775808", "one")) {
+            files.put("{\"ID\":\"a\",\"N\":\"" + text + "\"}", ": a value in its column N is not a whole number the column holds");
+        }
+        files.put("{\"ID\":\"a\",\"I\":\"2147483648\"}", ": a value in its column I is not a whole number the column holds");
+        files.put("{\"ID\":\"a\",\"N\":1.5}", ": a value in its column N is not a whole number the column holds");
+        files.put("{\"ID\":\"a\",\"N\":9223372036854775808}", ": a value in its column N is not a whole number the column holds");
+        files.put("{\"ID\":\"a\",\"I\":2147483648}", ": a value in its column I is not a whole number the column holds");
+        files.put("{\"ID\":\"a\",\"N\":1e-20}", ": a value in its column N is not a whole number the column holds");
+        for (String text : List.of("NaN", "inf", "-Infinity", ".5", "1.", "1e", "0,1", "")) {
+            files.put("{\"ID\":\"a\",\"D\":\"" + text + "\"}", ": a value in its column D is not written as a number the column"
+                    + " holds");
+            files.put("{\"ID\":\"a\",\"P\":\"" + text + "\"}", ": a value in its column P is not written as a number the column"
+                    + " holds");
+        }
+        files.put("{\"ID\":\"a\",\"P\":true}", ": a value in its column P is not written as a number the column holds");
+        for (String value : List.of("1", "\"1\"", "\"yes\"", "\"TRUE\"", "\"t\"", "\"\"")) {
+            files.put("{\"ID\":\"a\",\"OK\":" + value + "}", ": a value in its column OK is not written as true or false");
+        }
+        files.put("{\"ID\":\"a\",\"Free Text\":5}", ": a value in its column Free Text is not written as a text in quotes");
+        files.put("{\"ID\":\"a\",\"Free Text\":true}", ": a value in its column Free Text is not written as a text in quotes");
+        files.put("{\"ID\":5}", ": a value in its column ID is not written as a text in quotes");
+        files.put("{\"ID\":\"" + "a".repeat(21) + "\"}", ": a text in its column ID has more than 20 characters");
+        files.put("{\"ID\":\"a\",\"DAY\":\"22/12/2026\"}", ": a value in its column DAY is not written as yyyy-MM-dd");
+        files.put("{\"ID\":\"a\",\"DAY\":20261222}", ": a value in its column DAY is not written as yyyy-MM-dd");
+        files.put("{\"ID\":\"a\",\"AT\":1798000000}", ": a value in its column AT is not written as yyyy-MM-dd HH:mm:ss, with");
+        Map<String, Future<List<String>>> loads = new LinkedHashMap<>();
+        try (ExecutorService several = Executors.newFixedThreadPool(8)) {
+            for (String file : files.keySet()) {
+                // after a line that is as its dataset is
+                Planned load = p.planned(null, "EVERY", "{\"ID\":\"z\"}\n" + file + "\n");
+                loads.put(file, several.submit(() -> load.run(new RunControl())));
+            }
+        }
+        loads.forEach((file, load) -> {
+            String said = String.valueOf(assertThrows(ExecutionException.class, load::get, file).getCause().getMessage());
+            assertTrue(said.startsWith("the file 'EVERY-") && said.contains(files.get(file)), files.get(file) + " in: " + said);
+        });
+        assertEquals(List.of(), p.everything());
+    }
+
+    /** A snapshot of JSON files closes what it no longer holds as it was; a delta of them ends the rows it marks deleted,
+     *  by a member its objects have beside the dataset's columns, and cleans a delivery as its dataset says. A mark
+     *  under another name is not read, as any member of no column's name: its row is no delete, and lands as a change
+     *  that empties what it leaves out, or is refused by its table where that must have a value. */
+    @Test
+    void jsonFilesAreMilestonedAsAnyOther() throws Exception {
+        if (!readsJson()) {
+            return;
+        }
+        Db database = database();
+        Project snapshots = new Project(database, "t::Whole", "Snapshot<JSON> writeMode=BatchMilestoned",
+                "[ WHOLE( ID: BigInt[1], NAME: String ) pk=[ ID ]; ]", "");
+        assertEquals(List.of("WHOLE,1,false,2,2,0,0"), snapshots.load(null, "WHOLE", "{\"ID\":1,\"NAME\":\"a\"}\n"
+                + "{\"ID\":2,\"NAME\":\"b\"}\n"));
+        assertEquals(List.of("WHOLE,2,false,2,1,1,1"), snapshots.load(null, "WHOLE", "{\"ID\":1,\"NAME\":\"A\"}\n"
+                + "{\"NAME\":\"c\",\"ID\":3}\n"));
+        assertEquals(List.of("1,A", "3,c"), snapshots.rows("SELECT id, name FROM whole WHERE lake_out_id = 999999999 ORDER BY id"));
+        Project deltas = new Project(database, "t::Delta", "Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y']) writeMode=BatchMilestoned", "[ DELTA( ID: BigInt[1], NAME: String, V: BigInt[1] )"
+                        + " pk=[ ID ]" + (cleans() ? " preprocessors=[ TakeMaxVersionFieldRecord(versionField='V'),"
+                                + " TrimTrailingWhitespace ]" : "") + "; ]", "");
+        assertEquals(List.of("DELTA,1,false,2,2,0,0"), deltas.load(null, "DELTA", "{\"ID\":1,\"NAME\":\"a \",\"V\":1}\n"
+                + "{\"ID\":2,\"NAME\":\"b\",\"V\":1,\"GONE\":null}\n"));
+        assertEquals(List.of("DELTA,2,false,2,0,1,1"), deltas.load(null, "DELTA", "{\"ID\":1,\"V\":2,\"GONE\":\"Y\"}\n"
+                + "{\"ID\":2,\"NAME\":\"B\",\"V\":2,\"GONE\":\"N\"}\n"));
+        assertEquals(List.of("2,[B]"), deltas.rows("SELECT id, '[' || name || ']' FROM delta WHERE lake_out_id = 999999999"));
+        assertEquals(List.of("1,[a],1,1", "2,[B],2,999999999", "2,[b],1,1"), deltas.rows("SELECT id, '[' || name || ']',"
+                + " lake_in_id, lake_out_id FROM delta ORDER BY id, name"));
+        assertEquals(List.of("DELTA,3,false,1,0,1,0"), deltas.load(null, "DELTA", "{\"ID\":2,\"V\":3,\"gone\":\"Y\"}\n"));
+        assertEquals(List.of("2,none,3"), deltas.rows("SELECT id, COALESCE(name, 'none'), v FROM delta WHERE lake_out_id ="
+                + " 999999999"));
+        Project required = new Project(database, "t::Marked", "Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y']) writeMode=BatchMilestoned", "[ MARKED( ID: BigInt[1], NAME: String[1] ) pk=[ ID ]; ]", "");
+        assertEquals(List.of("MARKED,1,false,2,2,0,0"), required.load(null, "MARKED", "{\"ID\":1,\"NAME\":\"a\"}\n"
+                + "{\"ID\":2,\"NAME\":\"b\"}\n"));
+        // a row marked deleted alone may leave out a column that must have a value: its table refuses any other
+        refused("a mark under another name", () -> required.load(null, "MARKED", "{\"ID\":1,\"gone\":\"Y\"}\n"));
+        refused("a row with no mark and no name", () -> required.load(null, "MARKED", "{\"ID\":3}\n"));
+        assertEquals(List.of("1,a", "2,b"), required.rows("SELECT id, name FROM marked WHERE lake_out_id = 999999999 ORDER BY id"));
+        assertEquals(List.of("MARKED,2,false,1,0,0,1"), required.load(null, "MARKED", "{\"ID\":1,\"GONE\":\"Y\"}\n"));
+        assertEquals(List.of("2,b"), required.rows("SELECT id, name FROM marked WHERE lake_out_id = 999999999"));
+    }
+
+    /** What a database's own reader of JSON takes that is no line of one object as the standard writes one, each with what
+     *  it lands as where it lands: a comma after an object's last member, names and texts in single quotes, two objects
+     *  on a line, an object over two lines, and a byte-order mark. A model cannot turn any off (the register's
+     *  ingest-json-files). */
+    static final Map<String, List<String>> JSON_READERS_OWN = Map.of("{\"ID\":\"a\",\"N\":1,}\n", List.of("a,1"),
+            "{'ID':'a','N':1}\n", List.of("a,1"), "{\"ID\":\"a\",\"N\":1} {\"ID\":\"b\",\"N\":2}\n", List.of("a,1", "b,2"),
+            "{\"ID\":\"a\",\n \"N\":1}\n", List.of("a,1"), "\uFEFF{\"ID\":\"a\",\"N\":1}\n", List.of("a,1"));
+
+    /** Lines with two members of one name, a column's and no column's: a reader that would take one of the two is not
+     *  asked, and one that refuses such a line says so in its own words. */
+    static final List<String> JSON_NAMES_TWICE = List.of("{\"ID\":\"a\",\"N\":1,\"N\":2}\n",
+            "{\"ID\":\"a\",\"MORE\":1,\"MORE\":1}\n");
+
+    /** A line whose own names are each once, with a name twice inside a member that is not read: a reader of the whole
+     *  line refuses it, and one that is asked the line's own names lands it. */
+    static final String JSON_NAME_TWICE_WITHIN = "{\"ID\":\"a\",\"N\":1,\"MORE\":{\"x\":1,\"x\":2}}\n";
+
+    /** A whole number written with an exponent, above what a double holds exactly: a reader that keeps such a number as a
+     *  double cannot tell it from its neighbours, and refuses it. */
+    static final String JSON_EXPONENT = "{\"ID\":\"a\",\"N\":1e16}\n";
+
+    /** A number with a fraction past its nineteenth digit, which a double does not keep either. */
+    static final String JSON_FRACTION = "{\"ID\":\"a\",\"N\":1.00000000000000000001}\n";
+
+    /** That number written with an exponent: a reader that keeps a number written so as a double reads it as one too. */
+    static final String JSON_FRACTION_WITH_EXPONENT = "{\"ID\":\"a\",\"N\":1.00000000000000000001e0}\n";
+
+    /** A number nearer nothing than any a double holds, out of quotes and in them. */
+    static final List<String> JSON_TINY = List.of("{\"ID\":\"a\",\"N\":1e-400}\n", "{\"ID\":\"a\",\"N\":\"1e-400\"}\n");
+
+    /** Decimals out of quotes that a double does not keep, each with the row it is by its digits: written with an
+     *  exponent, or with more digits than thirty-eight. A reader that keeps such a number as a double has not its
+     *  digits, and refuses it. */
+    static final Map<String, String> JSON_DECIMALS_NO_DOUBLE_KEEPS = Map.of(
+            "{\"ID\":\"a\",\"P\":1.005e0,\"M\":1.1e0}\n", "a,1.01,1.10000000000000000000",
+            "{\"ID\":\"a\",\"P\":1234567890123456789e-2,\"M\":2.5e-19}\n", "a,12345678901234567.89,0.00000000000000000025",
+            "{\"ID\":\"a\",\"P\":123456789012345678901.1234567890123456789,\"M\":1.00000000000000000001e0}\n",
+            "a,123456789012345678901.12,1.00000000000000000001", "{\"ID\":\"a\",\"P\":1e3,\"M\":-25E-1}\n",
+            "a,1000.00,-2.50000000000000000000");
+
+    final List<String> jsonDecimals(String file) throws Exception {
+        Project p = new Project(database(), "t::Decimals", "JSON", DECIMALS);
+        p.load(null, "DECIMALS", file);
+        return decimals(p);
+    }
+
+    /** A text that holds the character of code nothing, which one database keeps in no text. */
+    static final String JSON_NOTHING_IN_A_TEXT = "{\"ID\":\"a\\u0000b\",\"N\":1}\n";
+
+    final List<String> jsonReadersOwn(String file) throws Exception {
+        Project p = new Project(database(), "t::One", "JSON", "[ T( ID: Varchar(3), N: BigInt ); ]");
+        p.load(null, "T", file);
+        return p.rows("SELECT id, n FROM t").stream().sorted().toList();
+    }
+
     // ---- a delivery cleaned as it lands
 
     private boolean cleans() {

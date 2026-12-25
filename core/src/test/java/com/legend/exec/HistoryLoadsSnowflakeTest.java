@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -237,6 +238,37 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         }
     }
 
+    /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
+     *  wherever its lines end. A line with a name twice, its own or one inside a member, it refuses itself, in its own
+     *  words. A number written with an exponent is a double to it: a whole one is refused above what a double holds
+     *  exactly, and a decimal is refused. */
+    @Test
+    void itsReaderTakesTheJsonReadersOwn() throws Exception {
+        for (var file : JSON_READERS_OWN.entrySet()) {
+            assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains("duplicate object attribute") && said.contains("/T-"), said);
+        }
+        for (String file : List.of(JSON_EXPONENT, JSON_FRACTION)) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
+        }
+        // a number nearer nothing than any a double holds is nothing to its reader
+        for (String file : JSON_TINY) {
+            assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
+        }
+        // written with an exponent, a fraction no double keeps is not seen
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION_WITH_EXPONENT));
+        // a decimal it has kept as a double has not its digits: none lands, a whole one neither
+        for (String file : JSON_DECIMALS_NO_DOUBLE_KEEPS.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonDecimals(file), file).getMessage());
+            assertTrue(said.matches("(?s).*: a value in its column [PM] is not written as a number the column holds.*"), said);
+        }
+        assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {
@@ -351,7 +383,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-        StringBuilder rows = new StringBuilder("ID,NAME\n");
+        // sized once: a builder that grows holds the file twice over, more than a case's heap has beside another's
+        StringBuilder rows = new StringBuilder(42_000_000).append("ID,NAME\n");
         for (int i = 0; i < 1_000_000; i++) {
             rows.append(i).append(",a name long enough to take a while\n");
         }
