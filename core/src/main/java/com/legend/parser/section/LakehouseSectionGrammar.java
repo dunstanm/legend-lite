@@ -553,17 +553,56 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 storagePartitions, storageClusters, preprocessors, c.spanOf(start, c.pos() - 1));
     }
 
-    /** {@code [ OverwriteOnSnapshot ]}. */
+    /** {@code [ OverwriteOnSnapshot, TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]}. */
     private static List<Protocol.PIngestPreprocessor> parsePreprocessors(TokenStreamCursor c) {
         List<Protocol.PIngestPreprocessor> out = new ArrayList<>();
-        for (String word : columnList(c)) {
-            if (!word.equals(com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT)) {
-                throw c.error("the preprocessor " + word + ": lite reads "
-                        + com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT + " alone");
+        c.expect(TokenType.BRACKET_OPEN);
+        while (c.peek() != TokenType.BRACKET_CLOSE) {
+            String word = c.parseIdentifier();
+            out.add(switch (word) {
+                case com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT -> new Protocol.PIngestOverwriteOnSnapshot();
+                case com.legend.protocol.IngestWords.FILTER_OUT_EXACT_DUPLICATE_RECORDS ->
+                        new Protocol.PIngestFilterOutExactDuplicateRecords();
+                case com.legend.protocol.IngestWords.TAKE_MAX_VERSION_FIELD_RECORD -> parseTakeMaxVersion(c);
+                case com.legend.protocol.IngestWords.TRIM_LEADING_WHITESPACE -> new Protocol.PIngestTrimLeadingWhitespace();
+                case com.legend.protocol.IngestWords.TRIM_TRAILING_WHITESPACE -> new Protocol.PIngestTrimTrailingWhitespace();
+                case com.legend.protocol.IngestWords.PREPROCESSOR_UNREAD ->
+                        throw c.error("the preprocessor " + word + ": lite does not read it yet");
+                default -> throw c.error("unknown preprocessor '" + word + "' (" + String.join(", ",
+                        com.legend.protocol.IngestWords.PREPROCESSORS) + ")");
+            });
+            if (c.peek() != TokenType.BRACKET_CLOSE) {
+                c.expect(TokenType.COMMA);
             }
-            out.add(new Protocol.PIngestOverwriteOnSnapshot());
         }
+        c.expect(TokenType.BRACKET_CLOSE);
         return List.copyOf(out);
+    }
+
+    /** What follows {@code TakeMaxVersionFieldRecord}: nothing, or {@code (versionField='V', requireIncreasingVersion=true)}. */
+    private static Protocol.PIngestTakeMaxVersionFieldRecord parseTakeMaxVersion(TokenStreamCursor c) {
+        String field = null;
+        boolean increasing = false;
+        if (c.peek() == TokenType.PAREN_OPEN) {
+            Set<String> seen = new HashSet<>();
+            c.expect(TokenType.PAREN_OPEN);
+            while (c.peek() != TokenType.PAREN_CLOSE) {
+                String key = c.parseIdentifier();
+                TokenStreamCursor.once(seen, key, c);
+                c.expect(TokenType.EQUAL);
+                switch (key) {
+                    case "versionField" -> field = SectionParse.stringValue(c);
+                    case "requireIncreasingVersion" -> increasing = SectionParse.booleanValue(c);
+                    default -> throw c.error("unknown " + com.legend.protocol.IngestWords.TAKE_MAX_VERSION_FIELD_RECORD
+                            + " field '" + key + "' (versionField, requireIncreasingVersion)");
+                }
+                if (c.peek() != TokenType.PAREN_CLOSE) {
+                    c.expect(TokenType.COMMA);
+                }
+            }
+            c.expect(TokenType.PAREN_CLOSE);
+        }
+        return new Protocol.PIngestTakeMaxVersionFieldRecord(field, increasing);
     }
 
     /** {@code [ a, b ]}. */

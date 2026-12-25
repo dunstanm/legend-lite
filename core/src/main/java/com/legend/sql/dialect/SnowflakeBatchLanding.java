@@ -73,6 +73,16 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return null;
     }
 
+    @Override
+    public boolean cleansADelivery() {
+        return true;
+    }
+
+    @Override
+    String whitespace() {
+        return "' \\t\\n\\r'";
+    }
+
     /** The session's name for a Parquet file's format, where a format is asked for by a name. */
     private static final String PARQUET_NAMED = "\"lite_parquet\"";
 
@@ -233,7 +243,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             switch (sent.file()) {
                 case Delivered.Parquet file -> values.add(held(c, "$1:" + dialect.delimited(c.name()), file));
                 case Delivered.Csv file -> {
-                    String value = value(c, "NULLIF($" + i + ", '')", file);
+                    String value = value(c, trimmed(c, "NULLIF($" + i + ", '')", file), file);
                     values.add(i > 1 ? value : either("$" + columns.size() + " IS NOT NULL AND $" + (columns.size() + 1)
                             + " IS NULL", value, c, raise(RaiseKind.FILE_ROW_WIDTH_DIFFERS, file.name())));
                 }
@@ -254,16 +264,17 @@ final class SnowflakeBatchLanding extends LandingInOneText {
      *  has not is asked of what it converts to: in a row read whole, one reader leaves it out and the other writes it
      *  there as a null that is no NULL. */
     private String held(SqlDdl.Column c, String cell, Delivered.Parquet file) {
-        String text = "CAST(" + cell + " AS VARCHAR)";
+        String text = trimmed(c, "CAST(" + cell + " AS VARCHAR)", file);
         return switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> holding(text, "LENGTH(" + text + ") <= " + s.size(), c, file,
                     RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
             case SqlDdl.ColumnType.Scaled s -> converted(c, cell);
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
-                case VARCHAR, FLOAT, DOUBLE, REAL, BIT -> converted(c, cell);
-                case JSON -> either(text + " IS NULL OR CHECK_JSON(" + text + ") IS NULL AND LTRIM(" + text
-                        + ", ' \\t\\n\\r') <> ''", "PARSE_JSON(" + text + ")", c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE,
-                        DOCUMENT);
+                case VARCHAR -> text;
+                case FLOAT, DOUBLE, REAL, BIT -> converted(c, cell);
+                case JSON -> either(text + " IS NULL OR CHECK_JSON(" + text + ") IS NULL AND LTRIM(" + text + ", "
+                        + whitespace() + ") <> ''", "PARSE_JSON(" + text + ")", c, file,
+                        RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, DOCUMENT);
                 case BIGINT -> within(c, cell, file, Long.MIN_VALUE, Long.MAX_VALUE);
                 case INTEGER -> within(c, cell, file, Integer.MIN_VALUE, Integer.MAX_VALUE);
                 case SMALLINT -> within(c, cell, file, Short.MIN_VALUE, Short.MAX_VALUE);

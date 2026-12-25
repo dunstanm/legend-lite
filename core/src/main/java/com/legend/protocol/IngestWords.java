@@ -41,14 +41,29 @@ public final class IngestWords {
     public static final java.util.List<String> CSV_SETTINGS_UNREAD = java.util.List.of("timeFormat",
             "escapeUnquotedField", "preserveEmptyString", "emptyStringAsNullForNonStringType");
 
-    /** The preprocessor lite lands a delivery by, written and on the wire: Legend's
-     *  ({@code V1_IngestOverwriteOnSnapshot}). */
+    /** A preprocessor's word, written and on the wire: Legend's ({@code V1_IngestPreprocessorType}). */
     public static final String OVERWRITE_ON_SNAPSHOT = "OverwriteOnSnapshot";
+    public static final String FILTER_OUT_EXACT_DUPLICATE_RECORDS = "FilterOutExactDuplicateRecords";
+    public static final String TAKE_MAX_VERSION_FIELD_RECORD = "TakeMaxVersionFieldRecord";
+    public static final String TRIM_LEADING_WHITESPACE = "TrimLeadingWhitespace";
+    public static final String TRIM_TRAILING_WHITESPACE = "TrimTrailingWhitespace";
+
+    /** The preprocessors lite reads, as a refusal lists them. */
+    public static final java.util.List<String> PREPROCESSORS = java.util.List.of(OVERWRITE_ON_SNAPSHOT,
+            FILTER_OUT_EXACT_DUPLICATE_RECORDS, TAKE_MAX_VERSION_FIELD_RECORD, TRIM_LEADING_WHITESPACE,
+            TRIM_TRAILING_WHITESPACE);
+
+    /** The spec's preprocessor lite does not read yet, refused by name where it is said. */
+    public static final String PREPROCESSOR_UNREAD = "IncludeInZOutZTimestamp";
 
     /** The word of a preprocessor, written and on the wire. */
     public static String wordOf(Protocol.PIngestPreprocessor preprocessor) {
         return switch (preprocessor) {
             case Protocol.PIngestOverwriteOnSnapshot o -> OVERWRITE_ON_SNAPSHOT;
+            case Protocol.PIngestFilterOutExactDuplicateRecords f -> FILTER_OUT_EXACT_DUPLICATE_RECORDS;
+            case Protocol.PIngestTakeMaxVersionFieldRecord t -> TAKE_MAX_VERSION_FIELD_RECORD;
+            case Protocol.PIngestTrimLeadingWhitespace t -> TRIM_LEADING_WHITESPACE;
+            case Protocol.PIngestTrimTrailingWhitespace t -> TRIM_TRAILING_WHITESPACE;
         };
     }
 

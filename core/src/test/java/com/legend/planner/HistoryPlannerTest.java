@@ -314,6 +314,67 @@ class HistoryPlannerTest {
         return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
     }
 
+    /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
+     *  model where it is the model's own, by the target where it is what lite does there. A view is no delivery, and one
+     *  that names a cleaning setting is refused by name. */
+    @Test
+    void whatACleaningSettingCannotSayIsRefusedByName() {
+        String versioned = "TRADES( ID: Varchar(20)[1], QTY: BigInt[1], NOTE: String, PX: Double[1], AT: Timestamp ) pk=[ ID ]";
+        String highest = "TakeMaxVersionFieldRecord(versionField='QTY')";
+        String every = " preprocessors=[ FilterOutExactDuplicateRecords, " + highest + ", TrimLeadingWhitespace,"
+                + " TrimTrailingWhitespace ];";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            for (String ingest : List.of(appended(versioned + every), snapshots(versioned + every), deltas(versioned + every),
+                    deltas(versioned + every.replace("'QTY'", "'QTY', requireIncreasingVersion=true")))) {
+                assertEquals(List.of(), problems(ingest, on), ingest);
+            }
+            String increasing = versioned + " preprocessors=[ " + highest.replace(")", ", requireIncreasingVersion=true)") + " ];";
+            refused(appended(increasing), on, "says TakeMaxVersionFieldRecord with requireIncreasingVersion=true, which only an"
+                    + " incremental dataset takes (Delta<...>, writeMode=BatchMilestoned): an appended one keeps every row");
+            refused(snapshots(increasing), on, "which only an incremental dataset takes (Delta<...>,"
+                    + " writeMode=BatchMilestoned): a snapshot is the whole set");
+            refused(deltas(versioned + " preprocessors=[ TakeMaxVersionFieldRecord ];"), on, "says TakeMaxVersionFieldRecord"
+                    + " and no versionField: which column says a row's version is not public");
+            refused(appended(versioned.replace(" pk=[ ID ]", "") + " preprocessors=[ " + highest + " ];"), on,
+                    "says TakeMaxVersionFieldRecord and names no key (pk=[ ... ]): the highest version is each key's");
+        }
+        for (String setting : List.of("TrimTrailingWhitespace", "TakeMaxVersionFieldRecord")) {
+            refused(appended(versioned + " preprocessors=[ " + setting + " ];"), "t::Billed", "has its deliveries cleaned"
+                    + " (preprocessors=[ ... ]), which lite does not do on a BigQuery database yet");
+        }
+        for (String[] wrong : new String[][] {
+                {"'NOPE'", "'s version field 'NOPE' is not one of its columns"},
+                {"'NOTE'", "'s version field 'NOTE' is typed VARCHAR"},
+                {"'PX'", "'s version field 'PX' is typed DOUBLE: a version is a whole number, a decimal, a date or a time"},
+                {"'AT'", "'s version field 'AT' may be empty: a row with no version has no place among its key's"}}) {
+            String ingest = deltas(versioned + " preprocessors=[ " + highest.replace("'QTY'", wrong[0]) + " ];");
+            String said = String.valueOf(assertThrows(RuntimeException.class, () -> model(ingest, "t::Trades", "t::File"),
+                    ingest).getMessage());
+            assertTrue(said.contains(wrong[1]), wrong[1] + " in: " + said);
+        }
+        String twice = String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(versioned
+                + " preprocessors=[ TrimLeadingWhitespace, TrimLeadingWhitespace ];"), "t::Trades", "t::File")).getMessage());
+        assertTrue(twice.contains("names the preprocessor TrimLeadingWhitespace twice"), twice);
+        // a view's rows are what its function gives: a refresh cleans none, and says so of any setting but its snapshot's
+        for (String on : KEEPING) {
+            java.util.function.Function<String, ModelContext> view = settings -> model(appended(TRADES)
+                    + "\nIngest t::Views [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] writeMode=BatchMilestoned preprocessors=[ "
+                    + settings + " ]; ]", "t::Trades, t::Views", on);
+            String cleaned = "the deployment t::D's materialized view t::Views.V has its rows cleaned (preprocessors=[ ... ]),"
+                    + " which a refresh does not do yet: a view's rows are what its function gives";
+            // one that says too little to clean anything among them
+            for (String setting : List.of("FilterOutExactDuplicateRecords", highest, "TrimLeadingWhitespace",
+                    "OverwriteOnSnapshot, TrimTrailingWhitespace", "TakeMaxVersionFieldRecord", "TakeMaxVersionFieldRecord()",
+                    "TakeMaxVersionFieldRecord(requireIncreasingVersion=true)")) {
+                assertEquals(List.of(cleaned), DeploymentPlanner.validate(view.apply(setting), "t::D"), on + " " + setting);
+                // and no refresh of it is planned
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(view.apply(
+                        setting), "t::D", "t::Views", Set.of())).getMessage()).contains(cleaned), on + " " + setting);
+            }
+            assertEquals(List.of(), DeploymentPlanner.validate(view.apply("OverwriteOnSnapshot"), "t::D"), on);
+        }
+    }
+
     /** A Parquet file is read by a database whose own reader reads one, the reader its ingest names where there are two. */
     @Test
     void aParquetFileLandsWhereItsDatabasesReaderReadsOne() {

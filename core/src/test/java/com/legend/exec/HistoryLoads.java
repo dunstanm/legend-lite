@@ -1197,6 +1197,137 @@ abstract class HistoryLoads {
                 deltas.rows(kept.formatted("changed")));
     }
 
+    // ---- a delivery cleaned as it lands
+
+    private boolean cleans() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).cleansADelivery();
+    }
+
+    private static String cleaned(String dataset, String preprocessors) {
+        return "[ " + dataset + " preprocessors=[ " + preprocessors + " ]; ]";
+    }
+
+    /** Rows of one delivery that are the same in every column are one row, a document among the columns; rows already
+     *  kept are not looked at. What the file brought is every row of it. A database where lite cleans no delivery yet
+     *  refuses the dataset by name. */
+    @Test
+    void rowsTheSameInEveryColumnAreOneRow() throws Exception {
+        String dataset = cleaned("SAME( ID: BigInt, NAME: String, DOC: Variant )", "FilterOutExactDuplicateRecords");
+        if (!cleans()) {
+            String said = refused("a cleaned delivery", () -> new Project(database(), "t::Same", dataset).load(null, "SAME",
+                    "ID,NAME,DOC\n1,a,\n"));
+            assertTrue(said.contains("has its deliveries cleaned (preprocessors=[ ... ]), which lite does not do on a "), said);
+            return;
+        }
+        Project p = new Project(database(), "t::Same", dataset);
+        String file = "ID,NAME,DOC\n1,a,\"{\"\"x\"\":1}\"\n1,a,\"{\"\"x\"\":1}\"\n1,b,\n2,,\n2,,\n1,a,\"{\"\"x\"\":2}\"\n";
+        assertEquals(List.of("SAME,1,false,6,4,0,0"), p.load("first", "SAME", file));
+        assertEquals(List.of("1,a,1", "1,a,2", "1,b,-", "2,-,-"), p.rows("SELECT id, COALESCE(name, '-'), COALESCE("
+                + member("doc", "x") + ", '-') FROM same ORDER BY 1, 2, 3"));
+        assertEquals(List.of("SAME,2,false,6,4,0,0"), p.load("again", "SAME", file), "the rows kept are not looked at");
+        assertEquals(List.of("8"), p.rows("SELECT count(*) FROM same"));
+    }
+
+    /** Of a delivery's rows with one key, the one of the highest version is taken. Where the version must increase, a row
+     *  whose key's kept row has one as high is left out: a late older correction loses. Two rows of a key with the same
+     *  highest version are refused as any key twice is, unless they are the same row and such rows are one. */
+    @Test
+    void theHighestVersionOfAKeysRowsIsTaken() throws Exception {
+        if (!cleans()) {
+            return;
+        }
+        Project p = new Project(database(), "t::Versions", "Delta<" + HEADED + "> writeMode=BatchMilestoned", cleaned(
+                "VERSIONS( ID: BigInt[1], NAME: String, V: BigInt[1] ) pk=[ ID ]", "TakeMaxVersionFieldRecord(versionField='V',"
+                        + " requireIncreasingVersion=true), FilterOutExactDuplicateRecords"), "");
+        String header = "ID,NAME,V\n";
+        assertEquals(List.of("VERSIONS,1,false,5,2,0,0"), p.load(null, "VERSIONS", header
+                + "1,old,1\n1,new,3\n1,mid,2\n2,only,7\n2,only,7\n"));
+        String current = "SELECT id, name, v FROM versions WHERE lake_out_id = 999999999 ORDER BY id";
+        assertEquals(List.of("1,new,3", "2,only,7"), p.rows(current));
+        // a version lower than the kept one, one as high, a higher one, and a new key
+        assertEquals(List.of("VERSIONS,2,false,5,1,1,0"), p.load(null, "VERSIONS", header
+                + "1,late,2\n2,again,7\n2,newer,8\n2,older,6\n3,first,1\n"));
+        assertEquals(List.of("1,new,3", "2,newer,8", "3,first,1"), p.rows(current));
+        assertEquals(List.of("1,new,3,1,999999999", "2,newer,8,2,999999999", "2,only,7,1,1", "3,first,1,2,999999999"),
+                p.rows("SELECT id, name, v, lake_in_id, lake_out_id FROM versions ORDER BY id, name"));
+        List<String> landed = p.everything();
+        String said = refused("a version twice", () -> p.load(null, "VERSIONS", header + "5,a,9\n5,b,9\n5,c,8\n"));
+        assertTrue(said.contains("two of its rows have the same ID"), said);
+        assertEquals(landed, p.everything());
+
+        // with no word of increasing, the highest of a delivery lands whatever the table keeps
+        Project any = new Project(database(), "t::Latest", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned", cleaned(
+                "LATEST( ID: BigInt[1], NAME: String, V: BigInt[1] ) pk=[ ID ]", "TakeMaxVersionFieldRecord(versionField='V')"), "");
+        assertEquals(List.of("LATEST,1,false,2,1,0,0"), any.load(null, "LATEST", header + "1,b,2\n1,a,1\n"));
+        assertEquals(List.of("LATEST,2,false,2,0,1,0"), any.load(null, "LATEST", header + "1,d,1\n1,c,0\n"));
+        assertEquals(List.of("1,d,1"), any.rows("SELECT id, name, v FROM latest WHERE lake_out_id = 999999999"));
+    }
+
+    /** A row marked deleted is one of a delivery's rows as any other: of its key's the highest version is taken, and one
+     *  with no version, which could not be told from the others, is refused. Against the row its key keeps it is not asked
+     *  its version: it ends that row whatever version it has, where any other row no higher is left out. Its mark is read
+     *  without the whitespace its dataset trims off a text. */
+    @Test
+    void aRowMarkedDeletedHasAVersionAsAnyOther() throws Exception {
+        if (!cleans()) {
+            return;
+        }
+        Project p = new Project(database(), "t::Marked", "Delta<" + HEADED + "> deleteIndicator=DeleteIndicator("
+                + "deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned", cleaned("MARKED( ID: BigInt[1],"
+                        + " NAME: String, V: BigInt[1] ) pk=[ ID ]", "TakeMaxVersionFieldRecord(versionField='V',"
+                                + " requireIncreasingVersion=true), TrimTrailingWhitespace"), "");
+        String header = "ID,NAME,V,GONE\n";
+        assertEquals(List.of("MARKED,1,false,5,5,0,0"), p.load(null, "MARKED", header
+                + "1,a,5,\n2,b,5,\n3,c,5,\n4,d,5,\n5,e,5,\n"));
+        // key 1 is deleted at a higher version than it is written at; key 2 at a lower one than it is kept at, key 3 at
+        // the same; key 4 is written at a higher version than it is deleted at; key 5 is written at a lower one than kept
+        assertEquals(List.of("MARKED,2,false,7,0,1,3"), p.load(null, "MARKED", header
+                + "1,,9,Y \n1,new,8,\n2,,4,Y\n3,,5,Y\n4,,6,Y\n4,newer,7,\n5,stale,4,\n"));
+        String current = "SELECT id, name, v FROM marked WHERE lake_out_id = 999999999 ORDER BY id";
+        assertEquals(List.of("4,newer,7", "5,e,5"), p.rows(current));
+        List<String> landed = p.everything();
+        // in the database's own words, which name the file and the column
+        for (String file : List.of("2,,,Y\n", "2,,,Y\n2,newest,9,\n")) {
+            String said = refused("a row marked deleted with no version", () -> p.load(null, "MARKED", header + file));
+            assertTrue(names(said, "MARKED") && said.contains("V"), said);
+        }
+        assertEquals(landed, p.everything());
+    }
+
+    /** A text is read without the whitespace its dataset trims off it, before its first other character or after its
+     *  last: a space, a tab, a line's end. What is left is what its column's size is asked of, and nothing left is no
+     *  value. No other column's value is touched. */
+    @Test
+    void aTextIsReadWithoutTheWhitespaceAtItsEnds() throws Exception {
+        if (!cleans()) {
+            return;
+        }
+        Db database = database();
+        String file = "ID,NAME,N\n ab , x y\t,1\nabc   ,\"  \n \",2\n";
+        String rows = "SELECT '[' || id || ']', '[' || COALESCE(name, '-') || ']', n FROM %s ORDER BY n";
+        Project both = new Project(database, "t::Ends", cleaned("ENDS( ID: Varchar(3)[1], NAME: String, N: BigInt )",
+                "TrimLeadingWhitespace, TrimTrailingWhitespace"));
+        assertEquals(List.of("ENDS,1,false,2,2,0,0"), both.load(null, "ENDS", file));
+        assertEquals(List.of("[ab],[x y],1", "[abc],[-],2"), both.rows(rows.formatted("ends")));
+        Project trailing = new Project(database, "t::Tails", cleaned("TAILS( ID: Varchar(3)[1], NAME: String, N: BigInt )",
+                "TrimTrailingWhitespace"));
+        assertEquals(List.of("TAILS,1,false,2,2,0,0"), trailing.load(null, "TAILS", file.replace(" ab ", "ab ")));
+        assertEquals(List.of("[ab],[ x y],1", "[abc],[-],2"), trailing.rows(rows.formatted("tails")));
+        Project leading = new Project(database, "t::Heads", cleaned("HEADS( ID: Varchar(3)[1], NAME: String, N: BigInt )",
+                "TrimLeadingWhitespace"));
+        assertEquals(List.of("HEADS,1,false,2,2,0,0"), leading.load(null, "HEADS", file.replace(" ab ", " ab")
+                .replace("abc   ", "  abc")));
+        assertEquals(List.of("[ab],[x y\t],1", "[abc],[-],2"), leading.rows(rows.formatted("heads")));
+        String said = refused("a text too long once trimmed", () -> both.load(null, "ENDS", "ID,NAME,N\n abcd ,x,3\n"));
+        assertTrue(names(said, "ENDS") && said.contains("ID"), said);
+        if (readsParquet()) {
+            Project typed = new Project(database, "t::Typed", "Parquet", cleaned("TYPED( ID: Varchar(3)[1], NAME: String,"
+                    + " N: BigInt )", "TrimLeadingWhitespace, TrimTrailingWhitespace"));
+            assertEquals(List.of("TYPED,1,false,2,2,0,0"), typed.loadFile("TYPED", parquet("padded")));
+            assertEquals(List.of("[ab],[x y],1", "[abc],[-],2"), typed.rows(rows.formatted("typed")));
+        }
+    }
+
     /** {@code said} names the file delivered for {@code dataset}, in lite's words or its database's. */
     static boolean names(String said, String dataset) {
         return said.toUpperCase(java.util.Locale.ROOT).contains("FILE '" + dataset + "-");

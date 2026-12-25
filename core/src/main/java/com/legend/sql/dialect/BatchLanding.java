@@ -33,19 +33,29 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** A delivered file, by its name. */
+    /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
+     *  stands after its last. */
+    public record Trim(boolean leading, boolean trailing) {
+
+        /** Neither. */
+        public static final Trim NONE = new Trim(false, false);
+    }
+
+    /** A delivered file, by its name, and the whitespace its texts are read without. */
     public sealed interface Delivered {
 
         String name();
 
+        Trim trim();
+
         /** A CSV file: how it is laid out, and how it writes each date and time column, by the column's name. */
-        record Csv(String name, Layout layout, Map<String, Written> dates) implements Delivered {
+        record Csv(String name, Layout layout, Map<String, Written> dates, Trim trim) implements Delivered {
         }
 
         /** A Parquet file: its columns are its dataset's by their names, in any order, and each holds values of its
          *  column's own kind. Its ingest may say which of a database's two readers of such files reads it
          *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
-        record Parquet(String name, @Nullable Boolean vectorized) implements Delivered {
+        record Parquet(String name, @Nullable Boolean vectorized, Trim trim) implements Delivered {
         }
     }
 
@@ -92,6 +102,33 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();
+
+    /** Whether a delivery is cleaned as its dataset's preprocessors say where it lands on the database: on none until
+     *  its landing says that it is, so a dataset that asks for it is refused by name there. */
+    public boolean cleansADelivery() {
+        return false;
+    }
+
+    /** A space, a tab, a line feed and a carriage return, as a text of the database's own: what a trimmed text is read
+     *  without at its ends. A landing that cleans a delivery writes it. */
+    String whitespace() {
+        throw new IllegalStateException("a landing that cleans no delivery is asked what it trims off a text: "
+                + getClass().getSimpleName());
+    }
+
+    /** {@code text}, the value of {@code c} in {@code file}, without the whitespace its ingest trims off a text: what is
+     *  left of it empty is no value, as an empty cell is none. A column that holds no text, and a file that is not
+     *  trimmed, has its value as it is. */
+    final String trimmed(SqlDdl.Column c, String text, Delivered file) {
+        Trim trim = file.trim();
+        boolean holdsText = c.type() instanceof SqlDdl.ColumnType.Sized
+                || c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.VARCHAR;
+        if (!holdsText || !trim.leading() && !trim.trailing()) {
+            return text;
+        }
+        String rest = trim.leading() ? "ltrim(" + text + ", " + whitespace() + ")" : text;
+        return "NULLIF(" + (trim.trailing() ? "rtrim(" + rest + ", " + whitespace() + ")" : rest) + ", '')";
+    }
 
     /** How a CSV file is laid out: what parts its values; what encloses one, or null where none is enclosed; what a value
      *  in quotes writes before a quote and before itself, or null where it writes the quote twice; how many lines at its

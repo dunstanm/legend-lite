@@ -384,7 +384,11 @@ the program as shipped.)
   980,000 rows), and is not built.
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
-the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
+the times beside the batch numbers) come last in the step. (Built 2026-12-25, on DuckDB, Postgres and Snowflake, but the
+last: a delivery's rows that are the same in every column are one; of a key's rows the one of the highest version is
+taken, and on an incremental dataset a version that must increase leaves out a late older correction; a text is read
+without the whitespace at its ends. Keeping the times beside the batch numbers stays refused by name. What each means,
+and where lite goes beyond legend-engine's open loader, is the register's `ingest-cleaning-settings`.)
 
 ## The later steps: what is known, and what each page must settle
 
