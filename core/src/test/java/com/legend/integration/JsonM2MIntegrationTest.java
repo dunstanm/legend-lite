@@ -553,6 +553,42 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("below an optional object that is not there nothing is required, and below one that is, what its class says")
+    void whatIsRequiredIsRequiredOfTheObjectAbove() {
+        String given = "{\"code\":\"F\",\"seat\":{\"city\":\"Rome\",\"land\":{\"code\":\"IT\"}}}";
+        assertEquals("[{\"p\":[\"IT\"]}]", mapped("String[*]", "$src.firms.seat.land.code",
+                "[{\"key\":\"a\",\"firms\":[{\"code\":\"G\"}," + given + ",{\"code\":\"H\",\"seat\":null}]}]"));
+        assertEquals("[{\"p\":\"IT\"},{\"p\":null}]", mapped("String[0..1]", "$src.best.seat.land.code",
+                "[{\"key\":\"a\",\"best\":" + given + "},{\"key\":\"b\",\"best\":{\"code\":\"G\"}}]"));
+        for (String seat : List.of("{\"city\":\"Rome\"}", "{\"city\":\"Rome\",\"land\":null}", "{\"land\":{}}")) {
+            String firm = "{\"code\":\"F\",\"seat\":" + seat + "}";
+            assertRaises(seat.contains("{}") ? "null cannot be cast to String" : "to multiplicity [1]", raised("$src.firms.seat.land.code", "[{\"key\":\"a\",\"firms\":[" + firm + "]}]"));
+        }
+        assertRaises("to multiplicity [1]", raised("$src.best.seat.land.code", "[{\"key\":\"a\",\"best\":{\"code\":\"F\",\"seat\":{\"city\":\"Rome\"}}}]"));
+    }
+
+    @Test
+    @DisplayName("a read through required objects writes each object's check once: the plan does not double with each level")
+    void theChecksOfAPathAreWrittenOnce() {
+        int one = planOfAPath(1);
+        int five = planOfAPath(5);
+        int ten = planOfAPath(10);
+        assertTrue(ten - five < 4 * (five - one), one + ", " + five + ", " + ten);
+    }
+
+    /** The length of the plan of one property read through {@code levels} required objects, each in the one above. */
+    private static int planOfAPath(int levels) {
+        StringBuilder classes = new StringBuilder("###Pure\nClass m::In { d: m::D1[1]; }\nClass m::Out { p: String[1]; }\n");
+        for (int i = 1; i <= levels; i++) {
+            classes.append("Class m::D" + i + " { v: String[1]; " + (i < levels ? "d: m::D" + (i + 1) + "[1]; " : "") + "}\n");
+        }
+        String model = classes + "###Mapping\nMapping m::Deep ( m::Out: Pure { ~src m::In p: $src" + ".d".repeat(levels) + ".v } )\n"
+                + runtime("R", "m::Deep", "m::In", "[]");
+        return com.legend.Compiler.query(com.legend.Compiler.compileModel(model), "|m::Out.all()->project(~[p: x|$x.p])")
+                .plan("m::R").toString().length();
+    }
+
+    @Test
     @DisplayName("a list of objects as a value, and an association's end read through one, are refused by name")
     void aListOfObjectsAsAValueIsRefused() {
         com.legend.error.NotImplementedException whole = assertThrows(com.legend.error.NotImplementedException.class,
@@ -593,12 +629,13 @@ class JsonM2MIntegrationTest {
                 Class m::Coded { code: String[1]; }
                 Class m::Address { city: String[1]; lines: String[*]; }
                 Class m::Firm extends m::Coded
-                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; }
+                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; seat: m::Seat[0..1]; }
+                Class m::Seat { city: String[1]; land: m::Coded[1]; }
                 Class m::Staff { name: String[1]; }
                 Association m::FirmStaff { firm: m::Firm[0..1]; staff: m::Staff[*]; }
                 Class m::Order extends m::Keyed
                 { tags: String[*]; counts: Integer[*]; prices: Float[*]; flags: Boolean[*]; days: StrictDate[*];
-                  colors: m::Color[*]; firms: m::Firm[*]; partners: m::Firm[1..*]; main: m::Firm[1]; }
+                  colors: m::Color[*]; firms: m::Firm[*]; partners: m::Firm[1..*]; main: m::Firm[1]; best: m::Firm[0..1]; }
                 Class m::Out { p: String[1]; }
                 ###Mapping
                 Mapping m::Outs ( m::Out: Pure { ~src m::Order p: $src.key } )

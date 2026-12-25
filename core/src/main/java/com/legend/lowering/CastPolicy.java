@@ -122,7 +122,7 @@ final class CastPolicy {
             return value;
         }
         if (many && c.target() instanceof Type.ClassType objects && !PlatformTypes.isVariant(objects)
-                && TypedCast.PURE_CAST.equals(c.function())) {
+                && c.pure()) {
             throw VariantShapes.wholeObjects(objects);
         }
         if (many) {

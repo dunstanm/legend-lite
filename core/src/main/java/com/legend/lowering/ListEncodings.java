@@ -175,11 +175,19 @@ final class ListEncodings {
     }
 
     /** {@code values}, a document's values of {@code type}, raising where one is null: a Variant may hold a null. */
-    static SqlExpr withoutNull(SqlExpr values, com.legend.compiler.element.type.Type type) {
+    private static SqlExpr withoutNull(SqlExpr values, com.legend.compiler.element.type.Type type) {
         return com.legend.compiler.element.type.PlatformTypes.isVariant(type) ? values
-                : Scalars.guarded(SqlExpr.Call.of(SqlFn.LESS, size(new SqlExpr.CompactList(values)), size(values)),
-                        new SqlExpr.RaiseText(com.legend.sql.RaiseKind.CAST_IMPOSSIBLE,
-                                List.of(new SqlExpr.StringLit("null"), new SqlExpr.StringLit(type.typeName()))), values);
+                : raisingNull(SqlExpr.Call.of(SqlFn.LESS, size(new SqlExpr.CompactList(values)), size(values)), type, values);
+    }
+
+    /** {@code value}, a document's value of {@code type}, raising where it is null. */
+    static SqlExpr notNull(SqlExpr value, com.legend.compiler.element.type.Type type) {
+        return raisingNull(SqlExpr.Call.of(SqlFn.IS_NULL, value), type, value);
+    }
+
+    private static SqlExpr raisingNull(SqlExpr isNull, com.legend.compiler.element.type.Type type, SqlExpr value) {
+        return Scalars.guarded(isNull, new SqlExpr.RaiseText(com.legend.sql.RaiseKind.CAST_IMPOSSIBLE,
+                List.of(new SqlExpr.StringLit("null"), new SqlExpr.StringLit(type.typeName()))), value);
     }
 
     /** {@code values}, raising where they are fewer or more than {@code declared} says. */

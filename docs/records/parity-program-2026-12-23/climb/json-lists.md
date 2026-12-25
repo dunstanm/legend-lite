@@ -11,7 +11,9 @@ takes it, and an absent or null list is empty. `isEmpty()` and `isNotEmpty()` of
 list below an object (`$src.main.tags`) is read by the same native as one at the top (`valuesIn`).
 
 What the class says is held, as legend-engine holds it: a required object or value the JSON does not give raises where
-it is read through, a null among the objects too, and so do fewer or more objects than the multiplicity allows.
+it is read through, and so do fewer or more objects than the multiplicity allows. What is required is required of the
+object above it: below an optional object that is not there nothing raises, and below one that is, what its class says.
+Each object of a path is checked once, on its plain path: until then the statement doubled with every required level.
 
 A list projected (`project([x|$x.tags], ['t'])`) has a row for each value, and one with an empty cell where it has none,
 as any to-many property has. Lite put the list in one cell, for a list of plain values too.
@@ -27,15 +29,23 @@ everything, one with empty lists, one without them and one with nulls:
 The two: a date-time, written with nine digits of a second as lite writes any, and `average()` of an empty list, which
 lite leaves empty and legend-engine's Java makes 0.0.
 
+84 more, of required and optional objects below one another, each there, absent, null or without its own object: 56 the
+same rows, 27 refused by both, and one lite alone refuses: a null among a list's objects, read through for an optional
+property, raises, where legend-engine skips it.
+
 In the stress corpus 28 refused tests answer the rows they expect, and none turns wrong.
 
 **Refused by name.** A list of objects as a value (`$src.firms->size()`, a fetched child); `map` and `filter` over a list
 inside a transform; a computed property of each object; an association's end read through a list. H2 refuses these lists
 as it refuses lists elsewhere: its floor file has a line for each test.
 
-**Seen beside it, open.** `$src.firms.size->count()` is refused with a raw message (`serialize leaf 'p' references column
-'aggregate ...count''`); `size()` answers.
+**Seen beside it, open.**
+- `$src.firms.size->count()` is refused with a raw message (`serialize leaf 'p' references column 'aggregate
+  ...count''`); `size()` answers.
+- `$src.a.b->isEmpty()`, where the object asked about is itself inside another, is refused with a raw message ("The type
+  ... is not supported yet!").
 
 **Tests.** `JsonM2MIntegrationTest`: `aListOfValuesIsAList`, `oneValueOfAListIsAListOfOne`, `aListIsAskedLikeAnyOther`,
-`aPropertyIsReadThroughAListOfObjects`, `anObjectOfAListIsWhatItsClassSays`, `aRequiredNestedObjectThatIsNotThereRaises`,
-`whetherThereAreObjects`, `aQueryFiltersOnAList`, `aProjectedListHasARowForEachValue`, `aListOfObjectsAsAValueIsRefused`.
+`aPropertyIsReadThroughAListOfObjects`, `anObjectOfAListIsWhatItsClassSays`, `whatIsRequiredIsRequiredOfTheObjectAbove`,
+`theChecksOfAPathAreWrittenOnce`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
+`aProjectedListHasARowForEachValue`, `aListOfObjectsAsAValueIsRefused`.

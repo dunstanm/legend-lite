@@ -93,7 +93,7 @@ final class VariantShapes {
             return none ? empty : SqlExpr.Call.of(SqlFn.NOT, empty);
         }
         // an object of a JSON source may be given as null, which has no text
-        TypedSpec held = !TypedCast.PURE_CAST.equals(vc.function()) ? vc.source()
+        TypedSpec held = !vc.pure() ? vc.source()
                 : new TypedCast(vc.source(), Type.Primitive.STRING,
                         new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
         return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, scalar.apply(held));
@@ -136,7 +136,7 @@ final class VariantShapes {
         Type leaf = p.info().type();
         if (leaf instanceof Type.ClassType lc && !PlatformTypes.isVariant(lc) && !PlatformTypes.isAny(lc)) {
             if (Stamps.isMany(p) && variantCastBase(p) instanceof TypedCast vc
-                    && TypedCast.PURE_CAST.equals(vc.function())) {
+                    && vc.pure()) {
                 throw wholeObjects(lc);
             }
             // a class-typed LEAF is the unsupported-column case: real relation runtime's verbatim rejection
@@ -154,49 +154,80 @@ final class VariantShapes {
         SqlExpr value = scalar.apply(document.source());
         SqlExpr list = null;
         String x = "";
-        boolean absent = false;
-        // the object each property is read of: an element of a list is always one
-        boolean required = Stamps.isMany(base) || Stamps.exactlyOne(base);
+        List<Through> through = new ArrayList<>();
         if (Stamps.isMany(base)) {
             list = elements(value, base.info().multiplicity());
             x = element.get();
             value = SqlExpr.Column.derived(null, x);
         }
+        // an element of a list is always an object
+        through.add(new Through(value, list != null || Stamps.exactlyOne(base)));
         for (TypedPropertyAccess step : path) {
-            // over a list, a read's own multiplicity is the list's: the class says the property's
-            Multiplicity own = list == null ? step.info().multiplicity() : declared(step, layout);
-            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, objectOf(value, required, document),
-                    new SqlExpr.StringLit(step.property()));
-            required = own.isMany() || Multiplicity.Bounded.ONE.equals(own);
-            if (!own.isMany()) {
-                absent |= !required;
-                continue;
+            Multiplicity own = declared(step, layout, list != null);
+            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
+            boolean one = Multiplicity.Bounded.ONE.equals(own);
+            if (own.isMany()) {
+                SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value)
+                        : elements(value, own);
+                inner = readThrough(through, document, inner, own.requireBounded("a list property").lower() > 0,
+                        CanonicalRenderSql.emptyLike(inner));
+                list = list == null ? inner : each(list, x, inner, true);
+                x = element.get();
+                value = SqlExpr.Column.derived(null, x);
+                through.clear();
+                through.add(new Through(value, true));
+            } else if (step != p) {
+                through.add(new Through(value, one));
+            } else {
+                SqlExpr read = new SqlExpr.Cast(value, held, SqlExpr.Reason.DECLARED);
+                if (list == null) {
+                    return readThrough(through, document, read, false, new SqlExpr.NullLit());
+                }
+                boolean required = one && !PlatformTypes.isVariant(leaf);
+                SqlExpr values = each(list, x, readThrough(through, document, required ? ListEncodings.notNull(read, leaf) : read,
+                        required, new SqlExpr.NullLit()), false);
+                // an object without an optional value, or without the object it is read of, gives none
+                return required && through.stream().allMatch(Through::required) ? values : new SqlExpr.CompactList(values);
             }
-            SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value)
-                    : elements(value, own);
-            list = list == null ? inner : each(list, x, inner, true);
-            if (step == p) {
-                return list;
-            }
-            x = element.get();
-            value = SqlExpr.Column.derived(null, x);
-            absent = false;
         }
-        SqlExpr one = new SqlExpr.Cast(value, held, SqlExpr.Reason.DECLARED);
-        if (list == null) {
-            return one;
-        }
-        SqlExpr values = each(list, x, one, false);
-        // an object without an optional property has no value of it; without a required one it is no such object
-        return absent ? new SqlExpr.CompactList(values) : ListEncodings.withoutNull(values, leaf);
+        return java.util.Objects.requireNonNull(list, "a path that ends in no value ends in a list");
     }
 
-    private static Multiplicity declared(TypedPropertyAccess read, Function<Type, Optional<List<Type.Column>>> layout) {
+    /** An object of a document a read goes through, and whether the class says it is there. */
+    private record Through(SqlExpr object, boolean required) {
+    }
+
+    /** {@code value}, read through {@code objects}, the outermost first: a required object of a JSON source that is not
+     *  there raises, and without an optional one there is nothing to raise below it, but {@code none}. {@code checked}:
+     *  whether {@code value} may raise itself. The object a program converts ({@code to(@C)}) is asked nothing. */
+    private static SqlExpr readThrough(List<Through> objects, TypedCast document, SqlExpr value, boolean checked,
+            SqlExpr none) {
+        SqlExpr out = value;
+        boolean raises = checked;
+        for (int i = objects.size() - 1; i >= 0; i--) {
+            boolean must = objects.get(i).required() && document.pure();
+            if (must || raises) {
+                out = new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                        Scalars.isOfKind(objects.get(i).object(), com.legend.sql.JsonKind.OBJECT), out)), must
+                        ? SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")) : none, SqlExpr.Reason.RAISE);
+            }
+            raises |= must;
+        }
+        return out;
+    }
+
+    /** What the class says of the property {@code read} reads; a read's own multiplicity is that of the whole path. */
+    private static Multiplicity declared(TypedPropertyAccess read, Function<Type, Optional<List<Type.Column>>> layout,
+            boolean ofAList) {
         Type owner = read.source().info().type();
-        return layout.apply(owner).orElse(List.of()).stream()
-                .filter(c -> c.name().equals(read.property())).findFirst().map(Type.Column::multiplicity)
-                .orElseThrow(() -> new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
-                        "'" + read.property() + "' of '" + owner.typeName() + "', an association's end, read through a list of a JSON document is not supported yet"));
+        Optional<Multiplicity> own = layout.apply(owner).orElse(List.of()).stream()
+                .filter(c -> c.name().equals(read.property())).findFirst().map(Type.Column::multiplicity);
+        if (own.isEmpty() && ofAList) {
+            throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'" + read.property() + "' of '"
+                    + owner.typeName() + "', an association's end, read through a list of a JSON document is not supported yet");
+        }
+        return own.orElse(read.info().multiplicity());
     }
 
     /** The objects {@code document} holds where a list of them is declared: an array's elements, the one object it is,
@@ -210,15 +241,6 @@ final class VariantShapes {
 
     private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {
         return ListEncodings.map(list, new SqlExpr.Lambda(List.of(x), value), false, false, false, lists);
-    }
-
-    /** {@code value}, an object of a JSON {@code document}, for a property of it to be read: a required one raises where
-     *  the document has none. The object a program converts itself ({@code to(@C)}) is asked nothing. */
-    private static SqlExpr objectOf(SqlExpr value, boolean required, TypedCast document) {
-        return !TypedCast.PURE_CAST.equals(document.function()) || !required ? value
-                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(value, com.legend.sql.JsonKind.OBJECT),
-                        value)), SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
-                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), SqlExpr.Reason.RAISE);
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */
