@@ -1,0 +1,1366 @@
+diff --git a/core/src/main/java/com/legend/compiler/spec/typed/TypedSpec.java b/core/src/main/java/com/legend/compiler/spec/typed/TypedSpec.java
+index 56d3ac8db4..f73484c192 100644
+--- a/core/src/main/java/com/legend/compiler/spec/typed/TypedSpec.java
++++ b/core/src/main/java/com/legend/compiler/spec/typed/TypedSpec.java
+@@ -20,6 +20,7 @@ public sealed interface TypedSpec permits
+         TypedFrameRef,
+         TypedHeldTable,
+         TypedPlannedValue,
++        TypedSubQuery,
+         TypedTableSwap,
+         TypedDeactivate,
+         TypedCsvCensus,
+diff --git a/core/src/main/java/com/legend/compiler/spec/typed/TypedSubQuery.java b/core/src/main/java/com/legend/compiler/spec/typed/TypedSubQuery.java
+new file mode 100644
+index 0000000000..699ec203f5
+--- /dev/null
++++ b/core/src/main/java/com/legend/compiler/spec/typed/TypedSubQuery.java
+@@ -0,0 +1,56 @@
++// Copyright 2026 Legend Contributors
++// SPDX-License-Identifier: Apache-2.0
++
++package com.legend.compiler.spec.typed;
++
++import com.legend.compiler.element.type.ExprType;
++
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * A question about other objects, asked inside a query of the row {@code of} stands for: {@code query} is a query of
++ * its own over the objects the row leads to, and {@code reads} are what it reads of that row, each at the place its
++ * name in {@code holes} marks. The enclosing query computes the reads and nothing else of it, so they are its children.
++ *
++ * <p>Lives within the resolver only: the enclosing query's row rewrite puts the reads in their places
++ * ({@link #filled}).
++ */
++public record TypedSubQuery(String of, TypedSpec query, List<String> holes, List<TypedSpec> reads, ExprType info)
++        implements TypedSpec {
++
++    public TypedSubQuery {
++        holes = List.copyOf(holes);
++        reads = List.copyOf(reads);
++        if (holes.size() != reads.size()) {
++            throw new IllegalArgumentException("a sub-query has a read for each place: " + holes.size() + " places, "
++                    + reads.size() + " reads");
++        }
++    }
++
++    /** The query, each read in its place. */
++    public TypedSpec filled() {
++        Map<String, TypedSpec> places = new LinkedHashMap<>();
++        for (int i = 0; i < holes.size(); i++) {
++            places.put(holes.get(i), reads.get(i));
++        }
++        return places.isEmpty() ? query : TypedSubst.apply(query, places);
++    }
++
++    @Override
++    public List<TypedSpec> children() {
++        return reads;
++    }
++
++    @Override
++    public TypedSpec withChildren(List<TypedSpec> kids) {
++        TypedSpec.expectChildren(kids, reads.size(), "TypedSubQuery");
++        return new TypedSubQuery(of, query, holes, kids, info);
++    }
++
++    @Override
++    public TypedSpec withInfo(ExprType info) {
++        return new TypedSubQuery(of, query, holes, reads, info);
++    }
++}
+diff --git a/core/src/main/java/com/legend/lineage/ScanColumns.java b/core/src/main/java/com/legend/lineage/ScanColumns.java
+index 90bebb4108..49567d5953 100644
+--- a/core/src/main/java/com/legend/lineage/ScanColumns.java
++++ b/core/src/main/java/com/legend/lineage/ScanColumns.java
+@@ -100,8 +100,9 @@ public final class ScanColumns {
+                         use(p.expr(), env, ctx, out);
+                     }
+                 }
+-                if (s.where() != null) {
+-                    use(s.where(), env, VALUE, out);
++                for (SqlExpr c : s.where() == null ? List.<SqlExpr>of() : conjuncts(s.where())) {
++                    // what a subquery compares with the row it is asked of joins the two
++                    use(c, env, readsAnyOf(c, outer.keySet()) ? JOIN : VALUE, out);
+                 }
+                 for (SqlExpr g : s.groupBy()) {
+                     // an INNER select's PASS-THROUGH grouped key (grouped
+@@ -143,6 +144,16 @@ public final class ScanColumns {
+         }
+     }
+ 
++    private static List<SqlExpr> conjuncts(SqlExpr e) {
++        return e instanceof SqlExpr.Call c && c.fn() == com.legend.sql.SqlFn.AND
++                ? c.args().stream().flatMap(a -> conjuncts(a).stream()).toList() : List.of(e);
++    }
++
++    private static boolean readsAnyOf(SqlExpr e, Set<String> aliases) {
++        return e instanceof SqlExpr.Column c && aliases.contains(c.table())
++                || e.children().stream().anyMatch(c -> readsAnyOf(c, aliases));
++    }
++
+     /** The ROOT SPINE of a FROM tree: the aliases reachable through LEFT
+      * sides only — the extent's own row, before any navigation join. */
+     private static void rootSpine(SqlSource src, Set<String> out) {
+diff --git a/core/src/main/java/com/legend/lowering/CollectionLanes.java b/core/src/main/java/com/legend/lowering/CollectionLanes.java
+index 24e22526c0..c5745e1b68 100644
+--- a/core/src/main/java/com/legend/lowering/CollectionLanes.java
++++ b/core/src/main/java/com/legend/lowering/CollectionLanes.java
+@@ -160,6 +160,8 @@ final class CollectionLanes {
+             case com.legend.compiler.spec.typed.TypedTestDataGen g -> true;
+             // a planned statement's one cell (B2d.2): a scalar value
+             case com.legend.compiler.spec.typed.TypedPlannedValue v -> true;
++            case com.legend.compiler.spec.typed.TypedSubQuery q -> throw new IllegalStateException(
++                    "resolver bug: a sub-query's reads were not put in their places");
+             case TypedDistinct d -> valueLane(d.source());
+             case TypedDrop d -> valueLane(d.source());
+             // take()/limit() — the DEEP_AUDIT catch: the whitelist had
+diff --git a/core/src/main/java/com/legend/lowering/Fold.java b/core/src/main/java/com/legend/lowering/Fold.java
+index 8c9cf8223f..801999ed13 100644
+--- a/core/src/main/java/com/legend/lowering/Fold.java
++++ b/core/src/main/java/com/legend/lowering/Fold.java
+@@ -139,6 +139,22 @@ final class Fold {
+         return null;
+     }
+ 
++    /** {@code e}, a value reduced from rows read in {@code order}: each list and each joined text in it made in that
++     *  order. */
++    static SqlExpr readInOrder(SqlExpr e, java.util.List<SqlSelect.SortKey> order) {
++        if (order.isEmpty()) {
++            return e;
++        }
++        if (e instanceof com.legend.sql.SqlAgg.Reducer r) {
++            return r.orderBy().isEmpty() && (r.fn() == com.legend.sql.SqlAgg.Fn.STRING_AGG
++                    || r.fn() == com.legend.sql.SqlAgg.Fn.LIST)
++                    ? new com.legend.sql.SqlAgg.Reducer(r.fn(), r.args(), r.distinct(), order.stream().map(k ->
++                            new SqlSelect.SortKey(k.expr(), k.ascending(), k.nullOrder(), null)).toList()) : r;
++        }
++        java.util.List<SqlExpr> read = e.children().stream().map(c -> readInOrder(c, order)).toList();
++        return read.equals(e.children()) ? e : e.withChildren(read);
++    }
++
+     private static java.util.List<com.legend.sql.OutputCol> widen(
+             java.util.List<com.legend.sql.OutputCol> outs) {
+         if (outs == null || outs.isEmpty()) {
+diff --git a/core/src/main/java/com/legend/lowering/Lowerer.java b/core/src/main/java/com/legend/lowering/Lowerer.java
+index 060549fbca..1fd75b486b 100644
+--- a/core/src/main/java/com/legend/lowering/Lowerer.java
++++ b/core/src/main/java/com/legend/lowering/Lowerer.java
+@@ -1776,7 +1776,7 @@ public final class Lowerer {
+                             && c.name().equals(k.column()) ? null : k.column(),
+                     Fold.named(contract, k.column())));
+         }
+-        AggCols ac = aggCols(base, g.aggs(), calCtx, contract);
++        AggCols ac = aggCols(base, g.aggs(), calCtx, contract, List.of());
+         ps.addAll(ac.ps());
+         return GroupLists.reduced(this, ac.base().withGroupBy(keys).withProjections(ps), g.aggs(), contract);
+     }
+@@ -2045,10 +2045,13 @@ public final class Lowerer {
+     /** aggregate: whole-relation reduction — aggregates only, no GROUP BY clause. */
+     private SqlSelect aggregate(TypedAggregate a) {
+         SqlSelect src = relation(a.source());
+-        SqlSelect base = Fold.groupByFolds(src) ? src : isolate(src);
+-        return foldOrIsolate(base, "aggregate", b -> {
++        // the order rows are read in is the order each reducer that tells it reads them in
++        List<SqlSelect.SortKey> order = src.limit() == null && src.offset() == null ? src.orderBy() : List.of();
++        SqlSelect rows = order.isEmpty() ? src : src.withOrderBy(List.of());
++        return foldOrIsolate(Fold.groupByFolds(rows) ? src : isolate(src), "aggregate", b -> {
+             List<OutputCol> contract = outputsOf(a.info());
+-            AggCols ac = aggCols(b, a.aggs(), null, contract);
++            AggCols ac = b == src ? aggCols(rows, a.aggs(), null, contract, order)
++                    : aggCols(b, a.aggs(), null, contract, List.of());
+             return GroupLists.reduced(this, ac.base().withProjections(ac.ps()), a.aggs(), contract);
+         });
+     }
+@@ -2060,10 +2063,10 @@ public final class Lowerer {
+ 
+     private AggCols aggCols(SqlSelect base, List<TypedAggCol> aggs,
+             java.util.@com.legend.base.Nullable Map<TypedAggCol, CalendarAgg.Ctx> cal,
+-            List<OutputCol> contract) {
++            List<OutputCol> contract, List<SqlSelect.SortKey> order) {
+         List<SqlSelect.Projection> ps = new ArrayList<>(aggs.size());
+         for (TypedAggCol a : aggs) {
+-            SqlExpr av = aggColumn(base, a, cal == null ? null : cal.get(a));
++            SqlExpr av = Fold.readInOrder(aggColumn(base, a, cal == null ? null : cal.get(a)), order);
+             if (Windows.holdsEma(av)) {
+                 throw Windows.unordered();
+             }
+@@ -2551,19 +2554,15 @@ public final class Lowerer {
+                 windowRef = true;
+             }
+         }
+-        if (predicate == null) {
++        if (predicate == null || Fold.filterSlot(src, windowRef) == Fold.FilterSlot.ISOLATE) {
+             src = isolate(src);
+             predicate = predicateOrThrow(src, f.predicate(), "filter", true);
++            windowRef = false;
+         }
+         } finally {
+             verbatimEquality = prevVerbatim;
+         }
+         Fold.FilterSlot slot = Fold.filterSlot(src, windowRef);
+-        if (slot == Fold.FilterSlot.ISOLATE) {
+-            src = isolate(src);
+-            predicate = predicateOrThrow(src, f.predicate(), "filter", true);
+-            slot = Fold.filterSlot(src, false);
+-        }
+         return switch (slot) {
+             case WHERE -> {
+                 // the EXISTS as lowered at every door (S367, amended 2026-12-02: legend-engine's join to the distinct
+diff --git a/core/src/main/java/com/legend/resolver/AggregationAwareRouting.java b/core/src/main/java/com/legend/resolver/AggregationAwareRouting.java
+index 0f754c383f..a119ce78b6 100644
+--- a/core/src/main/java/com/legend/resolver/AggregationAwareRouting.java
++++ b/core/src/main/java/com/legend/resolver/AggregationAwareRouting.java
+@@ -222,6 +222,7 @@ public final class AggregationAwareRouting {
+             case com.legend.compiler.spec.typed.TypedMilestonedAccess ma ->
+                     "Property->" + ma.property() + "(" + path(ma.source(), env) + ")";
+             case TypedCast c -> path(c.source(), env);
++            case com.legend.compiler.spec.typed.TypedSubQuery q -> path(q.filled(), env);
+             case TypedMap m -> mapPath(m.source(), m.mapper(), env);
+             case TypedNativeCall nc -> {
+                 String fqn = nc.writtenName();
+@@ -316,6 +317,7 @@ public final class AggregationAwareRouting {
+                 yield all;
+             }
+             case TypedLambda l -> canRewrite(l.body().get(l.body().size() - 1), env, groupByPaths);
++            case com.legend.compiler.spec.typed.TypedSubQuery q -> canRewrite(q.filled(), env, groupByPaths);
+             case TypedCString ignored -> true;
+             case TypedCInteger ignored -> true;
+             case TypedCFloat ignored -> true;
+diff --git a/core/src/main/java/com/legend/resolver/Anchors.java b/core/src/main/java/com/legend/resolver/Anchors.java
+index e69d113658..4bbe04fce6 100644
+--- a/core/src/main/java/com/legend/resolver/Anchors.java
++++ b/core/src/main/java/com/legend/resolver/Anchors.java
+@@ -151,6 +151,13 @@ final class Anchors {
+ 
+     /** Whether {@code c} sits in {@code n}'s SOURCE position — the object-
+      * spine shapes (the same node kinds {@link #objectSpine} walks). */
++    /** Whether what {@code m} maps to is an object: a tuple of values is none. */
++    static boolean givesObjects(TypedMap m) {
++        return Type.classFqn(m.mapper().functionType().result().type()) != null
++                && !(m.mapper().body().get(m.mapper().body().size() - 1) instanceof TypedNativeCall c
++                        && com.legend.builtin.Pure.AT_LEGEND_LITE_TUPLE.contains(c.callee().id()));
++    }
++
+     private static boolean navigatesSource(TypedSpec n, TypedSpec c) {
+         return switch (n) {
+             case TypedPropertyAccess pa -> pa.source() == c;
+@@ -225,8 +232,7 @@ final class Anchors {
+                     spaceOf(pa.source()) == Space.OBJECT;
+             // ->map with a CLASS-result mapper stays in object space
+             case TypedMap m
+-                    when Type.classFqn(m.mapper().functionType().result()
+-                            .type()) != null ->
++                    when givesObjects(m) ->
+                     spaceOf(m.source()) == Space.OBJECT;
+             case TypedFrom fr -> spaceOf(fr.source()) == Space.OBJECT;
+             // ->cast(@Sub) in chain position re-types the chain (the
+diff --git a/core/src/main/java/com/legend/resolver/ClassSource.java b/core/src/main/java/com/legend/resolver/ClassSource.java
+index 70caf920ad..f90b0927bc 100644
+--- a/core/src/main/java/com/legend/resolver/ClassSource.java
++++ b/core/src/main/java/com/legend/resolver/ClassSource.java
+@@ -3,7 +3,6 @@ package com.legend.resolver;
+ import com.legend.compiler.element.type.Type;
+ import com.legend.compiler.spec.typed.TypedSpec;
+ import java.util.Collections;
+-import java.util.LinkedHashMap;
+ import java.util.Map;
+ /**
+  * The resolver's view of one (mapping, class) pair &mdash; the synthesized
+@@ -68,7 +67,7 @@ public record ClassSource(
+ 
+ 
+     public ClassSource {
+-        bindings = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
++        bindings = Collections.unmodifiableMap(new RowReads(bindings, rowVar, rowType, composedPrefix));
+     }
+ 
+     /** The chain was ->cast(@gate) over a PARTIAL-membership row: reads
+diff --git a/core/src/main/java/com/legend/resolver/FlattenOps.java b/core/src/main/java/com/legend/resolver/FlattenOps.java
+index 195518727a..5e376ef154 100644
+--- a/core/src/main/java/com/legend/resolver/FlattenOps.java
++++ b/core/src/main/java/com/legend/resolver/FlattenOps.java
+@@ -296,6 +296,12 @@ final class FlattenOps {
+             return src == null ? null : new com.legend.compiler.spec.typed
+                     .TypedDistinct(src, d.columns(), d.info());
+         }
++        if (pipe instanceof com.legend.compiler.spec.typed.TypedSlice || pipe instanceof
++                com.legend.compiler.spec.typed.TypedDrop) {
++            TypedSpec below = pipe.children().get(0);
++            TypedSpec src = innerizeOrNull(below, prefix, acc);
++            return src == null ? null : pipe.mapChildren(c -> c == below ? src : c);
++        }
+         // a sort spliced below the hop (sortBy(...).visible — group F burn)
+         if (pipe instanceof com.legend.compiler.spec.typed.TypedSortBy sb) {
+             TypedSpec src = innerizeOrNull(sb.source(), prefix, acc);
+diff --git a/core/src/main/java/com/legend/resolver/NestedQueries.java b/core/src/main/java/com/legend/resolver/NestedQueries.java
+new file mode 100644
+index 0000000000..bffe1c907f
+--- /dev/null
++++ b/core/src/main/java/com/legend/resolver/NestedQueries.java
+@@ -0,0 +1,390 @@
++// Copyright 2026 Legend Contributors
++// SPDX-License-Identifier: Apache-2.0
++
++package com.legend.resolver;
++
++import com.legend.builtin.Pure;
++import com.legend.compiler.element.ModelContext;
++import com.legend.compiler.element.TypedFunction;
++import com.legend.compiler.element.type.ExprType;
++import com.legend.compiler.element.type.Multiplicity;
++import com.legend.compiler.element.type.Type;
++import com.legend.compiler.spec.typed.TypedCast;
++import com.legend.compiler.spec.typed.TypedDistinct;
++import com.legend.compiler.spec.typed.TypedDrop;
++import com.legend.compiler.spec.typed.TypedFilter;
++import com.legend.compiler.spec.typed.TypedIf;
++import com.legend.compiler.spec.typed.TypedLambda;
++import com.legend.compiler.spec.typed.TypedLimit;
++import com.legend.compiler.spec.typed.TypedMap;
++import com.legend.compiler.spec.typed.TypedMilestonedAccess;
++import com.legend.compiler.spec.typed.TypedNativeCall;
++import com.legend.compiler.spec.typed.TypedPropertyAccess;
++import com.legend.compiler.spec.typed.TypedSlice;
++import com.legend.compiler.spec.typed.TypedSortBy;
++import com.legend.compiler.spec.typed.TypedSpec;
++import com.legend.compiler.spec.typed.TypedSubQuery;
++import com.legend.compiler.spec.typed.TypedVariable;
++
++import java.util.ArrayList;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import java.util.function.IntSupplier;
++
++/**
++ * The questions a query asks about other objects than its own row's: how many there are, whether there is one, the
++ * greatest of their values. Each is a query of its own over the objects the row leads to, so it is taken out of the
++ * row's expressions here, before the row's joins are planned, and planned by the resolver as any query is
++ * ({@code StoreResolver.planned}). What stays on the row is what a joined row answers: a value of an object a to-one
++ * path leads to, and a value for each object of a to-many one. A function of such an object is applied only where the
++ * object is there.
++ */
++final class NestedQueries {
++
++    private final ModelContext ctx;
++    private final IntSupplier fresh;
++
++    NestedQueries(ModelContext ctx, IntSupplier fresh) {
++        this.ctx = ctx;
++        this.fresh = fresh;
++    }
++
++    /**
++     * {@code chain} with each question its lambdas ask taken out. {@code enclosing}: the variables the enclosing
++     * queries' rows are read through.
++     */
++    TypedSpec taken(TypedSpec chain, Set<String> enclosing) {
++        if (chain instanceof TypedLambda || chain.children().isEmpty()) {
++            // a function a program holds as data
++            return chain;
++        }
++        TypedSpec source = chain.children().get(0);
++        return chain.mapChildren(c -> c == source ? taken(c, enclosing)
++                : c instanceof TypedLambda l && l.parameters().size() == 1 && ofOneObject(l)
++                        ? l.mapChildren(b -> of(b, Set.of(l.parameters().get(0)), enclosing)) : c);
++    }
++
++    private static boolean ofOneObject(TypedLambda l) {
++        Type.Param p = l.functionType().params().get(0);
++        return Type.asClassType(p.type()) instanceof Type.ClassType && Multiplicity.Bounded.ONE.equals(p.multiplicity());
++    }
++
++    /** {@code row}: the variables of this query's own row, its parameter's and those of the objects joined to it. */
++    private TypedSpec of(TypedSpec n, Set<String> row, Set<String> enclosing) {
++        if (n instanceof TypedSubQuery) {
++            return n;
++        }
++        if (n instanceof TypedLambda l) {
++            return l.parameters().isEmpty() ? l.mapChildren(c -> of(c, row, enclosing)) : l;
++        }
++        if (n instanceof TypedNativeCall c && asks(c)) {
++            TypedSpec hop = hopOf(listOf(c), union(row, enclosing));
++            if (hop != null && !onTheRow(listOf(c), row)) {
++                return asked(c, rowOf(hop), row, enclosing);
++            }
++        }
++        if (n instanceof TypedMap m && ofEachObject(m) && hopOf(m.source(), row) != null) {
++            Set<String> joined = union(row, Set.of(m.mapper().parameters().get(0)));
++            return new TypedMap(m.source(), (TypedLambda) m.mapper().mapChildren(c -> of(c, joined, enclosing)), m.info());
++        }
++        return n.mapChildren(c -> of(c, row, enclosing));
++    }
++
++    static boolean ofEachObject(TypedMap m) {
++        return m.mapper().parameters().size() == 1 && m.mapper().body().size() == 1
++                && Type.asClassType(m.source().info().type()) instanceof Type.ClassType;
++    }
++
++    private static Set<String> union(Set<String> a, Set<String> b) {
++        Set<String> both = new LinkedHashSet<>(a);
++        both.addAll(b);
++        return both;
++    }
++
++    /** {@code value}, a function of an object, where {@code identity} says it is there; nothing where it is not. */
++    TypedSpec whereThere(TypedSpec there, TypedSpec value) {
++        Multiplicity held = value.info().multiplicity() instanceof Multiplicity.Bounded b
++                ? new Multiplicity.Bounded(0, b.upper()) : value.info().multiplicity();
++        return new TypedIf(there, value, Optional.empty(), new ExprType(value.info().type(), held));
++    }
++
++    /** Whether {@code value}, one or none, is one. */
++    TypedSpec held(TypedSpec value) {
++        return new TypedNativeCall(callee(Pure.IS_NOT_EMPTY__ANY_0_1), List.of(value),
++                ExprType.one(Type.Primitive.BOOLEAN));
++    }
++
++    private TypedFunction callee(com.legend.model.NativeFunctionDefinition declared) {
++        var id = com.legend.model.FunctionId.ofAll(declared);
++        return ctx.findFunction(declared.qualifiedName()).stream().filter(f -> id.contains(f.id())).findFirst()
++                .orElseThrow(() -> new IllegalStateException("resolver bug: no " + id + " registration"));
++    }
++
++    /** Whether {@code c} answers a question about the whole of a list. */
++    static boolean asks(TypedNativeCall c) {
++        var id = c.callee().id();
++        return !c.args().isEmpty() && (com.legend.compiler.element.Reducers.isDemandReducer(c.callee())
++                || Pure.AT_COLLECTION_IS_EMPTY.contains(id) || Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id)
++                || Pure.AT_COLLECTION_EXISTS.contains(id) || Pure.AT_COLLECTION_FOR_ALL.contains(id));
++    }
++
++    static TypedSpec listOf(TypedNativeCall c) {
++        return c.args().get(0);
++    }
++
++    /** The first step {@code list} takes from a row of {@code rows} to other objects; null where it takes none. */
++    static @com.legend.base.Nullable TypedSpec hopOf(TypedSpec list, Set<String> rows) {
++        TypedSpec cur = list;
++        while (true) {
++            TypedSpec from = stepFrom(cur);
++            if (from == null) {
++                return null;
++            }
++            if (from instanceof TypedVariable v && rows.contains(v.name())) {
++                return Type.asClassType(cur.info().type()) instanceof Type.ClassType
++                        && (cur instanceof TypedPropertyAccess || cur instanceof TypedMilestonedAccess) ? cur : null;
++            }
++            cur = from;
++        }
++    }
++
++    /** The list {@code n} is made from, itself a list of objects or of their values; null for any other expression. */
++    private static @com.legend.base.Nullable TypedSpec stepFrom(TypedSpec n) {
++        return switch (n) {
++            case TypedPropertyAccess pa -> pa.source();
++            case TypedMilestonedAccess ma -> ma.source();
++            case TypedMap m -> m.source();
++            case TypedFilter f -> f.source();
++            case TypedSortBy s -> s.source();
++            case TypedLimit l -> l.source();
++            case TypedDrop d -> d.source();
++            case TypedSlice s -> s.source();
++            case TypedDistinct d -> d.source();
++            case TypedCast c -> c.source();
++            case TypedNativeCall c when keepsTheList(c) -> c.args().get(0);
++            default -> null;
++        };
++    }
++
++    private static String rowOf(TypedSpec hop) {
++        return ((TypedVariable) readOf(hop)).name();
++    }
++
++    /** Whether {@code n} reads a property of an object. */
++    static boolean isRead(TypedSpec n) {
++        return n instanceof TypedPropertyAccess || n instanceof TypedMilestonedAccess;
++    }
++
++    /** The object the read {@code n} is of. */
++    static TypedSpec readOf(TypedSpec n) {
++        return n instanceof TypedPropertyAccess pa ? pa.source() : ((TypedMilestonedAccess) n).source();
++    }
++
++    /** The property the read {@code n} is of. */
++    static String propertyOf(TypedSpec n) {
++        return n instanceof TypedPropertyAccess pa ? pa.property() : ((TypedMilestonedAccess) n).property();
++    }
++
++    /** The steps {@code list} is made by, from the row {@code of} on. */
++    static List<TypedSpec> stepsOf(TypedSpec list, String of) {
++        java.util.LinkedList<TypedSpec> steps = new java.util.LinkedList<>();
++        for (TypedSpec cur = list; cur != null && !(cur instanceof TypedVariable v && v.name().equals(of));
++                cur = stepFrom(cur)) {
++            steps.addFirst(cur);
++        }
++        return steps;
++    }
++
++    private static boolean keepsTheList(TypedNativeCall c) {
++        return !c.args().isEmpty() && (StoreResolver.isClassToOne(c) || ClassSorts.isFirstLike(c)
++                || Anchors.isStaticAt(c) || Pipelines.isClassDistinct(c) || ClassSorts.classSortOf(c) != null
++                || Pure.AT_COLLECTION_SORT.contains(c.callee().id())
++                || Pure.AT_COLLECTION_DISTINCT.contains(c.callee().id()));
++    }
++
++    /** Whether the row, joined to what {@code list} leads to, answers a question about it: a plain to-one path. */
++    private static boolean onTheRow(TypedSpec list, Set<String> rows) {
++        return rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
++    }
++
++    private static boolean toOne(TypedSpec path) {
++        return switch (path) {
++            case TypedVariable v -> true;
++            case TypedPropertyAccess pa -> !pa.info().multiplicity().isMany() && toOne(pa.source());
++            case TypedMilestonedAccess ma -> !ma.info().multiplicity().isMany() && toOne(ma.source());
++            case TypedNativeCall c when StoreResolver.isClassToOne(c) -> toOne(c.args().get(0));
++            default -> false;
++        };
++    }
++
++    /** The question {@code q} about the objects {@code of} leads to, the row's own values it reads taken out. */
++    private TypedSpec asked(TypedNativeCall q, String of, Set<String> row, Set<String> enclosing) {
++        List<String> holes = new ArrayList<>();
++        List<TypedSpec> reads = new ArrayList<>();
++        TypedSpec list = listOf(q);
++        TypedSpec open = q.mapChildren(c -> c == list ? openedList(c, row, holes, reads)
++                : opened(c, row, Set.of(), holes, reads));
++        return new TypedSubQuery(of, open, holes, reads.stream().map(r -> of(r, row, enclosing)).toList(), q.info());
++    }
++
++    /** {@code list} opened but for the steps it takes. */
++    private TypedSpec openedList(TypedSpec list, Set<String> row, List<String> holes, List<TypedSpec> reads) {
++        TypedSpec from = stepFrom(list);
++        return from == null ? list : list.mapChildren(c -> c == from ? openedList(c, row, holes, reads)
++                : opened(c, row, Set.of(), holes, reads));
++    }
++
++    /** {@code n}, each value of the row alone in it left as a place to be filled. */
++    private TypedSpec opened(TypedSpec n, Set<String> row, Set<String> bound, List<String> holes,
++            List<TypedSpec> reads) {
++        if (n instanceof TypedLambda l) {
++            return l.mapChildren(c -> opened(c, row, union(bound, new LinkedHashSet<>(l.parameters())), holes, reads));
++        }
++        if (!(n instanceof TypedVariable) && oneValue(n) && row.stream().anyMatch(r -> readsVar(n, r))
++                && bound.stream().noneMatch(b -> readsVar(n, b))) {
++            return hole(n, holes, reads);
++        }
++        return n.mapChildren(c -> opened(c, row, bound, holes, reads));
++    }
++
++    TypedSpec hole(TypedSpec read, List<String> holes, List<TypedSpec> reads) {
++        int same = reads.indexOf(read);
++        if (same < 0) {
++            same = reads.size();
++            holes.add("_q" + fresh.getAsInt());
++            reads.add(read);
++        }
++        return new TypedVariable(holes.get(same), read.info());
++    }
++
++    private static boolean oneValue(TypedSpec n) {
++        return n.info().multiplicity() instanceof Multiplicity.Bounded b && b.upper() != null && b.upper() == 1
++                && (n.info().type() instanceof Type.Primitive || n.info().type() instanceof Type.EnumType);
++    }
++
++    static boolean readsVar(TypedSpec n, String var) {
++        if (n instanceof TypedVariable v) {
++            return v.name().equals(var);
++        }
++        if (n instanceof TypedLambda l && l.parameters().contains(var)) {
++            return false;
++        }
++        return n.children().stream().anyMatch(c -> readsVar(c, var));
++    }
++
++    /** {@code planned}, each value of the row still read in it left as a place to be filled. */
++    TypedSpec closed(TypedSpec planned, Set<String> row, List<String> holes, List<TypedSpec> reads) {
++        if (planned instanceof TypedLambda l && l.parameters().stream().anyMatch(row::contains)) {
++            Set<String> seen = new LinkedHashSet<>(row);
++            l.parameters().forEach(seen::remove);
++            return l.mapChildren(c -> closed(c, seen, holes, reads));
++        }
++        if (planned instanceof TypedPropertyAccess && row.stream().anyMatch(r -> Substitution.pathOf(planned, r) != null)) {
++            return hole(planned, holes, reads);
++        }
++        if (planned instanceof TypedVariable v && row.contains(v.name())) {
++            throw new com.legend.error.NotImplementedException("a question about other objects reads the object it is"
++                    + " asked of as a whole, not a value of it: not supported yet");
++        }
++        return planned.mapChildren(c -> closed(c, row, holes, reads));
++    }
++
++    /** {@code answered}, a list reduced to one value, as the aggregate of the rows it is planned as. */
++    static TypedSpec reduced(TypedSpec answered) {
++        if (!(answered instanceof TypedNativeCall c) || c.args().isEmpty()
++                || !com.legend.compiler.element.Reducers.isDemandReducer(c.callee())
++                || CorrelatedSubselects.isCountFamily(c)
++                || !(Type.relationSchema(listOf(c).info().type()) instanceof Type.RelationType rows)
++                || rows.columns().size() != 1) {
++            return answered;
++        }
++        Type.Column value = rows.columns().get(0);
++        ExprType one = new ExprType(value.type(), value.multiplicity());
++        TypedLambda map = new TypedLambda(List.of("_v"), List.of(new TypedPropertyAccess(
++                new TypedVariable("_v", ExprType.one(rows)), value.name(), one)), ExprType.one(new Type.FunctionType(
++                        List.of(new Type.Param(rows, Multiplicity.Bounded.ONE)),
++                        new Type.Param(value.type(), value.multiplicity()))));
++        List<TypedSpec> args = new ArrayList<>(c.args());
++        args.set(0, new TypedVariable("_vs", new ExprType(value.type(), Multiplicity.Bounded.ZERO_MANY)));
++        TypedLambda reduce = new TypedLambda(List.of("_vs"), List.of(c.withChildren(args)), ExprType.one(
++                new Type.FunctionType(List.of(new Type.Param(value.type(), Multiplicity.Bounded.ZERO_MANY)),
++                        new Type.Param(c.info().type(), c.info().multiplicity()))));
++        return new com.legend.compiler.spec.typed.TypedAggregate(listOf(c), List.of(
++                new com.legend.compiler.spec.typed.TypedAggCol("agg", map, reduce, List.of())),
++                new ExprType(Type.relation(new Type.RelationType(List.of(
++                        new Type.Column("agg", c.info().type(), c.info().multiplicity())))), c.info().multiplicity()));
++    }
++
++    /** The conditions {@code n} holds where all of them do. */
++    static List<TypedSpec> conjuncts(TypedSpec n) {
++        return n instanceof TypedNativeCall c && c.args().size() == 2 && Pure.AT_BOOLEAN_AND.contains(c.callee().id())
++                ? c.args().stream().flatMap(a -> conjuncts(a).stream()).toList() : List.of(n);
++    }
++
++    /** {@code n}, each read of {@code property} of {@code var} in it replaced by {@code by}. */
++    static TypedSpec ofRead(TypedSpec n, String var, String property, TypedSpec by) {
++        return n instanceof TypedPropertyAccess pa && pa.property().equals(property)
++                && pa.source() instanceof TypedVariable v && v.name().equals(var) ? by
++                : n.mapChildren(c -> ofRead(c, var, property, by));
++    }
++
++    /** {@code n}, {@code from} within it replaced. */
++    static TypedSpec replaced(TypedSpec n, TypedSpec from, TypedSpec by) {
++        return n == from ? by : n.mapChildren(c -> replaced(c, from, by));
++    }
++
++    /** {@code q} as a query the resolver takes: whether one is found, all are or one has a value is whether, of the
++     *  objects it is asked of, any are left. */
++    TypedSpec asClassQuery(TypedSpec q) {
++        if (!(q instanceof TypedNativeCall c)) {
++            return q;
++        }
++        var id = c.callee().id();
++        TypedSpec list = listOf(c);
++        if (c.args().size() == 2 && c.args().get(1) instanceof TypedLambda p) {
++            boolean exists = Pure.AT_COLLECTION_EXISTS.contains(id);
++            if (!exists && !Pure.AT_COLLECTION_FOR_ALL.contains(id)) {
++                return q;
++            }
++            TypedLambda kept = exists ? p : (TypedLambda) p.mapChildren(b -> new TypedNativeCall(
++                    callee(Pure.NOT__BOOLEAN_1), List.of(b), b.info()));
++            return new TypedNativeCall(callee(exists ? Pure.IS_NOT_EMPTY__ANY_MANY : Pure.IS_EMPTY__T_MANY),
++                    List.of(new TypedFilter(list, kept, list.info(), TypedFilter.Stamp.NONE)), c.info());
++        }
++        if (Pure.AT_COLLECTION_IS_EMPTY.contains(id) || Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id)) {
++            TypedSpec having = ofAValue(list);
++            return having == null ? q : c.withChildren(List.of(having));
++        }
++        return q;
++    }
++
++    /** The objects {@code values} are read of, those with a value; null where they are no values read of objects. */
++    private @com.legend.base.Nullable TypedSpec ofAValue(TypedSpec values) {
++        TypedSpec objects;
++        String each = "_o" + fresh.getAsInt();
++        TypedSpec value;
++        if (values instanceof TypedMap m && m.mapper().parameters().size() == 1 && m.mapper().body().size() == 1) {
++            objects = m.source();
++            value = Substitution.inlineParam(m.mapper().body().get(0), m.mapper().parameters().get(0),
++                    new TypedVariable(each, new ExprType(objects.info().type(), Multiplicity.Bounded.ONE)));
++        } else if (values instanceof TypedPropertyAccess pa) {
++            objects = pa.source();
++            value = new TypedPropertyAccess(new TypedVariable(each,
++                    new ExprType(objects.info().type(), Multiplicity.Bounded.ONE)), pa.property(), pa.info());
++        } else {
++            return null;
++        }
++        if (!(Type.asClassType(objects.info().type()) instanceof Type.ClassType)
++                || Type.asClassType(value.info().type()) instanceof Type.ClassType) {
++            return null;
++        }
++        TypedSpec held = new TypedNativeCall(callee(Pure.IS_NOT_EMPTY__ANY_MANY), List.of(value),
++                ExprType.one(Type.Primitive.BOOLEAN));
++        return new TypedFilter(objects, new TypedLambda(List.of(each), List.of(held), ExprType.one(
++                new Type.FunctionType(List.of(new Type.Param(objects.info().type(), Multiplicity.Bounded.ONE)),
++                        new Type.Param(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ONE)))), objects.info(),
++                TypedFilter.Stamp.NONE);
++    }
++}
+diff --git a/core/src/main/java/com/legend/resolver/Pipelines.java b/core/src/main/java/com/legend/resolver/Pipelines.java
+index c15d05fdc2..ce11932e97 100644
+--- a/core/src/main/java/com/legend/resolver/Pipelines.java
++++ b/core/src/main/java/com/legend/resolver/Pipelines.java
+@@ -706,7 +706,7 @@ public final class Pipelines {
+                                     UnaryOperator.identity())).toList(),
+                             pred.info());
+                 }
+-                yield new TypedFilter(src, pred, src.info(), TypedFilter.Stamp.NONE /* union arm predicate */);
++                yield f.rebuilt(src, pred, src.info());
+             }
+             // UNION pipelines: each concatenate branch materializes
+             // INDEPENDENTLY (its projection's own slot reads are its demand)
+diff --git a/core/src/main/java/com/legend/resolver/RowReads.java b/core/src/main/java/com/legend/resolver/RowReads.java
+new file mode 100644
+index 0000000000..9568d9d68c
+--- /dev/null
++++ b/core/src/main/java/com/legend/resolver/RowReads.java
+@@ -0,0 +1,68 @@
++// Copyright 2026 Legend Contributors
++// SPDX-License-Identifier: Apache-2.0
++
++package com.legend.resolver;
++
++import com.legend.compiler.element.type.ExprType;
++import com.legend.compiler.element.type.Type;
++import com.legend.compiler.spec.typed.TypedPropertyAccess;
++import com.legend.compiler.spec.typed.TypedSpec;
++import com.legend.compiler.spec.typed.TypedVariable;
++
++import java.util.LinkedHashMap;
++import java.util.Map;
++
++/**
++ * What a class's rows are read through: each property's value, and by {@link #name} each column of the row itself, for
++ * what the planner compares and no program names (a join's key).
++ */
++final class RowReads extends LinkedHashMap<String, TypedSpec> {
++
++    private static final String COLUMN = "$row:";
++
++    private final String rowVar;
++    private final Type.RelationType row;
++    private final String prefix;
++
++    RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix) {
++        super(bindings);
++        this.rowVar = rowVar;
++        this.row = row;
++        this.prefix = prefix;
++    }
++
++    /** The name the column at {@code path}, of the row or of a table joined to it, is read by. */
++    static String name(java.util.List<String> path) {
++        return COLUMN + String.join(".", path);
++    }
++
++    private @com.legend.base.Nullable TypedSpec column(Object key) {
++        if (!(key instanceof String k) || !k.startsWith(COLUMN)) {
++            return null;
++        }
++        TypedSpec read = new TypedVariable(rowVar, ExprType.one(row));
++        Type.RelationType at = row;
++        String[] path = k.substring(COLUMN.length()).split("\\.");
++        for (int i = 0; i < path.length; i++) {
++            String column = i == 0 ? prefix + path[i] : path[i];
++            Type.Column c = at.columns().stream().filter(x -> x.name().equals(column)).findFirst().orElse(null);
++            if (c == null) {
++                return null;
++            }
++            read = new TypedPropertyAccess(read, column, new ExprType(c.type(), c.multiplicity()));
++            at = Type.relationSchema(c.type()) instanceof Type.RelationType r ? r : at;
++        }
++        return read;
++    }
++
++    @Override
++    public @com.legend.base.Nullable TypedSpec get(Object key) {
++        TypedSpec c = column(key);
++        return c != null ? c : super.get(key);
++    }
++
++    @Override
++    public boolean containsKey(Object key) {
++        return super.containsKey(key) || column(key) != null;
++    }
++}
+diff --git a/core/src/main/java/com/legend/resolver/ScalarValueReads.java b/core/src/main/java/com/legend/resolver/ScalarValueReads.java
+index 0aac346718..e0d1746d31 100644
+--- a/core/src/main/java/com/legend/resolver/ScalarValueReads.java
++++ b/core/src/main/java/com/legend/resolver/ScalarValueReads.java
+@@ -25,6 +25,12 @@ final class ScalarValueReads {
+     private ScalarValueReads() {
+     }
+ 
++    /** Whether {@code top} is the projection a scalar read became: a list of values, not rows a program wrote. */
++    static boolean isValues(TypedSpec top) {
++        return top instanceof TypedProject p && p.columns().size() == 1
++                && p.columns().get(0).name().startsWith(com.legend.sql.SqlSelect.SYNTH_MAP_COL);
++    }
++
+     /** The synthetic single-column projection for a scalar map/property
+      * read over instances. {@code valueMult} is the ORIGINAL expression's
+      * multiplicity — a to-many read is a VALUE COLLECTION and the scalar
+diff --git a/core/src/main/java/com/legend/resolver/StoreResolver.java b/core/src/main/java/com/legend/resolver/StoreResolver.java
+index 99ea556543..ae9d63fc98 100644
+--- a/core/src/main/java/com/legend/resolver/StoreResolver.java
++++ b/core/src/main/java/com/legend/resolver/StoreResolver.java
+@@ -89,6 +89,14 @@ public final class StoreResolver {
+     private final ConstructedInstances constructed;   // instances as rows
+     private final SpecCompiler specs;
+     private int freshVarCounter;
++    private final NestedQueries nestedQueries;
++    /** The rows a nested query is over, by the name its extent carries. */
++    private final Map<String, Rows> extents = new HashMap<>();
++    /** The enclosing queries' rows, by the variable each is read by. */
++    private final Map<String, Place> enclosing = new LinkedHashMap<>();
++
++    /** A class's rows, with the dates its navigations are read at. */
++    private record Rows(ClassSource of, TemporalFrame dates) {}
+     /** What each relation became, by the context it was resolved in: two mappings make two of it. */
+     private final Map<TypedSpec, Map<Context, TypedSpec>> resolved = new IdentityHashMap<>();
+     /** The set each class fetch mapped by an aggregation-aware set was routed to, in the order resolved: an aggregate
+@@ -170,6 +178,7 @@ public final class StoreResolver {
+                     com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
+         this.ctx = Objects.requireNonNull(ctx, "ctx");
+         this.callees = new Callees(this.ctx);
++        this.nestedQueries = new NestedQueries(ctx, () -> freshVarCounter++);
+         this.specs = Objects.requireNonNull(specs, "specs");
+         this.outside = Objects.requireNonNull(outside, "outside");
+         this.served = served;
+@@ -608,7 +617,7 @@ public final class StoreResolver {
+                     && Type.asClassType(pa.source().info().type()) instanceof Type.ClassType ec && m.mapper().parameters().size() == 1 ->
+                     resolveNode(Pipelines.composeScalarReadMap(specs, m, pa, ec), context);
+             case TypedMap m when objectSpace(m.source()) -> {
+-                TypedMap m2 = synthetics.liftValueMapFilter(m);
++                TypedMap m2 = synthetics.liftValueMapFilter((TypedMap) nestedQueries.taken(m, enclosing.keySet()));
+                 yield resolvedScalarMapProject(m2.source(), m2.mapper(),
+                         m2.info().multiplicity(), context);
+             }
+@@ -1136,6 +1145,7 @@ public final class StoreResolver {
+             Set<List<String>> extraTails,
+             Map<String, Substitution.AssocSub> provOut,
+             List<TypedSpec> belowOps, boolean rowPreserving) {
++        belowOps = planned(belowOps, null, src, context).ops();
+         // ROUTE by the hop's MAPPING: a class-typed Join PM is a NAVIGATE
+         // SLOT (pipeline carries its TypedNavigate step); an
+         // AssociationMapping end routes via the association predicate.
+@@ -1475,7 +1485,7 @@ public final class StoreResolver {
+         TypedSpec prefixed = new TypedNativeCall(GraphEmission.stringPlusCallee(ctx), List.of(
+                 new com.legend.compiler.spec.typed.TypedCollection(List.of(
+                         new TypedCString(classFqn + ":", new ExprType(Type.Primitive.STRING, one)), text),
+-                        new ExprType(Type.Primitive.STRING, bound), false)),
++                        new ExprType(Type.Primitive.STRING, bound), false, true)),
+                 new ExprType(Type.Primitive.STRING, mult));
+         // an absent instance has NO identity: the concatenation skips an empty operand (Pure's plus over
+         // String[*], the database's concat), so the key's presence gates it. Every read, not only an optional
+@@ -2830,7 +2840,7 @@ public final class StoreResolver {
+     private record OpChain(TypedSpec top, @com.legend.base.Nullable List<TypedGraphTree> tree,
+             boolean implicitSerialize, List<TypedSpec> ops, TypedGetAll getAll,
+             Context context, ClassSource cs,
+-            Map<String, Substitution.AssocSub> flattenAssocs) {}
++            Map<String, Substitution.AssocSub> flattenAssocs, @com.legend.base.Nullable LastStep mayBeNone) {}
+ 
+     /** PHASE 1 — collect the op chain (terminal detection, native-shape
+      * normalization, from() re-scoping), validate the fetch, construct
+@@ -2844,6 +2854,7 @@ public final class StoreResolver {
+         synthetics.setCanonicalizer(nn -> corrSubs.subTypeNavCastCanon(nn, canonCtx,
+                 fqn -> dispatch(canonCtx, fqn),
+                 java.util.Objects.requireNonNull(callees.isNotEmpty(), "callees.isNotEmpty()")));
++        top = nestedQueries.taken(top, enclosing.keySet());
+         top = synthetics.liftFilteredHeads(top);
+         // The identity reads (lite's elementId, docs/CYPHER_TCK_TO_ZERO_PLAN_2026_10_17.md W2, 2026-10-17): an
+         // elementId($x) anywhere in the chain's lambdas becomes the text of $x's primary-key pseudo-binding, a
+@@ -2973,9 +2984,7 @@ public final class StoreResolver {
+             // ->map(f|$f.assocEnd->...) with a CLASS-result mapper: the
+             // flatten IS the mapper body with the source spliced for the
+             // param (flatten composition is associative) — keep walking.
+-            if (cur instanceof TypedMap cm
+-                    && Type.asClassType(cm.mapper().functionType().result()
+-                            .type()) instanceof Type.ClassType) {
++            if (cur instanceof TypedMap cm && Anchors.givesObjects(cm)) {
+                 cur = Pipelines.substituteParam(specs, cm.mapper(), cm.source());
+                 continue;
+             }
+@@ -3028,7 +3037,8 @@ public final class StoreResolver {
+                     + " milestoning arguments is not supported", g.classFqn());
+         }
+ 
+-        if (g.milestoning().isEmpty() && !g.versionSweep()
++        Rows extent = g.setId() == null ? null : extents.get(g.setId());
++        if (extent == null && g.milestoning().isEmpty() && !g.versionSweep()
+                 && temporal.temporalStrategy(g.classFqn()) != null) {
+             // engine: .all() on a temporal class REQUIRES a date argument —
+             // an unfiltered extent silently returns every version
+@@ -3039,32 +3049,47 @@ public final class StoreResolver {
+         }
+         // M3 temporal context: fresh ROOT frame per getAll (audit 10);
+         // calculus = engine getMilestoningContextForAll (M:830-844)
+-        temporal = TemporalFrame.rootFrame(ctx, sources, letBindings,
++        temporal = extent != null ? extent.dates() : TemporalFrame.rootFrame(ctx, sources, letBindings,
+                 g.forEachDate() ? List.of() : g.milestoning(),
+                 g.versionSweep(), g.classFqn());
+         final Context fctx = chainContext;
+         // AGGREGATION-AWARE rewrite: a groupBy over an aggregation-aware root
+         // re-roots at the view whose specification covers the query
+-        String aggSet = AggregationAwareRouting.chooseSet(ctx, specs,
++        String aggSet = extent != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
+                 dispatch(fctx, g.classFqn()), g, ops, top);
+-        String mainSet = AggregationAwareRouting.mainSet(ctx, dispatch(fctx, g.classFqn()), g.classFqn());
++        String mainSet = extent != null ? null
++                : AggregationAwareRouting.mainSet(ctx, dispatch(fctx, g.classFqn()), g.classFqn());
+         if (mainSet != null) {
+             // the routing, a fact of the resolution (census C15, 2026-12-03): the view chosen, else the main set
+             routedSets.add(aggSet != null ? aggSet : mainSet);
+         }
+-        ClassSource cs = sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet, fctx);
+-        if (fctx.extentFrame() != null) {
++        ClassSource cs = extent != null ? extent.of()
++                : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet, fctx);
++        if (extent == null && fctx.extentFrame() != null) {
+             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
+             // IS the frame's CTE for every reader (a count, a property read, a filter)
+             cs = ClassSources.withRootFrame(cs, fctx.extentFrame());
+         }
+ 
+         Map<String, Substitution.AssocSub> flattenAssocs = new LinkedHashMap<>();
+-        cs = applyFlattenHops(cs, flattenHops, flattenHopMany, flatSegs, ops, top,
+-                fctx, flattenAssocs);
++        // legend-engine keeps a row for an object that leads to none; a list of values drops it by its empty value, so
++        // that a value that raises is met only by the rows the chain keeps
++        boolean aRowForNone = extent == null && (top instanceof TypedProject || top instanceof TypedGroupBy);
++        LastStep last = null;
++        if (aRowForNone && !flattenHops.isEmpty() && !flattenHops.get(0).startsWith(ChainDispatch.CAST_HOP)) {
++            cs = applyFlattenHops(cs, flattenHops, flattenHopMany, flatSegs, ops, top, fctx, flattenAssocs, true, 1);
++            last = new LastStep(new Rows(cs, temporal), new TypedPropertyAccess(new TypedVariable("_from", ExprType.one(
++                    new Type.ClassType(cs.classFqn()))), flattenHops.get(0), ExprType.one(new Type.ClassType(
++                            cs.classFqn()))), fctx);
++            cs = applyFlattenHops(cs, flattenHops.subList(0, 1), flattenHopMany.subList(0, 1), flatSegs.subList(0, 1),
++                    ops, top, fctx, flattenAssocs, true, 0);
++        } else {
++            cs = applyFlattenHops(cs, flattenHops, flattenHopMany, flatSegs, ops, top,
++                    fctx, flattenAssocs, aRowForNone, 0);
++        }
+         cs = castGate == null ? cs : cs.withCastGate(castGate);
+         return new OpChain(top, tree, implicitSerialize, ops, g, context, cs,
+-                flattenAssocs);
++                flattenAssocs, last);
+     }
+ 
+     /** Re-root DEEPEST-FIRST: each flatten joins its hop target onto the
+@@ -3075,9 +3100,9 @@ public final class StoreResolver {
+     private ClassSource applyFlattenHops(ClassSource cs0, List<String> flattenHops,
+             List<Boolean> flattenHopMany, List<List<TypedSpec>> flatSegs,
+             List<TypedSpec> ops, TypedSpec top, Context fctx,
+-            Map<String, Substitution.AssocSub> flattenAssocs) {
++            Map<String, Substitution.AssocSub> flattenAssocs, boolean keepsEveryRow, int downTo) {
+         ClassSource cs = cs0;
+-        for (int i = flattenHops.size() - 1; i >= 0; i--) {
++        for (int i = flattenHops.size() - 1; i >= downTo; i--) {
+             if (flattenHops.get(i).startsWith(ChainDispatch.CAST_HOP)) {
+                 cs = CastReRoot.reRoot(ctx, sources, callees, () -> freshVarCounter++,
+                         this::belowOpsApplied, cs,
+@@ -3101,16 +3126,325 @@ public final class StoreResolver {
+                             || flattenHops.get(i - 1).startsWith(ChainDispatch.CAST_HOP)
+                             ? Set.<String>of() : Set.of(flattenHops.get(i - 1)),
+                     nextTails,
+-                    flattenAssocs, flatSegs.get(i),
+-                    top instanceof TypedProject || top instanceof TypedGroupBy);
++                    flattenAssocs, flatSegs.get(i), keepsEveryRow);
+         }
+         return cs;
+     }
+ 
++    /** A chain's operations with every question in their lambdas planned, and each function of an object a row is
++     *  joined to applied where it is there. */
++    private Planned planned(List<TypedSpec> ops, @com.legend.base.Nullable TypedSpec top, ClassSource rows,
++            Context context) {
++        return new Planned(ops.stream().map(op -> planned(op, rows, context)).toList(),
++                top == null ? null : planned(top, rows, context));
++    }
++
++    private record Planned(List<TypedSpec> ops, @com.legend.base.Nullable TypedSpec top) {}
++
++    /** The projection {@code top} of rows whose object, which {@code last} leads to, may not be there: each value a
++     *  function of it where it is. */
++    private TypedSpec whereThere(TypedSpec top, LastStep last) {
++        return top.mapChildren(c -> !(c instanceof TypedLambda l) || l.parameters().size() != 1
++                || !(Type.asClassType(l.functionType().params().get(0).type()) instanceof Type.ClassType) ? c
++                : l.mapChildren(b -> Substitution.pathOf(b, l.parameters().get(0)) != null
++                        || Type.asClassType(b.info().type()) instanceof Type.ClassType ? b
++                        : nestedQueries.whereThere(isThere(new TypedVariable(l.parameters().get(0),
++                                ExprType.one(l.functionType().params().get(0).type())),
++                                Objects.requireNonNull(leads(last.from(), last.step(), last.context()))), b)));
++    }
++
++    /** The step that leads to the objects a query's rows end at, and the rows it leaves. */
++    private record LastStep(Rows from, TypedSpec step, Context context) {}
++
++    /** An object a query reads: {@code of} is what it is read through, {@code row} names the row its columns are in,
++     *  and {@code there} is true where that row is there; null where it always is. */
++    private record Place(TypedSpec row, Rows of, @com.legend.base.Nullable TypedSpec there) {}
++
++    private TypedSpec planned(TypedSpec op, ClassSource rows, Context context) {
++        return op.mapChildren(c -> c instanceof TypedLambda l && l.parameters().size() == 1
++                ? l.mapChildren(b -> planned(b, Map.of(l.parameters().get(0), new Place(
++                        new TypedVariable(l.parameters().get(0), ExprType.one(l.functionType().params().get(0).type())),
++                        new Rows(rows, temporal), null)), context)) : c);
++    }
++
++    /** {@code row}: what each variable of the query's own row is read through. */
++    private TypedSpec planned(TypedSpec n, Map<String, Place> row, Context context) {
++        if (n instanceof TypedMap m && NestedQueries.ofEachObject(m)
++                && NestedQueries.hopOf(m.source(), row.keySet()) != null) {
++            Place each = at(m.source(), row, context);
++            if (each != null) {
++                Map<String, Place> joined = new LinkedHashMap<>(row);
++                String param = m.mapper().parameters().get(0);
++                joined.put(param, each);
++                TypedSpec source = planned(m.source(), row, context);
++                TypedSpec value = Substitution.inlineParam(planned(m.mapper().body().get(0), joined, context), param,
++                        source);
++                boolean read = row.keySet().stream().anyMatch(r -> Substitution.pathOf(value, r) != null);
++                return read || each.there() == null || Type.asClassType(value.info().type()) instanceof Type.ClassType
++                        ? value : nestedQueries.whereThere(each.there(), value);
++            }
++        }
++        TypedSpec inside = n.mapChildren(c -> planned(c, row, context));
++        return inside instanceof com.legend.compiler.spec.typed.TypedSubQuery q ? answered(q, row, context) : inside;
++    }
++
++    /** The object, or the objects, a plain path from the row leads to; null where {@code path} is no such path. */
++    private @com.legend.base.Nullable Place at(TypedSpec path, Map<String, Place> row, Context context) {
++        TypedSpec cur = path;
++        while (cur instanceof TypedNativeCall c && isClassToOne(c)) {
++            cur = c.args().get(0);
++        }
++        if (cur instanceof TypedVariable v) {
++            return row.get(v.name());
++        }
++        Place from = NestedQueries.isRead(cur) ? at(NestedQueries.readOf(cur), row, context) : null;
++        return from == null ? null : next(from, cur, context);
++    }
++
++    /** What the read {@code step} of the object {@code from} leads to; null where it leads to no object the mapping
++     *  gives rows of its own or keeps in this one. */
++    private @com.legend.base.Nullable Place next(Place from, TypedSpec step, Context context) {
++        Leads leads = leads(from.of(), step, context);
++        if (leads != null) {
++            return new Place(step, leads.to(), isThere(step, leads));
++        }
++        ClassSource rows = from.of().of();
++        return rows.over() == null && Pipelines.unwrapToOne(rows.bindings().getOrDefault(SyntheticHeads.realHead(NestedQueries.propertyOf(step)),
++                step)) instanceof com.legend.compiler.spec.typed.TypedNewInstance inPlace
++                ? new Place(from.row(), new Rows(new ClassSource(rows.mappingFqn(), inPlace.classFqn(), rows.setId(),
++                        rows.pipeline(), rows.rowVar(), inPlace.properties(), rows.rowType(), rows.over(),
++                        rows.composedPrefix(), null, rows.merged(), rows.context()), from.of().dates()), from.there())
++                : null;
++    }
++
++    /** {@code q} planned as a query of its own over the objects it asks about; as it was asked where they are in the
++     *  row itself. */
++    private TypedSpec answered(com.legend.compiler.spec.typed.TypedSubQuery q, Map<String, Place> row, Context context) {
++        Place from = enclosing.containsKey(q.of()) ? enclosing.get(q.of()) : row.get(q.of());
++        TypedSpec hop = null;
++        Leads leads = null;
++        for (TypedSpec step : NestedQueries.stepsOf(NestedQueries.listOf((TypedNativeCall) q.query()), q.of())) {
++            if (from == null || !NestedQueries.isRead(step)) {
++                break;
++            }
++            leads = leads(from.of(), step, context);
++            if (leads != null) {
++                hop = step;
++                break;
++            }
++            from = next(from, step, context);
++        }
++        // (an object made of another's values: a question about its objects is still asked of the row)
++        if (hop == null || ownSource(Objects.requireNonNull(from).of().of()).over() != null) {
++            return q.filled();
++        }
++        List<String> holes = new ArrayList<>(q.holes());
++        List<TypedSpec> reads = new ArrayList<>(q.reads());
++        Rows extent = extentOf(Objects.requireNonNull(from), Objects.requireNonNull(leads), holes, reads);
++        String id = "$extent:" + freshVarCounter++;
++        extents.put(id, extent);
++        TypedSpec over = nestedQueries.asClassQuery(NestedQueries.replaced(q.query(), hop,
++                new TypedGetAll(extent.of().classFqn(), List.of(), false, false, hop.info(), id)));
++        Map<String, Place> before = new LinkedHashMap<>(enclosing);
++        enclosing.putAll(row);
++        TypedSpec answered;
++        try {
++            answered = resolveNested(over, context.ofSources());
++        } finally {
++            enclosing.clear();
++            enclosing.putAll(before);
++        }
++        TypedSpec closed = NestedQueries.reduced(nestedQueries.closed(answered, row.keySet(), holes, reads));
++        return new com.legend.compiler.spec.typed.TypedSubQuery(q.of(), closed, holes, reads, q.info());
++    }
++
++    /** The condition the rows a step leads to meet, and those rows; {@code mapped} is the condition as the mapping
++     *  joins them, before the tables between are theirs. */
++    private record Leads(TypedLambda on, Rows to, TypedLambda mapped) {}
++
++    /** {@code rows}' class as its own mapping has it, not as another class's row carries it. */
++    private ClassSource ownSource(ClassSource rows) {
++        return rows.composedPrefix().isEmpty() ? rows
++                : sources.get(rows.mappingFqn(), rows.classFqn(), rows.setId(), rows.context());
++    }
++
++    private @com.legend.base.Nullable Leads leads(Rows from, TypedSpec step, Context context) {
++        ClassSource rows = from.of();
++        TemporalFrame dates = from.dates();
++        String prop = NestedQueries.propertyOf(step);
++        if (step instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess ma) {
++            dates = dates.withSpecs(Map.of(prop,
++                    new TemporalFrame.TemporalSpec(dates.normalizeContextDates(ma.dates()), ma.sweep())));
++        }
++        String real = SyntheticHeads.realHead(prop);
++        ClassSource own = ownSource(rows);
++        var steps = Pipelines.navSteps(own.pipeline());
++        TypedSpec binding = own.bindings().get(real);
++        String alias = binding == null ? null : InnerDemand.navSlotAlias(binding, own.rowVar(), steps.keySet());
++        ClassSource target;
++        TypedLambda on;
++        if (alias != null && steps.get(alias) instanceof TypedNavigate nav && nav.target() instanceof TypedGetAll to) {
++            target = sources.navTarget(own, to.classFqn(), nav, prop);
++            on = nav.pairedPredicate().orElse(nav.predicate());
++        } else if (binding == null && ctx.findAssociationOf(own.classFqn(), real).isPresent()) {
++            AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(dates, own, real, context, true, Set.of());
++            target = aj.target();
++            on = Objects.requireNonNull(aj.condition());
++            if (!aj.targetSlotPrefixes().isEmpty()) {
++                throw new NotImplementedException("a question about the objects of '" + real
++                        + "', whose association joins further tables, is not supported yet");
++            }
++        } else {
++            return null;
++        }
++        TypedSpec pipe = StackBuilder.demandForCondition(
++                dates.temporalTargetPipe(own, target, prop, target.pipeline()), on, 1);
++        TemporalFrame at = dates.nestedFrame(target.classFqn(), prop);
++        return throughItsTables(new Leads(on, new Rows(over(target, pipe), at == null ? dates : at), on),
++                Pipelines.joinSlots(own.pipeline()));
++    }
++
++    /** {@code leads}, each table the mapping reaches the objects through joined to them and not to the row: the
++     *  condition left reads the row's own columns alone. {@code tables}: the row's, the last joined first. */
++    private Leads throughItsTables(Leads leads, Map<String, com.legend.compiler.spec.typed.TypedJoinSlot> tables) {
++        Leads out = leads;
++        for (var table : tables.entrySet()) {
++            String mine = out.on().parameters().get(0);
++            if (out.on().body().stream().anyMatch(b ->
++                    Pipelines.referencesAliasOn(b, mine, Set.of(table.getKey())))) {
++                out = through(out, table.getKey(), table.getValue());
++            }
++        }
++        return out;
++    }
++
++    private Leads through(Leads leads, String alias, com.legend.compiler.spec.typed.TypedJoinSlot table) {
++        String mine = leads.on().parameters().get(0);
++        String theirs = leads.on().parameters().get(1);
++        ClassSource to = leads.to().of();
++        Type.RelationType tableRow = Type.requireRelationSchema(table.target().info().type());
++        String name = "$via" + freshVarCounter++;
++        List<Type.Column> columns = new ArrayList<>(to.rowType().columns());
++        columns.add(new Type.Column(name, tableRow, com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
++        Type.RelationType joined = new Type.RelationType(columns);
++        TypedSpec there = new TypedPropertyAccess(new TypedVariable(theirs, ExprType.one(joined)), name,
++                ExprType.one(tableRow));
++        List<TypedSpec> joins = new ArrayList<>();
++        List<TypedSpec> left = new ArrayList<>();
++        for (TypedSpec b : leads.on().body()) {
++            for (TypedSpec c : NestedQueries.conjuncts(b)) {
++                TypedSpec ofTheTable = NestedQueries.ofRead(c, mine, alias, new TypedVariable("_via",
++                        ExprType.one(tableRow)));
++                if (ofTheTable != c && !NestedQueries.readsVar(ofTheTable, mine)) {
++                    joins.add(ofTheTable);
++                } else {
++                    left.add(NestedQueries.ofRead(c, mine, alias, there));
++                }
++            }
++        }
++        if (joins.isEmpty()) {
++            throw new NotImplementedException("a question about the objects of '" + to.classFqn() + "', which its"
++                    + " mapping joins to the tables between by a condition on several of them, is not supported yet");
++        }
++        TypedLambda own = table.condition();
++        own.body().forEach(b -> left.add(com.legend.compiler.spec.typed.TypedSubst.apply(b, Map.of(
++                own.parameters().get(0), new TypedVariable(mine, ExprType.one(own.functionType().params().get(0).type())),
++                own.parameters().get(1), there))));
++        TypedSpec pipe = new com.legend.compiler.spec.typed.TypedJoinSlot(to.pipeline(), name, table.target(),
++                pair(theirs, to.rowType(), "_via", tableRow, joins), table.frameName(),
++                new ExprType(Type.relation(joined), to.pipeline().info().multiplicity()));
++        return new Leads(pair(mine, own.functionType().params().get(0).type(), theirs, joined, left),
++                new Rows(over(to, pipe), leads.to().dates()), leads.mapped());
++    }
++
++    /** The condition of two rows that {@code all} hold. */
++    private TypedLambda pair(String a, Type ofA, String b, Type ofB, List<TypedSpec> all) {
++        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
++        return new TypedLambda(List.of(a, b), List.of(all.stream().reduce((x, y) -> new TypedNativeCall(callees.and(),
++                List.of(x, y), ExprType.one(Type.Primitive.BOOLEAN))).orElseThrow()), ExprType.one(new Type.FunctionType(
++                        List.of(new Type.Param(ofA, one), new Type.Param(ofB, one)),
++                        new Type.Param(Type.Primitive.BOOLEAN, one))));
++    }
++
++    private static ClassSource over(ClassSource target, TypedSpec pipe) {
++        return new ClassSource(target.mappingFqn(), target.classFqn(), target.setId(), pipe, target.rowVar(),
++                target.bindings(), Type.requireRelationSchema(pipe.info().type()), target.over(),
++                target.composedPrefix(), target.castGate(), target.merged(), target.context());
++    }
++
++    /** The objects a step leads to from the one row {@code from} is in, the row's own values its condition reads left
++     *  as places to be filled. */
++    private Rows extentOf(Place from, Leads leads, List<String> holes, List<TypedSpec> reads) {
++        String mine = leads.on().parameters().get(0);
++        TypedSpec body = leads.on().body().stream().map(b -> readThrough(b, mine, from.row(), holes, reads))
++                .reduce((a, b) -> new TypedNativeCall(callees.and(), List.of(a, b),
++                        ExprType.one(Type.Primitive.BOOLEAN))).orElseThrow();
++        ClassSource to = leads.to().of();
++        TypedLambda kept = new TypedLambda(List.of(leads.on().parameters().get(1)), List.of(body),
++                ExprType.one(new Type.FunctionType(
++                        List.of(new Type.Param(to.rowType(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
++                        new Type.Param(Type.Primitive.BOOLEAN,
++                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE))));
++        return new Rows(over(to, new TypedFilter(to.pipeline(), kept, to.pipeline().info(),
++                TypedFilter.Stamp.CORRELATION)), leads.to().dates());
++    }
++
++    /** {@code n}, a join's condition, each column it reads of the row {@code mine} read of {@code row} instead. */
++    private TypedSpec readThrough(TypedSpec n, String mine, TypedSpec row, List<String> holes, List<TypedSpec> reads) {
++        List<String> path = n instanceof TypedPropertyAccess ? Substitution.pathOf(n, mine) : null;
++        return path != null
++                ? nestedQueries.hole(new TypedPropertyAccess(row, RowReads.name(path), n.info()), holes, reads)
++                : n.mapChildren(c -> readThrough(c, mine, row, holes, reads));
++    }
++
++    /** What is true where {@code object}, which {@code leads} leads to, is there: a column the join compares holds a
++     *  value in every row it joins, and so does a key. */
++    private TypedSpec isThere(TypedSpec object, Leads leads) {
++        String theirs = leads.mapped().parameters().get(1);
++        TypedSpec joined = leads.mapped().body().stream().map(b -> compared(b, theirs, object)).filter(Objects::nonNull)
++                .findFirst().orElse(null);
++        if (joined != null) {
++            return joined;
++        }
++        return leads.to().of().bindings().entrySet().stream()
++                .filter(b -> com.legend.model.ClassMapping.isPrimaryKeyBinding(b.getKey())).findFirst()
++                .map(key -> nestedQueries.held(new TypedPropertyAccess(object, key.getKey(),
++                        new ExprType(key.getValue().info().type(),
++                                com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE))))
++                .orElseThrow(() -> new NotImplementedException("a function of '" + leads.to().of().classFqn()
++                        + "', whose table has no primary key and which no column joins, applied where it may not be"
++                        + " there: not supported yet"));
++    }
++
++    /** What is true of the columns of {@code object} the condition {@code n} compares in every row it holds of; null
++     *  where it compares none of them in some. */
++    private @com.legend.base.Nullable TypedSpec compared(TypedSpec n, String theirs, TypedSpec object) {
++        if (!(n instanceof TypedNativeCall c)) {
++            return null;
++        }
++        var id = c.callee().id();
++        if (com.legend.builtin.Comparisons.EQUAL.contains(id)) {
++            return c.args().stream().filter(a -> a instanceof TypedPropertyAccess
++                    && Substitution.pathOf(a, theirs) != null).findFirst()
++                    .map(a -> nestedQueries.held(new TypedPropertyAccess(object,
++                            RowReads.name(Objects.requireNonNull(Substitution.pathOf(a, theirs))), new ExprType(
++                                    a.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE))))
++                    .orElse(null);
++        }
++        List<TypedSpec> each = c.args().stream().map(a -> compared(a, theirs, object)).toList();
++        if (com.legend.builtin.Pure.AT_BOOLEAN_AND.contains(id)) {
++            return each.stream().filter(Objects::nonNull).findFirst().orElse(null);
++        }
++        return com.legend.builtin.Pure.AT_BOOLEAN_OR.contains(id) && each.stream().allMatch(Objects::nonNull)
++                ? each.stream().distinct().reduce((a, b) -> new TypedNativeCall(c.callee(), List.of(a, b), c.info()))
++                        .orElse(null) : null;
++    }
++
+     /** The segment below a cast pseudo-hop applied over the composed
+      * source (materialized): CastReRoot's below-ops hook. */
+     private TypedSpec belowOpsApplied(ClassSource src, List<TypedSpec> ops,
+             Context context) {
++        ops = planned(ops, null, src, context).ops();
+         Pipelines.Materialized m = Pipelines.materialize(
+                 src.pipeline(), java.util.Set.of(), src.classFqn());
+         BelowScope bsc = belowScope(src, ops, context, m.pipeline());
+@@ -3189,8 +3523,11 @@ public final class StoreResolver {
+ 
+     private TypedSpec resolveObject(TypedSpec top, Context context) {
+         OpChain phase1 = collectOpChain(top, context);
+-        List<TypedSpec> ops = phase1.ops();
+-        top = DateSplit.splitDatedHeads(ops, phase1.top(), temporal, synthetics);
++        Planned asked = planned(phase1.ops(), phase1.top(), phase1.cs(), phase1.context());
++        List<TypedSpec> ops = new ArrayList<>(asked.ops());
++        TypedSpec shown = Objects.requireNonNull(asked.top());
++        top = DateSplit.splitDatedHeads(ops, phase1.mayBeNone() != null ? whereThere(shown, phase1.mayBeNone()) : shown, temporal,
++                synthetics);
+         List<TypedGraphTree> tree = phase1.tree();
+         boolean implicitSerialize = phase1.implicitSerialize();
+         TypedGetAll g = phase1.getAll();
+diff --git a/core/src/main/java/com/legend/resolver/Substitution.java b/core/src/main/java/com/legend/resolver/Substitution.java
+index 31a54e2a15..076002f501 100644
+--- a/core/src/main/java/com/legend/resolver/Substitution.java
++++ b/core/src/main/java/com/legend/resolver/Substitution.java
+@@ -2025,6 +2025,8 @@ final class Substitution {
+                 }
+                 yield c.mapChildren(this::rewrite);
+             }
++            case com.legend.compiler.spec.typed.TypedSubQuery q -> ((com.legend.compiler.spec.typed.TypedSubQuery)
++                    q.mapChildren(this::rewrite)).filled();
+             case TypedCollection c -> c.mapChildren(this::rewrite);
+             // ->cast(@T) over an object-space value: the cast rides, the
+             // source substitutes (the in([...]) family spells casts over
+@@ -2760,6 +2762,8 @@ final class Substitution {
+                     f.mapChildren(k -> inlineParam(k, param, source));
+             case TypedMap m ->
+                     m.mapChildren(k -> inlineParam(k, param, source));
++            case com.legend.compiler.spec.typed.TypedSubQuery q ->
++                    q.mapChildren(k -> inlineParam(k, param, source));
+             case com.legend.compiler.spec.typed.TypedSortBy sb ->
+                     sb.mapChildren(k -> inlineParam(k, param, source));
+             case TypedCString ignored -> n;
+diff --git a/core/src/test/java/com/legend/leansql/LeanSqlBaseline.java b/core/src/test/java/com/legend/leansql/LeanSqlBaseline.java
+index d953546b31..b1f83531ef 100644
+--- a/core/src/test/java/com/legend/leansql/LeanSqlBaseline.java
++++ b/core/src/test/java/com/legend/leansql/LeanSqlBaseline.java
+@@ -224,6 +224,7 @@ public final class LeanSqlBaseline {
+                         // refused at planning: counted under its family where it has one (a query refused by the
+                         // compiler itself has none: "refused")
+                         refused = true;
++                        System.err.println("DBGR " + expression.replaceAll("\\s+", " ") + " :: " + e);
+                     }
+                     Key k = new Key(set.getKey(), type.name(), family);
+                     long prior = worst.getOrDefault(k, -1L);
+@@ -289,6 +290,7 @@ public final class LeanSqlBaseline {
+                         if (!isRefusal(e)) {
+                             throw e;
+                         }
++                System.err.println("DBGO " + id + " " + query.replaceAll("\\s+", " ") + " :: " + e);
+                 // the database a plan targets is the plan's: a refused query has none, so it counts under "refused"
+                 family = "refused";
+                 database = "refused";
+diff --git a/spec/src/test/java/com/legend/rcorpus/LeanSqlCorpusTest.java b/spec/src/test/java/com/legend/rcorpus/LeanSqlCorpusTest.java
+index 5a5ac980be..a700a9b204 100644
+--- a/spec/src/test/java/com/legend/rcorpus/LeanSqlCorpusTest.java
++++ b/spec/src/test/java/com/legend/rcorpus/LeanSqlCorpusTest.java
+@@ -96,6 +96,7 @@ class LeanSqlCorpusTest {
+             List<String> statements, long p, String test) {
+         LeanSqlBaseline.Measure was = into.getOrDefault(k, new LeanSqlBaseline.Measure(0, 0, 0, ""));
+         into.put(k, was.plus(statements, p, test));
++        System.out.println("DBGS\t" + k.database() + "\t" + test + "\t" + String.join(" ;; ", statements).replace('\n', ' '));
+     }
+ 
+     /** The body's own statement nodes to the product's; the verdict steps' are the judge's, not measured here. */
+diff --git a/spec/src/test/java/com/legend/rcorpus/MinimalCorpusTest.java b/spec/src/test/java/com/legend/rcorpus/MinimalCorpusTest.java
+index 2b08f76ba8..90ba7c35a2 100644
+--- a/spec/src/test/java/com/legend/rcorpus/MinimalCorpusTest.java
++++ b/spec/src/test/java/com/legend/rcorpus/MinimalCorpusTest.java
+@@ -210,7 +210,7 @@ public class MinimalCorpusTest {
+         long t0 = System.nanoTime();
+         try {
+             for (com.legend.test.PureTests.TestCase t : corpus.tests()) {
+-                if (!only.isEmpty() && !t.fqn().contains(only)) {
++                if (!only.isEmpty() && java.util.Arrays.stream(only.split(",")).noneMatch(t.fqn()::contains)) {
+                     continue;
+                 }
+                 if (listed != null && !listed.contains(t.fqn())) {
