@@ -7,6 +7,7 @@ import com.legend.executionplan.DataRef;
 import com.legend.json.Json;
 import com.legend.planner.DeploymentCommand;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +42,24 @@ final class CommandRequest {
         }
         only(object(asked.get("deploy"), "a deploy"), "a deploy");
         return new DeploymentCommand.Deploy();
+    }
+
+    /** What follows a command, as {@code deployment/plan} answers it: {@code {commands}}, each its name, the command a
+     *  runner sends back as it stands ({@link #read}) and the names it is after; or {@code {refused}}, why none does. */
+    static String write(DeploymentCommand.Next next) {
+        String refused = next.refused();
+        if (refused != null) {
+            return Json.toCompact(Map.of("refused", refused));
+        }
+        List<Object> commands = new ArrayList<>();
+        for (DeploymentCommand.Follower f : next.commands()) {
+            Map<String, Object> follower = new LinkedHashMap<>();
+            follower.put("name", f.name());
+            follower.put("command", Map.of("refresh", Map.of("ingest", f.command().ingest())));
+            follower.put("after", f.after());
+            commands.add(follower);
+        }
+        return Json.toCompact(Map.of("commands", commands));
     }
 
     private static DeploymentCommand load(Json.Obj load) {

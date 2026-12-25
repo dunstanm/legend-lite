@@ -4,12 +4,15 @@
 package com.legend.exec;
 
 import com.legend.error.DataError;
+import com.legend.planner.DeploymentCommand;
+import com.legend.server.CommandRun;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -396,6 +399,50 @@ abstract class HistoryViews {
         assertEquals(List.of("1,0", "2,1"), p.rows("SELECT table_batch_id, " + on.member("batch_source_info", "read",
                 "t::Views") + " FROM batch_metadata WHERE table_name = '" + p.recorded("w") + "' ORDER BY 1"));
         assertEquals(List.of("ID,N", "b,2"), p.query("|#I{t::More.W}#->latest()->select(~[ID, N])"));
+    }
+
+    /** A load goes on to the marked ingests whose views read it: one whose view gives a key twice leaves nothing and undoes
+     *  nothing, what reads its views is passed by, and the rest is refreshed; the next load brings both up. */
+    @Test
+    void aLoadGoesOnToTheMarkedIngestsThatReadIt() throws Exception {
+        String row = "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Feed", FEED, "[ T( ID: Varchar(4)[1], N: BigInt[1] ) pk=[ ID ]; ]"),
+                new HistoryLoads.Declared("t::OnTwice", "autoTrigger=true", "[ X( |#I{t::Twice.V}#->latest()"
+                        + "->select(~[N]) ) pk=[ N ] writeMode=BatchMilestoned; ]"),
+                new HistoryLoads.Declared("t::Twice", "autoTrigger=true", "[ V( |#I{t::Feed.T}#->latest()"
+                        + "->select(~[N]) ) pk=[ N ] writeMode=BatchMilestoned; ]"),
+                new HistoryLoads.Declared("t::OnCopy", "autoTrigger=true", "[ W( |#I{t::Copy.C}#->latest()" + row),
+                new HistoryLoads.Declared("t::Copy", "autoTrigger=true", "[ C( |#I{t::Feed.T}#->latest()" + row),
+                new HistoryLoads.Declared("t::ByHand", "", "[ H( |#I{t::Feed.T}#->latest()" + row)), "");
+        if (!lands(p, "t::Copy")) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,1\n");
+        assertEquals(List.of("t::Copy: C,1,false,2,2,0,0,t::Feed 1", "t::OnCopy: W,1,false,2,2,0,0,t::Copy 1"),
+                goesOn(p, "t::Twice", "t::OnTwice"));
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\n");
+        assertEquals(List.of("t::Twice: V,1,false,2,2,0,0,t::Feed 2", "t::Copy: C,2,false,2,0,1,0,t::Feed 2",
+                "t::OnTwice: X,1,false,2,2,0,0,t::Twice 1", "t::OnCopy: W,2,false,2,0,1,0,t::Copy 2"), goesOn(p));
+        assertEquals(List.of("H,1,false,2,2,0,0,t::Feed 2"), p.refresh("t::ByHand"), "one that is not marked is left");
+    }
+
+    /** What a run goes on to after a load of the feed, each refresh's line after its ingest's name; {@code failing}: one
+     *  that fails, then what reads its views. */
+    private static List<String> goesOn(HistoryLoads.Project p, String... failing) {
+        List<String> said = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        DeploymentCommand.Next next = DeploymentCommand.next(p.ctx, "t::Deployed", new DeploymentCommand.Load("t::Feed",
+                Map.of(), Set.of(), null));
+        boolean landed = CommandRun.goOn(next.commands().stream().map(f -> new CommandRun.Follower(f.name(), f.after(),
+                () -> p.refresh(f.command().ingest()).forEach(line -> said.add(f.name() + ": " + line)))).toList(),
+                (name, why) -> {
+                    failed.add(name);
+                    assertTrue(failed.size() == 1 || why.contains(failed.getFirst()), why);
+                });
+        assertEquals(List.of(failing), failed);
+        assertEquals(failing.length == 0, landed);
+        return said;
     }
 
     private static final String TICKS = "Delta<" + HistoryLoads.HEADED + "> writeMode=AppendOnly";

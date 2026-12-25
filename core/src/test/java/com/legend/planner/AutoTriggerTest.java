@@ -60,7 +60,8 @@ class AutoTriggerTest {
     private static final String MARKED = "autoTrigger=true";
 
     /** Named out of their order, so that what orders them is what they read. */
-    private static final ModelContext CHAIN = model("t::Fourth, t::Third, t::Second, t::First, t::Both, t::Off, t::Apart",
+    private static final ModelContext CHAIN = model("t::Fourth, t::Third, t::Second, t::First, t::Beside, t::Both, t::Off,"
+            + " t::Apart",
             views("First", MARKED, "Feed.D"),
             views("Second", MARKED, "First.V0", "Feed.D"),
             views("Third", "", "Second.V0"),
@@ -73,6 +74,7 @@ class AutoTriggerTest {
               V1( |#I{t::Both.V0}#->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;
             ]
             """,
+            views("Beside", MARKED, "Both.D"),
             views("Off", "autoTrigger=false", "Feed.D"),
             views("Apart", MARKED, "Other.D"),
             views("Undeployed", MARKED, "Feed.D"));
@@ -100,8 +102,9 @@ class AutoTriggerTest {
         // the fourth through a view of the third, which is not marked: refreshed by hand, and so passed over
         assertEquals(List.of("Fourth []", "First []", "Second [First]"), next(CHAIN, load("Feed")));
         assertEquals(List.of("Apart []"), next(CHAIN, load("Other")));
-        // views beside the files their ingest is fed
-        assertEquals(List.of("Both []"), next(CHAIN, load("Both")));
+        // views beside the files their ingest is fed: what reads the files alone is refreshed after them, being behind
+        // once their ingest has another batch, but does not wait for them
+        assertEquals(List.of("Both []", "Beside []"), next(CHAIN, load("Both")));
         assertEquals(List.of(), next(CHAIN, new DeploymentCommand.Deploy()));
     }
 
@@ -111,7 +114,7 @@ class AutoTriggerTest {
         assertEquals(List.of("Fourth []"), next(CHAIN, refresh("Second")));
         assertEquals(List.of("Fourth []"), next(CHAIN, refresh("Third")));
         assertEquals(List.of(), next(CHAIN, refresh("Fourth")));
-        assertEquals(List.of(), next(CHAIN, refresh("Both")));
+        assertEquals(List.of("Beside []"), next(CHAIN, refresh("Both")));
     }
 
     /** Ingests whose views read each other's have no order, though no view reads itself: named, those alone. */
@@ -124,9 +127,9 @@ class AutoTriggerTest {
         for (DeploymentCommand reaches : List.of(load("Feed"), refresh("Ahead"), refresh("Left"), refresh("Right"))) {
             DeploymentCommand.Next next = DeploymentCommand.next(loop, "t::On", reaches);
             assertEquals(List.of(), next.commands());
-            assertEquals("the ingests t::Left and t::Right are marked autoTrigger=true and read each other's views, so each"
-                    + " one's refresh puts another behind: nothing that follows is refreshed. Refresh them by hand, or"
-                    + " take the mark off one of them", Objects.requireNonNull(next.refused()));
+            assertEquals("the ingests t::Left and t::Right are marked autoTrigger=true and read each other, so each one's"
+                    + " refresh puts another behind: nothing that follows is refreshed. Take the mark off one of them,"
+                    + " and refresh that one by hand", Objects.requireNonNull(next.refused()));
         }
         assertEquals(List.of(), next(loop, refresh("Behind")));
         assertEquals(List.of(), next(loop, load("Other")));

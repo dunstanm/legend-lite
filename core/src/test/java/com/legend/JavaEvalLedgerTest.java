@@ -887,6 +887,10 @@ class JavaEvalLedgerTest {
                     // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
                     // planner -- names and file digests in, no row and no value
                     "DeploymentCommand.java",
+                    // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what
+                    // a load or a refresh goes on to, the marked ingests in the order of what their views read -- model
+                    // text in, names out, no row and no value: whether one is behind is its own refresh's to find
+                    "AutoTrigger.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
@@ -1502,6 +1506,10 @@ class JavaEvalLedgerTest {
                             // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
                             // value computed
                             "RefreshCommand.java",
+                            // 2026-12-25, step 3 of the same page, the trigger: a load or a refresh run to its end, the
+                            // commands that follow it handed to Execution.command one after another, and which failed
+                            // kept by name -- no session, no JDBC, no value computed
+                            "CommandRun.java",
                             // 2026-12-25, lite's API's deployment/plan
                             // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): the command
                             // of its request read, each file by the name, size and digest its caller says -- no file

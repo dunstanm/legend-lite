@@ -4,20 +4,16 @@
 package com.legend.server;
 
 import com.legend.Compiler;
-import com.legend.Execution;
 import com.legend.base.Nullable;
-import com.legend.base.RunControl;
 import com.legend.error.DataError;
 import com.legend.error.LegendCompileException;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.planner.DeploymentCommand;
-import com.legend.result.Output;
 
 import java.io.IOException;
 import java.io.PrintStream;
-import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.FileVisitOption;
@@ -33,7 +29,7 @@ import java.util.stream.Stream;
 
 /**
  * The server program's {@code load}: one delivery's files, landed as an ingest's next batch on a deployment's history
- * target ({@link Execution#command}). It reads its command line and the files it names, and prints what the batch did.
+ * target, and what follows it ({@link CommandRun}). It reads its command line and the files it names, and prints what the batch did.
  * Loading is a command and no route of the server's: whoever runs it is the caller, with that account's files and
  * environment.
  */
@@ -75,7 +71,13 @@ final class LoadCommand {
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,
             changed and ended. Where a dataset's preprocessors clean a delivery (rows the same in every column, the
             highest version of a key, the whitespace at a text's ends), its file's rows are counted before that.
-            Exits with 0 where the delivery has landed, 1 where it is refused or fails, 2 where this command line is wrong.
+            Then goes on to the ingests of the deployment marked autoTrigger=true whose materialized views read this
+            one's datasets, directly or through other views, and refreshes each as legend-lite refresh does, after those
+            its views read: prints its lines, and leaves one that is current as it is. One that fails is named, and so is
+            each that reads it, which is passed by; the rest are refreshed, and what has landed stays landed. A delivery
+            that had landed already goes on all the same, so this command again brings up what was left behind.
+            Exits with 0 where the delivery has landed and every ingest it goes on to is current, 1 where any of them is
+            refused or fails, 2 where this command line is wrong.
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
@@ -122,11 +124,7 @@ final class LoadCommand {
                 return LANDED;
             }
             code = REFUSED;
-            StringWriter answer = new StringWriter();
-            asked.load(environment, answer);
-            out.print(answer);
-            out.flush();
-            return LANDED;
+            return asked.load(environment, out, err) ? LANDED : REFUSED;
         } catch (IOException | UncheckedIOException e) {
             why = e.toString();
         } catch (LegendCompileException | DataError | NotImplementedException | IllegalArgumentException e) {
@@ -201,7 +199,7 @@ final class LoadCommand {
     private record Asked(List<String> models, String deployment, String ingest, Map<String, Path> files,
             Set<String> mayBeEmpty, @Nullable String request) {
 
-        void load(Map<String, String> environment, StringWriter answer) throws IOException {
+        boolean load(Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
             Map<String, DataRef> delivered = new LinkedHashMap<>();
             Map<String, Path> stored = new LinkedHashMap<>();
             for (Map.Entry<String, Path> file : files.entrySet()) {
@@ -213,9 +211,9 @@ final class LoadCommand {
                 delivered.put(file.getKey(), ref);
                 stored.put(ref.digest(), file.getValue());
             }
-            Execution.command(Compiler.compileModel(sources(models)), deployment,
+            return CommandRun.run(Compiler.compileModel(sources(models)), deployment,
                     new DeploymentCommand.Load(ingest, delivered, mayBeEmpty, request), DataStores.files(stored),
-                    environment, new Output.Csv(answer), new RunControl());
+                    environment, out, err);
         }
     }
 

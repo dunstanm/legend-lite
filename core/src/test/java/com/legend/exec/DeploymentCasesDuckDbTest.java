@@ -13,6 +13,7 @@ import com.legend.executionplan.PlanJson;
 import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
+import com.legend.server.CommandRun;
 import com.legend.server.LiteV1Api;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.Runfile;
@@ -42,8 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * THE RUNNERS' SHARED CASES, by Java's runner on a DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md,
  * step 2): each command of engine-client/test/fixtures/deployment-cases.json planned by {@code deployment/plan}, as every
- * host asks for it, its plan read back from its JSON and run. The page's runner and Python's are held to the same file by
- * their own readers.
+ * host asks for it, its plan read back from its JSON and run, and then what it goes on to ({@link CommandRun}). The page's
+ * runner and Python's are held to the same file by their own readers.
  */
 class DeploymentCasesDuckDbTest {
 
@@ -87,7 +88,9 @@ class DeploymentCasesDuckDbTest {
                 assertTrue(String.valueOf(refused.getMessage()).contains(step.getString("refused")), says + ": "
                         + refused.getMessage());
             } else {
-                assertEquals(rows(step.getArr("answer")), answer(model, deployment, step.getObj("command")), says);
+                Answer answer = answer(model, deployment, step.getObj("command"));
+                assertEquals(rows(step.getArr("answer")), answer.rows(), says);
+                goesOn(model, deployment, answer.next(), step, says);
             }
             for (Json.Node t : step.getArr("tables").items()) {
                 Json.Obj table = (Json.Obj) t;
@@ -96,8 +99,42 @@ class DeploymentCasesDuckDbTest {
         }
     }
 
-    /** What the run of {@code command}'s plan answers, each row its cells between commas. */
-    private List<String> answer(String model, String deployment, Json.Obj command) throws IOException {
+    /** What the run of a command's plan answers, each row its cells between commas, and what the plan's answer says it
+     *  goes on to. */
+    private record Answer(List<String> rows, Json.Obj next) {
+    }
+
+    /** The run goes on to {@code next}, each command sent back as it stands, as {@code step} says it does: what each
+     *  answers, or why it failed. */
+    private void goesOn(String model, String deployment, Json.Obj next, Json.Obj step, String says) {
+        Map<String, Object> said = new LinkedHashMap<>();
+        boolean landed = !next.has("refused");
+        if (landed) {
+            landed = CommandRun.goOn(next.getArr("commands").items().stream().map(n -> (Json.Obj) n).map(each ->
+                    new CommandRun.Follower(each.getString("name"), each.getArr("after").items().stream().map(a ->
+                            ((Json.Str) a).value()).toList(), () -> said.put(each.getString("name"), answer(model,
+                                    deployment, each.getObj("command")).rows()))).toList(), said::put);
+        } else {
+            said.put("", next.getString("refused"));
+        }
+        Map<String, Json.Obj> expected = new LinkedHashMap<>();
+        for (Json.Node n : step.has("next") ? step.getArr("next").items() : List.<Json.Node>of()) {
+            Json.Obj each = (Json.Obj) n;
+            expected.put(each.has("name") ? each.getString("name") : "", each);
+        }
+        assertEquals(List.copyOf(expected.keySet()), List.copyOf(said.keySet()), says);
+        expected.forEach((name, each) -> {
+            if (each.has("refused")) {
+                assertTrue(said.get(name) instanceof String why && why.contains(each.getString("refused")), says + ": "
+                        + name + ": " + said.get(name));
+            } else {
+                assertEquals(rows(each.getArr("answer")), said.get(name), says + ": " + name);
+            }
+        });
+        assertEquals(step.has("failed"), !landed, says);
+    }
+
+    private Answer answer(String model, String deployment, Json.Obj command) throws IOException {
         Map<String, Path> handed = new HashMap<>();
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("model", model);
@@ -105,10 +142,11 @@ class DeploymentCasesDuckDbTest {
         request.put("command", command.has("load") ? Map.of("load", named(command.getObj("load"), handed)) : command);
         String answered = LiteV1Api.operate("/api/lite/v1/deployment/plan", Json.toCompact(request),
                 LiteV1Api.Models.COMPILED, TypedQuery::projectPlan);
-        ExecutionPlan plan = PlanJson.read(Json.toCompact(((Json.Obj) Json.parse(answered, DEEP)).get("plan")), Map.of());
+        Json.Obj planned = (Json.Obj) Json.parse(answered, DEEP);
+        ExecutionPlan plan = PlanJson.read(Json.toCompact(planned.get("plan")), Map.of());
         StringWriter out = new StringWriter();
         ProductRun.run(plan, DataStores.files(handed), Map.of(), new Output.Csv(out), UUID.randomUUID(), new RunControl());
-        return out.toString().lines().skip(1).toList();
+        return new Answer(out.toString().lines().skip(1).toList(), planned.getObj("next"));
     }
 
     /** {@code load}, each of its files said by its name, its size and its digest, and {@code handed} by that digest. */

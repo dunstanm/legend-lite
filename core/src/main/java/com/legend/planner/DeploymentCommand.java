@@ -62,7 +62,7 @@ public sealed interface DeploymentCommand {
     }
 
     /** A command a run goes on to: {@code name} is what its failure is said of, and {@code after} names those before it
-     *  that it reads, so that it is passed by where one of them failed or was passed by itself. */
+     *  whose views it reads, so that it is passed by where one of them failed or was passed by itself. */
     record Follower(String name, Refresh command, List<String> after) {
         public Follower {
             after = List.copyOf(after);

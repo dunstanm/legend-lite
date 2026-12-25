@@ -1100,6 +1100,8 @@ own_corpus.rejected:src/test/java/com/legend/parser/SpecParserTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/AccessPointPlannerTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/planner/AutoTriggerTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java	1
@@ -1165,6 +1167,8 @@ own_corpus.rejected:src/test/java/com/legend/resolver/StackDesignWitnessTest.jav
 own_corpus.rejected:src/test/java/com/legend/resolver/StackRatchetWitnessTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/resolver/StackShapeWitnessTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/server/CommandRunTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/server/CreateClassServiceTest.java	1
 

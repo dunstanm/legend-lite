@@ -1,6 +1,6 @@
 {
-  "_comment": "THE RUNNERS' SHARED CASES (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): deployments' commands run one after another on a database of each case's own, by every runner that runs a deployment's plan, each held to the same answers. A case's steps run in order. A step's command is deployment/plan's, but that a load's file is said by its 'text', or by its bytes in 'base64': its reader works out the size and the SHA-256, and hands the runner that file, or the text in 'handed' where the step says another. The step's plan is asked of the reader's own build of the compiler. It then answers 'answer', a row for each dataset, view or access point, each cell as JSON, or is refused in words that hold 'refused'. 'tables' says what the database then holds: each query's rows, every cell a text or null. {CONNECTION} in the model is the reader's to fill: its database's type, specification and auth. Java's runner is the one the others are held to.",
-  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nDeployment feed::Deployed\n{ deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Marks, feed::Views, feed::Desk ]; history: feed::History; }\n\n###DataProduct\nDataProduct feed::Desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
+  "_comment": "THE RUNNERS' SHARED CASES (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): deployments' commands run one after another on a database of each case's own, by every runner that runs a deployment's plan, each held to the same answers. A case's steps run in order. A step's command is deployment/plan's, but that a load's file is said by its 'text', or by its bytes in 'base64': its reader works out the size and the SHA-256, and hands the runner that file, or the text in 'handed' where the step says another. The step's plan is asked of the reader's own build of the compiler. It then answers 'answer', a row for each dataset, view or access point, each cell as JSON, or is refused in words that hold 'refused'. 'next' says what the run then goes on to (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3), in its order: each command that the plan's answer names, sent back as it stands, by its name, with its 'answer' or with words its failure holds ('refused'), a run that goes on to nothing where they have no order having those words alone; a step with no 'next' goes on to nothing and says so. 'failed' says that the run then ends as failed, what landed staying landed. 'tables' says what the database then holds: each query's rows, every cell a text or null. {CONNECTION} in the model is the reader's to fill: its database's type, specification and auth. Java's runner is the one the others are held to.",
+  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Moves Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly autoTrigger=true\n[\n  MOVE( ID: Varchar(20)[1], SKU: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ];\n  STOCK( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SKU ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Calls autoTrigger=true\n[ CALL( |#I{feed::Low.LOW}#->latest()->select(~[SKU]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Low autoTrigger=true\n[ LOW( |#I{feed::Moves.STOCK}#->latest()->filter(s|$s.QTY < 5)->select(~[SKU, QTY]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Busy autoTrigger=true\n[ MOVES( |#I{feed::Moves.MOVE}#->groupBy(~[SKU], ~[MOVES: x | $x.ID : y | $y->count()]) ) pk=[ SKU ] writeMode=BatchMilestoned; ]\n\nIngest feed::Rates Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ RATE( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]\n\nIngest feed::Left autoTrigger=true\n[\n  FROM_RATES( |#I{feed::Rates.RATE}#->filter(r|$r.N > 0) ) pk=[ ID ] writeMode=BatchMilestoned;\n  FROM_RIGHT( |#I{feed::Right.FROM_LEFT}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;\n]\n\nIngest feed::Right autoTrigger=true\n[ FROM_LEFT( |#I{feed::Left.FROM_RATES}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]\n\nDeployment feed::Deployed\n{\n  deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Marks, feed::Views, feed::Moves, feed::Calls, feed::Low, feed::Busy,\n    feed::Rates, feed::Left, feed::Right, feed::Desk ];\n  history: feed::History;\n}\n\n###DataProduct\nDataProduct feed::Desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
   "deployment": "feed::Deployed",
   "cases": [
     {
@@ -1251,6 +1251,519 @@
                   "trade",
                   "2",
                   "eod-2"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a load goes on to the marked ingests whose views read it, each after what it reads; one that is refused is named with what reads its views, and the rest go on",
+      "steps": [
+        {
+          "says": "its own ingest's view, what reads that, and what reads the delivery alone",
+          "command": {
+            "load": {
+              "ingest": "feed::Moves",
+              "files": [
+                {
+                  "dataset": "MOVE",
+                  "name": "moves.csv",
+                  "text": "ID,SKU,QTY\nm1,x,3\nm2,y,10\n"
+                }
+              ],
+              "request": "moves-1"
+            }
+          },
+          "answer": [
+            [
+              "MOVE",
+              1,
+              false,
+              2,
+              2,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Moves",
+              "answer": [
+                [
+                  "STOCK",
+                  2,
+                  false,
+                  2,
+                  2,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Low",
+              "answer": [
+                [
+                  "LOW",
+                  1,
+                  false,
+                  1,
+                  1,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Busy",
+              "answer": [
+                [
+                  "MOVES",
+                  1,
+                  false,
+                  2,
+                  2,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Calls",
+              "answer": [
+                [
+                  "CALL",
+                  1,
+                  false,
+                  1,
+                  1,
+                  0,
+                  0,
+                  "feed::Low 1"
+                ]
+              ]
+            }
+          ],
+          "tables": [
+            {
+              "sql": "SELECT sku, CAST(qty AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM low ORDER BY 1, 3",
+              "rows": [
+                [
+                  "x",
+                  "3",
+                  "1",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM call ORDER BY 1, 2",
+              "rows": [
+                [
+                  "x",
+                  "1",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(moves AS VARCHAR) FROM moves WHERE lake_out_id = 999999999 ORDER BY 1",
+              "rows": [
+                [
+                  "x",
+                  "1"
+                ],
+                [
+                  "y",
+                  "1"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "the same delivery again: it had landed, and all that follows is current",
+          "command": {
+            "load": {
+              "ingest": "feed::Moves",
+              "files": [
+                {
+                  "dataset": "MOVE",
+                  "name": "moves.csv",
+                  "text": "ID,SKU,QTY\nm1,x,3\nm2,y,10\n"
+                }
+              ],
+              "request": "moves-1"
+            }
+          },
+          "answer": [
+            [
+              "MOVE",
+              1,
+              true,
+              2,
+              2,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Moves",
+              "answer": [
+                [
+                  "STOCK",
+                  2,
+                  true,
+                  2,
+                  2,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Low",
+              "answer": [
+                [
+                  "LOW",
+                  1,
+                  true,
+                  1,
+                  1,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Busy",
+              "answer": [
+                [
+                  "MOVES",
+                  1,
+                  true,
+                  2,
+                  2,
+                  0,
+                  0,
+                  "feed::Moves 2"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Calls",
+              "answer": [
+                [
+                  "CALL",
+                  1,
+                  true,
+                  1,
+                  1,
+                  0,
+                  0,
+                  "feed::Low 1"
+                ]
+              ]
+            }
+          ],
+          "tables": []
+        },
+        {
+          "says": "nothing is low any more, and a view of no rows is refused: what reads it is passed by, and the rest is refreshed",
+          "command": {
+            "load": {
+              "ingest": "feed::Moves",
+              "files": [
+                {
+                  "dataset": "MOVE",
+                  "name": "moves.csv",
+                  "text": "ID,SKU,QTY\nm3,x,9\n"
+                }
+              ],
+              "request": "moves-2"
+            }
+          },
+          "answer": [
+            [
+              "MOVE",
+              3,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Moves",
+              "answer": [
+                [
+                  "STOCK",
+                  4,
+                  false,
+                  2,
+                  0,
+                  1,
+                  0,
+                  "feed::Moves 4"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Low",
+              "refused": "the snapshot of LOW is empty"
+            },
+            {
+              "name": "feed::Busy",
+              "answer": [
+                [
+                  "MOVES",
+                  2,
+                  false,
+                  2,
+                  0,
+                  1,
+                  0,
+                  "feed::Moves 4"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Calls",
+              "refused": "feed::Low"
+            }
+          ],
+          "failed": true,
+          "tables": [
+            {
+              "sql": "SELECT sku, CAST(qty AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM low ORDER BY 1, 3",
+              "rows": [
+                [
+                  "x",
+                  "3",
+                  "1",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM call ORDER BY 1, 2",
+              "rows": [
+                [
+                  "x",
+                  "1",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(moves AS VARCHAR) FROM moves WHERE lake_out_id = 999999999 ORDER BY 1",
+              "rows": [
+                [
+                  "x",
+                  "2"
+                ],
+                [
+                  "y",
+                  "1"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "the next delivery brings up what was left behind",
+          "command": {
+            "load": {
+              "ingest": "feed::Moves",
+              "files": [
+                {
+                  "dataset": "MOVE",
+                  "name": "moves.csv",
+                  "text": "ID,SKU,QTY\nm4,y,-8\n"
+                }
+              ],
+              "request": "moves-3"
+            }
+          },
+          "answer": [
+            [
+              "MOVE",
+              5,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "name": "feed::Moves",
+              "answer": [
+                [
+                  "STOCK",
+                  6,
+                  false,
+                  2,
+                  0,
+                  1,
+                  0,
+                  "feed::Moves 6"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Low",
+              "answer": [
+                [
+                  "LOW",
+                  2,
+                  false,
+                  1,
+                  1,
+                  0,
+                  1,
+                  "feed::Moves 6"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Busy",
+              "answer": [
+                [
+                  "MOVES",
+                  3,
+                  false,
+                  2,
+                  0,
+                  1,
+                  0,
+                  "feed::Moves 6"
+                ]
+              ]
+            },
+            {
+              "name": "feed::Calls",
+              "answer": [
+                [
+                  "CALL",
+                  2,
+                  false,
+                  1,
+                  1,
+                  0,
+                  1,
+                  "feed::Low 2"
+                ]
+              ]
+            }
+          ],
+          "tables": [
+            {
+              "sql": "SELECT sku, CAST(qty AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM low ORDER BY 1, 3",
+              "rows": [
+                [
+                  "x",
+                  "3",
+                  "1",
+                  "1"
+                ],
+                [
+                  "y",
+                  "2",
+                  "2",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM call ORDER BY 1, 2",
+              "rows": [
+                [
+                  "x",
+                  "1",
+                  "1"
+                ],
+                [
+                  "y",
+                  "2",
+                  "999999999"
+                ]
+              ]
+            },
+            {
+              "sql": "SELECT sku, CAST(moves AS VARCHAR) FROM moves WHERE lake_out_id = 999999999 ORDER BY 1",
+              "rows": [
+                [
+                  "x",
+                  "2"
+                ],
+                [
+                  "y",
+                  "2"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a load that reaches marked ingests which read each other lands, refreshes none of them, and ends as failed",
+      "steps": [
+        {
+          "says": "no order refreshes each once",
+          "command": {
+            "load": {
+              "ingest": "feed::Rates",
+              "files": [
+                {
+                  "dataset": "RATE",
+                  "name": "rates.csv",
+                  "text": "ID,N\na,1\nb,0\n"
+                }
+              ],
+              "request": "rates-1"
+            }
+          },
+          "answer": [
+            [
+              "RATE",
+              1,
+              false,
+              2,
+              2,
+              0,
+              0
+            ]
+          ],
+          "next": [
+            {
+              "refused": "feed::Left and feed::Right"
+            }
+          ],
+          "failed": true,
+          "tables": [
+            {
+              "sql": "SELECT id, CAST(n AS VARCHAR) FROM rate ORDER BY 1",
+              "rows": [
+                [
+                  "a",
+                  "1"
+                ],
+                [
+                  "b",
+                  "0"
                 ]
               ]
             }
