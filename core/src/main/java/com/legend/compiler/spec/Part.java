@@ -32,6 +32,40 @@ final class Part {
     record Column(String name, @Nullable Function first, @Nullable Function second) {
     }
 
+    /** An argument of a call that is typed after the call's overload is chosen: a function written in place, a
+     *  list of them, a window, or columns that carry functions. */
+    sealed interface Slot {
+    }
+
+    /** A function written in place: how many parameters it has, whether it types with no function type to type
+     *  it against, its typing alone and its typing against a function type. */
+    record Lambda(int parameters, boolean selfTypable, java.util.function.Supplier<TypedSpec> alone,
+            Function against) implements Slot {
+    }
+
+    /** A list of functions written in place, and its typing alone as a list. */
+    record Lambdas(java.util.List<Lambda> each, java.util.function.Supplier<TypedSpec> alone) implements Slot {
+    }
+
+    /** A window, typed against the window type its place expects. */
+    record Window(java.util.function.Function<Type, TypedSpec> expecting) implements Slot {
+    }
+
+    /** One column, or a list of them ({@code array}); {@code plain}: a list of no column typed as a value. */
+    record Columns(java.util.List<Column> columns, boolean array, java.util.function.Supplier<TypedSpec> plain)
+            implements Slot {
+
+        /** Whether a column reduces the values it maps: an aggregate's. */
+        boolean reduces() {
+            for (Column column : columns) {
+                if (column.second() != null) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
     /** One route of a routed navigate: its target, its rows and its condition over a source row and a row of its
      *  own. */
     record Route(Value target, Value rows, Function condition) {

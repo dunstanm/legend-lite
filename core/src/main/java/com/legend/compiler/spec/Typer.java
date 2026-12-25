@@ -730,10 +730,12 @@ final class Typer {
         // a node of a set's record, typed as the node where a rule types it: its Pure is typed only where none does
         com.legend.model.SetNode origin = env.origin(vs);
         if (origin != null) {
+            int refused = env.refusedSoFar();
             TypedSpec direct = SetTyper.direct(this, origin, env);
             if (direct != null) {
                 return direct;
             }
+            env.refusedBackTo(refused);
         }
         // a legacy TDS call's source, met by its form for the first time: typed once, kept for the call (typingOnce)
         LegacyTdsColumns.Sources source = unmet.isEmpty() ? null : unmet.remove(vs);

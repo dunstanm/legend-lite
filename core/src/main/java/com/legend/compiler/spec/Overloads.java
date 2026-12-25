@@ -797,201 +797,90 @@ final class Overloads {
     }
 
     /**
-     * A call of {@code function} over a set's nodes, some of them functions written in place ({@code raw}): what
-     * {@link #checkWithDeferred} makes of the same call written as Pure, where its first overload takes it. Null
-     * where a node has no rule yet or another overload may: the call's Pure is typed then.
+     * {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). Null where a node
+     * has no rule yet: the call's Pure is typed then.
      */
     @com.legend.base.Nullable Application checkDeferredNodes(String function, List<String> referents,
             List<com.legend.model.SetNode> raw, Env env) {
-        List<TypedFunction> arity = new ArrayList<>();
-        for (TypedFunction c : candidatesOf(function, referents)) {
-            if (c.parameters().size() == raw.size() && nodeLambdasFit(c, raw)) {
-                arity.add(c);
-            }
+        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
+        for (com.legend.model.SetNode node : raw) {
+            slots.add(slotOf(node, env));
         }
-        if (arity.isEmpty()) {
+        try {
+            return checkSlots(function, false, candidatesOf(function, referents), slots,
+                    i -> ruled(SetTyper.direct(t, raw.get(i), env)),
+                    (chosen, typed, out) -> {
+                        // an execute's output is refined from the call's Pure
+                        if (com.legend.model.FunctionId.of(
+                                Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
+                                .equals(chosen.id())) {
+                            throw new NoRule();
+                        }
+                        return out;
+                    });
+        } catch (NoRule none) {
             return null;
         }
-        TypedSpec[] typed = new TypedSpec[raw.size()];
-        for (int i = 0; i < raw.size(); i++) {
-            if (raw.get(i) instanceof com.legend.model.SetNode.Lambda lambda) {
-                // a function of no parameter types alone, before its overload: the typing of its Pure
-                if (lambda.parameters().isEmpty()) {
-                    return null;
-                }
-                continue;
-            }
-            if (raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols) {
-                List<com.legend.model.SetNode.Col> columns = columnsOf(raw.get(i));
-                if (columns.stream().anyMatch(c -> c.function1() != null)) {
-                    continue;
-                }
-                // no column at all takes its kind from the overload: the typing of its Pure
-                if (columns.isEmpty()) {
-                    return null;
-                }
-            }
-            // a list of functions, and a window, wait for the overload as a function does
-            if (raw.get(i) instanceof com.legend.model.SetNode.Many list && !list.values().isEmpty()
-                    && list.values().stream().allMatch(v -> v instanceof com.legend.model.SetNode.Lambda)
-                    || raw.get(i) instanceof com.legend.model.SetNode.Call window
-                            && com.legend.compiler.ResolvedNames.form(window.function(), window.referents())
-                                    .orElse(null) == com.legend.platform.CoreFn.OVER) {
-                return null;
-            }
-            TypedSpec value = SetTyper.direct(t, raw.get(i), env);
-            if (value == null) {
-                return null;
-            }
-            typed[i] = value;
-        }
-        List<TypedFunction> ranked;
-        try {
-            ranked = selectRankedByPresentArgs(function, arity, typed, null);
-        } catch (SchemaInvariantException invariant) {
-            throw invariant;
-        } catch (TypeInferenceException noneAccepts) {
-            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(java.util.Arrays.asList(typed)),
-                    noneAccepts);
-        }
-        // each candidate in turn, best first, as the call's Pure is tried: the first to take the functions written
-        // in place is the call's, and where none does the first refusal stands
-        TypeInferenceException firstFailure = null;
-        for (TypedFunction candidate : ranked) {
-            if (com.legend.model.FunctionId.of(Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
-                    .equals(candidate.id())) {
-                return null;
-            }
-            try {
-                return bindDeferredNodes(candidate, raw, typed.clone(), env);
-            } catch (SchemaInvariantException invariant) {
-                throw invariant;
-            } catch (TypeInferenceException refused) {
-                if (firstFailure == null) {
-                    firstFailure = refused;
-                }
-            }
-        }
-        throw java.util.Objects.requireNonNull(firstFailure);
     }
 
-    /** Whether each function written in place among {@code raw} may be the argument {@code c} takes in its place:
-     *  {@link DeferredArgs#shapesMatch} and {@link #lambdaAritiesFit} of a function whose parameters state no type. */
-    private boolean nodeLambdasFit(TypedFunction c, List<com.legend.model.SetNode> raw) {
-        for (int i = 0; i < raw.size(); i++) {
-            Type pt = c.parameters().get(i).type();
-            if ((raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols)
-                    && columnsOf(raw.get(i)).stream().anyMatch(x -> x.function1() != null)) {
-                List<com.legend.model.SetNode.Col> columns = columnsOf(raw.get(i));
-                boolean array = raw.get(i) instanceof com.legend.model.SetNode.Cols;
-                boolean reduces = columns.stream().anyMatch(x -> x.function2() != null);
-                if (!genericRawIs(pt, reduces
-                        ? array ? com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY
-                                : com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC
-                        : array ? com.legend.compiler.element.type.PlatformTypes.FUNC_COL_SPEC_ARRAY
-                                : com.legend.compiler.element.type.PlatformTypes.FUNC_COL_SPEC)) {
-                    return false;
-                }
-                continue;
-            }
-            if (!(raw.get(i) instanceof com.legend.model.SetNode.Lambda lambda)) {
-                continue;
-            }
-            if (!isFunctionTyped(pt)) {
-                return false;
-            }
-            if (nominalFunctionCarrier(pt)) {
-                continue;
-            }
-            Type.FunctionType ft = functionTypeOrNull(pt);
-            if (ft == null) {
-                if (!com.legend.compiler.element.type.PlatformTypes.isAny(pt)) {
-                    return false;
-                }
-                continue;
-            }
-            if (lambda.parameters().size() != ft.params().size()) {
-                return false;
-            }
+    /** A part of a call over a set's nodes that has no rule yet. */
+    private static final class NoRule extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        NoRule() {
+            super(null, null, false, false);
         }
-        return true;
+    }
+
+    /** {@code typed}, which a part of a call was typed as; a part with no rule yet is not typed. */
+    private static TypedSpec ruled(@com.legend.base.Nullable TypedSpec typed) {
+        if (typed == null) {
+            throw new NoRule();
+        }
+        return typed;
     }
 
     /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
      *  ({@link DeferredArgs#deferredArg}). */
     static boolean deferredNode(com.legend.model.SetNode node) {
         return node instanceof com.legend.model.SetNode.Lambda
-                || node instanceof com.legend.model.SetNode.Many list && !list.values().isEmpty()
-                        && list.values().stream().allMatch(v -> v instanceof com.legend.model.SetNode.Lambda)
-                || node instanceof com.legend.model.SetNode.Call window
-                        && com.legend.compiler.ResolvedNames.form(window.function(), window.referents())
-                                .orElse(null) == com.legend.platform.CoreFn.OVER
                 || node instanceof com.legend.model.SetNode.Col col && col.function1() != null
                 || node instanceof com.legend.model.SetNode.Cols cols && (cols.colSpecs().isEmpty()
                         || cols.colSpecs().stream().anyMatch(c -> c.function1() != null));
     }
 
-    /** The columns of a column specification, one or a list of them. */
-    private static List<com.legend.model.SetNode.Col> columnsOf(com.legend.model.SetNode columns) {
-        return columns instanceof com.legend.model.SetNode.Cols list ? list.colSpecs()
-                : List.of((com.legend.model.SetNode.Col) columns);
+    /** {@code node}, an argument of a call over a set's nodes, as the argument typed after its call's overload is
+     *  chosen that it is; null for a value. A set's function states no parameter type, so types alone by no rule. */
+    private Part.@com.legend.base.Nullable Slot slotOf(com.legend.model.SetNode node, Env env) {
+        if (!deferredNode(node)) {
+            return null;
+        }
+        return switch (node) {
+            case com.legend.model.SetNode.Lambda lambda -> new Part.Lambda(lambda.parameters().size(),
+                    lambda.parameters().isEmpty(), () -> {
+                        throw new NoRule();
+                    }, (against, b) -> typeLambdaNode(lambda, against, b, env));
+            case com.legend.model.SetNode.Col one -> new Part.Columns(nodeColumns(List.of(one), env), false, () -> {
+                throw new NoRule();
+            });
+            case com.legend.model.SetNode.Cols list -> new Part.Columns(nodeColumns(list.colSpecs(), env), true,
+                    () -> ruled(SetTyper.direct(t, list, env)));
+            default -> throw new IllegalStateException(
+                    "an argument typed after its overload of no known kind: " + node.getClass().getSimpleName());
+        };
     }
 
-    /** {@link #bindDeferredAndBuild} of a set's nodes; null where a node has no rule yet. */
-    private @com.legend.base.Nullable Application bindDeferredNodes(TypedFunction chosen,
-            List<com.legend.model.SetNode> raw, TypedSpec[] typed, Env env) {
-        Bindings b = new Bindings();
-        for (int i = 0; i < raw.size(); i++) {
-            TypedSpec value = typed[i];
-            if (value != null) {
-                kernel.unify(chosen.parameters().get(i).type(), value.info().type(), b);
-                kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                        value.info().multiplicity(), value.info().type(), b);
-            }
+    /** The columns of a set's nodes, each function typed as the node it is. */
+    private List<Part.Column> nodeColumns(List<com.legend.model.SetNode.Col> specs, Env env) {
+        List<Part.Column> columns = new ArrayList<>(specs.size());
+        for (com.legend.model.SetNode.Col col : specs) {
+            com.legend.model.SetNode.Lambda first = col.function1();
+            com.legend.model.SetNode.Lambda second = col.function2();
+            columns.add(new Part.Column(col.name(),
+                    first == null ? null : (against, bound) -> typeLambdaNode(first, against, bound, env),
+                    second == null ? null : (against, bound) -> typeLambdaNode(second, against, bound, env)));
         }
-        List<TypedSpec> args = new ArrayList<>(raw.size());
-        for (int i = 0; i < raw.size(); i++) {
-            TypedSpec value = typed[i];
-            if (value == null && !(raw.get(i) instanceof com.legend.model.SetNode.Lambda)) {
-                if (!(raw.get(i) instanceof com.legend.model.SetNode.Col
-                        || raw.get(i) instanceof com.legend.model.SetNode.Cols)) {
-                    return null;
-                }
-                List<Part.Column> columns = new ArrayList<>();
-                for (com.legend.model.SetNode.Col col : columnsOf(raw.get(i))) {
-                    com.legend.model.SetNode.Lambda first = col.function1();
-                    com.legend.model.SetNode.Lambda second = col.function2();
-                    columns.add(new Part.Column(col.name(),
-                            first == null ? null : (against, bound) -> typeLambdaNode(first, against, bound, env),
-                            second == null ? null : (against, bound) -> typeLambdaNode(second, against, bound, env)));
-                }
-                value = colSpecOf(columns, raw.get(i) instanceof com.legend.model.SetNode.Cols,
-                        chosen.parameters().get(i).type(), b);
-                if (value == null) {
-                    return null;
-                }
-            } else if (value == null) {
-                Type pt = chosen.parameters().get(i).type();
-                // a parameter that states no function type takes the function typed alone: the typing of its Pure
-                if (pt instanceof Type.TypeVar || nominalFunctionCarrier(pt)
-                        || com.legend.compiler.element.type.PlatformTypes.isAny(pt)) {
-                    return null;
-                }
-                value = typeLambdaNode((com.legend.model.SetNode.Lambda) raw.get(i), pt, b, env);
-                if (value == null) {
-                    return null;
-                }
-            }
-            args.add(value);
-        }
-        List<ExprType> infos = new ArrayList<>(args.size());
-        for (TypedSpec arg : args) {
-            infos.add(arg.info());
-        }
-        ExprType out = kernel.resolveOutput(chosen.returnType(), chosen.returnMultiplicity(), b, infos);
-        List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(chosen, Typer.withOperatorRun(chosen, args));
-        return new Application(chosen, typedArgs, NumberKinds.refine(chosen, typedArgs,
-                refineDecimalCarrier(chosen, out)));
+        return columns;
     }
 
     /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
@@ -1080,29 +969,76 @@ final class Overloads {
     }
 
     /**
-     * A call carrying <em>deferred</em> arguments &mdash; lambdas and mapped column
-     * specifications ({@code ~alias:x|…}), whose types are not known until the
-     * surrounding call is partly resolved (the bidirectional step, §3.4). So: type
-     * the value args, pick the overload from them (plus the deferred args'
-     * <em>syntactic shape</em>), solve its type variables, then type each deferred
-     * slot against its now-concrete parameter &mdash; a lambda against its function
-     * type (binding any unbound return variable, e.g. {@code map}'s {@code V}), a
-     * mapped colspec against its {@code FuncColSpec<F,Z>} (binding {@code Z} from
-     * the checked lambda bodies).
+     * A call carrying arguments typed after its overload is chosen: functions written in place and columns that
+     * carry them, whose types are not known until the call is partly resolved (the bidirectional step, §3.4). So:
+     * type the value arguments, pick the overload from them (plus the <em>shape</em> of the others), solve its
+     * type variables, then type each of the others against its now-concrete parameter: a function against its
+     * function type (binding any unbound return variable, e.g. {@code map}'s {@code V}), a mapped column against
+     * its {@code FuncColSpec<F,Z>} (binding {@code Z} from the checked bodies).
      */
     private Application checkWithDeferred(AppliedFunction af, Env env) {
         List<ValueSpecification> raw = af.parameters();
-        List<TypedFunction> candidates = functionCandidates(af);
+        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
+        for (ValueSpecification p : raw) {
+            slots.add(slotOf(p, env));
+        }
+        return checkSlots(af.function(), af.propertyCall(), functionCandidates(af), slots,
+                i -> synth(raw.get(i), env),
+                (chosen, typed, out) -> refineImportDataFlow(chosen, raw, typed, env, out));
+    }
+
+    /** {@code p}, an argument written as Pure, as the argument typed after its call's overload is chosen that it
+     *  is; null for a value. */
+    private Part.@com.legend.base.Nullable Slot slotOf(ValueSpecification p, Env env) {
+        if (!DeferredArgs.deferredArg(p)) {
+            return null;
+        }
+        return switch (p) {
+            case LambdaFunction lam -> lambdaSlot(lam, env);
+            case PureCollection list -> {
+                List<Part.Lambda> each = new ArrayList<>(list.values().size());
+                for (ValueSpecification v : list.values()) {
+                    each.add(lambdaSlot((LambdaFunction) v, env));
+                }
+                yield new Part.Lambdas(each, () -> synth(list, env));
+            }
+            case AppliedFunction over -> new Part.Window(expected -> OverChecker.check(t, over, env, expected));
+            case ColSpec one -> new Part.Columns(columnsOf(List.of(one), env), false, () -> synth(one, env));
+            case ColSpecArray list ->
+                    new Part.Columns(columnsOf(list.colSpecs(), env), true, () -> synth(list, env));
+            default -> throw new IllegalStateException(
+                    "an argument typed after its overload of no known kind: " + p.getClass().getSimpleName());
+        };
+    }
+
+    private Part.Lambda lambdaSlot(LambdaFunction lam, Env env) {
+        return new Part.Lambda(lam.parameters().size(), DeferredArgs.selfTypable(lam), () -> synth(lam, env),
+                (against, b) -> typeLambda(lam, against, b, env));
+    }
+
+    /** What the output of a call's chosen overload is refined to from the call's own facts. */
+    private interface Refinement {
+        ExprType of(TypedFunction chosen, TypedSpec[] typed, ExprType out);
+    }
+
+    /**
+     * {@link #checkWithDeferred} over the call's parts, whoever holds them: {@code slots} holds each argument typed
+     * after the overload is chosen and null for a value, which {@code value} types.
+     */
+    private Application checkSlots(String function, boolean propertyCall, List<TypedFunction> candidates,
+            List<Part.@com.legend.base.Nullable Slot> slots, java.util.function.IntFunction<TypedSpec> value,
+            Refinement refinement) {
+        int n = slots.size();
         List<TypedFunction> arity = new ArrayList<>(candidates.size());
         for (TypedFunction c : candidates) {
-            if (c.parameters().size() == raw.size() && DeferredArgs.shapesMatch(t, c, raw)) {
+            if (c.parameters().size() == n && DeferredArgs.shapesMatch(t, c, slots)) {
                 arity.add(c);
             }
         }
         if (arity.isEmpty()) {
-            com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), candidates.isEmpty() ? "deferred-none" : "deferred-arity");
-            String noOverload = "no overload of '" + af.function()
-                    + "' matches " + raw.size() + " argument(s) of these shapes"
+            com.legend.builtin.DecisionProbe.unknownFunction(function, propertyCall, candidates.isEmpty() ? "deferred-none" : "deferred-arity");
+            String noOverload = "no overload of '" + function
+                    + "' matches " + n + " argument(s) of these shapes"
                     + (candidates.isEmpty() ? " (no candidates at all)"
                             : " — candidates: " + candidates.stream()
                                     .map(c -> c.qualifiedName() + "/"
@@ -1114,20 +1050,20 @@ final class Overloads {
             RuntimeException refusal = candidates.isEmpty()
                     ? new com.legend.error.UnknownFunctionException(noOverload)
                     : new TypeInferenceException(noOverload);
-            if (com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), raw.size()).isEmpty()) {
+            if (com.legend.builtin.EngineHandlers.undeclaredAt(function, n).isEmpty()) {
                 throw refusal;
             }
-            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(raw.size());
-            for (ValueSpecification arg : raw) {
-                values.add(DeferredArgs.deferredArg(arg) ? null : synth(arg, env));
+            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                values.add(slots.get(i) != null ? null : value.apply(i));
             }
-            throw UpstreamOverloads.refusalOrGap(ctx, af.function(), upstreamArgs(values), refusal);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(values), refusal);
         }
 
-        TypedSpec[] typed = new TypedSpec[raw.size()];
-        for (int i = 0; i < raw.size(); i++) {
-            if (!DeferredArgs.deferredArg(raw.get(i))) {
-                typed[i] = synth(raw.get(i), env);   // value args first
+        TypedSpec[] typed = new TypedSpec[n];
+        for (int i = 0; i < n; i++) {
+            if (slots.get(i) == null) {
+                typed[i] = value.apply(i);   // value args first
             }
         }
 
@@ -1139,17 +1075,17 @@ final class Overloads {
         // in line (study #14; program meaning depended on source order).
         List<TypedFunction> ranked;
         try {
-            ranked = selectRankedByPresentArgs(af.function(), arity, typed, raw);
+            ranked = selectRankedByPresentArgs(function, arity, typed, slots);
         } catch (com.legend.error.SchemaInvariantException invariant) {
             throw invariant;
         } catch (TypeInferenceException noneAccepts) {
-            throw UpstreamOverloads.refusalOrGap(ctx, af.function(), upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
         }
         TypeInferenceException firstFailure = null;
         for (TypedFunction cand : ranked) {
             try {
-                Application built = bindDeferredAndBuild(cand, raw, typed.clone(), env);
-                com.legend.builtin.DecisionProbe.retryAccept(af.function(), ranked.get(0).id().qualified(), cand.id().qualified(), ranked.indexOf(cand));
+                Application built = bindSlots(cand, slots, typed.clone(), refinement);
+                com.legend.builtin.DecisionProbe.retryAccept(function, ranked.get(0).id().qualified(), cand.id().qualified(), ranked.indexOf(cand));
                 return built;
             } catch (SchemaInvariantException invariant) {
                 throw invariant;   // the program's defect, never a
@@ -1170,14 +1106,15 @@ final class Overloads {
         throw java.util.Objects.requireNonNull(firstFailure);
     }
 
-    /** The post-selection phase: unify present args, type deferred slots
+    /** The post-selection phase: unify present args, type the others
      *  against the candidate, resolve the output. Throws
-     *  {@link TypeInferenceException} when the candidate cannot host the
-     *  deferred arguments — the caller's retry loop moves on. */
-    private Application bindDeferredAndBuild(TypedFunction chosen,
-            List<ValueSpecification> raw, TypedSpec[] typed, Env env) {
+     *  {@link TypeInferenceException} when the candidate cannot host
+     *  them — the caller's retry loop moves on. */
+    private Application bindSlots(TypedFunction chosen, List<Part.@com.legend.base.Nullable Slot> slots,
+            TypedSpec[] typed, Refinement refinement) {
         Bindings b = new Bindings();
-        for (int i = 0; i < raw.size(); i++) {
+        int n = slots.size();
+        for (int i = 0; i < n; i++) {
             if (typed[i] != null) {
                 kernel.unify(chosen.parameters().get(i).type(), typed[i].info().type(), b);
                 kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
@@ -1185,96 +1122,69 @@ final class Overloads {
             }
         }
 
-        for (int i = 0; i < raw.size(); i++) {
-            if (typed[i] == null) {
-                if (DeferredArgs.isOverCall(raw.get(i))) {
-                    // the expected window type, its T resolved from the bindings the
-                    // relation argument made — real pure's context inference
-                    Type expected = kernel.resolve(chosen.parameters().get(i).type(), b);
-                    typed[i] = OverChecker.check(t, (AppliedFunction) raw.get(i), env, expected);
-                    kernel.unify(chosen.parameters().get(i).type(), typed[i].info().type(), b);
+        for (int i = 0; i < n; i++) {
+            if (typed[i] != null) {
+                continue;
+            }
+            Type pt = chosen.parameters().get(i).type();
+            // whether the argument's own type binds the parameter's: one typed alone, or against what the
+            // arguments before it solved, and not against a function type the parameter states
+            boolean binds = true;
+            switch (java.util.Objects.requireNonNull(slots.get(i))) {
+                // the expected window type, its T resolved from the bindings the
+                // relation argument made — real pure's context inference
+                case Part.Window window -> typed[i] = window.expecting().apply(kernel.resolve(pt, b));
+                // a type variable, and a NOMINAL function carrier (FunctionDefinition<Any> — no structural
+                // signature to solve the lambda's params from), take the lambda typed alone, then the carrier
+                // lattice judges (LambdaFunction ≤ FunctionDefinition)
+                case Part.Lambda lambda when pt instanceof Type.TypeVar || nominalFunctionCarrier(pt) ->
+                        typed[i] = lambda.alone().get();
+                // the TOP type takes a self-typed lambda as a VALUE (cast(lambda, @FunctionDefinition<Any>)):
+                // no signature to type against — the literal types itself, and binds nothing
+                case Part.Lambda lambda when pt instanceof Type.ClassType any
+                        && any.fqn().equals(com.legend.compiler.element.type.PlatformTypes.ANY) -> {
+                    typed[i] = lambda.alone().get();
                     kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
                             typed[i].info().multiplicity(), typed[i].info().type(), b);
-                    continue;
+                    binds = false;
                 }
-                if (raw.get(i) instanceof LambdaFunction
-                        || (DeferredArgs.isLambdaCollection(raw.get(i))
-                                && (chosen.parameters().get(i).type()
-                                        instanceof Type.TypeVar
-                                    || com.legend.compiler.element.type.PlatformTypes
-                                            .isAny(chosen.parameters().get(i).type())))) {
-                    // A NOMINAL function carrier (FunctionDefinition<Any> —
-                    // no structural signature to solve the lambda's params
-                    // from) types like a TypeVar slot: the lambda is
-                    // self-typable, then the carrier lattice judges
-                    // (LambdaFunction ≤ FunctionDefinition).
-                    // — and a lambda COLLECTION against Any (upstream's size(Any[*])
-                    // over lambdas): the values type themselves, Any takes them
-                    if (chosen.parameters().get(i).type()
-                            instanceof Type.TypeVar
-                            || nominalFunctionCarrier(
-                                    chosen.parameters().get(i).type())
-                            || (DeferredArgs.isLambdaCollection(raw.get(i))
-                                    && com.legend.compiler.element.type.PlatformTypes
-                                            .isAny(chosen.parameters().get(i).type()))) {
-                        // self-typable lambda against T: synthesize
-                        // standalone, bind the variable to its type
-                        typed[i] = synth(raw.get(i), env);
-                        kernel.unify(chosen.parameters().get(i).type(),
-                                typed[i].info().type(), b);
-                        kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                                typed[i].info().multiplicity(),
-                                typed[i].info().type(), b);
-                        continue;
-                    }
-                    if (!(raw.get(i) instanceof LambdaFunction lam)) {
-                        throw new IllegalStateException("typer bug: lambda"
-                                + " collection against a non-variable"
-                                + " non-function param slipped the shape gate");
-                    }
-                    // the TOP type takes a self-typed lambda as a VALUE
-                    // (cast(lambda, @FunctionDefinition<Any>)): no signature
-                    // to type against — the literal types itself
-                    if (chosen.parameters().get(i).type() instanceof Type.ClassType ac0
-                            && ac0.fqn().equals(com.legend.compiler.element.type.PlatformTypes.ANY)) {
-                        typed[i] = synth(lam, env);
-                        kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                                typed[i].info().multiplicity(),
-                                typed[i].info().type(), b);
-                        continue;
-                    }
-                    typed[i] = typeLambda(lam, chosen.parameters().get(i).type(), b, env);
-                } else if (DeferredArgs.isLambdaCollection(raw.get(i))) {
-                    // pure [f] ≡ f in call position — each element types
-                    // against the chosen signature's function parameter
-                    // (the corpus's filter([t|...]) / project([λ..], names));
-                    // a SINGLETON collapses to the bare lambda (downstream
-                    // consumers dispatch on TypedLambda)
-                    PureCollection pc = (PureCollection) raw.get(i);
-                    List<TypedSpec> els = new ArrayList<>(pc.values().size());
-                    for (ValueSpecification v : pc.values()) {
-                        els.add(typeLambda((LambdaFunction) v,
-                                chosen.parameters().get(i).type(), b, env));
+                case Part.Lambda lambda -> {
+                    typed[i] = ruled(lambda.against().typed(pt, b));
+                    binds = false;
+                }
+                // a list of them against a variable or Any (upstream's size(Any[*]) over lambdas): the values
+                // type themselves, the parameter takes them
+                case Part.Lambdas lambdas when pt instanceof Type.TypeVar
+                        || com.legend.compiler.element.type.PlatformTypes.isAny(pt) ->
+                        typed[i] = lambdas.alone().get();
+                // pure [f] ≡ f in call position — each element types against the chosen signature's function
+                // parameter (the corpus's filter([t|...]) / project([λ..], names)); a SINGLETON collapses to
+                // the bare lambda (downstream consumers dispatch on TypedLambda)
+                case Part.Lambdas lambdas -> {
+                    List<TypedSpec> els = new ArrayList<>(lambdas.each().size());
+                    for (Part.Lambda lambda : lambdas.each()) {
+                        els.add(ruled(lambda.against().typed(pt, b)));
                     }
                     typed[i] = els.size() == 1 ? els.get(0)
                             : new TypedCollection(els, new ExprType(
                                     els.get(0).info().type(),
                                     new Multiplicity.Bounded(els.size(), els.size())));
-                } else if (genericRawIs(chosen.parameters().get(i).type(),
-                        com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY)) {
-                    // an empty colspec array chosen against a PLAIN
-                    // ColSpecArray param types as an ordinary value (it
-                    // deferred only because its flavor was parameter-
-                    // determined) — unify like the value loop would have
-                    typed[i] = synth(raw.get(i), env);
-                    kernel.unify(chosen.parameters().get(i).type(),
-                            typed[i].info().type(), b);
-                    kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                            typed[i].info().multiplicity(), typed[i].info().type(), b);
-                } else {
-                    typed[i] = typeFuncColSpec(raw.get(i),
-                            chosen.parameters().get(i).type(), b, env);
+                    binds = false;
                 }
+                // a list of no column chosen against a PLAIN ColSpecArray param types as an ordinary value (it
+                // waited only because its flavor was parameter-determined) — unify like the value loop would
+                case Part.Columns none when genericRawIs(pt,
+                        com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY) ->
+                        typed[i] = none.plain().get();
+                case Part.Columns columns -> {
+                    typed[i] = ruled(colSpecOf(columns.columns(), columns.array(), pt, b));
+                    binds = false;
+                }
+            }
+            if (binds) {
+                kernel.unify(pt, typed[i].info().type(), b);
+                kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
+                        typed[i].info().multiplicity(), typed[i].info().type(), b);
             }
         }
 
@@ -1283,7 +1193,7 @@ final class Overloads {
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(chosen, Typer.withOperatorRun(chosen,
                 List.of(typed)));
         return new Application(chosen, typedArgs, NumberKinds.refine(chosen, typedArgs,
-                refineImportDataFlow(chosen, raw, typed, env, refineDecimalCarrier(chosen, out))));
+                refinement.of(chosen, typed, refineDecimalCarrier(chosen, out))));
     }
 
     /** The execute exeCtx overload under {@code importDataFlow}: the
@@ -1366,8 +1276,7 @@ final class Overloads {
      *  first-max semantics for the winner; a candidate a typed argument does not fit comes
      *  last); arity misfits filtered; empty = the same loud no-overload error. */
     private List<TypedFunction> selectRankedByPresentArgs(String name,
-            List<TypedFunction> arity, TypedSpec[] typed,
-            @com.legend.base.Nullable List<ValueSpecification> raw) {
+            List<TypedFunction> arity, TypedSpec[] typed, List<Part.@com.legend.base.Nullable Slot> slots) {
         List<ExprType> argTypes = new ArrayList<>(typed.length);
         for (TypedSpec t : typed) {
             argTypes.add(t == null ? null : t.info());
@@ -1378,9 +1287,9 @@ final class Overloads {
         String arityRejection = null;
         for (int i = 0; i < arity.size(); i++) {
             TypedFunction c = arity.get(i);
-            if (raw != null && !lambdaAritiesFit(c, raw, typed)) {
+            if (!lambdaAritiesFit(c, slots, typed)) {
                 if (arityRejection == null) {
-                    arityRejection = lambdaArityMismatch(c, raw, typed);
+                    arityRejection = lambdaArityMismatch(c, slots, typed);
                 }
                 continue;
             }
@@ -1405,13 +1314,13 @@ final class Overloads {
         return ranked.stream().map(Ranked::fn).toList();
     }
 
-    /** Whether every DEFERRED lambda argument's parameter count fits the
-     * candidate's function-typed parameter at that slot. TypeVar params
+    /** Whether every function written in place has the parameter count of the
+     * candidate's function-typed parameter at its place. TypeVar params
      * accept any lambda (self-typable); a non-function param facing a
      * lambda rejects the candidate. */
     private static boolean lambdaAritiesFit(TypedFunction c,
-            List<ValueSpecification> raw, TypedSpec[] typed) {
-        for (int i = 0; i < raw.size() && i < c.parameters().size(); i++) {
+            List<Part.@com.legend.base.Nullable Slot> slots, TypedSpec[] typed) {
+        for (int i = 0; i < slots.size() && i < c.parameters().size(); i++) {
             if (typed[i] != null) {
                 continue;
             }
@@ -1425,27 +1334,33 @@ final class Overloads {
                 // a deferred LAMBDA against a non-function, non-variable
                 // param can never type — except the TOP type: a lambda
                 // IS an Any (cast(lambda, @FunctionDefinition<Any>))
-                if (raw.get(i) instanceof LambdaFunction
+                if (slots.get(i) instanceof Part.Lambda
                         && !(com.legend.compiler.element.type.PlatformTypes.isAny(pt))) {
                     return false;
                 }
                 continue;
             }
-            int want = ft.params().size();
-            if (raw.get(i) instanceof LambdaFunction lf
-                    && lf.parameters().size() != want) {
+            if (misfit(slots.get(i), ft.params().size()) != null) {
                 return false;
-            }
-            if (raw.get(i) instanceof PureCollection pc) {
-                for (ValueSpecification v : pc.values()) {
-                    if (v instanceof LambdaFunction lf2
-                            && lf2.parameters().size() != want) {
-                        return false;
-                    }
-                }
             }
         }
         return true;
+    }
+
+    /** How many parameters the first function of {@code slot} that does not have {@code want} of them has; null
+     *  where each has, or {@code slot} is no function. */
+    private static @com.legend.base.Nullable Integer misfit(Part.@com.legend.base.Nullable Slot slot, int want) {
+        if (slot instanceof Part.Lambda one) {
+            return one.parameters() == want ? null : Integer.valueOf(one.parameters());
+        }
+        if (slot instanceof Part.Lambdas list) {
+            for (Part.Lambda each : list.each()) {
+                if (each.parameters() != want) {
+                    return each.parameters();
+                }
+            }
+        }
+        return null;
     }
 
     /** The first lambda-vs-function-type parameter-count mismatch that
@@ -1453,8 +1368,8 @@ final class Overloads {
      * no-overload diagnostic ("lambda has 2 parameter(s) but the
      * function type expects 1"). */
     private static @com.legend.base.Nullable String lambdaArityMismatch(
-            TypedFunction c, List<ValueSpecification> raw, TypedSpec[] typed) {
-        for (int i = 0; i < raw.size() && i < c.parameters().size(); i++) {
+            TypedFunction c, List<Part.@com.legend.base.Nullable Slot> slots, TypedSpec[] typed) {
+        for (int i = 0; i < slots.size() && i < c.parameters().size(); i++) {
             if (typed[i] != null
                     || c.parameters().get(i).type() instanceof Type.TypeVar) {
                 continue;
@@ -1464,16 +1379,9 @@ final class Overloads {
                 continue;
             }
             int want = ft.params().size();
-            LambdaFunction lf = raw.get(i) instanceof LambdaFunction l ? l
-                    : raw.get(i) instanceof PureCollection pc
-                            ? pc.values().stream()
-                                    .filter(v -> v instanceof LambdaFunction l2
-                                            && l2.parameters().size() != want)
-                                    .map(v -> (LambdaFunction) v)
-                                    .findFirst().orElse(null)
-                            : null;
-            if (lf != null && lf.parameters().size() != want) {
-                return "lambda has " + lf.parameters().size()
+            Integer has = misfit(slots.get(i), want);
+            if (has != null) {
+                return "lambda has " + has
                         + " parameter(s) but the function type expects " + want;
             }
         }
@@ -1716,9 +1624,8 @@ final class Overloads {
                 : new TypedFuncColSpec(cols.get(0), ExprType.one(solved));
     }
 
-    /** {@link #colSpecOf} of a column specification written as Pure. */
-    private TypedSpec typeFuncColSpec(ValueSpecification vs, Type formal, Bindings b, Env env) {
-        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
+    /** The columns of a column specification written as Pure, each function typed as the Pure it is. */
+    private List<Part.Column> columnsOf(List<ColSpec> specs, Env env) {
         List<Part.Column> columns = new ArrayList<>(specs.size());
         for (ColSpec cs : specs) {
             LambdaFunction first = cs.function1();
@@ -1727,8 +1634,7 @@ final class Overloads {
                     first == null ? null : (against, bound) -> typeLambda(first, against, bound, env),
                     second == null ? null : (against, bound) -> typeLambda(second, against, bound, env)));
         }
-        return java.util.Objects.requireNonNull(colSpecOf(columns, vs instanceof ColSpecArray, formal, b),
-                "column specification");
+        return columns;
     }
 
     /**
