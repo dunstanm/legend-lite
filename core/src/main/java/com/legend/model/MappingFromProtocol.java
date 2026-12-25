@@ -195,7 +195,8 @@ public final class MappingFromProtocol {
         List<LegacyMappingDefinition.WrittenSet> written = new ArrayList<>();
         for (Protocol.PClassMapping cm : m.classMappings()) {
             written.add(writtenSet(cm));
-            ClassMapping built = classMapping(cm);
+            ClassMapping built = cm instanceof Protocol.PClassMappingMergeOperation merge ? merge(merge, m)
+                    : classMapping(cm);
             if (built != null) {
                 classMappings.add(built);
             }
@@ -316,14 +317,13 @@ public final class MappingFromProtocol {
                             new ClassMapping.Relational(v.className(), v.setId(),
                                     v.extendsSetId(), false, v.mainTable(), v.filter(),
                                     v.distinct(), v.groupBy(), v.primaryKey(),
-                                    v.propertyMappings(), v.sourceUrl(),
-                                    v.propertyTargetSets(), null)));
+                                    v.propertyMappings(), v.propertyTargetSets(), null)));
                 }
                 return new ClassMapping.Relational(r.className(), aggId,
                         r.extendsSetId(), agg.root(), r.mainTable(), r.filter(),
                         r.distinct(), r.groupBy(), r.primaryKey(),
-                        r.propertyMappings(), r.sourceUrl(),
-                        r.propertyTargetSets(), new ClassMapping.AggregationAware(views));
+                        r.propertyMappings(), r.propertyTargetSets(),
+                        new ClassMapping.AggregationAware(views));
             }
             if (agg.mainSetImplementation() instanceof Protocol.PClassMappingPure pm) {
                 // a Pure main serves as-is (no rewrite machinery to flag),
@@ -349,16 +349,24 @@ public final class MappingFromProtocol {
             }
             return main;
         }
-        // A MERGE operation is parse-and-SKIP in the legacy parser: it is
-        // consumed so the surrounding mapping still loads, and no class
-        // mapping is recorded, so a query against the class stays loud at
-        // resolution ("no mapping for class"). Reproduce that exactly —
-        // inventing a variant here would turn a loud wall into a silent one.
-        if (cm instanceof Protocol.PClassMappingMergeOperation) {
-            return null;
-        }
         throw new UnsupportedMappingShape("class mapping kind "
                 + cm.getClass().getSimpleName() + " is not ported yet");
+    }
+
+    /** A merge of relational sets {@code m} writes, whose router resolves it to its sets as a union's does
+     *  (legend-engine's {@code router_operations.pure}); any other is not kept: its set is counted
+     *  ({@link LegacyMappingDefinition#writtenSets}) and a query that needs it is refused. */
+    private static @com.legend.base.Nullable ClassMapping merge(Protocol.PClassMappingMergeOperation merge,
+            Protocol.PMapping m) {
+        java.util.Set<String> relational = new java.util.HashSet<>();
+        for (Protocol.PClassMapping cm : m.classMappings()) {
+            if (cm instanceof Protocol.PClassMappingRel r) {
+                relational.add(SetId.of(r.id(), r.className()));
+            }
+        }
+        return merge.parameters().isEmpty() || !relational.containsAll(merge.parameters()) ? null
+                : new ClassMapping.Union(merge.className(), merge.id(), merge.extendsClassMappingId(), merge.root(),
+                        merge.parameters(), true);
     }
 
     private static @com.legend.base.Nullable ClassMapping operation(
@@ -371,7 +379,7 @@ public final class MappingFromProtocol {
                     op.extendsClassMappingId(), op.root());
         }
         if (!OP_STORE_UNION.equals(fn) && !OP_ROUTER_UNION.equals(fn)) {
-            return null;    // parse-and-skip, as above
+            return null;    // not kept: its set is counted (writtenSets) and a query that needs it is refused
         }
         if (op.parameters().isEmpty()) {
             throw new UnsupportedMappingShape("Operation union for '"
@@ -381,7 +389,7 @@ public final class MappingFromProtocol {
         // results concatenated. Row CONTENT is identical, so both build the
         // same member union here.
         return new ClassMapping.Union(op.className(), op.id(),
-                op.extendsClassMappingId(), op.root(), op.parameters());
+                op.extendsClassMappingId(), op.root(), op.parameters(), false);
     }
 
     /** {@code ownerId} is the set id the MODEL will carry, which differs
@@ -656,8 +664,7 @@ public final class MappingFromProtocol {
 
         return new ClassMapping.Relational(rel.className(), rel.id(),
                 rel.extendsClassMappingId(), rel.root(), mainTable,
-                filter, rel.distinct(), groupBy, primaryKey, pms,
-                null, targetSets, null);
+                filter, rel.distinct(), groupBy, primaryKey, pms, targetSets, null);
     }
 
     /**

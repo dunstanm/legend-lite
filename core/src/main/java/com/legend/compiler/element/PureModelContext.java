@@ -71,6 +71,8 @@ public final class PureModelContext implements ModelContext {
     /** A door's connection data, every connection of this view carries it ({@link #withConnectionData}); null on
      *  ordinary contexts, each connection carrying its own. */
     private final com.legend.model.@com.legend.base.Nullable ConnectionData connectionData;
+    /** The deployment this view reads as keeping history alone ({@link #onHistoryOf}); null on any other context. */
+    private final @com.legend.base.Nullable String onHistory;
 
     public PureModelContext(ModelBuilder model, com.legend.platform.Registrations registrations) {
         this(model, null, registrations);
@@ -104,6 +106,7 @@ public final class PureModelContext implements ModelContext {
         this.overlayRuntime = null;
         this.overlayConnection = null;
         this.connectionData = null;
+        this.onHistory = null;
         // F.a + F.b: THE eager reference-safety pass — every reference every
         // element makes (types, realizers, mapping bindings, association ends)
         // is checked once, whole-model, before this context exists.
@@ -608,6 +611,11 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.Optional<com.legend.model.ExecutionEnvironmentDefinition> findExecutionEnvironment(String fqn) {
+        return model.findExecutionEnvironment(fqn);
+    }
+
+    @Override
     public java.util.Optional<com.legend.model.DataDefinition> findData(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
         return model.findData(fqn);
@@ -622,7 +630,16 @@ public final class PureModelContext implements ModelContext {
     @Override
     public java.util.Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
-        return model.findDeployment(fqn);
+        java.util.Optional<com.legend.model.DeploymentDefinition> found = model.findDeployment(fqn);
+        return fqn.equals(onHistory) ? found.map(d -> new com.legend.model.DeploymentDefinition(d.qualifiedName(),
+                d.deployment().withNames(d.deployment().deploys(), d.deployment().sources(), null,
+                        d.deployment().history()))) : found;
+    }
+
+    @Override
+    public PureModelContext onHistoryOf(String deployment) {
+        return new PureModelContext(this, overlayRuntime, overlayConnection, connectionData,
+                Objects.requireNonNull(deployment, "deployment"));
     }
 
     @Override
@@ -653,6 +670,15 @@ public final class PureModelContext implements ModelContext {
             com.legend.model.@com.legend.base.Nullable RuntimeDefinition runtime,
             com.legend.model.@com.legend.base.Nullable ConnectionDefinition connection,
             com.legend.model.@com.legend.base.Nullable ConnectionData connectionData) {
+        this(base, runtime, connection, connectionData, base.onHistory);
+    }
+
+    private PureModelContext(PureModelContext base,
+            com.legend.model.@com.legend.base.Nullable RuntimeDefinition runtime,
+            com.legend.model.@com.legend.base.Nullable ConnectionDefinition connection,
+            com.legend.model.@com.legend.base.Nullable ConnectionData connectionData,
+            @com.legend.base.Nullable String onHistory) {
+        this.onHistory = onHistory;
         this.model = base.model;
         this.classifier = base.classifier;
         this.functions = base.functions;
@@ -928,34 +954,9 @@ public final class PureModelContext implements ModelContext {
     @Override
     public Optional<com.legend.model.DatabaseDefinition.TableDefinition.Milestoning>
             findTableMilestoning(String dbFqn, String name) {
-        return model.findDatabase(dbFqn)
-                .flatMap(db -> milestoningWithIncludes(db, name, new java.util.HashSet<>()));
-    }
-
-    /** The graph's [1]-over-nullable census: the union of every compiled
-     * mapping's stamped rows, bucket by bucket (memoized: the mappings are
-     * immutable once the gate has passed). */
-
-
-    private Optional<com.legend.model.DatabaseDefinition.TableDefinition.Milestoning>
-            milestoningWithIncludes(com.legend.model.DatabaseDefinition db,
-                    String name, java.util.Set<String> seen) {
-        var own = model.findOwnTableDefinition(db.qualifiedName(), name)
+        // the table the name is, its owner's own: one with no milestoning takes none from a later store's table
+        return model.findTableDefinition(dbFqn, name)
                 .map(com.legend.model.DatabaseDefinition.TableDefinition::milestoning);
-        if (own.isPresent() && own.get() != null) {
-            return Optional.of(own.get());
-        }
-        for (String include : db.includes()) {
-            if (!seen.add(include)) {
-                continue;
-            }
-            var inc = model.findDatabase(include)
-                    .flatMap(d -> milestoningWithIncludes(d, name, seen));
-            if (inc.isPresent()) {
-                return inc;
-            }
-        }
-        return Optional.empty();
     }
 
     /** The classifiers the metamodel store TRACKS (METAMODEL_STORE_HANDOFF.md

@@ -1275,15 +1275,14 @@ public final class TestDataPlanner {
     /**
      * A cell's text {@code x} as upstream's insert writes it ({@code convertValuesToCsvH2},
      * {@code h2Extension2_1_214.pure:118-145}), by its column's type {@code t}: an empty or {@code ---null---} cell (or a
-     * NULL) null; a BIT cell by {@code bitValueFromString} -- its text trimmed and lower-cased {@code y}, {@code 1} or
+     * NULL) null, and so a cell {@code null} of a type whose text it writes unquoted; a BIT cell by {@code bitValueFromString} -- its text trimmed and lower-cased {@code y}, {@code 1} or
      * {@code true} is {@code true}, {@code n}, {@code 0} or {@code false} is {@code false}, any other its text as
      * written; any other cell its text (the quoting of a text, date or timestamp cell writes one insert per text, so
      * the text decides). The database computes it.
      */
     private static SqlExpr upstreamCell(SqlExpr x, RelationalDataType t) {
-        SqlExpr absent = SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.IS_NULL, x),
-                SqlExpr.Call.of(SqlFn.EQUAL, x, new SqlExpr.StringLit(""))),
-                SqlExpr.Call.of(SqlFn.EQUAL, x, new SqlExpr.StringLit("---null---")));
+        SqlExpr absent = SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.IS_NULL, x),
+                writtenUnquoted(t) ? oneOf(x, "", "---null---", "null") : oneOf(x, "", "---null---"));
         List<SqlExpr.Case.When> whens = new ArrayList<>();
         whens.add(new SqlExpr.Case.When(new SqlExpr.Group(absent), new SqlExpr.Cast(new SqlExpr.NullLit(),
                 SqlType.Scalar.VARCHAR, SqlExpr.Reason.DECLARED)));
@@ -1293,6 +1292,13 @@ public final class TestDataPlanner {
             whens.add(new SqlExpr.Case.When(oneOf(bit, "n", "0", "false"), new SqlExpr.StringLit("false")));
         }
         return new SqlExpr.Case(whens, x, SqlExpr.Reason.DECLARED);
+    }
+
+    /** Whether upstream's insert writes a cell of {@code t} as its text, with no quotes. */
+    private static boolean writtenUnquoted(RelationalDataType t) {
+        return !(t instanceof RelationalDataType.Varchar || t instanceof RelationalDataType.Char_
+                || t instanceof RelationalDataType.SemiStructured || t instanceof RelationalDataType.Json
+                || t instanceof RelationalDataType.Date_ || timestamp(t));
     }
 
     /** Whether {@code t} is a timestamp column's type, printed by {@link LitePrinting}. */

@@ -502,7 +502,7 @@ public final class ExecuteChainAssembly {
         for (int qi = 1; qi < queries.size(); qi++) {
             // the union's column stamps are both sides' (TypedConcatenate.unionInfo)
             TypedSpec q = queries.get(qi);
-            folded = new TypedConcatenate(folded, q,
+            folded = new TypedConcatenate(folded, q, TypedConcatenate.Of.RELATIONS,
                     TypedConcatenate.unionInfo(folded, q, folded.info().multiplicity()));
         }
         return new TypedLambda(List.of(), List.of(folded),
@@ -579,7 +579,7 @@ public final class ExecuteChainAssembly {
         // is ONE relation like a schema-typed one: its values envelope
         // holds one TDS
         return new Chain(chain,
-                Type.isRelation(chain.info().type())
+                Type.relationValued(chain.info())
                         || com.legend.compiler.element.type.PlatformTypes
                                 .isTdsType(chain.info().type()));
     }

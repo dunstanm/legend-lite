@@ -562,14 +562,7 @@ public final class MirJson {
     private static void jsonArrayAgg(Map<String, Object> o, SqlExpr.JsonArrayAgg j) {
         tag(o, ExprTag.jsonArrayAgg, j.type());
         o.put("value", expr(j.value()));
-        List<Object> keys = new ArrayList<>();
-        for (SqlExpr.JsonArrayAgg.Key k : j.orderKeys()) {
-            Map<String, Object> ko = new LinkedHashMap<>();
-            ko.put("expr", expr(k.expr()));
-            ko.put("desc", k.desc());
-            keys.add(ko);
-        }
-        o.put("orderKeys", keys);
+        o.put("orderKeys", sortKeys(j.orderKeys()));
     }
 
     private static void windowCall(Map<String, Object> o, SqlExpr.WindowCall w) {
@@ -1055,14 +1048,8 @@ public final class MirJson {
             case compactList -> new SqlExpr.CompactList(readExpr(o.getObj("list")), type);
             case jsonObject -> new SqlExpr.JsonObject(readExprs(o.getArr("kv")), type);
             case jsonArray -> new SqlExpr.JsonArray(readExprs(o.getArr("elements")), type);
-            case jsonArrayAgg -> {
-                List<SqlExpr.JsonArrayAgg.Key> keys = new ArrayList<>();
-                for (Json.Node n : o.getArr("orderKeys").items()) {
-                    Json.Obj k = (Json.Obj) n;
-                    keys.add(new SqlExpr.JsonArrayAgg.Key(readExpr(k.getObj("expr")), k.getBool("desc")));
-                }
-                yield new SqlExpr.JsonArrayAgg(readExpr(o.getObj("value")), keys, type);
-            }
+            case jsonArrayAgg -> new SqlExpr.JsonArrayAgg(readExpr(o.getObj("value")),
+                    readSortKeys(o.getArr("orderKeys")), type);
             case windowCall -> {
                 Json.Obj f = objOrNull(o, "frame");
                 SqlExpr.WindowCall.Frame frame = f == null ? null : new SqlExpr.WindowCall.Frame(

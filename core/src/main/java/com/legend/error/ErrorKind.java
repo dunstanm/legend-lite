@@ -118,6 +118,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the second, the digits kept]: lite's own (S181), a date()'s fractional second. */
     SECOND_FRACTION_NOT_KEPT(Form.of(2, "the second %1$s has more than %2$s fraction digits, which a date()'s fractional"
             + " second keeps: refused, never cut (S181)")),
+    /** [the text, the database, the digits it keeps]: lite's own (S181), a date in a JSON document. */
+    TEXT_FRACTION_NOT_KEPT(Form.of(3, "the date '%1$s' has more fraction digits than %2$s keeps (%3$s): refused, never"
+            + " cut (S181)")),
     /** [the database, the digits it reads], or [the database, the first day, the last day] it holds to the
      *  nanosecond: lite's own (S181, S399), a date-time an assert compares. */
     JUDGED_INSTANT_NOT_HELD(Form.of(2, "a date-time an assert compares has more fraction digits than %1$s reads in it"
@@ -133,14 +136,24 @@ public enum ErrorKind implements ErrorCode {
             Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
     /** [the file, the columns]: lite's own. */
     FILE_HEADER_DIFFERS(Form.of(2, "the file '%1$s': its header is not the columns the model declares, in order: %2$s")),
+    /** [the file], or [the file, the column, what it holds]: lite's own. */
+    FILE_NOT_AS_DECLARED(Form.of(1, "the file '%1$s' has a column the model does not declare"),
+            Form.of(3, "the file '%1$s' has no column %2$s that holds %3$s, which the model declares")),
     /** [the file]: lite's own. */
     FILE_ROW_WIDTH_DIFFERS(Form.of(1, "the file '%1$s': one of its rows has more values than its header, or fewer")),
+    /** [the file]: lite's own. */
+    FILE_LINE_NOT_AN_OBJECT(Form.of(1, "the file '%1$s': one of its lines is not one JSON object, or has a name twice")),
+    /** [the file, the column]: lite's own. */
+    FILE_VALUE_MISSING(Form.of(2, "the file '%1$s': one of its lines has no value in its column %2$s, which must have one")),
     /** [the file, the column]: lite's own. */
     FILE_NUMBER_NOT_WHOLE(Form.of(2, "the file '%1$s': a value in its column %2$s is not a whole number the column holds")),
     /** [the file, the column, the format]: lite's own. */
     FILE_DATE_WRITTEN_OTHERWISE(Form.of(3, "the file '%1$s': a value in its column %2$s is not written as %3$s")),
     /** [the file, the column, the characters]: lite's own. */
     FILE_TEXT_TOO_LONG(Form.of(3, "the file '%1$s': a text in its column %2$s has more than %3$s characters")),
+    /** [the file, the column]: lite's own. */
+    FILE_DOCUMENT_NOT_KEPT(Form.of(2, "the file '%1$s': a value in its column %2$s is not JSON, or has a number of more"
+            + " digits than a double keeps")),
     /** [the file, the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(2, "the file '%1$s': two of its rows have the same %2$s")),
     /** [the zone]: lite's own. */
@@ -157,6 +170,17 @@ public enum ErrorKind implements ErrorCode {
     /** [the dataset]: lite's own. */
     FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
             + " it again, give it an id of its own (--request)")),
+    /** [the access point, the name]: lite's own. */
+    DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
+            + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points]: lite's own. */
+    READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
+            + " answer nobody's rows (%1$s): none is deployed")),
+    /** [the view, the key's columns]: lite's own. */
+    VIEW_KEY_TWICE(Form.of(2, "the view %1$s: two of its function's rows have the same %2$s")),
+    /** [the view, the column, the column's type]: lite's own. */
+    VIEW_VALUE_CHANGED(Form.of(3, "the view %1$s: its function gives a value in the column %2$s that its table, which keeps"
+            + " the column as %3$s, would change")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

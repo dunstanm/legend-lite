@@ -194,7 +194,7 @@ class ViewsByEditionTest {
     // ---- a view lite cannot lift yet
 
     /** A function with no lowering yet; legend-engine and legend-pure compile the view. */
-    private static final String GAP = "      x: array_size(T.DOC)";
+    private static final String GAP = "      x: array_first(T.DOC)";
 
     @Test
     @DisplayName("a view lite cannot lift yet fails no build, on any edition, read by a mapping or by nothing")
@@ -226,12 +226,12 @@ class ViewsByEditionTest {
     void theQueryThatReadsItMeetsTheGap() {
         MappingResolutionException byClass =
                 assertThrows(MappingResolutionException.class, () -> sql(view(GAP), THE_CLASS));
-        assertTrue(byClass.getMessage().contains("'array_size' is not supported by this platform yet"),
+        assertTrue(byClass.getMessage().contains("'array_first' is not supported by this platform yet"),
                 byClass.getMessage());
         NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(view(GAP), THE_VIEW));
         assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
                 byName.getMessage());
-        assertTrue(byName.getMessage().contains("'array_size' is not supported by this platform yet"),
+        assertTrue(byName.getMessage().contains("'array_first' is not supported by this platform yet"),
                 byName.getMessage());
         // a view the mapping does not read leaves its queries alone
         assertTrue(sql(unreadView(GAP), THE_CLASS).contains("NAME"));
@@ -399,7 +399,7 @@ class ViewsByEditionTest {
     @DisplayName("no shape lite cannot write hides the view's own error: the record reads the view as written, "
             + "before anything is translated (until 2026-12-20 the first gap ended the lift, and the view compiled)")
     void aGapHidesNoError() {
-        String gap = ID + ",\n      g: array_size(T.DOC),\n";
+        String gap = ID + ",\n      g: array_first(T.DOC),\n";
         refused(unread(gap + "      y: T.NOPE"), "an unknown column", CompileKind.MISSING_STORE_COLUMN,
                 List.of("NOPE", "T"));
         refused(unread(gap + "      y: @NoJoin | T2.LABEL"), "an unknown join", CompileKind.VIEW_JOIN_MISSING,
@@ -408,7 +408,6 @@ class ViewsByEditionTest {
                 List.of("U", "T,T2"));
         refused(unread("      ~filter NOPE\n" + gap + "      y: T.NAME"), "an unknown filter",
                 CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
-        // and a filter reached through joins, which lite cannot write, hides neither its filter nor its join
         refused(unread("      ~filter [model::DB]@NOPEJ | [model::DB]NOPE\n" + ID), "both missing",
                 CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
     }
@@ -548,16 +547,39 @@ class ViewsByEditionTest {
     }
 
     @Test
-    @DisplayName("a filter lite cannot write is a gap, on the upstream editions as both upstream compilers compile "
-            + "it: one reached through joins")
-    void aFilterLiteCannotWriteIsAGap() {
-        String clause = "      ~filter [model::DB]@T_T2 | [model::DB]F2";
-        String model = viewWith(clause);
-        compilesOnTheUpstreamEditions(model, clause);
-        NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW),
-                clause);
-        assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
-                byName.getMessage());
+    @DisplayName("a filter reached through joins reads the table they end at; one that reads another, the view's root "
+            + "among them, is the model's error, raised at run")
+    void aFilterThroughJoinsReadsTheTableTheyEndAt() {
+        String kept = viewWith("      ~filter [model::DB]@T_T2 | [model::DB]F2");
+        compilesOnEveryEdition(kept, "on T2");
+        for (String query : List.of(THE_VIEW, THE_CLASS)) {
+            String sql = sql(kept, query);
+            assertTrue(sql.contains("LABEL = 'a'"), sql);
+        }
+        String onTheRoot = viewWith("      ~filter [model::DB]@T_T2 | [model::DB]F");
+        String sentence = "The view V reads the table 'T' in its filter, whose joins end at the table 'T2'";
+        compilesOnTheUpstreamEditions(onTheRoot, "on T");
+        List<String> lite = check(onTheRoot, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains(sentence), lite.toString());
+        ModelException byName = assertThrows(ModelException.class, () -> sql(onTheRoot, THE_VIEW));
+        assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+        assertTrue(CompileKind.raisedAtRun(byName), byName.getMessage());
+    }
+
+    @Test
+    @DisplayName("a filter through joins of a view whose table is another database's is a gap: the model compiles as "
+            + "legend-engine's, and only a query that reads the view is refused")
+    void aFilterThroughJoinsOfAnotherDatabasesTableIsAGap() {
+        for (String type : List.of("", "(INNER) ", "(OUTER) ")) {
+            String body = "      ~filter [model::Other]" + type + "@OSELF | [model::Other]OF\n      id: [model::Other]OT.ID PRIMARY KEY";
+            String model = unread(body).replace("   Filter OF(", "   Join OSELF(OT.ID = {target}.ID)\n   Filter OF(");
+            assertEquals(List.of(), check(model, Edition.ENGINE), type);
+            assertTrue(sql(model, THE_CLASS).contains("NAME"), type);
+            NotImplementedException byName = assertThrows(NotImplementedException.class,
+                    () -> sql(model, "|#>{model::DB.U}#->select(~[id])->from(model::RT)"), type);
+            assertTrue(byName.getMessage().startsWith("the view 'U' of model::DB is not supported: "), byName.getMessage());
+        }
     }
 
     @Test
@@ -599,7 +621,7 @@ class ViewsByEditionTest {
         assertTrue(model.contains(join) && model.contains(firstView), "the model has no " + join + " or " + firstView);
         return model.replace(join, join + "   Join T_G(T.OTHER_ID = G.id)\n")
                 .replace(firstView, "   View G\n   (\n      id: T.ID PRIMARY KEY,\n      gname: T.NAME,\n"
-                        + "      g: array_size(T.DOC)\n   )\n" + firstView);
+                        + "      g: array_first(T.DOC)\n   )\n" + firstView);
     }
 
     @Test
@@ -766,7 +788,7 @@ class ViewsByEditionTest {
         }
         for (Probe probe : List.of(
                 new Probe(ID + ",\n      x: {target}.NAME", "null"),
-                new Probe(ID + ",\n      g: array_size(T.DOC),\n      x: {target}.NAME", "null"),
+                new Probe(ID + ",\n      g: array_first(T.DOC),\n      x: {target}.NAME", "null"),
                 new Probe("      x: [model::Other]OT.ID", "OT"),
                 new Probe(ID + ",\n      x: @T_T2 | concat(T2.LABEL, T2.LABEL)", "null"),
                 new Probe(ID + ",\n      x: @T_T2", "null"))) {

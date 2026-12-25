@@ -1991,7 +1991,9 @@ class OneSeamScoreboardTest {
                     new Kinded(DoorKind.DATA, "why the CASE stands in the statement: copied, or its declared type")),
             Map.entry("record com.legend.sql.SqlExpr$Cast.<init>(com.legend.sql.SqlExpr, com.legend.sql.SqlType, com.legend.sql.SqlExpr$Reason) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "why the cast stands in the statement: copied, or its declared type")),
-            Map.entry("record com.legend.sql.SqlExpr$JsonArrayAgg$Key.<init>(com.legend.sql.SqlExpr, boolean) <- com.legend.edge.TestDataRoutes",
+            // RENAMED, not added, 2026-12-24 (the graph fetch's order, docs/designs/2026-12-24-graph-fetch-order.md): a
+            // JSON array's key is the statement's own SortKey, JsonArrayAgg's record of one deleted; one row before, one now
+            Map.entry("record com.legend.sql.SqlSelect$SortKey.<init>(com.legend.sql.SqlExpr, boolean, com.legend.sql.SqlSelect$SortKey$NullOrder, java.lang.String) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "the aggregate's own sort direction")),
             Map.entry("record com.legend.sql.SqlSelect.<init>(java.util.List, boolean, com.legend.sql.SqlSource, com.legend.sql.SqlExpr, java.util.List, com.legend.sql.SqlExpr, com.legend.sql.SqlExpr, java.util.List, java.lang.Long, java.lang.Long, java.util.List) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "the statement's own DISTINCT")),

@@ -1,0 +1,160 @@
+# Access points as views and functions (2026-12-23)
+
+**Signed off:** the user, 2026-12-24: "Please spin up parallel sessions at Fable extra to do each of these things in
+parallel now", asked "Shall I merge #473, open the time series change as a pull request, and start building the views as
+recommended?"
+
+Step 3 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`). The user's words for it, 2026-12-22: "deploy data
+product access points as views or udtfs (if they have parameters)".
+
+## What it gives
+
+Today only lite can read a data product's access points. After this, one command puts them in the database, and any tool
+that speaks SQL reads them: a dashboard, a notebook, another team's job. (November's design,
+`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §9, called the command `install`.)
+
+```
+java -jar server_deploy.jar deploy --model trades/ --deployment trades::OnSnowflake
+
+access_point,name,kind
+trades::Desk.positions,TRADES__DESK.POSITIONS,view
+trades::Desk.trades_at,TRADES__DESK.TRADES_AT,function
+```
+
+```sql
+SELECT * FROM trades__desk.positions;                  -- no parameters: a view
+SELECT * FROM TABLE(trades__desk.trades_at('XLON'));   -- parameters: a function (no TABLE( ) on DuckDB and Postgres)
+```
+
+A view or a function answers what lite answers for `#P{trades::Desk.positions}#` on that deployment, because its SQL is
+the SQL lite writes for that read. Lite's own reads do not use it, as the signed page recommends: what lite answers
+never depends on what is deployed.
+
+## How it works
+
+1. **Where.** On a deployment's history target: DuckDB, Postgres and Snowflake. The command signs in as `load` does.
+2. **What.** Every access point of every data product the deployment deploys. One whose target is another engine is left
+   out, and the answer says so. The tables are there once each ingest has been loaded once; until then the database's
+   own refusal names the one that is missing.
+3. **Names.** Each product has a schema of its own, named with its package: `trades::Desk.positions` is
+   `trades__desk.positions`. Tables, columns and parameters are written as each database's data tables are (small
+   letters on Postgres, capitals on Snowflake), so nobody has to put quotes round one.
+4. **Deploying again** replaces each one. Each carries, as its comment, the access point's description and its path, and
+   a view or a function of that name without them is somebody else's: it is refused by name, never replaced. A function
+   whose parameters have changed is replaced too, not left beside the new one.
+5. **An access point taken out of the model** stays in the database, and the answer lists it as left over.
+6. **All or nothing** on DuckDB and Postgres. On Snowflake each such statement stands by itself: a deploy that breaks
+   there leaves the ones before it done, each whole, and running it again finishes it.
+7. **Who may read.** Lite gives nobody a right. A reader needs one on the schema and the view or function, and none on
+   the tables behind it. On Postgres a function therefore runs with its owner's rights, and lite takes back the right to
+   call it that Postgres gives everybody. Rights already given stay when it is deployed again (on Postgres, unless its
+   columns or its parameters changed). Downside there: a filter written round the function is applied to all of its
+   rows, not inside it (40 ms against 0.04 ms, of 100,000 rows).
+8. **The same answer whoever reads.** `today()`, `now()` and the start of a week are lite's in every session (UTC,
+   Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
+   own queries stay as they are. *Amended 2026-12-24:* `currentUserId()` alone is its reader's (the last section).
+
+   **Amended 2026-12-25, as built.** A view's text holds only the forms that a session with every setting turned
+   another way was shown to read as lite does, and any other is refused by name at `deploy`; the settings are each
+   database's own list of them, on Snowflake the ones it documents. On Postgres and on Snowflake a view follows none
+   of them. On DuckDB a view answers as its reader's own queries do under the settings the reader's own session
+   changed in how DuckDB reads or evaluates SQL: thirteen that DuckDB lists (among them how texts compare, how rows
+   and nulls sort and how whole numbers divide; with `ieee_floating_point_ops` off, `log10` of zero raises where lite
+   answers `-Infinity`) and those it takes without listing (`error_on_division_by_zero`, with which `mod` by zero is
+   no value where lite raises). The user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in
+   lite?" Wherever a query goes through lite the DuckDB session is lite's own, on DuckDB's defaults; the limit is for
+   one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
+   `access-points-as-views` holds the measurements, and its test the thirteen by name.
+
+## What it will not do
+
+- **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
+- **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
+  `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
+- **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
+  nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
+  **Deephaven's** views come with step 4, whose loader makes them.
+- **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
+  *Amended 2026-12-24:* a view or a function that asks who reads it is made as the protected kind (the last section).
+
+## The proof
+
+On DuckDB and Postgres with every pull request, on Snowflake every night and before a landing:
+
+- each kind of access point, read by a second session in another time zone, gives the rows lite gives;
+- a parameter named as a column of the table it filters, called by place and by name;
+- deployed twice, and changed: a column, a parameter, the filter; one taken out of the model is listed;
+- somebody else's view of the same name is refused, and is as it was;
+- on Postgres, a reader with a right on the view alone reads it, and one with none does not.
+
+## The two choices, settled as recommended
+
+1. **The schema's name** is the product's, with its package: `trades__desk.positions`. Two products never clash (each of
+   our demos has one named `Desk`), and a schema holds one product alone, so a right can be given on all of it.
+   Downside: it is longer than `desk.positions`.
+2. **An access point taken out of the model** is left where it is, and the answer lists it, so no report breaks on the
+   day of the deploy. Downside: somebody has to drop it. (Dropping it at the next deploy would keep the database tidy,
+   and break whatever still reads it.)
+
+## The rulings it rests on
+
+- The phase's page, `docs/designs/2026-12-22-lakehouse-end-to-end.md`: this is its step 3, and its answer that lite's own
+  `#P{}` reads do not use the deployed view.
+- `#P{}`: `docs/designs/2026-12-18-querying-data-products.md`. The command: `docs/DEPLOYMENT_DESIGN_2026_11_14.md` §9.
+- The execution tenet: the planner writes each view's and each function's text; exec only sends it.
+
+## Tier and landing
+
+Tier 2. One pull request, with `run-cloud` for Snowflake, carrying this page. It lands on the user's word. New register
+row: the `deploy` command, which is lite's own (upstream's deploy of a data product is not public).
+
+## Amended 2026-12-24: `currentUserId()` answers the user who is querying
+
+The user, 2026-12-24, asked whether to refuse an access point that reads `currentUserId()`: "I mean we need
+currentUserId in views and udtfs that how we do row level permissions no!" And on what a view and a function answer: "We
+need views and functions to respond with the rows of the user that is querying - a lot of our code queries from wasm and
+python build in on client side / Server needs to do auth delegation as the original user". And on how Snowflake is asked
+(the third of the choices put to them, legend-engine's text): "3 engine users please for current uaee".
+
+1. **One meaning.** `currentUserId()` is the database user of the session that runs the query. Read through lite, that
+   session is lite's, so it is the user lite signs in as, as it was. Read from a deployed view or function, it is the
+   reader. It is the one exception to point 8: every other answer is the same whoever reads.
+2. **The text asks the database** and never holds a name: deployed by one user and read by another, it answers the
+   reader.
+3. **Postgres.** A view's and a function's text asks for the role its reader's session acts as:
+   `COALESCE(NULLIF(current_setting('role'), 'none'), session_user)`. That is what `current_user` answers in a view. In
+   a function it is still the reader, where `current_user` is the owner, because the function runs with its owner's
+   rights (point 7). Lite's own statements keep `current_user`, which answers the same in them. Measured on Postgres
+   16, the view and the function owned by a third role and neither reader with a right on the table:
+
+   | The reader's session | `current_user` in the view | `current_user` in the function | what the text asks, in both |
+   |---|---|---|---|
+   | signed in as alice | alice | the owner | alice |
+   | alice, then `SET ROLE bob` | bob | the owner | bob |
+   | a superuser, then `SET SESSION AUTHORIZATION alice` | alice | the owner | alice |
+   | the same, then `SET ROLE bob` | bob | the owner | bob |
+
+4. **Snowflake** is asked as legend-engine asks it, in lite's own statements and in a view's text alike:
+   `COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),
+   SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))`, the name an organization gives one who signed in through it, and
+   the account's name of any other. Lite wrote `CURRENT_USER()` before, so a statement that asks is 109 characters
+   longer (the plain one, 32 to 141). Measured on the test account, whose one user is not an organization's: the answer
+   is `CURRENT_USER()`'s, read directly, in a secure view and in a secure function.
+5. **Snowflake is asked first whether it tells a view a user.** Snowflake's page for the function says of code that
+   runs with its owner's rights that it may call it "provided that the owner role has been granted the READ SESSION
+   privilege on the account", and: "In any other context, the function returns NULL." On the test account a secure view
+   and a secure function are told the user. Where an account's deploying role is told none, a filter on the reader
+   would give every reader no rows and say nothing. So a deploy with an access point that asks who reads it first makes
+   a secure view of that question, its session's own (a temporary one, so that two deploys at once do not meet) and
+   owned as the views it is about to make, reads it, drops it, and only then judges the answer: where it is no user the
+   deploy stops and names those access points, before any is made and with no view left behind. One statement: by hand
+   1.1 to 1.5 s, in a deploy that takes seven to ten.
+6. **DuckDB** writes `current_user`, as lite's own statements do there. A DuckDB file has no users to tell apart.
+7. **The protected kind.** A view or a function whose text asks who reads it is made as the kind its database lets no
+   reader see behind, and no other is: a view `WITH (security_barrier)` on Postgres (a function there is closed
+   already: point 7), `SECURE` on Snowflake. Without it a reader can be shown the rows the filter hides, through a
+   function or an error that the database runs before the filter. Deploying again gives or takes away the protection
+   as the text then asks.
+8. **Not yet.** Through lite's own server every caller is still lite's database user, until the server signs in as its
+   caller, which is a design of its own. Until then each reader's own rows are for readers of the deployed views and
+   functions.

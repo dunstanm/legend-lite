@@ -187,9 +187,17 @@ final class StackBuilder {
             com.legend.compiler.spec.typed.TypedNavigate.@com.legend.base.Nullable Route route) {
     }
 
+    /** {@code stack}, made of the leaves of a merge operation's stack. */
+    ClassSource merging(ClassSource stack) {
+        ClassSource merged = stack.asMerged();
+        alias(stack, merged);
+        return merged;
+    }
+
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
             MappingDefinition.ClassBinding.Operation op, StoreResolver.Context context) {
         List<Arm> arms = new ArrayList<>(op.memberSetIds().size());
+        boolean merges = op.merge();
         for (String setId : op.memberSetIds()) {
             MappingDefinition.ClassBinding cb = sources.findBindingBySetId(mapping, setId,
                     new LinkedHashSet<>());
@@ -202,10 +210,14 @@ final class StackBuilder {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
                         + "' names itself, '" + setId + "', a member");
             }
+            // an inheritance reads each class's root: where that is a merge, its members are here in its place
+            merges |= op.inheritance() && findBinding(mapping, cb.classFqn())
+                    instanceof MappingDefinition.ClassBinding.Operation root && root.merge();
             ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
-        return stackOf(mappingFqn, classFqn, mapping, arms, context);
+        ClassSource stack = stackOf(mappingFqn, classFqn, mapping, arms, context);
+        return merges ? merging(stack) : stack;
     }
 
     // ------------------------------------------------------------------
@@ -417,7 +429,7 @@ final class StackBuilder {
             TypedSpec arm = new TypedProject(arms.get(i).pipe(), pcols,
                     new ExprType(Type.relation(rowType), many));
             union = union == null ? arm
-                    : new TypedConcatenate(union, arm, new ExprType(Type.relation(rowType), many));
+                    : new TypedConcatenate(union, arm, TypedConcatenate.Of.SETS, new ExprType(Type.relation(rowType), many));
         }
         TypedSpec pipeline = java.util.Objects.requireNonNull(union, "a stack with no arms");
         // the lifted navigations sit ABOVE the concatenate, one slot each
@@ -454,7 +466,7 @@ final class StackBuilder {
         }
         bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow, context);
+                ROW_VAR, bindings, fullRow, srcs.stream().anyMatch(ClassSource::merged), context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
@@ -474,7 +486,7 @@ final class StackBuilder {
     private Map<String, TypedRefusal> refused(String classFqn, List<ClassSource> arms) {
         Map<String, TypedRefusal> out = new LinkedHashMap<>();
         for (ClassSource a : arms) {
-            if (!sources.rowsOfAPureSet(a)) {
+            if (a.over() == null) {
                 continue;
             }
             for (var e : a.bindings().entrySet()) {
@@ -986,7 +998,7 @@ final class StackBuilder {
         MappingDefinition.ClassBinding cb = arm.setId() == null ? null
                 : sources.findBinding(mapping, arm.classFqn(), arm.setId(), new LinkedHashSet<>());
         if (cb instanceof MappingDefinition.ClassBinding.Relational rb
-                && rb.source() instanceof MappingDefinition.RelationalSource.Table st) {
+                && rb.source() instanceof MappingDefinition.RelationalSource st) {
             return st.database().equals(store)
                     && bareTable(st.table()).equalsIgnoreCase(bareTable(table));
         }
@@ -1058,7 +1070,11 @@ final class StackBuilder {
             }
             boolean strictSub = !a.classFqn().equals(classFqn) && ctx.isSubtype(a.classFqn(), classFqn);
             for (var e : a.bindings().entrySet()) {
-                if (ClassMapping.isSubTypeColumn(e.getKey()) || ClassMapping.isPrimaryKeyBinding(e.getKey())) {
+                if (ClassMapping.isSubTypeColumn(e.getKey())
+                        || ClassMapping.isPrimaryKeyBinding(e.getKey())
+                        // each arm hands its rows on to a set of its own, which one lifted step cannot
+                        || Pipelines.unwrapToOne(e.getValue())
+                                instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast) {
                     continue;
                 }
                 String slot = InnerDemand.navSlotAlias(e.getValue(), a.rowVar(), steps.keySet());
@@ -1998,7 +2014,7 @@ final class StackBuilder {
         }
         TypedSpec out = widened.get(0);
         for (int i = 1; i < widened.size(); i++) {
-            out = new TypedConcatenate(out, widened.get(i),
+            out = new TypedConcatenate(out, widened.get(i), cat.of(),
                     TypedConcatenate.unionInfo(out, widened.get(i), Multiplicity.Bounded.ONE));
         }
         return out;

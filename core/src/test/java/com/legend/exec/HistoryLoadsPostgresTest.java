@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -55,9 +56,40 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         databases.forEach(Sessions.Session::close);
     }
 
+    /** {@inheritDoc} Its session takes the table's lock in a transaction it leaves open: an insert waits for it. */
+    @Override
+    AutoCloseable holding(Project p, String table) {
+        Sessions.Session session = session(p, true);
+        Fixture.on(session, type()).execute(asked("BEGIN; LOCK TABLE " + table + " IN SHARE MODE"));
+        return () -> {
+            Fixture.on(session, type()).execute("ROLLBACK");
+            session.close();
+        };
+    }
+
+    @Override
+    boolean waiting(Project p) {
+        return !p.rows("SELECT 1 FROM pg_locks WHERE NOT granted").isEmpty();
+    }
+
     @Override
     void landed(int loads) {
         assertEquals(6, loads, "each waited for the one before it");
+    }
+
+    @Override
+    boolean readsPastAByteOrderMark() {
+        return false;
+    }
+
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return false;
     }
 
     @Test
@@ -68,6 +100,45 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         }
         String said = String.valueOf(assertThrows(DataError.class, () -> readersOwn("ID\na\nb\n\\.\nc\n")).getMessage());
         assertTrue(said.contains("line 4 is only \\."), said);
+    }
+
+    /** Its JSON is the standard's alone: each file of the JSON readers' own is refused by its name, and a line with a
+     *  name twice, its own or one inside a member, of which its document would keep the last. It keeps a number by its
+     *  digits, however it is written. */
+    @Test
+    void itsReaderRefusesTheJsonReadersOwn() throws Exception {
+        for (String file : JSON_READERS_OWN.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-"), said);
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object, or has a"
+                    + " name twice"), said);
+        }
+        assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
+        for (String file : Stream.concat(Stream.of(JSON_FRACTION, JSON_FRACTION_WITH_EXPONENT), JSON_TINY.stream()).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
+        }
+        for (var file : JSON_DECIMALS_NO_DOUBLE_KEEPS.entrySet()) {
+            assertEquals(List.of(file.getValue()), jsonDecimals(file.getKey()), file.getKey());
+        }
+        // no text of its holds the character of code nothing
+        String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(JSON_NOTHING_IN_A_TEXT)).getMessage());
+        assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object"), said);
+    }
+
+    /** Its reader always has a quote: of a file that has none it is told a character no text holds, and a file that does
+     *  hold it is refused. */
+    @Test
+    void aFileWithNoQuoteHoldsNoneToItsReader() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(headerRowsToSkipCount=0)", "[ T( NAME: String ); ]");
+        String said = String.valueOf(assertThrows(DataError.class, () -> p.load(null, "T", "a\n\u0001b\n")).getMessage());
+        assertTrue(said.startsWith("the file 'T-") && said.contains("line 2 holds the character U+0001"), said);
+        assertEquals(List.of(), p.everything());
+        p.load(null, "T", "\"a\nb\"\n");
+        assertEquals(List.of("\"a", "b\""), p.rows("SELECT name FROM t ORDER BY 1"));
     }
 
     /** A decimal that is no number, which a Postgres column would keep and no query could answer. */
@@ -84,7 +155,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     @Test
     void currentRowsHaveAnIndexOfTheirOwn() throws Exception {
         Db database = database();
-        Project p = new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned",
+        Project p = new Project(database, "t::Snap", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned",
                 "[ T( ID: BigInt[1], 'Free Text': Varchar(9)[1] ) pk=[ ID, 'Free Text' ]; ]", "");
         p.load(null, "T", "ID,Free Text\n1,a\n");
         p.load(null, "T", "ID,Free Text\n2,a\n");

@@ -314,7 +314,11 @@ interface Sql {
 // kept relation let), and the typed SQL tree's held source reads such a table; this runner reads neither, as 63's
 // 65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a file's delivery may be `copies`, its
 // bytes sent after a statement to a database on another machine; this runner refuses one by name
-const PLAN_VERSION = 65;
+// 66 since 2026-12-24 (the same page's step 2(f)): a csv format says whether it has a header, may carry the lines it
+// leaves out and its escape character, and may have no quote; this runner reads no csv format's fields
+// 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
+// statement's sort keys; this runner reads a plan's statements, not its tree
+const PLAN_VERSION = 67;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };

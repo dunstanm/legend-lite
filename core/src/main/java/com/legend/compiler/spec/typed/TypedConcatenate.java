@@ -14,9 +14,20 @@ import java.util.List;
  *
  * @param left  the first relation
  * @param right the second relation
+ * @param of    what is put together, and so in what order the rows come
  * @param info  the shared schema
  */
-public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) implements TypedSpec {
+public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType info) implements TypedSpec {
+
+    public enum Of {
+        /** Two collections: the left's, then the right's, each in the order it has. */
+        COLLECTIONS,
+        /** Two relations: SQL's {@code UNION ALL}, in no order; a text joined over them reads the left's first. */
+        RELATIONS,
+        /** A mapping's sets, which nothing wrote in an order. */
+        SETS
+    }
+
     @Override
     public List<TypedSpec> children() {
         return List.of(left, right);
@@ -25,11 +36,11 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) i
     @Override
     public TypedSpec withChildren(java.util.List<TypedSpec> kids) {
         TypedSpec.expectChildren(kids, 2, "TypedConcatenate");
-        return new TypedConcatenate(kids.get(0), kids.get(1), info);
+        return new TypedConcatenate(kids.get(0), kids.get(1), of, info);
     }
     @Override
     public TypedSpec withInfo(ExprType info) {
-        return new TypedConcatenate(left, right, info);
+        return new TypedConcatenate(left, right, of, info);
     }
 
     /**

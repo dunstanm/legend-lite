@@ -285,7 +285,7 @@ public final class Pipelines {
         return narrowed == cs.pipeline() ? cs
                 : new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(),
                         narrowed, cs.rowVar(), cs.bindings(), cs.rowType(),
-                        cs.context());
+                        cs.over(), cs.merged(), cs.context());
     }
 
     /**
@@ -716,7 +716,7 @@ public final class Pipelines {
                                     prefixes, stripped, classFqn),
                             walk(cc.right(), demanded, demandedNavs, targets,
                                     prefixes, stripped, classFqn),
-                            cc.info());
+                            cc.of(), cc.info());
             // a PROJECT over a slotted member pipeline: the colspec lambdas
             // demand their own slot reads; materialize the source with that
             // demand and rewrite the reads to the prefixed columns
@@ -730,18 +730,7 @@ public final class Pipelines {
                         collectSlotReads(b, rv, slotAliases, ownDemand);
                     }
                 }
-                // FILTERs between the project and the slots demand their
-                // own reads too — the (INNER) mapping-filter subselect and
-                // join-navigating view ~filters filter THROUGH their chain
-                // (project(filter(slotted)) shape; the predicate is the
-                // only consumer of those slots)
-                for (TypedSpec cur = pr.source();
-                        cur instanceof TypedFilter tf; cur = tf.source()) {
-                    String rv = tf.predicate().parameters().get(0);
-                    for (TypedSpec b : tf.predicate().body()) {
-                        collectSlotReads(b, rv, slotAliases, ownDemand);
-                    }
-                }
+                filterDemand(pr.source(), slotAliases, ownDemand);
                 ownDemand = closeOverConditions(pr.source(), ownDemand);
                 Map<String, String> branchPrefixes = new LinkedHashMap<>();
                 Set<String> branchStripped = new LinkedHashSet<>();
@@ -766,6 +755,9 @@ public final class Pipelines {
             // View ~groupBy above slots — see groupByOverSlots
             case TypedGroupBy g when containsSlot(g.source()) ->
                     groupByOverSlots(g, targets, classFqn);
+            case com.legend.compiler.spec.typed.TypedExtend e
+                    when containsSlot(e.source()) || !navSteps(e.source()).isEmpty() ->
+                    walkExtend(e, demanded, demandedNavs, targets, prefixes, stripped, classFqn);
             // Mapping ~distinct above slots: the engine FORCES all-property
             // materialization under a distinct (§A.6) — every slot joins and
             // the distinct tuple is the FULL materialized row. Column list
@@ -793,8 +785,11 @@ public final class Pipelines {
                             outCols.add(c);
                         }
                     }
-                    for (String pfx : prefixes.values()) {
-                        if (prefixesBefore.contains(pfx)) {
+                    for (Map.Entry<String, String> slot : prefixes.entrySet()) {
+                        String pfx = slot.getValue();
+                        // a slot the list does not name is one only an expression or the filter reads: its rows
+                        // are joined for those, and the set is not distinct by them
+                        if (prefixesBefore.contains(pfx) || !d.columns().contains(slot.getKey())) {
                             continue;
                         }
                         for (Type.Column c : row.columns()) {
@@ -843,6 +838,25 @@ public final class Pipelines {
                             stripped, classFqn);
             default -> walkOpaque(n, classFqn);
         };
+    }
+
+    /** The values a mapping's {@code ~distinct} is over, computed above its slots. */
+    private static TypedSpec walkExtend(com.legend.compiler.spec.typed.TypedExtend e, Set<String> demanded,
+            Set<String> demandedNavs, @com.legend.base.Nullable TargetResolver targets,
+            Map<String, String> prefixes, Set<String> stripped, String classFqn) {
+        TypedSpec src = walk(e.source(), demanded, demandedNavs, targets, prefixes, stripped, classFqn);
+        List<TypedFuncCol> values = new ArrayList<>(e.columns().size());
+        List<Type.Column> row = new ArrayList<>(Type.requireRelationSchema(src.info().type()).columns());
+        List<Type.Column> old = Type.requireRelationSchema(e.info().type()).columns();
+        row.addAll(old.subList(old.size() - e.columns().size(), old.size()));
+        for (TypedFuncCol c : e.columns()) {
+            String rv = c.fn().parameters().get(0);
+            values.add(new TypedFuncCol(c.name(), new TypedLambda(c.fn().parameters(), c.fn().body().stream()
+                    .map(b -> rewriteRowReads(b, rv, prefixes, stripped, UnaryOperator.identity())).toList(),
+                    c.fn().info()), c.documentation()));
+        }
+        return new com.legend.compiler.spec.typed.TypedExtend(src, values,
+                new ExprType(Type.relation(new Type.RelationType(row)), Multiplicity.Bounded.ONE));
     }
 
     /** An unknown node above the slots is loud; a slot-free node passes. */
@@ -938,9 +952,20 @@ public final class Pipelines {
                 src.info());
     }
 
+    /** FILTERs between a project or a groupBy and the slots demand their own reads too — the (INNER) mapping-filter
+     *  subselect and a view's ~filter filter THROUGH their chain (project(filter(slotted)) shape; the predicate is the
+     *  only consumer of those slots). */
+    private static void filterDemand(TypedSpec source, Set<String> slots, Set<String> demand) {
+        for (TypedSpec cur = source; cur instanceof TypedFilter tf; cur = tf.source()) {
+            for (TypedSpec b : tf.predicate().body()) {
+                collectSlotReads(b, tf.predicate().parameters().get(0), slots, demand);
+            }
+        }
+    }
+
     /**
      * View ~groupBy above slots (AccountPnl): the groupBy's key/agg
-     * lambdas are the only consumers of those slots — demand their own
+     * lambdas and the filters below are the only consumers of those slots — demand their own
      * reads, materialize the source in a branch scope, rewrite the reads
      * to the prefixed columns (mirror of the project-over-slots arm).
      */
@@ -962,6 +987,7 @@ public final class Pipelines {
                         gSlots, gDemand);
             }
         }
+        filterDemand(g.source(), gSlots, gDemand);
         Set<String> gClosed = closeOverConditions(g.source(), gDemand);
         Map<String, String> gPrefixes = new LinkedHashMap<>();
         Set<String> gStripped = new LinkedHashSet<>();
@@ -1171,6 +1197,9 @@ public final class Pipelines {
                         + pa.property() + "' (the demand scan and the rewrite disagreed)");
             }
         }
+        if (overAList(n)) {
+            return n.mapChildren(c -> rewriteRowReads(c, rowVar, prefixes, stripped, varRewrite));
+        }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) -> varRewrite.apply(v);
             case TypedVariable v -> v;
@@ -1232,6 +1261,8 @@ public final class Pipelines {
                             rewriteRowReads(td.source(), rowVar, prefixes,
                                     stripped, varRewrite),
                             td.columns(), td.info());
+            case com.legend.compiler.spec.typed.TypedSort ts -> new com.legend.compiler.spec.typed.TypedSort(
+                    rewriteRowReads(ts.source(), rowVar, prefixes, stripped, varRewrite), ts.keys(), ts.info());
             case TypedProject tp -> new TypedProject(
                     rewriteRowReads(tp.source(), rowVar, prefixes, stripped,
                             varRewrite),
@@ -1275,6 +1306,8 @@ public final class Pipelines {
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             // (StoreEscapees) -- never here, where a source's bindings are rewritten whether read or not
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
+            case com.legend.compiler.spec.typed.TypedNewInstanceCast cast -> cast.withChildren(List.of(
+                    rewriteRowReads(cast.source(), rowVar, prefixes, stripped, varRewrite)));
             default -> throw new IllegalStateException(
                     "resolver bug: row-read rewrite hit "
                             + n.getClass().getSimpleName()
@@ -1298,6 +1331,25 @@ public final class Pipelines {
         return null;
     }
 
+    /** Whether {@code n} is a collection function over a list the row holds (an array read out of a document): each
+     *  child is the row's to rewrite, where the source of the same function over a relation is not. */
+    private static boolean overAList(TypedSpec n) {
+        return switch (n) {
+            case com.legend.compiler.spec.typed.TypedMap map -> valueList(map.source());
+            case TypedFilter filter -> valueList(filter.source());
+            case com.legend.compiler.spec.typed.TypedSort sort -> valueList(sort.source());
+            case com.legend.compiler.spec.typed.TypedDistinct distinct -> valueList(distinct.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate both -> valueList(both.left()) && valueList(both.right());
+            default -> false;
+        };
+    }
+
+    private static boolean valueList(TypedSpec source) {
+        return source.info().type() instanceof Type.Primitive
+                || Type.asClassType(source.info().type()) instanceof Type.ClassType of
+                        && com.legend.compiler.element.type.PlatformTypes.isVariant(of);
+    }
+
     /**
      * Rewrite a TARGET-class binding for use on the JOINED row: every
      * {@code $targetRow.COL} read becomes {@code varRewrite($targetRow)}
@@ -1316,6 +1368,9 @@ public final class Pipelines {
                 && v.name().equals(rowVar)) {
             return new TypedPropertyAccess(varRewrite.apply(v),
                     colPrefix + pa.property(), pa.info());
+        }
+        if (overAList(n)) {
+            return n.mapChildren(c -> prefixColumns(c, rowVar, colPrefix, varRewrite));
         }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) ->

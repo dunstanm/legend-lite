@@ -102,6 +102,11 @@ class OwnDialectCensusTest {
                     // the load command, 2026-12-22 (step 2 of the same page): its model, an ingest and the Deployments
                     // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LoadCommandTest.java",
+                    // materialized views typed by their functions, 2026-12-24 (the first pull request of step 2 of
+                    // docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day):
+                    // its stores, a database that includes three ingests, the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "MaterializedViewTest.java",
                     // the deployment program, 2026-11-15 (REVIEWED, found by the gate's parser_parity run): the planner
                     // tests' models over the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16) --
                     // ingests landing from topics and files, a Deployment and lite's own Kafka, Files and Simulated
@@ -147,6 +152,10 @@ class OwnDialectCensusTest {
                     // a generic function's table let read twice lowered once, 2026-12-12 (PR #250, the lean SQL; the S112
                     // extension above; the user's standing word of 2026-11-24, "parser bumps are always okay")
                     "LetSharingTest.java",
+                    // a table's first() written in a generic function, 2026-12-24 (PR #525's review; the S112 extension
+                    // above; the user's standing word of 2026-11-24, "parser bumps are always okay"): one generic
+                    // function, a piece apart from the file's model
+                    "TableIsOneValueTest.java",
                     // a user-declared primitive's property read as its base's, 2026-12-17 (REVIEWED, PR #333, the
                     // normalizer on demand's step 2 fidelity; the user's standing word of 2026-11-24, "parser bumps are
                     // always okay"): legend-pure's `Primitive` declaration, the case legend-pure's own core_relational
@@ -181,6 +190,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-12, PR #250, with the host's declaration above): its generic function's model
                     // (OwnCorpusConformanceTest's signatures 27 -> 28)
                     java.util.Map.entry("LetSharingTest.java", 1),
+                    // 0 -> 1 (2026-12-24, PR #525's review, with the host's declaration above): its one generic function
+                    // (OwnCorpusConformanceTest's generics 18 -> 19)
+                    java.util.Map.entry("TableIsOneValueTest.java", 1),
                     // 0 -> 1 (2026-12-17, PR #333, with the host's declaration above): its model of user-declared
                     // primitives (OwnCorpusConformanceTest's PURE-DIALECT-primitive 0 -> 1)
                     java.util.Map.entry("MappingFidelityIntegrationTest.java", 1),
@@ -272,6 +284,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
                     // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
                     java.util.Map.entry("LoadCommandTest.java", 1),
+                    // 0 -> 1 (2026-12-24, with the host's declaration above): its stores, a database that includes
+                    // the ingests its views are in and read (OwnCorpusConformanceTest's lakehouse 15 -> 16)
+                    java.util.Map.entry("MaterializedViewTest.java", 1),
                     // the deployment program, 2026-11-15 (REVIEWED on claude/deephaven-3-browser; on main 2026-12-18,
                     // phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): DeploymentPlannerTest's two models as the
                     // tab's cut has them (the branch's four: its Deephaven targets' two stay there); IngestTopicsTest's
@@ -283,7 +298,10 @@ class OwnDialectCensusTest {
                     // each one's model of a query on a deployment, and a deployment on a connection that maps its
                     // tables (OwnCorpusConformanceTest's lakehouse 11 -> 14)
                     java.util.Map.entry("DeploymentPlannerTest.java", 5),
-                    java.util.Map.entry("DuckDbIngestPlansTest.java", 2),
+                    // 2 -> 3 (2026-12-25, step 4 (e) of
+                    // docs/designs/2026-12-24-materialized-views-and-availability.md): its model of materialized
+                    // views deployed on a live target (OwnCorpusConformanceTest's lakehouse 16 -> 17)
+                    java.util.Map.entry("DuckDbIngestPlansTest.java", 3),
                     java.util.Map.entry("IngestTopicsTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
                     java.util.Map.entry("SignatureMangleTest.java", 1),

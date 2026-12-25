@@ -2024,8 +2024,9 @@ RELATION_IMPL = {
                                                       int(page) * int(size)],
     "concatenate": lambda a, b: _rows(a) + _rows(b),
     "size": lambda rows: len(_rows(rows)),
-    "first": lambda rows: next(iter(_rows(rows)), None),
-    "last": lambda rows: (_rows(rows) or [None])[-1],
+    # a relation is one value, so its first and its last are the relation
+    "first": lambda rows: _rows(rows),
+    "last": lambda rows: _rows(rows),
     "groupBy": _rel_group,
     "aggregate": _rel_group,
     "join": _rel_join,
@@ -3653,12 +3654,13 @@ def _ck_required(c: Corpus, k) -> dict:
 
 
 def _class_constraints(c: Corpus, cls: str) -> list:
-    """The constraints `cls` must hold: its own, then each supertype's (the binding's typeInfo order)."""
-    out, cur = [], cls
+    """The constraints `cls` must hold: each supertype's, the nearest first, then its own (the binding's
+    createLegacyAllConstraintsMethod, what a relational fetch runs; confirmed by a probe of three levels)."""
+    out, cur = [], c.classes[cls].supertype if cls in c.classes else None
     while cur in c.classes:
         out += c.classes[cur].constraints
         cur = c.classes[cur].supertype
-    return out
+    return out + (c.classes[cls].constraints if cls in c.classes else [])
 
 
 def _ck_target(c: Corpus, cls: str, prop: str) -> str | None:

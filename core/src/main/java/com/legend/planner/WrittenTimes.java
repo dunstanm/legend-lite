@@ -41,6 +41,8 @@ final class WrittenTimes {
     }
 
     private static final Map<String, Letters> LETTERS = letters();
+    private static final int NANOSECONDS = 9;
+    private static final int MICROSECONDS = 6;
 
     private WrittenTimes() {
     }
@@ -63,6 +65,7 @@ final class WrittenTimes {
         read.put("ss", padded(Of.SECOND, DateFmt.Part.SEC2));
         read.put("SSS", padded(Of.FRACTION, DateFmt.Part.SUBSEC_MIN));
         read.put("SSSSSS", padded(Of.FRACTION, DateFmt.Part.SUBSEC_MICRO));
+        read.put("SSSSSSSSS", padded(Of.FRACTION, DateFmt.Part.SUBSEC_NANO));
         return Collections.unmodifiableMap(read);
     }
 
@@ -86,8 +89,9 @@ final class WrittenTimes {
     }
 
     /** How the files of {@code ingest} write each date and time column of {@code table}, by the column's name: as its
-     *  override says, else as the format says of every column, else as ISO 8601 does, in UTC. */
-    static Map<String, BatchLanding.Written> of(IngestDefinition ingest, SqlDdl.CreateTable table) {
+     *  override says, else as the format says of every column, else as ISO 8601 does, in UTC. Its columns keep {@code digits}
+     *  digits of a second. */
+    static Map<String, BatchLanding.Written> of(IngestDefinition ingest, SqlDdl.CreateTable table, int digits) {
         Protocol.PIngestFormat format = Objects.requireNonNull(format(ingest));
         Map<String, BatchLanding.Written> written = new LinkedHashMap<>();
         for (SqlDdl.Column c : table.columns()) {
@@ -98,9 +102,9 @@ final class WrittenTimes {
             Protocol.PIngestTimes its = format.timesOf(c.name());
             String words = day ? its.dateFormat() : its.timestampFormat();
             String zone = day ? null : its.timeZone();
-            written.put(c.name(), words == null ? new BatchLanding.Written(day ? "yyyy-MM-dd"
-                    : "yyyy-MM-dd HH:mm:ss, with at most six digits of a second", null, zone)
-                    : new BatchLanding.Written(words, fields(words, day), zone));
+            written.put(c.name(), new BatchLanding.Written(words != null ? words : day ? "yyyy-MM-dd"
+                    : "yyyy-MM-dd HH:mm:ss, with at most " + word(digits) + " digits of a second", words == null ? null
+                            : fields(words, day), zone));
         }
         return written;
     }
@@ -118,23 +122,25 @@ final class WrittenTimes {
         return zones;
     }
 
-    private static SqlDdl.ColumnType.Kind kind(SqlDdl.Column c) {
+    static SqlDdl.ColumnType.Kind kind(SqlDdl.Column c) {
         return c.type() instanceof SqlDdl.ColumnType.Plain p ? p.kind() : SqlDdl.ColumnType.Kind.OTHER;
     }
 
-    /** Refuses what {@code ingest}'s format says of its dates and times where lite cannot follow it. */
-    static void check(ModelContext ctx, IngestDefinition ingest) {
+    /** Refuses what {@code ingest}'s format says of its dates and times where lite cannot follow it, or where its database's
+     *  times, which keep {@code digits} digits of a second, cannot hold it. */
+    static void check(ModelContext ctx, IngestDefinition ingest, int digits) {
         Protocol.PIngestFormat format = format(ingest);
         if (format == null || !said(ingest)) {
             return;
         }
-        check(format.times());
-        List<SqlDdl.Column> columns = ingest.ingest().datasets().stream().flatMap(d -> Ddl.createTable(
-                ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name()).orElseThrow(), null).columns().stream())
-                .toList();
+        check(format.times(), digits);
+        // a materialized view's columns are its function's, which no file's format writes
+        List<SqlDdl.Column> columns = ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).flatMap(d ->
+                Ddl.createTable(ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name()).orElseThrow(), null).columns()
+                        .stream()).toList();
         Set<String> overridden = new HashSet<>();
         for (Protocol.PIngestColumnOverride o : format.columnOverrides()) {
-            check(o.times());
+            check(o.times(), digits);
             String of = "its columnOverrides name the column " + o.column();
             List<SqlDdl.ColumnType.Kind> kinds = columns.stream().filter(c -> c.name().equals(o.column()))
                     .map(WrittenTimes::kind).toList();
@@ -154,12 +160,17 @@ final class WrittenTimes {
         }
     }
 
-    private static void check(Protocol.PIngestTimes times) {
+    private static void check(Protocol.PIngestTimes times, int digits) {
         if (times.dateFormat() != null) {
             fields(times.dateFormat(), true);
         }
         if (times.timestampFormat() != null) {
-            fields(times.timestampFormat(), false);
+            boolean nanoseconds = fields(times.timestampFormat(), false).stream().anyMatch(f -> f.part()
+                    == DateFmt.Part.SUBSEC_NANO);
+            if (nanoseconds && digits < NANOSECONDS) {
+                throw refused(times.timestampFormat(), false, "says nine digits of a second, and its history target keeps "
+                        + word(digits));
+            }
         }
         if (times.timeZone() != null && !IngestWords.isZone(times.timeZone())) {
             throw new IllegalArgumentException("its timeZone '" + times.timeZone() + "' is neither UTC nor a region's name"
@@ -227,6 +238,10 @@ final class WrittenTimes {
             throw refused(words, day, "says no " + word(missing));
         }
         return fields;
+    }
+
+    private static String word(int digits) {
+        return digits == NANOSECONDS ? "nine" : digits == MICROSECONDS ? "six" : String.valueOf(digits);
     }
 
     private static String word(Of of) {

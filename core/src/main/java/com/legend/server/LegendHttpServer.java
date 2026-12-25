@@ -891,8 +891,8 @@ public class LegendHttpServer {
                                   (libduckdb_java.so_linux_amd64 and its kin; `bazel run //core:server` names it).
                                   None given, the file of that name beside the server's jar; with neither, a query on
                                   DuckDB is refused by name
-            legend-lite load --help says how to land a delivery's files on a deployment's history target, which starts
-            no server.
+            legend-lite load --help says how to land a delivery's files on a deployment's history target, and
+            legend-lite refresh --help how to land an ingest's materialized views there: neither starts a server.
             A DuckDB database file a connection names is kept open between requests, to read and write, until no
             request has used it for 10 minutes, more than 64 databases are kept (the one unused longest is let go
             first) or the process ends: while it is kept no other program can open it, and a file replaced on disk
@@ -957,8 +957,20 @@ public class LegendHttpServer {
      *  the transport module's ({@code com.legend.server.jetty.Main}, the serving path's step 2, 2026-12-12), which
      *  calls this with its own {@code transport}: the core names none. */
     public static void launch(String[] args, Transport.Maker transport) throws IOException {
+        if (GenerateJavaCommand.asked(args)) {
+            System.exit(GenerateJavaCommand.run(args, System.out, System.err));
+            return;
+        }
         if (LoadCommand.asked(args)) {
             System.exit(LoadCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
+        if (DeployCommand.asked(args)) {
+            System.exit(DeployCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
+        if (RefreshCommand.asked(args)) {
+            System.exit(RefreshCommand.run(args, System.getenv(), System.out, System.err));
             return;
         }
         Mount mount;

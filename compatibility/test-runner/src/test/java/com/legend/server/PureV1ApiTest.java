@@ -3,6 +3,8 @@ package com.legend.server;
 import com.legend.exec.Sessions;
 import com.legend.json.Json;
 import com.legend.testbackend.Fixture;
+import com.legend.testexec.LiteWords;
+import com.legend.testexecutionplan.JsonOrder;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -1074,20 +1076,24 @@ class PureV1ApiTest {
     /**
      * G2: a graph fetch through execute is the engine's JSON result -- its recorded answers for
      * the Query app's demo model, compared as JSON trees: one object bare, none as [], checked
-     * results with their defects, nesting across to-one and to-many, derived properties.
+     * results with their defects, nesting across to-one and to-many, derived properties. No query
+     * sorts, so objects compare in any order.
      */
     @Test
     void e8_execute_graphFetch_isTheEnginesJsonResult() throws IOException {
         String trading = resource("upstream-api/query-app/trading.pure");
         String modelContext = Json.toCompact(Map.of("_type", "text", "code", trading));
         Json.Arr cases = (Json.Arr) Json.parse(resource("upstream-api/query-app/graph-fetch-execute.json"));
+        JsonOrder objects = JsonOrder.of(false, List.of(List.of("values"), List.of("values", "employees"),
+                List.of("values", "employees", "trades")));
         for (Json.Node n : cases.items()) {
             Json.Obj c = (Json.Obj) n;
             String q = c.getString("query");
             String lam = com.legend.edge.PureV1Routes.grammarToJsonLambda(q, false).json();
             LiteV1Api.Answer a = execute("{\"function\":" + lam + ",\"model\":" + modelContext + "}");
             assertEquals(200, a.status(), q + " -> " + a.json());
-            assertEquals(Json.toCompact(c.get("engine")), Json.toCompact(Json.parse(a.json())), q);
+            assertEquals(LiteWords.canonJson(Json.toCompact(c.get("engine")), objects),
+                    LiteWords.canonJson(Json.toCompact(Json.parse(a.json())), objects), q);
         }
     }
 

@@ -16,8 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A CSV file cut between its records, for a database that reads many files at once but each on one processor. Every part
- *  after the first begins with a copy of the file's first record, its header. Closed, it ends the reading of all of them. */
-final class CsvParts implements AutoCloseable {
+ *  after the first begins with a copy of the file's top, which is no row: its header, a record, or the lines it leaves
+ *  out, each ended where its line is, as the database counts them. Closed, it ends the reading of all of them. */
+final class CsvParts implements java.io.Closeable {
 
     /** The file's bytes from {@code from} to {@code to}: the part's line {@code n} is the file's {@code after + n}. */
     record Part(long from, long to, long after) {
@@ -34,13 +35,25 @@ final class CsvParts implements AutoCloseable {
         this.all = List.copyOf(all);
     }
 
+    /** No byte: what stands for a character the format has not. */
+    private static final int NONE = 256;
+
     /** {@code file} in parts of at least {@code size} bytes, the last apart. In UTF-8 no byte of a longer character is an
-     *  ASCII one: a file whose delimiter or quote is not is one part. */
+     *  ASCII one: a file whose delimiter, quote or escape is not is one part. */
     static CsvParts of(Path file, DataRef.Csv csv, long size) throws IOException {
         long length = Files.size(file);
-        if (length <= size || csv.delimiter() > 127 || csv.quote() > 127) {
+        Character quote = csv.quote();
+        Character escape = csv.escape();
+        if (length <= size || csv.delimiter() > 127 || quote != null && quote > 127 || escape != null && escape > 127) {
             return new CsvParts(file, new byte[0], List.of(new Part(0, length, 0)));
         }
+        return quote != null && escape == null && csv.header() ? headed(file, csv.delimiter(), quote, length, size)
+                : laidOut(file, csv, length, size);
+    }
+
+    /** The parts of a file with a header, whose cells write their quote twice: the plain file, by a loop that looks
+     *  for nothing else. */
+    private static CsvParts headed(Path file, char delimiter, char quote, long length, long size) throws IOException {
         List<Part> all = new ArrayList<>();
         long at = 0;
         long lines = 0;
@@ -59,11 +72,11 @@ final class CsvParts implements AutoCloseable {
                         lines++;
                     }
                     if (quoted) {
-                        quoted = b != csv.quote();   // one doubled closes the cell and opens it again
-                    } else if (b == csv.quote()) {
+                        quoted = b != quote;   // one doubled closes the cell and opens it again
+                    } else if (b == quote) {
                         quoted = !plain;
                     } else if (b != '\n') {
-                        plain = b != csv.delimiter();
+                        plain = b != delimiter;
                     } else {
                         plain = false;
                         if (header == 0) {
@@ -78,6 +91,78 @@ final class CsvParts implements AutoCloseable {
             }
         }
         all.add(next);
+        return cut(file, header, all);
+    }
+
+    /** The parts of a file laid out any other way: with no header, lines left out at its top, no quote, or an escape
+     *  character, after which a byte is of its cell's text. */
+    private static CsvParts laidOut(Path file, DataRef.Csv csv, long length, long size) throws IOException {
+        int delimiter = csv.delimiter();
+        int quote = csv.quote() == null ? NONE : csv.quote();
+        int escape = csv.escape() == null ? NONE : csv.escape();
+        List<Part> all = new ArrayList<>();
+        long at = 0;
+        long lines = 0;
+        long header = 0;
+        long headerLines = 0;
+        int leftOut = csv.skipped();
+        boolean headed = !csv.header();
+        Part next = new Part(0, length, 0);
+        boolean quoted = false;
+        boolean escaped = false;
+        boolean plain = false;
+        byte[] read = new byte[1 << 16];
+        try (InputStream in = Files.newInputStream(file)) {
+            for (int n = in.read(read); n > 0; n = in.read(read)) {
+                int i = 0;
+                // a byte-order mark at the file's start is no text of the first value: its database reads past it
+                if (at == 0 && n >= 3 && read[0] == (byte) 0xef && read[1] == (byte) 0xbb && read[2] == (byte) 0xbf) {
+                    i = 3;
+                    at = 3;
+                }
+                // a line left out ends where its line does, as the database counts them
+                for (; i < n && headerLines < leftOut; i++) {
+                    at++;
+                    if (read[i] == '\n') {
+                        lines++;
+                        headerLines++;
+                        header = at;
+                    }
+                }
+                for (; i < n; i++) {
+                    byte b = read[i];
+                    at++;
+                    if (b == '\n') {
+                        lines++;
+                    }
+                    if (escaped) {
+                        escaped = false;
+                    } else if (quoted) {
+                        escaped = b == escape;
+                        quoted = b != quote;
+                    } else if (b == quote) {
+                        quoted = !plain;
+                    } else if (b != '\n') {
+                        plain = b != delimiter;
+                    } else {
+                        plain = false;
+                        if (!headed) {
+                            headed = true;
+                            header = at;
+                            headerLines = lines;
+                        } else if (at - next.from() >= size && at < length) {
+                            all.add(new Part(next.from(), at, next.after()));
+                            next = new Part(at, length, lines - headerLines);
+                        }
+                    }
+                }
+            }
+        }
+        all.add(next);
+        return cut(file, header, all);
+    }
+
+    private static CsvParts cut(Path file, long header, List<Part> all) throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
             return new CsvParts(file, all.size() == 1 ? new byte[0] : in.readNBytes(Math.toIntExact(header)), all);
         }

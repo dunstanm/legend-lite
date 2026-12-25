@@ -28,8 +28,10 @@ import java.util.TreeSet;
  */
 public final class ExtendedSetTypings {
 
-    /** What the comparison of a model found. */
-    public record Found(int functions, int extending, int takingFromParent, List<String> differences) {
+    /** What the comparison of a model found; {@code takingNothing}: the sets that map rows of their parent's type and
+     *  take no part of its typing. */
+    public record Found(int functions, int extending, int takingFromParent, List<String> takingNothing,
+            List<String> differences) {
     }
 
     private ExtendedSetTypings() {
@@ -39,6 +41,7 @@ public final class ExtendedSetTypings {
     public static Found of(ModelContext ctx) {
         SpecCompiler asTyped = new SpecCompiler(ctx);
         SpecCompiler whole = new SpecCompiler(ctx);
+        List<String> takingNothing = new ArrayList<>();
         List<String> differences = new ArrayList<>();
         int functions = 0;
         int extending = 0;
@@ -72,13 +75,15 @@ public final class ExtendedSetTypings {
                 child.body().forEach(s -> collect(s, nodes, identities));
                 if (nodes.keySet().stream().anyMatch(parentNodes::containsKey)) {
                     taking++;
+                } else if (ExtendedSet.sameRows(child, typedParent)) {
+                    takingNothing.add(fqn);
                 }
                 if (identities.keySet().stream().anyMatch(parentIdentities::containsKey)) {
                     differences.add(fqn + ": shares an identity with its parent " + parent.qualifiedName());
                 }
             }
         }
-        return new Found(functions, extending, taking, differences);
+        return new Found(functions, extending, taking, takingNothing, differences);
     }
 
     private static Object typed(java.util.function.Supplier<CompiledFunction> typing) {

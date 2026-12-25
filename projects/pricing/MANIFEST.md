@@ -13,6 +13,7 @@ booked cashflows are dunstanm's, from #108.
 | pricing::results | function | the same three: values and deltas from one run, told apart by MEASURE (VALUE, DELTA). A delta's PART is its curve, and its PART_ID the pillar |
 | pricing::scenarioValues | function | `(valuations, trades, sets, model)`: what each book is worth at each valuation under each scenario of the sets asked, by currency, beside what it is worth under the set's base scenario, and the gain from the one to the other: VALUATION_ID, MODEL_ID, SCENARIO_SET_ID, SCENARIO_ID, BOOK_ID, CCY, VALUE, BASE_VALUE, PNL |
 | pricing::refusals | function | `(valuations, trades, model)`: the trades they would refuse, each with a REASON from a fixed list and its DETAIL |
+| pricing::cashflows | function | `(valuations, contracts)`: what each contract still pays after each valuation's day, a row a cashflow, in PR_CASHFLOW's columns after VALUATION_ID. No curve or fixing is read. Terms it cannot use stop the query, by name |
 | pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
@@ -46,11 +47,15 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
                  #>{trade_capture::Store.TC_TRADE}#->filter(t|$t.TRADE_DATE > %2026-01-01), 'MAIN')
 ```
 
-- **Pass the two tables,** filtered as you like, and not a class's rows, which would be read again at every use.
+- **Pass the two tables,** filtered as you like.
 - **A trade not done by then, or cancelled, has no row.** One of quantity 0 has only its payments.
 - **Values are in each payout's own currency,** and are not summed across currencies.
-- **Priced so far:** swaps, FRAs and deposits: fixed, term-rate and overnight legs, known amounts, and a trade's own
-  payments. A lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's last part.
+- **Priced so far:** swaps, FRAs and deposits: fixed, term-rate and overnight legs, known amounts, cashflows that another
+  system booked, and a trade's own payments.
+- **An overnight rate may be read some days early** (`LOOKBACK_DAYS`), with the days that weigh it moved too
+  (`IS_OBSERVATION_SHIFT`; ISDA's observation period shift). A lookback without that shift, and a lock-out, are refused
+  (`UNPRICED_TERMS`), and so is a shifted period that lies on closed days alone, which has no days to read
+  (`INVALID_PAYOUT`).
 - **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
 
 ### What a basis point is worth
@@ -81,11 +86,33 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
   `PCT`). What no shock names stays. A past day's moves are a scenario, and so is every rate up 1%.
 - **Every trade is repriced,** and none estimated from its deltas: a book is worth what its trades come to, each priced on
   the moved curves, to rounding. On 10,000 swaps in a DuckDB file (4 cores), 60 scenarios took 0.8 s and 520 took 1.3 s.
+- **A book has a row in each currency where something is still to be paid.** Where all of it was paid, `values` says 0
+  and the book has no row.
 - **PNL is the value less the base scenario's.** A set names its base, which is valued whether or not it is a member too.
   One with no shocks is the market as it is.
 - **What it cannot apply stops the query, by name:** a shock (`INVALID_SHOCK`), a scenario that is not on file
   (`MISSING_SCENARIO`), or a trade that `values` would refuse.
 - **Which points cost it** is for the deltas to say: each point's, times its move. What they leave over is curvature.
+
+### What a contract still pays
+
+```
+|pricing::cashflows(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'),
+                    #>{pricing::Store.PR_TERMS}#->filter(t|$t.INSTRUMENT_ID == 'SWAP-1')->select(~[INSTRUMENT_ID]))
+```
+
+- **Pass the valuations and the instruments.** A valuation gives the day, and the time the terms are read as known at.
+- **A row is a cashflow paid after that day,** as `PR_CASHFLOW` holds one: when it accrues and is paid, the part of a
+  year it lasts, its notional, and what its rate is read over. No curve and no fixing is read, so it says no amount for
+  a floating rate.
+- **`COUPON_TYPE` says what its rate is.** `FIXED` and `TERM_INDEX` are as a booked cashflow's. `OVERNIGHT_INDEX` is
+  compounded from `OBS_START_DATE` to `OBS_END_DATE`: the period's own days, or the days its shift moves them to. `FRA`
+  is paid at its period's start, discounted at its own rate, against `FIXED_RATE`.
+- **A known amount** is `FIXED` for a year at a rate of 1, over the day before the day it is paid, open or closed.
+- **Cashflows that another system booked** are given as they stand, each held to what `values` holds it to.
+- **A `FIXED` or `TERM_INDEX` row can be booked back,** as a row of `PR_CASHFLOW`, and is worth what its payout was.
+- **Terms that cannot be used stop the query,** with the reason `values` gives. What only a market lacks, a curve or a
+  fixing, stops nothing here.
 
 ### On a DuckDB file
 
@@ -151,6 +178,25 @@ Lite's server answers the same queries over the same model text, and runs the wr
 | FRA struck at K | 1 rate: frequency `TERM`, timing `PERIOD_START_DISCOUNTED`, fixed rate K and an index; direction 1, so that its buyer gains where the index fixes above K |
 | deposit | 1 rate (frequency `TERM`) and 2 amount: the principal out, and back |
 | bond | 1 rate and 1 amount: the principal back |
+| anything another system has turned into cashflows | none: a row of `PR_CASHFLOW` for each cashflow |
+
+### Cashflows that another system booked
+
+`PR_CASHFLOW` holds a contract's cashflows as another system worked them out, in place of payouts or beside them. It takes
+any contract of fixed and term-rate coupons, one that payouts do not hold among them, as an amortising swap.
+
+- **One pays `NOTIONAL` × `DCF` × its rate** on `PAY_DATE`, in `CCY`. The buyer receives it where `PAY_RECEIVE` is 1, and
+  pays it where that is -1.
+- **`COUPON_TYPE` says what its rate is.** `FIXED` is `FIXED_RATE`. `TERM_INDEX` is `RATE_INDEX`'s rate from
+  `OBS_START_DATE` to `OBS_END_DATE`, `OBS_DCF` of a year, plus `SPREAD`. The index's rate is the one fixed on
+  `FIXING_DATE`, or on `OBS_START_DATE` where that is empty.
+- **Its dates and parts of a year are taken as they stand.** No calendar is read.
+- **A repaid principal** is a `FIXED` one with a `DCF` and a rate of 1.
+- **A leg's cashflows are one part** of the trade's value: `PART` is `PAYOUT`, and `PART_ID` is their `LEG_ID`. A leg
+  with the id and the currency of one of the contract's payouts is one part with it: give it an id of its own to see
+  it apart.
+- **One paid on or before the market's day** is worth nothing. It is not checked, and no curve or rate is read for it.
+  Any other that is wrong is refused by its number (`INVALID_CASHFLOW`).
 
 ## Conventions
 

@@ -5,6 +5,7 @@ package com.legend.resolver;
 
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.LakehouseFeature;
 
 /** POST-CONDITION (core/README rule 9): no {@code TypedGetAll} or
  * {@code TypedUserCall} survives store resolution — a RESOLVER-phase
@@ -53,9 +54,17 @@ final class StoreEscapees {
                     + " view body is a resolver gap [at " + path + "]");
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedAccessPointRead read) {
-            throw new com.legend.error.NotImplementedException("store resolution left the read of the access point "
-                    + read.product() + "." + read.accessPoint() + " uninlined — an access point read here, in the"
-                    + " code of a mapping or a class, is not supported by the resolver yet [at " + path + "]");
+            throw new com.legend.error.NotImplementedException(LakehouseFeature.READS,
+                    "store resolution left the read of the access point " + read.product() + "." + read.accessPoint()
+                    + " uninlined — an access point read here, in the code of a mapping or a class, is not supported"
+                    + " by the resolver yet [at " + path + "]");
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference table && table.incoming() != null) {
+            // which batches a materialized view has not read yet is a refresh's to say, of its view's own function,
+            // before this: one still here is a query's own, or one the code of a mapping or a class brought in
+            throw new com.legend.error.MappingResolutionException("the query reads the rows of the batches of the table "
+                    + table.table() + " of " + table.store() + " that a materialized view has not read yet (|incoming):"
+                    + " only a view's function reads them, as a refresh lands the view");
         }
         if (n instanceof TypedGetAll ga) {
             throw new com.legend.error.NotImplementedException(

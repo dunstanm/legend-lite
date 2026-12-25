@@ -1,9 +1,0 @@
-[ {
-  "k" : "a",
-  "mainName" : "M",
-  "names" : [ "F", "G" ]
-}, {
-  "k" : "b",
-  "mainName" : null,
-  "names" : [ ]
-} ]

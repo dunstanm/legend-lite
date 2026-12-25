@@ -27,12 +27,14 @@ final class NestedUnionKeys {
     private NestedUnionKeys() {
     }
 
-    /** {@code owner}: the source whose step {@code slotAlias} this nested target belongs to. */
+    /** {@code owner}: the source whose step {@code slotAlias} this nested
+     * target belongs to, read by its property {@code head} (the one lookup
+     * answers the target). */
     static TypedSpec pipeline(ClassSources sources, ClassSource owner, String nestedClass,
-            String slotAlias, Map<String, String> headNavAlias,
+            String slotAlias, String head, Map<String, String> headNavAlias,
             Set<List<String>> downstreamPaths) {
-        ClassSource cs = sources.stepTarget(owner, nestedClass,
-                ClassSources.stepOf(owner, slotAlias));
+        ClassSource cs = sources.navTarget(owner, nestedClass,
+                ClassSources.stepOf(owner, slotAlias), head);
         TypedSpec pipe = cs.pipeline();
         if (!Pipelines.containsConcatenate(pipe)) {
             return pipe;

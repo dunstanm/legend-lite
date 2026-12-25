@@ -51,6 +51,9 @@ final class NavExistsMaterial {
         String registerKey = head;
         TypedSpec hb1 = cs.bindings().get(SyntheticHeads.realHead(head));
         String slot = InnerDemand.navSlotAlias(hb1, cs.rowVar(), Pipelines.navSteps(cs.pipeline()).keySet());
+        if (slot == null && cs.over() != null) {
+            return;   // the steps are named after the source class's properties, not this one's
+        }
         String navAlias = slot == null ? SyntheticHeads.realHead(head) : slot;
         if (hb1 instanceof TypedNativeCall toc
                 && toc.args().size() == 1
@@ -97,7 +100,7 @@ final class NavExistsMaterial {
                 || !sources.bindsTarget(cs, nav)) {
             return;
         }
-        ClassSource t = sources.stepTarget(cs, tg.classFqn(), nav);
+        ClassSource t = sources.navTarget(cs, tg.classFqn(), nav, registerKey);
         Set<String> tSlots0 = Pipelines.slotAliases(t.pipeline());
         Set<String> tDemand0 = new LinkedHashSet<>();
         Set<String> innerLeaves = new LinkedHashSet<>();
@@ -146,7 +149,8 @@ final class NavExistsMaterial {
                 : Pipelines.materialize(
                         t.pipeline(), tDemand0, tNavDemand, t.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.stepTarget(t, tc2, ClassSources.stepOf(t, al2))
+                                sources.navTarget(t, tc2, ClassSources.stepOf(t, al2),
+                                                InnerDemand.headOf(al2, predNavAliases))
                                         .pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> tSubNavs = new LinkedHashMap<>();
@@ -158,7 +162,7 @@ final class NavExistsMaterial {
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.stepTarget(t, stg.classFqn(), stepN);
+            ClassSource sub = sources.navTarget(t, stg.classFqn(), stepN, pne.getKey());
             tSubNavs.put(pne.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }

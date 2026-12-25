@@ -5,10 +5,12 @@ package com.legend.integration;
 
 import com.legend.Compiler;
 import com.legend.compat.ServiceTestRunner;
+import com.legend.compiler.NameResolver;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.edition.Edition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PackageableElement;
+import com.legend.model.ParsedModel;
 import com.legend.model.PersistenceDefinition;
 import com.legend.model.ServiceDefinition;
 import com.legend.testbackend.TestBackend;
@@ -66,14 +68,19 @@ public final class EmitTool {
         List<? extends PackageableElement> tested;
         ModelContext ctx;
         try {
-            tested = Compiler.parseSources(own).model().elements();
+            List<String> names = Compiler.parseSources(own).model().elements().stream()
+                    .map(PackageableElement::qualifiedName).toList();
             StringBuilder text = new StringBuilder();
             all.forEach(s -> text.append(s.text()).append("\n\n"));
             List<RuntimeException> failures = Compiler.compileFailures(text.toString(), Edition.ENGINE);
             if (!failures.isEmpty()) {
                 throw failures.get(0);
             }
-            ctx = Compiler.buildModel(Compiler.parseSources(all).model());
+            ParsedModel model = Compiler.parseSources(all).model();
+            ctx = Compiler.buildModel(model);
+            // the runner reads names as full ones: a model's own file may name an element by its import
+            tested = NameResolver.resolve(model).elements().stream()
+                    .filter(e -> names.contains(e.qualifiedName())).toList();
         } catch (RuntimeException e) {
             row(name, "compile", "fail", "compile: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return;

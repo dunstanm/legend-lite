@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,12 +81,22 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
-    /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to the microsecond. */
+    /** The suite's session. */
     private static Fixture account() {
-        Fixture account = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
-        account.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
-                + " 'YYYY-MM-DD HH24:MI:SS.FF6'");
-        return account;
+        return direct(Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession()));
+    }
+
+    /** {@code asked}, for a read of these tests' own: its rows come as JSON, which the driver reads in any Java, and a
+     *  time to its last digit, where a session of lite's writes a time's text to its thousandths. */
+    private static Fixture direct(Fixture asked) {
+        asked.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
+                + " 'YYYY-MM-DD HH24:MI:SS.FF9'");
+        return asked;
+    }
+
+    @Override
+    List<List<String>> texts(Sessions.Session session, String sql) {
+        return direct(Fixture.on(session, type())).texts(sql);
     }
 
     @AfterEach
@@ -114,8 +125,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
-    String member(String column, String name) {
-        return column + ":" + name + "::VARCHAR";
+    String member(String column, String... names) {
+        return column + Arrays.stream(names).map(name -> ":\"" + name + "\"").collect(Collectors.joining()) + "::VARCHAR";
     }
 
     /** {@inheritDoc} A time ends in no zeros. */
@@ -148,6 +159,44 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
     }
 
+    /** {@inheritDoc} Its session changes the table's rows in a transaction it leaves open: a change of them waits for
+     *  it. */
+    @Override
+    AutoCloseable holding(Project p, String table) {
+        Fixture held = account();
+        held.execute("BEGIN");
+        held.execute("UPDATE " + p.database.own() + "." + table + " SET lake_out_id = lake_out_id");
+        return () -> held.execute("ROLLBACK");
+    }
+
+    /** The session {@link #waiting} asks on, made when it first asks. */
+    private Fixture asking;
+
+    @Override
+    boolean waiting(Project p) {
+        if (asking == null) {
+            asking = account();
+        }
+        return asking.texts("SHOW LOCKS").stream().anyMatch(lock -> lock.getFirst().contains("." + p.database.own() + ".")
+                && lock.contains("WAITING"));
+    }
+
+    @Override
+    boolean keepsAWholeNumberOfAnySize() {
+        return true;
+    }
+
+    @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
+    /** {@inheritDoc} Not here: the description a load reads says a table's columns, and its key is not read from it. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
+    }
+
     /** {@inheritDoc} Fewer: each takes seconds here. */
     @Override
     int sent(int random) {
@@ -157,6 +206,21 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Override
     void landed(int loads) {
         assertEquals(6, loads, "each waited for the one before it");
+    }
+
+    @Override
+    boolean readsPastAByteOrderMark() {
+        return true;
+    }
+
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return true;
     }
 
     /** Each file of the readers' own lands as it is written, or is refused by its name. */
@@ -174,11 +238,42 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         }
     }
 
+    /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
+     *  wherever its lines end. A line with a name twice, its own or one inside a member, it refuses itself, in its own
+     *  words. A number written with an exponent is a double to it: a whole one is refused above what a double holds
+     *  exactly, and a decimal is refused. */
+    @Test
+    void itsReaderTakesTheJsonReadersOwn() throws Exception {
+        for (var file : JSON_READERS_OWN.entrySet()) {
+            assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains("duplicate object attribute") && said.contains("/T-"), said);
+        }
+        for (String file : List.of(JSON_EXPONENT, JSON_FRACTION)) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
+        }
+        // a number nearer nothing than any a double holds is nothing to its reader
+        for (String file : JSON_TINY) {
+            assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
+        }
+        // written with an exponent, a fraction no double keeps is not seen
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION_WITH_EXPONENT));
+        // a decimal it has kept as a double has not its digits: none lands, a whole one neither
+        for (String file : JSON_DECIMALS_NO_DOUBLE_KEEPS.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonDecimals(file), file).getMessage());
+            assertTrue(said.matches("(?s).*: a value in its column [PM] is not written as a number the column holds.*"), said);
+        }
+        assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {
-        Project p = new Project(database(), "t::One", "CSV(columnOverrides=[ColumnOverride(column='HERE',"
-                + " timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York')])", "[ T( ID: Varchar(9)[1], N: BigInt,"
+        Project p = new Project(database(), "t::One", headed("CSV(columnOverrides=[ColumnOverride(column='HERE',"
+                + " timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York')])"), "[ T( ID: Varchar(9)[1], N: BigInt,"
                 + " PX: Decimal(10,2), D: Double, AT: Timestamp, HERE: Timestamp, DAY: StrictDate, OK: Boolean ); ]");
         String file = "ID,N,PX,D,AT,HERE,DAY,OK\na,7,1.50,0.1,2026-12-22T09:00:00.5Z,04-Jul-2026 01:05:09 PM,2026-12-22,true\n"
                 + "b,,,,,,,\n";
@@ -288,7 +383,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-        StringBuilder rows = new StringBuilder("ID,NAME\n");
+        // sized once: a builder that grows holds the file twice over, more than a case's heap has beside another's
+        StringBuilder rows = new StringBuilder(42_000_000).append("ID,NAME\n");
         for (int i = 0; i < 1_000_000; i++) {
             rows.append(i).append(",a name long enough to take a while\n");
         }

@@ -190,7 +190,7 @@ class LegendLiteGapTest {
                 "|demo::Tgt.all()->graphFetch(#{demo::Tgt{k, firm{name}}}#)->serialize(#{demo::Tgt{k, firm{name}}}#)"
                         + "->from(demo::M, demo::R)").plan("demo::R"),
                 "a fetch of the passed object is served now — the gap has CLOSED: remove it here and from the exclusion");
-        assertTrue(String.valueOf(refused.getMessage()).contains("reads a child through firm of demo::Src, which is no join"),
+        assertTrue(String.valueOf(refused.getMessage()).contains("only association children are supported yet"),
                 "still refused, with another message, so the exclusion's reason may have changed: " + refused);
     }
 

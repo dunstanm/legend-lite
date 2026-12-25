@@ -12,6 +12,7 @@ import com.legend.error.LegendCompileException;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
+import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 
 import java.io.IOException;
@@ -32,7 +33,7 @@ import java.util.stream.Stream;
 
 /**
  * The server program's {@code load}: one delivery's files, landed as an ingest's next batch on a deployment's history
- * target ({@link Execution#load}). It reads its command line and the files it names, and prints what the batch did.
+ * target ({@link Execution#command}). It reads its command line and the files it names, and prints what the batch did.
  * Loading is a command and no route of the server's: whoever runs it is the caller, with that account's files and
  * environment.
  */
@@ -48,9 +49,18 @@ final class LoadCommand {
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
-              --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest. Its header
-                                   is the dataset's columns, in their order, and after them the field that marks a row
-                                   deleted, where that is none of them
+              --file DATASET=PATH  a dataset's file, CSV, Parquet or JSON as the ingest's format says; one for each
+                                   dataset the deployment lands of the ingest. A CSV file's values are its columns, in
+                                   their order, and after them the field that marks a row deleted, where that is none of
+                                   them. It is laid out as the ingest's format says (fieldDelimiter, quoteCharacter,
+                                   escapeCharacter, headerRowsToSkipCount, parseHeader): what that leaves out is a comma
+                                   between values, no quote, and no line at the top that is no row. A file with a first
+                                   line of the columns' names and values in double quotes is
+                                   CSV(parseHeader=true, quoteCharacter='"'). A Parquet file (DuckDB and Snowflake) has
+                                   those columns by their names, in any order, each of its column's kind. A JSON file
+                                   (DuckDB, Postgres and Snowflake) is one object a line: a member of a column's name
+                                   is its value, a number in quotes or out of them, a date and a time a text as ISO
+                                   8601 writes one; a member of any other name is not read
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
@@ -63,15 +73,18 @@ final class LoadCommand {
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,
-            changed and ended.
+            changed and ended. Where a dataset's preprocessors clean a delivery (rows the same in every column, the
+            highest version of a key, the whitespace at a text's ends), its file's rows are counted before that.
             Exits with 0 where the delivery has landed, 1 where it is refused or fails, 2 where this command line is wrong.
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
-            privateKeyVaultReference and its passPhraseVaultReference name. The user must be allowed to make tables, and
-            the datasets' groups as schemas, in the database; on Snowflake, views and functions too.
-            Snowflake's JDBC driver is not part of this program: put its jar on the class path after this one's
-            (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
+            privateKeyVaultReference and its passPhraseVaultReference name. On BigQuery one signs in as Google's own tools
+            do (auth: GCPApplicationDefaultCredentials): GOOGLE_APPLICATION_CREDENTIALS names a service account's key file.
+            The user must be allowed to make tables, and the datasets' groups as schemas, in the database; on Snowflake,
+            views and functions too; on BigQuery, where a schema is a dataset, to run jobs too.
+            Snowflake's JDBC driver and BigQuery's are not part of this program: put the jar on the class path after this
+            one's (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
             A DuckDB file is one program's at a time: a load is refused while another program has the file open, as a
             legend-lite server has until 10 minutes after its last query on it.""";
 
@@ -80,12 +93,14 @@ final class LoadCommand {
 
     /** Whether {@code args} ask for a load: its word is the first that is neither an option nor an option's value. */
     static boolean asked(String[] args) {
-        return word(args) < args.length;
+        return word(args, "load") < args.length;
     }
 
-    private static int word(String[] args) {
+    /** Where {@code command} is among {@code args}, or their length where it is not: a command's word is the first
+     *  that is neither an option nor an option's value. */
+    static int word(String[] args, String command) {
         for (int i = 0; i < args.length; i += 2) {
-            if (args[i].equals("load")) {
+            if (args[i].equals(command)) {
                 return i;
             }
             if (!args[i].startsWith("--") || args[i].equals("--help")) {
@@ -127,7 +142,7 @@ final class LoadCommand {
         Map<String, Path> files = new LinkedHashMap<>();
         Set<String> mayBeEmpty = new LinkedHashSet<>();
         Map<String, String> once = new LinkedHashMap<>();
-        int word = word(args);
+        int word = word(args, "load");
         for (int i = 0; i < args.length; i++) {
             String option = args[i];
             if (i == word) {
@@ -198,35 +213,37 @@ final class LoadCommand {
                 delivered.put(file.getKey(), ref);
                 stored.put(ref.digest(), file.getValue());
             }
-            Execution.load(Compiler.compileModel(sources()), deployment, ingest, delivered, mayBeEmpty, request,
-                    DataStores.files(stored), environment, new Output.Csv(answer), new RunControl());
+            Execution.command(Compiler.compileModel(sources(models)), deployment,
+                    new DeploymentCommand.Load(ingest, delivered, mayBeEmpty, request), DataStores.files(stored),
+                    environment, new Output.Csv(answer), new RunControl());
         }
+    }
 
-        /** The model's files, in the order their paths are named and sorted under each. */
-        private List<Compiler.ModelSource> sources() throws IOException {
-            List<Compiler.ModelSource> sources = new ArrayList<>();
-            for (String model : models) {
-                Path at = Path.of(model);
-                if (!Files.exists(at)) {
-                    throw new IllegalArgumentException("--model " + model + ": no such file or folder");
-                }
-                List<Path> files;
-                try (Stream<Path> under = Files.walk(at, FileVisitOption.FOLLOW_LINKS)) {
-                    files = under.filter(f -> Files.isRegularFile(f) && (f.equals(at) || f.toString().endsWith(".pure")))
-                            .sorted().toList();
-                }
-                if (files.isEmpty()) {
-                    throw new IllegalArgumentException("--model " + model + ": no .pure file is under it");
-                }
-                for (Path file : files) {
-                    try {
-                        sources.add(new Compiler.ModelSource(file.toString(), Files.readString(file)));
-                    } catch (CharacterCodingException e) {
-                        throw new IllegalArgumentException("the model file " + file + " is no UTF-8 text", e);
-                    }
+    /** The files of {@code models}, each a .pure file or a folder of them, in the order their paths are named and
+     *  sorted under each. */
+    static List<Compiler.ModelSource> sources(List<String> models) throws IOException {
+        List<Compiler.ModelSource> sources = new ArrayList<>();
+        for (String model : models) {
+            Path at = Path.of(model);
+            if (!Files.exists(at)) {
+                throw new IllegalArgumentException("--model " + model + ": no such file or folder");
+            }
+            List<Path> files;
+            try (Stream<Path> under = Files.walk(at, FileVisitOption.FOLLOW_LINKS)) {
+                files = under.filter(f -> Files.isRegularFile(f) && (f.equals(at) || f.toString().endsWith(".pure")))
+                        .sorted().toList();
+            }
+            if (files.isEmpty()) {
+                throw new IllegalArgumentException("--model " + model + ": no .pure file is under it");
+            }
+            for (Path file : files) {
+                try {
+                    sources.add(new Compiler.ModelSource(file.toString(), Files.readString(file)));
+                } catch (CharacterCodingException e) {
+                    throw new IllegalArgumentException("the model file " + file + " is no UTF-8 text", e);
                 }
             }
-            return sources;
         }
+        return sources;
     }
 }

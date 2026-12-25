@@ -4,6 +4,7 @@
 package com.legend.resolver;
 
 import com.legend.builtin.NativeFn;
+import com.legend.builtin.Pure;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
@@ -38,6 +39,14 @@ final class DocumentInstance {
                     + " reading it whole, or whether it is there, is not supported yet -- read one of its properties");
         }
         return read;
+    }
+
+    /** {@code composed}, a value a model-to-model line's expression uses: refused where it is such an instance whole. */
+    static TypedSpec usedIn(TypedSpec expression, TypedSpec composed) {
+        // toOne hands its value on: what uses that is asked in its turn
+        return expression instanceof TypedNativeCall c && Pure.isToOneCall(c.callee().qualifiedName()) ? composed
+                : notWhole(composed, composed instanceof TypedPropertyAccess pa ? pa.property()
+                        : composed.info().type().typeName());
     }
 
     /** {@code read} with its reads of a constructor's properties made: the value itself. */

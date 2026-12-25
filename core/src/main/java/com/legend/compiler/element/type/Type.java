@@ -548,6 +548,13 @@ public sealed interface Type permits
                         && info.multiplicity().isMany());
     }
 
+    /** ONE table at most, by type: a wrapped {@code Relation<T>} that is not many. A table is one value, so what
+     *  picks one value of it ({@code first()}, {@code at(0)}) picks the table; its rows are the {@code .rows} view. */
+    static boolean oneTable(ExprType info) {
+        return isRelation(info.type()) && info.multiplicity() instanceof Multiplicity.Bounded
+                && !info.multiplicity().isMany();
+    }
+
     /** The schema of a node KNOWN to be a table (the resolver/lowering
      * pipeline-cast idiom) — loud on anything else, a bare struct
      * included: a bare struct is a ROW, and a pipeline typed bare is a
@@ -680,51 +687,27 @@ public sealed interface Type permits
         public RelationType {
             Objects.requireNonNull(columns, "columns");
             Objects.requireNonNull(dynamicColumns, "dynamicColumns");
-            columns = List.copyOf(columns);
-            dynamicColumns = List.copyOf(dynamicColumns);
             // Column names are unique BY CONSTRUCTION (real legend-pure errors on
             // duplicates; engine-lite's map-keyed schema silently last-wins — both
             // classes of silent wrongness become unrepresentable here). Checker-level
             // sites (schema UNION, colspec arrays) pre-check for friendlier messages.
-            String repeated = firstRepeatedName(columns);
-            if (repeated != null) {
+            Columns named = Columns.of(columns);
+            if (named.repeated() != null) {
                 throw new IllegalArgumentException(
-                        "duplicate column '" + repeated + "' in relation type");
+                        "duplicate column '" + named.repeated() + "' in relation type");
             }
-            String dynRepeated = firstRepeatedName(dynamicColumns);
-            if (dynRepeated != null) {
+            dynamicColumns = List.copyOf(dynamicColumns);
+            String dynamicRepeated = dynamicColumns.isEmpty() ? null : Columns.of(dynamicColumns).repeated();
+            if (dynamicRepeated != null) {
                 throw new IllegalArgumentException(
-                        "duplicate dynamic (pivot template) column '" + dynRepeated + "'");
+                        "duplicate dynamic (pivot template) column '" + dynamicRepeated + "'");
             }
+            columns = named;
         }
 
-        /** Up to this many columns, {@link #firstRepeatedName} compares each name with the ones before it. */
-        private static final int FEW_COLUMNS = 16;
-
-        /** The name of the first column, in order, that an earlier column of {@code columns} already has; null when
-         *  every name differs. A few columns are compared pairwise, more through a set sized for them: the typer
-         *  builds a relation type for every relation it types, and the two sets each one built were a measured share
-         *  of a large model's compile in the browser's module (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/). */
-        private static @com.legend.base.Nullable String firstRepeatedName(List<Column> columns) {
-            int n = columns.size();
-            if (n <= FEW_COLUMNS) {
-                for (int i = 1; i < n; i++) {
-                    String name = columns.get(i).name();
-                    for (int j = 0; j < i; j++) {
-                        if (columns.get(j).name().equals(name)) {
-                            return name;
-                        }
-                    }
-                }
-                return null;
-            }
-            java.util.Set<String> seen = new java.util.HashSet<>(n * 4 / 3 + 1);
-            for (Column c : columns) {
-                if (!seen.add(c.name())) {
-                    return c.name();
-                }
-            }
-            return null;
+        /** The column of exactly this name, or null. */
+        public @com.legend.base.Nullable Column column(String name) {
+            return ((Columns) columns).named(name);
         }
 
         @Override

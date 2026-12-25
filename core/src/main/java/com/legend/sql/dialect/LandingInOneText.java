@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlDml;
 import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlType;
 import com.legend.sql.TypeFact;
@@ -37,25 +38,29 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Zones(List<String> zones) implements Act {
         }
 
-        /** It is refused where the file's header is not its columns. */
+        /** It is refused where the file's header, or a file's own columns, are not its columns. */
         record Header(Sent sent) implements Act {
         }
 
-        /** The file's rows read into a table of the session's own, each with its digest. */
-        record Staged(Sent sent, Digest digest) implements Act {
+        /** The file's rows read into a table of the session's own, each with its digest where they are compared. */
+        record Staged(Sent sent, @Nullable Digest digest) implements Act {
         }
 
         /** The file's rows read straight into {@code table}, each with the values {@code beside} them. */
         record Copied(Sent sent, SqlDdl.CreateTable table, List<SqlSelect.Projection> beside) implements Act {
         }
 
-        /** A table of lite's own, made where it is missing. */
+        /** A table of lite's own, made where it is missing, or one of the session's own, made. */
         record Own(SqlDdl.CreateTable table) implements Act {
         }
 
-        /** A dataset's table, made where it is missing, the batch refused where its columns are another's. {@code open}:
-         *  how the rows a batch looks for in it are told from those that ended, or null where it looks for none. */
-        record Kept(SqlDdl.CreateTable table, @Nullable OpenRows open) implements Act {
+        /** A dataset's table, made where it is missing, the batch refused where its columns are another's.
+         *  {@code sorted}: what it is kept sorted by, or none. {@code open}: how a table that keeps a key's every version
+         *  tells the current ones, or null. */
+        record Kept(SqlDdl.CreateTable table, List<Part> sorted, @Nullable OpenRows open) implements Act {
+            public Kept {
+                sorted = List.copyOf(sorted);
+            }
         }
 
         record Changed(SqlDml rows) implements Act {
@@ -64,15 +69,40 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         /** The batch refused where the query raises. */
         record Asked(SqlSelect query) implements Act {
         }
+
+        /** Another ingest's table of turns, made with its one row where it is missing. */
+        record Turns(SqlDdl.CreateTable lock) implements Act {
+        }
+
+        /** A whole number read once into {@code as}, a name of the text's own: a refresh reads each batch it holds in
+         *  its turn, and every statement after reads the same one. */
+        record Held(SqlExpr.PlanParam as, SqlSelect read) implements Act {
+        }
+
+        /** A table of the session's own that a view's rows wait in, with its digest's column where they are compared. */
+        record Waiting(SqlDdl.CreateTable staged, @Nullable Digest digest) implements Act {
+        }
+
+        /** {@code view}'s function's {@code rows} put into {@code into}'s {@code columns}, each value as its column keeps
+         *  it and one it would change refused, with the values {@code beside} them; and their digest, where {@code into}
+         *  is where they wait to be compared. */
+        record Computed(String view, SqlQuery rows, SqlDdl.CreateTable into, List<SqlDdl.Column> columns,
+                @Nullable Digest digest, List<SqlSelect.Projection> beside) implements Act {
+            public Computed {
+                columns = List.copyOf(columns);
+                beside = List.copyOf(beside);
+            }
+        }
     }
 
     /** A batch: what it does {@code before} its transaction; its {@code turn}, taken in its ingest's {@code lock}, a table
-     *  of one row that begins at 0; its {@code number}, null where its request has landed; what it asks then, whatever the
-     *  number; what it does where it has one; and the query of its answer. */
-    public record Batch(List<Act> before, SqlDdl.CreateTable lock, SqlDml turn, SqlSelect number, List<Act> asked,
-            List<Act> landed, SqlSelect answer) {
+     *  of one row that begins at 0; what it holds from then on; its {@code number}, null where its request has landed;
+     *  what it asks then, whatever the number; what it does where it has one; and the query of its answer. */
+    public record Batch(List<Act> before, SqlDdl.CreateTable lock, SqlDml turn, List<Act.Held> held, SqlSelect number,
+            List<Act> asked, List<Act> landed, SqlSelect answer) {
         public Batch {
             before = List.copyOf(before);
+            held = List.copyOf(held);
             asked = List.copyOf(asked);
             landed = List.copyOf(landed);
         }
@@ -82,9 +112,29 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     public static final SqlExpr NUMBER = new SqlExpr.PlanParam("n", SqlExpr.PlanParam.ValueType.OTHER, true,
             new TypeFact.Typed(SqlType.Scalar.BIGINT, true), null);
 
-    /** The text that puts the session in {@code schema}, made where it is missing, or in {@link #defaultSchema} where that is
-     *  null, and makes the places {@code files} are sent to. */
-    public abstract String enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files);
+    /** What a function in JavaScript answers for a double {@code X}, as {@link #digits} has it. JavaScript rounds a tie away
+     *  from zero, where the other databases round it to the even digit. */
+    static final String DIGITS_IN_JAVASCRIPT = "var x = X + 0; if (!isFinite(x)) return isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf';"
+            + " var s = x.toExponential(16), n = s.indexOf('e') - 1, e = s.slice(n + 2), t = x.toExponential(17);"
+            + " if (t[n + 1] === '5' && '02468'.includes(t[n])) { var all = x.toExponential(100);"
+            + " if (/^50*e/.test(all.slice(n + 1))) s = all.slice(0, n + 1) + 'e' + e; }"
+            + " return e.length < 3 ? s.slice(0, n + 3) + '0' + e[1] : s;";
+
+    /** Whether the database's own reader puts a file's rows straight into a table that keeps them, each value converted
+     *  and checked as it is read. Where it does not, every file's rows wait in the session. */
+    public abstract boolean readsIntoATable();
+
+    /** Whether a refresh lands an ingest's views there. */
+    public abstract boolean landsViews();
+
+    /** Whether a dataset's column named {@code column} would be read for a name of the batch's own. */
+    public abstract boolean namesItsOwn(String column);
+
+    /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
+     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. {@code beside}: the
+     *  other schemas of the tables a refresh names, each made where it is missing. */
+    public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
+            List<Sent> files);
 
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);

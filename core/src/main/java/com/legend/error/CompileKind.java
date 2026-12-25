@@ -60,6 +60,13 @@ public enum CompileKind implements ErrorCode {
      *  (its {@code at} native, {@code natives/essentials/collection/index/At.java}). */
     ELEMENT_AT_OFFSET("The system is trying to get an element at offset %1$s where the collection is of size %2$s",
             Raised.RUNNING),
+    /** An execution environment read at a key none of its executions has: which key ({@code key}, {@code master key},
+     *  {@code sub key}), its value, the environment (an {@code assert} of {@code meta::legend::service::get}). */
+    ENVIRONMENT_KEY_UNKNOWN("The %1$s value provided is not present in the execution environment", Raised.RUNNING),
+    /** An execution environment whose executions are grouped by a master key, read by one key: the environment. */
+    ENVIRONMENT_SUBKEY_UNREAD("Please provide the subkey using function ->get(masterKey,subKey)", Raised.RUNNING),
+    /** An execution environment whose executions are not grouped, read by two keys: the environment. */
+    ENVIRONMENT_SUBKEY_UNKNOWN("Please use the function ->get(key)", Raised.RUNNING),
     /** A window frame whose literal start is after its end (the P2 checkpoint audit's M4, 2026-11-16: legend-pure's
      *  sentence was the product's until then). */
     WINDOW_FRAME_INVERTED("Invalid window frame boundary - lower bound of window frame cannot be greater than the upper"
@@ -206,6 +213,11 @@ public enum CompileKind implements ErrorCode {
      *  2026-12-20, docs/decisions/check-what-is-asked.md). */
     VIEW_TABLE_NOT_JOINED("The view %1$s reads the table '%2$s' in its filter, which it does not join: its root table"
             + " is '%3$s'", Raised.RUNNING),
+    /** A view whose filter, reached through joins, reads another table than the one they end at: the view, the table,
+     *  that end. Both upstream compilers compile such a view, and every query on it fails in legend-engine 4.145.0
+     *  ("T not found in unionBase, root, ..."). */
+    VIEW_FILTER_TABLE_NOT_ITS_JOINS("The view %1$s reads the table '%2$s' in its filter, whose joins end at the table"
+            + " '%3$s'", Raised.RUNNING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
@@ -323,6 +335,12 @@ public enum CompileKind implements ErrorCode {
     SERVICE_OWNERSHIP_AND_OWNERS("Cannot use both ownership model and explicit owners list.", Raised.COMPILING),
     /** A multi execution with an empty executions block, or none and no {@code from} call to give its key. */
     SERVICE_MULTI_EXECUTION_EMPTY("Service multi execution must not be empty", Raised.COMPILING),
+    /** A multi execution that lists no executions and reads an execution environment by a key that is no variable. The
+     *  execution's key is that variable, which legend-engine takes from {@code get}'s first key and fails to find in
+     *  any other ({@code getKeyFromFunctionDefinition}, a cast exception); lite's words. */
+    SERVICE_MULTI_EXECUTION_KEY("A multi execution takes its key from the variable its query reads its execution"
+            + " environment by, and here the key is not a variable: read the environment by the service's parameter,"
+            + " ->get($key), or make the execution a Single one", Raised.COMPILING),
     /** A multi execution that names one key twice: the key. */
     SERVICE_EXECUTION_KEY_TWICE("Execution parameter with key '%1$s' already existed", Raised.COMPILING),
     /** A legacy test of the other execution's kind (a single test of a multi execution, or the reverse). */

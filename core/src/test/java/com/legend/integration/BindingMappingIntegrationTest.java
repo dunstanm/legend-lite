@@ -253,8 +253,6 @@ class BindingMappingIntegrationTest {
     @Test
     @DisplayName("a model-to-model line that asks whether the document's object is there is refused, and it alone")
     void refusesWhetherItIsThereInAModelToModelMapping() {
-        // a line is refused as the same read of its source is: the object asked of itself, by that read's own refusal
-        List<String> whole = List.of("$src.body->isEmpty()", "$src.note->isEmpty()");
         for (String asked : List.of("$src.body->isEmpty()", "$src.note->isEmpty()", "$src.body.dates->isEmpty()",
                 "$src.body.dates->isNotEmpty()", "$src.body.dates->size() == 0", "$src.body->toOne().dates->isEmpty()",
                 "if($src.body.dates->isEmpty(), |true, |false)", "$src.body->exists(b|$b.qty->isEmpty())")) {
@@ -262,15 +260,14 @@ class BindingMappingIntegrationTest {
             for (String query : List.of("b::Flat.all()->project([f|$f.id, f|$f.e], ['id', 'e'])",
                     "b::Flat.all()->filter(f|$f.e->toOne())->project([f|$f.id], ['id'])",
                     "b::Flat.all()->graphFetch(#{b::Flat{id, e}}#)->serialize(#{b::Flat{id, e}}#)")) {
-                assertTrue(refusal(line, query).contains(whole.contains(asked) ? "used as a whole value"
-                        : "is read through a Binding"), asked + ": " + query);
+                assertTrue(refusal(line, query).contains("is read through a Binding"), asked + ": " + query);
             }
             assertEquals("[[1, 7], [2, 0], [3, null]]", rows(line,
                     "b::Flat.all()->project([f|$f.id, f|$f.qty], ['id', 'qty'])->sort(asc('id'))").toString(), asked);
         }
         for (String filter : List.of("$src.body->isEmpty()", "$src.body.dates->isEmpty()")) {
-            assertTrue(refusal(composed("~filter " + filter + " id: $src.id,"), "b::Flat.all()->project([f|$f.id], ['id'])")
-                    .contains(whole.contains(filter) ? "used as a whole value" : "is read through a Binding"), filter);
+            assertTrue(refusal(composed("~filter " + filter + " id: $src.id,"),
+                    "b::Flat.all()->project([f|$f.id], ['id'])").contains("is read through a Binding"), filter);
         }
         // a key of it is asked as any value is
         assertEquals("[[1, false], [2, false], [3, true]]", rows(composed("id: $src.id, e: $src.body.qty->isEmpty(),"),

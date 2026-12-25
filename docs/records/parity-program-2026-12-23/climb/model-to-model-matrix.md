@@ -16,10 +16,7 @@ a filtered to-many end (F43), 13 a value computed on an object that is not there
 a filter through a link to a filtered class (F161, new), 2 a source's derived property in a graph (F84), and one each of F87 and
 F163 (new). 31 of the 108 are wrong answers with no error.
 
-**Lite.** 163 pass, 49 are refused by name, none is wrong (39, 173 and none before the design's steps 1 and 2, which
-plan a query over a mapped class as a query over its source: `docs/designs/2026-12-23-model-to-model-as-source-queries.md`).
-The 49: 30 a navigation to a class whose set is a union of Pure sets (the design's step 4); 12 a transform that sums
-values that may be none (Pure's sum of none is 0, the database's is no value: F82, a ruling of its own); 4 an
-aggregate or an `exists` over a navigation of a navigation, which the relational path refuses too; and one each of a
-constant read through a to-many navigation, a graph's child that is a filtered list, and a list of objects projected as
-a value.
+**Lite.** 39 pass, 173 are refused by name, none is wrong. The refusals are of three kinds: a projection through a
+model-to-model property over an association of its source (the to-many `views` among them), a transform that navigates
+or calls a function inside an expression, and a graph fetch's children reached so. One change closes them: a query over
+a mapped class planned as a query over its source (`docs/designs/2026-12-23-model-to-model-as-source-queries.md`).

@@ -296,7 +296,7 @@ final class UnionSynthesis {
         List<PropertyMapping> read = readLines(md, rcm.propertyMappings(), rcm.className(), model);
         return read.equals(rcm.propertyMappings()) ? rcm : new ClassMapping.Relational(rcm.className(), rcm.setId(),
                 rcm.extendsSetId(), rcm.root(), rcm.mainTable(), rcm.filter(), rcm.distinct(), rcm.groupBy(),
-                rcm.primaryKey(), read, rcm.sourceUrl(), rcm.propertyTargetSets(), rcm.aggregation());
+                rcm.primaryKey(), read, rcm.propertyTargetSets(), rcm.aggregation());
     }
 
     /** One block's lines: the set's own, or an embedded property's. */
@@ -606,8 +606,7 @@ final class UnionSynthesis {
                 memberSets.set(i, new ClassMapping.Relational(mr.className(),
                         mr.setId(), mr.extendsSetId(), mr.root(), mr.mainTable(),
                         mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        pms, mr.sourceUrl(), mr.propertyTargetSets(),
-                        mr.aggregation()));
+                        pms, mr.propertyTargetSets(), mr.aggregation()));
             }
         }
         recordKeyThreadsOf(md, u.className(), memberSets, model, ledger);
@@ -622,7 +621,7 @@ final class UnionSynthesis {
      * so the shared-property projection over the base owner is exactly the
      * engine's router semantics.
      */
-    static ValueSpecification synthInheritance(ResolvedMapping md,
+    static List<ValueSpecification> synthInheritance(ResolvedMapping md,
             ClassMapping.Inheritance ih, ModelBuilder model, MappingLedger ledger) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route
@@ -651,7 +650,7 @@ final class UnionSynthesis {
         // the Car member — engine dispatches inheritance navigation per
         // member pair; testGetAllFilterWithAssociation)
         recordKeyThreadsOf(md, ih.className(), members, model, ledger);
-        return stackBody(md, ih, members, ledger);
+        return List.of(stackBody(md, ih, members, ledger));
     }
 
     /** The primary-key threads fact of an operation's row ({@code
@@ -667,8 +666,7 @@ final class UnionSynthesis {
                 ms.add(new ClassMapping.Relational(mr.className(), mr.setId(),
                         mr.extendsSetId(), mr.root(), MappingNormalizer.inferMainTableQuiet(mr),
                         mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        mr.propertyMappings(), mr.sourceUrl(), mr.propertyTargetSets(),
-                        mr.aggregation()));
+                        mr.propertyMappings(), mr.propertyTargetSets(), mr.aggregation()));
             } else {
                 ms.add(m);
             }

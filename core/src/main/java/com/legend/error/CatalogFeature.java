@@ -22,7 +22,14 @@ public enum CatalogFeature {
     M2M_TRANSFORM_OVER_TO_MANY("m5-m2m-transform-over-a-to-many"),
     DERIVED_PROPERTY("q-derived-property"),
     GRAPH_FETCH("q-graph-fetch"),
-    SEVERAL_SETS("u2-router-union");
+    QUERY_GROUP_BY("q-groupby"),
+    PROJECTION("q-projection"),
+    QUERY_FILTER("q-query-filter"),
+    AGGREGATE_IN_GROUP_BY("q4-aggregate-in-a-groupby"),
+    SEVERAL_SETS("u2-router-union"),
+    MERGE("u4-merge-operation"),
+    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance"),
+    EXECUTION_ENVIRONMENT("v8-execution-environment-by-key");
 
     private final String id;
 

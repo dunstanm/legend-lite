@@ -492,4 +492,9 @@ views: `view-rules.tsv` in the homework's folder):
   its filter, which it does not join: its root table is 'T'", `CompileKind.VIEW_TABLE_NOT_JOINED`). A filter that
   reads a table a column of the view joins is read through that join. A column reading two tables no join connects
   stays a gap of lite's (row five): what legend-engine does with its query is not run yet.
-
+- **Amended 2026-12-24, signed off by the user that day ("Yes, both (Recommended)", on the parity program's
+  question for #517, passed on by its coordinating session):** one more case joins
+  `RefusalInvariantTest.LOUDER_THAN_NEEDED`. A
+  `~distinct` set is distinct by the values its lines compute (legend-engine 4.145.0's rule; lite was distinct by the
+  columns they read, a wrong answer), so a line whose function lite does not have is refused at every query of the set,
+  not only at one that reads the line: without the value, which rows are one is not known.

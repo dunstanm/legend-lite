@@ -1,7 +1,8 @@
 # Copyright 2026 Legend Contributors
 # SPDX-License-Identifier: Apache-2.0
 """What QuantLib says of the trades in book.csv, which PricingValuesTest holds the library to: what each is worth, payout by
-payout (quantlib.csv), and what each gains for a basis point on each point of each curve (quantlib-deltas.csv).
+payout (quantlib.csv), what each gains for a basis point on each point of each curve (quantlib-deltas.csv), and what each
+contract still pays, cashflow by cashflow (quantlib-cashflows.csv).
 
 It reads the rows pricing::values reads, and nothing else.  Which rows are in force, the days a leg turns on, and the
 one curve QuantLib lacks (linear in its discount factors) are worked out here.  Moving a day, the day counts, the other
@@ -179,7 +180,16 @@ def leg(p, over, projects):
         return paid(ql.FixedRateLeg(dayCount=count, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms))
     terms.update(index=index(p["RATE_INDEX"], projects), paymentDayCounter=count, paymentConvention=move, spreads=[float(p["SPREAD"] or 0)])
     if p["FIXING_OFFSET_DAYS"] is None:
-        return paid(ql.OvernightLeg(**terms))
+        back = int(p["LOOKBACK_DAYS"]) if p["IS_OBSERVATION_SHIFT"] == "1" else 0
+        if back == 0:
+            return paid(ql.OvernightLeg(**terms))
+        # a shifted period, over the days that weigh it.  From a closed day QuantLib's own shift counts a start back from the last
+        # open day and an end from the next, so two periods share days; ISDA counts both from the day itself
+        ix = terms["index"]
+        days = ql.Schedule([ix.fixingCalendar().advance(d, -back, ql.Days) for d in boundaries(p)])
+        weighed = ql.OvernightLeg(**dict(terms, schedule=days, paymentDayCounter=ix.dayCounter(), spreads=[0.0]))
+        return [(c.date(), lambda c=c, w=w: c.nominal() * c.accrualPeriod() * (w.rate() + float(p["SPREAD"])))
+                for c, w in zip(map(ql.as_overnight_indexed_coupon, ql.OvernightLeg(**terms)), map(ql.as_overnight_indexed_coupon, weighed))]
     # the rate over the index's own period, not over the coupon's
     coupons = ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
     if p["PAYMENT_TIMING"] == "PERIOD_END":
@@ -192,6 +202,94 @@ def leg(p, over, projects):
         return c.nominal() * years * (rate - float(p["FIXED_RATE"])) / (1 + years * rate)
     return [(terms["paymentCalendar"].advance(c.accrualStartDate(), terms["paymentLag"], ql.Days, move), lambda c=c: settles(c))
             for c in map(ql.as_floating_rate_coupon, coupons)]
+
+
+def periods(p, over):
+    """A leg's periods, each as a cashflow: its kind, when it starts and ends, the day its rate is fixed, the days that rate is
+    read from and until, when it is paid, the part of a year it lasts, and the part its rate is read over."""
+    count = ql.Thirty360(ql.Thirty360.ISDA, over) if p["DAY_COUNT"] == "THIRTY_E_360_ISDA" else COUNT[p["DAY_COUNT"]]
+    terms = dict(nominals=[1.0], schedule=ql.Schedule(boundaries(p)), paymentCalendar=calendar(p["PAYMENT_CALENDAR_ID"]),
+                 paymentLag=int(p["PAYMENT_LAG_DAYS"]))
+    move = MOVE[p["PAYMENT_CONVENTION"]]
+    if p["RATE_INDEX"] is None:
+        return [("FIXED", c.accrualStartDate(), c.accrualEndDate(), None, None, None, c.date(), c.accrualPeriod(), None)
+                for c in map(ql.as_coupon, ql.FixedRateLeg(dayCount=count, couponRates=[0.0], paymentAdjustment=move, **terms))]
+    ix = index(p["RATE_INDEX"])
+    terms.update(index=ix, paymentDayCounter=count, paymentConvention=move)
+    years = ix.dayCounter().yearFraction
+    if p["FIXING_OFFSET_DAYS"] is None:
+        # an overnight rate is weighed by the period's own days, or by those so many open days before each end
+        back = int(p["LOOKBACK_DAYS"]) if p["IS_OBSERVATION_SHIFT"] == "1" else 0
+        seen = [ix.fixingCalendar().advance(d, -back, ql.Days) if back else d for d in boundaries(p)]
+        return [("OVERNIGHT_INDEX", c.accrualStartDate(), c.accrualEndDate(), None, a, z, c.date(), c.accrualPeriod(), years(a, z))
+                for c, a, z in zip(map(ql.as_coupon, ql.OvernightLeg(**terms)), seen, seen[1:])]
+    found = []
+    for c in map(ql.as_floating_rate_coupon, ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)):
+        a = ix.valueDate(c.fixingDate())
+        z = ix.maturityDate(a)
+        late = p["PAYMENT_TIMING"] == "PERIOD_END"
+        paid = c.date() if late else terms["paymentCalendar"].advance(c.accrualStartDate(), terms["paymentLag"], ql.Days, move)
+        found.append(("TERM_INDEX" if late else "FRA", c.accrualStartDate(), c.accrualEndDate(), c.fixingDate(), a, z, paid, c.accrualPeriod(), years(a, z)))
+    return found
+
+
+def cashflows(valuation):
+    """What each contract still pays after a valuation's day, as pricing::cashflows gives it: a row of PR_CASHFLOW for each period of
+    each payout, and the cashflows another system booked as they stand.  A known amount lasts the day before the day it is paid,
+    open or closed, and that day counts for a year."""
+    v = one("RSK_VALUATION", VALUATION_ID=valuation)
+    iso, time = one("MD_MARKET", MARKET_ID=v["MARKET_ID"])["MARKET_DATE"], v["VALUATION_TS"]
+    text = lambda d: d and d.ISO()
+    for name in sorted({t["INSTRUMENT_ID"] for t in rows("PR_TERMS")}):
+        terms = in_force("PR_TERMS", iso, time, INSTRUMENT_ID=name)
+        if len(terms) != 1:
+            continue
+        key = dict(INSTRUMENT_ID=name, TERMS_VERSION=terms[0]["TERMS_VERSION"])
+        legs = rows("PR_RATE_PAYOUT", **key)
+        for p in rows("PR_PAYOUT", **key):
+            if p["PAYOUT_KIND"] == "AMOUNT":
+                a = one("PR_AMOUNT_PAYOUT", PAYOUT_ID=p["PAYOUT_ID"], **key)
+                moved = lambda d: calendar(a["PAYMENT_CALENDAR_ID"]).adjust(d, MOVE[a["BUSINESS_DAY_CONVENTION"]])
+                ccy, of, found = a["CCY"], (None, float(a["AMOUNT"]), 1.0, 0.0), [("FIXED", moved(day(a["PAY_DATE"])) - 1, moved(day(a["PAY_DATE"])), None, None, None, moved(day(a["PAY_DATE"])), 1.0, None)]
+            else:
+                a = one("PR_RATE_PAYOUT", PAYOUT_ID=p["PAYOUT_ID"], **key)
+                floats, early = a["RATE_INDEX"] is not None, a["PAYMENT_TIMING"] != "PERIOD_END"
+                of = (a["RATE_INDEX"], float(a["NOTIONAL"]), float(a["FIXED_RATE"] or 0.0) if early or not floats else 0.0, float(a["SPREAD"] or 0.0) if floats and not early else 0.0)
+                ccy, found = a["CCY"], periods(a, max(boundaries(x)[-1] for x in legs))
+            for n, (kind, starts, ends, fixes, a0, z0, paid, years, over) in enumerate(found):
+                if paid > day(iso):
+                    yield (valuation, name, key["TERMS_VERSION"], p["PAYOUT_ID"], n + 1, ccy, kind, of[0], text(starts), text(ends), text(fixes), text(a0), text(z0), text(paid),
+                           years, over, of[1], of[2], of[3], float(p["DIRECTION"]))
+        for c in rows("PR_CASHFLOW", **key):
+            if c["PAY_DATE"] > iso:
+                yield (valuation, name, key["TERMS_VERSION"], c["LEG_ID"], int(c["CF_IDX"]), c["CCY"], c["COUPON_TYPE"], c["RATE_INDEX"], c["ACCRUAL_START_DATE"], c["ACCRUAL_END_DATE"], c["FIXING_DATE"],
+                       c["OBS_START_DATE"], c["OBS_END_DATE"], c["PAY_DATE"], float(c["DCF"]), c["OBS_DCF"] and float(c["OBS_DCF"]), float(c["NOTIONAL"]), float(c["FIXED_RATE"]), float(c["SPREAD"]), float(c["PAY_RECEIVE"]))
+
+
+CASHFLOWS = ("VALUATION_ID,INSTRUMENT_ID,TERMS_VERSION,LEG_ID,CF_IDX,CCY,COUPON_TYPE,RATE_INDEX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,"
+             "OBS_END_DATE,PAY_DATE,DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD,PAY_RECEIVE")
+
+
+def booked_legs(key):
+    legs = {}
+    for c in rows("PR_CASHFLOW", **key):
+        legs.setdefault((c["LEG_ID"], c["CCY"]), []).append(c)
+    return legs
+
+
+def amount(c, today, model, market, csa):
+    """What a cashflow another system booked pays: at its fixed rate, or at its index's, over the days it says itself."""
+    rate = float(c["FIXED_RATE"]) + float(c["SPREAD"])
+    if c["RATE_INDEX"]:
+        fixes, name = day(c["FIXING_DATE"] or c["OBS_START_DATE"]), one("MD_INDEX_BINDING", MODEL_ID=model, CSA=csa, RATE_INDEX=c["RATE_INDEX"])["PROJ_CURVE_ID"]
+        p = curve(model, market, name).discount
+        if index(c["RATE_INDEX"]).hasHistoricalFixing(fixes):
+            rate += index(c["RATE_INDEX"]).fixing(fixes)
+        elif fixes < day(today):
+            raise ValueError("no fixing of %s on %s" % (c["RATE_INDEX"], fixes))
+        else:
+            rate += (p(day(c["OBS_START_DATE"])) / p(day(c["OBS_END_DATE"])) - 1) / float(c["OBS_DCF"])
+    return float(c["NOTIONAL"]) * float(c["PAY_RECEIVE"]) * float(c["DCF"]) * rate
 
 
 def values(valuation, model):
@@ -226,6 +324,9 @@ def values(valuation, model):
                         ccy, flows = a["CCY"], leg(a, max(boundaries(x)[-1] for x in legs), bound and curve(model, market, bound))
                     worth = sum(amount() * discount(ccy)(d) for d, amount in flows if d > today)
                     yield valuation, model, t["TRADE_ID"], "PAYOUT", p["PAYOUT_ID"], ccy, held * int(p["DIRECTION"]) * worth + 0.0
+                for (leg_id, ccy), flows in booked_legs(key).items():
+                    worth = sum(amount(c, iso, model, market, csa) * discount(ccy)(day(c["PAY_DATE"])) for c in flows if c["PAY_DATE"] > iso)
+                    yield valuation, model, t["TRADE_ID"], "PAYOUT", leg_id, ccy, held * worth + 0.0
             for p in in_force("TC_TRADE_PAYMENT", iso, time, TRADE_ID=t["TRADE_ID"]):
                 if p["PAY_DATE"] > iso:
                     yield valuation, model, t["TRADE_ID"], "PAYMENT", p["PAYMENT_ID"], p["CCY"], float(p["AMOUNT"]) * discount(p["CCY"])(day(p["PAY_DATE"]))
@@ -244,6 +345,26 @@ def deltas(valuation, model):
                 found[key] = found.get(key, 0.0) + times * value
     MOVED = (None, None, 0.0)
     return [(*k, round(v, 8)) for k, v in sorted(found.items()) if abs(v) > 1e-7]
+
+
+def schedules(write):
+    """Every contract's cashflows at NOON, and at each later valuation the ones NOON's lack: those of a contract whose terms were
+    corrected since.  The rest of NOON's that a later day still pays are not written again."""
+    found = list(cashflows("NOON"))
+    first = {r[1:] for r in found}
+    found += [r for v in ("EVENING", "SEPTEMBER") for r in cashflows(v) if r[1:] not in first]
+    text = [",".join("" if x is None else repr(x) if isinstance(x, float) else str(x) for x in r) for r in found]
+    path = HERE / "quantlib-cashflows.csv"
+    if write:
+        path.write_text(CASHFLOWS + "\n" + "".join(t + "\n" for t in text))
+        print(len(found), "written to", path.name)
+        return 0
+    before = path.read_text().splitlines()[1:]
+    off = sorted(set(before) ^ set(text))
+    for t in off:
+        print("kept" if t in before else "now", t)
+    print(len(off), "of", len(text), "in", path.name, "differ")
+    return len(off)
 
 
 def kept(name, columns, found, write):
@@ -271,6 +392,7 @@ def main():
     with multiprocessing.Pool() as pool:
         found = [r for part in pool.starmap(deltas, runs) for r in part]
     off += kept("quantlib-deltas.csv", "VALUATION_ID,MODEL_ID,TRADE_ID,CURVE_ID,PILLAR,CCY,DELTA", found, write)
+    off += schedules(write)
     sys.exit(1 if off else 0)
 
 

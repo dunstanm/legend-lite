@@ -64,7 +64,7 @@ final class ChainedExists {
                 || !sources.bindsTarget(cs, midNav)) {
             return null;
         }
-        ClassSource mid = sources.stepTarget(cs, midG.classFqn(), midNav);
+        ClassSource mid = sources.navTarget(cs, midG.classFqn(), midNav, midHead);
         // LEAF hop: a navigate-slot binding on the MID target.
         TypedNavigate leafNav = navStep(mid, leafHead);
         if (leafNav == null
@@ -72,7 +72,7 @@ final class ChainedExists {
                 || !sources.bindsTarget(mid, leafNav)) {
             return null;
         }
-        ClassSource t = sources.stepTarget(mid, leafG.classFqn(), leafNav);
+        ClassSource t = sources.navTarget(mid, leafG.classFqn(), leafNav, leafHead);
         TypedLambda midCond = midNav.predicate();
         TypedLambda leafCond = leafNav.predicate();
         // OUTSIDE the rung: milestoned hops (no temporal stamping built

@@ -24,6 +24,8 @@ broken in one engine and correct in the other, so each harness carries its own l
 """
 from __future__ import annotations
 
+import nested
+
 # testable fqn -> (finding id, one-line reason)
 #
 # F6, the fan-out battery (94-fanout-services.pure). F5_TraderChildCounts was deliberately NOT quarantined until
@@ -115,9 +117,6 @@ ENGINE_QUARANTINE["stress::CV7_PillarsShorter"] = (
 # F37's property-mapping half (F37_SubstringSql) was withdrawn on 2026-10-29: a mapping's substring is the relational
 # dynafunction, SQL's, which the service now asserts and passes. Its TDS-extend half stands (VT_ExtendString, below).
 
-# F41 -- `first()` on a relation returns the whole relation. The service sorts four rows
-# into a total order and asserts the first one; the engine returns all four. Nothing errors,
-# which is what makes it worth a permanent test rather than a note.
 # F13 again, reached a different way. CF_Confluence is the confluence mapping's service --
 # scope and Otherwise on one class, which is the point of 82-confluence.pure -- and its
 # Otherwise half fails exactly as O1 does: the fallback never fires under a TDS projection,
@@ -129,9 +128,6 @@ ENGINE_QUARANTINE["stress::CV7_PillarsShorter"] = (
 # the construct it was written to combine.
 ENGINE_QUARANTINE["stress::CF_Confluence"] = (
     "F13", "Otherwise never falls back under TDS projection, as O1")
-
-ENGINE_QUARANTINE["stress::F41_RelationFirst"] = (
-    "F41", "first() on a relation returns every row instead of the first")
 
 # F39 -- startsWith/endsWith/contains compile the PATTERN operand as literal text, so a
 # column pattern yields `S like 'root.P%'` and is false for every row. Row 3 of the service
@@ -437,6 +433,32 @@ ENGINE_QUARANTINE["stress::TF_TradeRunning"] = ("F80", "lag with an offset of 2 
 # VG_MaxByName). Minimized in repro/minby-computed-argument/.
 ENGINE_QUARANTINE["stress::TF_InstrumentVwap"] = ("F95", "minBy over a rowMapper with a computed key is written with "
                                                          "the key alone: min_by(BIGINT)")
+
+# F96 to F108 -- classmap.py's WITNESSES: one small model of each way legend-engine fails a class's mapping, the rest of
+# whose combinations its models leave out.
+ENGINE_QUARANTINE.update({
+    "stress::CM_Distinct_Grouped": ("F96", "a class's groupBy takes the place of its mapping's ~distinct"),
+    "stress::CM_Case_Reached": ("F97", "a mapping's case answers its else over a join that lands on nothing"),
+    "stress::CM_View_Distinct": ("F98", "a ~distinct mapping over a view fails plan generation"),
+    "stress::CM_M2M_Union": ("F99", "a model-to-model union projected over a model chain fails plan generation"),
+    "stress::CM_Func_Two_Association": ("F100", "an XStore end by a relation mapping's id fails plan generation"),
+    "stress::CM_Union_Distinct": ("F101", "a union adds each set's key to its ~distinct"),
+    "stress::CM_Union_GroupBy_Business": ("F101", "a union adds the date columns to its set's ~groupBy"),
+    "stress::CM_Func_Union_Inline": ("F102", "an inline embedded property in a union of relation mappings fails"),
+    "stress::CM_Union_Cut_Graph": ("F103", "a union fetched as a graph is cut set by set"),
+    "stress::CM_Func_Embedded_Exists": ("F104", "exists over a relation mapping's embedded object fails"),
+    "stress::CM_M2M_Extended": ("F105", "a TDS extend after a projection over a model chain fails plan generation"),
+    "stress::CM_JoinFilter_Bitemporal_Reached": ("F106", "a bitemporal class filtered through a join is not reached"),
+    "stress::CM_Union_ToOne_Back_Graph": ("F107", "a graph fetch through a union back to a class above it fails"),
+    "stress::CM_Func_Enum_Kept": ("F108", "a filter on an enumeration column of a relation mapping fails"),
+})
+
+# F178 and F179 -- nested.py's: a projection over a JSON connection, and a query's filter over a chain above one.
+ENGINE_QUARANTINE.update({f"stress::{name}": ("F178", "a projection over a JSON model connection is refused")
+                          for name, _shape, _route, form in nested.services() if form != "graph"})
+ENGINE_QUARANTINE.update({
+    f"stress::NJ_{shape}_{route}": ("F179", "a query's filter over a model chain above JSON fails plan generation")
+    for shape in ("Where", "Where_Many") for route in ("Over", "Under")})
 
 # F29 -- a graph fetch returning exactly ONE row serializes `values` as a bare OBJECT
 # rather than a one-element ARRAY. Two rows produce an array from the same query shape, the

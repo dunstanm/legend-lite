@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +51,11 @@ class HistoryPlannerTest {
               specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: 'w'; region: 'r'; cloudType: 'aws'; };
               auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
             }
+            RelationalDatabaseConnection t::Billed
+            {
+              store: t::DB; type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };
+              auth: GCPApplicationDefaultCredentials;
+            }
             RelationalDatabaseConnection t::InMemory
             {
               store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
@@ -68,7 +74,7 @@ class HistoryPlannerTest {
             }
             """;
 
-    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud");
+    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud", "t::Billed");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
@@ -119,11 +125,10 @@ class HistoryPlannerTest {
 
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
-        String only = "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or"
-                + " milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
-        refused(appended(TRADES).replace("<CSV>", "<JSON>"), "t::File", only);
-        refused(snapshots(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
-        refused(deltas(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        String only = "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
+                + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+        refused(appended(TRADES).replace("<CSV>", "<Avro>"), "t::File", only);
+        refused(snapshots(TRADES).replace("<CSV>", "<Avro>"), "t::File", only);
         for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
             refused(ingest.replaceFirst("writeMode=\\w+", ""), "t::File", only);
         }
@@ -207,10 +212,217 @@ class HistoryPlannerTest {
                 "columnOverrides=[ColumnOverride(column='ID'), ColumnOverride(column='AT', timeZone='Asia/Tokyo')]")) {
             assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), "t::Server"), said);
         }
+        // a time of nine digits lands where a column keeps them all, and is never cut
+        for (String said : List.of("timestampFormat='yyyy-MM-dd HH:mm:ss.SSSSSSSSS'",
+                "columnOverrides=[ColumnOverride(column='AT', timestampFormat='yyyy-MM-dd HH:mm:ss.SSSSSSSSS')]")) {
+            String nine = trades.replace("CSV", "CSV(" + said + ")");
+            assertEquals(List.of(), problems(nine, "t::Cloud"), said);
+            for (String on : List.of("t::File", "t::Server")) {
+                refused(nine, on, "says nine digits of a second, and its history target keeps six");
+            }
+        }
+    }
+
+    /** What an ingest says of its files' layout that lite cannot follow, on each database alike, what one database's reader
+     *  cannot, and what all can. */
+    @Test
+    void whatAFormatOfALayoutCannotSayIsRefusedByName() {
+        String trades = appended(TRADES);
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("fieldDelimiter='||'", "its fieldDelimiter \"||\" is not one ASCII character, a line's end aside");
+        refused.put("fieldDelimiter=''", "its fieldDelimiter \"\" is not one ASCII character");
+        refused.put("fieldDelimiter='¦'", "its fieldDelimiter \"¦\" is not one ASCII character");
+        refused.put("fieldDelimiter='\\n'", "its fieldDelimiter \"\\n\" is not one ASCII character");
+        refused.put("quoteCharacter='\"\"'", "its quoteCharacter \"\\\"\\\"\" is not one ASCII character");
+        refused.put("escapeCharacter='\\\\'", "its escapeCharacter \"\\\\\" stands before a quote inside a value in quotes,"
+                + " and it names no quoteCharacter");
+        refused.put("fieldDelimiter=';', quoteCharacter=';'", "its fieldDelimiter \";\" is its quoteCharacter or its"
+                + " escapeCharacter too");
+        refused.put("quoteCharacter='\"', escapeCharacter=','", "its fieldDelimiter \",\" is its quoteCharacter or its"
+                + " escapeCharacter too");
+        refused.put("recordDelimiter='\\r\\n'", "its recordDelimiter \"\\r\\n\": lite reads lines that end in a new line");
+        refused.put("recordDelimiter=';'", "its recordDelimiter \";\": lite reads lines that end in a new line");
+        refused.put("replaceInvalidCharacters=true", "its replaceInvalidCharacters=true: a file with bytes that are no UTF-8"
+                + " text is refused, and none of them is replaced");
+        refused.put("parseHeader=true, headerRowsToSkipCount=2", "its parseHeader=true with headerRowsToSkipCount=2: which of"
+                + " those lines names the columns is not public");
+        refused.forEach((said, words) -> {
+            for (String on : KEEPING) {
+                refused(trades.replace("CSV", "CSV(" + said + ")"), on, words);
+            }
+        });
+        for (String said : List.of("fieldDelimiter='|'", "fieldDelimiter='\\t', recordDelimiter='\\n'",
+                "fieldDelimiter='\\u001f', headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false",
+                "quoteCharacter='\"', escapeCharacter='\"'",
+                "parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1", "headerRowsToSkipCount=1")) {
+            for (String on : KEEPING) {
+                assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), on), said);
+            }
+        }
+        String three = trades.replace("CSV", "CSV(headerRowsToSkipCount=3)");
+        refused(three, "t::Server", "its headerRowsToSkipCount=3: a Postgres database's own reader leaves out 1 at most");
+        String escaped = trades.replace("CSV", "CSV(quoteCharacter='\\'', escapeCharacter='\\\\')");
+        refused(escaped, "t::Billed", "its escapeCharacter \"\\\\\": a BigQuery database's own reader reads none");
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(), problems(three, on));
+            assertEquals(List.of(), problems(escaped, on));
+        }
+        assertEquals(List.of(), problems(three, "t::Billed"));
+        assertEquals(List.of(), problems(escaped, "t::Server"));
+    }
+
+    /** What a format leaves out of its layout is legend-studio's own default, a format that says nothing among them: a
+     *  comma, no line at the top that is no row, no header read, no quote. A layout is the same however it is said. */
+    @Test
+    void aFormatThatSaysNothingOfItsLayoutHasNoHeaderAndNoQuote() {
+        Map<String, DataRef> files = Map.of("TRADES", file("a.csv", "a"));
+        for (String on : KEEPING) {
+            String plain = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES), "t::Trades", on), "t::D", "t::Trades",
+                    files, Set.of(), null));
+            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"header\":false}"), plain);
+            assertEquals(plain, PlanJson.write(PlanJson.read(plain)));
+            for (String said : List.of("CSV(fieldDelimiter=',')", "CSV(fieldDelimiter=',', recordDelimiter='\\n',"
+                    + " headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false)")) {
+                assertEquals(plain, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", said), "t::Trades",
+                        on), "t::D", "t::Trades", files, Set.of(), null)), said);
+            }
+            String headed = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(parseHeader=true,"
+                    + " quoteCharacter='\"')"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
+            assertTrue(headed.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":true}"),
+                    headed);
+            assertEquals(headed, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter=',',"
+                    + " recordDelimiter='\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"', escapeCharacter='\"')"),
+                    "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null)));
+            String bars = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter='|')"),
+                    "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
+            assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
+            assertEquals(bars, PlanJson.write(PlanJson.read(bars)));
+            if (on.equals("t::Billed")) {
+                // its reader reads no escape character: whatAFormatOfALayoutCannotSayIsRefusedByName
+                continue;
+            }
+            String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
+                    + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
+                    null));
+            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":false,\"skipped\":1}"),
+                    escaped);
+            assertEquals(escaped, PlanJson.write(PlanJson.read(escaped)));
+        }
     }
 
     private static DataRef file(String name, String digest) {
         return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
+    }
+
+    /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
+     *  model where it is the model's own, by the target where it is what lite does there. A view is no delivery, and one
+     *  that names a cleaning setting is refused by name. */
+    @Test
+    void whatACleaningSettingCannotSayIsRefusedByName() {
+        String versioned = "TRADES( ID: Varchar(20)[1], QTY: BigInt[1], NOTE: String, PX: Double[1], AT: Timestamp ) pk=[ ID ]";
+        String highest = "TakeMaxVersionFieldRecord(versionField='QTY')";
+        String every = " preprocessors=[ FilterOutExactDuplicateRecords, " + highest + ", TrimLeadingWhitespace,"
+                + " TrimTrailingWhitespace ];";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            for (String ingest : List.of(appended(versioned + every), snapshots(versioned + every), deltas(versioned + every),
+                    deltas(versioned + every.replace("'QTY'", "'QTY', requireIncreasingVersion=true")))) {
+                assertEquals(List.of(), problems(ingest, on), ingest);
+            }
+            String increasing = versioned + " preprocessors=[ " + highest.replace(")", ", requireIncreasingVersion=true)") + " ];";
+            refused(appended(increasing), on, "says TakeMaxVersionFieldRecord with requireIncreasingVersion=true, which only an"
+                    + " incremental dataset takes (Delta<...>, writeMode=BatchMilestoned): an appended one keeps every row");
+            refused(snapshots(increasing), on, "which only an incremental dataset takes (Delta<...>,"
+                    + " writeMode=BatchMilestoned): a snapshot is the whole set");
+            refused(deltas(versioned + " preprocessors=[ TakeMaxVersionFieldRecord ];"), on, "says TakeMaxVersionFieldRecord"
+                    + " and no versionField: which column says a row's version is not public");
+            refused(appended(versioned.replace(" pk=[ ID ]", "") + " preprocessors=[ " + highest + " ];"), on,
+                    "says TakeMaxVersionFieldRecord and names no key (pk=[ ... ]): the highest version is each key's");
+        }
+        for (String setting : List.of("TrimTrailingWhitespace", "TakeMaxVersionFieldRecord")) {
+            refused(appended(versioned + " preprocessors=[ " + setting + " ];"), "t::Billed", "has its deliveries cleaned"
+                    + " (preprocessors=[ ... ]), which lite does not do on a BigQuery database yet");
+        }
+        for (String[] wrong : new String[][] {
+                {"'NOPE'", "'s version field 'NOPE' is not one of its columns"},
+                {"'NOTE'", "'s version field 'NOTE' is typed VARCHAR"},
+                {"'PX'", "'s version field 'PX' is typed DOUBLE: a version is a whole number, a decimal, a date or a time"},
+                {"'AT'", "'s version field 'AT' may be empty: a row with no version has no place among its key's"}}) {
+            String ingest = deltas(versioned + " preprocessors=[ " + highest.replace("'QTY'", wrong[0]) + " ];");
+            String said = String.valueOf(assertThrows(RuntimeException.class, () -> model(ingest, "t::Trades", "t::File"),
+                    ingest).getMessage());
+            assertTrue(said.contains(wrong[1]), wrong[1] + " in: " + said);
+        }
+        String twice = String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(versioned
+                + " preprocessors=[ TrimLeadingWhitespace, TrimLeadingWhitespace ];"), "t::Trades", "t::File")).getMessage());
+        assertTrue(twice.contains("names the preprocessor TrimLeadingWhitespace twice"), twice);
+        // a view's rows are what its function gives: a refresh cleans none, and says so of any setting but its snapshot's
+        for (String on : KEEPING) {
+            java.util.function.Function<String, ModelContext> view = settings -> model(appended(TRADES)
+                    + "\nIngest t::Views [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] writeMode=BatchMilestoned preprocessors=[ "
+                    + settings + " ]; ]", "t::Trades, t::Views", on);
+            String cleaned = "the deployment t::D's materialized view t::Views.V has its rows cleaned (preprocessors=[ ... ]),"
+                    + " which a refresh does not do yet: a view's rows are what its function gives";
+            // one that says too little to clean anything among them
+            for (String setting : List.of("FilterOutExactDuplicateRecords", highest, "TrimLeadingWhitespace",
+                    "OverwriteOnSnapshot, TrimTrailingWhitespace", "TakeMaxVersionFieldRecord", "TakeMaxVersionFieldRecord()",
+                    "TakeMaxVersionFieldRecord(requireIncreasingVersion=true)")) {
+                assertEquals(List.of(cleaned), DeploymentPlanner.validate(view.apply(setting), "t::D"), on + " " + setting);
+                // and no refresh of it is planned
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(view.apply(
+                        setting), "t::D", "t::Views", Set.of())).getMessage()).contains(cleaned), on + " " + setting);
+            }
+            assertEquals(List.of(), DeploymentPlanner.validate(view.apply("OverwriteOnSnapshot"), "t::D"), on);
+        }
+    }
+
+    /** A JSON file lands where lite reads one, whatever the ingest's read mode: a file handed to a load is a file. Its
+     *  bytes are sent as lines, each whole. */
+    @Test
+    void aJsonFileLandsWhereLiteReadsOne() {
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES), deltas(TRADES))) {
+            String json = ingest.replace("<CSV>", "<JSON>");
+            for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+                assertEquals(List.of(), problems(json, on), on);
+            }
+            refused(json, "t::Billed", "is delivered as JSON files, which lite does not land on a BigQuery database yet");
+        }
+        ModelContext ctx = model(appended(TRADES).replace("<CSV>", "<JSON>"), "t::Trades", "t::File");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1,
+                DataRef.Parquet.PARQUET)), null, "the file a.parquet is Parquet: its ingest's files are JSON ones");
+        ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a", "a")), Set.of(), null);
+        assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"\\u0001\",\"header\":false}"),
+                "the file's bytes are sent as lines of one value");
+    }
+
+    /** A Parquet file is read by a database whose own reader reads one, the reader its ingest names where there are two. */
+    @Test
+    void aParquetFileLandsWhereItsDatabasesReaderReadsOne() {
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES), deltas(TRADES))) {
+            String parquet = ingest.replace("<CSV>", "<Parquet>");
+            assertEquals(List.of(), problems(parquet, "t::File"));
+            assertEquals(List.of(), problems(parquet, "t::Cloud"));
+            refused(parquet, "t::Server", "is delivered as Parquet files, which a Postgres database's own reader does not"
+                    + " read");
+            refused(parquet, "t::Billed", "is delivered as Parquet files, which lite does not land on a BigQuery project yet");
+        }
+        for (String scanned : List.of("useVectorizedScanner=true", "useVectorizedScanner=false",
+                "replaceInvalidCharacters=false")) {
+            String ingest = appended(TRADES).replace("<CSV>", "<Parquet(" + scanned + ")>");
+            assertEquals(List.of(), problems(ingest, "t::File"), scanned);
+            assertEquals(List.of(), problems(ingest, "t::Cloud"), scanned);
+        }
+        for (String on : List.of("t::File", "t::Cloud")) {
+            refused(appended(TRADES).replace("<CSV>", "<Parquet(replaceInvalidCharacters=true)>"), on,
+                    "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of"
+                            + " them is replaced");
+        }
+        DataRef named = new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1, DataRef.Parquet.PARQUET);
+        for (DataRef file : List.of(named, file("a", "a"))) {
+            ExecutionPlan plan = HistoryPlanner.load(model(appended(TRADES).replace("<CSV>", "<Parquet>"), "t::Trades",
+                    "t::File"), "t::D", "t::Trades", Map.of("TRADES", file), Set.of(), null);
+            assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"parquet\"}"), "the file is read as its ingest"
+                    + " says, whatever its reference calls it");
+        }
     }
 
     private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, String request,
@@ -299,9 +511,8 @@ class HistoryPlannerTest {
         for (List<String> by : List.of(List.<String>of(), List.of("DAY"), List.of("DESK", "DAY"))) {
             String partitioned = by.isEmpty() ? table + ";" : table + " ingestPartitionColumns=[ " + String.join(", ", by) + " ];";
             for (String ingest : List.of(deltas(partitioned), snapshots(partitioned))) {
-                ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
-                        "PRICES", file("a.csv", "a")), Set.of(), null);
-                String text = ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
+                String text = text(HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
+                        "PRICES", file("a.csv", "a")), Set.of(), null));
                 assertTrue(text.contains(" CLUSTER BY (" + Stream.concat(by.stream(), Stream.of("LAKE_OUT_ID")).map(c -> "\"" + c
                         + "\"").collect(Collectors.joining(", ")) + ");"), text);
                 String own = by.stream().map(c -> " AND \"t\".\"" + c + "\" IN (SELECT \"s\".\"" + c + "\" AS \"" + c
@@ -311,8 +522,399 @@ class HistoryPlannerTest {
         }
     }
 
+    /** A table is kept sorted as its dataset says, a time by its day: its rows arrive in that order, and a batch looks through
+     *  its file's own values of what it is sorted by, where every row it could change or be like has them. */
+    @Test
+    void aTableIsKeptSortedAsItsDatasetSays() {
+        String table = "TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], DESK: Varchar(9)[1], PX: Double ) pk=[ TS, SYMBOL,"
+                + " DESK ] storageLayoutClusterColumns=[ TS, SYMBOL ]";
+        String day = " AND CAST(\"t\".\"TS\" AS DATE) IN (SELECT CAST(\"s\".\"TS\" AS DATE)";
+        String symbol = " AND \"t\".\"SYMBOL\" IN (SELECT \"s\".\"SYMBOL\"";
+        String desks = " ingestPartitionColumns=[ DESK ];";
+        for (Map.Entry<String, List<Integer>> of : Map.of(
+                // how often a batch names its file's days and its file's symbols
+                appended(table + ";"), List.of(0, 0),
+                snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), List.of(0, 0),
+                deltas(table + ";"), List.of(3, 3),
+                // a key its file no longer has may be of any day, in its partition
+                snapshots(table + desks), List.of(1, 1)).entrySet()) {
+            String text = text(HistoryPlanner.load(model(of.getKey(), "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of("TICKS",
+                    file("a.csv", "a")), Set.of(), null));
+            assertTrue(text.contains(" CLUSTER BY (CAST(\"TS\" AS DATE), \"SYMBOL\");"), text);
+            assertTrue(text.contains("ORDER BY CAST(\"s\".\"TS\" AS DATE) NULLS LAST, \"s\".\"SYMBOL\" NULLS LAST, \"s\".\"TS\""
+                    + " NULLS LAST;"), text);
+            assertEquals(of.getValue(), Stream.of(day, symbol).map(n -> text.split(Pattern.quote(n), -1).length - 1).toList(), text);
+        }
+        for (String on : List.of("t::File", "t::Server")) {
+            assertEquals(HistoryPlanner.load(model(deltas(table + ";"), "t::Trades", on), "t::D", "t::Trades", Map.of("TICKS",
+                    file("a.csv", "a")), Set.of(), null), HistoryPlanner.load(model(deltas(table.replace(
+                            " storageLayoutClusterColumns=[ TS, SYMBOL ]", "") + ";"), "t::Trades", on), "t::D", "t::Trades",
+                    Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        }
+    }
+
+    /** Where a database reads no file straight into a table it keeps, and bills a statement for what it reads, every
+     *  file's rows wait in its session, and nothing a batch asks reads them back from a table. A table that keeps a key's
+     *  versions lies by its partitions and by when each row ended, and a batch says its file's own partitions as values
+     *  its text has worked out, which is what lets the database leave the others unread. A table is made only where the
+     *  catalog has none. */
+    @Test
+    void aBatchReadsItsFilesRowsInTheSessionWhereAStatementIsBilledForWhatItReads() {
+        String table = "PRICES( SERIES: Varchar(20)[1], DAY: StrictDate[1], PX: Double ) pk=[ SERIES, DAY ]";
+        String byDay = table + " ingestPartitionColumns=[ DAY ];";
+        Map<String, String> lies = Map.of(appended(table + ";"), "", snapshots(table + ";"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;", deltas(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;");
+        lies.forEach((ingest, by) -> {
+            ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES",
+                    file("a.csv", "a")), Set.of(), null);
+            assertEquals(List.of("Statement", "File"), ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
+                    .get(0)).steps().stream().map(s -> s.getClass().getSimpleName()).toList());
+            String text = text(plan);
+            assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
+            assertEquals(1, text.split("CREATE OR REPLACE TEMP TABLE `__landed_1` ", -1).length - 1, ingest);
+            assertTrue(text.contains("IF __missing THEN CREATE TABLE IF NOT EXISTS "), text);
+            assertEquals(!by.isEmpty(), text.contains(" CLUSTER BY "), text);
+            assertTrue(text.contains(")" + by), text);
+            assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
+            boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
+            // what says that a file's values are too many to list is a value of its own: a list that is none is read
+            // back as one of no values, which no kept row is among
+            assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT AS STRUCT"
+                    + " NOT (COUNT(DISTINCT `__s`.`DAY`) <= 2000 AND COUNT(DISTINCT `__s`.`DAY`) * (COALESCE(MAX(BYTE_LENGTH("
+                    + "CAST(`__s`.`DAY` AS STRING))), 0) + 64) <= 524288) AS many, IF(COUNT(DISTINCT `__s`.`DAY`) <= 2000"),
+                    -1).length - 1, text);
+            assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1.many OR `__t`.`DAY` IN UNNEST("
+                    + "__among.a1.few)) AND "), text);
+            assertFalse(text.contains("__among.a1 IS NULL"), text);
+        });
+        // a header that is read is told by its values, its loader keeping no order of lines: found once, and left out of
+        // the rows; a file with none has every line for a row
+        String headed = text(HistoryPlanner.load(model(appended(table + ";").replace("CSV", "CSV(parseHeader=true)"),
+                "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String every = text(HistoryPlanner.load(model(appended(table + ";"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String header = "`SERIES` = 'SERIES' AND `DAY` = 'DAY' AND `PX` = 'PX'";
+        assertTrue(headed.contains("WHEN (SELECT COUNTIF(" + header + ") FROM "), headed);
+        assertTrue(headed.contains(" WHERE NOT COALESCE(" + header + ", FALSE)) AS "), headed);
+        assertFalse(every.contains("COUNTIF(") || every.contains("WHERE NOT COALESCE("), every);
+        // a time's day by the first and the last of the file's, where the table lies by the time itself
+        String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
+                + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        assertTrue(ticks.contains(" CLUSTER BY `TS`, `SYMBOL`;"), ticks);
+        assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3.many OR `__t`.`SYMBOL` IN"
+                + " UNNEST(__among.a3.few))"), ticks);
+        assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
+        // all a text's lists share the room one variable has, so that no file is refused for what is told of it
+        String two = text(HistoryPlanner.load(model(deltas("POSITIONS( DAY: StrictDate[1], BOOK: Varchar(20)[1], QTY: BigInt )"
+                + " pk=[ DAY, BOOK ] ingestPartitionColumns=[ DAY, BOOK ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("POSITIONS", file("a.csv", "a")), Set.of(), null));
+        assertEquals(2, two.split(Pattern.quote(" + 64) <= 262144) AS many"), -1).length - 1, two);
+        // a name the text would read for one of its own
+        refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"
+                + " load's own statements on a BigQuery database would read for a name of theirs");
+        assertEquals(List.of(), problems(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Cloud"));
+    }
+
+    /** The one text that lands a batch where each statement is a trip. */
+    private static String text(ExecutionPlan plan) {
+        return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
+    }
+
+    /** A materialized view is no delivery: a deployment's checks and a load pass it by, and the ingest's other datasets
+     *  land as they did. A refresh lands it where a batch is sent a statement at a time, and a query reads it there; where
+     *  no refresh lands one yet, both are refused by name. */
+    @Test
+    void aLoadPassesAViewByAndARefreshLandsIt() {
+        String views = "Ingest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; EVERY( |#I{t::Trades.TRADES}# ) writeMode=AppendOnly; ]";
+        String mixed = "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + TRADES
+                + " TOTAL( |#I{t::Trades.TRADES}#->groupBy(~[ID], ~[ALL: x | $x.QTY : y | $y->sum()]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]";
+        // an ingest that says how its files write a time checks the columns of its files, which a view has none of
+        String written = mixed.replace("Delta<CSV>", "Delta<CSV(timestampFormat='yyyy-MM-dd HH:mm:ss')>");
+        for (String on : KEEPING) {
+            ModelContext says = model(written + "\n" + views, "t::Trades, t::Views", on);
+            assertEquals(List.of(), DeploymentPlanner.validate(says, "t::D"), on);
+            HistoryPlanner.load(says, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);
+            ModelContext ctx = model(mixed + "\n" + views, "t::Trades, t::Views", on);
+            assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::D"), on);
+            HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", file("a.csv", "a"), "TOTAL", file("b.csv", "b")), null,
+                    "takes one file for each dataset the deployment t::D lands of it, [TRADES]");
+            refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
+                    "the deployment t::D lands no dataset of t::Views");
+            Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
+            // where no refresh lands a view yet, its database is named
+            String unlanded = Map.of("t::Billed", "BigQuery").get(on);
+            // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
+            for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
+                for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
+                        + " \"t__Views\": {\"batchId\": 1}}"), "|#I{" + view + "|metadata}#")) {
+                    if (unlanded != null) {
+                        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
+                                .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view "
+                                        + view + ", which a refresh does not land on " + unlanded + " yet: the deployment"
+                                        + " t::D does not load it"), read);
+                    } else {
+                        Compiler.query(ctx, read).executionPlan("t::D");
+                    }
+                }
+            }
+            if (unlanded != null) {
+                for (String ingest : List.of("t::Trades", "t::Views")) {
+                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(ctx, "t::D",
+                            ingest, Set.of())).getMessage()).contains("the deployment t::D keeps its history on " + unlanded
+                                    + ", where a refresh does not land views yet"), ingest);
+                }
+            } else {
+                // a plan is its statements and nothing else: the same model plans the same refresh
+                assertEquals(HistoryPlanner.refresh(ctx, "t::D", "t::Trades", Set.of()), HistoryPlanner.refresh(ctx, "t::D",
+                        "t::Trades", Set.of()), on);
+                // a snapshot kept append only is refused for a view as it is for a file
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(ctx,
+                        "t::D", "t::Views", Set.of())).getMessage()).contains("the view t::Views.EVERY gives a snapshot of its"
+                                + " function's rows"), on);
+            }
+            if (unlanded == null) {
+                // a view reads what its deployment lands beside it
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(mixed
+                        + "\n" + views, "t::Views", on), "t::D", "t::Views", Set.of())).getMessage()).contains(
+                                "reads the dataset t::Trades.TRADES: the deployment t::D does not load it"), on);
+            }
+            // a view's rows are its function's, and a file's are a load's
+            assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                    appended(TRADES), "t::Trades", on), "t::D", "t::Trades", Set.of())).getMessage()).contains(
+                            "the deployment t::D lands no materialized view of t::Trades"), on);
+        }
+    }
+
+    /** Where a batch is one text, its session is in a schema, and a table whose name says none is read there. A refresh
+     *  names other ingests' tables: its session is where such tables are kept, as each one's load is, whenever it names
+     *  one, and in its own ingest's schema where every table it names says its own. */
+    @Test
+    void aRefreshInOneTextReadsATableWithNoSchemaWhereItsLoadKeepsIt() {
+        String views = " [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ] writeMode=BatchMilestoned;"
+                + " EVERY( |#I{t::Trades.TRADES|incoming}#->select(~[ID, QTY]) ) writeMode=AppendOnly; ]";
+        java.util.function.BiFunction<String, String, List<String>> texts = (feed, grouped) -> {
+            ExecutionPlan plan = HistoryPlanner.refresh(model(feed + "\nIngest t::Views" + grouped + views,
+                    "t::Trades, t::Views", "t::Cloud"), "t::D", "t::Views", Set.of());
+            return List.of(PlanJson.write(plan), text(plan));
+        };
+        // the feed's load keeps its tables where a name with no schema is read
+        assertTrue(PlanJson.write(HistoryPlanner.load(model(appended(TRADES), "t::Trades", "t::Cloud"), "t::D", "t::Trades",
+                Map.of("TRADES", file("a.csv", "a")), Set.of(), null)).contains("BEGIN USE SCHEMA \\\"PUBLIC\\\";"));
+        // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
+        // where the feed's tables are, which the text names with no schema
+        List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
+        assertTrue(mixed.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"VIEWS\\\"; USE SCHEMA"
+                + " \\\"PUBLIC\\\"; END"), mixed.getFirst());
+        for (String named : List.of("Create Table if not exists \"TRADES\"(", "Create Table if not exists"
+                + " \"BATCH_LOCK_T__TRADES\"(", "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
+                "Create Table if not exists \"VIEWS\".\"BIG\"(", "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ",
+                "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
+            assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
+        }
+        // each in a group of its own: every table says its schema, and the session is in the views' own
+        List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
+        assertTrue(apart.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"FEED\\\"; CREATE SCHEMA IF NOT EXISTS"
+                + " \\\"VIEWS\\\"; USE SCHEMA \\\"VIEWS\\\"; END"), apart.getFirst());
+        assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
+                apart.getLast());
+        // neither in a group: the session is where both are
+        List<String> bare = texts.apply(appended(TRADES), "");
+        assertTrue(bare.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), bare.getFirst());
+    }
+
+    /** A view's table is held to what a dataset's is, when its deployment is checked: a partition its key holds, a
+     *  name the database keeps whole, a table of its own. And its function's columns are held to their names when a
+     *  refresh is planned. */
+    @Test
+    void aViewsTableIsHeldAsADatasetsIs() {
+        String trades = appended(TRADES);
+        String rows = "|#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100)";
+        String longName = "V" + "x".repeat(63);
+        for (String on : KEEPING) {
+            java.util.function.Function<String, List<String>> problems = views -> DeploymentPlanner.validate(model(trades
+                    + "\nIngest t::Views [ " + views + " ]", "t::Trades, t::Views", on), "t::D");
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.V is partitioned by [QTY]"
+                    + " (ingestPartitionColumns), which its key [ID] does not hold: a key could be current in two partitions at"
+                    + " once (add it to pk)"), problems.apply("V( " + rows + " ) pk=[ ID ] ingestPartitionColumns=[ QTY ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Views.V and t::Views.v in one table: put one in"
+                    + " a dataset group of its own (datasetGroup=...)"), problems.apply("V( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned; v( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Trades.TRADES and t::Views.trades in one table:"
+                    + " put one in a dataset group of its own (datasetGroup=...)"), problems.apply("trades( " + rows
+                            + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
+                    + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            if (!on.equals("t::Billed")) {
+                // a column its function names as one its history adds, in other letters
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->rename(~QTY, ~Lake_In_Id) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that is named Lake_In_Id,"
+                                + " to a database the name of a column its history adds, whatever its letters' case"), on);
+            }
+            List<String> cut = problems.apply(longName + "( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;");
+            if (on.equals("t::Server")) {
+                assertEquals(List.of("the deployment t::D's materialized view t::Views." + longName + " has the name "
+                        + longName + ", of which a Postgres database keeps the first 63 bytes: two such names could be one"
+                        + " there"), cut, on);
+                // a column its function names, held when the refresh is planned
+                String column = "C" + "x".repeat(63);
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->extend(~" + column + ": r | $r.QTY) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that has the name " + column
+                                + ", of which a Postgres database keeps the first 63 bytes"), on);
+            } else {
+                assertEquals(List.of(), cut, on);
+            }
+        }
+    }
+
     private static ExecutionPlan load(ModelContext ctx, String digest, Set<String> mayBeEmpty) {
         return HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", digest)), mayBeEmpty, null);
+    }
+
+    private static final String KEPT = "Ingest t::Log Delta<CSV> writeMode=AppendOnly [ LOG( ID: BigInt[1], NOTE: Varchar(8) )"
+            + " pk=[ ID ]; ]\n" + snapshots(TRADES);
+
+    private static String sql(ModelContext ctx, String query) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(ctx, query).executionPlan("t::D").root()).sql().statement();
+    }
+
+    private static String at(String vector) {
+        return "->forVectorJSON('" + vector + "')";
+    }
+
+    private static final String AT = at("{\"t__Trades\": {\"batchId\": 102}, \"t__Log\": {\"batchId\": 7}}");
+
+    /** A read as of a batch is the filter on the two columns a batch writes, the same on a milestoned table and on an
+     *  appended one, whose read shows neither column; each ingest is read at its own batch. */
+    @Test
+    void aReadAsOfABatchIsAFilterOnTheColumnsABatchWrites() {
+        for (String on : KEEPING) {
+            ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
+            String trades = "|#I{t::Trades.TRADES}#";
+            assertEquals("select t0.id as id, t0.qty as qty, t0.lake_digest as lake_digest, t0.lake_in_id as lake_in_id,"
+                    + " 999999999 as lake_out_id\nfrom trades as t0\nwhere t0.lake_in_id <= 102 and t0.lake_out_id >= 102",
+                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", ""), on);
+            assertEquals(sql(ctx, trades + AT), sql(ctx, "|#>{t::Trades.TRADES}#" + AT), on);
+            assertEquals(sql(ctx, trades + AT), sql(ctx, "|meta::lakehouse::forVectorJSON(#I{t::Trades.TRADES}#,"
+                    + " '{\"t__Trades\": {\"batchId\": 102}}')"), on);
+            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
+            assertEquals("select t0.id as id, t0.note as note\nfrom log as t0\nwhere t0.lake_in_id <= 7 and t0.lake_out_id"
+                    + " >= 7", log, on);
+            String both = sql(ctx, trades + "->join(#I{t::Log.LOG}#->rename(~ID, ~LOG), JoinKind.INNER, {a, b|$a.QTY =="
+                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
+            assertTrue(both.contains("where t0.lake_in_id <= 102 and t0.lake_out_id >= 102") && both.contains(
+                    "where t2.lake_in_id <= 7 and t2.lake_out_id >= 7"), both);
+        }
+    }
+
+    /** A history target keeps an appended dataset's table with no key, since a later batch may bring one again: a count
+     *  of the rows of one key is counted there, never written as 1. A milestoned table's key, with the batch a row came
+     *  in, holds. */
+    @Test
+    void anAppendedDatasetsKeyIsNoKeyOfTheTableAHistoryTargetKeeps() {
+        for (String on : KEEPING) {
+            ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
+            String counted = "->extend(over(~%s), ~n:{p,w,r|1}:y|$y->count())";
+            assertTrue(sql(ctx, "|#I{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#>{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"),
+                    on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("[ID, LAKE_IN_ID]")).contains(" 1 AS "), on);
+        }
+    }
+
+    /** The record of a dataset's batches is its rows of the table beside the dataset's, nine columns none of which is
+     *  sure to hold a value, as legend-studio types them. */
+    @Test
+    void aDatasetsBatchesAreItsRowsOfTheRecordBesideItsTable() {
+        ModelContext ctx = model(KEPT.replace("Snapshot<CSV>", "Snapshot<CSV> datasetGroup=desk"), "t::Log, t::Trades",
+                "t::File");
+        ExecutionPlan.TdsResult read = (ExecutionPlan.TdsResult) Compiler.query(ctx, "|#I{t::Trades.TRADES|metadata}#")
+                .executionPlan("t::D").root();
+        assertEquals(List.of("table_name String", "batch_start_ts_utc DateTime", "batch_end_ts_utc DateTime",
+                "batch_status String", "table_batch_id Integer", "ingest_request_id String", "batch_source_info Variant",
+                "additional_metadata Variant", "batch_statistics Variant"), read.columns().stream().map(c -> c.name() + " "
+                        + c.type().substring(c.type().lastIndexOf(':') + 1)).toList());
+        assertTrue(read.columns().stream().allMatch(c -> c.multiplicity().toString().contains("0")), read.columns()
+                .toString());
+        assertTrue(read.sql().statement().contains("FROM \"desk\".\"batch_metadata\" AS t0\nWHERE CAST((t0.additional_metadata ->>"
+                + " 'ingest') AS VARCHAR) = 't::Trades' AND CAST((t0.additional_metadata ->> 'dataset') AS VARCHAR) ="
+                + " 'TRADES'"), read.sql().statement());
+        assertTrue(sql(ctx, "|#I{t::Log.LOG|metadata}#").contains("FROM batch_metadata AS t0\n"));
+    }
+
+    /** A read as of a batch reads no variable made outside its relation, whatever it holds and whatever it is named: its
+     *  rows, or the value worked out of them, were not read as of the batch. A variable made inside is read. (A
+     *  function's, a class's and a plain table's: parser.IngestAccessorTest.) */
+    @Test
+    void aReadAsOfABatchReadsNoVariableMadeOutsideItsRelation() {
+        ModelContext ctx = model(KEPT, "t::Log, t::Trades", "t::File");
+        String log = "#I{t::Log.LOG}#";
+        String outside = "was made outside it, and what it holds was not read as of the batch";
+        // a relation, under the name a lambda inside gives its row, and under a join's
+        refusedRead(ctx, "{|let rows = " + log + "->filter(r|$r.ID > 1); $rows" + AT + ";}", "$rows " + outside);
+        refusedRead(ctx, "{|let r = " + log + "; $r" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let r = " + log + "; $r->filter(r|$r.ID > 1)" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let r = #I{t::Trades.TRADES}#; $r->filter(r|$r.QTY > 1)" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let a = " + log + "; $a->join(#I{t::Trades.TRADES}#->rename(~ID, ~X), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.QTY})" + AT + ";}", "$a " + outside);
+        // a value worked out of rows read as they are now, and one the query is given
+        refusedRead(ctx, "{|let n = " + log + "->size(); " + log + "->filter(x|$x.ID < $n)" + AT + ";}", "$n " + outside);
+        refusedRead(ctx, "{n: Integer[1]|" + log + "->filter(x|$x.ID < $n)" + AT + "}", "$n " + outside,
+                "apply forVectorJSON to the dataset's read itself, and write the rest after it");
+        // written after the call, either is read; and so is every variable made inside the relation
+        String at = "\nWHERE t0.LAKE_IN_ID <= 7 AND t0.LAKE_OUT_ID >= 7";
+        assertTrue(sql(ctx, "{n: Integer[1]|" + log + AT + "->filter(x|$x.ID < $n)}").contains(at));
+        assertTrue(sql(ctx, "{|let n = " + log + "->size(); " + log + AT + "->filter(x|$x.ID < $n);}").contains(at));
+        assertTrue(sql(ctx, "|" + log + "->filter(r|$r.ID > 1)->extend(~NEXT: r|$r.ID + 1)->filter(x|let k = $x.NEXT + 1;"
+                + " $k > 3;)" + AT).contains(at));
+        // a match's branch names its value itself, with an argument beside it or without
+        for (String matched : List.of("->filter(x|$x.ID->match([i:Integer[1]|$i > 1]))",
+                "->filter(x|$x.ID->match([s:String[1]|false, i:Integer[1]|$i > 1]))",
+                "->filter(x|$x.ID->match([{i:Integer[1], k:Integer[1]|$i > $k}], 3))",
+                "->extend(~N: x|$x.NOTE->match([s:String[1]|$s, a:Any[*]|'none']))")) {
+            assertTrue(sql(ctx, "|" + log + matched + AT).contains(at), matched);
+        }
+    }
+
+    private static void refusedRead(ModelContext ctx, String query, String... words) {
+        RuntimeException e = assertThrows(RuntimeException.class, () -> sql(ctx, query), query);
+        for (String word : words) {
+            assertTrue(String.valueOf(e.getMessage()).contains(word), word + " in: " + e.getMessage());
+        }
+    }
+
+    @Test
+    void aVectorThatDoesNotGiveEachIngestReadItsBatchIsRefusedByName() {
+        ModelContext ctx = model(KEPT, "t::Log, t::Trades", "t::File");
+        String log = "|#I{t::Log.LOG}#";
+        String shape = "forVectorJSON's vector is a JSON object that gives each ingest its batch";
+        refusedRead(ctx, log + at("{\"t__Trades\": {\"batchId\": 102}}"), "names no batch of the ingest t::Log",
+                "[t__Trades]", "\"t__Log\"");
+        refusedRead(ctx, log + at("{\"t::Log\": {\"batchId\": 1}}"), "names no batch of the ingest t::Log");
+        refusedRead(ctx, log + at("t__Log"), shape, "is not JSON");
+        refusedRead(ctx, log + at("[1]"), shape, "is no object");
+        for (String given : List.of("7", "{\"batchId\": \"7\"}", "{\"batchId\": 7.5}", "{\"batch\": 7}", "{}",
+                "{\"batchId\": 7, \"watermark\": 1}", "null")) {
+            refusedRead(ctx, log + at("{\"t__Log\": " + given + "}"), shape, "what it gives \"t__Log\" is not");
+        }
+        refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 0}}"), "the batch 0", "numbered from 1");
+        refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 999999999}}"), "the batch 999999999", "no batch has closed");
+        refusedRead(ctx, "{v: String[1]|#I{t::Log.LOG}#->forVectorJSON($v)}", "where they are written", "in a variable");
+        refusedRead(ctx, log + AT + AT, "is a dataset's history already");
+        refusedRead(ctx, "|#I{t::Log.LOG|metadata}#" + AT, "is a dataset's history already");
+        // a vector may name ingests the relation does not read
+        assertEquals(sql(ctx, log + at("{\"t__Log\": {\"batchId\": 7}}")), sql(ctx, log + AT));
     }
 
     /** A query on a deployment with a history target alone runs there, and a page lists its tables with why it opens

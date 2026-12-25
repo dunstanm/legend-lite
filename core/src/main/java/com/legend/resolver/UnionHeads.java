@@ -113,7 +113,8 @@ final class UnionHeads {
         List<StackBuilder.Arm> arms = new ArrayList<>(members.size());
         for (Member m : members) {
             ClassSource branch = new ClassSource(cs.mappingFqn(), spec.classFqn(),
-                    ClassSource.UNION_SET_ID, m.pipe(), MEMBER_VAR, m.leaves(), m.row(), cs.context());
+                    ClassSource.UNION_SET_ID, m.pipe(), MEMBER_VAR, m.leaves(), m.row(), cs.merged(),
+                    cs.context());
             arms.add(new StackBuilder.Arm(branch, m.pipe(), new TypedNavigate.Route(
                     m.pipe(), m.pipe(), m.cond(), m.keys(), m.keys())));
         }
@@ -283,7 +284,7 @@ final class UnionHeads {
                     + " '" + h0 + "' of '" + cs.classFqn()
                     + "' (a non-class navigate target) is not supported yet");
         }
-        ClassSource target = sources.stepTarget(cs, tg.classFqn(), nav);
+        ClassSource target = sources.navTarget(cs, tg.classFqn(), nav, h0);
         NavMaterializer.NavMat mat = navMaterializer.navTargetMaterialized(
                 temporal, target, tg.classFqn(), new ArrayList<>(navTails), h0, TemporalContext.NONE);
         TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, h0,

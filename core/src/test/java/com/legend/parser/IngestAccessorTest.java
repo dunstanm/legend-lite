@@ -5,6 +5,8 @@ package com.legend.parser;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.error.LakehouseFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.protocol.ProtocolEmitter;
@@ -24,6 +26,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,6 +79,10 @@ class IngestAccessorTest {
             }
             Class m::Quote { id: Integer[1]; name: String[0..1]; }
             function m::quotes(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{m::Feed.QUOTES}#->latest() }
+            function m::at(f: meta::pure::metamodel::function::Function<{->meta::pure::metamodel::relation::Relation<Any>[1]}>[1]): Any[*]
+            {
+              $f->eval()->forVectorJSON('{"m__Feed": {"batchId": 1}}')
+            }
 
             ###Mapping
             Mapping m::M
@@ -91,8 +98,12 @@ class IngestAccessorTest {
 
     /** {@code query} run on DuckDB, the rows {@code m::Conn} declares landed first. */
     private static List<List<Object>> run(String query) {
+        return run(MODEL, query);
+    }
+
+    private static List<List<Object>> run(String model, String query) {
         try (Sessions.Session session = DUCKDB.openSession()) {
-            return Lean.established(MODEL, query, "m::RT", session).rows();
+            return Lean.established(model, query, "m::RT", session).rows();
         }
     }
 
@@ -106,6 +117,28 @@ class IngestAccessorTest {
         for (String word : words) {
             assertTrue(String.valueOf(e.getMessage()).contains(word), word + " in: " + e.getMessage());
         }
+    }
+
+    /** The part of the Lakehouse {@code query} is refused for: the first refusal's in the causes that names one. */
+    private static @com.legend.base.Nullable LakehouseFeature part(String query) {
+        for (Throwable t = assertThrows(RuntimeException.class, () -> run(query), query); t != null; t = t.getCause()) {
+            if (t instanceof NotImplementedException refusal && refusal.lakehouse() != null) {
+                return refusal.lakehouse();
+            }
+        }
+        return null;
+    }
+
+    /** What the Lakehouse does not build yet is refused under the name of its part of the Lakehouse, which the parity
+     *  catalog has no feature for; a mistake of the query's own names none. */
+    @Test
+    void aRefusalOfWhatIsNotBuiltNamesItsPartOfTheLakehouse() {
+        String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
+        // the batches a view has not read yet are its refresh's to read: a query's own mistake, which names no part
+        assertNull(part("|#I{m::Feed.QUOTES|incoming}#"));
+        assertEquals(LakehouseFeature.READING_THE_PAST, part("|m::quotes()" + at));
+        assertEquals(LakehouseFeature.READING_THE_PAST, part("{v: String[1]|#I{m::Feed.QUOTES}#->forVectorJSON($v)}"));
+        assertNull(part("|#I{m::Feed.NOPE}#"));
     }
 
     @Test
@@ -221,12 +254,68 @@ class IngestAccessorTest {
         refused("|#I{m::Nope.TRADES}#", "#I{m::Nope.TRADES}#", "m::Nope", "does not declare");
         refused("|#I{m::DB.KEPT}#", "m::DB", "does not declare");
         refused("|#I{m::Feed.NOPE}#", "the ingest m::Feed has no dataset 'NOPE'", "TRADES", "QUOTES");
-        for (Qualifier q : Qualifier.values()) {
-            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#",
-                    "without '|" + q.word() + "'");
+        // which batches a view has not read is its refresh's to say: a query has no such place in a dataset's batches
+        String plain = "{ #I{m::Feed.QUOTES}#->latest() }";
+        assertTrue(MODEL.contains(plain));
+        for (Qualifier q : List.of(Qualifier.INCOMING, Qualifier.INCOMING_MILESTONED)) {
+            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "the rows of the batches of the table QUOTES of m::Feed that a"
+                    + " materialized view has not read yet", "only a view's function reads them, as a refresh lands the"
+                            + " view");
+            // the same read, brought in by the function a class is mapped to
+            String mapped = MODEL.replace(plain, "{ #I{m::Feed.QUOTES|" + q.word() + "}# }");
+            RuntimeException e = assertThrows(RuntimeException.class, () -> run(mapped,
+                    "|m::Quote.all()->project(~[id: x|$x.id, name: x|$x.name])"), q.word());
+            assertTrue(String.valueOf(e.getMessage()).contains("the rows of the batches of the table QUOTES of m::Feed that"
+                    + " a materialized view has not read yet (|incoming): only a view's function reads them, as a refresh"
+                    + " lands the view"), e.getMessage());
         }
-        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the dataset's batches");
-        refused("|#I{m::Feed.QUOTES|incoming}#", "materialized view");
+        // nor is a class mapped to such a read written to: the table a write names keeps the read's mark
+        RuntimeException write = assertThrows(RuntimeException.class, () -> run(MODEL.replace(plain,
+                "{ #I{m::Feed.QUOTES|incoming}# }"), "|#TDS\nk\n1\n#->meta::legend::lite::deleteInstances(m::Quote, ~k)"));
+        assertTrue(String.valueOf(write.getMessage()).contains("the rows of the batches of the table QUOTES of m::Feed that"
+                + " a materialized view has not read yet (|incoming): only a view's function reads them"),
+                write.getMessage());
+    }
+
+    /** A dataset's milestoned rows are its rows: legend-studio types the two alike, and lite keeps one table a
+     *  dataset. */
+    @Test
+    void aDatasetsMilestonedRowsAreItsRows() {
+        for (String dataset : List.of("m::Feed.QUOTES", "m::Feed.TRADES", "m::Risk.CAPS")) {
+            assertEquals(plan("|#I{" + dataset + "}#"), plan("|#I{" + dataset + "|milestoned}#"), dataset);
+        }
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#I{m::Feed.QUOTES|milestoned}#->latest()->select(~[ID])->sort(~ID->ascending())"));
+    }
+
+    /** The record of a dataset's batches, and its rows as of a batch, are a history target's: on a runtime, of which
+     *  lite cannot tell what it keeps, each is refused by name. */
+    @Test
+    void whatAHistoryTargetKeepsIsRefusedByNameOnARuntime() {
+        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the batches of the table QUOTES of m::Feed",
+                "runtime 'm::RT' is no deployment");
+        refused("|#I{m::Risk.CAPS}#->forVectorJSON('{\"m__Risk\": {\"batchId\": 1}}')",
+                "the table DESK.CAPS of m::Risk as it was at a batch", "runtime 'm::RT' is no deployment");
+    }
+
+    /** A read as of a batch reaches the datasets read where the relation is written, and no other: what could bring
+     *  rows from elsewhere is refused by name. */
+    @Test
+    void aReadAsOfABatchReachesOnlyWhatItsRelationWrites() {
+        String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
+        String reached = "where the read is written in its relation";
+        refused("|m::quotes()" + at, reached, "what the function m::quotes reads is not reached");
+        refused("|m::Quote.all()->project(~[id: x|$x.id])" + at, reached, "the class m::Quote");
+        refused("|#>{m::DB.KEPT}#" + at, "the table KEPT of m::DB, which no ingest makes", "no batches");
+        // held in a variable, each is made outside the relation: a function, a function handed in, a class's objects
+        String outside = "was made outside it, and what it holds was not read as of the batch";
+        refused("|m::quotes__Relation_1_->eval()" + at, reached);
+        refused("{|let f = m::quotes__Relation_1_; $f->eval()" + at + ";}", reached, "$f " + outside);
+        refused("|m::at({|#I{m::Feed.QUOTES}#->select(~ID)})", reached, "$f " + outside);
+        refused("{|let q = m::Quote.all(); $q->project(~[id: x|$x.id])" + at + "->from(m::M, m::RT);}", reached,
+                "$q " + outside);
+        // through a store that includes the ingest, a dataset's table is the dataset's
+        refused("|#>{m::DB.QUOTES}#" + at, "the table QUOTES of m::DB as it was at a batch", "runtime 'm::RT'");
     }
 
     private static String json(String value) {

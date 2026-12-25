@@ -1332,14 +1332,13 @@ public final class NameResolver {
                 }
                 yield new ClassMapping.Relational(className, r.setId(), r.extendsSetId(),
                         r.root(), mainTable, filter, r.distinct(),
-                        groupBy, primaryKey, props, r.sourceUrl(),
-                        r.propertyTargetSets(), agg);
+                        groupBy, primaryKey, props, r.propertyTargetSets(), agg);
             }
             case ClassMapping.Union u -> {
                 String className = resolveName(u.className(), scope);
                 yield className.equals(u.className()) ? u
                         : new ClassMapping.Union(className, u.setId(),
-                                u.extendsSetId(), u.root(), u.memberSetIds());
+                                u.extendsSetId(), u.root(), u.memberSetIds(), u.merge());
             }
             case ClassMapping.Inheritance ih -> {
                 String className = resolveName(ih.className(), scope);
@@ -1709,7 +1708,7 @@ public final class NameResolver {
         List<ServiceDefinition.KeyedExecution> ks = new java.util.ArrayList<>(executions.size());
         for (ServiceDefinition.KeyedExecution k : executions) {
             ServiceDefinition.RuntimeComponents c = k.components();
-            ks.add(new ServiceDefinition.KeyedExecution(k.keyValue(),
+            ks.add(new ServiceDefinition.KeyedExecution(k.masterKey(), k.keyValue(),
                     k.mapping() == null ? null : resolveName(k.mapping(), scope),
                     k.runtime() == null ? null : resolveName(k.runtime(), scope),
                     k.embeddedRuntime() == null ? null : resolveRuntime(k.embeddedRuntime(), scope),

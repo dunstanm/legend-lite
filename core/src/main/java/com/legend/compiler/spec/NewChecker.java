@@ -84,17 +84,14 @@ final class NewChecker {
      * optional; the AllVersions ctor key supplies its base; the
      * generated-source escape ({@link Env#lenientNew}) exempts
      * mapping-synth ctors exactly as pure exempts generated sources. */
-    private static void requireAllRequired(Typer t, NewInstance ni) {
+    private static void requireAllRequired(Typer t, String classFqn, java.util.Set<String> bound) {
         java.util.Set<String> supplied = new java.util.HashSet<>();
-        ni.properties().forEach(kb -> {
-            String k = kb.key();
-            supplied.add(k.endsWith("AllVersions")
-                    ? k.substring(0, k.length() - "AllVersions".length())
-                    : k);
-        });
+        bound.forEach(k -> supplied.add(k.endsWith("AllVersions")
+                ? k.substring(0, k.length() - "AllVersions".length())
+                : k));
         java.util.ArrayDeque<String> walk = new java.util.ArrayDeque<>();
         java.util.Set<String> seenClasses = new java.util.HashSet<>();
-        walk.add(ni.className());
+        walk.add(classFqn);
         while (!walk.isEmpty()) {
             String cf = walk.poll();
             if (!seenClasses.add(cf)) {
@@ -113,7 +110,7 @@ final class NewChecker {
                     throw new TypeInferenceException(
                             "Missing value(s) for required property '"
                             + s.name() + "' which has a multiplicity of "
-                            + b.text() + " for type " + ni.className());
+                            + b.text() + " for type " + classFqn);
                 }
             }
             walk.addAll(tc.get().superClassFqns());
@@ -122,10 +119,10 @@ final class NewChecker {
 
     /** A property's refusal in a relational set function's constructor: written in the property's place, typed as
      *  the property is declared, and told to the function's compile ({@link Env#refused}). */
-    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, NewInstance ni, Property prop,
+    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, String classFqn, Property prop,
             RuntimeException refused, Env env) {
         com.legend.compiler.spec.typed.TypedRefusal refusal = new com.legend.compiler.spec.typed.TypedRefusal(
-                name, ni.className(), refused, new ExprType(prop.type(), prop.multiplicity()));
+                name, classFqn, refused, new ExprType(prop.type(), prop.multiplicity()));
         env.refused(refusal);
         return refusal;
     }
@@ -135,70 +132,104 @@ final class NewChecker {
         if (json != null) {
             return json;
         }
-        if (t.model().findClass(ni.className()).isEmpty()) {
-            throw new TypeInferenceException("unknown class '" + ni.className() + "' in ^" + ni.className() + "(…)");
-        }
+        String classFqn = ni.className();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
-        ni.properties().forEach(kb -> {
-            String name = kb.key();
-            com.legend.protocol.spec.KeyExpression key = kb.expression();
-            if (key.isLocal()) {
-                // mapping-LOCAL property (+id: Integer[1]: COL): owned by
-                // the MAPPING, not the class (engine local-property
-                // semantics) — no class property to validate against; the
-                // value's own type stands (the normalizer emitted both)
-                properties.put(name, t.synthRecordField(key.value(), env));
-                return;
+        requireClass(t, classFqn);
+        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression(), null, properties, env));
+        return made(t, classFqn, ni.typeArguments(), properties,
+                com.legend.compiler.spec.typed.Evaluation.of(ni), env);
+    }
+
+    /** The instance a relational set builds from one row of type {@code row}, from the set's record: each line bound
+     *  as a construction written in Pure binds it, a line that reads one column typed as that read
+     *  ({@link Typer#declaredColumn}) where it does not stand typed already (its parent's, {@link ExtendedSet}). */
+    static TypedSpec ofSet(Typer t, com.legend.model.SetBody set, Type.RelationType row, Env env) {
+        String classFqn = set.classFqn();
+        Map<String, TypedSpec> properties = new LinkedHashMap<>();
+        requireClass(t, classFqn);
+        for (com.legend.model.SetBody.Line line : set.lines()) {
+            String column = line.column();
+            bind(t, classFqn, line.property(), line.value(), column == null || t.pretyped(line.value().value())
+                    ? null : () -> t.declaredColumn(set.row().name(), row, column, line.one()), properties, env);
+        }
+        return made(t, classFqn, java.util.List.of(), properties,
+                com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
+    }
+
+    private static void requireClass(Typer t, String classFqn) {
+        if (t.model().findClass(classFqn).isEmpty()) {
+            throw new TypeInferenceException("unknown class '" + classFqn + "' in ^" + classFqn + "(…)");
+        }
+    }
+
+    /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. {@code read}: the
+     *  value's typing where its writer knows it without its Pure, or null where the Pure is typed. */
+    private static void bind(Typer t, String classFqn, String name, com.legend.protocol.spec.KeyExpression key,
+            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read,
+            Map<String, TypedSpec> properties, Env env) {
+        if (key.isLocal()) {
+            // mapping-LOCAL property (+id: Integer[1]: COL): owned by
+            // the MAPPING, not the class (engine local-property
+            // semantics) — no class property to validate against; the
+            // value's own type stands (the normalizer emitted both)
+            properties.put(name, t.synthRecordField(key.value(), env));
+            return;
+        }
+        java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
+                // the SYNTHETIC milestoned sweep KEY (<base>AllVersions
+                // on a temporal-class end — real pure GENERATES it;
+                // same base-name rule as GraphFetchChecker): the ctor
+                // key validates against the BASE property
+                .or(() -> name.endsWith("AllVersions")
+                        ? t.model().findProperty(classFqn,
+                                name.substring(0, name.length()
+                                        - "AllVersions".length()))
+                        : java.util.Optional.empty());
+        // a temporal class's GENERATED date (businessDate, processingDate, milestoning): real pure adds it to the
+        // class, so a constructor may set it (^Classification(businessDate=$bd), legend-engine's
+        // TestMilestonedPropertyUsageInFunctionExpresions); the one registry, Temporal.generatedMember
+        Property prop = declared.or(() -> generated(t, classFqn, name)).orElseThrow(() ->
+                new TypeInferenceException("class '" + classFqn + "' has no property '" + name + "'"));
+        TypedSpec value;
+        try {
+            value = conforming(t, classFqn, name, prop, key, read, env);
+        } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
+            // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
+            // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
+            // use (the normalizer on demand; the user's ruling of 2026-12-17, register
+            // relational-mapping-type-at-compile); a body the user wrote as Pure is refused whole
+            if (!env.setFunction()) {
+                throw refused;
             }
-            java.util.Optional<Property> declared = t.model().findProperty(ni.className(), name)
-                    // the SYNTHETIC milestoned sweep KEY (<base>AllVersions
-                    // on a temporal-class end — real pure GENERATES it;
-                    // same base-name rule as GraphFetchChecker): the ctor
-                    // key validates against the BASE property
-                    .or(() -> name.endsWith("AllVersions")
-                            ? t.model().findProperty(ni.className(),
-                                    name.substring(0, name.length()
-                                            - "AllVersions".length()))
-                            : java.util.Optional.empty());
-            // a temporal class's GENERATED date (businessDate, processingDate, milestoning): real pure adds it to the
-            // class, so a constructor may set it (^Classification(businessDate=$bd), legend-engine's
-            // TestMilestonedPropertyUsageInFunctionExpresions); the one registry, Temporal.generatedMember
-            Property prop = declared.or(() -> generated(t, ni.className(), name)).orElseThrow(() ->
-                    new TypeInferenceException("class '" + ni.className() + "' has no property '" + name + "'"));
-            TypedSpec value;
-            try {
-                value = conforming(t, ni, name, prop, key, env);
-            } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
-                // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
-                // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
-                // use (the normalizer on demand; the user's ruling of 2026-12-17, register
-                // relational-mapping-type-at-compile); a body the user wrote as Pure is refused whole
-                if (!env.setFunction()) {
-                    throw refused;
-                }
-                value = refusal(name, ni, prop, refused, env);
-            }
-            if (declared.isEmpty()) {
-                // the generated date's value is typed as any other; lite's instances carry the properties their class
-                // declares (ClassLayouts), so the value is left in its place as a refusal: the model compiles (a gap
-                // of lite's fails no compile, docs/decisions/check-what-is-asked.md), and a query that builds the
-                // instance is refused where it is resolved (resolver.StoreEscapees), never a struct without the field
-                value = new com.legend.compiler.spec.typed.TypedRefusal(name, ni.className(),
-                        new com.legend.error.NotImplementedException("a temporal class's generated date '" + name
-                                + "' set by a constructor of '" + ni.className() + "' is not supported yet: lite's"
-                                + " instances carry the properties their class declares"),
-                        new ExprType(prop.type(), prop.multiplicity()));
-            }
-            if (properties.put(name, value) != null && env.setFunction()) {
-                // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded
-                // mapping's. A second binding is its mapping's second line of a data type's property (the
-                // expansion writes one for nothing else), and no one value is the property's: refused, as a
-                // value the property cannot hold is, where a query reads it. A constructor the user wrote keeps
-                // its last binding, as before
-                properties.put(name, refusal(name, ni, prop, new TypeInferenceException("property '" + name
-                        + "' of '" + ni.className() + "' has two mappings, and a property takes one"), env));
-            }
-        });
+            value = refusal(name, classFqn, prop, refused, env);
+        }
+        if (declared.isEmpty()) {
+            // the generated date's value is typed as any other; lite's instances carry the properties their class
+            // declares (ClassLayouts), so the value is left in its place as a refusal: the model compiles (a gap
+            // of lite's fails no compile, docs/decisions/check-what-is-asked.md), and a query that builds the
+            // instance is refused where it is resolved (resolver.StoreEscapees), never a struct without the field
+            value = new com.legend.compiler.spec.typed.TypedRefusal(name, classFqn,
+                    new com.legend.error.NotImplementedException("a temporal class's generated date '" + name
+                            + "' set by a constructor of '" + classFqn + "' is not supported yet: lite's"
+                            + " instances carry the properties their class declares"),
+                    new ExprType(prop.type(), prop.multiplicity()));
+        }
+        if (properties.put(name, value) != null && env.setFunction()) {
+            // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded
+            // mapping's. A second binding is its mapping's second line of a data type's property (the
+            // expansion writes one for nothing else), and no one value is the property's: refused, as a
+            // value the property cannot hold is, where a query reads it. A constructor the user wrote keeps
+            // its last binding, as before
+            properties.put(name, refusal(name, classFqn, prop, new TypeInferenceException("property '" + name
+                    + "' of '" + classFqn + "' has two mappings, and a property takes one"), env));
+        }
+    }
+
+    /** The construction of {@code classFqn} its bindings make: its required properties bound, its declared defaults
+     *  taken, typed as the class. {@code typeArguments}: the type arguments it was written with. */
+    private static TypedSpec made(Typer t, String classFqn, java.util.List<com.legend.protocol.TypeExpression>
+            typeArguments, Map<String, TypedSpec> properties, com.legend.compiler.spec.typed.Evaluation evaluation,
+            Env env) {
         // MISSING-REQUIRED validation (Part-1 fix, 2026-08-26 — real
         // pure's NewValidator:132 rejects at COMPILE time; our lowering
         // was emitting a NULL slot that flowed to a silent null value
@@ -208,7 +239,7 @@ final class NewChecker {
         // — pure's own Association skip); a multiplicity admitting 0
         // is optional. The AllVersions ctor key supplies its base.
         if (!env.lenientNew()) {
-            requireAllRequired(t, ni);
+            requireAllRequired(t, classFqn, properties.keySet());
         }
         // DECLARED DEFAULTS (real pure's constructor: an unspelled property
         // with a declared default value takes it — FunctionCall.distinct =
@@ -216,7 +247,7 @@ final class NewChecker {
         // every downstream reader (folds, lowering, the verdict) sees one shape
         java.util.ArrayDeque<String> dwalk = new java.util.ArrayDeque<>();
         java.util.Set<String> dseen = new java.util.HashSet<>();
-        dwalk.add(ni.className());
+        dwalk.add(classFqn);
         while (!dwalk.isEmpty()) {
             String cf = dwalk.poll();
             if (!dseen.add(cf)) {
@@ -227,9 +258,10 @@ final class NewChecker {
                 continue;
             }
             for (Property p : tc.get().properties()) {
-                if (p instanceof Property.Stored s && s.defaultValue() != null
+                if (p instanceof Property.Stored s && s.defaultValue()
+                                instanceof com.legend.protocol.spec.ValueSpecification written
                         && !properties.containsKey(s.name())) {
-                    properties.put(s.name(), t.synth(s.defaultValue(), env));
+                    properties.put(s.name(), t.inEditionOf(cf, () -> t.typeBody(written, env, Expected.infer())));
                 }
             }
             dwalk.addAll(tc.get().superClassFqns());
@@ -238,44 +270,44 @@ final class NewChecker {
         // as Pair<t(first), t(second)> — its generic params ARE its property
         // types; a raw ClassType broke zip-over-pair-literals at the
         // lowering boundary.
-        if (ni.className().equals(com.legend.compiler.element.type.PlatformTypes.PAIR)) {
+        if (classFqn.equals(com.legend.compiler.element.type.PlatformTypes.PAIR)) {
             TypedSpec first = properties.get("first");
             TypedSpec second = properties.get("second");
             if (first != null && second != null) {
-                return new TypedNewInstance(ni.className(), properties,
-                        new ExprType(new Type.GenericType(ni.className(),
+                return new TypedNewInstance(classFqn, properties,
+                        new ExprType(new Type.GenericType(classFqn,
                                 java.util.List.of(first.info().type(), second.info().type())),
-                                Multiplicity.Bounded.ONE), com.legend.compiler.spec.typed.Evaluation.of(ni));
+                                Multiplicity.Bounded.ONE), evaluation);
             }
         }
         // ^List(values=...) types as List<t(values)> — same principle: the
         // generic param IS the values collection's element type.
-        if (ni.className().equals(com.legend.compiler.element.type.PlatformTypes.LIST)) {
+        if (classFqn.equals(com.legend.compiler.element.type.PlatformTypes.LIST)) {
             TypedSpec values = properties.get("values");
             // an EXPLICIT type argument (^List<PropertyPathNode>() — the
             // empty typed list the lineage scans seed) is the element type;
             // otherwise the values collection's
-            Type elem = !ni.typeArguments().isEmpty()
-                    ? t.namedType(ni.typeArguments().get(0))
+            Type elem = !typeArguments.isEmpty()
+                    ? t.namedType(typeArguments.get(0))
                     : values != null ? values.info().type()
                     : new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.ANY);
-            return new TypedNewInstance(ni.className(), properties,
-                    new ExprType(new Type.GenericType(ni.className(), java.util.List.of(elem)),
-                            Multiplicity.Bounded.ONE), com.legend.compiler.spec.typed.Evaluation.of(ni));
+            return new TypedNewInstance(classFqn, properties,
+                    new ExprType(new Type.GenericType(classFqn, java.util.List.of(elem)),
+                            Multiplicity.Bounded.ONE), evaluation);
         }
         // EXPLICIT generic instantiation (^Result<SelectSQLQuery>(...)):
         // the spelled type arguments RIDE the instance type — dropping
         // them made the value a raw ClassType and failed conformance
         // against generic-typed properties (the post-processor hooks)
-        if (!ni.typeArguments().isEmpty()) {
-            java.util.List<Type> args = ni.typeArguments().stream()
+        if (!typeArguments.isEmpty()) {
+            java.util.List<Type> args = typeArguments.stream()
                     .map(t::namedType).toList();
-            return new TypedNewInstance(ni.className(), properties,
-                    new ExprType(new Type.GenericType(ni.className(), args),
-                            Multiplicity.Bounded.ONE), com.legend.compiler.spec.typed.Evaluation.of(ni));
+            return new TypedNewInstance(classFqn, properties,
+                    new ExprType(new Type.GenericType(classFqn, args),
+                            Multiplicity.Bounded.ONE), evaluation);
         }
-        return new TypedNewInstance(ni.className(), properties,
-                new ExprType(new Type.ClassType(ni.className()), Multiplicity.Bounded.ONE), com.legend.compiler.spec.typed.Evaluation.of(ni));
+        return new TypedNewInstance(classFqn, properties,
+                new ExprType(new Type.ClassType(classFqn), Multiplicity.Bounded.ONE), evaluation);
     }
 
     /** The value of {@code name}, typed and checked against its declared property {@code prop}: its type must conform
@@ -287,15 +319,17 @@ final class NewChecker {
                 : java.util.Optional.of(new Property.Stored(name, member.type(), member.multiplicity(), false, false));
     }
 
-    private static TypedSpec conforming(Typer t, NewInstance ni, String name, Property prop,
-            com.legend.protocol.spec.KeyExpression key, Env env) {
-        TypedSpec value = t.synthRecordField(key.value(), env);
+    private static TypedSpec conforming(Typer t, String classFqn, String name, Property prop,
+            com.legend.protocol.spec.KeyExpression key,
+            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
+        TypedSpec known = read == null ? null : read.get();
+        TypedSpec value = known != null ? known : t.synthRecordField(key.value(), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
             String v = String.valueOf(key.value());
             throw new TypeInferenceException("property '" + name + "' of '"
-                    + ni.className() + "': " + e.getMessage()
+                    + classFqn + "': " + e.getMessage()
                     + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)
                     + ")");
         }
@@ -317,7 +351,7 @@ final class NewChecker {
                     || (actual.upper() != null && actual.upper() <= declared.upper());
             if (!lowOk || !highOk) {
                 throw new TypeInferenceException("property '" + name + "' of '"
-                        + ni.className() + "' declares multiplicity " + declared
+                        + classFqn + "' declares multiplicity " + declared
                         + " but the value has " + actual);
             }
         }

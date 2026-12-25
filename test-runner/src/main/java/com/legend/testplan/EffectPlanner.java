@@ -201,7 +201,7 @@ public final class EffectPlanner {
                 declared.get(c), () -> "loadCsvToDbTable: no declared type for column '" + c + "' of " + qualified))
                 .toList();
         SqlDml.LoadCsv load = new SqlDml.LoadCsv(schema, table.table(), quoting, columns, quoted, types,
-                csv.delimiter(), csv.quote(), SIZE_LIMIT_MEGABYTES);
+                csv.delimiter(), java.util.Objects.requireNonNull(csv.quote()), SIZE_LIMIT_MEGABYTES);
         SqlDialect.CsvLoad reads;
         try {
             reads = env.writtenIn().csvLoad(load);

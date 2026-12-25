@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -10,11 +12,19 @@ import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
+import com.legend.error.LegendCompileException;
+import com.legend.error.ModelException;
+import com.legend.error.NotImplementedException;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Variant/instance-literal SHAPE recognition for the {@link Lowerer} —
@@ -77,8 +87,16 @@ final class VariantShapes {
     static SqlExpr emptiness(com.legend.compiler.spec.typed.TypedNativeCall n,
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
-        return SqlExpr.Call.of(Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL,
-                scalar.apply(vc.source()));
+        boolean none = Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY);
+        if (Stamps.isMany(vc)) {
+            SqlExpr empty = Scalars.noElements(elements(scalar.apply(vc.source()), vc.info().multiplicity()));
+            return none ? empty : SqlExpr.Call.of(SqlFn.NOT, empty);
+        }
+        // an object of a JSON source may be given as null, which has no text
+        TypedSpec held = !vc.pure() ? vc.source()
+                : new TypedCast(vc.source(), Type.Primitive.STRING,
+                        new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
+        return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, scalar.apply(held));
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
@@ -94,6 +112,166 @@ final class VariantShapes {
             return vc;
         }
         return null;
+    }
+
+    /** Whether {@code spec} is a list read out of a JSON document (a property's own values, or one property of each
+     *  object of a list) or what a function gives of one, a list too ({@code $src.tags->sort()}). */
+    static boolean listOfADocument(TypedSpec spec) {
+        if (!spec.info().multiplicity().requireBounded("lowering").isMany()) {
+            return false;
+        }
+        return switch (spec) {
+            case TypedPropertyAccess p -> variantCastBase(p) != null;
+            case com.legend.compiler.spec.typed.TypedNativeCall n ->
+                    com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(n.callee().id())
+                            || n.args().stream().anyMatch(VariantShapes::listOfADocument);
+            case com.legend.compiler.spec.typed.TypedCast c -> listOfADocument(c.source());
+            case com.legend.compiler.spec.typed.TypedMap m -> listOfADocument(m.source());
+            case com.legend.compiler.spec.typed.TypedFilter f -> listOfADocument(f.source());
+            case com.legend.compiler.spec.typed.TypedSort o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedSortBy o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedDistinct o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedLimit o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedDrop o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedSlice o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate c -> listOfADocument(c.left())
+                    || listOfADocument(c.right());
+            case com.legend.compiler.spec.typed.TypedIf i -> listOfADocument(PureSql.thunkBody(i.thenBranch()))
+                    || i.elseBranch().map(PureSql::thunkBody).filter(VariantShapes::listOfADocument).isPresent();
+            default -> false;
+        };
+    }
+
+    /** A list of a document's objects used as a value, which no read makes yet. */
+    static NotImplementedException wholeObjects(Type.ClassType objects) {
+        return new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of '" + objects.fqn()
+                + "' objects of a JSON document, used whole, is not supported yet");
+    }
+
+    /** {@code p} read out of the document its base casts to a class ({@link #variantCastBase}): a field at each
+     *  property, the same field of every element where a list is read through, the last one at its own type. */
+    static SqlExpr read(TypedPropertyAccess p, Function<TypedSpec, SqlExpr> scalar,
+            Function<Type, Optional<List<Type.Column>>> layout, Supplier<String> element) {
+        Type leaf = p.info().type();
+        if (leaf instanceof Type.ClassType lc && !PlatformTypes.isVariant(lc) && !PlatformTypes.isAny(lc)) {
+            if (Stamps.isMany(p) && variantCastBase(p) instanceof TypedCast vc
+                    && vc.pure()) {
+                throw wholeObjects(lc);
+            }
+            // a class-typed LEAF is the unsupported-column case: real relation runtime's verbatim rejection
+            throw new ModelException(LegendCompileException.Phase.LOWER,
+                    com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
+        }
+        java.util.ArrayDeque<TypedPropertyAccess> path = new java.util.ArrayDeque<>();
+        TypedSpec base = p;
+        while (base instanceof TypedPropertyAccess step) {
+            path.addFirst(step);
+            base = step.source();
+        }
+        TypedCast document = (TypedCast) base;
+        SqlExpr value = scalar.apply(document.source());
+        SqlExpr list = null;
+        String x = "";
+        List<Through> through = new ArrayList<>();
+        if (Stamps.isMany(base)) {
+            list = elements(value, base.info().multiplicity());
+            x = element.get();
+            value = SqlExpr.Column.derived(null, x);
+        }
+        // a null among a list's objects is one that gives nothing: only what is read of it says whether that may be
+        if (list == null) {
+            through.add(new Through(value, Stamps.exactlyOne(base)));
+        }
+        for (TypedPropertyAccess step : path) {
+            Multiplicity own = declared(step, layout, list != null);
+            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
+            boolean one = Multiplicity.Bounded.ONE.equals(own);
+            if (own.isMany()) {
+                SqlExpr inner = step == p ? leafOf(leaf, own, document, value)
+                        : elements(value, own);
+                inner = readThrough(through, document, inner, own.requireBounded("a list property").lower() > 0,
+                        CanonicalRenderSql.emptyLike(inner));
+                list = list == null ? inner : each(list, x, inner, true);
+                x = element.get();
+                value = SqlExpr.Column.derived(null, x);
+                through.clear();
+            } else if (step != p) {
+                through.add(new Through(value, one));
+            } else {
+                SqlExpr read = leafOf(leaf, own, document, value);
+                if (list == null) {
+                    return readThrough(through, document, read, false, new SqlExpr.NullLit());
+                }
+                boolean required = one && !PlatformTypes.isVariant(leaf);
+                SqlExpr values = each(list, x, readThrough(through, document, required ? ListEncodings.notNull(read, leaf) : read,
+                        required, new SqlExpr.NullLit()), false);
+                // an object without an optional value, or without the object it is read of, gives none
+                return required && through.stream().allMatch(Through::required) ? values : new SqlExpr.CompactList(values);
+            }
+        }
+        return java.util.Objects.requireNonNull(list, "a path that ends in no value ends in a list");
+    }
+
+    /** An object of a document a read goes through, and whether the class says it is there. */
+    private record Through(SqlExpr object, boolean required) {
+    }
+
+    /** {@code value}, read through {@code objects}, the outermost first: a required object of a JSON source that is not
+     *  there raises, and without an optional one there is nothing to raise below it, but {@code none}. {@code checked}:
+     *  whether {@code value} may raise itself. The object a program converts ({@code to(@C)}) is asked nothing. */
+    private static SqlExpr readThrough(List<Through> objects, TypedCast document, SqlExpr value, boolean checked,
+            SqlExpr none) {
+        SqlExpr out = value;
+        boolean raises = checked;
+        for (int i = objects.size() - 1; i >= 0; i--) {
+            boolean must = objects.get(i).required() && document.pure();
+            if (must || raises) {
+                out = new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                        Scalars.isOfKind(objects.get(i).object(), com.legend.sql.JsonKind.OBJECT), out)), must
+                        ? SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")) : none, SqlExpr.Reason.RAISE);
+            }
+            raises |= must;
+        }
+        return out;
+    }
+
+    /** What the class says of the property {@code read} reads; a read's own multiplicity is that of the whole path. */
+    private static Multiplicity declared(TypedPropertyAccess read, Function<Type, Optional<List<Type.Column>>> layout,
+            boolean ofAList) {
+        Type owner = read.source().info().type();
+        Optional<Multiplicity> own = layout.apply(owner).orElse(List.of()).stream()
+                .filter(c -> c.name().equals(read.property())).findFirst().map(Type.Column::multiplicity);
+        if (own.isEmpty() && ofAList) {
+            throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'" + read.property() + "' of '"
+                    + owner.typeName() + "', an association's end, read through a list of a JSON document is not supported yet");
+        }
+        return own.orElse(read.info().multiplicity());
+    }
+
+    /** The objects {@code document} holds where a list of them is declared: an array's elements, the one object it is,
+     *  or none, as many as {@code declared} says. */
+    private static SqlExpr elements(SqlExpr document, Multiplicity declared) {
+        return ListEncodings.inBounds(new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(document, com.legend.sql.JsonKind.ARRAY),
+                SqlExpr.Call.of(SqlFn.VARIANT_ELEMENTS, document))),
+                new SqlExpr.CompactList(PureSql.asList(CollectionLanes.nullifyJsonNull(document), false)),
+                SqlExpr.Reason.CARRIER), declared);
+    }
+
+    private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {
+        return ListEncodings.map(list, new SqlExpr.Lambda(List.of(x), value), false, false, false, lists);
+    }
+
+    /** {@code value}, what a JSON document's object holds for a plain property declared {@code own} of {@code type}: a
+     *  date by the document's own reader. Of an object a program converts itself it is the database's cast. */
+    private static SqlExpr leafOf(Type type, Multiplicity own, TypedCast document, SqlExpr value) {
+        if (document.pure() && own.isMany()) {
+            return ListEncodings.valuesIn(document.source(), new ExprType(type, own), value);
+        }
+        boolean date = ListEncodings.isDate(type) && document.pure();
+        SqlType held = PureSql.type(date ? Type.Primitive.STRING : type);
+        SqlExpr leaf = new SqlExpr.Cast(value, own.isMany() ? new SqlType.Array(held) : held, SqlExpr.Reason.DECLARED);
+        return date ? ListEncodings.jsonDates(leaf, false) : leaf;
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */

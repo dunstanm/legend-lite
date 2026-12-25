@@ -65,26 +65,23 @@ final class BoundDocument {
             ModelBuilder model) {
         within.add(classFqn);
         Map<String, KeyExpression> keys = new LinkedHashMap<>();
-        Set<String> declared = new HashSet<>();   // a subclass's property hides its superclass's, read here or not
-        for (ClassDefinition declaring : model.knowledge().lineage(classFqn)) {
-            for (ClassDefinition.PropertyDefinition p : declaring.properties()) {
-                if (!declared.add(p.name()) || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
-                    continue;
+        for (ClassDefinition.PropertyDefinition p : model.knowledge().storedProperties(classFqn)) {
+            if (!toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
+                continue;
+            }
+            ValueSpecification at = Calls.platform("get", List.of(document, new CString(p.name())));
+            String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
+                    : type.name();
+            if (model.findClass(type.name()).isPresent()) {
+                Map<String, KeyExpression> inner = within.contains(type.name()) ? Map.of()
+                        : keys(type.name(), at, within, model);
+                if (!inner.isEmpty()) {
+                    keys.put(p.name(), new KeyExpression(
+                            MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false, false));
                 }
-                ValueSpecification at = Calls.platform("get", List.of(document, new CString(p.name())));
-                String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
-                        : type.name();
-                if (model.findClass(type.name()).isPresent()) {
-                    Map<String, KeyExpression> inner = within.contains(type.name()) ? Map.of()
-                            : keys(type.name(), at, within, model);
-                    if (!inner.isEmpty()) {
-                        keys.put(p.name(), new KeyExpression(
-                                MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false, false));
-                    }
-                } else if (READ.contains(primitive)) {
-                    keys.put(p.name(), new KeyExpression(Calls.platform("to", List.of(at, Calls.type(primitive))),
-                            false, false));
-                }
+            } else if (READ.contains(primitive)) {
+                keys.put(p.name(), new KeyExpression(Calls.platform("to", List.of(at, Calls.type(primitive))),
+                        false, false));
             }
         }
         within.remove(classFqn);

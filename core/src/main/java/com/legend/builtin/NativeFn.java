@@ -674,9 +674,16 @@ public final class NativeFn {
         public static Optional<SubtypeForm> of(@com.legend.base.Nullable com.legend.model.FunctionId id) {
             return id == null ? Optional.empty() : Optional.ofNullable(BY_ID.get(id));
         }
+
+        /** Whether {@code id} declares {@code subType} or {@code whenSubType}: a store reads either as the subtype's own
+         *  columns, absent on a row of another type. */
+        public static boolean isDowncast(@com.legend.base.Nullable com.legend.model.FunctionId id) {
+            SubtypeForm form = of(id).orElse(null);
+            return form == SUB_TYPE || form == WHEN_SUB_TYPE;
+        }
     }
 
-    /** forms single resolver / checker sites rewrite: tdsContains (EXISTS), variant get, alloyConfig, the from() mapping markers, the relational-mapper post-processor. */
+    /** forms single resolver / checker sites rewrite: tdsContains (EXISTS), variant get, alloyConfig, an execution environment's get, the from() mapping markers, the relational-mapper post-processor. */
     public enum ResolverForm implements Member {
         // (with the compatibility doors' functions beside lite's, builtin.Comparisons.TDS_CONTAINS: the resolver
         // rewrites each as it rewrites lite's)
@@ -690,6 +697,8 @@ public final class NativeFn {
                 Pure.GET__VARIANT_0_1__STRING_1, Pure.GET__VARIANT_0_1__INTEGER_1),
         ALLOY_CONFIG("meta::pure::graphFetch::execution::alloyConfig",
                 Pure.ALLOY_CONFIG__4, Pure.ALLOY_CONFIG__5, Pure.ALLOY_CONFIG__6, Pure.ALLOY_CONFIG__7, Pure.ALLOY_CONFIG__8),
+        ENVIRONMENT_GET("meta::legend::service::get",
+                Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1, Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1__STRING_1),
         WITH_MAPPING("meta::pure::mapping::withMapping",
                 Pure.WITH_MAPPING),
         WITH_CHAINED_MAPPINGS("meta::pure::mapping::withChainedMappings",

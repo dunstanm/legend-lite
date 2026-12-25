@@ -57,6 +57,8 @@ public enum RaiseKind {
     MIXED_RANK_INEXACT,
     PARAMETER_FRACTION_NOT_KEPT,
     SECOND_FRACTION_NOT_KEPT,
+    /** A date's text in a JSON document with a digit of a second the database would cut (S181). */
+    TEXT_FRACTION_NOT_KEPT,
     /** A date-time an assert compares that the database holds no instant for (S181 and S399; the user's rule of
      *  2026-11-22: a date-time is compared at every digit it carries where the database holds it, refused where it
      *  cannot -- never cut, never rounded): its text has a nonzero digit of a second past the ones the database reads,
@@ -71,16 +73,28 @@ public enum RaiseKind {
     TABLE_NOT_AS_DECLARED,
     /** A delivered file whose header is not its dataset's columns. Operands: the file, those columns. */
     FILE_HEADER_DIFFERS,
+    /** A delivered file whose columns are not its dataset's by their names, or hold another kind of value. Operands: the
+     *  file, the declared column it has not and what such a column holds; the file alone where it has a column the model
+     *  does not declare. */
+    FILE_NOT_AS_DECLARED,
     /** A delivered file's row with more values than its header has, or fewer. Operand: the file. */
     FILE_ROW_WIDTH_DIFFERS,
+    /** A delivered JSON file's line that is not one JSON object, or is one with two members of one name. Operand: the
+     *  file. */
+    FILE_LINE_NOT_AN_OBJECT,
+    /** A delivered JSON file's line with no value for a column that must have one. Operands: the file, the column. */
+    FILE_VALUE_MISSING,
     /** A delivered file's value that is no whole number of its column's size. Operands: the file, the column. */
     FILE_NUMBER_NOT_WHOLE,
-    /** A delivered file's date or time that is not written as its ingest says. Operands: the file, the column, how it
-     *  says. */
+    /** A delivered file's date or time that is not written as its ingest says, or a value a file of typed values holds
+     *  that is not written as its column keeps one. Operands: the file, the column, how it says. */
     FILE_DATE_WRITTEN_OTHERWISE,
     /** A delivered file's text that its column cannot hold. Operands: the file, the column, the most characters it
      *  holds. */
     FILE_TEXT_TOO_LONG,
+    /** A delivered file's value, in a column of documents, that its database keeps no document of: no JSON, or a number
+     *  of more digits than a double keeps. Operands: the file, the column. */
+    FILE_DOCUMENT_NOT_KEPT,
     /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
     /** A time zone an ingest names that the database has not. Operand: the zone. */
@@ -95,6 +109,18 @@ public enum RaiseKind {
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.
      *  Operand: the dataset. */
     FILE_LANDED_BEFORE,
+    /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
+     *  Operands: the access point, and the name. */
+    DEPLOYED_NAME_TAKEN,
+    /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
+     *  access points. */
+    READER_UNKNOWN,
+    /** A materialized view's function's rows with one key in two of them, where the database holds no table to its key.
+     *  Operands: the view, the key's columns. */
+    VIEW_KEY_TWICE,
+    /** A value a materialized view's function gives that the view's table would not keep as it is: its column's type
+     *  would round or cut it. Operands: the view, the column, the column's type. */
+    VIEW_VALUE_CHANGED,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

@@ -18,6 +18,8 @@
 # of them, where DuckDB, H2 and the warehouses refuse it (docs/records/pricing-2026-12-20/spikes/BUGS.md 36).
 ClassWritesExecutionTest#anEmbeddedPropertysSubPropertiesAreItsColumns	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 ClassWritesExecutionTest#whatIsNotDirectIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
+ConvertTimeZoneIntegrationTest#anAbsentTimeOrZone	measured 2026-12-24: TIMEZONE reached SQLite: SQLite has no time zones but UTC
+ConvertTimeZoneIntegrationTest#legendEnginesAnswers	measured 2026-12-24: TIMEZONE reached SQLite: SQLite has no time zones but UTC
 CypherDomainWritesTest#writesOnThePlatform	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 CypherIslandIntegrationTest#aWriteOverADomainModelGoesThroughItsMappings	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
 CypherNativeEndsTest#theNodesAtAWrittenRelationshipsEndsAreItsStartAndItsEnd	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
@@ -26,9 +28,13 @@ DynaFunctionIntegrationTest$MiscFunctions#testCurrentUserId	measured 2026-10-29:
 ExtendCheckerTest$BivariantExtend#testMaxBy	measured 2026-10-29: a windowed ARG_MAX reached SQLite
 ExtendCheckerTest$BivariantExtend#testMinBy	measured 2026-10-29: a windowed ARG_MIN reached SQLite
 FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24 (SQLite holds a Decimal as a REAL): expected: <[0.07, 0.14, -0.29, 1234.56, 10000000000, 0.30000000000000004, 0.0000001, 0, 1234567890123456800]> but was: <[0.07000000000000001, 0.14
-GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: clean row must report zero defects: [{"defects":[null,null],"value":{"id":1,"sString":"plain","sInt":5}},{"defects":[{"i
+GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#aFromBeforeTheSerializeOfACheckedFetchIsTheQuerysOwn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anAbsentObjectHasNoDefects	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anObjectBelowAnInheritedPropertyIsChecked	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
-GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"
+GraphFetchCheckedIntegrationTest#theFirstElementThatDecidesDoes	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 JsonM2MChainIntegrationTest$FileSource#testArrayFilter	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayGraphFetch	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayProject	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
@@ -50,6 +56,8 @@ LookedUpValuesTest#twoRowsAreRefused	measured 2026-12-23: two rows for one value
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
 PricingValuesTest#aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves	not run 2026-12-23 (pricing's scenarios): SQLite copies a shared step into each of its readers, and this reads more of them than one small swap's deltas, which took over two minutes and 4 GB to prepare
+PricingValuesTest#aContractStillPaysWhatQuantLibSaysOnTheDaysItSays	measured 2026-12-24: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
+PricingValuesTest#aContractsCashflowsBookedBackAreWorthWhatItsPayoutsAre	measured 2026-12-24: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
 PricingValuesTest#aScenarioThatCannotBeAppliedIsRefusedByName	not run 2026-12-23 (pricing's scenarios): SQLite copies a shared step into each of its readers, and this reads more of them than one small swap's deltas, which took over two minutes and 4 GB to prepare
 PricingValuesTest#aTradeThatCannotBeValuedIsRefusedByName	not run 2026-12-22 (pricing's version 1): SQLite copies a shared step into each of its readers, so a query over the whole book takes minutes. aSmallSwapIsWorthTheSameOnEveryDatabase runs the same program here
 PricingValuesTest#theBookGainsWhatQuantLibSaysForABasisPointOnEachPoint	not run 2026-12-23 (pricing's risk): SQLite copies a shared step into each of its readers. For one small swap's deltas it took over two minutes, and 4 GB, to prepare the statement

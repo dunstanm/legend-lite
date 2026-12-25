@@ -297,11 +297,13 @@ export class WasmGrammar {
    */
   async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans[]> {
     const answer = JSON.parse(unfold(await this.#port.ask({ kind: 'ingestPlans', request: JSON.stringify(request) }))) as
-      { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null }[];
+      { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null;
+        readonly reads: readonly string[] | null }[];
     return answer.map((a) => ({
       make: planFromAnswer(a.make),
       land: planFromAnswer(a.land),
       keep: a.keep === null || a.keepEvery === null ? null : { plan: planFromAnswer(a.keep), every: a.keepEvery },
+      ...(a.reads === null || a.reads === undefined ? {} : { reads: a.reads }),
     }));
   }
 

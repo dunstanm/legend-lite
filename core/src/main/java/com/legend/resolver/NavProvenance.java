@@ -76,7 +76,7 @@ final class NavProvenance {
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
                 oa, ob.info()));
         return new ClassSource(src.mappingFqn(), src.classFqn(), src.setId(), st2,
-                src.rowVar(), bindings, src.rowType(), src.context())
+                src.rowVar(), bindings, src.rowType(), src.over(), src.merged(), src.context())
                 .withComposedPrefix(src.composedPrefix());
     }
 
@@ -99,13 +99,13 @@ final class NavProvenance {
         String head2 = InnerDemand.headOf(a2, headNavAlias);
         if (!through.isEmpty()) {
             NavMaterializer.NavMat nm = navMaterializer.navTargetMaterialized(
-                    temporal, sources.stepTarget(owner, tc2, ClassSources.stepOf(owner, a2)),
+                    temporal, sources.navTarget(owner, tc2, ClassSources.stepOf(owner, a2), head2),
                     tc2, through, head2, TemporalContext.NONE);
             nestedMats.put(a2, nm);
             return nm.pipeline();
         }
         return Pipelines.materialize(
-                NestedUnionKeys.pipeline(sources, owner, tc2, a2, headNavAlias, downstreamPaths),
+                NestedUnionKeys.pipeline(sources, owner, tc2, a2, head2, headNavAlias, downstreamPaths),
                 java.util.Set.of(), tc2).pipeline();
     }
 
@@ -133,12 +133,12 @@ final class NavProvenance {
             if (!(navT instanceof com.legend.compiler.spec.typed.TypedGetAll ng)) {
                 continue;
             }
-            ClassSource sub = sources.stepTarget(owner, ng.classFqn(), navN);
+            ClassSource sub = sources.navTarget(owner, ng.classFqn(), navN, he.getKey());
             NavMaterializer.NavMat nmat = nestedMats.get(he.getValue());
             if (nmat == null) {
                 provOut.put(he.getKey(), new Substitution.AssocSub(
                         prefix + ip, sub.rowVar(), sub.bindings(), sub.classFqn(),
-                        Pipelines.slotAliases(sub.pipeline())));
+                        Pipelines.slotAliases(sub.pipeline())).of(sub));
                 hopSubNavs.put(he.getKey(), new Substitution.SubNav(
                         ip, sub.rowVar(), sub.bindings()));
                 continue;
@@ -148,7 +148,7 @@ final class NavProvenance {
             provOut.put(he.getKey(), new Substitution.AssocSub(
                     prefix + ip, sub.rowVar(), sub.bindings(), sub.classFqn(),
                     Pipelines.slotAliases(sub.pipeline()),
-                    subSlotOnly, null, null, Map.of(), nmat.subNavs()));
+                    subSlotOnly, null, null, Map.of(), nmat.subNavs()).of(sub));
             hopSubNavs.put(he.getKey(), new Substitution.SubNav(
                     ip, sub.rowVar(), sub.bindings(), nmat.subNavs()));
         }
@@ -169,12 +169,13 @@ final class NavProvenance {
         if (navClass == null) {
             return;
         }
-        ClassSource navSrc = sources.stepTarget(owner, navClass, navStepOf(owner, head));
+        ClassSource navSrc = sources.navTarget(owner, navClass, navStepOf(owner, head),
+                SyntheticHeads.realHead(head));
         provOut.putIfAbsent(head, new Substitution.AssocSub(
                 outerPrefix + sub.prefix(), sub.rowVar(), sub.bindings(),
                 navClass, Pipelines.slotAliases(navSrc.pipeline()),
                 Map.of(), null, null, Map.of(),
-                rebaseSubNavs(sub.children(), sub.prefix())));
+                rebaseSubNavs(sub.children(), sub.prefix())).of(navSrc));
     }
 
     /** A SubNav tree's prefixes are composed relative to the ROOT target

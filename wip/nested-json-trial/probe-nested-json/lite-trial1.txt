@@ -1,5 +1,0 @@
-one: [{"k":"a","main":{"name":"M"}},{"k":"b","main":null}]
-nullOne: [{"k":"a","main":null},{"k":"b","main":null},{"k":"c","main":null},{"k":"c","main":null}]
-firstOf: [{"k":"a","main":{"name":"F"}},{"k":"b","main":null}]
-emptyMain: [{"k":"b"}]
-chain: [{"k":"a!","firms":[{"name":"F?"},{"name":"G?"}]},{"k":"b!","firms":[]}]

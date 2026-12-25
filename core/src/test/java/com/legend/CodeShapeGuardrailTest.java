@@ -50,6 +50,9 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-24 (the Java class generator, PR #482): the indentation of the line being written, one Src a
+            // generated file, which nothing reads once the file's text is answered
+            "Src.depth",
             // 2026-12-20 (the function tables answered when asked, docs/records/compiler-perf-2026-12-19): LAZY, as
             // PureModelContext.declarations below: a model's table answered when asked (each table's Asked kind) builds
             // its whole table from its own inputs the first time a whole view is asked of it (ids, size, duplicates;
@@ -125,6 +128,15 @@ class CodeShapeGuardrailTest {
             // 2026-12-23 (the same page's "On Snowflake"): a large file is sent in parts by several threads, and the one that
             // stops them all closes the parts, set once; one instance a file sent
             "CsvParts.closed",
+            // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): the check of a CSV file's
+            // bytes as they pass, until now a class nested in the Postgres driver's own (which this scan does not read),
+            // now core's, since a file with an escape character is checked for every database: where in a value and on
+            // which line the stream is, how much of a line that could end the file it has seen, how many of the lines
+            // left out at its top are still to come, whether the last byte of one was a carriage return, and how much
+            // of a byte-order mark the file's first bytes are (the pull request's review: such a line, and that mark,
+            // are checked by rules of their own); one instance a file read, a stream's own position
+            "CsvAsWritten.in", "CsvAsWritten.line", "CsvAsWritten.end", "CsvAsWritten.top", "CsvAsWritten.returned",
+            "CsvAsWritten.mark", "CsvAsWritten.marked",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
@@ -187,6 +199,10 @@ class CodeShapeGuardrailTest {
             // carry a second render of its chain, computed on the first
             // read and kept — set once, never reassigned after
             "LazyRows.computed",
+            // a LAZY value (2026-12-24, the mapping compile's step 2, docs/designs/2026-12-23-mapping-compile.md): a
+            // set's record read as its function's body written as Pure writes that Pure on the first read and keeps
+            // it -- set once, under the record's own lock, never reassigned after; LazyRows.computed's shape
+            "SetBody.written",
             // a session's write mark (2026-10-29, the result boundary program's track B, B1b): set when a writing
             // statement is about to run on the session, cleared when its seeds are re-established; the same
             // lifecycle as the session's connection (SessionState lives in a weak map keyed by it). The body
@@ -422,11 +438,6 @@ class CodeShapeGuardrailTest {
             // statement's database, set once by the planner that builds the resolver (BodyPlanner.resolver), as
             // graphKeyText was until C06
             "StoreResolver.settled",
-            // 2026-12-24 (model to model as source queries, docs/designs/2026-12-23-model-to-model-as-source-queries.md):
-            // one evaluator a query; the context the sources of its Pure sets are read in, null until the first set
-            // is met and the same for every later one (two are refused) -- the same per-resolution lifecycle as
-            // serializeTypeCfg
-            "SourceQueries.sourceContext",
             "SyntheticHeads.count", "Lowerer.tdsCounter", "Lowerer.aliasCounter",
             "UserCallInliner.fresh", "Bindings.contravariantDepth",
             // 2026-12-21 (wasm speed, PR #420): a unify's bindings, each map made when first written -- a unify that
@@ -469,6 +480,10 @@ class CodeShapeGuardrailTest {
             // 2026-11-16 (phase D's Phase 2, raises as SITES: the same field, now the statement's numbered raise
             // sites rather than its kinds; no new entry)
             "AnsiSqlRenderer.raiseSites",
+            // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md): what a view's or a function's text is
+            // written with -- its arguments and its raises' words -- set by keptText and cleared when it returns,
+            // raiseSites' lifecycle: one render at a time per dialect
+            "AnsiSqlRenderer.kept",
             // 2026-11-16 (W8 of docs/records/d-plan-2026-11-16.md): the edge's engine receiver's writer, made when it is
             // told the answer before any column (ResultSink.answers) and read after; one answer each
             // (EngineAnswers.execution: gone 2026-12-03, census C35 -- the execution is the answer's, result.Answer)

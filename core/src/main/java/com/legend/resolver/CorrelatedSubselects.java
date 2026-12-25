@@ -541,7 +541,8 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
                 : Pipelines.materialize(cs.pipeline(), slotDemand, navDemand,
                         cs.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.stepTarget(cs, tc2, ClassSources.stepOf(cs, al2)).pipeline(),
+                                sources.navTarget(cs, tc2, ClassSources.stepOf(cs, al2),
+                                        InnerDemand.headOf(al2, navByHead)).pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> subNavs = new LinkedHashMap<>();
         for (var e : navByHead.entrySet()) {
@@ -551,7 +552,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.stepTarget(cs, stg.classFqn(), stepN);
+            ClassSource sub = sources.navTarget(cs, stg.classFqn(), stepN, e.getKey());
             subNavs.put(e.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
@@ -1564,7 +1565,7 @@ private static boolean referencesVar(TypedSpec n, String var) {
         }
         var stepN = java.util.Objects.requireNonNull(navSteps.get(alias), "navSteps.get(alias)");
         return stepN.target() instanceof com.legend.compiler.spec.typed.TypedGetAll g
-                ? sources.stepTarget(parent, g.classFqn(), stepN) : null;
+                ? sources.navTarget(parent, g.classFqn(), stepN, seg) : null;
     }
 
 record CompositeChain(TypedSpec pipeline,
@@ -2015,6 +2016,12 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             Map<String, Substitution.AssocSub> assocs, String hopPrefix) {
         Set<String> fqns = new LinkedHashSet<>();
         collectSubTypeFqns(top, fqns);
+        Set<String> tested = new LinkedHashSet<>();
+        top.eachNode(n -> {
+            if (isWhenSubType(n) && Type.asClassType(n.info().type()) instanceof Type.ClassType asked) {
+                tested.add(asked.fqn());
+            }
+        });
         for (String fqn : fqns) {
             if (fqn.equals(cs.classFqn())
                     || assocs.containsKey(Substitution.SUBTYPE_KEY + fqn)) {
@@ -2077,6 +2084,9 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             if (!sameSource) {
                 continue;
             }
+            if (tested.contains(fqn)) {
+                throw unsaidRows(fqn);
+            }
             assocs.put(Substitution.SUBTYPE_KEY + fqn,
                     new Substitution.AssocSub("", sub.rowVar(),
                             sub.bindings(), fqn,
@@ -2093,7 +2103,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
      * carries the subtype's columns. */
     private static void collectSubTypeFqns(TypedSpec n, Set<String> out) {
         if (n instanceof TypedNativeCall nc
-                && com.legend.builtin.NativeFn.SubtypeForm.of(nc.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(nc.callee().id())
                 && !nc.args().isEmpty()
                 && nc.args().get(0) instanceof TypedVariable
                 && Type.asClassType(nc.info().type()) instanceof Type.ClassType ct) {
@@ -2153,7 +2163,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
         if (n instanceof TypedPropertyAccess outer
                 && outer.source() instanceof TypedPropertyAccess mid
                 && mid.source() instanceof TypedNativeCall msc
-                && com.legend.builtin.NativeFn.SubtypeForm.of(msc.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(msc.callee().id())
                 && !msc.args().isEmpty()
                 && Type.asClassType(msc.info().type()) instanceof Type.ClassType msct
                 && Type.asClassType(msc.args().get(0).info().type())
@@ -2185,7 +2195,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                         || com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY.contains(em.callee().id())
                         || com.legend.builtin.Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(em.callee().id()))
                 && em.args().get(0) instanceof TypedNativeCall sc0
-                && com.legend.builtin.NativeFn.SubtypeForm.of(sc0.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(sc0.callee().id())
                 && !sc0.args().isEmpty()
                 && Type.asClassType(sc0.info().type()) instanceof Type.ClassType sct0
                 && Type.asClassType(sc0.args().get(0).info().type())
@@ -2208,7 +2218,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
         }
         if (!(n instanceof TypedPropertyAccess pa)
                 || !(pa.source() instanceof TypedNativeCall sc)
-                || com.legend.builtin.NativeFn.SubtypeForm.of(sc.callee().id()).orElse(null) != com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                || !com.legend.builtin.NativeFn.SubtypeForm.isDowncast(sc.callee().id())
                 || sc.args().isEmpty()
                 || !(Type.asClassType(sc.info().type()) instanceof Type.ClassType sct)
                 || !(Type.asClassType(sc.args().get(0).info().type())
@@ -2264,6 +2274,33 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 new TypedFilter(nav, witnessPred(navCt, wKey, isNotEmpty),
                         nav.info(), TypedFilter.Stamp.NONE /* witness predicate */),
                 read, pa.info());
+    }
+
+    /** {@code whenSubType(@Sub)} answers an object where it is a {@code Sub}. Where a source binds {@code Sub}'s
+     *  properties on a superclass's own rows, nothing says which rows those are, and a cast there reads them on every
+     *  row: right for {@code subType}, which only casts, and refused for {@code whenSubType}. Asked once
+     *  {@code resolved} is: every source the statement reads is built by then, and has said what it bound. */
+    void refuseTypeTestsOfUnsaidRows(TypedSpec resolved) {
+        resolved.eachNode(n -> {
+            if (isWhenSubType(n) && n instanceof TypedNativeCall test
+                    && Type.asClassType(test.info().type()) instanceof Type.ClassType asked
+                    && !asked.equals(Type.asClassType(test.args().get(0).info().type()))
+                    && sources.castsOnParentRows(asked.fqn())) {
+                throw unsaidRows(asked.fqn());
+            }
+        });
+    }
+
+    private static boolean isWhenSubType(TypedSpec n) {
+        return n instanceof TypedNativeCall test && !test.args().isEmpty()
+                && com.legend.builtin.NativeFn.SubtypeForm.of(test.callee().id()).orElse(null)
+                        == com.legend.builtin.NativeFn.SubtypeForm.WHEN_SUB_TYPE;
+    }
+
+    private static NotImplementedException unsaidRows(String asked) {
+        return new NotImplementedException(com.legend.error.CatalogFeature.POLYMORPHIC_QUERY, "whenSubType(@" + asked
+                + ") is not supported yet where " + asked + " is mapped over the rows a superclass's set reads: no"
+                + " row there says whether it is a " + asked);
     }
 
     /** The cast head's dispatch-resolved ClassSource — audit 23 A5: only

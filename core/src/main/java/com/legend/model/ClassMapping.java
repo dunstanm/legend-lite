@@ -172,15 +172,6 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
      * @param groupBy           optional {@code ~groupBy(...)} expressions
      * @param primaryKey        optional {@code ~primaryKey(...)} expressions
      * @param propertyMappings  per-property bindings in declaration order
-     * @param sourceUrl         optional URL for external data sources (e.g.
-     *                          {@code data:application/json,...}, {@code file:},
-     *                          {@code http:}). {@code null} for ordinary
-     *                          table-backed mappings. Populated by
-     *                          {@code ModelBuilder.from()} when a
-     *                          {@code RuntimeDefinition}'s
-     *                          {@code JsonModelConnection} binds this class
-     *                          (engine parity: {@code RelationalMapping.variantIdentity}
-     *                          in legend-engine's PureModelBuilder).
      */
     /** The AggregationAware node's aggregate views (engine
      * aggregateSetImplementations, in declaration order). */
@@ -221,7 +212,6 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
             List<RelationalOperation> groupBy,
             List<RelationalOperation> primaryKey,
             List<PropertyMapping> propertyMappings,
-            @com.legend.base.Nullable String sourceUrl,
             java.util.Map<String, String> propertyTargetSets,
             @com.legend.base.Nullable AggregationAware aggregation) implements ClassMapping {
 
@@ -254,8 +244,7 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
             // setId, extendsSetId, filter intentionally nullable: each is a
             // presence/absence with no structural variant downstream
             // (setId resolves to a default id; extendsSetId means inherit;
-            // filter means subject the rowset to a Filter; sourceUrl means
-            // bind to an external data source via JsonModelConnection).
+            // filter means subject the rowset to a Filter).
             groupBy = groupBy == null ? List.of() : List.copyOf(groupBy);
             primaryKey = primaryKey == null ? List.of() : List.copyOf(primaryKey);
             propertyMappings = propertyMappings == null ? List.of() : List.copyOf(propertyMappings);
@@ -448,13 +437,17 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
      * member sets' extents. Synthesized as
      * {@code concatenate(project(set1), project(set2)) -> map(^Class(...))}
      * over the members' SHARED scalar properties.
+     *
+     * @param merge whether it is a merge operation: its extent is the union's, and a graph fetch, which would make one
+     *              object of the members' that its lambda matches, is refused
      */
     record Union(
             String className,
             @com.legend.base.Nullable String setId,
             @com.legend.base.Nullable String extendsSetId,
             boolean root,
-            List<String> memberSetIds) implements ClassMapping {
+            List<String> memberSetIds,
+            boolean merge) implements ClassMapping {
         public Union {
             Objects.requireNonNull(className, "Class name cannot be null");
             memberSetIds = memberSetIds == null ? List.of() : List.copyOf(memberSetIds);
