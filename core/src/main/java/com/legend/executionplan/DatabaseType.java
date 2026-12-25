@@ -21,13 +21,15 @@ public enum DatabaseType {
     Sybase,
     SybaseIQ,
     Composite,
-    Postgres,
+    // its COPY takes a value whole in quotes or bare, and ends at a line that is only \.
+    Postgres(CsvAsWritten.Reader.ENDS_AT_A_DOT),
     SqlServer,
     Hive,
     Snowflake,
     Presto,
     Trino,
-    BigQuery,
+    // its load makes every line's end a line feed
+    BigQuery(CsvAsWritten.Reader.LINE_FEEDS),
     Redshift,
     Databricks,
     Spanner,
@@ -48,6 +50,18 @@ public enum DatabaseType {
     // not in legend-engine's DatabaseType either (2026-10-22, docs/DEEPHAVEN_PLAN_2026_10_22.md): a Deephaven
     // server, whose tables an ordinary ###Relational store declares; its own specification and authentication
     Deephaven;
+
+    /** How this database's own reader takes a CSV file's lines, for a runner to check them before it sends one
+     *  ({@link CsvAsWritten#readBy}). */
+    final CsvAsWritten.Reader csvReader;
+
+    DatabaseType() {
+        this(CsvAsWritten.Reader.AS_THE_REST);
+    }
+
+    DatabaseType(CsvAsWritten.Reader csvReader) {
+        this.csvReader = csvReader;
+    }
 
     /** Whether this database is sent each statement as its request -- the bytes of a binary protocol the planner
      *  writes ({@code ExecutionPlan.Request}) -- and never as its text: Deephaven's alone

@@ -148,6 +148,11 @@ export class WasmGrammar {
     return { plan: planOf(answer), next: (JSON.parse(answer) as Pick<PlannedCommand, 'next'>).next };
   }
 
+  /** The lines of a file that a runner is about to send, checked (planner-sources.ts FileLinesCheck). */
+  async fileLines(databaseType: string, { name, format }: { readonly name: string; readonly format: object }, bytes: Uint8Array): Promise<void> {
+    unfold(await this.#port.ask({ kind: 'fileLines', request: JSON.stringify({ databaseType, name, format }), bytes }));
+  }
+
   // ---- the names lite's own callers read a model and a query by (Studio's sessions, DataCube's Planner.parse, the tests):
   // ---- lite's operations, under the names they had; legend-engine's Grammar over them is the edge's (WasmEdgeGrammar)
 

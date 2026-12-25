@@ -647,7 +647,8 @@ public final class PlanRunner {
                 case ExecutionPlan.LoadStep.File f -> {
                     // the file by its reference, its bytes read once and refused at their end unless they are the
                     // plan's (DataLoads), reach its database as the plan says
-                    try (java.io.InputStream bytes = DataLoads.bytes(f, seeds.content(), stores)) {
+                    try (java.io.InputStream bytes = DataLoads.bytes(f, seeds.target().database().type(), seeds.content(),
+                            stores)) {
                         switch (f.delivery()) {
                             case ExecutionPlan.LoadStep.Delivery.Reads reads ->
                                     readsCopy(f.ref(), reads, bytes, seeding, session);

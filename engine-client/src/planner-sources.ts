@@ -50,6 +50,13 @@ export interface DeploymentSource {
   deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand>;
 }
 
+/** What checks the lines of a file a runner is about to send: Java's own routine, in the module (WasmGrammar). */
+export interface FileLinesCheck {
+  /** `file`, its name and its format as a plan says them, refused where a `databaseType` would take a line of its `bytes`,
+   *  without an error, for another than it is. */
+  fileLines(databaseType: string, file: { readonly name: string; readonly format: object }, bytes: Uint8Array): Promise<void>;
+}
+
 /** Where a project's own database's statements come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */
 export interface ProjectDataSource {
   /** Named by what it holds (the model's Databases and Data rows): an edited row is a fresh database. */

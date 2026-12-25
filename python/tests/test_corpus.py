@@ -4,6 +4,7 @@ held to as well (//wasm:differential_test). Three builds of one source, one answ
 
 import os
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -64,6 +65,24 @@ class Corpus(unittest.TestCase):
             with self.subTest(name):
                 request = _json.dumps({"model": model, **_json.loads(command)})
                 self.assertEqual(library().call("lite_deployment_plan", request), jvm[name])
+
+    def test_every_files_lines_are_checked_as_the_jvm_checks_them(self):
+        # a file about to be sent: each line its plan's step and its text, passed or refused in the same words
+        files = [l.split("\t") for l in Path(os.environ["LEGEND_LITE_CORPUS_FILES"]).read_text().split("\n") if l]
+        jvm = dict(
+            re.findall(
+                r"<<<([^>]+)>>>\n([\s\S]*?)\n<<<END>>>\n",
+                Path(os.environ["LEGEND_LITE_JVM_FILE_ANSWERS"]).read_text(),
+            )
+        )
+        self.assertEqual([name for name, _, _ in files], list(jvm))
+        self.assertEqual({"OK", "ERR"}, {a.split("\n", 1)[0] for a in jvm.values()})
+        with tempfile.TemporaryDirectory() as folder:
+            held = Path(folder, "a file.csv")
+            for name, request, text in files:
+                with self.subTest(name):
+                    held.write_bytes(_json.loads(text).encode())
+                    self.assertEqual(library().call("lite_file_lines", request, str(held)), jvm[name])
 
     def test_every_answer_over_the_model_held_is_the_jvms(self):
         # a DataCube planner's held plan, as the headless host answers it (lite_query_plan_held over

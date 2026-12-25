@@ -151,6 +151,12 @@ public final class TabExports {
         return Folded.of(() -> Boundary.fileLoad(request));
     }
 
+    /** {@link Boundary#fileLines}: the lines of a file the page holds, checked as they are about to be sent. */
+    @JSExport
+    public static String fileLinesOrError(String request, PageFile.Pieces file) {
+        return Folded.of(() -> Boundary.fileLines(request, new PageFile(file)));
+    }
+
     /** {@link Boundary#remoteMount}: a remote file mounted, as a plan (B3's Q3). */
     @JSExport
     public static String remoteMountOrError(String request) {
