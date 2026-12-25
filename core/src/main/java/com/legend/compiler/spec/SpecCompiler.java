@@ -422,7 +422,7 @@ public final class SpecCompiler {
 
         Env scope = scopeOf(fn, refused);
         if (fromRecord && body instanceof com.legend.model.SetBody set) {
-            TypedSpec rows = typeBody(set.rows(), scope, Expected.infer());
+            TypedSpec rows = statement(set.rows(), scope);
             return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
         }
 
@@ -442,7 +442,7 @@ public final class SpecCompiler {
                                 .parameters().get(1));
                 continue;
             }
-            TypedSpec stmt = typeBody(body.get(i), scope, Expected.infer());
+            TypedSpec stmt = statement(body.get(i), scope);
             if (i == last) {
                 returning(fn, stmt);
             }
@@ -1047,8 +1047,8 @@ public final class SpecCompiler {
                 ValueSpecification typing = stmt;
                 Env typingScope = scope;
                 TypedSpec typed = islandStatements.contains(stmt)
-                        ? typer.comparing(Typer.Compared.UNREAD, () -> typer.typeBody(typing, typingScope, Expected.infer()))
-                        : typer.typeBody(stmt, scope, Expected.infer());
+                        ? typer.comparing(Typer.Compared.UNREAD, () -> typer.synth(typing, typingScope))
+                        : statement(stmt, scope);
                 body.add(typed);
                 if (typed instanceof TypedLet let) {
                     // same syntax-carrying bind as the function-body fold
@@ -1066,7 +1066,7 @@ public final class SpecCompiler {
             }
             return body;
         }
-        return List.of(typer.typeBody(query, Env.empty(), Expected.infer()));
+        return List.of(statement(query, Env.empty()));
     }
 
     /** {@code query} with each of its statements that is a Cypher statement updating the graph replaced by that
@@ -1124,6 +1124,11 @@ public final class SpecCompiler {
     private static String simpleName(String typeName) {
         int idx = typeName.lastIndexOf("::");
         return idx < 0 ? typeName : typeName.substring(idx + 2);
+    }
+
+    /** A statement of a body already taken up ({@link Typer#bodyOf}, {@link Typer#takenUp}), typed. */
+    private TypedSpec statement(ValueSpecification vs, Env env) {
+        return typer.synth(vs, env);
     }
 
     /**

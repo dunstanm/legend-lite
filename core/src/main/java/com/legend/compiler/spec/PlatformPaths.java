@@ -4,6 +4,7 @@
 package com.legend.compiler.spec;
 
 import com.legend.builtin.EngineHandlers;
+import com.legend.builtin.TdsLegacy;
 import com.legend.compiler.ResolvedNames;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.ValueSpecification;
@@ -30,10 +31,16 @@ final class PlatformPaths {
 
     private static AppliedFunction called(AppliedFunction call, Predicate<String> declared) {
         String name = ResolvedNames.full(call) ? EngineHandlers.lastNameReadAt(call.function()) : null;
-        if (name == null || declared.test(call.function())) {
+        if (name == null || declared.test(call.function()) || heldByLite(call)) {
             return call;
         }
         AppliedFunction named = Calls.renamed(call, name, call.parameters());
-        return ResolvedNames.referents(named).isEmpty() ? call : named;
+        return !ResolvedNames.referents(named).isEmpty() || heldByLite(named) ? named : call;
+    }
+
+    /** Whether lite has what {@code call} names with no declaration of it: a form of the language, or one of the legacy
+     *  TDS functions. */
+    private static boolean heldByLite(AppliedFunction call) {
+        return ResolvedNames.form(call).isPresent() || TdsLegacy.names(call);
     }
 }
