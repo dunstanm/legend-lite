@@ -1866,17 +1866,9 @@ public final class StoreResolver {
 
     private NavPlan registerNavigations(ClassSource cs,
             Set<List<String>> paths, Set<String> splitChains) {
-        // Slot demand (heads whose bindings read join slots).
         Set<String> slotAliases = Pipelines.slotAliases(cs.pipeline());
-        Set<String> demanded = new LinkedHashSet<>();
-        if (!slotAliases.isEmpty()) {
-            for (List<String> path : paths) {
-                TypedSpec binding = cs.bindings().get(SyntheticHeads.realHead(path.get(0)));
-                if (binding != null) {
-                    CorrelatedSubselects.collectAliasReads(binding, cs.rowVar(), slotAliases, demanded);
-                }
-            }
-        }
+        Set<String> demanded = new LinkedHashSet<>(
+                JoinDates.tablesOf(temporal, cs, null, temporal.root(), paths).keySet());
 
         // Navigate-step (class-typed Join PM) demand: a 2-hop path whose
         // head binding reads a navigate slot ($row.alias, class-typed)
@@ -2007,7 +1999,8 @@ public final class StoreResolver {
             var nav = java.util.Objects.requireNonNull(navSteps.get(alias));
             if (OccurrenceBundling.readsSiblingSlot(nav, slotAliases)
                     && OccurrenceBundling.perOccurrenceBundles(synthetics,
-                            alias, navHeadByAlias, extraNavHeads)) {
+                            alias, navHeadByAlias, extraNavHeads,
+                            head -> JoinDates.between(temporal, cs, null, temporal.root(), head, nav))) {
                 compositedNavs.add(alias);
                 continue;   // mid bundles into each occurrence's frame
             }
@@ -2060,7 +2053,8 @@ public final class StoreResolver {
                         mat.slotPrefixes(), mat.stripped(), mat.subNavs()));
             }
             if (compositedNavs.contains(alias)) {
-                demanded = OccurrenceBundling.composite(cs, corrSubs,
+                demanded = OccurrenceBundling.composite(cs, corrSubs, JoinDates.between(temporal, cs, null,
+                                temporal.root(), navHeadByAlias.getOrDefault(alias, alias), targetClass),
                         alias, navSteps, navMats, compositeConds,
                         demanded, slotAliases);
             }
@@ -2125,7 +2119,7 @@ public final class StoreResolver {
             Map<String, Substitution.AssocSub> parentAssocs,
             Set<String> dateAliases,
             Map<String, TypedLambda> compositeConds,
-            List<String> firstRead, Map<String, Set<String>> mustFollow) {
+            List<String> firstRead, Map<String, Set<String>> mustFollow, Set<List<String>> paths) {
         Set<String> corrComposed = new LinkedHashSet<>();
         TypedSpec csPipe = augmentNavPredicates(
                 Pipelines.sinkNavSteps(cs.pipeline(), dateAliases), cs,
@@ -2164,59 +2158,8 @@ public final class StoreResolver {
                 firstRead, mustFollow);
         // §4AD P1 placement bit, slot channel (Pipelines owns the rule)
         m = Pipelines.innerizeValueSlots(m, navHeadByAlias, synthetics);
-        Map<String, String> navPrefixToClass = new LinkedHashMap<>();
-        Map<String, String> navPrefixToChain = new LinkedHashMap<>();
-        Map<String, String> midPrefixToChain = new LinkedHashMap<>();
-        Map<String, com.legend.compiler.element.MilestoningStrategy> midPrefixToDim = new LinkedHashMap<>();
-        Set<String> slotAliases = Pipelines.slotAliases(cs.pipeline());
-        for (var navE : Pipelines.navSteps(cs.pipeline()).entrySet()) {
-            if (navE.getValue().target()
-                    instanceof TypedGetAll tg2) {
-                String chain = navHeadByAlias.getOrDefault(navE.getKey(),
-                        navE.getKey());
-                navPrefixToClass.put(navE.getKey() + "_", tg2.classFqn());
-                navPrefixToChain.put(navE.getKey() + "_", chain);
-                // MID slots of a CHAINED PM (@J1 > @J2): the nav condition
-                // reads their sub-rows — a milestoned mid table filters by
-                // its OWN milestoning against the CHAIN's context (engine
-                // applyMilestoningFilters stamps every milestoned join-tree
-                // node with the ambient date; the TARGET class's temporality
-                // never governs the mid table — audit 14 F1: keying mid
-                // slots by target class left them unstamped for
-                // non-temporal targets). Two chains claiming one slot with
-                // DIFFERENT specs is loud — first-writer-wins would stamp
-                // the second chain's rows with the wrong date.
-                for (TypedSpec b : navE.getValue().predicate().body()) {
-                    for (String slot : slotAliases) {
-                        if (Pipelines.referencesAliasOn(b,
-                                navE.getValue().predicate().parameters().get(0),
-                                Set.of(slot))) {
-                            String priorChain = midPrefixToChain
-                                    .putIfAbsent(slot + "_", chain);
-                            if (priorChain != null && !priorChain.equals(chain)
-                                    && !Objects.equals(
-                                            temporal.spec(priorChain),
-                                            temporal.spec(chain))) {
-                                throw new NotImplementedException(
-                                        "physical slot '" + slot + "' is shared"
-                                        + " by chains '" + priorChain + "' and '"
-                                        + chain + "' carrying different"
-                                        + " milestoning dates — per-chain mid"
-                                        + " joins are not supported yet");
-                            }
-                            midPrefixToDim.putIfAbsent(slot + "_",
-                                    temporal.temporalStrategy(tg2.classFqn()));
-                        }
-                    }
-                }
-            }
-        }
-        // dated EMBEDDED heads: their joinslots stamp by the head's spec
-        temporal.datedEmbeddedMidSlots(cs, navHeadByAlias, m.slotPrefixes(),
-                slotAliases, midPrefixToChain, midPrefixToDim);
-        final TypedSpec basePipe =
-                temporal.applyJoinTemporalFilters(m.pipeline(), cs, navPrefixToClass,
-                        navPrefixToChain, midPrefixToChain, midPrefixToDim);
+        final TypedSpec basePipe = temporal.applyJoinTemporalFilters(m.pipeline(), cs,
+                JoinDates.of(temporal, cs, null, temporal.root(), paths, navHeadByAlias, m.slotPrefixes()));
         m = new Pipelines.Materialized(basePipe, m.slotPrefixes(), m.stripped());
         final TypedSpec materializedPipe;
         if (g.versionSweep()) {
@@ -2574,15 +2517,14 @@ public final class StoreResolver {
                 headKey, TemporalContext.NONE);
         // the slot route's root stamp comes from the outer join-walk;
         // an extra join never passes it — stamp here (assoc emission)
-        TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, headKey,
-                temporal.applyJoinTemporalFilters(mat.pipeline(), target,
-                        Map.of()));
+        TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, headKey, mat.pipeline());
         String exPredKey = headKey.substring(headKey.lastIndexOf('.') + 1);
         requireNoCorrelatedPred(exPredKey, "navigate-step chain");
         tPipe = synthetics.applyToPipe(exPredKey, tPipe, (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, target,
                         mat.slotPrefixes(), mat.subNavs(), pred));
         var exc = OccurrenceBundling.extraComposite(cs, corrSubs,
+                JoinDates.between(temporal, cs, null, temporal.root(), headKey, targetClass),
                 compositedNavs.contains(alias), nav, tPipe, headKey, alias);
         tPipe = exc.pipe();
         AssociationJoins.AssocJoin aj = new AssociationJoins.AssocJoin(
@@ -2823,9 +2765,7 @@ public final class StoreResolver {
             NavMaterializer.NavMat mat = navMaterializer.navTargetMaterialized(temporal, target, targetClass,
                     navTailsByAlias.getOrDefault(alias, List.of()),
                     headKey, TemporalContext.NONE);
-            TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, headKey,
-                    temporal.applyJoinTemporalFilters(mat.pipeline(), target,
-                            Map.of()));
+            TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, headKey, mat.pipeline());
             tPipe = synthetics.applyToPipe(headKey, tPipe, (p, pred) ->
                     CorrelatedSubselects.predFilteredPipe(p, target, mat.slotPrefixes(),
                             mat.subNavs(), pred));
@@ -3160,25 +3100,27 @@ public final class StoreResolver {
     }
 
     private Map<String, TemporalFrame.TemporalSpec> collectChainSpecs(
-            List<TypedSpec> ops, TypedSpec top,
+            ClassSource cs, List<TypedSpec> ops, TypedSpec top,
             @com.legend.base.Nullable List<TypedGraphTree> tree) {
         Map<String, TemporalFrame.TemporalSpec> specs =
                 new LinkedHashMap<>();
+        Map<String, String> undated = new LinkedHashMap<>();
         for (TypedSpec op : ops) {
             if (op instanceof TypedFilter f) {
-                temporal.collectTemporalSpecs(f.predicate(), specs);
+                temporal.collectTemporalSpecs(f.predicate(), specs, undated);
             }
             if (op instanceof TypedSortBy sb) {
-                temporal.collectTemporalSpecs(sb.key(), specs);
+                temporal.collectTemporalSpecs(sb.key(), specs, undated);
             }
         }
         if (tree == null) {
             for (TypedLambda fn : terminalLambdas(top)) {
-                temporal.collectTemporalSpecs(fn, specs);
+                temporal.collectTemporalSpecs(fn, specs, undated);
             }
         } else {
-            temporal.collectTreeSweeps(tree, specs);
+            temporal.collectEmbeddedSpecs(cs.classFqn(), cs.bindings(), tree, "", specs, undated);
         }
+        temporal.requireOneDateAHop(specs, undated);
         return specs;
     }
 
@@ -3247,7 +3189,7 @@ public final class StoreResolver {
         if (tree != null) {
             // GRAPH terminal: LEAF paths feed slot demand; class-typed
             // children correlate — buildGraphNode materializes them
-            InnerDemand.treeDemandPaths(readOfRoot(tree, cs0), cs0, ctx, projectionPaths);
+            projectionPaths.addAll(InnerDemand.rowReads(readOfRoot(tree, cs0), cs0, ctx));
         } else {
             for (TypedLambda fn : terminalLambdas(top)) {
                 for (TypedSpec b : fn.body()) {
@@ -3267,10 +3209,9 @@ public final class StoreResolver {
             // versioned table; the read alone would join nothing and
             // give three). The implicit scalar tree's leaf paths are that
             // demand.
-            InnerDemand.treeDemandPaths(new GraphEmission(ctx, sources,
+            projectionPaths.addAll(InnerDemand.rowReads(new GraphEmission(ctx, sources,
                     assocMaterial, temporal, this::dispatch,
-                    () -> freshVarCounter++).synthesizeScalarTree(cs0),
-                    cs0, ctx, projectionPaths);
+                    () -> freshVarCounter++).synthesizeScalarTree(cs0), cs0, ctx));
         }
         Map<TypedSpec, Substitution.InQueryRead> inQueryReads =
                 inQueryReadsFor(ops, top, tree, context);
@@ -3278,7 +3219,7 @@ public final class StoreResolver {
         paths.addAll(projectionPaths);
 
         Map<String, TemporalFrame.TemporalSpec> chainSpecs =
-                collectChainSpecs(ops, top, tree);
+                collectChainSpecs(cs0, ops, top, tree);
         temporal = temporal.withSpecs(chainSpecs);
 
         // NAV-DATE (#32): a spec date that READS A NAVIGATION off the
@@ -3321,7 +3262,7 @@ public final class StoreResolver {
                 navMats, navHeadByAlias, assocs, dateAliases,
                 navPlan.compositeConds(),
                 InnerDemand.stepOrder(firstReadHeads, navHeadByAlias),
-                InnerDemand.navDateConsumers(chainSpecs, navHeadByAlias));
+                InnerDemand.navDateConsumers(chainSpecs, navHeadByAlias), paths);
         Pipelines.Materialized m = rootPipe.m();
         final TypedSpec materializedPipe = rootPipe.materializedPipe();
 
@@ -3419,7 +3360,7 @@ public final class StoreResolver {
 
         if (tree != null) {   // 4a. GRAPH terminal (H4a snapshot envelope)
             // the node's class is the extent's, its multiplicity the serialized chain's own (serializedChain)
-            TypedSerializeGraph env = new GraphEmission(ctx, sources, assocMaterial, temporal, this::dispatch, () -> freshVarCounter++)
+            TypedSerializeGraph env = new GraphEmission(ctx, sources, assocMaterial, temporal.withSpecs(Map.of()), this::dispatch, () -> freshVarCounter++)
                     .buildGraphNode(cs, pipeline, m.slotPrefixes(), m.stripped(), fresh, tree, context, /*arrayWrap*/ true,
                             new ExprType(g.info().type(), serializedChain(top).info().multiplicity()), checkedEnvelope);
             return serializeTypeCfg == null ? env : GraphEmission.withTypeKey(
@@ -3670,10 +3611,8 @@ public final class StoreResolver {
         // DATED-HOP cursor: nested registrations run under the hop's
         // own frame (root = hop date, specs re-keyed locally)
         TemporalFrame outerT = temporal;
-        TemporalFrame nf = temporal.nestedFrame(t.classFqn(),
-                String.join(".", pathKey));
-        if (nf != null) {
-            temporal = nf;
+        if (!pathKey.isEmpty()) {
+            temporal = temporal.nestedFrame(t.classFqn(), String.join(".", pathKey));
         }
         try {
         // nested EXISTS materials (emptiness consumption)
