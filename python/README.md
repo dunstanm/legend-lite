@@ -42,8 +42,7 @@ landed stays: `ll.NotRefreshed` is raised once the rest has run, with the rows t
 others is not refreshed (`failed`). One whose ingest's barrier does not hold waits, which is no failure: its rows say
 in `waits_for` which batches it was given; `ll.refresh(..., ignore_barrier=True)` lands it all the same. The file the model names is opened for each of them and closed after; hand
 `opens=` a function that opens a DuckDB connection of its own each time to use another. DuckDB only, for now
-(`pip install 'legend-lite[datacube]'` brings it), and a file whose format has an escape character or skips lines at its
-top is refused: the server's command loads those.
+(`pip install 'legend-lite[datacube]'` brings it).
 
 ## Dataframes as Legend tables
 

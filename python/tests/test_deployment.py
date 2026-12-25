@@ -71,7 +71,7 @@ class TheSharedCases(OnAFile):
                 for f in asked["files"]
             }
             handed = {f["dataset"]: f["handed"] for f in asked["files"] if "handed" in f}
-            more = {"request": asked["request"], "may_be_empty": asked.get("mayBeEmpty", [])}
+            more = {"request": asked.get("request"), "may_be_empty": asked.get("mayBeEmpty", [])}
             more["attributes"] = asked.get("attributes")
             rows = (
                 self.handed(model, asked, files, handed)
@@ -90,7 +90,7 @@ class TheSharedCases(OnAFile):
         )
         others = {f["digest"]: self.delivered(f["name"], handed[f["dataset"]]) for f in said}
         with contextlib.closing(_planned.connect(str(self.folder / "history.duckdb"))) as database:
-            return _runs.run_command(plan, database, others)
+            return _runs.run_command(plan, database, others, compiler.file_lines("DuckDB"))
 
     def landed(self, step, says):
         """What the step's run has landed, its own rows and then each refresh's; one that ends as failed says so, and why
@@ -152,17 +152,7 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
-        csv = "CSV(parseHeader=true, quoteCharacter='\"')"
-        self.assertIn(csv, self.model())
-        for format_, why in (
-            ("CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", "names an escape character"),
-            ("CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", "leaves lines out at its top"),
-        ):
-            with self.assertRaisesRegex(
-                _runs.LoadRefused, rf"trades\[2026\]\.csv': its format {why}.*the load command"
-            ):
-                self.load(self.model().replace(csv, format_, 1))
-        server = FIXTURE["model"].replace("Delta<Parquet>", f"Delta<{csv}>")
+        server = FIXTURE["model"].replace("Delta<Parquet>", "Delta<CSV(parseHeader=true)>")
         server = server.replace(
             "{CONNECTION}",
             "type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword"
