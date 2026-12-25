@@ -21,25 +21,27 @@ import java.util.Map;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * THE ARROW SCORECARD'S TIMING ROWS ({@link ArrowScorecardTest#TIMED}: first byte, run-ahead, speed and concurrency),
- * a card of their own that the nightly runs on Linux x86_64 ({@code //core:arrow_scorecard_timing_test}, in
- * {@code //gates:nightly_reports}) and no per-push PR shard does; a PR labelled {@code run-heavy} runs the nightly's
- * extra lanes, and this card with them (the owner's ruling, 2026-12-09, on P0's pull request: "Gate PRs on the
- * measures that repeat; move the timing measures to the nightly", because "first byte measured up to 11% against its
- * 12% gate on Linux, so as a PR gate it would turn unrelated PRs red"). The rows, their pins, tolerances and slack are
- * {@link ArrowScorecardTest}'s; each pinned row is gated on Linux x86_64 alone, and printed, not gated, anywhere
- * else. Speed has no pin since 2026-12-12 ({@link ArrowScorecardTest#PINS}): it is measured and printed here, and
- * gated nowhere, until the nightly's own runs pin it. Nor has concurrency, since the same day: the ratio reads the
- * machine's cores (the serving path's baseline), so it is measured and printed, and that requests overlap at all is
- * asked without a clock on every PR ({@code ServerOverlapTest}). Measured alone ({@code exclusive}): a shard runs more
- * than one test at once.
+ * THE ARROW SCORECARD'S TIMING ROWS ({@link ArrowScorecardTest#TIMED}: first byte, run-ahead, speed and concurrency,
+ * and JSON's first byte since the serving path's step 5, 2026-12-15), a card of their own that the nightly runs on
+ * Linux x86_64 ({@code //core:arrow_scorecard_timing_test}, in {@code //gates:nightly_reports}) and no per-push PR
+ * shard does; a PR labelled {@code run-heavy} runs the nightly's extra lanes, and this card with them (the owner's
+ * ruling, 2026-12-09, on P0's pull request: "Gate PRs on the measures that repeat; move the timing measures to the
+ * nightly", because "first byte measured up to 11% against its 12% gate on Linux, so as a PR gate it would turn
+ * unrelated PRs red"). The rows, their pins, tolerances and slack are {@link ArrowScorecardTest}'s; each pinned row is
+ * gated on Linux x86_64 alone, and printed, not gated, anywhere else. Speed has no pin since 2026-12-12 ({@link
+ * ArrowScorecardTest#PINS}): it is measured and printed here, and gated nowhere, until the nightly's own runs pin it.
+ * Nor has concurrency, since the same day: the ratio reads the machine's cores (the serving path's baseline), so it is
+ * measured and printed, and that requests overlap at all is asked without a clock on every PR ({@code
+ * ServerOverlapTest}). Measured alone ({@code exclusive}): a shard runs more than one test at once.
  *
  * <p>Measured as the one card measured them, after the same warm-up. Until the split, JUnit's default order (by the
  * methods' names' hashes) ran the planted copies first, then the allocation rows and the same answer, all in the same
  * JVM: five in-process runs with a sink that copies each write eight times, six with a counting sink, and one request
  * over HTTP. The timing rows' pins were taken after them, so this card runs those first and keeps nothing of them.
+ * JSON's first byte is measured last, after every Arrow row, so the Arrow rows run as they ran before it was added.
  */
 @Tag("perf")
 final class ArrowScorecardTimingTest {
@@ -150,6 +152,19 @@ final class ArrowScorecardTimingTest {
         });
         long whole = ArrowScorecardTest.Bench.allocatedByOthers() - start;
         card.put("arrow.run_ahead_x100", ahead[0] * 100 / whole);
+
+        // the first byte's share of a JSON request's time, beside Arrow's (the serving path's step 5: the same query's
+        // answer in JSON, written as the run makes it), measured as Arrow's after one request to warm the JSON writer
+        String json = ArrowScorecardTest.Bench.request(model, "json");
+        Http.Response warmJson = Http.post(server.getPort(), "/api/lite/v1/query/run", json, null);
+        assertEquals(200, warmJson.status(), warmJson.status() + ": " + warmJson.text());
+        long[] jsonShare = new long[5];
+        for (int i = 0; i < jsonShare.length; i++) {
+            Http.Response r = Http.post(server.getPort(), "/api/lite/v1/query/run", json, null);
+            assertTrue(r.status() == 200 && r.complete(), "a JSON request: " + r.status() + ", whole " + r.complete());
+            jsonShare[i] = r.firstByteNanos() * 100 / r.lastByteNanos();
+        }
+        card.put("json.first_byte_x100", ArrowScorecardTest.median(jsonShare));
 
         assertEquals(new TreeSet<>(ArrowScorecardTest.TIMED), new TreeSet<>(card.keySet()),
                 "the timing card measures every timing row and no other");
