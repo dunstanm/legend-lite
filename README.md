@@ -376,6 +376,16 @@ await commandInTab(tab, planner, model, 'trades::OnDuckDb', {
 });
 ```
 
+On Snowflake a page needs no server either: it sends the plan to Snowflake itself, as the person signed in there
+(`engine-client/src/doors/snowflake.ts`), whose own rights decide what they may do. A load names a file that Snowflake can
+already read:
+
+```ts
+await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, planner, model, 'trades::OnSnowflake', {
+  load: { ingest: 'trades::Trades', request: 'eod-2026-12-22', files: [{ dataset: 'TRADES', address: '@LANDING/2026-12-22/trades.csv' }] },
+});
+```
+
 Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
