@@ -1284,7 +1284,7 @@ public class MongoDb extends AnsiSqlRenderer {
             // a Float's full-precision text: the pipeline's own $toString (1e+20, 2: numberText's javadoc), never
             // laid out
             case FLOAT_FULL_TEXT -> MongoJson.op1(writer, "$toString", a.get(0));
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // ---- raising
             case ERROR -> raise(writer, a);
@@ -2818,6 +2818,8 @@ public class MongoDb extends AnsiSqlRenderer {
                     + ") reached MongoDb: a collection's database is the connection's, and has no schema");
             case com.legend.sql.SqlDdl.DropSchema ds -> throw new DialectCapability("a schema (" + ds.schema()
                     + ") reached MongoDb: a collection's database is the connection's, and has no schema");
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
     }
 

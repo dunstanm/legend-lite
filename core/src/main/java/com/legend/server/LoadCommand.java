@@ -12,6 +12,7 @@ import com.legend.error.LegendCompileException;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
+import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 
 import java.io.IOException;
@@ -32,7 +33,7 @@ import java.util.stream.Stream;
 
 /**
  * The server program's {@code load}: one delivery's files, landed as an ingest's next batch on a deployment's history
- * target ({@link Execution#load}). It reads its command line and the files it names, and prints what the batch did.
+ * target ({@link Execution#command}). It reads its command line and the files it names, and prints what the batch did.
  * Loading is a command and no route of the server's: whoever runs it is the caller, with that account's files and
  * environment.
  */
@@ -89,12 +90,14 @@ final class LoadCommand {
 
     /** Whether {@code args} ask for a load: its word is the first that is neither an option nor an option's value. */
     static boolean asked(String[] args) {
-        return word(args) < args.length;
+        return word(args, "load") < args.length;
     }
 
-    private static int word(String[] args) {
+    /** Where {@code command} is among {@code args}, or their length where it is not: a command's word is the first
+     *  that is neither an option nor an option's value. */
+    static int word(String[] args, String command) {
         for (int i = 0; i < args.length; i += 2) {
-            if (args[i].equals("load")) {
+            if (args[i].equals(command)) {
                 return i;
             }
             if (!args[i].startsWith("--") || args[i].equals("--help")) {
@@ -136,7 +139,7 @@ final class LoadCommand {
         Map<String, Path> files = new LinkedHashMap<>();
         Set<String> mayBeEmpty = new LinkedHashSet<>();
         Map<String, String> once = new LinkedHashMap<>();
-        int word = word(args);
+        int word = word(args, "load");
         for (int i = 0; i < args.length; i++) {
             String option = args[i];
             if (i == word) {
@@ -207,35 +210,37 @@ final class LoadCommand {
                 delivered.put(file.getKey(), ref);
                 stored.put(ref.digest(), file.getValue());
             }
-            Execution.load(Compiler.compileModel(sources()), deployment, ingest, delivered, mayBeEmpty, request,
-                    DataStores.files(stored), environment, new Output.Csv(answer), new RunControl());
+            Execution.command(Compiler.compileModel(sources(models)), deployment,
+                    new DeploymentCommand.Load(ingest, delivered, mayBeEmpty, request), DataStores.files(stored),
+                    environment, new Output.Csv(answer), new RunControl());
         }
+    }
 
-        /** The model's files, in the order their paths are named and sorted under each. */
-        private List<Compiler.ModelSource> sources() throws IOException {
-            List<Compiler.ModelSource> sources = new ArrayList<>();
-            for (String model : models) {
-                Path at = Path.of(model);
-                if (!Files.exists(at)) {
-                    throw new IllegalArgumentException("--model " + model + ": no such file or folder");
-                }
-                List<Path> files;
-                try (Stream<Path> under = Files.walk(at, FileVisitOption.FOLLOW_LINKS)) {
-                    files = under.filter(f -> Files.isRegularFile(f) && (f.equals(at) || f.toString().endsWith(".pure")))
-                            .sorted().toList();
-                }
-                if (files.isEmpty()) {
-                    throw new IllegalArgumentException("--model " + model + ": no .pure file is under it");
-                }
-                for (Path file : files) {
-                    try {
-                        sources.add(new Compiler.ModelSource(file.toString(), Files.readString(file)));
-                    } catch (CharacterCodingException e) {
-                        throw new IllegalArgumentException("the model file " + file + " is no UTF-8 text", e);
-                    }
+    /** The files of {@code models}, each a .pure file or a folder of them, in the order their paths are named and
+     *  sorted under each. */
+    static List<Compiler.ModelSource> sources(List<String> models) throws IOException {
+        List<Compiler.ModelSource> sources = new ArrayList<>();
+        for (String model : models) {
+            Path at = Path.of(model);
+            if (!Files.exists(at)) {
+                throw new IllegalArgumentException("--model " + model + ": no such file or folder");
+            }
+            List<Path> files;
+            try (Stream<Path> under = Files.walk(at, FileVisitOption.FOLLOW_LINKS)) {
+                files = under.filter(f -> Files.isRegularFile(f) && (f.equals(at) || f.toString().endsWith(".pure")))
+                        .sorted().toList();
+            }
+            if (files.isEmpty()) {
+                throw new IllegalArgumentException("--model " + model + ": no .pure file is under it");
+            }
+            for (Path file : files) {
+                try {
+                    sources.add(new Compiler.ModelSource(file.toString(), Files.readString(file)));
+                } catch (CharacterCodingException e) {
+                    throw new IllegalArgumentException("the model file " + file + " is no UTF-8 text", e);
                 }
             }
-            return sources;
         }
+        return sources;
     }
 }

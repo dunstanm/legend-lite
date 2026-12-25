@@ -1,0 +1,37 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.planner;
+
+import com.legend.base.Nullable;
+import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.DataRef;
+import com.legend.executionplan.ExecutionPlan;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A COMMAND ON A DEPLOYMENT: what a person asks a deployment to do beside answering queries
+ * (docs/designs/2026-12-22-lakehouse-end-to-end.md: "loading is a command"). Each is data, and {@link #plan} is the one
+ * place a command becomes a plan, so every command runs through one door ({@code Execution#command}).
+ */
+public sealed interface DeploymentCommand {
+
+    /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them. */
+    record Load(String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty, @Nullable String request)
+            implements DeploymentCommand {
+    }
+
+    /** The deployment's access points deployed as views and functions ({@link AccessPointPlanner#deploy}). */
+    record Deploy() implements DeploymentCommand {
+    }
+
+    /** The plan that does {@code command} on {@code deployment}. */
+    static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
+        return switch (command) {
+            case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
+            case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
+        };
+    }
+}

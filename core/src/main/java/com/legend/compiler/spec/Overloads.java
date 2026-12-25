@@ -365,10 +365,9 @@ final class Overloads {
         // back onto the rows they total wrote the rows' query twice, and three stacked averages compounded it. Such a
         // let -- its value a call every function of its name and arity declares a table -- stays a statement through
         // the passes below and is bound once (typedWithLets); every other let is spliced, so its reads fold as before.
-        java.util.Set<String> readTwice = SourceSubst.letsReadTwice(chosen.body().orElseThrow(), this::declaresATable);
+        java.util.Set<String> readTwice = SourceSubst.letsReadTwice(t.bodyOf(chosen), this::declaresATable);
         LambdaFunction folded = SourceSubst.inlineLets(
-                new LambdaFunction(List.of(),
-                        chosen.body().orElseThrow()), readTwice);
+                new LambdaFunction(List.of(), t.bodyOf(chosen)), readTwice);
         if (folded == null) {
             throw new TypeInferenceException("NormalizeRequired function '"
                     + chosen.qualifiedName()
@@ -641,8 +640,7 @@ final class Overloads {
         }
         TypedFunction chosen = cands.get(0);
         LambdaFunction folded = SourceSubst.inlineLets(
-                new LambdaFunction(List.of(),
-                        chosen.body().orElseThrow()));
+                new LambdaFunction(List.of(), t.bodyOf(chosen)));
         if (folded == null) {
             return null;
         }

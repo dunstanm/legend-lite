@@ -40,8 +40,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
 
     @Override
     public String defaultSchema() {
-        return "PUBLIC";
+        return SCHEMA;
     }
+
+    /** The schema of a table whose name says none. */
+    static final String SCHEMA = "PUBLIC";
 
     @Override
     public boolean readsIntoATable() {
