@@ -114,7 +114,9 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     /** What checks that a Parquet {@code file} has each of {@code staged}'s columns, by its name and by what it holds,
-     *  and then the query of those columns' rows, each value as its column holds it. A time's digits past those a column keeps are refused,
+     *  and has it once, and then the query of those columns' rows, each value as its column holds it. Its reader gives
+     *  the second of two columns of one name another name, and takes names that differ only in their case for one: so
+     *  the columns are asked of the reader, which says what a name reads, and then of the file's own names. A time's digits past those a column keeps are refused,
      *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
      *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
@@ -128,6 +130,18 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
         }
         check.append(" ELSE NULL END");
+        // a nested column's values are under its name, a comma and theirs
+        StringBuilder own = new StringBuilder("WITH f AS (SELECT split_part(path_in_schema, ', ', 1) AS name, count(DISTINCT"
+                + " column_id) AS n FROM parquet_metadata(?) GROUP BY ALL) SELECT CASE");
+        for (SqlDdl.Column c : columns) {
+            String named = "(SELECT n FROM f WHERE name = " + literal(c.name()) + ")";
+            own.append(" WHEN ").append(named).append(" > 1 THEN ")
+                    .append(raise(RaiseKind.FILE_COLUMN_TWICE, file.name(), c.name()))
+                    // a file of no rows may say nothing of its columns here, and lands nothing
+                    .append(" WHEN ").append(named).append(" IS NULL AND EXISTS (SELECT 1 FROM f) THEN ")
+                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), Held.of(c).words));
+        }
+        own.append(" ELSE NULL END");
         List<String> values = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
             String whole = "CAST(" + name(c) + " AS VARCHAR)";
@@ -159,7 +173,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
             }
             values.add(value + " AS " + name(c));
         }
-        return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
+        return new ArrayList<>(List.of(check.toString(), own.toString(), "SELECT " + String.join(", ", values)
+                + " FROM read_parquet(?)"));
     }
 
     /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */

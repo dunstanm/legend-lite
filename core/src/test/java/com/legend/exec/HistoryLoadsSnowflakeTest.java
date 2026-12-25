@@ -266,6 +266,20 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(List.of("3,2,a,c"), aColumnsNameInAnotherCaseBeforeIt());
     }
 
+    /** Its reader's schema of a Parquet file names once a column the file has twice, and its rows hold one of the two:
+     *  lite cannot tell such a file from another. Its vectorized scanner reads the first of the two, its other reader
+     *  the last. */
+    @Test
+    void aParquetColumnsNameTwiceIsItsReadersOwn() throws Exception {
+        Db database = database();
+        assertEquals(List.of("3,2,9223372036854775807"), aColumnsNameTwice(database, 0, "Parquet(useVectorizedScanner=true)"));
+        assertEquals(List.of("3,3,3"), aColumnsNameTwice(database, 1, "Parquet(useVectorizedScanner=false)"));
+        // no name of its reader's own making: the column the dataset names is not in the file
+        String said = refused("a name another reader gives", this::aColumnNamedAsAReaderNamesAnother);
+        assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
+                + " declares"), said);
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {

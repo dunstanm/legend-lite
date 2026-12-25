@@ -138,6 +138,8 @@ public enum ErrorKind implements ErrorCode {
     FILE_HEADER_DIFFERS(Form.of(2, "the file '%1$s': its header is not the columns the model declares, in order: %2$s")),
     /** [the file, the column, what it holds]: lite's own. */
     FILE_NOT_AS_DECLARED(Form.of(3, "the file '%1$s' has no column %2$s that holds %3$s, which the model declares")),
+    /** [the file, the column]: lite's own. */
+    FILE_COLUMN_TWICE(Form.of(2, "the file '%1$s' has two columns named %2$s")),
     /** [the file]: lite's own. */
     FILE_ROW_WIDTH_DIFFERS(Form.of(1, "the file '%1$s': one of its rows has more values than its header, or fewer")),
     /** [the file]: lite's own. */

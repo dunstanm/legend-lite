@@ -76,6 +76,8 @@ public enum RaiseKind {
     /** A delivered file that has not one of its dataset's columns by its name, or has it holding another kind of value.
      *  Operands: the file, the declared column it has not and what such a column holds. */
     FILE_NOT_AS_DECLARED,
+    /** A delivered file with two columns of the name of one of its dataset's. Operands: the file, the column. */
+    FILE_COLUMN_TWICE,
     /** A delivered file's row with more values than its header has, or fewer. Operand: the file. */
     FILE_ROW_WIDTH_DIFFERS,
     /** A delivered JSON file's line that is not one JSON object, or is one with two members of one name. Operand: the

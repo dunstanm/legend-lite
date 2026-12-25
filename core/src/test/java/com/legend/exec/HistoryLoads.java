@@ -1231,6 +1231,22 @@ abstract class HistoryLoads {
         assertEquals(ended, deltas.rows(kept.formatted("changed")));
     }
 
+    /** A Parquet file with a column of its dataset's name twice, the second of other whole numbers, read into the
+     *  {@code i}th dataset by the reader {@code format} names: what landed, which each test class asserts of its own
+     *  database. */
+    final List<String> aColumnsNameTwice(Db database, int i, String format) throws Exception {
+        Project p = new Project(database, "t::Every" + i, format, EVERY.replace("EVERY", "EVERY" + i));
+        p.loadFile("EVERY" + i, parquet("twice"));
+        return p.rows("SELECT count(*), count(n), max(n) FROM every" + i);
+    }
+
+    /** A Parquet file with the columns ID, N and n, read into a dataset of the columns ID, N and n_1: what landed. */
+    final List<String> aColumnNamedAsAReaderNamesAnother() throws Exception {
+        Project p = new Project(database(), "t::Renamed", "Parquet", "[ T( ID: BigInt[1], N: BigInt, n_1: BigInt ); ]");
+        p.loadFile("T", parquet("renamed"));
+        return p.rows("SELECT id, n, n_1 FROM t ORDER BY id");
+    }
+
     /** A Parquet file with a column more, named as a column of its dataset is in another case and before it: the row
      *  each test class asserts of its own database, whose reader takes columns' names its own way. */
     final List<String> aColumnsNameInAnotherCaseBeforeIt() throws Exception {

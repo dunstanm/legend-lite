@@ -186,6 +186,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'FILE_NOT_AS_DECLARED': [
         {'arity': 3, 'emptySlot': -1, 'template': 'the file \'%1$s\' has no column %2$s that holds %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'FILE_COLUMN_TWICE': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\' has two columns named %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'FILE_ROW_WIDTH_DIFFERS': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the file \'%1$s\': one of its rows has more values than its header, or fewer', 'slots': [], 'shape': 'TEMPLATE'},
     ],

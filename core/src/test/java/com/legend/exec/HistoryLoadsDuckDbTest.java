@@ -119,4 +119,16 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         assertTrue(said.contains("the file 'other-case-before.parquet' has no column ID that holds a text, which the model"
                 + " declares"), said);
     }
+
+    /** Its reader of Parquet files gives the second of two columns of one name another name. So a file with a column of
+     *  its dataset's name twice is asked of its own names, and refused by its name and the column's; and a dataset's
+     *  column that is in the file only as the reader's name for another is one the file has not. */
+    @Test
+    void aParquetColumnsNameTwiceIsRefused() throws Exception {
+        String said = refused("a name twice", () -> aColumnsNameTwice(database(), 0, "Parquet"));
+        assertTrue(said.contains("the file 'twice.parquet' has two columns named N"), said);
+        said = refused("a name its reader gives", this::aColumnNamedAsAReaderNamesAnother);
+        assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
+                + " declares"), said);
+    }
 }
