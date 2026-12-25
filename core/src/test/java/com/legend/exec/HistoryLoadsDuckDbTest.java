@@ -69,5 +69,8 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
                 assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object"), said);
             }
         }
+        assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
+        // it reads a whole number's column by nineteen digits past the point, and as a double
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION));
     }
 }

@@ -190,11 +190,16 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
-     *  wherever its lines end. */
+     *  wherever its lines end. A whole number written with an exponent is a double to it, refused above what a double
+     *  holds exactly. */
     @Test
     void itsReaderTakesTheJsonReadersOwn() throws Exception {
         for (var file : JSON_READERS_OWN.entrySet()) {
             assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+        for (String file : List.of(JSON_EXPONENT, JSON_FRACTION)) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
         }
     }
 

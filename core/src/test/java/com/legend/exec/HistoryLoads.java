@@ -1171,9 +1171,13 @@ abstract class HistoryLoads {
         assertEquals(List.of("EVERY,2,false,2,2,0,0"), p.load(null, "EVERY", "{\"ID\":\"d\"}\r\n{\"ID\":\"e\"}\r\n"));
         // a document of each kind; one written as null is none
         Project documents = new Project(database(), "t::Documents", "JSON", "[ DOCUMENTS( ID: BigInt[1], DOC: Variant ); ]");
-        assertEquals(List.of("DOCUMENTS,1,false,5,5,0,0"), documents.load(null, "DOCUMENTS", "{\"ID\":1,\"DOC\":7}\n"
-                + "{\"ID\":2,\"DOC\":\"t\"}\n{\"ID\":3,\"DOC\":true}\n{\"ID\":4,\"DOC\":null}\n{\"ID\":5,\"DOC\":{\"a\":null}}\n"));
+        assertEquals(List.of("DOCUMENTS,1,false,6,6,0,0"), documents.load(null, "DOCUMENTS", "{\"ID\":1,\"DOC\":7}\n"
+                + "{\"ID\":2,\"DOC\":\"t\"}\n{\"ID\":3,\"DOC\":true}\n{\"ID\":4,\"DOC\":null}\n{\"ID\":5,\"DOC\":{\"a\":null}}\n"
+                + "{\"ID\":6,\"DOC\":{\"y\":12345678901234567.89,\"t\":\"a 1.50 \\\"b\\\"\",\"l\":[1,2.5]}}\n"));
         assertEquals(List.of("4"), documents.rows("SELECT id FROM documents WHERE doc IS NULL"));
+        // a document's number keeps the digits its file writes, past those a double holds
+        String kept = String.join("", documents.rows("SELECT CAST(doc AS VARCHAR) FROM documents WHERE id = 6")).replace(" ", "");
+        assertTrue(kept.contains("\"y\":12345678901234567.89") && kept.contains("2.5") && kept.contains("a1.50"), kept);
     }
 
     /** A JSON file with a line that is no object, a member its dataset does not declare, or a value that is not of its
@@ -1194,6 +1198,7 @@ abstract class HistoryLoads {
         files.put("{\"ID\":\"a\",\"N\":1.5}", ": a value in its column N is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"N\":9223372036854775808}", ": a value in its column N is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"I\":2147483648}", ": a value in its column I is not a whole number the column holds");
+        files.put("{\"ID\":\"a\",\"N\":1e-20}", ": a value in its column N is not a whole number the column holds");
         files.put("{\"ID\":\"a\",\"D\":\"0.1\"}", ": a value in its column D is not written as a number the column holds");
         files.put("{\"ID\":\"a\",\"P\":true}", ": a value in its column P is not written as a number the column holds");
         files.put("{\"ID\":\"a\",\"OK\":1}", ": a value in its column OK is not written as true or false");
@@ -1253,6 +1258,13 @@ abstract class HistoryLoads {
     static final Map<String, List<String>> JSON_READERS_OWN = Map.of("{\"ID\":\"a\",\"N\":1,}\n", List.of("a,1"),
             "{'ID':'a','N':1}\n", List.of("a,1"), "{\"ID\":\"a\",\"N\":1} {\"ID\":\"b\",\"N\":2}\n", List.of("a,1", "b,2"),
             "{\"ID\":\"a\",\n \"N\":1}\n", List.of("a,1"), "\uFEFF{\"ID\":\"a\",\"N\":1}\n", List.of("a,1"));
+
+    /** A whole number written with an exponent, above what a double holds exactly: a reader that keeps such a number as a
+     *  double cannot tell it from its neighbours, and refuses it. */
+    static final String JSON_EXPONENT = "{\"ID\":\"a\",\"N\":1e16}\n";
+
+    /** A number with a fraction past its nineteenth digit, which a double does not keep either. */
+    static final String JSON_FRACTION = "{\"ID\":\"a\",\"N\":1.00000000000000000001}\n";
 
     final List<String> jsonReadersOwn(String file) throws Exception {
         Project p = new Project(database(), "t::One", "JSON", "[ T( ID: Varchar(3), N: BigInt ); ]");
