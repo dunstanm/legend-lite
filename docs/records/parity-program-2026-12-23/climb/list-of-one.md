@@ -16,9 +16,11 @@ String[*]`) is written so too.
 **Not changed.** A table's cell holds the value, as legend-engine's does. A `String[1..*]` property on one column stays
 refused (register `relational-mapping-type-at-compile`).
 
-**How it was compared.** 27 fetches and projections of eleven list properties that no test asks, on `main`, on this
-change and on legend-engine: 21 leaves went from the bare value to legend-engine's list, and nothing `main` had right is
-lost. One is still not legend-engine's: a list of values gathered through a join writes `[null]` for a value that is not
-there. That is the next change's.
+**How it was compared.** 60 queries that no test asks, over one model of list properties of every kind (columns,
+constants, enumerations, joined values, an embedded object, a union, a derived property, a checked and a filtered fetch),
+on `main`, on this change and on legend-engine 4.145.0. 22 fetches went from the bare value to legend-engine's list, 3
+more where legend-engine fails, 32 answer as they did (21 of them as legend-engine) and 3 are refused as they were. No
+answer `main` had right is lost. A list of values gathered through a join still writes `[null]` for a value that is not
+there, on `main` and here: that is the next change's.
 
 **Tests.** `ListOfOneValueTest`, on DuckDB, H2 and SQLite.
