@@ -174,9 +174,15 @@ public final class CrossStoreGuard {
             DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), table);
             if (dataset == null) {
                 missing.add(DataProducts.unmade(t.connectedStore(), table));
+            } else if (landed.views().contains(dataset)) {
+                // a view's rows are where a refresh lands them
+                String unread = HistoryPlanner.viewsUnread(ctx, deployment);
+                if (unread != null) {
+                    missing.add("the materialized view " + dataset + ", which " + unread);
+                }
             } else if (!landed.datasets().contains(dataset)) {
-                missing.add(ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
-                        + dataset + ", which no deployment lands yet" : "the dataset " + dataset);
+                missing.add((ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
+                        : "the dataset ") + dataset);
             }
         }
         if (!missing.isEmpty()) {

@@ -27,11 +27,16 @@ public sealed interface DeploymentCommand {
     record Deploy() implements DeploymentCommand {
     }
 
+    /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them. */
+    record Refresh(String ingest, Set<String> mayBeEmpty) implements DeploymentCommand {
+    }
+
     /** The plan that does {@code command} on {@code deployment}. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
         return switch (command) {
             case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
+            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty());
         };
     }
 }

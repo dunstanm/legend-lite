@@ -1196,6 +1196,11 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand.Load#mayBeEmpty()", List.of()),
             Map.entry("DeploymentCommand.Load#request()", List.of()),
             Map.entry("DeploymentCommand.Deploy#new()", List.of()),
+            // a refresh (2026-12-24, step 4 of the same page, docs/designs/2026-12-24-materialized-views-and-availability.md,
+            // step 2): the ingest whose views land by name, and the views whose snapshot may be empty by name
+            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>)", List.of(NAME, NAME)),
+            Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
+            Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries
