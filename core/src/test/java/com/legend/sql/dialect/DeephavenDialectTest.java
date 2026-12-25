@@ -660,6 +660,16 @@ class DeephavenDialectTest {
         formulaOver(P, "pid", "($x.sz / 3.0)->round(2)", "(rint((t0__sz / 3.0) * 100.0) / 100.0)");
     }
 
+    /** A whole number is held as a long, whichever function gives it: the library's length and signum give an int and its
+     *  rint a double, and a column made of one would be of that type, not the one its table is declared with. */
+    @Test
+    void aWholeNumberIsALongWhicheverFunctionGivesIt() {
+        formulaOver("#>{risk::Ref.instrument}#", "iid", "$x.ccy->length()", "((long) t0__ccy.length())");
+        formulaOver(P, "pid", "$x.pid->sign()", "((pid) > 0 ? 1L : ((pid) < 0 ? -1L : 0L))");
+        // a whole number is its own rounding, every digit of it
+        formulaOver(P, "pid", "$x.pid->round()", "((pid))");
+    }
+
     @Test
     void aModIsTheRemainderWithTheDivisorsSign() {
         // Pure's mod is floored (the divisor's sign), its rem truncated (the dividend's, Java's %)
@@ -674,10 +684,10 @@ class DeephavenDialectTest {
         // merge, 2026-12-10: until then this dialect read the start as one-based, so 'USD'->substring(1, 3) was 'USD',
         // not Pure's 'SD'); an end past the string raises its site's token, each index held to the string's length
         String raise = "parseLong((`` + (char) 31 + ((`` + (char) 28 + `LG#1`)) + (char) 31))";
-        formulaOver(instrument, "iid", "$x.ccy->substring(1, 3)", "((3L > t0__ccy.length()) ? (`` + " + raise + ") :"
+        formulaOver(instrument, "iid", "$x.ccy->substring(1, 3)", "((3L > ((long) t0__ccy.length())) ? (`` + " + raise + ") :"
                 + " t0__ccy.substring((t0__ccy.length() < 1 ? t0__ccy.length() : 1), (t0__ccy.length() < 3 ?"
                 + " t0__ccy.length() : 3)))");
-        formulaOver(instrument, "iid", "$x.ccy->substring(0, 2)", "((2L > t0__ccy.length()) ? (`` + " + raise + ") :"
+        formulaOver(instrument, "iid", "$x.ccy->substring(0, 2)", "((2L > ((long) t0__ccy.length())) ? (`` + " + raise + ") :"
                 + " t0__ccy.substring((t0__ccy.length() < 0 ? t0__ccy.length() : 0), (t0__ccy.length() < 2 ?"
                 + " t0__ccy.length() : 2)))");
         // a string that may be null stays null, and raises nothing
@@ -706,7 +716,7 @@ class DeephavenDialectTest {
                 "(isNull(t0__sector) ? NULL_BOOLEAN : t0__sector" + numeric + ")");
         // an end before the start: the guard raises when it runs; the substring behind it (an end before its start,
         // which Java's substring refuses when it runs) is planned, never refused
-        formulaOver(instrument, "iid", "$x.ccy->substring(3, 1)", "(((1L > t0__ccy.length()) || (1L < 3L)) ? (`` +"
+        formulaOver(instrument, "iid", "$x.ccy->substring(3, 1)", "(((1L > ((long) t0__ccy.length())) || (1L < 3L)) ? (`` +"
                 + " parseLong(" + token + ")) : t0__ccy.substring((t0__ccy.length() < 3 ? t0__ccy.length() : 3),"
                 + " (t0__ccy.length() < 1 ? t0__ccy.length() : 1)))");
     }

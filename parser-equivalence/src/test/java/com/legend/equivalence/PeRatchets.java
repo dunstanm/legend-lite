@@ -271,6 +271,12 @@ public final class PeRatchets {
                     + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
                     + " in both files, and the sweep counts it in the first",
+            "own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java 6 -> 9 (2026-12-25, step 4"
+                    + " (f) of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user"
+                    + " 2026-12-24): its model of the materialized views a Deephaven server's plan makes, its three"
+                    + " sections each lite's own declared grammar (###Lakehouse ingests and a Deployment, a database"
+                    + " that includes them, a runtime over it), which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 2 -> 3 (2026-12-25, step 4"
                     + " (e) of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user"
                     + " 2026-12-24): its model of materialized views deployed on a live target, ###Lakehouse ingests"
