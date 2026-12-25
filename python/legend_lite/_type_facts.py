@@ -227,6 +227,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'READER_UNKNOWN': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the database tells a view no user here, so an access point that asks who reads it would answer nobody\'s rows (%1$s): none is deployed', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'VIEW_KEY_TWICE': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the view %1$s: two of its function\'s rows have the same %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'VIEW_VALUE_CHANGED': [
         {'arity': 3, 'emptySlot': -1, 'template': 'the view %1$s: its function gives a value in the column %2$s that its table, which keeps the column as %3$s, would change', 'slots': [], 'shape': 'TEMPLATE'},
     ],
