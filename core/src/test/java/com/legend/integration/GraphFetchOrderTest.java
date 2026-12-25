@@ -5,9 +5,11 @@ package com.legend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.planner.Lowered;
 import com.legend.sql.SqlQuery;
@@ -261,6 +263,30 @@ class GraphFetchOrderTest {
         // one side reached through a link, the other not
         assertEquals("[" + mia + "," + kim + "]", ordered("|t::Firm.all()->filter(f|$f.name == 'Acme').people"
                 + "->concatenate(t::Person.all()->filter(p|$p.name == 'Kim'))"));
+    }
+
+    @Test
+    @DisplayName("collections put together are counted by their objects; what lite cannot do with them it refuses by name")
+    void collectionsPutTogetherAreCounted() {
+        String all = "t::Person.all()";
+        String none = "t::Person.all()->filter(p|$p.name == 'x')";
+        assertEquals(8L, value(all + "->concatenate(" + all + ")->size()"));
+        assertEquals(12L, value(all + "->concatenate(" + all + ")->concatenate(" + all + ")->count()"));
+        assertEquals(5L, value("t::Firm.all()->filter(f|$f.name == 'Acme').people->concatenate(" + all + ")->size()"));
+        assertEquals(5L, value(all + "->sortBy(p|$p.name)->take(1)->concatenate(" + all + ")->size()"));
+        assertEquals(0L, value(none + "->concatenate(" + none + ")->size()"));
+        assertEquals(true, value(none + "->concatenate(" + none + ")->isEmpty()"));
+        assertEquals(false, value(none + "->concatenate(" + none + ")->isNotEmpty()"));
+        assertEquals(true, value(none + "->concatenate(" + all + ")->isNotEmpty()"));
+        for (String operation : List.of("take(3)", "drop(1)", "slice(1, 9)", "reverse()", "toOne()")) {
+            String cut = all + "->concatenate(" + all + ")->" + operation + "->size()";
+            assertTrue(assertThrows(NotImplementedException.class, () -> value(cut), cut).getMessage()
+                    .contains("of two lists of objects put together"), cut);
+        }
+    }
+
+    private Object value(String query) {
+        return Lean.run(MODEL, "|" + query, "t::RT", connection).value();
     }
 
     @Test
