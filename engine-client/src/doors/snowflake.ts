@@ -1,13 +1,15 @@
 // THE DOOR TO A DEPLOYMENT'S COMMANDS ON SNOWFLAKE, FROM A PAGE (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md):
 // a refresh, a deploy, or a load of files that Snowflake reads where they are, asked of the planner outside any run, then
-// its whole plan sent to Snowflake's SQL API as one request, by the person who is signed in. One request, since what a plan
-// makes for its session lives as long as that request. The plan holds all the SQL; Snowflake's own grants say who may.
+// its whole plan sent to Snowflake's SQL API as one request, by the person who is signed in; then each command that follows
+// it, the same way. One request, since what a plan makes for its session lives as long as that request. The plan holds all
+// the SQL; Snowflake's own grants say who may.
 
 import { wholePlan, type PlanRows, type WholePlan, type WholeStatement } from '../plan-runner.ts';
 import type { DeploymentSource } from '../planner-sources.ts';
 import { failure } from '../raised.ts';
 import type { DeploymentCommand } from '../requests.ts';
 import { inRun, sending } from '../run-frame.ts';
+import { commandRun, type RunAnswer } from './command-run.ts';
 
 /** A token a person is signed in to Snowflake with, and its kind as Snowflake names it. */
 export interface SnowflakeToken {
@@ -22,13 +24,16 @@ export interface PageSnowflake {
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the Snowflake account the model names. Stopped by
- *  `signal`, it has Snowflake stop it, and is answered as ever where it had ended by then. Where how it ended cannot be
- *  learnt, its failure says that it may have landed. */
+/** `command` on `deployment` of `model`, planned by `planner` and run on the Snowflake account the model names; then what
+ *  follows it, each command the same way, a request of its own. Stopped by `signal`, the one that runs has Snowflake stop it,
+ *  and is answered as ever where it had ended by then; what would follow is not sent. Where how one ended cannot be learnt,
+ *  its failure says that it may have landed. */
 export async function commandOnSnowflake(on: PageSnowflake, planner: DeploymentSource, model: string, deployment: string,
-  command: DeploymentCommand, signal?: AbortSignal): Promise<PlanRows> {
-  const plan = wholePlan(await planner.deploymentPlan(model, deployment, command), 'Snowflake');
-  return inRun("a deployment's command", () => run(on, plan, signal));
+  command: DeploymentCommand, signal?: AbortSignal): Promise<RunAnswer<PlanRows>> {
+  return commandRun(planner, model, deployment, command, async (planned) => {
+    const plan = wholePlan(planned, 'Snowflake');
+    return inRun("a deployment's command", () => run(on, plan, signal));
+  });
 }
 
 /** An account as the model's connection names it (ConnectionSpecification.Snowflake). */
