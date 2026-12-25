@@ -309,12 +309,41 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
-    /** Why a query on {@code deployment} finds no materialized view where it runs, or null where a refresh lands its
-     *  views there. */
-    static @Nullable String viewsUnread(ModelContext ctx, String deployment) {
+    /** {@code rows}, a view's statement, held to what rows computed once and kept can be, on any target: whatever its
+     *  function is written with, it asks the database for no clock, no reader and no value drawn afresh, since
+     *  {@code again} (what the target would then do) would give other rows. */
+    static void keptAgain(String where, SqlQuery rows, String again) {
+        new com.legend.sql.SqlRewriter() {
+            @Override
+            protected SqlExpr expr(SqlExpr e) {
+                if (e instanceof SqlExpr.Call call) {
+                    SqlFn fn = call.fn();
+                    String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
+                            : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
+                            : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
+                            : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
+                            : null;
+                    if (asks != null) {
+                        throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
+                                + " computed once and kept, and " + again + " would be other rows");
+                    }
+                }
+                return e;
+            }
+        }.rewrite(rows);
+    }
+
+    /** Why a query on {@code deployment} does not find the materialized view {@code view} where it runs, or null where
+     *  it is landed there: by a refresh on a history target, by a host's loads on a live one, which lands what the
+     *  view's plans do not refuse. */
+    static @Nullable String viewsUnread(ModelContext ctx, String deployment, DataProducts.Dataset view) {
         Protocol.PDeployment d = ctx.findDeployment(deployment).orElseThrow().deployment();
         if (d.live() != null) {
-            return "a live target does not land yet";
+            if (!DeploymentPlanner.landsViewsLive(ctx, deployment)) {
+                return "a live target whose tables are made at its start does not land yet";
+            }
+            String unlanded = DeploymentPlanner.unlandedView(ctx, deployment, view);
+            return unlanded == null ? null : "its live target cannot land (" + unlanded + ")";
         }
         ConnectionDefinition.DatabaseType type = ctx.findConnection(Objects.requireNonNull(d.history()).connection())
                 .orElseThrow().databaseType();
@@ -398,7 +427,7 @@ public final class HistoryPlanner {
                 throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where + "'s function is not read"
                         + " by one statement on " + type + ", so a refresh does not land it so far");
             }
-            keptAgain(where, rows);
+            keptAgain(where, rows, "a batch of them worked out again");
             SqlDdl.CreateTable table = table(view, answered.columns(), rows, milestoned);
             boolean overwrite = d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance);
             Change change;
@@ -423,30 +452,6 @@ public final class HistoryPlanner {
             return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
                     Cleaning.NONE);
-        }
-
-        /** {@code rows}, a view's statement, held to what rows computed once and kept can be: whatever its function is
-         *  written with, it asks the database for no clock, no reader and no value drawn afresh, since a batch worked out
-         *  again would then be other rows. */
-        private static void keptAgain(String where, SqlQuery rows) {
-            new com.legend.sql.SqlRewriter() {
-                @Override
-                protected SqlExpr expr(SqlExpr e) {
-                    if (e instanceof SqlExpr.Call call) {
-                        SqlFn fn = call.fn();
-                        String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
-                                : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
-                                : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
-                                : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
-                                : null;
-                        if (asks != null) {
-                            throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
-                                    + " computed once and kept, and a batch of them worked out again would be other rows");
-                        }
-                    }
-                    return e;
-                }
-            }.rewrite(rows);
         }
 
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
@@ -486,35 +491,10 @@ public final class HistoryPlanner {
             }
         }
 
-        /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
-         *  its key's, then the columns its batch milestoning adds. */
+        /** {@code view}'s table ({@link HistoryPlanner#viewTable}), as this refresh's database keeps it. */
         private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
                 boolean milestoned) {
-            Protocol.PIngestDataset d = view.dataset();
-            List<SqlDdl.Column> all = new ArrayList<>();
-            Set<String> named = new LinkedHashSet<>();
-            for (int i = 0; i < columns.size(); i++) {
-                ExecutionPlan.Column c = columns.get(i);
-                // a column's name is held as a dataset's written column's is
-                String cut = cut(c.name(), type);
-                String unkept = cut != null ? cut
-                        : (milestoned ? IngestWords.MILESTONES : IngestWords.BATCHES).stream().anyMatch(
-                                c.name()::equalsIgnoreCase) ? "is named " + c.name()
-                                + ", to a database the name of a column its history adds, whatever its letters' case"
-                        : named.add(c.name().toLowerCase(Locale.ROOT)) ? null
-                        : "is the name " + c.name() + " twice to a database, whatever its letters' case";
-                if (unkept != null) {
-                    throw new IllegalArgumentException("the view " + view.name() + "'s function gives a column that "
-                            + unkept);
-                }
-                boolean key = d.primaryKey().contains(c.name());
-                all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs(view, c.name(),
-                        rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
-            }
-            SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
-                    milestoned), view.ingest().ingest().datasetGroup());
-            all.addAll(added.columns());
-            return new SqlDdl.CreateTable(added.schema(), added.table(), added.quoting(), all, false);
+            return viewTable(view, columns, rows, milestoned, landingOn(type), type.toString());
         }
 
         /** The type a table keeps a column of {@code type} in; one no dataset's table has is refused by name. */
@@ -548,6 +528,38 @@ public final class HistoryPlanner {
             }
             return new SqlDdl.ColumnType.Plain(kind);
         }
+    }
+
+    /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
+     *  its key's, then the columns its batch milestoning adds. {@code landing}: how its database, {@code database} by
+     *  name, lands a batch, which says the longest name it keeps. */
+    static SqlDdl.CreateTable viewTable(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
+            boolean milestoned, BatchLanding landing, String database) {
+        Protocol.PIngestDataset d = view.dataset();
+        List<SqlDdl.Column> all = new ArrayList<>();
+        Set<String> named = new LinkedHashSet<>();
+        for (int i = 0; i < columns.size(); i++) {
+            ExecutionPlan.Column c = columns.get(i);
+            // a column's name is held as a dataset's written column's is
+            String cut = cut(c.name(), landing.longestName(), database);
+            String unkept = cut != null ? cut
+                    : (milestoned ? IngestWords.MILESTONES : IngestWords.BATCHES).stream().anyMatch(
+                            c.name()::equalsIgnoreCase) ? "is named " + c.name()
+                            + ", to a database the name of a column its history adds, whatever its letters' case"
+                    : named.add(c.name().toLowerCase(Locale.ROOT)) ? null
+                    : "is the name " + c.name() + " twice to a database, whatever its letters' case";
+            if (unkept != null) {
+                throw new IllegalArgumentException("the view " + view.name() + "'s function gives a column that "
+                        + unkept);
+            }
+            boolean key = d.primaryKey().contains(c.name());
+            all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : Reads.keptAs(view, c.name(),
+                    rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
+        }
+        SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
+                milestoned), view.ingest().ingest().datasetGroup());
+        all.addAll(added.columns());
+        return new SqlDdl.CreateTable(added.schema(), added.table(), added.quoting(), all, false);
     }
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
@@ -874,9 +886,12 @@ public final class HistoryPlanner {
 
     /** Why {@code name} is not one a database of {@code type} keeps whole, or null. */
     private static @Nullable String cut(String name, ConnectionDefinition.DatabaseType type) {
-        int longest = landingOn(type).longestName();
+        return cut(name, landingOn(type).longestName(), type.toString());
+    }
+
+    private static @Nullable String cut(String name, int longest, String database) {
         return name.getBytes(StandardCharsets.UTF_8).length <= longest ? null : "has the name " + name + ", of which a "
-                + type + " database keeps the first " + longest + " bytes: two such names could be one there";
+                + database + " database keeps the first " + longest + " bytes: two such names could be one there";
     }
 
     /** The one table {@code ingest}'s batches take their turns at, where a change of a table's rows holds the whole table. */

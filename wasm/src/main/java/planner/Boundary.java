@@ -539,10 +539,12 @@ public final class Boundary {
      * the model's text, read once for every table, the tables ({@code {"database", "schema", "table"}}, each one an
      * ingest's dataset makes, reached from that Database through its includes), and the name the host holds each batch
      * under. Any other key is refused by name, so no row can ride in one. The answer is an array, each table's
-     * {@code {"make", "land", "keep", "keepEvery"}} in order: the three plans (PlanJson's text; {@code keep}
+     * {@code {"make", "land", "keep", "keepEvery", "reads"}} in order: the three plans (PlanJson's text; {@code keep}
      * and its cadence {@code keepEvery}, rows arrived between two runs, null for a dataset that keeps every row), each one
-     * HOST_SESSION load the host's runner runs ({@code com.legend.planner.IngestPlanner}). A model this host holds is
-     * read as held, compiled no more.
+     * HOST_SESSION load the host's runner runs ({@code com.legend.planner.IngestPlanner}). {@code reads} is null but
+     * for a materialized view: the tables its function reads, whose {@code land} is a plan of writes that attaches no
+     * batch and puts in its function's rows, for the host to run after each change to one of them. A model this host
+     * holds is read as held, compiled no more.
      */
     public static String ingestPlans(String request) {
         com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
@@ -567,6 +569,7 @@ public final class Boundary {
                 out.put("land", com.legend.executionplan.PlanJson.write(plans.land()));
                 out.put("keep", plans.keep() == null ? null : com.legend.executionplan.PlanJson.write(plans.keep()));
                 out.put("keepEvery", plans.keepEvery());
+                out.put("reads", plans.reads());
                 all.add(out);
             }
             return com.legend.json.Json.toCompact(all);

@@ -47,6 +47,7 @@
 # own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java 392 -> 389 (2026-12-24, a runtime's JSON read from the runtime): the test of the deleted step, which wrote the JSON into the mapping, is deleted with its model
 # own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR #482, the Java class generator's review fixes): its model of defaults is a text whose two negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program. legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral) and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected token). The generator writing each as a Java literal is what the test asserts. The file's other elements match
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is in both files, and the sweep counts it in the first
+# own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 2 -> 3 (2026-12-25, step 4 (e) of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user 2026-12-24): its model of materialized views deployed on a live target, ###Lakehouse ingests and a Deployment, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 # own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java 0 -> 1, a new test file (2026-12-24, the first pull request of step 2 of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day): its stores, a database that includes the ###Lakehouse ingests its views are in and read, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)
 # own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model. legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads them; legend-engine's grammar reads none on a function, so the reference parser refuses the piece. A table's first() written in such a function is what the test asserts. The file's other elements match
 mutation.deck	950
@@ -601,6 +602,8 @@ own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbHostFileLoadTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbSnapCopyTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
@@ -1101,7 +1104,7 @@ own_corpus.rejected:src/test/java/com/legend/planner/DateTimeFractionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java	6
 
-own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java	2
+own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java	3
 
 own_corpus.rejected:src/test/java/com/legend/planner/IngestTopicsTest.java	1
 

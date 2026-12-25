@@ -176,7 +176,7 @@ public final class CrossStoreGuard {
                 missing.add(DataProducts.unmade(t.connectedStore(), table));
             } else if (landed.views().contains(dataset)) {
                 // a view's rows are where a refresh lands them
-                String unread = HistoryPlanner.viewsUnread(ctx, deployment);
+                String unread = HistoryPlanner.viewsUnread(ctx, deployment, dataset);
                 if (unread != null) {
                     missing.add("the materialized view " + dataset + ", which " + unread);
                 }
