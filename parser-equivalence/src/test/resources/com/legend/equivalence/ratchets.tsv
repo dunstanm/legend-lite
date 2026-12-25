@@ -333,6 +333,8 @@ own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	29
 
+own_corpus.matched:src/test/java/com/legend/integration/GroupAsAListTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
