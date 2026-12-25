@@ -400,6 +400,7 @@
     "//core:core_tests_resolver",
     "//core:cypher_parity_native_test",
     "//core:deployed_access_points_test",
+    "//core:deployment_cases_test",
     "//core:sql_parity_postgres_test",
     "//core:sql_parity_test",
     "//core:timeseries_library_test",
@@ -1787,6 +1788,7 @@
    "//core:deephaven_messages_test",
    "//core:deployed_access_points_postgres_test",
    "//core:deployed_access_points_test",
+   "//core:deployment_cases_test",
    "//core:driver_timeouts_test",
    "//core:history_loads_postgres_test",
    "//core:history_loads_test",
@@ -2401,6 +2403,7 @@
   ]
  },
  "unmeasured": [
+  "//core:deployment_cases_test",
   "//engine-client:cut_answer_test"
  ]
 }
