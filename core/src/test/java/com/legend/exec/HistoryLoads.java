@@ -1241,7 +1241,9 @@ abstract class HistoryLoads {
     }
 
     /** A snapshot of JSON files closes what it no longer holds as it was; a delta of them ends the rows it marks deleted,
-     *  by a member its objects have beside the dataset's columns, and cleans a delivery as its dataset says. */
+     *  by a member its objects have beside the dataset's columns, and cleans a delivery as its dataset says. A mark
+     *  under another name is not read, as any member of no column's name: its row is no delete, and lands as a change
+     *  that empties what it leaves out, or is refused by its table where that must have a value. */
     @Test
     void jsonFilesAreMilestonedAsAnyOther() throws Exception {
         if (!readsJson()) {
@@ -1266,6 +1268,19 @@ abstract class HistoryLoads {
         assertEquals(List.of("2,[B]"), deltas.rows("SELECT id, '[' || name || ']' FROM delta WHERE lake_out_id = 999999999"));
         assertEquals(List.of("1,[a],1,1", "2,[B],2,999999999", "2,[b],1,1"), deltas.rows("SELECT id, '[' || name || ']',"
                 + " lake_in_id, lake_out_id FROM delta ORDER BY id, name"));
+        assertEquals(List.of("DELTA,3,false,1,0,1,0"), deltas.load(null, "DELTA", "{\"ID\":2,\"V\":3,\"gone\":\"Y\"}\n"));
+        assertEquals(List.of("2,none,3"), deltas.rows("SELECT id, COALESCE(name, 'none'), v FROM delta WHERE lake_out_id ="
+                + " 999999999"));
+        Project required = new Project(database, "t::Marked", "Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y']) writeMode=BatchMilestoned", "[ MARKED( ID: BigInt[1], NAME: String[1] ) pk=[ ID ]; ]", "");
+        assertEquals(List.of("MARKED,1,false,2,2,0,0"), required.load(null, "MARKED", "{\"ID\":1,\"NAME\":\"a\"}\n"
+                + "{\"ID\":2,\"NAME\":\"b\"}\n"));
+        // a row marked deleted alone may leave out a column that must have a value: its table refuses any other
+        refused("a mark under another name", () -> required.load(null, "MARKED", "{\"ID\":1,\"gone\":\"Y\"}\n"));
+        refused("a row with no mark and no name", () -> required.load(null, "MARKED", "{\"ID\":3}\n"));
+        assertEquals(List.of("1,a", "2,b"), required.rows("SELECT id, name FROM marked WHERE lake_out_id = 999999999 ORDER BY id"));
+        assertEquals(List.of("MARKED,2,false,1,0,0,1"), required.load(null, "MARKED", "{\"ID\":1,\"GONE\":\"Y\"}\n"));
+        assertEquals(List.of("2,b"), required.rows("SELECT id, name FROM marked WHERE lake_out_id = 999999999"));
     }
 
     /** What a database's own reader of JSON takes that is no line of one object as the standard writes one, each with what
@@ -1291,6 +1306,9 @@ abstract class HistoryLoads {
 
     /** A number with a fraction past its nineteenth digit, which a double does not keep either. */
     static final String JSON_FRACTION = "{\"ID\":\"a\",\"N\":1.00000000000000000001}\n";
+
+    /** A number nearer nothing than any a double holds, out of quotes and in them. */
+    static final List<String> JSON_TINY = List.of("{\"ID\":\"a\",\"N\":1e-400}\n", "{\"ID\":\"a\",\"N\":\"1e-400\"}\n");
 
     final List<String> jsonReadersOwn(String file) throws Exception {
         Project p = new Project(database(), "t::One", "JSON", "[ T( ID: Varchar(3), N: BigInt ); ]");

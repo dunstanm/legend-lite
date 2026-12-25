@@ -207,6 +207,10 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
             assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
         }
+        // a number nearer nothing than any a double holds is nothing to its reader
+        for (String file : JSON_TINY) {
+            assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
+        }
     }
 
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
