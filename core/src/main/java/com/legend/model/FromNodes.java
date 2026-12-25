@@ -3,13 +3,6 @@
 
 package com.legend.model;
 
-import com.legend.base.Nullable;
-import com.legend.protocol.spec.ValueSpecification;
-
-/** A function's body held as the nodes it was built as, and read as the Pure they are written as. */
+/** A function's body held as the nodes the normalizer built it as: it has no Pure to read. */
 public interface FromNodes {
-
-    /** The node {@code pure} was written from, where the body is written and {@code pure} is a node of it; else
-     *  null. */
-    @Nullable SetNode origin(ValueSpecification pure);
 }

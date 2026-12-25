@@ -138,7 +138,7 @@ final class LiftedViews {
                 SetNode body = ViewRelation.viewRelationExpr(
                         view, owner.spelling(), owner.ownerDb(), model, null, this, signature, record);
                 bodies.put(view, body);
-                functions.put(view, function(owner, view, signature, PureWriter.body(body), null));
+                functions.put(view, function(owner, view, signature, new com.legend.model.NodeBody(body), null));
                 return body;
             } catch (NotImplementedException gap) {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the

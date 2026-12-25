@@ -7,63 +7,49 @@ import com.legend.base.Nullable;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.AbstractList;
-import java.util.Map;
 import java.util.Objects;
 import java.util.RandomAccess;
-import java.util.function.Supplier;
 
 /**
  * A synthesized function's body held as the node it was built as: one expression. The type-checker types the function
- * from the node. Read as a list it is the same expression written as Pure, written when it is first read.
+ * from the node. It stands where a function's statements stand, as one statement that is not Pure and cannot be read
+ * as Pure.
  */
 public final class NodeBody extends AbstractList<ValueSpecification> implements RandomAccess, FromNodes {
 
-    /** The body written as Pure. {@code origins}: the node each Pure node was written from, by identity. */
-    public record Written(ValueSpecification expression, Map<ValueSpecification, SetNode> origins) {
-    }
-
     private final SetNode expression;
-    private final Supplier<Written> writer;
-    private volatile @Nullable Written written;
 
-    public NodeBody(SetNode expression, Supplier<Written> writer) {
+    public NodeBody(SetNode expression) {
         this.expression = Objects.requireNonNull(expression, "expression");
-        this.writer = Objects.requireNonNull(writer, "writer");
     }
 
     public SetNode expression() {
         return expression;
     }
 
-    /** The body written as Pure, written once. */
-    public Written written() {
-        Written w = written;
-        if (w == null) {
-            synchronized (this) {
-                w = written;
-                if (w == null) {
-                    w = Objects.requireNonNull(writer.get(), "written");
-                    written = w;
-                }
-            }
-        }
-        return w;
-    }
-
-    @Override
-    public @Nullable SetNode origin(ValueSpecification pure) {
-        Written w = written;
-        return w == null ? null : w.origins().get(pure);
-    }
-
     @Override
     public ValueSpecification get(int index) {
         Objects.checkIndex(index, 1);
-        return written().expression();
+        throw new IllegalStateException("the function is held as the node it was built as: it has no Pure to read");
     }
 
     @Override
     public int size() {
         return 1;
+    }
+
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return this == other;
+    }
+
+    @Override
+    public int hashCode() {
+        return System.identityHashCode(this);
+    }
+
+    @Override
+    public String toString() {
+        return "NodeBody[" + expression.getClass().getSimpleName() + "]";
     }
 }

@@ -248,7 +248,7 @@ final class XStorePureEnds {
                 new TypeExpression.NameRef(
                         "meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                PureWriter.body(body),
+                new com.legend.model.NodeBody(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(),

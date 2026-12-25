@@ -4,22 +4,18 @@
 package com.legend.model;
 
 import com.legend.base.Nullable;
-import com.legend.protocol.spec.KeyExpression;
 import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 
 import java.util.AbstractList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.RandomAccess;
-import java.util.function.Supplier;
 
 /**
  * A relational set's function body held as the set's record: the rows it maps, the name it gives one row, and a line
  * for each binding of the instance it builds from a row, each as set nodes. The type-checker types the function from
- * the record. Read as a list it is the same body written as Pure, {@code rows->map(row | ^Class(...))}, written when
- * it is first read.
+ * the record. It stands where a function's statements stand, as one statement that is not Pure and cannot be read
+ * as Pure.
  */
 public final class SetBody extends AbstractList<ValueSpecification> implements RandomAccess, FromNodes {
 
@@ -35,28 +31,17 @@ public final class SetBody extends AbstractList<ValueSpecification> implements R
         }
     }
 
-    /**
-     * The record written as Pure: its rows, its row, each line's value in the lines' order, and the whole function.
-     * {@code origins}: the node each Pure node of the rows and the values was written from, by identity.
-     */
-    public record Written(ValueSpecification rows, Variable row, List<KeyExpression> values,
-            ValueSpecification function, Map<ValueSpecification, SetNode> origins) {
-    }
-
     private final String classFqn;
     private final SetNode rows;
     private final SetNode.Row row;
     private final List<Line> lines;
-    private final Supplier<Written> writer;
     private final Object construction = new Object();
-    private volatile @Nullable Written written;
 
-    public SetBody(String classFqn, SetNode rows, SetNode.Row row, List<Line> lines, Supplier<Written> writer) {
+    public SetBody(String classFqn, SetNode rows, SetNode.Row row, List<Line> lines) {
         this.classFqn = Objects.requireNonNull(classFqn, "classFqn");
         this.rows = Objects.requireNonNull(rows, "rows");
         this.row = Objects.requireNonNull(row, "row");
         this.lines = List.copyOf(lines);
-        this.writer = Objects.requireNonNull(writer, "writer");
     }
 
     public String classFqn() {
@@ -80,37 +65,30 @@ public final class SetBody extends AbstractList<ValueSpecification> implements R
         return construction;
     }
 
-    /** The record written as Pure, written once. */
-    public Written written() {
-        Written w = written;
-        if (w == null) {
-            synchronized (this) {
-                w = written;
-                if (w == null) {
-                    w = Objects.requireNonNull(writer.get(), "written");
-                    written = w;
-                }
-            }
-        }
-        return w;
-    }
-
-    /** The node {@code pure} was written from, where the record is written and {@code pure} is a node of its rows or
-     *  its values; else null. */
-    @Override
-    public @Nullable SetNode origin(ValueSpecification pure) {
-        Written w = written;
-        return w == null ? null : w.origins().get(pure);
-    }
-
     @Override
     public ValueSpecification get(int index) {
         Objects.checkIndex(index, 1);
-        return written().function();
+        throw new IllegalStateException("the function of a set of '" + classFqn + "' is held as the set's record:"
+                + " it has no Pure to read");
     }
 
     @Override
     public int size() {
         return 1;
+    }
+
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return this == other;
+    }
+
+    @Override
+    public int hashCode() {
+        return System.identityHashCode(this);
+    }
+
+    @Override
+    public String toString() {
+        return "SetBody[" + classFqn + "]";
     }
 }

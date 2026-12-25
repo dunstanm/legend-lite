@@ -39,18 +39,10 @@ import com.legend.model.Withheld;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CBoolean;
-import com.legend.protocol.spec.CInteger;
 import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.EnumValue;
-import com.legend.protocol.spec.KeyExpression;
 import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.NewInstance;
 import com.legend.protocol.spec.NewInstanceCast;
 import com.legend.protocol.spec.PackageableElementPtr;
-import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 import java.util.ArrayList;
@@ -1036,11 +1028,11 @@ public final class MappingNormalizer {
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
         List<ValueSpecification> body = switch (cm) {
-            case ClassMapping.Pure pcm       -> PureWriter.body(synthM2M(md, pcm, model));
+            case ClassMapping.Pure pcm       -> new com.legend.model.NodeBody(synthM2M(md, pcm, model));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
-            case ClassMapping.Union u        -> PureWriter.body(UnionSynthesis.synthUnion(md, u, model, ledger));
+            case ClassMapping.Union u        -> new com.legend.model.NodeBody(UnionSynthesis.synthUnion(md, u, model, ledger));
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
-            case ClassMapping.RelationFunction rf -> PureWriter.body(synthRelationFunction(md, rf, model));
+            case ClassMapping.RelationFunction rf -> new com.legend.model.NodeBody(synthRelationFunction(md, rf, model));
         };
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
@@ -1141,7 +1133,7 @@ public final class MappingNormalizer {
             }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
             SetNode read = c.expr() != null
-                    ? new SetNode.Pure(ClassMapping.RelationFunction.Col.bindSrc(c.expr(), PureWriter.variable(row)))
+                    ? new SetNode.Pure(ClassMapping.RelationFunction.Col.bindSrc(c.expr(), new Variable(row.name())))
                     : new SetNode.Read(row, java.util.Objects.requireNonNull(
                             c.column(), "column read on an embedded ~func col"));
             if (c.enumMappingId() != null) {
@@ -1292,7 +1284,7 @@ public final class MappingNormalizer {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                PureWriter.body(body),
+                new com.legend.model.NodeBody(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), xs.associationName()));
@@ -1366,7 +1358,7 @@ public final class MappingNormalizer {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                PureWriter.body(body),
+                new com.legend.model.NodeBody(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), mj.associationName()).ofRelationalLanguage());
@@ -2006,8 +1998,7 @@ public final class MappingNormalizer {
         String classFqn = built.set().className();
         RelationalParts parts = built.parts();
         List<com.legend.model.SetBody.Line> lines = built.lines();
-        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
-                () -> PureWriter.written(classFqn, parts.pipeline(), parts.rowBind(), lines));
+        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines);
     }
 
     /**
