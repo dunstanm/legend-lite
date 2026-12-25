@@ -54,14 +54,17 @@ never depends on what is deployed.
    Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
    own queries stay as they are.
 
-   **Amended 2026-12-25, as built.** A view's text holds only what a session with every setting that changes an answer
-   turned another way was shown to read as lite does, and anything else is refused by name at `deploy`: on Postgres and
-   on Snowflake that covers every such setting a reader can have. On DuckDB a view follows four settings its reader's
-   own session changed (how rows sort, how texts compare, how whole numbers divide, and whether a division by zero
-   raises), and with the last turned off a `mod` by zero gives no value where lite raises. The user, 2026-12-25:
-   "1 duckdb accept but when do we not control the duckdb in lite?" Wherever a query goes through lite the DuckDB
-   session is lite's own, on DuckDB's defaults; the limit is for one who opens the database file with a DuckDB of
-   their own and has changed a setting. The register's row `access-points-as-views` holds the measurements.
+   **Amended 2026-12-25, as built.** A view's text holds only the forms that a session with every setting turned
+   another way was shown to read as lite does, and any other is refused by name at `deploy`; the settings are each
+   database's own list of them, on Snowflake the ones it documents. On Postgres and on Snowflake a view follows none
+   of them. On DuckDB a view answers as its reader's own queries do under the settings the reader's own session
+   changed in how DuckDB reads or evaluates SQL: thirteen that DuckDB lists (among them how texts compare, how rows
+   and nulls sort and how whole numbers divide; with `ieee_floating_point_ops` off, `log10` of zero raises where lite
+   answers `-Infinity`) and those it takes without listing (`error_on_division_by_zero`, with which `mod` by zero is
+   no value where lite raises). The user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in
+   lite?" Wherever a query goes through lite the DuckDB session is lite's own, on DuckDB's defaults; the limit is for
+   one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
+   `access-points-as-views` holds the thirteen and the measurements.
 
 ## What it will not do
 
