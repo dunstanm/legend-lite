@@ -886,7 +886,7 @@ public final class Deephaven extends AnsiSqlRenderer {
             case POW -> function(writer, "pow", a);
             case FLOOR -> whole(writer, c, "floor");
             case CEILING -> whole(writer, c, "ceil");
-            case SIGN -> num(a.get(0)) == Num.DOUBLE ? floatSign(writer, c) : whole(writer, c, "signum");
+            case SIGN -> num(a.get(0)) == Num.DECIMAL ? whole(writer, c, "signum") : sign(writer, c);
             case SIN -> function(writer, "sin", a);
             case COS -> function(writer, "cos", a);
             case TAN -> function(writer, "tan", a);
@@ -920,7 +920,7 @@ public final class Deephaven extends AnsiSqlRenderer {
             case STRPOS -> strpos(writer, c);
             case UPPER -> stringMethod(writer, c, "toUpperCase");
             case LOWER -> stringMethod(writer, c, "toLowerCase");
-            case LENGTH -> stringMethod(writer, c, "length");
+            case LENGTH -> length(writer, c);
             // main's one numeric rule (census J20; main's merge, 2026-12-10): the string's full match of
             // SqlFn.NUMERIC_TEXT, by String's own matches (DH33); until the merge, legend-engine's loose lower = upper
             case IS_NUMERIC -> isNumeric(writer, c);
@@ -1094,7 +1094,8 @@ public final class Deephaven extends AnsiSqlRenderer {
     private SqlWriter round(SqlWriter writer, SqlExpr.Call c) {
         List<SqlExpr> a = c.args();
         if (a.size() == 1) {
-            return writer.append("rint(").expr(a.get(0), 0).append(")");
+            // a whole number is its own rounding: rint of one is a double, which holds no more than 53 bits of it
+            return writer.append(num(a.get(0)) == Num.WHOLE ? "(" : "rint(").expr(a.get(0), 0).append(")");
         }
         if (!(a.get(1) instanceof SqlExpr.IntLit scale) || scale.value() < 0 || scale.value() > 15) {
             throw new DialectCapability("a round to a computed or negative scale reached Deephaven: no shape yet");
@@ -1142,6 +1143,13 @@ public final class Deephaven extends AnsiSqlRenderer {
         }
         writer.append("(").expr(s, 0).append(".indexOf(").expr(sub, 0).append(") + 1)");
         return guard ? writer.append(")") : writer;
+    }
+
+    /** A string's length, a whole number, which a formula holds as a long: String's own is an int, and a column made of
+     *  it would be one. Beside its null a long already. */
+    private SqlWriter length(SqlWriter writer, SqlExpr.Call c) {
+        return nullable(c.args().get(0)) ? stringMethod(writer, c, "length")
+                : stringMethod(writer.append("((long) "), c, "length").append(")");
     }
 
     private SqlWriter stringMethod(SqlWriter writer, SqlExpr.Call c, String method) {
@@ -1580,10 +1588,11 @@ public final class Deephaven extends AnsiSqlRenderer {
         return function(writer, fn, c.args()).append(")");
     }
 
-    /** SIGN of a double as its comparisons with zero: the library's signum of a double answered 0 for 0.5 on 42.7 (the
-     *  stress corpus, 2026-12-11: VP_SignFloat, VN_SignFloat, VF_SignFloat), where Pure's sign is 1. A long when the
-     *  call is a whole number, as Pure's sign answers an Integer; a null staying a null. */
-    private SqlWriter floatSign(SqlWriter writer, SqlExpr.Call c) {
+    /** SIGN of a double or a whole number as its comparisons with zero: the library's signum of a double answered 0 for
+     *  0.5 on 42.7 (the stress corpus, 2026-12-11: VP_SignFloat, VN_SignFloat, VF_SignFloat), where Pure's sign is 1,
+     *  and its signum of a long is an int. A long when the call is a whole number, as Pure's sign answers an Integer; a
+     *  null staying a null. */
+    private SqlWriter sign(SqlWriter writer, SqlExpr.Call c) {
         SqlExpr x = c.args().get(0);
         boolean whole = num(c.type()) == Num.WHOLE;
         String one = whole ? "1L" : "1.0";

@@ -457,9 +457,15 @@ final class DeephavenBatch {
         return new Rel(out, outputs);
     }
 
-    /** {@code label}'s Deephaven name: itself where Deephaven holds it, else its place ({@code __c<i>}). */
+    /** Whether an output named {@code label} is answered under that name: one Deephaven holds as written, and none of
+     *  this writer's own helpers'. */
+    static boolean answers(String label) {
+        return DeephavenJson.holdsName(label) && !HELPER.matcher(label).matches();
+    }
+
+    /** {@code label}'s Deephaven name: itself where it is answered so, else its place ({@code __c<i>}). */
     private static String outputName(String label, int index, Map<String, String> taken) {
-        String name = DeephavenJson.holdsName(label) && !HELPER.matcher(label).matches() ? label : "__c" + index;
+        String name = answers(label) ? label : "__c" + index;
         if (taken.containsValue(name)) {
             throw new IllegalStateException("output " + label + " named twice (" + name + ")");
         }

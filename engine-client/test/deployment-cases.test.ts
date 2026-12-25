@@ -9,7 +9,8 @@ import { before, describe, it } from 'node:test';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 
 import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
-import { commandInTab, heldFile, runInTab, type PageCommand, type PageFile, type RunAnswer } from '../src/doors/deployment.ts';
+import type { RunAnswer } from '../src/doors/command-run.ts';
+import { commandInTab, heldFile, runInTab, type CommandAnswer, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
 import { openedInTab } from '../src/doors/tab-duckdb.ts';
 import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { TabEngine } from '../src/legend/browser-engine.ts';
@@ -69,7 +70,7 @@ const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
   (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
 
 /** What the step's command answers, given to the door as a page gives it. */
-async function answer(tab: DuckDbInTab, command: Step['command']): Promise<RunAnswer> {
+async function answer(tab: DuckDbInTab, command: Step['command']): Promise<RunAnswer<CommandAnswer>> {
   if (!('load' in command)) return commandInTab(tab, planner, MODEL, FIXTURE.deployment, command);
   const files: PageFile[] = command.load.files.map((f) => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f) }));
   if (command.load.files.every((f) => f.handed === undefined)) {
@@ -84,7 +85,7 @@ async function answer(tab: DuckDbInTab, command: Step['command']): Promise<RunAn
 }
 
 /** What the run went on to is what the step says: what each answered, or words its failure holds. */
-function wentOn(went: RunAnswer['next'], step: Step): void {
+function wentOn(went: RunAnswer<CommandAnswer>['next'], step: Step): void {
   assert.deepEqual(went.map((n) => n.name), (step.next ?? []).map((n) => n.name), step.says);
   for (const [i, n] of went.entries()) {
     const says = step.next![i]!;

@@ -6,9 +6,6 @@ package com.legend.server;
 import com.legend.Execution;
 import com.legend.base.RunControl;
 import com.legend.compiler.element.ModelContext;
-import com.legend.error.DataError;
-import com.legend.error.LegendCompileException;
-import com.legend.error.NotImplementedException;
 import com.legend.executionplan.DataStores;
 import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
@@ -16,7 +13,6 @@ import com.legend.result.Output;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +52,14 @@ public final class CommandRun {
             if (why == null) {
                 try {
                     each.command().run();
-                } catch (IOException | UncheckedIOException e) {
-                    why = e.toString();
-                } catch (LegendCompileException | DataError | NotImplementedException | IllegalArgumentException e) {
+                } catch (IllegalArgumentException e) {
+                    // the planner's refusal of the command, in its words
                     why = String.valueOf(e.getMessage());
+                } catch (RuntimeException | StackOverflowError e) {
+                    // whatever it is, it is this one's: the rest do not wait on it
+                    why = LiteV1Api.refusal(e).message();
+                } catch (IOException e) {
+                    why = e.toString();
                 }
             }
             if (why != null) {

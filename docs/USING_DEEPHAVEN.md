@@ -27,6 +27,18 @@
 - **Loads.** Lite's loader makes a deployment's tables, from their Kafka topics or delivered files, and checks each
   one against the deployment's plan before it publishes it. A table that is not as declared fails the server's start,
   naming it. Lite loads only a deployment's own tables, never a query's rows.
+- **Materialized views.** After its tables, the loader makes each materialized view the deployment's plan lists:
+  the request lite's planner wrote for the view's function, sent by the loader to its own server once the server
+  listens, the answer published under the view's name. The server keeps a view current as the tables it reads
+  change, and every start makes the views again. The loader signs in to its own server with the server's
+  pre-shared key (`authentication.psk`), over the server's own certificate where it serves one
+  (`ssl.identity.certChainPath`): a server signed in to any other way, or with a key it makes up for itself at each
+  start, makes no view, and its log says so. A view
+  that fails as it is made is named in the server's log, with why, and passed by, with each view that reads it;
+  the server and its other tables run on, and only a grid that reads a view the server does not have is refused, by the
+  view's name. After the server says it has started the views are not there yet until the
+  loader has made them, one after another: a second for a few simple ones, more for many or for heavy ones. A view's
+  key is trusted there, and nothing refuses one that comes twice.
 - **Source tables.** Every table the loader makes is a source table: the loader fills it from your topics and files,
   and your deployment's model defines its schema, which is what the warning above is about. The loader makes none of
   Deephaven's own input tables, the kind a client writes rows into (`docs/DEEPHAVEN_PLAN_2026_10_22.md` DH15).
@@ -41,4 +53,5 @@
    the application file (`legend.app`) into one folder, and prints the licence's warning.
 3. Start your server with that folder as its application folder (`-Ddeephaven.application.dir=<folder>`), its Groovy
    console (`-Ddeephaven.console.type=groovy`), and `LEGEND_DEEPHAVEN_PLAN` set to the plan's path in its
-   environment. At start the loader makes the tables and writes the warning in the server's log.
+   environment. At start the loader makes the tables and writes the warning in the server's log; a moment after
+   the server listens it makes the views, and says each in the log.

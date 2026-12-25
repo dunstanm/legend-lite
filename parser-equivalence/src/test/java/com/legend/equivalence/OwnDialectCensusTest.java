@@ -297,7 +297,10 @@ class OwnDialectCensusTest {
                     // 3 -> 5 and 1 -> 2 (2026-12-22, PR #430, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md):
                     // each one's model of a query on a deployment, and a deployment on a connection that maps its
                     // tables (OwnCorpusConformanceTest's lakehouse 11 -> 14)
-                    java.util.Map.entry("DeploymentPlannerTest.java", 5),
+                    // 5 -> 6 (2026-12-25, step 4 (f) of
+                    // docs/designs/2026-12-24-materialized-views-and-availability.md): its model of the materialized
+                    // views a Deephaven server's plan makes (OwnCorpusConformanceTest's lakehouse 17 -> 18)
+                    java.util.Map.entry("DeploymentPlannerTest.java", 6),
                     // 2 -> 3 (2026-12-25, step 4 (e) of
                     // docs/designs/2026-12-24-materialized-views-and-availability.md): its model of materialized
                     // views deployed on a live target (OwnCorpusConformanceTest's lakehouse 16 -> 17)
