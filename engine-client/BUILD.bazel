@@ -914,6 +914,7 @@ test_suite(
         ":deephaven_ipc_test",
         ":deephaven_rows_test",
         ":deephaven_session_test",
+        ":deployment_cases_test",
         ":duckdb_live_test",
         # the engine module, opt-in (K2), and lite API v1's server binding: found in no lane by CI's lane guard on PR #118
         # (PR #118 fix round, 2026-11-18)
