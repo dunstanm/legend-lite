@@ -309,9 +309,9 @@ serving functions, later.
 - **In the lake:** a writer lands the topics as Iceberg or Parquet tables, keyed datasets with every version
   (upstream's milestoning columns, which lite refuses today: batch-milestoned-columns).
 - **The checks:** after installing, every table and view exists with its declared types, or the install fails naming
-  it. On connect, the engine a runtime names must hold every table and view its mapping reads, with the declared
-  types, or the desk is refused, naming what is missing. The second check is needed anyway: no runtime knows what is
-  on a server.
+  it. On connect, the engine a runtime names must hold every table its deployments land there (narrowed so in 15.4a),
+  with the declared types, or the desk is refused, naming what is missing. The second check is needed anyway: no
+  runtime knows what is on a server.
 
 ## 10. Demo and production
 

@@ -37,16 +37,18 @@
   that fails as it is made is named in the server's log, with why, and passed by, with each view that reads it;
   the server and its other tables run on, and only a grid that reads a view the server does not have is refused, by the
   view's name. After the server says it has started the views are not there yet until the
-  loader has made them, one after another: a second for a few simple ones, more for many or for heavy ones. A view's
-  key is trusted there, and nothing refuses one that comes twice.
+  loader has made them, one after another: a second for a few simple ones, more for many or for heavy ones. A grid
+  refused meanwhile, on a page left open over a restart too, asks again by itself once the server holds what it reads. A
+  view's key is trusted there, and nothing refuses one that comes twice.
 - **Data products.** After the views, the loader makes a table of each access point of the data products the
   deployment deploys, the same way: `trades::Desk.positions` is `trades__Desk__positions`, which any client of the
   server opens by that name, and which the server keeps current all the time, open or not. One that takes parameters is
   not made, since a table takes none, nor one whose target is another database (`LH(Snowflake, |...)`); the
   server's log names each that is not made, and why. Lite's own reads of an access point never use these tables.
-- **Source tables.** Every table the loader makes from a topic or a file is a source table: the loader fills it from your topics and files,
-  and your deployment's model defines its schema, which is what the warning above is about. The loader makes none of
-  Deephaven's own input tables, the kind a client writes rows into (`docs/DEEPHAVEN_PLAN_2026_10_22.md` DH15).
+- **Source tables.** Every table the loader makes from a topic or a file is a source table: the loader fills it from
+  your topics and files, and your deployment's model defines its schema, which is what the warning above is about. The
+  loader makes none of Deephaven's own input tables, the kind a client writes rows into
+  (`docs/DEEPHAVEN_PLAN_2026_10_22.md` DH15).
 
 ## Installing a deployment
 

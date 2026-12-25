@@ -8,9 +8,10 @@
 // rows, a view kept by key its three milestoning columns, a view over a view the rows of that view, and views of every
 // kind of function lite writes there are made of the columns their plan declares; they tick as the topic is written;
 // a page connects whatever became of the views, and the view that failed and the view that reads it refuse the queries
-// that read them, no other does, and the server's log says why; a restart makes them all again; and a server signed in
-// to with no pre-shared key makes none, and says so. The access points of the data product deployed beside them
-// (docs/designs/2026-12-23-access-points-as-views.md) are tables another client opens by name, and tick as the views do.
+// that read them, no other does, and the server's log says why; a restart makes them all again, a page left open over it
+// showing its grids again by itself; and a server signed in to with no pre-shared key makes none, and says so. The access
+// points of the data product deployed beside them (docs/designs/2026-12-23-access-points-as-views.md) are tables another
+// client opens by name, and tick as the views do.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -303,9 +304,30 @@ try {
   if (ticked !== null) ok(`a trade written to the topic is in every view and access point within ${((Date.now() - wrote) / 1000).toFixed(1)} s: BUSY ${JSON.stringify(ticked.busy)}`);
   else fail(`after one more trade: ${JSON.stringify(await read().catch((e) => String(e)))}, expected ${JSON.stringify(expected(true))}`);
 
-  // A RESTART MAKES THEM AGAIN: the server keeps nothing, and the loader runs at every start
+  // A RESTART MAKES THEM AGAIN: the server keeps nothing, and the loader runs at every start. A page left open over it
+  // shows its grids again by itself, one over a view too, which the server refuses until the loader has made it
+  const left = { TRADES: '|#I{t::Seen.TRADES}#->select(~[ID, DESK])->sort(~ID->ascending())', BUSY: `|${BUSY}` };
+  await page.evaluate((grids) => { for (const [name, query] of Object.entries(grids)) window.__views.open(name, query); }, left);
+  const opened = () => page.evaluate(() => window.__views.opened);
+  const holds = { TRADES: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => [id, ['x', 'x', 'y', 'y', 'z', 'z'][i]]), BUSY: expected(true).busy };
+  /** What the grids answered, once each has answered its rows in a run after its first `than` ones; else null. */
+  const shows = async (than) => {
+    const got = await opened();
+    return Object.entries(holds).every(([name, held]) => got[name].length > than[name] && same(got[name].at(-1), held)) ? got : null;
+  };
+  const before = await until(() => shows({ TRADES: 0, BUSY: 0 }), 30_000);
+  if (before === null) fail(`the grids of a page left open: ${JSON.stringify(await opened())}`);
   deephaven.restart();
   await deephaven.next('restarting');
+  const runs = Object.fromEntries(Object.entries(before ?? await opened()).map(([name, answers]) => [name, answers.length]));
+  const back = await until(() => shows(runs), 60_000) ?? await opened();
+  // the one over a view asked again once, when its view is there, whatever else the loader makes before it
+  const refused = back.BUSY.slice(runs.BUSY).filter((answer) => typeof answer === 'string');
+  if (same([back.TRADES.at(-1), back.BUSY.at(-1)], [holds.TRADES, holds.BUSY]) && refused.length <= 1) {
+    ok(`a page left open over a restart shows its grids again by itself, one over a view once it is there: ${refused[0] ?? 'never refused'}`);
+  } else {
+    fail(`a page left open over a restart, its grids' runs before it ${JSON.stringify(runs)}: ${JSON.stringify(back)}`);
+  }
   await open();
   const again = await until(() => made(true), 60_000);
   const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);

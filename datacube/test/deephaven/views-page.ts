@@ -2,18 +2,24 @@
 // docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): the page holds the test's
 // model with the WebAssembly planner and a session of its own on the server, never the loader's, and answers the driver
 // (views.mjs): the check on connect, as a page makes it, a query's rows on the runtime bound to the server, and the rows
-// of a table the server holds, opened by its name as any other client of the server opens one.
+// of a table the server holds, opened by its name as any other client of the server opens one. Beside them, grids of
+// DataCube's own (src/deephaven-grids.ts), which the page leaves open while the server restarts.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { LiveClient, type Followed, type FollowedRows } from '../../../engine-client/src/deephaven-live.ts';
 import { deephavenApi } from '../../../engine-client/src/doors/deephaven-api.ts';
 import { followedTable } from '../../../engine-client/src/deephaven-rows.ts';
+import { DeephavenGrids } from '../../src/deephaven-grids.ts';
+import { LitePlanner } from '../../src/lite-planner.ts';
+import type { CubeSnapshot } from '../../src/snapshot.ts';
 import { checkHeld, heldTablesOf } from '../../../engine-client/src/deephaven-held.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
 import { load } from './wasm-gc-module-runtime.js';
 import { plannedHeld } from './held-plan.ts';
 
 const RUNTIME = 't::OnServer';
+/** The server's key, by the reference its connection gives it. */
+const KEY = 'dh.psk';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** The server's JS library, as much of it as a client reads a table with. */
@@ -39,7 +45,12 @@ const views: {
   table?: (name: string) => Promise<string[][]>;
   /** The check on connect, refused as it refuses a page: every table it asked the server for. */
   connect?: () => Promise<string[]>;
-} = { ready: false };
+  /** A grid of DataCube's, `name`, made over a query and left open: it runs as it is made, then as its host tells it to
+   *  alone. */
+  open?: (name: string, query: string) => void;
+  /** What each run of each grid answered, in order: its rows, or why it was refused. */
+  readonly opened: Record<string, (string[][] | string)[]>;
+} = { ready: false, opened: {} };
 (window as unknown as { __views: typeof views }).__views = views;
 
 try {
@@ -100,6 +111,28 @@ try {
     } finally {
       table.close();
     }
+  };
+  const lite = new LitePlanner({ model, runtime: RUNTIME, assetBaseUrl: './', cache: false });
+  const at = new URL(config.url);
+  const rows = new DeephavenGrids({ module: lite, vault: { [KEY]: config.psk } })
+    .rows({ host: at.hostname, port: Number(at.port), useTls: true, keyVaultReference: KEY }, model, RUNTIME);
+  views.open = (name, query) => {
+    const answers = views.opened[name] ??= [];
+    const grid = rows.live!();
+    let epoch = 0;
+    const run = async (): Promise<void> => {
+      epoch += 1;
+      const snapshot = { epoch } as CubeSnapshot;
+      try {
+        const table = (await grid.runner.run(await lite.parse(query), snapshot)).rows;
+        answers.push(Array.from({ length: table.rowCount }, (_, i) => table.columns.map((c) => String(c.values[i]))));
+        grid.rows.viewed(snapshot.epoch);
+      } catch (e) {
+        answers.push(e instanceof Error ? e.message : String(e));
+      }
+    };
+    grid.rows.onChange({ tick: run, refresh: () => { void run(); } });
+    void run();
   };
   views.connect = async () => {
     const tables = heldTablesOf(exports.deephavenOrError('holds', JSON.stringify({ model, runtime: RUNTIME })));
