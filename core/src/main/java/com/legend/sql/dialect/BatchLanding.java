@@ -57,7 +57,25 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
          *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
         record Parquet(String name, @Nullable Boolean vectorized, Trim trim) implements Delivered {
         }
+
+        /** A JSON file: one object a line. A member of a column's name is that column's value, in any order, and a
+         *  member of any other name is not read. Each value is of its column's kind, or, in a column of numbers or of
+         *  booleans, a text that writes one; a date and a time is a text, written as {@code dates} says of its column. */
+        record Json(String name, Map<String, Written> dates, Trim trim) implements Delivered {
+        }
     }
+
+    /** How a JSON file's lines are read where the database's reader of text reads them: each whole, as one value. A
+     *  JSON text holds the character that parts them only where it is no JSON. */
+    static final Layout LINES = new Layout('\u0001', null, null, 0, false);
+
+    /** What a JSON file's value is refused for not being, in a column of numbers, of booleans and of texts. */
+    static final String NUMBER = "a number the column holds";
+    static final String TRUTH = "true or false";
+    static final String QUOTED = "a text in quotes";
+
+    /** A number as JSON writes one, the whole of a text. */
+    static final String JSON_NUMBER = "^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?$";
 
     /** What a Parquet file's column holds for a dataset's: what a refusal says, and the types of its that are of the
      *  kind. A file's whole number, floating point number and text are no such values of one another: none is converted
@@ -102,6 +120,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();
+
+    /** Whether a JSON file lands on the database: on none until its landing says that it does, so an ingest of such
+     *  files is refused by name there. */
+    public boolean readsJson() {
+        return false;
+    }
 
     /** Whether a delivery is cleaned as its dataset's preprocessors say where it lands on the database: on none until
      *  its landing says that it is, so a dataset that asks for it is refused by name there. */
@@ -256,8 +280,13 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
      *  its own, against the value written back by it. */
     final String dated(SqlDdl.Column c, String text, Delivered.Csv file) {
+        return dated(c, text, file, Objects.requireNonNull(file.dates().get(c.name())));
+    }
+
+    /** {@link #dated(SqlDdl.Column, String, Delivered.Csv)}, of any file that writes a date or a time as a text, as
+     *  {@code written} says. */
+    final String dated(SqlDdl.Column c, String text, Delivered file, Written written) {
         boolean day = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.DATE;
-        Written written = Objects.requireNonNull(file.dates().get(c.name()));
         String zone = written.zone();
         String asWritten;
         String value;
@@ -282,6 +311,70 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                         + "9".repeat(dialect.timestampColumnDigits())));
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+    }
+
+    /** A JSON file's member as {@code c}'s value: no value where its object has it not, or has it as {@code null}
+     *  ({@code none}), refused where the column must have one; {@code value} where it is of its column's kind
+     *  ({@code holds}); and else refused, by the file's name and the column's: a value of one kind is none of another. */
+    final String member(SqlDdl.Column c, Delivered.Json file, String none, String holds, String value) {
+        return member(c, file, none, holds, value, null, null);
+    }
+
+    /** {@link #member(SqlDdl.Column, Delivered.Json, String, String, String)}, and {@code written} where the member is a
+     *  text that writes a value its column holds ({@code inQuotes}): a number in quotes is that number, held to its
+     *  column as one out of them is. Asked last, so of no member that is of its column's kind. */
+    final String member(SqlDdl.Column c, Delivered.Json file, String none, String holds, String value,
+            @Nullable String inQuotes, @Nullable String written) {
+        String raise = switch (c.type()) {
+            case SqlDdl.ColumnType.Sized s -> otherwise(c, file, QUOTED);
+            case SqlDdl.ColumnType.Scaled s -> otherwise(c, file, NUMBER);
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case VARCHAR -> otherwise(c, file, QUOTED);
+                case FLOAT, DOUBLE, REAL -> otherwise(c, file, NUMBER);
+                case BIT -> otherwise(c, file, TRUTH);
+                case DATE, TIMESTAMP -> otherwise(c, file, Objects.requireNonNull(file.dates().get(c.name())).words());
+                case BIGINT, INTEGER, SMALLINT, TINYINT -> raise(RaiseKind.FILE_NUMBER_NOT_WHOLE, file.name(), c.name());
+                // a document is a value of any kind
+                case JSON -> otherwise(c, file, DOCUMENT);
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                        throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+            };
+        };
+        // a database's own words for a value that is missing may name neither the file nor the column
+        String missing = c.primaryKey() || c.notNull() ? typed(raise(RaiseKind.FILE_VALUE_MISSING, file.name(), c.name()), c)
+                : "NULL";
+        return "CASE WHEN " + none + " THEN " + missing + " WHEN " + holds + " THEN " + value + (inQuotes == null ? ""
+                : " WHEN " + inQuotes + " THEN " + written) + " ELSE " + typed(raise, c) + " END";
+    }
+
+    private String otherwise(SqlDdl.Column c, Delivered.Json file, String words) {
+        return raise(RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, file.name(), c.name(), words);
+    }
+
+    /** {@code text}, a JSON file's text, as the value of {@code c}, a column of texts, of dates or of times: a text
+     *  without what its ingest trims off one and no longer than its column, a date or a time written as ISO 8601 has
+     *  them. */
+    final String ofText(SqlDdl.Column c, String text, Delivered.Json file) {
+        String rest = trimmed(c, text, file);
+        return switch (c.type()) {
+            case SqlDdl.ColumnType.Sized s -> either(rest + " IS NULL OR length(" + rest + ") <= " + s.size(), rest, c, file,
+                    RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+            case SqlDdl.ColumnType.Scaled s -> throw new IllegalStateException("a decimal is no text: " + c.name());
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case VARCHAR -> rest;
+                case DATE, TIMESTAMP -> dated(c, text, file, Objects.requireNonNull(file.dates().get(c.name())));
+                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, JSON, TIME, TIMESTAMP_NS,
+                        TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                        throw new IllegalStateException("a column of the type " + p.kind() + " holds no text: " + c.name());
+            };
+        };
+    }
+
+    /** Whether a JSON file's member in {@code c} is a text: a text column's, a date's and a time's. */
+    static boolean writtenAsText(SqlDdl.Column c) {
+        return c.type() instanceof SqlDdl.ColumnType.Sized || c.type() instanceof SqlDdl.ColumnType.Plain p
+                && (p.kind() == SqlDdl.ColumnType.Kind.VARCHAR || p.kind() == SqlDdl.ColumnType.Kind.DATE
+                        || p.kind() == SqlDdl.ColumnType.Kind.TIMESTAMP);
     }
 
     /** The time {@code written}, of no zone, as a column of times holds one. */

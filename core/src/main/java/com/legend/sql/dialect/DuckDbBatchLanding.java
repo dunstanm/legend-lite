@@ -62,6 +62,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
+    public boolean readsJson() {
+        return true;
+    }
+
+    @Override
     public boolean cleansADelivery() {
         return true;
     }
@@ -77,6 +82,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
             List<String> statements = switch (file) {
                 case Delivered.Csv csv -> csv(staged, csv);
                 case Delivered.Parquet parquet -> parquet(staged, parquet);
+                case Delivered.Json json -> json(staged, json);
             };
             String rows = statements.removeLast();
             statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
@@ -157,17 +163,143 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
     }
 
+    /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */
+    private static final String NUMBERS = "('UBIGINT', 'BIGINT', 'DOUBLE')";
+
+    /** What a JSON text holds between its quotes, as a pattern: any character but a quote and a backslash, or a
+     *  backslash and the character after it. */
+    private static final String WITHIN = "(?:[^\"\\\\]|\\\\.)*";
+
+    /** A JSON number, as a pattern. */
+    private static final String NUMBER = "-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?";
+
+    /** Three characters no line of JSON holds, which stand where a text or a number begins and ends until each is
+     *  written out: a pattern's replacement cannot say which of the two it found. */
+    private static final String BEGIN = "\u0002";
+    private static final String BETWEEN = "\u0003";
+    private static final String END = "\u0004";
+
+    /** {@code line} with every text and every number tagged: a text begins {@code s} after its quote, a member's name
+     *  too, and a number is a text that begins {@code n}. Its JSON functions read a number with digits past its point
+     *  as a double and write it again as one, where a text is kept as it is written; and since every text of the file
+     *  begins {@code s}, none can be taken for a number. */
+    private String tagged(String line) {
+        String found = "regexp_replace(" + line + ", " + literal("\"(" + WITHIN + "\")|(" + NUMBER + ")") + ", "
+                + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END
+        return "replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", ''), " + literal(BEGIN
+                + BETWEEN) + ", '\"n'), " + literal(END) + ", '\"'), " + literal(BEGIN) + ", '\"s')";
+    }
+
+    /** {@code document}, read of a {@link #tagged} line, as its file writes it: each text without its tag, and each
+     *  number out of its quotes. */
+    private String untagged(String document) {
+        String found = "regexp_replace(CAST(" + document + " AS VARCHAR), " + literal("\"s(" + WITHIN + ")\"|\"n(" + WITHIN
+                + ")\"") + ", " + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END, and is never empty
+        return "CAST(replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", '\"'), " + literal(BEGIN
+                + BETWEEN) + ", ''), " + literal(END) + ", ''), " + literal(BEGIN) + ", '\"') AS JSON)";
+    }
+
+    /** The query of a JSON {@code file}'s rows, each line read whole and its members by its own JSON functions: what
+     *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes, a
+     *  text that writes a number as that number. A whole number written with digits past its point or with an exponent
+     *  is asked as a double too ({@code __w}): its nineteen digits past the point do not hold a smaller fraction. A
+     *  document is read of the line with its texts and numbers tagged ({@code __d}), so each number is as its file
+     *  writes it. A line that is no JSON is no document, so none of them is asked of it. Its JSON functions read the
+     *  first of two members of one name, so a line that has one is refused; and a comma after an object's last member,
+     *  which is its own. */
+    private List<String> json(SqlDdl.CreateTable staged, Delivered.Json file) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<String> values = new ArrayList<>();
+        List<String> shape = new ArrayList<>();
+        List<String> whole = new ArrayList<>();
+        List<String> documents = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i++) {
+            SqlDdl.Column c = columns.get(i);
+            String kind = "__t[" + (i + 1) + "]";
+            String member = "__v." + name(c);
+            String none = kind + " IS NULL OR " + kind + " = 'NULL'";
+            String number = kind + " IN " + NUMBERS + " AND " + member + " IS NOT NULL";
+            String path = literal("$." + quoted(c.name()));
+            String type = dialect.ddlType(c.type());
+            String text = "json_extract_string(__line, " + path + ")";
+            String inQuotes = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER) + " AND " + member + " IS NOT NULL";
+            String value;
+            if (writtenAsText(c)) {
+                type = "VARCHAR";
+                value = member(c, file, none, kind + " = 'VARCHAR'", ofText(c, member, file));
+            } else if (wholeNumber(c)) {
+                // nineteen digits before the point hold every 64-bit number
+                type = "DECIMAL(38,19)";
+                whole.add(path);
+                String written = "__w[" + whole.size() + "]";
+                // a text that is no number is no double, whichever part of a condition is asked first
+                String floating = "TRY_CAST(" + written + " AS DOUBLE)";
+                String sized = member + " = trunc(" + member + ") AND " + member + " BETWEEN " + (-most(c) - 1) + " AND "
+                        + most(c);
+                String cast = "CAST(" + member + " AS " + dialect.ddlType(c.type()) + ")";
+                value = member(c, file, none, number + " AND (" + kind + " <> 'DOUBLE' OR " + floating + " = trunc("
+                        + floating + ")) AND " + sized, cast, kind + " = 'VARCHAR' AND " + matches(written, JSON_NUMBER)
+                                + " AND " + member + " IS NOT NULL AND " + floating + " = trunc(" + floating + ") AND "
+                                + sized, cast);
+            } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+                value = member(c, file, none, number, member, inQuotes, member);
+            } else {
+                value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+                    // a number no double holds is read as one that has no end
+                    case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member,
+                            inQuotes + " AND isfinite(" + member + ")", member);
+                    case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member, kind + " = 'VARCHAR' AND " + text
+                            + " IN ('true', 'false')", member);
+                    case JSON -> {
+                        documents.add(literal("$." + quoted("s" + c.name())));
+                        yield member(c, file, none, "true", untagged("__d[" + documents.size() + "]"));
+                    }
+                    case BIGINT, INTEGER, SMALLINT, TINYINT, DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                            OTHER, DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no member is read as " + type);
+                };
+            }
+            if (i == 0) {
+                value = "CASE WHEN __kind IS DISTINCT FROM 'OBJECT' OR __twice THEN " + typed(raise(
+                        RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END";
+            }
+            values.add(value + " AS " + name(c));
+            shape.add(quoted(c.name()) + ":" + quoted(type));
+        }
+        String paths = columns.stream().map(c -> literal("$." + quoted(c.name()))).collect(Collectors.joining(", "));
+        return new ArrayList<>(List.of("SELECT " + String.join(", ", values) + " FROM (SELECT __line, json_type(__line) AS"
+                + " __kind, json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{"
+                        + String.join(",", shape) + "}") + ") AS __v, len(json_keys(__line)) <> list_unique(json_keys("
+                + "__line)) AS __twice"
+                + (whole.isEmpty() ? "" : ", json_extract_string(__line, [" + String.join(", ", whole) + "]) AS __w")
+                + (documents.isEmpty() ? "" : ", json_extract(" + tagged("__line") + ", [" + String.join(", ", documents)
+                        + "]) AS __d")
+                + " FROM (SELECT CASE WHEN json_valid(line) THEN line END AS __line FROM read_csv(?, header = false"
+                + options(LINES) + "'line': 'VARCHAR'}) WHERE regexp_matches(line, '[^ \\t\\r\\n]')))"));
+    }
+
+    /** {@code text} as JSON writes a text. */
+    private static String quoted(String text) {
+        return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /** How its reader of text is told a file is laid out, up to its columns. */
+    private String options(Layout layout) {
+        Character quote = layout.quote();
+        return ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
+                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
+                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
+                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
+    }
+
     /** What checks the header of a CSV {@code file}, where it has one that is read, and then the query of its rows. Its
      *  reader names the columns as it is told, whatever the header says, so the header is read as a row first; and it
      *  rounds a number read into a column of whole ones, so such a number is read with its fraction and refused for it. */
     private List<String> csv(SqlDdl.CreateTable staged, Delivered.Csv file) {
         List<SqlDdl.Column> columns = staged.columns();
         Layout layout = file.layout();
-        Character quote = layout.quote();
-        String options = ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
-                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
-                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
-                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
+        String options = options(layout);
         List<String> statements = new ArrayList<>();
         if (layout.named()) {
             statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())

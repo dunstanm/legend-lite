@@ -156,6 +156,12 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_ROW_WIDTH_DIFFERS: [
     { arity: 1, emptySlot: -1, template: 'the file \'%1$s\': one of its rows has more values than its header, or fewer', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_LINE_NOT_AN_OBJECT: [
+    { arity: 1, emptySlot: -1, template: 'the file \'%1$s\': one of its lines is not one JSON object, or has a name twice', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_VALUE_MISSING: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': one of its lines has no value in its column %2$s, which must have one', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_NUMBER_NOT_WHOLE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': a value in its column %2$s is not a whole number the column holds', slots: [], shape: 'TEMPLATE' },
   ],
