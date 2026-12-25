@@ -730,6 +730,8 @@ own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheR
 
 own_corpus.matched:src/test/java/com/legend/server/GenerateJavaCommandTest.java	4
 
+own_corpus.matched:src/test/java/com/legend/server/KerberosCallersPostgresTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/KerberosPostgresTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java	11
