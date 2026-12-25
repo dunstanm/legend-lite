@@ -566,8 +566,8 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
                     "the deployment t::D lands no dataset of t::Views");
             Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
-            // where a batch is sent as one text no refresh lands a view yet, and its database is named
-            String unlanded = Map.of("t::Cloud", "Snowflake", "t::Billed", "BigQuery").get(on);
+            // where no refresh lands a view yet, its database is named
+            String unlanded = Map.of("t::Billed", "BigQuery").get(on);
             // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
             for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
                 for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
@@ -634,7 +634,7 @@ class HistoryPlannerTest {
             assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
                     + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
                             + " writeMode=BatchMilestoned;"), on);
-            if (on.equals("t::File") || on.equals("t::Server")) {
+            if (!on.equals("t::Billed")) {
                 // a column its function names as one its history adds, in other letters
                 assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
                         trades + "\nIngest t::Views [ V( " + rows + "->rename(~QTY, ~Lake_In_Id) ) pk=[ ID ]"

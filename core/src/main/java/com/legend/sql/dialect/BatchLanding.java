@@ -308,6 +308,18 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return "CASE WHEN " + holds + " THEN " + value + " ELSE " + typed(raise, c) + " END";
     }
 
+    /** A value of {@code view}'s function's rows, named as {@code c} is, as {@code c} keeps it. One its column would
+     *  change is refused as the view's, as a file's value is that its column does not hold: the column's type is the
+     *  plan's word for what the database computes, which the database may not keep to. A document is kept as it is
+     *  written. */
+    final String keptAs(SqlDdl.Column c, String view) {
+        String type = dialect.ddlType(c.type());
+        String kept = "CAST(" + name(c) + " AS " + type + ")";
+        boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
+        return document ? kept : either(kept + " IS NOT DISTINCT FROM " + name(c), kept, c, raise(
+                RaiseKind.VIEW_VALUE_CHANGED, view, c.name(), type));
+    }
+
     /** {@code raise} where a value of {@code c}'s type is wanted. */
     String typed(String raise, SqlDdl.Column c) {
         return "CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ")";

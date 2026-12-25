@@ -161,8 +161,12 @@ class FixtureWriteCensusTest {
      *  (DeployedAccessPointsSnowflakeTest, 4). 987 -> 990 (2026-12-24, the same step, the rule its review asked for, that
      *  a view's text leans on nothing a session of lite's sets): the stranger who reads every function such a text may
      *  hold has every setting another way than lite's, which on Snowflake is the suite's one session set so, lite's own
-     *  put back and its date forms taken off again (DeployedAccessPointsSnowflakeTest, 7). */
-    private static final int CEILING = 990;
+     *  put back and its date forms taken off again (DeployedAccessPointsSnowflakeTest, 7). 990 -> 991 (2026-12-25,
+     *  materialized views on Snowflake, step 4 (d) of docs/designs/2026-12-24-materialized-views-and-availability.md):
+     *  the test that a load landed in the middle of a refresh is in the next one holds the refresh where it changes its
+     *  first view's rows, in a session of its own, by an UPDATE that changes nothing and is rolled back
+     *  (HistoryLoadsSnowflakeTest, 4 -> 5). */
+    private static final int CEILING = 991;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -203,7 +207,8 @@ class FixtureWriteCensusTest {
             // formats (the ceiling's note)
             // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsBigQueryTest.java", 5),
-            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
+            // 4 -> 5 (2026-12-25, a refresh held in its middle: the CEILING's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 5),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),

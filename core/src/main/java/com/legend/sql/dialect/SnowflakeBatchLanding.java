@@ -51,6 +51,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return true;
     }
 
+    @Override
+    public boolean landsViews() {
+        return true;
+    }
+
     /** {@inheritDoc} None: its text names the batch's number as no column can be named. */
     @Override
     public boolean namesItsOwn(String column) {
@@ -83,12 +88,15 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 : " USE_VECTORIZED_SCANNER = " + (file.vectorized() ? "TRUE" : "FALSE"));
     }
 
-    /** {@inheritDoc} Making a schema moves the session there; one that is there already does not. */
+    /** {@inheritDoc} Making a schema moves the session there; one that is there already does not: the session's own
+     *  is entered after every other is made. */
     @Override
-    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
+    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside, List<Sent> files) {
         String name = schema == null ? dialect.storedName(defaultSchema(), true)
                 : dialect.storedName(schema.schema(), schema.quoted());
-        return List.of("BEGIN " + (schema == null ? "" : "CREATE SCHEMA IF NOT EXISTS " + name + "; ") + "USE SCHEMA " + name
+        return List.of("BEGIN " + beside.stream().map(s -> "CREATE SCHEMA IF NOT EXISTS " + dialect.storedName(s.schema(),
+                s.quoted()) + "; ").collect(Collectors.joining())
+                + (schema == null ? "" : "CREATE SCHEMA IF NOT EXISTS " + name + "; ") + "USE SCHEMA " + name
                 + "; " + files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
                         "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
                         .orElse("")
@@ -123,14 +131,22 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     /** {@inheritDoc} Whatever in it fails, its one handler undoes the transaction and lets the refusal through. */
     @Override
     public RenderedStatement whole(Batch batch) {
-        return dialect.collectingRaises(() -> new RenderedStatement("DECLARE n INTEGER; answer RESULTSET; BEGIN "
+        return dialect.collectingRaises(() -> new RenderedStatement("DECLARE n INTEGER; " + batch.held().stream().map(h ->
+                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
-                + made(statement(dialect.render(batch.lock())) + " AS SELECT 0") + "BEGIN TRANSACTION; "
-                + dialect.render(batch.turn()) + " n := (" + dialect.renderInline(batch.number()) + "); "
+                + turns(batch.lock()) + "BEGIN TRANSACTION; "
+                + dialect.render(batch.turn()) + " " + batch.held().stream().map(h -> h.as().name() + " := ("
+                        + dialect.renderInline(h.read()) + "); ").collect(Collectors.joining())
+                + "n := (" + dialect.renderInline(batch.number()) + "); "
                 + acts(batch.asked())
                 + "IF (n IS NOT NULL) THEN " + acts(batch.landed()) + "COMMIT; ELSE ROLLBACK; END IF; "
                 + "answer := (" + dialect.renderInline(batch.answer()) + "); RETURN TABLE(answer);"
                 + " EXCEPTION WHEN OTHER THEN ROLLBACK; RAISE; END", List.of()));
+    }
+
+    /** An ingest's table of turns made with its row, where it is missing. */
+    private String turns(SqlDdl.CreateTable lock) {
+        return made(statement(dialect.render(lock)) + " AS SELECT 0");
     }
 
     /** {@code making} a table with its row, where another load may be making it too: that one's is as good, and the server
@@ -153,7 +169,45 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             case Act.Kept k -> kept(k);
             case Act.Changed c -> dialect.render(c.rows()) + " ";
             case Act.Asked a -> dialect.renderInline(a.query()) + "; ";
+            case Act.Turns t -> turns(t.lock());
+            case Act.Held h -> throw new IllegalStateException("what a batch holds is read as its turn begins");
+            case Act.Waiting w -> waiting(w);
+            case Act.Computed c -> computed(c);
         };
+    }
+
+    /** The table a view's rows wait in: each column by its name as written, and no key, which the database would not
+     *  hold it to. Its digest is worked out as the rows are put there. */
+    private String waiting(Act.Waiting w) {
+        Digest compared = w.digest();
+        List<SqlDdl.Column> columns = new ArrayList<>(w.staged().columns().stream().map(c -> new SqlDdl.Column(c.name(), true,
+                c.type(), c.primaryKey() || c.notNull(), false)).toList());
+        if (compared != null) {
+            columns.add(new SqlDdl.Column(compared.column().name(), true, compared.column().type(), false, false));
+        }
+        return (compared != null && md5(compared.of()).contains(DIGITS) ? MAKE_DIGITS : "") + dialect.render(
+                new SqlDdl.CreateTable(null, w.staged().table(), NameQuoting.BARE, columns, true)) + " ";
+    }
+
+    /** A view's rows, each column by its place in its function's statement. */
+    private String computed(Act.Computed c) {
+        List<String> into = new ArrayList<>(c.columns().stream().map(col -> dialect.ddlIdentifier(col.name(),
+                col.declaredQuoted())).toList());
+        String rows = "SELECT " + c.columns().stream().map(col -> keptAs(col, c.view()) + " AS " + name(col)).collect(
+                Collectors.joining(", ")) + " FROM (" + dialect.renderInline(c.rows()) + ") AS f (" + c.columns().stream()
+                        .map(this::name).collect(Collectors.joining(", ")) + ")";
+        List<String> more = new ArrayList<>();
+        Digest compared = c.digest();
+        if (compared != null) {
+            into.add(name(compared.column()));
+            more.add(md5(compared.of()));
+        }
+        for (SqlSelect.Projection b : c.beside()) {
+            into.add(dialect.ddlIdentifier(Objects.requireNonNull(b.outputName()), false));
+            more.add(dialect.newWriter().expr(b.expr(), 0).text());
+        }
+        return "INSERT INTO " + named(c.into()) + " (" + String.join(", ", into) + ") " + (more.isEmpty() ? rows
+                : "SELECT r.*, " + String.join(", ", more) + " FROM (" + rows + ") r") + "; ";
     }
 
     /** A statement's text as it is written, without its end. */
