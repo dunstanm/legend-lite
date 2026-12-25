@@ -117,10 +117,16 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                     + " name twice"), said);
         }
         assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
-        for (String file : Stream.concat(Stream.of(JSON_FRACTION), JSON_TINY.stream()).toList()) {
+        for (String file : Stream.concat(Stream.of(JSON_FRACTION, JSON_FRACTION_WITH_EXPONENT), JSON_TINY.stream()).toList()) {
             String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
             assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
         }
+        for (var file : JSON_DECIMALS_NO_DOUBLE_KEEPS.entrySet()) {
+            assertEquals(List.of(file.getValue()), jsonDecimals(file.getKey()), file.getKey());
+        }
+        // no text of its holds the character of code nothing
+        String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(JSON_NOTHING_IN_A_TEXT)).getMessage());
+        assertTrue(said.startsWith("the file 'T-") && said.contains(": one of its lines is not one JSON object"), said);
     }
 
     /** Its reader always has a quote: of a file that has none it is told a character no text holds, and a file that does

@@ -313,9 +313,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     private static final String NUMBERS = " IN ('INTEGER', 'DECIMAL', 'DOUBLE')";
 
     /** {@code cell}, a JSON file's member, as {@code c}'s value. Its reader keeps a number with digits past its point by
-     *  those digits; a whole one written with an exponent is a double to it, and is whole where a double holds it
-     *  exactly; and a number no double holds is one that has no end, refused. A text that writes a number is read as
-     *  its reader reads that number out of quotes, and then is held as one. */
+     *  those digits; one written with an exponent, or of more digits than it keeps, is a double to it, its digits gone.
+     *  So a decimal is a number the reader kept by its digits, and a double is refused; a whole number is one too where
+     *  the double is whole and holds it exactly; and a number no double holds is one that has no end, refused. A text
+     *  that writes a number is read as its reader reads that number out of quotes, and then is held as one; a
+     *  decimal's is converted of the text itself, which has every digit. */
     private String member(SqlDdl.Column c, String cell, Delivered.Json file) {
         String kind = "TYPEOF(" + cell + ")";
         String none = cell + " IS NULL OR IS_NULL_VALUE(" + cell + ")";
@@ -323,13 +325,13 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         if (writtenAsText(c)) {
             return member(c, file, none, kind + " = 'VARCHAR'", ofText(c, text, file));
         }
-        String inQuotes = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER) + " AND ";
+        String quoted = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER);
+        if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+            return member(c, file, none, kind + " IN ('INTEGER', 'DECIMAL')", converted(c, cell), quoted, converted(c, text));
+        }
+        String inQuotes = quoted + " AND ";
         // it asks both sides of a condition, so a text that is no JSON must be read as nothing
         String read = "TRY_PARSE_JSON(" + text + ")";
-        if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
-            return member(c, file, none, kind + NUMBERS, converted(c, cell), inQuotes + "TYPEOF(" + read + ")" + NUMBERS,
-                    converted(c, read));
-        }
         return switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
             case BIGINT -> whole(c, cell, read, inQuotes, file, none, Long.MIN_VALUE, Long.MAX_VALUE);
             case INTEGER -> whole(c, cell, read, inQuotes, file, none, Integer.MIN_VALUE, Integer.MAX_VALUE);

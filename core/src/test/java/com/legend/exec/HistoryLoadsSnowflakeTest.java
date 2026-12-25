@@ -204,8 +204,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
 
     /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
      *  wherever its lines end. A line with a name twice, its own or one inside a member, it refuses itself, in its own
-     *  words. A whole number written with
-     *  an exponent is a double to it, refused above what a double holds exactly. */
+     *  words. A number written with an exponent is a double to it: a whole one is refused above what a double holds
+     *  exactly, and a decimal is refused. */
     @Test
     void itsReaderTakesTheJsonReadersOwn() throws Exception {
         for (var file : JSON_READERS_OWN.entrySet()) {
@@ -223,6 +223,14 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         for (String file : JSON_TINY) {
             assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
         }
+        // written with an exponent, a fraction no double keeps is not seen
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION_WITH_EXPONENT));
+        // a decimal it has kept as a double has not its digits: none lands, a whole one neither
+        for (String file : JSON_DECIMALS_NO_DOUBLE_KEEPS.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonDecimals(file), file).getMessage());
+            assertTrue(said.matches("(?s).*: a value in its column [PM] is not written as a number the column holds.*"), said);
+        }
+        assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
     }
 
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */

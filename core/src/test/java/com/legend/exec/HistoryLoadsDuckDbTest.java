@@ -100,8 +100,14 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         assertEquals(List.of("a,10000000000000000"), jsonReadersOwn(JSON_EXPONENT));
         // it reads a whole number's column by nineteen digits past the point, and as a double
         assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION));
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION_WITH_EXPONENT));
         for (String file : JSON_TINY) {
             assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
         }
+        // a decimal is read by its digits, however it is written
+        for (var file : JSON_DECIMALS_NO_DOUBLE_KEEPS.entrySet()) {
+            assertEquals(List.of(file.getValue()), jsonDecimals(file.getKey()), file.getKey());
+        }
+        assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
     }
 }

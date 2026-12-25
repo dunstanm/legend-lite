@@ -1248,6 +1248,23 @@ abstract class HistoryLoads {
         // a document's number keeps the digits its file writes, past those a double holds
         String kept = String.join("", documents.rows("SELECT CAST(doc AS VARCHAR) FROM documents WHERE id = 6")).replace(" ", "");
         assertTrue(kept.contains("\"y\":12345678901234567.89") && kept.contains("2.5") && kept.contains("a1.50"), kept);
+        // a decimal keeps the digits its file writes, more of them than a double holds: in quotes however it is
+        // written, an exponent too, and out of them as every reader keeps one
+        Project decimals = new Project(database(), "t::Decimals", "JSON", DECIMALS);
+        assertEquals(List.of("DECIMALS,1,false,5,5,0,0"), decimals.load(null, "DECIMALS", "{\"ID\":\"a\",\"P\":\"1.005e0\","
+                + "\"M\":\"1.1e0\"}\n{\"ID\":\"b\",\"P\":\"1234567890123456789e-2\",\"M\":\"1e-20\"}\n"
+                + "{\"ID\":\"c\",\"P\":\"123456789012345678901.1234567890123456789\",\"M\":\"-2.5E-19\"}\n"
+                + "{\"ID\":\"d\",\"P\":123456789012345678901.125,\"M\":0.00000000000000000001}\n"
+                + "{\"ID\":\"e\",\"P\":\"2.675E0\",\"M\":-2.675}\n"));
+        assertEquals(List.of("a,1.01,1.10000000000000000000", "b,12345678901234567.89,0.00000000000000000001",
+                "c,123456789012345678901.12,-0.00000000000000000025", "d,123456789012345678901.13,0.00000000000000000001",
+                "e,2.68,-2.67500000000000000000"), decimals(decimals));
+    }
+
+    private static final String DECIMALS = "[ DECIMALS( ID: Varchar(3)[1], P: Decimal(38,2), M: Decimal(38,20) ); ]";
+
+    private static List<String> decimals(Project p) throws Exception {
+        return p.rows("SELECT id, CAST(p AS VARCHAR), CAST(m AS VARCHAR) FROM decimals ORDER BY id");
     }
 
     /** A JSON file with a line that is no object, or a value that is not of its column's kind or that its column does
@@ -1372,8 +1389,30 @@ abstract class HistoryLoads {
     /** A number with a fraction past its nineteenth digit, which a double does not keep either. */
     static final String JSON_FRACTION = "{\"ID\":\"a\",\"N\":1.00000000000000000001}\n";
 
+    /** That number written with an exponent: a reader that keeps a number written so as a double reads it as one too. */
+    static final String JSON_FRACTION_WITH_EXPONENT = "{\"ID\":\"a\",\"N\":1.00000000000000000001e0}\n";
+
     /** A number nearer nothing than any a double holds, out of quotes and in them. */
     static final List<String> JSON_TINY = List.of("{\"ID\":\"a\",\"N\":1e-400}\n", "{\"ID\":\"a\",\"N\":\"1e-400\"}\n");
+
+    /** Decimals out of quotes that a double does not keep, each with the row it is by its digits: written with an
+     *  exponent, or with more digits than thirty-eight. A reader that keeps such a number as a double has not its
+     *  digits, and refuses it. */
+    static final Map<String, String> JSON_DECIMALS_NO_DOUBLE_KEEPS = Map.of(
+            "{\"ID\":\"a\",\"P\":1.005e0,\"M\":1.1e0}\n", "a,1.01,1.10000000000000000000",
+            "{\"ID\":\"a\",\"P\":1234567890123456789e-2,\"M\":2.5e-19}\n", "a,12345678901234567.89,0.00000000000000000025",
+            "{\"ID\":\"a\",\"P\":123456789012345678901.1234567890123456789,\"M\":1.00000000000000000001e0}\n",
+            "a,123456789012345678901.12,1.00000000000000000001", "{\"ID\":\"a\",\"P\":1e3,\"M\":-25E-1}\n",
+            "a,1000.00,-2.50000000000000000000");
+
+    final List<String> jsonDecimals(String file) throws Exception {
+        Project p = new Project(database(), "t::Decimals", "JSON", DECIMALS);
+        p.load(null, "DECIMALS", file);
+        return decimals(p);
+    }
+
+    /** A text that holds the character of code nothing, which one database keeps in no text. */
+    static final String JSON_NOTHING_IN_A_TEXT = "{\"ID\":\"a\\u0000b\",\"N\":1}\n";
 
     final List<String> jsonReadersOwn(String file) throws Exception {
         Project p = new Project(database(), "t::One", "JSON", "[ T( ID: Varchar(3), N: BigInt ); ]");
