@@ -35,8 +35,9 @@
   (`ssl.identity.certChainPath`): a server signed in to any other way, or with a key it makes up for itself at each
   start, makes no view, and its log says so. A view
   that fails as it is made is named in the server's log, with why, and passed by, with each view that reads it;
-  the server and its other tables run on. For a second or two after the server says it has started, the views are
-  not there yet.
+  the server and its other tables run on. After the server says it has started the views are not there yet until the
+  loader has made them, one after another: a second for a few simple ones, more for many or for heavy ones. Nothing
+  there holds a view to its key: two rows of one key are both kept.
 - **Source tables.** Every table the loader makes is a source table: the loader fills it from your topics and files,
   and your deployment's model defines its schema, which is what the warning above is about. The loader makes none of
   Deephaven's own input tables, the kind a client writes rows into (`docs/DEEPHAVEN_PLAN_2026_10_22.md` DH15).

@@ -3428,8 +3428,8 @@ browser_test(
 )
 
 # A SERVER'S MATERIALIZED VIEWS (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and
-# Deephaven"): one topic behind lite's Kafka door, a deployment of a dataset and five views installed beside lite's
-# loader, the pinned Deephaven started on it; the page reads each view by a session of its own
+# Deephaven"): one topic behind lite's Kafka door, a deployment of a dataset and the views over it installed beside
+# lite's loader, the pinned Deephaven started on it; the page reads each view by a session of its own
 # (test/deephaven/views-page.ts), and the driver writes the topic, spoils one view's entry and restarts the server
 # (test/deephaven/views.mjs).
 esbuild_bundle(

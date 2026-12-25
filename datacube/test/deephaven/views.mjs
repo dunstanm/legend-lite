@@ -1,13 +1,15 @@
 // A SERVER'S MATERIALIZED VIEWS (//datacube:deephaven_views_test;
 // docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"), run in the pinned Chromium.
 // Node drives: one topic behind lite's Kafka door, written by this test; a model of its own, a deployment of one
-// appended dataset and five views on a Deephaven server; the deployment's plan installed beside lite's loader, one
-// view's entry spoiled first (a column's type that is not what the server makes), so that view fails as it is made;
-// the pinned Deephaven started on the install. The page (views-page.ts) reads the views by a session of its own. Each
-// view holds its function's rows, a view kept by key its three milestoning columns, a view over a view the rows of
-// that view; they tick as the topic is written; the check on connect names the view that failed and the view that
-// reads it, and no other; a restart makes them all again; and a server signed in to with no pre-shared key makes none,
-// and says so.
+// appended dataset and the views over it on a Deephaven server; the deployment's plan installed beside lite's loader,
+// one view's entry spoiled first (a column's type that is not what the server makes), so that view fails as it is made;
+// the pinned Deephaven started on the install, its certificate issued to a wildcard first, the name the loader reaches
+// its own server by. The page (views-page.ts) reads the views by a session of its own. Each view holds its function's
+// rows, a view kept by key its three milestoning columns, a view over a view the rows of that view, and views of every
+// kind of function lite writes there are made of the columns their plan declares; they tick as the topic is written;
+// the check on connect names the view that failed and the view that reads it, and no other, and the server's log says
+// why; a restart makes them all again; nothing holds a view to its key, and lite's queries count the rows there are;
+// and a server signed in to with no pre-shared key makes none, and says so.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -29,14 +31,40 @@ const door = new KafkaDoor([{ topic: TOPIC, compacted: false, keepRows: null, ke
 const brokers = await door.listen(0);
 let written = 0;
 const trade = (id, desk, qty) => {
-  door.append(TOPIC, Date.now() + written++, null, JSON.stringify({ ID: id, DESK: desk, QTY: qty }));
+  door.append(TOPIC, Date.now() + written++, null, JSON.stringify({ ID: id, DESK: desk, QTY: qty, PX: qty / 4,
+    DAY: '2024-01-05', AT: '2024-01-05T10:11:12Z', OK: qty > 100 }));
   door.arrived();
 };
+
+/** `->extend(~[F0: r|..., F1: r|...])` of functions of a trade: a column for each. */
+const columns = (functions, spec) => functions.map((f, i) => `F${i}: ${spec(f)}`).join(', ');
+// A FUNCTION OF EVERY KIND LITE WRITES ON THIS SERVER, a column each: the server makes a column of the type its formula
+// gives, and a view whose column is of another type than its plan declares is not made
+const SCALARS = ['$r.QTY + 1', '$r.QTY * 2', '$r.QTY / 3', '-$r.QTY', '$r.QTY->abs()', '$r.PX->abs()', '$r.PX * 2', '$r.PX + $r.QTY',
+  '$r.PX->round()', '$r.PX->round(1)', '$r.QTY->round()', '$r.PX->ceiling()', '$r.PX->floor()', '$r.QTY->mod(7)', '$r.QTY->rem(7)',
+  '$r.PX->sqrt()', '$r.QTY->pow(2)', '$r.PX->exp()', '$r.PX->log10()', '$r.PX->sin()', '$r.QTY->sign()', '$r.PX->sign()',
+  '$r.DAY->year()', '$r.DAY->monthNumber()', '$r.DAY->dayOfMonth()', '$r.DAY->dayOfWeekNumber()', '$r.DAY->quarterNumber()',
+  '$r.DAY->weekOfYear()', '$r.DAY->dayOfYear()', '$r.AT->hour()', '$r.AT->minute()', '$r.AT->second()', '$r.AT->datePart()',
+  '$r.DAY->firstDayOfMonth()', '$r.DAY->firstDayOfWeek()', '$r.AT->firstHourOfDay()', '$r.DAY->adjust(1, DurationUnit.DAYS)',
+  '$r.AT->adjust(1, DurationUnit.HOURS)', '$r.DAY->dateDiff(%2024-01-01, DurationUnit.DAYS)',
+  '$r.DAY->dateDiff(%2023-01-01, DurationUnit.MONTHS)', '$r.AT->toEpochValue()', '$r.QTY->fromEpochValue()', '$r.ID->length()',
+  'if($r.OK, |$r.ID->length(), |$r.ID->length() + 1)', "$r.ID->indexOf('1')", '$r.ID->toUpper()', "$r.ID + 'x'", '$r.ID->substring(0, 1)',
+  "$r.ID->startsWith('p')", "$r.ID->contains('1')", '$r.QTY > 5', '$r.PX >= 2.5', '$r.DAY > %2024-01-05', "$r.DESK->isEmpty()",
+  'if($r.QTY > 5, |1, |2)', 'if($r.QTY > 5, |1, |2.5)', "if($r.QTY > 5, |'a', |'b')", '$r.QTY->toString()', '$r.PX->toString()',
+  '$r.QTY->toFloat()', '1', '1.5', "'a'", 'true', '%2024-01-01', '%2024-01-01T10:00:00', '!$r.OK'];
+const TOTALS = ['x|$x.QTY:y|$y->sum()', 'x|$x.PX:y|$y->sum()', 'x|$x.QTY:y|$y->count()', 'x|$x.QTY:y|$y->average()', 'x|$x.QTY:y|$y->max()',
+  'x|$x.PX:y|$y->min()', 'x|$x.DAY:y|$y->max()', 'x|$x.AT:y|$y->min()', 'x|$x.PX:y|$y->stdDevSample()', 'x|$x.ID:y|$y->distinct()->count()',
+  'x|$x.QTY:y|$y->median()', 'x|$x.PX:y|$y->percentile(0.5)', 'x|1:y|$y->count()', 'x|$x.DAY->year():y|$y->max()',
+  'x|$x.ID->length():y|$y->sum()', 'x|$x.ID->length():y|$y->max()', 'x|$x.ID:y|$y->max()'];
+const PLACES = ['{p,w,r|$p->rowNumber($r)}', '{p,w,r|$p->rank($w, $r)}', '{p,w,r|$p->denseRank($w, $r)}', '{p,w,r|$p->ntile($r, 4)}',
+  '{p,w,r|$p->percentRank($w, $r)}', '{p,w,r|$p->lag($r).QTY}', '{p,w,r|$p->lead($r).PX}', '{p,w,r|$p->first($w, $r).QTY}'];
+const RUNNING = ['{p,w,r|$r.QTY}:y|$y->sum()', '{p,w,r|$r.PX}:y|$y->average()', '{p,w,r|$r.ID->length()}:y|$y->max()', '{p,w,r|1}:y|$y->count()'];
 
 const model = `###Relational
 Database t::Topics
 (
-    Table "${TOPIC}" (ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(8), QTY BIGINT)
+    Table "${TOPIC}" (ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(8), QTY BIGINT NOT NULL, PX DOUBLE NOT NULL,
+      DAY DATE NOT NULL, AT TIMESTAMP NOT NULL, OK BIT NOT NULL)
 )
 
 ###Lakehouse
@@ -52,6 +80,13 @@ Ingest t::Views
     writeMode=BatchMilestoned;
   SPOILED( |#I{t::Seen.TRADES}#->select(~[ID, QTY]) ) writeMode=AppendOnly;
   OVER_SPOILED( |#I{t::Views.SPOILED}#->select(~[ID]) ) writeMode=AppendOnly;
+  TWICE( |#I{t::Seen.TRADES}#->select(~[DESK, QTY]) ) pk=[ DESK ] writeMode=BatchMilestoned;
+  SCALARS( |#I{t::Seen.TRADES}#->extend(~[${columns(SCALARS, (f) => `r|${f}`)}]) ) writeMode=AppendOnly;
+  TOTALS( |#I{t::Seen.TRADES}#->groupBy(~[DESK], ~[${columns(TOTALS, (f) => f)}]) ) writeMode=AppendOnly;
+  PLACES( |#I{t::Seen.TRADES}#->extend(over(~DESK, [~ID->ascending()]), ~[${columns(PLACES, (f) => f)}]) )
+    writeMode=AppendOnly;
+  RUNNING( |#I{t::Seen.TRADES}#->extend(over(~DESK, [~ID->ascending()]), ~[${columns(RUNNING, (f) => f)}]) )
+    writeMode=AppendOnly;
 ]
 Deployment ${DEPLOYMENT}
 {
@@ -103,8 +138,9 @@ for (const [id, desk, qty] of [['a', 'x', 120], ['b', 'x', 40], ['c', 'y', 90], 
 const planner = new LitePlanner({ model, runtime: 't::OnServer', assetBaseUrl: runfileDirUrl('WASM_PLANNER') });
 const plan = planOf(await planner.deephaven('plan', { model, deployment: DEPLOYMENT }));
 const names = plan.views.map((v) => v.name);
-if (same(names.slice(0, 2).sort(), ['BIG', 'BY_DESK']) && names.indexOf('BUSY') > names.indexOf('BY_DESK')
-  && names.indexOf('OVER_SPOILED') > names.indexOf('SPOILED') && names.length === 5) {
+if (same([...names].sort(), ['BIG', 'BUSY', 'BY_DESK', 'OVER_SPOILED', 'PLACES', 'RUNNING', 'SCALARS', 'SPOILED',
+  'TOTALS', 'TWICE'])
+  && names.indexOf('BUSY') > names.indexOf('BY_DESK') && names.indexOf('OVER_SPOILED') > names.indexOf('SPOILED')) {
   ok(`the plan lists each view after the views it reads: ${names.join(', ')}`);
 } else {
   fail(`the plan's views: ${JSON.stringify(plan.views.map((v) => [v.name, v.reads]))}`);
@@ -113,7 +149,8 @@ if (same(names.slice(0, 2).sort(), ['BIG', 'BY_DESK']) && names.indexOf('BUSY') 
 const spoiled = { ...plan, views: plan.views.map((v) => v.name !== 'SPOILED' ? v
   : { ...v, columns: v.columns.map((c) => c.name === 'QTY' ? { ...c, type: 'double' } : c) }) };
 const installed = installDeephaven(join(process.env.TEST_TMPDIR ?? tmpdir(), 'views-app'), spoiled, runfileFromEnv('LOADER'));
-let deephaven = startDeephaven({ quiet: true, fixture: 'DEEPHAVEN_FIXTURE', env: installed.env, args: [`--app=${installed.app}`] });
+let deephaven = startDeephaven({ quiet: true, fixture: 'DEEPHAVEN_FIXTURE', env: installed.env,
+  args: [`--app=${installed.app}`, '--names=dns:*.desk.example,ip:127.0.0.1'] });
 
 let browser;
 let site;
@@ -150,6 +187,8 @@ try {
     if (setup !== undefined) throw new Error(`the page's setup: ${setup}`);
   };
   const rows = (query) => page.evaluate((q) => window.__views.rows(q), query);
+  /** What the server's log says of each view it did not make. */
+  const notMade = () => readFileSync(config.log, 'utf8').split('\n').filter((l) => /^the Legend loader: the view \S+ is not made/.test(l));
   const missing = async () => (await page.evaluate(() => window.__views.missing())).map((m) => m.table).sort();
   /** `test`, asked every half second until it holds (its last answer), or null after `ms`. */
   const until = async (test, ms) => {
@@ -190,7 +229,14 @@ try {
   if (named !== null) {
     ok(`the check on connect names the view that failed and the view over it, and no other (${((Date.now() - started) / 1000).toFixed(1)} s after the page opened)`);
   } else {
-    fail(`the check on connect names ${JSON.stringify(await missing())}`);
+    fail(`the check on connect names ${JSON.stringify(await missing())}; the server's log: ${JSON.stringify(notMade())}`);
+  }
+  const why = notMade();
+  if (why.length === 2 && why[0].includes('the view SPOILED is not made: java.lang.IllegalStateException: it was made as [[ID,')
+    && why[0].includes('not as its plan declares it') && why[1].endsWith('the view OVER_SPOILED is not made: it reads SPOILED, which is not made')) {
+    ok(`the server's log says why each is not made: ${why[1]}`);
+  } else {
+    fail(`the server's log says of the views not made: ${JSON.stringify(why)}`);
   }
 
   // EACH VIEW ITS FUNCTION'S ROWS, read by a session that did not make it
@@ -223,6 +269,17 @@ try {
   const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);
   if (again !== null && after !== null) ok('after a restart every view is made again, and the same two are named');
   else fail(`after a restart: ${JSON.stringify(await read().catch((e) => String(e)))}; missing ${JSON.stringify(await missing().catch((e) => String(e)))}`);
+
+  // NOTHING HOLDS A VIEW TO ITS KEY there, a table that ticks having no batch to refuse: a key that comes twice is two
+  // rows, one that is empty a row too, and a count of a key's rows counts them, whichever way it is written
+  trade('g', null, 7);
+  const held = [['null', '7', '1', '1'], ['x', '40', '2', '2'], ['x', '120', '2', '2'], ['y', '90', '2', '2'], ['y', '200', '2', '2'],
+    ['z', '10', '2', '2'], ['z', '500', '2', '2']];
+  const TWICE = '|#I{t::Views.TWICE}#->extend(over(~DESK), ~[C: {p,w,r|1}: y|$y->count(), S: {p,w,r|$r}: y|$y->size()])'
+    + '->select(~[DESK, QTY, C, S])->sort([~DESK->ascending(), ~QTY->ascending()])';
+  const twice = await until(async () => { const got = await rows(TWICE); return same(got, held) ? got : null; }, 30_000);
+  if (twice !== null) ok(`a key twice in a keyed view is two rows, and counted as two: ${JSON.stringify(twice.slice(0, 3))}`);
+  else fail(`a keyed view whose key comes twice: ${JSON.stringify(await rows(TWICE).catch((e) => String(e)))}, expected ${JSON.stringify(held)}`);
 
   // A SERVER SIGNED IN TO ANY OTHER WAY makes no view, since the loader signs in with the server's pre-shared key:
   // the server starts, its tables made, and its log says so by name

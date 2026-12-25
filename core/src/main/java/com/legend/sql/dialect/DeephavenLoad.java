@@ -95,7 +95,8 @@ public final class DeephavenLoad {
      * request that computes it, the wire's own bytes in base64 as the planner wrote them for the view's function, and
      * the place of each id in them, where the loader writes the number it holds each exported table under, the last
      * the view itself; its columns as the server holds them; the views it reads, each made before it; and, for a view
-     * kept by key, the milestoning columns the loader fills as it fills a milestoned table's.
+     * kept by key, the milestoning columns the loader fills as it fills a milestoned table's. One the loader could not
+     * make of these is refused by name as it is written, so that the refusal is said of that view alone.
      */
     public record View(String name, String request, List<Integer> ids, List<Column> columns, List<String> reads,
             HostOperation.@com.legend.base.Nullable Milestones milestones) {
@@ -103,6 +104,43 @@ public final class DeephavenLoad {
             ids = List.copyOf(ids);
             columns = List.copyOf(columns);
             reads = List.copyOf(reads);
+            String where = "the view " + name;
+            answered(name, where);
+            int length;
+            try {
+                length = java.util.Base64.getDecoder().decode(request).length;
+            } catch (IllegalArgumentException e) {
+                throw new DialectCapability(where + "'s request is not base64");
+            }
+            if (ids.isEmpty()) {
+                throw new DialectCapability(where + "'s request exports no table: its last export is the view");
+            }
+            for (int at : ids) {
+                if (at < 1 || at + 4 > length) {
+                    throw new DialectCapability(where + "'s request has no place for an id at " + at);
+                }
+            }
+            for (Column c : columns) {
+                answered(c.name(), where + "'s column");
+                if (!HELD.contains(c.type())) {
+                    throw new DialectCapability(where + ": its column " + c.name() + " is held as " + c.type()
+                            + ", which no Deephaven column holds");
+                }
+            }
+            if (milestones != null) {
+                for (String n : List.of(milestones.digest(), milestones.batchIn(), milestones.batchOut())) {
+                    DeephavenLoad.name(n, where + "'s milestoning column");
+                }
+            }
+        }
+
+        /** {@code name}, refused where the view's own request would answer it under another ({@link
+         *  DeephavenBatch#answers}): the server then holds no such name to read back. */
+        private static void answered(String name, String where) {
+            DeephavenLoad.name(name, where);
+            if (!DeephavenBatch.answers(name)) {
+                throw unnamed(name, where);
+            }
         }
     }
 
@@ -226,7 +264,12 @@ public final class DeephavenLoad {
             }
         }
         for (View v : views) {
-            check(v, names);
+            for (String read : v.reads()) {
+                if (!names.contains(read)) {
+                    throw new DialectCapability("the view " + v.name() + " reads " + read + ", which the plan makes"
+                            + " after it or not at all");
+                }
+            }
             if (!names.add(v.name())) {
                 throw new DialectCapability("the view " + v.name() + " is landed twice on one Deephaven server, or"
                         + " beside a table of its name");
@@ -238,44 +281,6 @@ public final class DeephavenLoad {
     /** The Java types a view's column is held as: every type a Deephaven column holds a declared column as. */
     private static final java.util.Set<String> HELD = java.util.Set.of("java.lang.String", "java.time.LocalDate",
             "java.time.LocalTime", "double", "long", "java.lang.Boolean", "java.time.Instant", "java.math.BigDecimal");
-
-    /** {@code v} checked as a view the loader makes after {@code made}, the names made before it. */
-    private static void check(View v, java.util.Set<String> made) {
-        String where = "the view " + v.name();
-        name(v.name(), where);
-        int length;
-        try {
-            length = java.util.Base64.getDecoder().decode(v.request()).length;
-        } catch (IllegalArgumentException e) {
-            throw new DialectCapability(where + "'s request is not base64");
-        }
-        if (v.ids().isEmpty()) {
-            throw new DialectCapability(where + "'s request exports no table: its last export is the view");
-        }
-        for (int at : v.ids()) {
-            if (at < 1 || at + 4 > length) {
-                throw new DialectCapability(where + "'s request has no place for an id at " + at);
-            }
-        }
-        for (Column c : v.columns()) {
-            name(c.name(), where + "'s column");
-            if (!HELD.contains(c.type())) {
-                throw new DialectCapability(where + ": its column " + c.name() + " is held as " + c.type()
-                        + ", which no Deephaven column holds");
-            }
-        }
-        for (String read : v.reads()) {
-            if (!made.contains(read)) {
-                throw new DialectCapability(where + " reads " + read + ", which the plan makes after it or not at all");
-            }
-        }
-        HostOperation.Milestones m = v.milestones();
-        if (m != null) {
-            for (String n : List.of(m.digest(), m.batchIn(), m.batchOut())) {
-                name(n, where + "'s milestoning column");
-            }
-        }
-    }
 
     private static void check(Table t) {
         String where = switch (t.source()) {
@@ -340,7 +345,11 @@ public final class DeephavenLoad {
 
     private static void name(String name, String where) {
         if (!IDENTIFIER.matcher(name).matches()) {
-            throw new DialectCapability(where + ": '" + name + "' is no name a Deephaven table or column takes here");
+            throw unnamed(name, where);
         }
+    }
+
+    private static DialectCapability unnamed(String name, String where) {
+        return new DialectCapability(where + ": '" + name + "' is no name a Deephaven table or column takes here");
     }
 }

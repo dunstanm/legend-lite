@@ -27,8 +27,7 @@ public final class CrossStoreGuard {
     }
 
     /** {@code body}, checked against where it runs, as that place keeps the tables it reads: a table's key is a fact
-     *  of the table as its target keeps it, and an appended dataset's holds only where its table is made with it
-     *  ({@link DeploymentPlanner#keepsAnAppendedKey}). Elsewhere a read of one carries no key. */
+     *  of the table as its target keeps it ({@link #asKept}). */
     public static List<TypedSpec> check(List<TypedSpec> body, ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
         // a statement executes only after Compiler.executesOn decided its session, which refuses
@@ -40,10 +39,10 @@ public final class CrossStoreGuard {
         }
         if (ctx.findDeployment(runtimeFqn).isPresent()) {
             onDeployment(body, ctx, runtimeFqn);
-            var on = ctx.findDeployment(runtimeFqn).orElseThrow().deployment();
-            List<TypedSpec> held = viewsAsHeld(body, ctx, view -> DeploymentPlanner.heldAs(ctx, runtimeFqn, view));
-            return on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection()) ? held
-                    : appendedWithoutKeys(held, ctx);
+            var live = ctx.findDeployment(runtimeFqn).orElseThrow().deployment().live();
+            boolean appendedKey = live != null && DeploymentPlanner.keepsAnAppendedKey(ctx, live.connection());
+            return eachTable(body, t -> asKept(t, ctx, appendedKey,
+                    view -> DeploymentPlanner.heldAs(ctx, runtimeFqn, view)));
         }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
@@ -116,82 +115,64 @@ public final class CrossStoreGuard {
                     + "' — multi-connection execution is not modeled"
                     + " (one session connection per query)");
         }
-        // a view read on a server whose tables a deployment's plan makes is read as that plan makes it
-        List<TypedSpec> held = distinct.size() != 1 ? body
-                : viewsAsHeld(body, ctx, view -> DeploymentPlanner.heldOn(ctx, distinct.first(), view, runtimeFqn));
-        return distinct.stream().allMatch(c -> DeploymentPlanner.keepsAnAppendedKey(ctx, c)) ? held
-                : appendedWithoutKeys(held, ctx);
+        if (distinct.isEmpty()) {
+            return body;
+        }
+        String on = distinct.first();
+        boolean appendedKey = DeploymentPlanner.keepsAnAppendedKey(ctx, on);
+        return eachTable(body, t -> asKept(t, ctx, appendedKey,
+                view -> DeploymentPlanner.heldOn(ctx, on, view, runtimeFqn)));
     }
 
-    /** {@code body} with each read of a materialized view carrying the type its table holds each column in, where
-     *  {@code held} says them for the view: the model keeps no table for a view, and a table made from a plan is read
-     *  against what the plan declares. A node two statements share stays one node. */
-    private static List<TypedSpec> viewsAsHeld(List<TypedSpec> body, ModelContext ctx, java.util.function.Function<
-            DataProducts.Dataset, java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>> held) {
-        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
-        var out = new java.util.ArrayList<TypedSpec>(body.size());
-        boolean same = true;
-        for (TypedSpec n : body) {
-            TypedSpec kept = asHeld(n, ctx, held, done);
-            same &= kept == n;
-            out.add(kept);
-        }
-        return same ? body : out;
-    }
-
-    private static TypedSpec asHeld(TypedSpec n, ModelContext ctx, java.util.function.Function<DataProducts.Dataset,
-            java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>> held, java.util.Map<TypedSpec, TypedSpec> done) {
-        TypedSpec was = done.get(n);
-        if (was != null) {
-            return was;
-        }
-        TypedSpec kept;
-        if (n instanceof TypedTableReference t) {
-            kept = t;
-            if (t.historyOf() == null && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)
-                    && ctx.findIngestView(t.connectedStore(), t.table()).isPresent()) {
-                var types = held.apply(java.util.Objects.requireNonNull(DataProducts.datasetOf(ctx, t.connectedStore(),
-                        t.table())));
-                kept = types.isEmpty() ? t : t.heldAs(types);
-            }
-        } else {
-            kept = n.mapChildren(c -> asHeld(c, ctx, held, done));
-        }
-        done.put(n, kept);
-        return kept;
-    }
-
-    /** {@code body} with each read of an appended dataset's table carrying no key: a batch may bring a key again, and
-     *  the table is kept with none. A node two statements share stays one node. */
-    private static List<TypedSpec> appendedWithoutKeys(List<TypedSpec> body, ModelContext ctx) {
-        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
-        var out = new java.util.ArrayList<TypedSpec>(body.size());
-        boolean same = true;
-        for (TypedSpec n : body) {
-            TypedSpec kept = withoutKeys(n, ctx, done);
-            same &= kept == n;
-            out.add(kept);
-        }
-        return same ? body : out;
-    }
-
-    private static TypedSpec withoutKeys(TypedSpec n, ModelContext ctx, java.util.Map<TypedSpec, TypedSpec> done) {
-        TypedSpec was = done.get(n);
-        if (was != null) {
-            return was;
-        }
-        TypedSpec kept = n instanceof TypedTableReference t && !t.key().isEmpty() && appended(ctx, t) ? t.withoutKey()
-                : n.mapChildren(c -> withoutKeys(c, ctx, done));
-        done.put(n, kept);
-        return kept;
-    }
-
-    /** Whether {@code t} reads an appended dataset's table. */
-    private static boolean appended(ModelContext ctx, TypedTableReference t) {
+    /** {@code t} as the place it is read at keeps its table: with a key only where the table is held to one, so that
+     *  a key that comes twice is counted as two rows. An appended dataset's is where {@code appendedKey} says it is
+     *  made with one: elsewhere a later batch may bring a key again. No view's is on a server that makes its table from
+     *  a plan, where no batch lands that would refuse a key twice; such a view is read in the types that plan holds its
+     *  columns in, {@code held} (empty anywhere else), since the model keeps no table for a view. */
+    private static TypedTableReference asKept(TypedTableReference t, ModelContext ctx, boolean appendedKey,
+            java.util.function.Function<DataProducts.Dataset,
+                    java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>> held) {
         DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), t.table());
         if (dataset == null) {
-            return false;
+            return t;
         }
+        if (t.historyOf() == null && ctx.findIngestView(t.connectedStore(), t.table()).isPresent()) {
+            var types = held.apply(dataset);
+            if (!types.isEmpty()) {
+                return t.heldAs(types).withoutKey();
+            }
+        }
+        return appendedKey || !appended(ctx, dataset) ? t : t.withoutKey();
+    }
+
+    /** {@code body} with each table it reads as {@code kept} has it. A node two statements share stays one node. */
+    private static List<TypedSpec> eachTable(List<TypedSpec> body,
+            java.util.function.UnaryOperator<TypedTableReference> kept) {
+        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
+        var out = new java.util.ArrayList<TypedSpec>(body.size());
+        boolean same = true;
+        for (TypedSpec n : body) {
+            TypedSpec now = eachTable(n, kept, done);
+            same &= now == n;
+            out.add(now);
+        }
+        return same ? body : out;
+    }
+
+    private static TypedSpec eachTable(TypedSpec n, java.util.function.UnaryOperator<TypedTableReference> kept,
+            java.util.Map<TypedSpec, TypedSpec> done) {
+        TypedSpec was = done.get(n);
+        if (was != null) {
+            return was;
+        }
+        TypedSpec now = n instanceof TypedTableReference t ? kept.apply(t)
+                : n.mapChildren(c -> eachTable(c, kept, done));
+        done.put(n, now);
+        return now;
+    }
+
+    /** Whether {@code dataset} is appended to: a batch adds its rows and closes none. */
+    private static boolean appended(ModelContext ctx, DataProducts.Dataset dataset) {
         var ingest = ctx.findIngest(dataset.ingest()).orElseThrow();
         return ingest.ingest().datasets().stream().anyMatch(d -> d.name().equals(dataset.name())
                 && "append_only".equals(ingest.writeModeOf(d)));

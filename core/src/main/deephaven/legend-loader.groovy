@@ -52,6 +52,15 @@ import io.grpc.netty.GrpcSslContexts
 import io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.MetadataUtils
 
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicReference
+import javax.naming.ldap.LdapName
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLException
+import javax.net.ssl.X509ExtendedTrustManager
+
 def LOADER_VERSION = 2
 def path = System.getenv('LEGEND_DEEPHAVEN_PLAN')
 if (path == null || path.isEmpty()) {
@@ -167,6 +176,12 @@ if (!plan.views.isEmpty()) {
     // a table operation off this script's thread needs this script's context
     def context = ExecutionContext.getContext()
     def say = { String what -> println('the Legend loader: ' + what) }
+    // what went wrong, with all that caused it
+    def why = { Throwable e ->
+        def said = new StringBuilder(String.valueOf(e))
+        for (Throwable c = e.cause; c != null; c = c.cause) said.append(': ').append(String.valueOf(c))
+        said.toString()
+    }
     def AUTHORIZATION = Metadata.Key.of('authorization', Metadata.ASCII_STRING_MARSHALLER)
     def PSK_HANDLER = 'io.deephaven.authentication.psk.PskAuthenticationHandler'
     // an exported table's ticket: 'e', then its id's four bytes, low byte first
@@ -197,24 +212,86 @@ if (!plan.views.isEmpty()) {
             return
         }
         def host = setting('http.host')
-        def port = setting('http.port')
-        def builder = NettyChannelBuilder.forAddress(host == null || host == '0.0.0.0' ? '127.0.0.1' : host,
-                port == null ? 10000 : Integer.parseInt(port))
+        if (host == null || host == '0.0.0.0') host = '127.0.0.1'
+        int port = Integer.parseInt(setting('http.port') ?: (chain == null ? '10000' : '443'))
+        def builder = NettyChannelBuilder.forAddress(host, port)
         if (chain == null) {
             builder.usePlaintext()
         } else {
-            builder.sslContext(GrpcSslContexts.forClient().trustManager(new File(chain)).build())
-            // the certificate is the server's own, whatever name it is issued to
-            def certificate = new File(chain).withInputStream {
-                java.security.cert.CertificateFactory.getInstance('X.509').generateCertificate(it)
+            // the server's own certificate and no other: no name is asked of it
+            def own = new File(chain).withInputStream {
+                CertificateFactory.getInstance('X.509').generateCertificate(it)
             }
-            def names = certificate.getSubjectAlternativeNames()
-            def dns = names == null ? null : names.find { it[0] == 2 }
-            if (dns != null) builder.overrideAuthority(dns[1] as String)
+            def ofItsOwn = { X509Certificate[] served ->
+                if (served == null || served.length == 0 || served[0] != own) {
+                    throw new CertificateException("the certificate served is not the server's own (" + chain + ')')
+                }
+            }
+            def noClient = { new CertificateException('the loader is signed in to by no one') }
+            builder.sslContext(GrpcSslContexts.forClient().trustManager(new X509ExtendedTrustManager() {
+                void checkServerTrusted(X509Certificate[] served, String type) { ofItsOwn(served) }
+                void checkServerTrusted(X509Certificate[] served, String type, Socket socket) { ofItsOwn(served) }
+                void checkServerTrusted(X509Certificate[] served, String type, SSLEngine engine) { ofItsOwn(served) }
+                void checkClientTrusted(X509Certificate[] sent, String type) { throw noClient() }
+                void checkClientTrusted(X509Certificate[] sent, String type, Socket socket) { throw noClient() }
+                void checkClientTrusted(X509Certificate[] sent, String type, SSLEngine engine) { throw noClient() }
+                X509Certificate[] getAcceptedIssuers() { new X509Certificate[0] }
+            }).build())
+            // the server answers a request made to a name its certificate is issued to: its first host's, any one of
+            // those a wildcard stands for; else its first address's; else its subject's
+            def issued = own.getSubjectAlternativeNames() ?: []
+            def named = issued.find { it[0] == 2 } ?: issued.find { it[0] == 7 }
+            def subject = new LdapName(own.getSubjectX500Principal().getName()).getRdns()
+            String to = named != null ? named[1] : subject.find { it.getType().equalsIgnoreCase('CN') }?.getValue()
+            if (to != null) builder.overrideAuthority(to.startsWith('*.') ? 'legend-loader' + to.substring(1)
+                    : named != null && named[0] == 7 && to.contains(':') ? '[' + to + ']' : to)
         }
         def channel = builder.build()
+        // a session of the loader's own on its server: the key sent, then the token it is answered with
+        def signIn = {
+            def asked = new Metadata()
+            asked.put(AUTHORIZATION, PSK_HANDLER + ' ' + psk)
+            def answered = new AtomicReference<Metadata>()
+            ConfigServiceGrpc.newBlockingStub(channel).withInterceptors(
+                    MetadataUtils.newAttachHeadersInterceptor(asked),
+                    MetadataUtils.newCaptureMetadataInterceptor(answered, new AtomicReference<Metadata>()))
+                    .getConfigurationConstants(ConfigurationConstantsRequest.getDefaultInstance())
+            String token = answered.get() == null ? null : answered.get().get(AUTHORIZATION)
+            if (token == null || !token.startsWith('Bearer ')) {
+                throw new IllegalStateException('the server gave no session for its pre-shared key')
+            }
+            def signed = new Metadata()
+            signed.put(AUTHORIZATION, token)
+            ClientInterceptors.intercept(channel, MetadataUtils.newAttachHeadersInterceptor(signed))
+        }
+        // closing a session lets go of all it exported; the server holds a view it has published
+        def signOut = { session ->
+            try {
+                SessionServiceGrpc.newBlockingStub(session).closeSession(HandshakeRequest.getDefaultInstance())
+            } catch (StatusRuntimeException ignored) {
+            }
+        }
         def failed = new LinkedHashMap<String, String>()
         try {
+            // the server listens a moment after this script has ended: waited for once, for every view. One that
+            // listens and refuses the loader's connection is not waited for
+            long until = System.nanoTime() + 300_000_000_000L
+            for (boolean listening = false; !listening; ) {
+                try {
+                    signOut(signIn())
+                    listening = true
+                } catch (StatusRuntimeException e) {
+                    boolean refused = e.status.code != Status.Code.UNAVAILABLE
+                    for (Throwable c = e.cause; c != null; c = c.cause) refused |= c instanceof SSLException
+                    if (refused || System.nanoTime() > until) {
+                        say('no view of deployment ' + plan.deployment + ' is made: the loader cannot sign in to its'
+                                + ' own server at ' + host + ':' + port + ': ' + why(e))
+                        return
+                    }
+                    Thread.sleep(100)
+                    channel.resetConnectBackoff()
+                }
+            }
             plan.views.each { v ->
                 String name = v.name as String
                 def under = v.reads.find { failed.containsKey(it as String) }
@@ -224,32 +301,8 @@ if (!plan.views.isEmpty()) {
                     return
                 }
                 try {
-                    // a session of its own: the first call signs in, waiting only while the server is not yet listening
-                    def asked = new Metadata()
-                    asked.put(AUTHORIZATION, PSK_HANDLER + ' ' + psk)
-                    def answered = new java.util.concurrent.atomic.AtomicReference<Metadata>()
-                    def trailers = new java.util.concurrent.atomic.AtomicReference<Metadata>()
-                    long until = System.nanoTime() + 300_000_000_000L
-                    while (true) {
-                        try {
-                            ConfigServiceGrpc.newBlockingStub(channel).withInterceptors(
-                                    MetadataUtils.newAttachHeadersInterceptor(asked),
-                                    MetadataUtils.newCaptureMetadataInterceptor(answered, trailers))
-                                    .getConfigurationConstants(ConfigurationConstantsRequest.getDefaultInstance())
-                            break
-                        } catch (StatusRuntimeException e) {
-                            if (e.status.code != Status.Code.UNAVAILABLE || System.nanoTime() > until) throw e
-                            Thread.sleep(100)
-                        }
-                    }
-                    String token = answered.get() == null ? null : answered.get().get(AUTHORIZATION)
-                    if (token == null || !token.startsWith('Bearer ')) {
-                        throw new IllegalStateException('the server gave no session for its pre-shared key')
-                    }
-                    def signed = new Metadata()
-                    signed.put(AUTHORIZATION, token)
-                    def session = ClientInterceptors.intercept(channel,
-                            MetadataUtils.newAttachHeadersInterceptor(signed))
+                    // a session for each view: a view that fails leaves nothing behind for the next
+                    def session = signIn()
                     try {
                         // the planner's request, as written: this session's ids in the places the plan names
                         byte[] bytes = (v.request as String).decodeBase64()
@@ -298,19 +351,12 @@ if (!plan.views.isEmpty()) {
                             scope.removeVariable(unchecked)
                         }
                     } finally {
-                        // the server holds a view it has published; closing the session lets go of all it exported
-                        try {
-                            SessionServiceGrpc.newBlockingStub(session)
-                                    .closeSession(HandshakeRequest.getDefaultInstance())
-                        } catch (StatusRuntimeException ignored) {
-                        }
+                        signOut(session)
                     }
                     say('the view ' + name + ' is made')
                 } catch (Throwable e) {
-                    def why = new StringBuilder(String.valueOf(e))
-                    for (Throwable c = e.cause; c != null; c = c.cause) why.append(': ').append(String.valueOf(c))
-                    failed[name] = why.toString()
-                    say('the view ' + name + ' is not made: ' + why)
+                    failed[name] = why(e)
+                    say('the view ' + name + ' is not made: ' + failed[name])
                 }
             }
         } finally {
@@ -327,7 +373,7 @@ if (!plan.views.isEmpty()) {
                 opened.close()
             }
         } catch (Throwable e) {
-            println('the Legend loader: the views of deployment ' + plan.deployment + ' are not made: ' + e)
+            println('the Legend loader: the views of deployment ' + plan.deployment + ' are not made: ' + why(e))
         }
     }, 'legend-views')
     thread.setDaemon(true)

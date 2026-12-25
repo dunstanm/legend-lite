@@ -501,6 +501,10 @@ class DeploymentPlannerTest {
               TIMED( |#I{t::Seen.TRADES}#->filter(r|$r.AT < now())->select(~[ID]) ) writeMode=AppendOnly;
               ASKED( |#I{t::Seen.TRADES}#->filter(r|$r.ID == currentUserId())->select(~[ID]) ) writeMode=AppendOnly;
               DRAWN( |#I{t::Seen.TRADES}#->filter(r|$r.PX > random())->select(~[ID]) ) writeMode=AppendOnly;
+              SPACED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~'Trade Date': r|1) ) writeMode=AppendOnly;
+              WORDED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~class: r|1) ) writeMode=AppendOnly;
+              HELPED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~__c1: r|1) ) writeMode=AppendOnly;
+              double( |#I{t::Seen.TRADES}#->select(~[ID]) ) writeMode=AppendOnly;
             ]
             Ingest t::Grouped datasetGroup=desk
             [
@@ -594,6 +598,12 @@ class DeploymentPlannerTest {
         assertTrue(why.get("TIMED").startsWith(cannot + "the time now (NOW) reached Deephaven"), why.get("TIMED"));
         assertEquals(cannot + "function CURRENT_USER_FN reached Deephaven: no shape yet", why.get("ASKED"));
         assertEquals(cannot + "function RANDOM reached Deephaven: no shape yet", why.get("DRAWN"));
+        // a name the server does not take, or that the request would answer under another: the view's own fact too
+        for (Map.Entry<String, String> named : Map.of("SPACED", "SPACED's column: 'Trade Date'", "WORDED",
+                "WORDED's column: 'class'", "HELPED", "HELPED's column: '__c1'", "double", "double: 'double'").entrySet()) {
+            assertEquals(cannot + "the view " + named.getValue() + " is no name a Deephaven table or column takes here",
+                    why.get(named.getKey()));
+        }
         assertEquals(cannot + "the view t::Grouped.G is in the dataset group desk: a server whose tables are made at"
                 + " its start has one namespace of tables", why.get("G"));
         assertEquals("no deployment loads it", why.get("NOWHERE"));
@@ -613,6 +623,14 @@ class DeploymentPlannerTest {
             assertEquals("BY_DAY", read.table(), runs);
             assertEquals(List.of("DAY java.time.LocalDate", "N long", "LAKE_DIGEST java.lang.String", "LAKE_IN_ID long",
                     "LAKE_OUT_ID long"), read.columns().stream().map(c -> c.column() + " " + c.type()).toList(), runs);
+        }
+        // nothing there holds a view to its key, so the rows of one key are counted, never written as one
+        for (String over : List.of("~DAY", "~[DAY, LAKE_IN_ID]")) {
+            String counted = "->extend(over(" + over + "), ~C: {p,w,r|1}: y|$y->count())";
+            for (String plan : List.of(planOn(ctx, "|#I{t::Views.BY_DAY}#" + counted, "t::Served"),
+                    planOn(ctx, "|#>{t::Lake.BY_DAY}#" + counted, "t::LakeOnServer"))) {
+                assertTrue(plan.contains("aggregations") && plan.contains("groupByColumns"), over + ": " + plan);
+            }
         }
         // a query on the deployment that reads a view the plan leaves out is refused by name; on a runtime bound to
         // the server, where nothing else says what the server holds, so is a view no deployment lands there
