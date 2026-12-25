@@ -193,8 +193,8 @@ public final class HistoryPlanner {
                 Objects.requireNonNull(l.sha256()) + " " + l.name()).sorted().toList())).hex();
         Asked.Delivery delivery = new Asked.Delivery(ingest, landings, BatchDocument.of(ctx, ingest, attributes, "a load"),
                 WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Batch batch = switch (landingOn(connection.databaseType())) {
             case LandingInSteps landing -> new InSteps(delivery, landing, dialect, target);
             case LandingInOneText landing -> new InOneText(delivery, landing, dialect, target, null);
@@ -356,8 +356,8 @@ public final class HistoryPlanner {
                         + " refuses: " + after);
             }
         }
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         boolean ignored = atItsBarrier == DeploymentCommand.AtItsBarrier.IGNORES;
         if (ignored && declared.ingest().barrier() == null) {
             throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"

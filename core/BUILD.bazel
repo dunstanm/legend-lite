@@ -779,8 +779,9 @@ legend_java_library(
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistoryViews.java",
-            # the runners' shared cases are :deployment_cases_test's alone: their file in its runfiles
-            "src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java",
+            # the runners' shared cases are the deployment_cases targets' alone: their file in its runfiles, and one of them
+            # the embedded Postgres
+            "src/test/java/com/legend/exec/DeploymentCases*.java",
             # access points deployed as views are the deployed_access_points targets' alone: one of them reads the
             # embedded Postgres, one a Snowflake account
             "src/test/java/com/legend/exec/DeployedAccessPoints*.java",
@@ -1975,12 +1976,48 @@ _HISTORY_LOADS_DATA = glob(["src/test/resources/lakehouse/parquet/*.parquet"]) +
 ]
 
 # THE RUNNERS' SHARED CASES, by Java's runner (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 2): the
-# file the page's runner and Python's are held to by readers of their own.
+# file the page's runner and Python's are held to by readers of their own, on DuckDB and on Postgres.
+junit_test(
+    name = "deployment_cases_postgres_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesPostgresTest.java",
+    ],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        "-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        # the account a connection that names no user signs in as: the server's own
+        "-Duser.name=postgres",
+    ],
+    select = ["--select-class=com.legend.exec.DeploymentCasesPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    visibility = ["//gates:__pkg__"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 junit_test(
     name = "deployment_cases_test",
     memory_mb = 512,
     size = "small",
-    srcs = ["src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java"],
+    srcs = [
+        "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java",
+    ],
     data = ["//engine-client:test/fixtures/deployment-cases.json"],
     jvm_flags = ["-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)"],
     select = ["--select-class=com.legend.exec.DeploymentCasesDuckDbTest"],

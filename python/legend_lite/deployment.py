@@ -1,7 +1,7 @@
 """A LOAD, A REFRESH AND A DEPLOY, from Python (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): each planned by
 the native library, the plan the server's `load`, `refresh` and `deploy` commands run, then run on a session of its own in
 the deployment's database, all of it or nothing. The plan holds all the SQL: this opens the session and hands it the
-files. DuckDB for now; any other database is refused by name.
+files. DuckDB, and Postgres by a psycopg connection the caller opens; any other database is refused by name.
 
 A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
 refreshes each: their rows come after its own. One whose barrier does not hold waits, which is no failure: its rows say in
@@ -12,6 +12,7 @@ refreshes each: their rows come after its own. One whose barrier does not hold w
     ll.load(model, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22")
     ll.refresh(model, "trades::OnDuckDb", "trades::Views")
     ll.deploy(model, "trades::OnDuckDb")
+    ll.deploy(model, "trades::OnPostgres", opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from typing import Any
 
 from . import _host, compiler
 from ._extra import require_duckdb
-from ._planned import Database, connect
+from ._planned import Database, Postgres, connect
 from ._runs import LoadRefused, command_connection, run_command
 
 Rows = list[dict[str, Any]]
@@ -60,9 +61,9 @@ def load(
     of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows.
     ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say, a document of the class its
     ingest names (``batchAttributesType``), kept in its record; refused where it does not fit, and where the delivery has
-    landed with another. ``opens`` opens a
-    session, a DuckDB connection of its own, for the load and for each refresh that follows it, closed when that ends;
-    without it, the file the model names is opened."""
+    landed with another. ``opens`` opens a session, a connection of its own to the deployment's database as whoever loads,
+    for the load and for each refresh that follows it, closed when that ends: DuckDB's, without which the file the model
+    names is opened, or psycopg's."""
     held = {dataset: Path(path) for dataset, path in files.items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     asked: dict[str, Any] = {"ingest": ingest, "files": said, "mayBeEmpty": list(may_be_empty)}
@@ -139,21 +140,23 @@ def _landed(
     """One command planned and run on a session of its own: its rows, and what follows it."""
     plan, following = compiler.command_plan(model, deployment, command)
     connection = command_connection(plan)
-    if connection["databaseType"] != "DuckDB":
+    database_type = connection["databaseType"]
+    session = _SESSIONS.get(database_type)
+    if session is None:
         raise LoadRefused(
-            f"a deployment on a {connection['databaseType']} database is not run from Python yet: the server's"
+            f"a deployment on a {database_type} database is not run from Python yet: the server's"
             " load, refresh and deploy commands run it"
         )
-    with contextlib.closing(_session(connection["specification"]["path"], opens)) as database:
-        return run_command(plan, database, files, compiler.file_lines(connection["databaseType"])), following
+    with contextlib.closing(session(connection["specification"], opens)) as database:
+        return run_command(plan, database, files, compiler.file_lines(database_type)), following
 
 
-def _session(path: str, opens: Callable[[], Any] | None) -> Database:
+def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None) -> Database:
     """The command's own session: the model's DuckDB file opened, or the connection ``opens`` answers, refused unless its
     database holds the setting every one lite opens has (DuckDB 2's projection_pullup off: it loses rows)."""
     if opens is None:
         require_duckdb()
-        return connect(path)
+        return connect(at["path"])
     database = Database(opens())
     if _host.count(database, {"op": "databaseSetupHeld"}) == 0:
         database.close()
@@ -162,6 +165,42 @@ def _session(path: str, opens: Callable[[], Any] | None) -> Database:
             f" rows of queries lite writes. Run `{'; '.join(_host.statements({'op': 'databaseSetup'}))}` on it first"
         )
     return database
+
+
+def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None) -> Database:
+    """The command's own session: the psycopg connection ``opens`` answers. Lite holds no password, so it opens none."""
+    if opens is None:
+        raise ValueError(
+            "a deployment on Postgres runs on a connection its caller opens, as whoever runs the command:"
+            f" opens=lambda: psycopg.connect(host={at['host']!r}, port={at['port']}, dbname={at['database']!r})"
+        )
+    import psycopg
+
+    opened = opens()
+    if not isinstance(opened, psycopg.Connection):
+        raise TypeError(
+            f"a deployment on Postgres runs on a psycopg.Connection (psycopg 3), and opens answered a {type(opened).__name__}"
+        )
+    if opened.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        opened.close()
+        raise ValueError(
+            "this Postgres connection is in a transaction already, and a command is one of its own: hand in a new"
+            " connection, or one whose work is committed"
+        )
+    if opened.info.encoding != "utf-8":
+        opened.close()
+        raise ValueError(
+            f"this Postgres connection's text is {opened.info.encoding}, and a load's file is sent as it is, in UTF-8:"
+            " open it with client_encoding='utf8'"
+        )
+    return Postgres(opened)
+
+
+# what opens a command's session, by its database: the place the model names, and the caller's own function
+_SESSIONS: dict[str, Callable[[dict[str, Any], Callable[[], Any] | None], Database]] = {
+    "DuckDB": _on_duckdb,
+    "Postgres": _on_postgres,
+}
 
 
 def _measured(path: Path) -> dict[str, Any]:

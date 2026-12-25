@@ -390,6 +390,40 @@ py_test(
     ],
 )
 
+# the same on the embedded Postgres 16, on psycopg connections of the test's own (tests/postgres_server.py starts it)
+py_test(
+    name = "deployment_postgres_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/postgres_server.py",
+        "tests/test_deployment.py",
+        "tests/test_deployment_postgres.py",
+    ],
+    args = ["test_deployment_postgres"],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "//native:compiler",
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    env = _ENV | {
+        "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "LEGEND_LITE_POSTGRES_ROOT": "$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        "PYTHONTZPATH": "",
+    },
+    main = "tests/main.py",
+    # not on Windows, where Postgres runs under an administrator by pg_ctl alone
+    target_compatible_with = LINUX_AND_MACOS,
+    deps = [
+        ":legend_lite",
+        "@pypi//psycopg",
+        "@pypi//psycopg_binary",
+        "@pypi//tzdata",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # THE ONE SEND (the total wall's C3, 2026-11-12): Python's host runs only a statement a plan carries or the planner wrote
 # (legend_lite/_planned.py), any other text refused by name before the database sees it; where the type is made is
 # pinned by //tools/guards:planned_sql_test
@@ -1176,6 +1210,7 @@ build_test(
 _PYTHON_TARGETS = [
     ":bindings_test",
     ":compiler",
+    ":deployment_postgres_test",
     ":deployment_test",
     ":edge",
     ":edge_test",
