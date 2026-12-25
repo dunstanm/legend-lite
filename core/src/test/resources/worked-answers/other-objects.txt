@@ -211,9 +211,9 @@ s::S.all()->groupBy([x|$x.o->map(e|'k')], [agg(x|$x.k, y|$y->sum())], ['v', 'k']
 s::S.all()->project(~[k: x|$x.k, none: x|$x.o->map(e|$e.opt)->isEmpty(), size: x|$x.o->map(e|$e.opt)->size(), join: x|$x.o->map(e|$e.opt)->sort()->joinStrings(',')])
 @@a
 [1, false, 1, b]
-[2, true, 0, null]
+[2, true, 0, ]
 [3, false, 1, b]
-[4, true, 0, null]
+[4, true, 0, ]
 @@q T S.o.opt.each t::RT
 s::S.all()->project(~[k: x|$x.k, v: x|$x.o->map(e|$e.opt)])
 @@a
@@ -687,9 +687,9 @@ s::L.all()->groupBy([x|$x.s.o->map(e|'k')], [agg(x|$x.l, y|$y->sum())], ['v', 'k
 s::L.all()->project(~[k: x|$x.l, none: x|$x.s.o->map(e|$e.opt)->isEmpty(), size: x|$x.s.o->map(e|$e.opt)->size(), join: x|$x.s.o->map(e|$e.opt)->sort()->joinStrings(',')])
 @@a
 [1, false, 1, b]
-[2, true, 0, null]
-[3, true, 0, null]
-[4, true, 0, null]
+[2, true, 0, ]
+[3, true, 0, ]
+[4, true, 0, ]
 @@q T L.so.opt.each t::RT
 s::L.all()->project(~[k: x|$x.l, v: x|$x.s.o->map(e|$e.opt)])
 @@a

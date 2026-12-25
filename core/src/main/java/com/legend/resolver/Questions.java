@@ -12,6 +12,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.Literals;
 import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedConcatenate;
@@ -58,32 +59,40 @@ final class Questions {
 
     private final ModelContext ctx;
     private final Callees callees;
+    private final Set<String> placesAround;
 
-    Questions(ModelContext ctx, Callees callees) {
+    /** {@code placesAround}: the names of the places in the questions around the one being asked. */
+    Questions(ModelContext ctx, Callees callees, Set<String> placesAround) {
         this.ctx = ctx;
         this.callees = callees;
+        this.placesAround = placesAround;
     }
 
-    /** The places in a question where values of the row it is asked of go, each by a name the question does not use: two
-     *  questions alike but for their variables' names have the same. */
+    /** The places in a question where values of the row it is asked of go, each by a name neither the question nor one
+     *  around it uses: two questions alike but for their variables' names have the same. */
     static final class Places {
 
         private final Set<String> used = new LinkedHashSet<>();
         private final List<String> names;
         private final List<TypedSpec> reads;
 
-        private Places(TypedSpec question, List<String> names, List<TypedSpec> reads) {
+        private Places(TypedSpec question, List<String> names, List<TypedSpec> reads, Set<String> around) {
             variables(question, used);
+            used.addAll(around);
             this.names = new ArrayList<>(names);
             this.reads = new ArrayList<>(reads);
         }
 
-        static Places in(TypedSpec question) {
-            return new Places(question, List.of(), List.of());
+        static Places in(TypedSpec question, Set<String> around) {
+            return new Places(question, List.of(), List.of(), around);
         }
 
-        static Places of(TypedSubQuery q) {
-            return new Places(q.query(), q.holes(), q.reads());
+        static Places of(TypedSubQuery q, Set<String> around) {
+            return new Places(q.query(), q.holes(), q.reads(), around);
+        }
+
+        List<String> names() {
+            return names;
         }
 
         /** The place of {@code read}. */
@@ -135,8 +144,16 @@ final class Questions {
                 return c;
             }
             TypedLambda l = apart(written, enclosing);
-            return l.mapChildren(b -> of(b, Set.of(l.parameters().get(0)), enclosing));
+            return l.mapChildren(b -> of(ofTheOne(b), Set.of(l.parameters().get(0)), enclosing));
         });
+    }
+
+    /** {@code n}, each function it maps over one object that is there applied to it: a list it leads to is then read as
+     *  any other of that object's. */
+    private static TypedSpec ofTheOne(TypedSpec n) {
+        return n.rewriteNodes(c -> true, c -> c instanceof TypedMap m && ofEachObject(m)
+                && m.source() instanceof TypedVariable v && Multiplicity.Bounded.ONE.equals(v.info().multiplicity())
+                ? applied(m.mapper(), v) : c);
     }
 
     /** {@code l}, its parameter under a name no row of {@code enclosing} is read by. */
@@ -170,6 +187,13 @@ final class Questions {
             return l.parameters().isEmpty() ? l.mapChildren(c -> of(c, row, enclosing)) : l;
         }
         if (n instanceof TypedNativeCall c && asks(c)) {
+            TypedSpec list = listOf(c);
+            TypedSpec value = theOneOf(list);
+            TypedSpec any = value == null && inAnyOrder(c) ? unsorted(list) : list;
+            TypedSpec plain = value != null ? askedOf(c, value) : any == list ? c : replaced(c, list, any);
+            if (plain != c) {
+                return of(plain, row, enclosing);
+            }
             TypedSpec ofEach = ofEachList(c, union(row, enclosing));
             if (ofEach != null) {
                 return of(ofEach, row, enclosing);
@@ -267,6 +291,26 @@ final class Questions {
                 c.info())).orElseThrow();
     }
 
+    /** Whether {@code question} has one answer whatever the order of its list. */
+    private static boolean inAnyOrder(TypedNativeCall question) {
+        var id = question.callee().id();
+        return isExistence(id) || Pure.AT_COLLECTION_FOR_ALL.contains(id) || Pure.AT_COLLECTION_IS_EMPTY.contains(id)
+                || CorrelatedSubselects.isCountFamily(question);
+    }
+
+    /** {@code list} without the sorts that say no more than the order of what is in it. */
+    private static TypedSpec unsorted(TypedSpec list) {
+        TypedSpec from = stepFrom(list);
+        if (from == null || list instanceof TypedLimit || list instanceof TypedDrop || list instanceof TypedSlice
+                || list instanceof TypedNativeCall c && (ClassSorts.isFirstLike(c) || Anchors.isStaticAt(c))) {
+            return list;
+        }
+        TypedSpec any = unsorted(from);
+        return list instanceof TypedSortBy || list instanceof TypedNativeCall s && (ClassSorts.classSortOf(s) != null
+                || Pure.AT_COLLECTION_SORT.contains(s.callee().id())) ? any
+                : any == from ? list : replaced(list, from, any);
+    }
+
     /** Whether {@code question} is whether a list has one, any or of a kind. */
     private static boolean isExistence(FunctionId question) {
         return Comparisons.CONTAINS.contains(question) || Comparisons.IN.contains(question)
@@ -343,7 +387,7 @@ final class Questions {
     }
 
     /** The list {@code n} is made from, itself a list of objects or of their values; null for any other expression. */
-    private static @Nullable TypedSpec stepFrom(TypedSpec n) {
+    static @Nullable TypedSpec stepFrom(TypedSpec n) {
         return switch (n) {
             case TypedPropertyAccess pa -> pa.source();
             case TypedMilestonedAccess ma -> ma.source();
@@ -398,13 +442,56 @@ final class Questions {
     }
 
     /** Whether the row, joined to what the list of {@code q} leads to, answers it: one asked of the value at the end of
-     *  a plain to-one path, and not of each value ({@code exists}) nor how many rows hold one ({@code count}). */
+     *  a plain to-one path. */
     private static boolean onTheRow(TypedNativeCall q, Set<String> rows) {
         TypedSpec list = listOf(q);
         return !(Type.asClassType(list.info().type()) instanceof Type.ClassType)
-                && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list)
-                && !Pure.AT_COLLECTION_COUNT.contains(q.callee().id())
-                && q.args().stream().noneMatch(a -> a instanceof TypedLambda);
+                && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
+    }
+
+    /** The value {@code list}, made of a written value or of the one at the end of a plain to-one path, is, or none;
+     *  null for any other list. */
+    private @Nullable TypedSpec theOneOf(TypedSpec list) {
+        if (Type.asClassType(list.info().type()) instanceof Type.ClassType) {
+            return null;
+        }
+        if (!list.info().multiplicity().isMany() && (toOne(list) || Literals.isConstant(list, List.of()))) {
+            return list;
+        }
+        return switch (list) {
+            case TypedFilter f when theOneOf(f.source()) instanceof TypedSpec value ->
+                    whereThere(holds(f.predicate(), value, false), value);
+            case TypedMap m when !m.mapper().body().get(0).info().multiplicity().isMany()
+                    && theOneOf(m.source()) instanceof TypedSpec value ->
+                    whereThere(held(value), applied(m.mapper(), value));
+            case TypedNativeCall c when isOfOneItself(c.callee().id()) -> theOneOf(c.args().get(0));
+            default -> null;
+        };
+    }
+
+    /** Whether the function {@code id} of a list of one value is that value. */
+    private static boolean isOfOneItself(FunctionId id) {
+        return Pure.AT_COLLECTION_SORT.contains(id) || Pure.AT_COLLECTION_DISTINCT.contains(id)
+                || Pure.AT_COLLECTION_REMOVE_DUPLICATES.contains(id) || Pure.AT_COLLECTION_REVERSE.contains(id);
+    }
+
+    /** {@code q}, a question of a list, asked of the one value the list is, or none. */
+    private TypedSpec askedOf(TypedNativeCall q, TypedSpec value) {
+        var id = q.callee().id();
+        if (Pure.AT_COLLECTION_EXISTS.contains(id) || Pure.AT_COLLECTION_FOR_ALL.contains(id)) {
+            boolean all = Pure.AT_COLLECTION_FOR_ALL.contains(id);
+            TypedSpec one = holds((TypedLambda) q.args().get(1), value, all);
+            return all ? notSo(one) : one;
+        }
+        TypedSpec list = listOf(q);
+        return Pure.AT_COLLECTION_COUNT.contains(id)
+                ? new TypedNativeCall(callees.of(Pure.SIZE__ANY_MANY), List.of(value), q.info())
+                : q.mapChildren(a -> a == list ? value : a);
+    }
+
+    /** {@code l} of {@code value}, one there. */
+    private static TypedSpec applied(TypedLambda l, TypedSpec value) {
+        return TypedSubst.apply(l.body().get(0), Map.of(l.parameters().get(0), one(value)));
     }
 
     private static boolean toOne(TypedSpec path) {
@@ -420,7 +507,7 @@ final class Questions {
 
     /** The question {@code q} about the objects {@code of} leads to, the row's own values it reads taken out. */
     private TypedSpec asked(TypedNativeCall q, String of, Set<String> row, Set<String> enclosing) {
-        Places places = Places.in(q);
+        Places places = Places.in(q, placesAround);
         TypedSpec list = listOf(q);
         TypedSpec open = q.mapChildren(c -> c == list ? openedList(withinEach(c), row, places)
                 : opened(c, row, Set.of(), places));
@@ -476,6 +563,34 @@ final class Questions {
         n.children().forEach(c -> objectsRead(c, within, out));
     }
 
+    /** What {@code n} reads: its parts, and of a question the objects its lists are read of. */
+    static List<TypedSpec> readBy(TypedSpec n) {
+        if (!(n instanceof TypedSubQuery q)) {
+            return n.children();
+        }
+        List<TypedSpec> out = new ArrayList<>(q.reads());
+        listsReadOf(q.query(), Set.of(), out);
+        return out;
+    }
+
+    private static void listsReadOf(TypedSpec n, Set<String> bound, List<TypedSpec> out) {
+        if (isRead(n) && n.info().multiplicity().isMany() && isLedTo(readOf(n), bound)) {
+            out.add(readOf(n));
+        }
+        Set<String> within = n instanceof TypedLambda l ? union(bound, new LinkedHashSet<>(l.parameters())) : bound;
+        n.children().forEach(c -> listsReadOf(c, within, out));
+    }
+
+    /** Whether steps to one object each lead to {@code n} from an object other than those {@code bound}. */
+    private static boolean isLedTo(TypedSpec n, Set<String> bound) {
+        TypedSpec from = n;
+        while (isRead(from) && !from.info().multiplicity().isMany()
+                || from instanceof TypedNativeCall c && StoreResolver.isClassToOne(c)) {
+            from = Objects.requireNonNull(stepFrom(from));
+        }
+        return from != n && from instanceof TypedVariable v && !bound.contains(v.name());
+    }
+
     static boolean readsVar(TypedSpec n, String var) {
         if (n instanceof TypedVariable v) {
             return v.name().equals(var);
@@ -486,9 +601,11 @@ final class Questions {
         return n.children().stream().anyMatch(c -> readsVar(c, var));
     }
 
-    /** {@code resolved}, the values each question in it reads of its row put in their places. */
+    /** {@code resolved}, the values each question in it reads of its row put in their places, the innermost question
+     *  first: it may read a place of the one around it. */
     static TypedSpec placed(TypedSpec resolved) {
-        return resolved.rewriteNodes(n -> true, n -> n instanceof TypedSubQuery q ? placed(q.filled()) : n);
+        return resolved.rewriteNodes(n -> true, n -> n instanceof TypedSubQuery q
+                ? new TypedSubQuery(q.of(), placed(q.query()), q.holes(), q.reads(), q.info()).filled() : n);
     }
 
     /** {@code planned}, each value of the row still read in it left as a place to be filled. */
@@ -673,7 +790,7 @@ final class Questions {
 
     /** Whether {@code condition} holds, or does not, of {@code value}, one or none. */
     private TypedSpec holds(TypedLambda condition, TypedSpec value, boolean not) {
-        TypedSpec of = Substitution.inlineParam(condition.body().get(0), condition.parameters().get(0), one(value));
+        TypedSpec of = applied(condition, value);
         TypedSpec kept = not ? notSo(of) : of;
         return Multiplicity.Bounded.ONE.equals(value.info().multiplicity()) ? kept
                 : new TypedNativeCall(callees.and(), List.of(held(value), kept), ExprType.one(Type.Primitive.BOOLEAN));
@@ -752,15 +869,14 @@ final class Questions {
         }
         TypedSpec source = Objects.requireNonNull(stepFrom(list));
         if (list instanceof TypedMap && each(source) instanceof TypedVariable each) {
-            return new Values(source, each, Substitution.inlineParam(of.body().get(0), of.parameters().get(0), each));
+            return new Values(source, each, applied(of, each));
         }
         Values from = valuesOf(source);
         if (from == null || from.value().info().multiplicity().isMany()) {
             return null;
         }
         return list instanceof TypedFilter ? from.where(holds(of, from.value(), false))
-                : new Values(from.objects(), from.each(), whereThere(held(from.value()),
-                        Substitution.inlineParam(of.body().get(0), of.parameters().get(0), one(from.value()))));
+                : new Values(from.objects(), from.each(), whereThere(held(from.value()), applied(of, from.value())));
     }
 
     /** One of {@code objects}; null where they are none. */

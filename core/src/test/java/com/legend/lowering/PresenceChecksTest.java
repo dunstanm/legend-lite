@@ -89,11 +89,26 @@ class PresenceChecksTest {
     @Test
     void rowsKeptForTheirValueAreThere() {
         SqlExpr checked = where(FIRM, GREETING);
-        assertEquals("SELECT concat('Hi ', p.name) AS v ... WHERE p.firm IS NOT NULL AND concat('Hi ', p.name) IS NOT NULL",
+        assertEquals("SELECT concat('Hi ', p.name) AS v ... WHERE p.firm IS NOT NULL",
                 sql(ofEach(checked).withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
-        assertEquals("SELECT f.id AS id, p.firm AS firm, p.age AS age, p.name AS name ... WHERE p.firm IS NOT NULL AND"
-                        + " concat('Hi ', p.name) IS NOT NULL",
+        assertEquals("SELECT f.id AS id, p.firm AS firm, p.age AS age, p.name AS name ... WHERE p.firm IS NOT NULL",
                 sql(SqlSelect.starOf(Objects.requireNonNull(ofEach(checked).from()))
                         .withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
+    }
+
+    @Test
+    void aNumberCastToAFloatIsThereWhereTheNumberIs() {
+        SqlExpr checked = where(FIRM, new SqlExpr.Cast(col("p", AGE), SqlType.Scalar.DOUBLE, SqlExpr.Reason.OPERATOR));
+        assertEquals("SELECT CAST(p.age AS DOUBLE) AS v ... WHERE p.age IS NOT NULL",
+                sql(ofEach(checked).withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
+    }
+
+    @Test
+    void aValueThatMayBeMissingIsCheckedToo() {
+        SqlExpr checked = where(FIRM, new SqlExpr.Case(List.of(new SqlExpr.Case.When(OLD, col("p", NAME))),
+                new SqlExpr.StringLit("young"), SqlExpr.Case.Reason.USER));
+        String value = "CASE WHEN p.age > 30 THEN p.name ELSE 'young' END";
+        assertEquals("SELECT " + value + " AS v ... WHERE p.firm IS NOT NULL AND " + value + " IS NOT NULL",
+                sql(ofEach(checked).withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
     }
 }

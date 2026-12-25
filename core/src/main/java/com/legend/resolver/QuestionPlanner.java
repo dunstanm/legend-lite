@@ -35,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.IntSupplier;
@@ -62,6 +63,8 @@ final class QuestionPlanner {
     private final Map<String, Rows> extents = new HashMap<>();
     /** The enclosing queries' rows, by the variable each is read by. */
     private final Map<String, Place> enclosing = new LinkedHashMap<>();
+    /** The names of the places in the questions around the one being planned. */
+    private final Set<String> placesAround = new LinkedHashSet<>();
 
     /** {@code resolved}: a query, resolved in a context; {@code onTheRow}: an expression as the row that holds every
      *  object it reads works it out. */
@@ -75,7 +78,7 @@ final class QuestionPlanner {
         this.fresh = fresh;
         this.resolved = resolved;
         this.onTheRow = onTheRow;
-        this.questions = new Questions(ctx, callees);
+        this.questions = new Questions(ctx, callees, placesAround);
     }
 
     /** A class's rows, with the dates its navigations are read at. */
@@ -119,11 +122,10 @@ final class QuestionPlanner {
     /** The step that leads to the objects a query's rows end at, and the rows it leaves. */
     record LastStep(Rows from, TypedSpec step, StoreResolver.Context context) {
 
-        /** The step the read of {@code property} of {@code rows} is. */
-        static LastStep of(ClassSource rows, TemporalFrame dates, String property, StoreResolver.Context context) {
-            ExprType object = ExprType.one(new Type.ClassType(rows.classFqn()));
-            return new LastStep(new Rows(rows, dates),
-                    new TypedPropertyAccess(new TypedVariable("_from", object), property, object), context);
+        /** {@code read}, the step a query takes from {@code rows}. */
+        static LastStep of(ClassSource rows, TemporalFrame dates, TypedSpec read, StoreResolver.Context context) {
+            return new LastStep(new Rows(rows, dates), Questions.replaced(read, Questions.readOf(read),
+                    new TypedVariable("_from", ExprType.one(new Type.ClassType(rows.classFqn())))), context);
         }
     }
 
@@ -205,14 +207,21 @@ final class QuestionPlanner {
             return new Place(step, leads.to(), isThere(step, leads), from.whole());
         }
         ClassSource rows = from.of().of();
-        String real = SyntheticHeads.realHead(Questions.propertyOf(step));
-        return rows.over() == null && Pipelines.unwrapToOne(rows.bindings().getOrDefault(real, step))
-                instanceof TypedNewInstance inPlace
+        String prop = Questions.propertyOf(step);
+        return rows.over() == null && Pipelines.unwrapToOne(rows.bindings().getOrDefault(SyntheticHeads.realHead(prop),
+                step)) instanceof TypedNewInstance inPlace
                 ? new Place(from.row(), new Rows(new ClassSource(rows.mappingFqn(), inPlace.classFqn(), rows.setId(),
                         rows.pipeline(), rows.rowVar(), inPlace.properties(), rows.rowType(), rows.over(),
-                        rows.composedPrefix(), null, rows.merged(), rows.context()), from.of().dates()), from.there(),
+                        rows.composedPrefix(), null, rows.merged(), rows.context()),
+                        stated(from.of().dates(), step).nestedFrame(inPlace.classFqn(), prop)), from.there(),
                         from.whole())
                 : null;
+    }
+
+    /** {@code dates}, with the date the read {@code step} states and no other. */
+    private static TemporalFrame stated(TemporalFrame dates, TypedSpec step) {
+        return dates.withSpecs(step instanceof TypedMilestonedAccess ma
+                ? Map.of(ma.property(), dates.statedBy(ma)) : Map.of());
     }
 
     /** The step of a list that a question about it starts from: the rows it leads to are the question's, and the object
@@ -251,7 +260,7 @@ final class QuestionPlanner {
     /** {@code q} planned as a query of its own over the objects it asks about; worked out on the row where they are in
      *  the row itself. */
     private TypedSpec answered(TypedSubQuery q, Map<String, Place> row, StoreResolver.Context context) {
-        Questions.Places places = Questions.Places.of(q);
+        Questions.Places places = Questions.Places.of(q, placesAround);
         TypedSpec over = q.query();
         List<TypedSpec> lists = Questions.sources(Questions.listOf((TypedNativeCall) over));
         if (lists.size() > 1 && Type.asClassType(lists.get(0).info().type()) instanceof Type.ClassType) {
@@ -271,13 +280,17 @@ final class QuestionPlanner {
         }
         over = questions.asClassQuery(over);
         Map<String, Place> before = new LinkedHashMap<>(enclosing);
+        Set<String> placesBefore = new LinkedHashSet<>(placesAround);
         enclosing.putAll(row);
+        placesAround.addAll(places.names());
         TypedSpec answered;
         try {
             answered = resolved.apply(over, context.ofSources());
         } finally {
             enclosing.clear();
             enclosing.putAll(before);
+            placesAround.clear();
+            placesAround.addAll(placesBefore);
         }
         return places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered), row.keySet(),
                 places)), q.info());
@@ -304,11 +317,8 @@ final class QuestionPlanner {
 
     private @Nullable Leads leads(Rows from, TypedSpec step, StoreResolver.Context context) {
         ClassSource rows = from.of();
-        TemporalFrame dates = from.dates();
+        TemporalFrame dates = stated(from.dates(), step);
         String prop = Questions.propertyOf(step);
-        if (step instanceof TypedMilestonedAccess ma) {
-            dates = dates.withSpecs(Map.of(prop, dates.statedBy(ma)));
-        }
         String real = SyntheticHeads.realHead(prop);
         ClassSource own = sources.asMapped(rows);
         var steps = Pipelines.navSteps(own.pipeline());
@@ -328,10 +338,10 @@ final class QuestionPlanner {
                     || Type.asClassType(step.info().type()) instanceof Type.ClassType ? null
                     : valuesOf(own, binding, dates);
         }
-        TypedSpec pipe = StackBuilder.demandForCondition(
-                dates.temporalTargetPipe(own, target, prop, target.pipeline()), on, 1);
         Set<String> read = new LinkedHashSet<>();
         on.body().forEach(b -> Pipelines.collectVarReads(b, on.parameters().get(1), read));
+        TypedSpec pipe = StackBuilder.demandBelow(StackBuilder.demandForKeys(
+                dates.temporalTargetPipe(own, target, prop, target.pipeline()), read), read);
         Type.requireRelationSchema(pipe.info().type()).columns().forEach(c -> read.remove(c.name()));
         if (!read.isEmpty()) {
             throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of '"
@@ -459,7 +469,7 @@ final class QuestionPlanner {
         return new Leads(pair(mine, own.functionType().params().get(0).type(), theirs, joined, left),
                 new Rows(ofValue(widened, v -> Questions.ofRead(v, mine, alias, new TypedPropertyAccess(
                         new TypedVariable(widened.rowVar(), ExprType.one(joined)), name, ExprType.one(tableRow)))),
-                        leads.to().dates()), leads.mapped());
+                        leads.to().dates().settling(Set.of(Optional.of(name + "_")))), leads.mapped());
     }
 
     /** The condition of two rows that {@code all} hold. */

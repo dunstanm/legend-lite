@@ -117,9 +117,9 @@ final class NavProvenance {
      * No such path: the plain materialization with the union keys. */
     /** {@code owner} is the slot's TARGET whose own step {@code a2} nests
      * here (never the flatten source: a same-named step there is another
-     * class's). */
-    TypedSpec nestedTarget(NavMaterializer navMaterializer, TemporalFrame temporal,
-            ClassSource src, ClassSource owner, String a2, String tc2,
+     * class's); {@code hop}, the hop that leads to it. */
+    TypedSpec nestedTarget(NavMaterializer navMaterializer, TemporalFrame temporal, String hop,
+            ClassSource owner, String a2, String tc2,
             Map<String, String> headNavAlias,
             java.util.Set<List<String>> downstreamPaths,
             Map<String, NavMaterializer.NavMat> nestedMats) {
@@ -128,7 +128,8 @@ final class NavProvenance {
         if (!through.isEmpty()) {
             NavMaterializer.NavMat nm = navMaterializer.navTargetMaterialized(
                     temporal, sources.navTarget(owner, tc2, ClassSources.stepOf(owner, a2), head2),
-                    tc2, through, head2, TemporalContext.NONE);
+                    tc2, through, hop + "." + head2,
+                    temporal.contextAt(hop, owner.classFqn(), temporal.handedDown(hop)));
             nestedMats.put(a2, nm);
             return nm.pipeline();
         }
@@ -241,6 +242,15 @@ final class NavProvenance {
             return tg.classFqn();
         }
         return assocMaterial.hopTargetClass(owner.classFqn(), head);
+    }
+
+    /** Whether the object {@code next} leads to, from the one {@code head} leads to, is kept in that one's row. */
+    boolean keepsInItsRow(ClassSource owner, String head, String next) {
+        String navClass = navStepTargetClass(owner, head);
+        TypedSpec value = navClass == null ? null : sources.navTarget(owner, navClass, navStepOf(owner, head),
+                SyntheticHeads.realHead(head)).bindings().get(SyntheticHeads.realHead(next));
+        return value != null && Pipelines.unwrapToOne(value)
+                instanceof com.legend.compiler.spec.typed.TypedNewInstance;
     }
 
     /** The navigate step a head of {@code owner} reads, or null (an

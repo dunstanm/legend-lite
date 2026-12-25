@@ -888,7 +888,7 @@ final class NavMaterializer {
             // demanded), composed under this end's prefix — relative to
             // THIS target's row like every SubNav at this level
             subTree.put(prop, new Substitution.SubNav(aj.prefix(),
-                    aj.target().rowVar(), aj.target().bindings(),
+                    aj.target().rowVar(), aj.values(),
                     composeSubNavPrefixes(aj.prefix(), aj.targetSubNavs())));
         }
         return pipe;

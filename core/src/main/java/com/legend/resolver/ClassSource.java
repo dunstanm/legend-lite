@@ -88,6 +88,12 @@ public record ClassSource(
                 rowType, over, "", null, merged, context);
     }
 
+    /** This source's objects, read off {@code rows}. */
+    ClassSource withRows(TypedSpec rows) {
+        return new ClassSource(mappingFqn, classFqn, setId, rows, rowVar, bindings,
+                Type.requireRelationSchema(rows.info().type()), over, composedPrefix, castGate, merged, context);
+    }
+
     /** This source, some of whose rows are a merge operation's. */
     ClassSource asMerged() {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,

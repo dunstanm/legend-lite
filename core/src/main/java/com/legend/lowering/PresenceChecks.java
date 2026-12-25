@@ -12,6 +12,7 @@ import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlRewriter;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
+import com.legend.sql.TypeFact;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,8 +28,9 @@ import java.util.Set;
  * <ol>
  *   <li>A value that is NULL wherever that row's columns are needs no check: {@code p.age > 30}.</li>
  *   <li>A COUNT of a value that is never NULL counts the checked column: {@code COUNT(p.firm)}.</li>
- *   <li>A WHERE that keeps the rows with such a value checks the row and the value apart, and the value read in that
- *       select is then known to be there.</li>
+ *   <li>A WHERE that keeps the rows with such a value checks the row, and apart from it the value where it may still
+ *       be NULL; the value read in that select is then known to be there. A number cast to a Float is there where the
+ *       number is.</li>
  * </ol>
  */
 final class PresenceChecks extends SqlRewriter {
@@ -77,6 +79,10 @@ final class PresenceChecks extends SqlRewriter {
                 && checked(r.args().get(0)) instanceof SqlExpr.Case c && SideOrdinal.literal(c.whens().get(0).then())) {
             return new SqlAgg.Reducer(r.fn(), List.of(of(c)), false, r.orderBy());
         }
+        if (e instanceof SqlExpr.Call test && test.fn() == SqlFn.IS_NOT_NULL
+                && test.args().get(0) instanceof SqlExpr.Cast c && NotNullColumns.floatOf(c) instanceof SqlExpr number) {
+            return SqlExpr.Call.of(SqlFn.IS_NOT_NULL, number);
+        }
         return checked(e) instanceof SqlExpr.Case c && nullWithout(c.whens().get(0).then(), of(c).table())
                 ? c.whens().get(0).then() : e;
     }
@@ -97,7 +103,9 @@ final class PresenceChecks extends SqlRewriter {
                 if (known.add(there)) {
                     kept.add(there);
                 }
-                kept.add(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, value.whens().get(0).then()));
+                if (!(value.whens().get(0).then().type() instanceof TypeFact.Typed t) || t.nullable()) {
+                    kept.add(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, value.whens().get(0).then()));
+                }
                 apart = true;
             } else {
                 kept.add(c);

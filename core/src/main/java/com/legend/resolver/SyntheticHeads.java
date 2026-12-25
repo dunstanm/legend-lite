@@ -142,6 +142,11 @@ final class SyntheticHeads {
         return JoinIdentity.of(head).kind() == JoinIdentity.Kind.FILTERED;
     }
 
+    /** Whether {@code head} is a property read at another date than the one its own name is joined at. */
+    static boolean isAtAnotherDate(String head) {
+        return JoinIdentity.of(head).kind() == JoinIdentity.Kind.DATED;
+    }
+
     @com.legend.base.Nullable TypedLambda pred(String head) {
         return preds.get(head);
     }
@@ -1603,6 +1608,15 @@ final class SyntheticHeads {
         return n;
     }
 
+    /** Whether {@code n} is the first of its objects, whatever says there is one. */
+    private static boolean picksTheFirst(TypedSpec n) {
+        TypedSpec cur = n;
+        while (cur instanceof TypedNativeCall c && StoreResolver.isClassToOne(c)) {
+            cur = c.args().get(0);
+        }
+        return cur instanceof TypedNativeCall c && ClassSorts.isFirstLike(c);
+    }
+
     /**
      * ONE-STEP canonicalization of a WRAPPED filtered-nav spelling to the
      * direct one the walk re-enters on — or {@code null} (no arm fires).
@@ -1680,7 +1694,8 @@ final class SyntheticHeads {
                     : Pipelines.rewriteRowReads(b, p, Map.of(), Set.of(),
                             vv -> new TypedVariable(v.name(), vv.info())));
         }
-        if (s instanceof TypedFilter f
+        // a filter asks the object first() left, not each it was picked from
+        if (s instanceof TypedFilter f && !picksTheFirst(f.source())
                 && f.predicate().parameters().size() == 1
                 && f.predicate().body().size() == 1) {
             TypedSpec src = canonNavChain(f.source());

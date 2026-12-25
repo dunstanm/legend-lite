@@ -10,6 +10,7 @@ package com.legend.error;
  */
 public enum CatalogFeature {
     BINDING("a9-binding-transformer"),
+    DATED_NAVIGATION("m3-dated-navigation"),
     DYNAFUNCTION("a3-dynafunction"),
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),

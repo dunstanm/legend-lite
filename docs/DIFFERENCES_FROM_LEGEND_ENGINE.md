@@ -850,7 +850,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **You write** a function of an object some rows do not have: `$p.boss->map(b|$b.first + ' ' + $b.last)`.
 - **legend-engine** works it out on empty columns. For a person with no boss that is a single space; a constant answers
   itself, an `if` its else, a comparison `false`.
-- **Lite** answers nothing there, as Pure does, in every edition.
+- **Lite** answers nothing there, as Pure does, in every edition; a list of such values
+  (`Person.all().boss->map(b|$b.name + '!')`) has none for that person.
 - **The same in both:** a query whose rows end at such objects (`Person.all().boss->project(...)`) has a row for a person
   with none, its columns empty.
 - **Still the same in both, until it has a design of its own:** a derived property read with a dot, `$p.boss.fullName`, is

@@ -568,6 +568,21 @@ final class AssociationJoins {
                     null, rowDropping);
         }
 
+        /** The target's values as its joined rows hold them: one kept in a table of its own, by that table's columns. */
+        Map<String, TypedSpec> values() {
+            Map<String, String> tables = new java.util.LinkedHashMap<>(targetSlotPrefixes);
+            tables.keySet().removeAll(Pipelines.navSteps(target.pipeline()).keySet());
+            if (tables.isEmpty()) {
+                return target.bindings();
+            }
+            Map<String, TypedSpec> values = new java.util.LinkedHashMap<>();
+            target.bindings().forEach((property, value) -> values.put(property,
+                    Pipelines.unwrapToOne(value) instanceof com.legend.compiler.spec.typed.TypedNewInstance ? value
+                            : Pipelines.rewriteRowReads(value, target.rowVar(), tables, Set.of(),
+                                    java.util.function.UnaryOperator.identity())));
+            return values;
+        }
+
         AssocJoin withTargetPipeline(TypedSpec pipe) {
             return new AssocJoin(prefix, target, pipe,
                     Type.requireRelationSchema(pipe.info().type()), condition,
@@ -1828,7 +1843,7 @@ final class AssociationJoins {
             // the nested join's own sub-tree (deeper tails) composes under
             // this end's prefix — relative to THIS target's row
             subNavs.put(ne.getKey(), new Substitution.SubNav(pfx,
-                    aj2.target().rowVar(), aj2.target().bindings(),
+                    aj2.target().rowVar(), aj2.values(),
                     NavMaterializer.composeSubNavPrefixes(pfx, aj2.targetSubNavs())));
             Type.RelationType curRow = Type.requireRelationSchema(basePipe.info().type());
             java.util.List<Type.Column> wcols =

@@ -50,12 +50,22 @@ tenet: the database computes every value. It changes no ruling; the answers it m
    asked one by one where the answers can be put together (a size is the sum of the sizes, `exists` holds where either
    does); else the rows of two lists of values are read together, each found by its own keys.
 2. **That is the default, and the row's list is closed.** On the row stay: values and functions of an object a to-one
-   path leads to; what is asked of one such value, however the path is spelled (`$x.firm.name` and
-   `$x.firm->map(f|$f.name)` are one path), but for `count`, `exists` and `forAll`; a list asked for as it is, a row a
-   value; and `==`, asked of each value of a list. What is on neither side is refused by name.
+   path leads to; what is asked of one such value, however it is spelled: `$x.firm.name` and `$x.firm->map(f|$f.name)`
+   are one path, and a sort, a `distinct`, a filter or a map of one value at most is that value, or none; a list asked
+   for as it is, a row a value; and `==`, asked of each value of a list. What is on neither side is refused by name.
 3. **A function of an object stands where the object is there**: where a column the join compares holds a value, or
    else the key of its table does. An object with neither is refused by name. A derived property read with a dot is not
    one yet ("Left for later").
+
+**Dates.** Every object and table a question reads is read at the one date the planner gives it (`TemporalFrame`): the
+date stated on the way to it, else its owner's, else the query's. The stated date may be the row's own
+(`$x.prods($x.day)`). A class query steps through objects at dates of their own the same way
+(`Prod.all(%2020-06-01).parts(%2021-06-01).name`): the dates it states are read before the first step is taken
+(`StepDates`), and each step joins its rows at its own.
+
+**Cuts.** `take`, `limit`, `drop`, `slice`, `first` and `at` count objects at their dates. So a cut stands above its
+class's dates and beneath every join but those that it, its sort or a filter before it reads:
+`P.all()->sortBy(x|$x.id)->take(1).tags` is every tag of the first person (`main` gives one of them).
 
 One piece of lite's own had to say what it meant. `#Cypher{...}#` asked "is there a node" of a row's whole list of
 relationships, and relied on being answered row by row; it now asks it of the row's own node (`CypherToPure`). Its
@@ -133,7 +143,29 @@ a maximum or a joined text of no values (kept, below "Answers that change").
 | 254 questions inside a condition on a list | 86 right, 26 wrong, 142 refused | 246 right; 8 as before (a list asked for as it is, `==` value by value) |
 | 865 functions of a list | 281 right, 180 wrong, 404 refused or failed | 806 right; 42 refused by name; 17 as before (`==` value by value) |
 | 1,200 questions about the values of an object that may not be there, in every spelling | 972 right, 6 wrong, 222 refused or failed | 1,200 right |
+| 2,544 questions about one value or object at most, after a sort, a `distinct`, a filter, a map or a cut | 892 right, 97 wrong, 1,555 refused or failed | 1,997 right; 528 refused or failed and 19 wrong, as before |
+| 1,332 questions about lists read through tables with dates | 430 right, 161 wrong, 741 refused or failed | 1,332 right |
+| 1,545 class queries that step from objects at one date to objects at another | 192 right, 15 wrong, 1,338 refused or failed | 1,527 right; 18 refused or failed as before |
+| 662 of the last two over tables without dates | 261 right, 48 wrong, 353 refused or failed | 660 right; 2 failed as before |
+| 8,100 random questions, in columns, filters, class queries, groups and joins of text | 2,173 right, 698 wrong, 5,229 refused or failed | 7,757 right; 340 refused or failed as before; 3 wrong |
+| 1,500 random questions with a cut in them | 428 right, 64 wrong, 1,008 refused or failed | 1,232 right; 265 refused or failed and 3 wrong, as before |
+| 13,829 of the same over the same rows mapped otherwise: with dates, with a filter, as a union of two halves | 3,347 right, 1,141 wrong, 9,341 refused or failed | 12,706 right, none lost; 1,112 refused or failed as before; 11 wrong |
 | 56 `#Cypher{...}#` queries over plain associations with links to nobody | 10 of them count nobody as a node | those 10 right; the others as before |
+
+The wrong ones among the random questions are of three kinds. A sum of no values is null, kept, so a filter `!(... > 2)`
+over it leaves its row out. `P.all()->sortBy(x|$x.id)->first().nick` of a person without one shows an empty cell, as on
+`main`. And one, which `main` answers right, is DuckDB's own: its optimizer `common_subplan` (2.0.1) reads two joins of
+the same two tables as one where the second must not keep the rows of the first. The smallest statement it gets wrong,
+right with that optimizer off:
+
+```sql
+SELECT b.ID, c.V FROM T a LEFT JOIN T b ON a.UP = b.ID
+LEFT JOIN (SELECT x.ID, y.V FROM T x LEFT JOIN T y ON x.UP = y.ID) c ON c.ID = b.ID
+```
+
+None of 2,500 statements `main` writes meets it, and one of 7,736 of this step's. Lite turns another faulty optimizer off
+in every database it opens, by the user's word (`2026-12-20-duckdb-2.md`, J), and asks the same of a connection it is
+given; whether to turn this one off too is asked of the user, and is a change of its own.
 
 legend-engine's own tests: the six above fail. Two that `main` refuses pass (`testembeddedMapping::existsRecursiveTDS`,
 and EMIT's `headcountAcrossTwoHops`). Three more pass but for an object legend-engine's rows repeat and Pure gives once,
@@ -151,11 +183,14 @@ tests and 16,828 shorter in 29; its saved plans 7,685 longer in 7 and 263,024 sh
   list; a map as an answer (`groupBy` of a list); the text or sum of a list joined with a written value; two lists of
   objects joined together, then told apart, sorted or cut.
 - An association whose condition reads what further objects of its target hold.
+- Inside a question, a list read off the objects a cut leaves of those a step leads to.
+- Two dates of one join: an object kept in its owner's row, or reached through tables its owner's row joins, read at one
+  date in a filter and at another in the step after it.
 - A function of an object whose table has no key and which no equality joins.
 
 ## The proof and its guards
 
-`WorkedAnswersTest`: 509 queries whose answers are worked out from the rows by Pure's rules, apart from any
+`WorkedAnswersTest`: 1,056 queries whose answers are worked out from the rows by Pure's rules, apart from any
 run, on DuckDB, H2 and SQLite. `StoreEscapees` refuses a question left unplanned. The stress corpus and legend-engine's
 own tests judge that nothing is lost.
 

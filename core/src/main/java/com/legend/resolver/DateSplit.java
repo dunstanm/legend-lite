@@ -3,6 +3,7 @@
 
 package com.legend.resolver;
 
+import com.legend.base.Nullable;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedGroupBy;
 import com.legend.compiler.spec.typed.TypedLambda;
@@ -38,6 +39,17 @@ final class DateSplit {
      * returns the (possibly rewritten) terminal. */
     static TypedSpec splitDatedHeads(List<TypedSpec> ops, TypedSpec top,
             TemporalFrame temporal, SyntheticHeads synthetics) {
+        return split(ops, top, null, temporal, synthetics);
+    }
+
+    /** {@link #splitDatedHeads} of what {@code ops} read of the objects that {@code step} is taken from: the name of its
+     *  hop is the step's own, at the date it is taken at. */
+    static void splitBelow(List<TypedSpec> ops, TypedSpec step, TemporalFrame temporal, SyntheticHeads synthetics) {
+        split(ops, step, step, temporal, synthetics);
+    }
+
+    private static TypedSpec split(List<TypedSpec> ops, TypedSpec top, @Nullable TypedSpec step,
+            TemporalFrame temporal, SyntheticHeads synthetics) {
         Map<String, List<com.legend.compiler.spec.typed
                 .TypedMilestonedAccess>> datedByChain =
                 new LinkedHashMap<>();
@@ -52,6 +64,9 @@ final class DateSplit {
                 plainChains.add(chain);
             }
         };
+        if (step != null) {
+            byChain.hop(Questions.propertyOf(step), step);
+        }
         for (TypedSpec op : ops) {
             if (op instanceof TypedFilter f) {
                 TemporalFrame.hops(f.predicate(), byChain);
@@ -95,10 +110,15 @@ final class DateSplit {
             if (foreign.isEmpty()) {
                 continue;
             }
+            boolean named = step instanceof TypedMilestonedAccess dated && foreign.contains(dated);
+            if (named) {
+                foreign.addAll(ctxEqual);
+                ctxEqual.clear();
+            }
             for (var ma : ctxEqual) {
                 ctxStrips.put(ma, Boolean.TRUE);
             }
-            boolean baseTaken = !ctxEqual.isEmpty() || plainChains.contains(chainDates.getKey());
+            boolean baseTaken = !named && (!ctxEqual.isEmpty() || plainChains.contains(chainDates.getKey()));
             Map<TemporalFrame.TemporalSpec, String> byArgs =
                     new LinkedHashMap<>();
             for (var ma : foreign) {
@@ -119,7 +139,7 @@ final class DateSplit {
                 ops.set(i, synthetics.replaceDatedNodes(ops.get(i),
                         dateRenames, ctxStrips));
             }
-            top = synthetics.replaceDatedNodes(top, dateRenames, ctxStrips);
+            top = step != null ? step : synthetics.replaceDatedNodes(top, dateRenames, ctxStrips);
         }
         return top;
     }
