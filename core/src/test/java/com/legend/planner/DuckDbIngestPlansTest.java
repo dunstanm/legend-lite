@@ -374,13 +374,25 @@ class DuckDbIngestPlansTest {
         assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> com.legend.Compiler.query(ctx,
                 "|#I{t::Late.LATE}#").executionPlan("t::WithLate")).getMessage()).contains("the query reads the materialized"
                         + " view t::Late.LATE, which its live target cannot land (" + late + ")"));
-        // a view is computed once and kept: it cannot mean who reads it
-        com.legend.compiler.element.ModelContext reader = com.legend.Compiler.compileModel(VIEWS.replace(
-                "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])",
-                "|#I{t::Seen.TRADES}#->filter(r | $r.ID == currentUserId())->select(~[ID, QTY])"));
-        assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(reader, "LATE", "t::WithLate")).getMessage()
-                .contains("the view t::Late.LATE's function asks who is querying: a view's rows are computed once and kept,"
-                        + " and cannot mean who reads them"));
+        // a view is computed once and kept: its function asks for no clock, no reader and no value drawn afresh, as on
+        // a history target
+        List<List<String>> asks = List.of(
+                List.of("$r.ID == currentUserId()", "asks who is querying"),
+                List.of("now() > %2020-01-01T00:00:00", "reads the clock (its statement asks the database for the time)"),
+                List.of("today() > %2020-01-01", "reads the clock (its statement asks the database for today's date)"),
+                List.of("random() > 0.5", "draws a value afresh at each run (a random number, a new identifier)"),
+                List.of("$r.ID != generateGuid()", "draws a value afresh at each run (a random number, a new identifier)"));
+        for (List<String> asked : asks) {
+            com.legend.compiler.element.ModelContext asking = com.legend.Compiler.compileModel(VIEWS.replace(
+                    "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])",
+                    "|#I{t::Seen.TRADES}#->filter(r | " + asked.get(0) + ")->select(~[ID, QTY])"));
+            String refused = "the view t::Late.LATE's function " + asked.get(1) + ": a view's rows are computed once"
+                    + " and kept, and the whole set put in again would be other rows";
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(asking, "LATE", "t::WithLate"))
+                    .getMessage().contains(refused), asked.get(0));
+            assertEquals("the deployment t::WithLate's live target cannot land it: " + refused, DeploymentPlanner.tables(
+                    asking).stream().filter(t -> t.name().equals("LATE")).findFirst().orElseThrow().why(), asked.get(0));
+        }
         // what a function it calls reads is held as its own reads are: a class is no dataset, and the host would not
         // be told which tables to land the view after
         com.legend.compiler.element.ModelContext classed = com.legend.Compiler.compileModel(VIEWS.replace(

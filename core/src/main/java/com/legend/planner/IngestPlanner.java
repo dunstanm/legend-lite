@@ -240,10 +240,7 @@ public final class IngestPlanner {
             throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                     + "'s function is not read by one statement on " + type + ", so it does not land so far");
         }
-        if (HistoryPlanner.asksWhoIsQuerying(rows)) {
-            throw new IllegalArgumentException(where + "'s function asks who is querying: a view's rows are computed once"
-                    + " and kept, and cannot mean who reads them");
-        }
+        HistoryPlanner.keptAgain(where, rows, "the whole set put in again");
         // its table as a history target would make it, but that each key has one row here: its latest
         String schema = "default".equals(table.schema()) ? null : table.schema();
         com.legend.sql.SqlDdl.CreateTable history = HistoryPlanner.viewTable(view, answered.columns(), rows, milestoned,

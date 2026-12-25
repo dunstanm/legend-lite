@@ -309,18 +309,28 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
-    /** Whether {@code rows}, a view's statement, asks the database who is querying: a view is computed once and kept,
-     *  and cannot mean who reads it, on any target. */
-    static boolean asksWhoIsQuerying(SqlQuery rows) {
-        boolean[] asks = new boolean[1];
+    /** {@code rows}, a view's statement, held to what rows computed once and kept can be, on any target: whatever its
+     *  function is written with, it asks the database for no clock, no reader and no value drawn afresh, since
+     *  {@code again} (what the target would then do) would give other rows. */
+    static void keptAgain(String where, SqlQuery rows, String again) {
         new com.legend.sql.SqlRewriter() {
             @Override
             protected SqlExpr expr(SqlExpr e) {
-                asks[0] |= e instanceof SqlExpr.Call call && call.fn() == SqlFn.CURRENT_USER_FN;
+                if (e instanceof SqlExpr.Call call) {
+                    SqlFn fn = call.fn();
+                    String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
+                            : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
+                            : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
+                            : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
+                            : null;
+                    if (asks != null) {
+                        throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
+                                + " computed once and kept, and " + again + " would be other rows");
+                    }
+                }
                 return e;
             }
         }.rewrite(rows);
-        return asks[0];
     }
 
     /** Why a query on {@code deployment} does not find the materialized view {@code view} where it runs, or null where
@@ -417,7 +427,7 @@ public final class HistoryPlanner {
                 throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where + "'s function is not read"
                         + " by one statement on " + type + ", so a refresh does not land it so far");
             }
-            keptAgain(where, rows);
+            keptAgain(where, rows, "a batch of them worked out again");
             SqlDdl.CreateTable table = table(view, answered.columns(), rows, milestoned);
             boolean overwrite = d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance);
             Change change;
@@ -442,30 +452,6 @@ public final class HistoryPlanner {
             return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
                     Cleaning.NONE);
-        }
-
-        /** {@code rows}, a view's statement, held to what rows computed once and kept can be: whatever its function is
-         *  written with, it asks the database for no clock, no reader and no value drawn afresh, since a batch worked out
-         *  again would then be other rows. */
-        private static void keptAgain(String where, SqlQuery rows) {
-            new com.legend.sql.SqlRewriter() {
-                @Override
-                protected SqlExpr expr(SqlExpr e) {
-                    if (e instanceof SqlExpr.Call call) {
-                        SqlFn fn = call.fn();
-                        String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
-                                : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
-                                : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
-                                : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
-                                : null;
-                        if (asks != null) {
-                            throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
-                                    + " computed once and kept, and a batch of them worked out again would be other rows");
-                        }
-                    }
-                    return e;
-                }
-            }.rewrite(rows);
         }
 
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
