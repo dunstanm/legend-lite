@@ -349,13 +349,14 @@ class Result:
     connection while an answer is unfinished, and refuses other work on it (a ``register`` among them) until a fetch
     returns no rows, so the host reads each answer whole (``fetchall``, ``to_arrow_table``, ``df``)."""
 
-    __slots__ = ("_answer", "_statement")
+    __slots__ = ("_answer", "_sites", "_statement")
 
-    def __init__(self, answer: Any, statement: str) -> None:
+    def __init__(self, answer: Any, statement: str, sites: list[dict[str, Any]] | None = None) -> None:
         self._answer = answer
         # the text sent: a token its raise fires is read through the sites declared for it (_raised.py; phase D's
-        # Phase 2, 2026-11-16)
+        # Phase 2, 2026-11-16), or those its plan was sent with
         self._statement = statement
+        self._sites = sites
 
     @property
     def description(self) -> Any:
@@ -369,7 +370,7 @@ class Result:
         try:
             return read(*args)
         except Exception as e:
-            failure = worded(e, self._statement)
+            failure = worded(e, self._statement, self._sites)
             if failure is None:
                 raise
         raise failure
@@ -459,16 +460,18 @@ class Database:
         _framed("a stream landed")
         self._con.from_arrow(reader).create(table if schema is None else f"{schema}.{table}")
 
-    def _send_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Result:
+    def _send_planned(
+        self, sql: PlannedSql, params: Sequence[Any] | None, sites: list[dict[str, Any]] | None = None
+    ) -> Result:
         # the one send's own check, here too (the re-audit's M2, 2026-11-12: this, `_run` until then, sent whatever it
         # was handed, and the guard refused no call of it -- it refuses any reference to it outside this module now)
         sql = require(sql, "the database")
         failure: BaseException | None = None
         try:
-            return Result(self._con.execute(sql, list(params)) if params else self._con.execute(sql), sql)
+            return Result(self._con.execute(sql, list(params)) if params else self._con.execute(sql), sql, sites)
         except Exception as e:
             # a product raise in the database's words, worded as Java's runner words it (_raised.py; #104's M2(b))
-            failure = worded(e, sql)
+            failure = worded(e, sql, sites)
             if failure is None:
                 raise
         raise failure
@@ -504,12 +507,18 @@ def _framed(act: str) -> None:
         )
 
 
-def send(target: Database, statement: Any, params: Sequence[Any] | None = None) -> Result:
+def send(
+    target: Database,
+    statement: Any,
+    params: Sequence[Any] | None = None,
+    sites: list[dict[str, Any]] | None = None,
+) -> Result:
     """THE ONE SEND: ``statement`` run on ``target`` (the host's :class:`Database`, or a cursor of it), its ``?``s bound
     to ``params`` in order when there are any -- only if it is a plan's (:func:`require`), and only INSIDE A RUN (C5-P,
     2026-11-15: a frame wraps every send -- ``_runframe.runs``/``in_run``, set by the run side's own functions, _runs.py
     and _reads.py -- so a flow that sends is one the planner refuses, and one that plans sends nothing; until then a run
-    frame wrapped some sends, and 12 senders, named in the run wall, sent outside one)."""
+    frame wrapped some sends, and 12 senders, named in the run wall, sent outside one). ``sites``: what its raises mean
+    in its own plan, for a text another plan means otherwise (two loads' check, each of its own dataset)."""
     if not isinstance(target, Database):
         raise NotPlanned(f"the one send runs on the host's Database, not on a {type(target).__name__}")
     sql = require(statement, "the database")
@@ -518,4 +527,4 @@ def send(target: Database, statement: Any, params: Sequence[Any] | None = None) 
             "a plan's statement is sent only inside a run (_runframe.runs, in_run): the run side sends it,"
             " handed what the planner answered (G4)"
         )
-    return target._send_planned(sql, params)
+    return target._send_planned(sql, params, sites)

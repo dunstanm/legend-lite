@@ -163,6 +163,25 @@ export interface FileLoadRequest {
   readonly into: { readonly table: string } | { readonly model: string; readonly database: string; readonly schema: string; readonly table: string };
 }
 
+/**
+ * A COMMAND ON A DEPLOYMENT, as the planner is asked for its plan (lite's API's deployment/plan): a load of an ingest's
+ * files, a refresh of its views, or a deploy of the access points. A file is said by its name, its size and its SHA-256:
+ * the planner reads none.
+ */
+export type DeploymentCommand =
+  | {
+    readonly load: {
+      readonly ingest: string;
+      readonly files: readonly { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }[];
+      /** The datasets whose snapshot may be empty. */
+      readonly mayBeEmpty?: readonly string[];
+      /** The delivery's id: made of its files' digests where none is said. */
+      readonly request?: string;
+    };
+  }
+  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[] } }
+  | { readonly deploy: Readonly<Record<string, never>> };
+
 /** The planner's answer for one project's database: its name, and the statements of each step, in order. */
 export interface ProjectDataStatements {
   /** Its name, from what it holds: the model's Databases and Data rows. */

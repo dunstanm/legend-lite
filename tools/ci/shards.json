@@ -380,6 +380,7 @@
     "//compatibility/test-runner:tests_as_legend_engine",
     "//core:corpus_differential_test",
     "//core:deployed_access_points_test",
+    "//core:deployment_cases_test",
     "//core:iq_parity_postgres_test",
     "//core:store_writes_postgres_test",
     "//core:ts_island_test",
@@ -1282,6 +1283,7 @@
     "//engine-client:arrow_ipc_test",
     "//engine-client:deephaven_engine_test",
     "//engine-client:deephaven_session_test",
+    "//engine-client:deployment_cases_test",
     "//engine-client:duckdb_live_test",
     "//engine-client:node_duckdb_test",
     "//engine-client:plan_runner_test",
@@ -1448,6 +1450,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
     "//python:frames_test",
@@ -1788,6 +1791,7 @@
    "//core:deephaven_messages_test",
    "//core:deployed_access_points_postgres_test",
    "//core:deployed_access_points_test",
+   "//core:deployment_cases_test",
    "//core:driver_timeouts_test",
    "//core:history_loads_postgres_test",
    "//core:history_loads_test",
@@ -2339,6 +2343,7 @@
    "//engine-client:deephaven_ipc_test",
    "//engine-client:deephaven_rows_test",
    "//engine-client:deephaven_session_test",
+   "//engine-client:deployment_cases_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -2382,6 +2387,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
    "//python:frames_test",
@@ -2401,5 +2407,9 @@
    "//warehouse:tests_native"
   ]
  },
- "unmeasured": []
+ "unmeasured": [
+  "//core:deployment_cases_test",
+  "//engine-client:deployment_cases_test",
+  "//python:deployment_test"
+ ]
 }

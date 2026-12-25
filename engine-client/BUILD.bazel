@@ -377,6 +377,13 @@ exports_files(
     visibility = ["//core:__pkg__", "//python:__pkg__"],
 )
 
+# the runners' shared cases (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): loads, refreshes and deploys, each
+# with what it answers and what the database then holds -- Java's runner (//core:deployment_cases_test) and the others'
+exports_files(
+    ["test/fixtures/deployment-cases.json"],
+    visibility = ["//core:__pkg__", "//python:__pkg__"],
+)
+
 # The host's plan runner as a source the census reads (P7 of docs/DATA_IN_THE_PLAN_2026_11_09.md, 2026-11-09: its plan
 # version equals the Java planner's, PlanVersionsAgreeTest)
 filegroup(
@@ -487,6 +494,23 @@ node_test(
         "test/node-database.ts",
     ],
     entry_point = "test/model-data.test.ts",
+    wasm = True,
+)
+
+# a load, a refresh and a deploy on the page's own DuckDB (doors/deployment.ts), held to the runners' shared cases
+node_test(
+    name = "deployment_cases_test",
+    size = "medium",
+    data = [
+        "test/fixtures/deployment-cases.json",
+        "test/unplanned.ts",
+        ":engine_client",
+        ":node_modules/@duckdb/duckdb-wasm",
+        "test/planner.ts",
+        "test/node-database.ts",
+    ],
+    entry_point = "test/deployment-cases.test.ts",
+    env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
     wasm = True,
 )
 
@@ -890,6 +914,7 @@ test_suite(
         ":deephaven_ipc_test",
         ":deephaven_rows_test",
         ":deephaven_session_test",
+        ":deployment_cases_test",
         ":duckdb_live_test",
         # the engine module, opt-in (K2), and lite API v1's server binding: found in no lane by CI's lane guard on PR #118
         # (PR #118 fix round, 2026-11-18)

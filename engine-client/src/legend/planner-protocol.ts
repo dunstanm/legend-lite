@@ -20,6 +20,7 @@ export const REQUEST_KINDS = [
   'queryPrint',
   'queryType',
   'queryPlan',
+  'deploymentPlan',
   'modelCreateClass',
   'modelCreateAssociation',
   'modelCreateDataSpace',
@@ -43,7 +44,7 @@ export const REQUEST_KINDS = [
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 /** Lite API v1's operations, as planner kinds (operation `a/b` is kind `aB`: the spec's naming rule). */
-export const LITE_OPERATIONS = ['modelCheck', 'modelElements', 'queryParse', 'queryPrint', 'queryType', 'queryPlan', 'modelCreateClass', 'modelCreateAssociation', 'modelCreateDataSpace', 'tsItem', 'tsStatement'] as const;
+export const LITE_OPERATIONS = ['modelCheck', 'modelElements', 'queryParse', 'queryPrint', 'queryType', 'queryPlan', 'deploymentPlan', 'modelCreateClass', 'modelCreateAssociation', 'modelCreateDataSpace', 'tsItem', 'tsStatement'] as const;
 
 export type LiteOperation = (typeof LITE_OPERATIONS)[number];
 

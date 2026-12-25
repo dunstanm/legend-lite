@@ -251,6 +251,11 @@ def deployment_plan(model: str, deployment: str, command: dict[str, Any]) -> dic
     return operation("deployment/plan", {"model": model, "deployment": deployment, "command": command})["plan"]
 
 
+def command_plan(model: str, deployment: str, command: dict[str, Any]) -> PlanText:
+    """``deployment_plan``'s plan as the hosts' runner takes one (``_runs.run_command``)."""
+    return plan_from_answer(_json.dumps(deployment_plan(model, deployment, command)))
+
+
 def read_plan_data(plan: dict[str, Any]) -> Plan:
     """``query/plan``'s plan (PlanJson) as a Plan: its typed result's statement, its columns each its name and Pure
     type, its payloads, declared parameters and slots (``plan_binding``), the raises its statement can send declared
