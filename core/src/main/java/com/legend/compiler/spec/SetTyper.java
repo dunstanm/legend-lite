@@ -62,7 +62,8 @@ final class SetTyper {
             case SetNode.Text text -> new TypedCString(text.value(), ExprType.one(Type.Primitive.STRING));
             case SetNode.Whole whole -> new TypedCInteger(whole.value(), ExprType.one(Type.Primitive.INTEGER));
             case SetNode.Truth truth -> new TypedCBoolean(truth.value(), ExprType.one(Type.Primitive.BOOLEAN));
-            case SetNode.Pure ignored -> null;
+            // an expression a person wrote: typed as it is written, where it stands
+            case SetNode.Pure user -> t.synth(user.written(), env);
             case SetNode.Call call -> {
                 // a call of a function of the model keeps the node it was read from, the call's identity
                 TypedSpec typed = call(t, call, env);

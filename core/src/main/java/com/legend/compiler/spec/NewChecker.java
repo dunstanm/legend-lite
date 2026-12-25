@@ -153,7 +153,7 @@ final class NewChecker {
             int at = i;
             // the line's value typed as the node it is; its Pure is written only where no rule types the node
             bind(t, classFqn, line.property(), line.local(), () -> set.written().values().get(at).value(),
-                    () -> SetTyper.direct(t, line.value(), env), properties, env);
+                    () -> value(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
@@ -172,7 +172,7 @@ final class NewChecker {
             requireClass(t, classFqn);
             for (com.legend.model.SetNode.Bound bound : made.properties()) {
                 bind(t, classFqn, bound.name(), bound.isLocal(), null,
-                        () -> SetTyper.direct(t, bound.value(), env), properties, env);
+                        () -> value(t, bound.value(), env), properties, env);
             }
             return made(t, classFqn, java.util.List.of(), properties,
                     com.legend.compiler.spec.typed.Evaluation.of(made), env);
@@ -180,6 +180,13 @@ final class NewChecker {
             env.refusedBackTo(refused);
             return null;
         }
+    }
+
+    /** A binding's value typed as the node it is: an expression a person wrote as a record's field is
+     *  ({@link Typer#synthRecordField}). Null where a node has no rule yet. */
+    private static @com.legend.base.Nullable TypedSpec value(Typer t, com.legend.model.SetNode value, Env env) {
+        return value instanceof com.legend.model.SetNode.Pure user ? t.synthRecordField(user.written(), env)
+                : SetTyper.direct(t, value, env);
     }
 
     /** A binding that is typed, or refused, from its Pure, which its holder does not have. */
