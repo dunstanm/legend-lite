@@ -64,7 +64,7 @@ never depends on what is deployed.
    no value where lite raises). The user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in
    lite?" Wherever a query goes through lite the DuckDB session is lite's own, on DuckDB's defaults; the limit is for
    one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
-   `access-points-as-views` holds the thirteen and the measurements.
+   `access-points-as-views` holds the measurements, and its test the thirteen by name.
 
 ## What it will not do
 
