@@ -173,6 +173,21 @@ class LoadCommandTest {
         }
     }
 
+    /** A file named by its address is nobody's here to read: the load is planned without it, and refused where it is not one
+     *  its database reads by itself, or where the load has no id of its own. */
+    @Test
+    void aFileIsNamedByItsAddress() {
+        List<String> args = List.of("--model", model.toString(), "--deployment", "desk::OnAccount", "--ingest", "desk::Trades",
+                "--address", "TRADES=@LANDING/2026-12-22/trades.csv", "--address", "Late notes=s3://bucket/late notes.csv");
+        refused(LoadCommand.REFUSED, "the file of TRADES is at @LANDING/2026-12-22/trades.csv, which legend-lite does not read"
+                + " itself: the load needs an id of its own (--request)", Map.of(), args);
+        refused(LoadCommand.REFUSED, "signs in with the environment variable LAKE_KEY, which is not set", Map.of(), and(args,
+                "--request", "eod-2026-12-22"));
+        List<String> onFile = and(args, "--request", "eod-2026-12-22");
+        onFile.set(3, "desk::OnFile");
+        refused(LoadCommand.REFUSED, "on a DuckDB database a load reads no file by its address yet", Map.of(), onFile);
+    }
+
     /** The user and the password are the values of the variables the model names; none is set, or one is and no server
      *  answers. */
     @Test
@@ -209,6 +224,9 @@ class LoadCommandTest {
         }
         for (String[] wrong : new String[][] {{"--file", "TRADES", "--file TRADES is no DATASET=PATH"},
                 {"--file", "TRADES=again.csv", "--file names two files for TRADES"},
+                {"--address", "@LANDING/more.csv", "--address @LANDING/more.csv is no DATASET=ADDRESS"},
+                {"--address", "TRADES=@LANDING/again.csv", "--address names two files for TRADES"},
+                {"--address", "MORE=s3://bucket/more.csv?X-Amz-Signature=x", "a URL with a query string carries its token"},
                 {"--deployment", "desk::OnServer", "load takes one --deployment"},
                 {"--duckdb-library", "nowhere.so", "--duckdb-library nowhere.so: no such file"}}) {
             List<String> args = new ArrayList<>(good);

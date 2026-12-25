@@ -882,13 +882,14 @@ class PlannerSurfaceTest {
                     NAME, "command", OBJECT)),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
             // deployment -- an ingest and its datasets by name, each file by its name, size and SHA-256, a load's id
+            // 2026-12-25, step 5 of the same page: or a file by the address its database reads it at
             "CommandRequest.java", new TreeMap<>(fields("load", OBJECT, "refresh", OBJECT, "deploy", OBJECT, "ingest",
                     NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE,
                     // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): what a batch says
                     // of itself, values of the class its ingest names
                     // 2026-12-25, the same step: what a refresh does where its ingest's barrier does not hold
                     "barrier", OPTION, "attributes", VALUE, "dataset", NAME, "name",
-                    DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE)),
+                    DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE, "address", DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -1217,9 +1218,19 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand#plan(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
             // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says
             // of itself, values of the class its ingest names
-            Map.entry("DeploymentCommand.Load#new(String, Map<String, DataRef>, Set<String>, String, Json.Obj)",
+            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String, Json.Obj)",
                     List.of(NAME, DATA_REFERENCE, NAME, VALUE, VALUE)),
             Map.entry("DeploymentCommand.Load#attributes()", List.of()),
+            // a load's file (2026-12-25, step 5 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): by its
+            // digest, or by the address its database reads it at, an address that carries no token
+            Map.entry("DeploymentCommand.DatasetFile.Handed#new(DataRef)", List.of(DATA_REFERENCE)),
+            Map.entry("DeploymentCommand.DatasetFile.Handed#ref()", List.of()),
+            Map.entry("DeploymentCommand.DatasetFile.Located#new(LoadPlanner.PlainLocation, String)",
+                    List.of(DATA_REFERENCE, DATA_REFERENCE)),
+            Map.entry("DeploymentCommand.DatasetFile.Located#of(String, String)",
+                    List.of(DATA_REFERENCE, DATA_REFERENCE)),
+            Map.entry("DeploymentCommand.DatasetFile.Located#at()", List.of()),
+            Map.entry("DeploymentCommand.DatasetFile.Located#digest()", List.of()),
             Map.entry("DeploymentCommand.Load#ingest()", List.of()),
             Map.entry("DeploymentCommand.Load#files()", List.of()),
             Map.entry("DeploymentCommand.Load#mayBeEmpty()", List.of()),
