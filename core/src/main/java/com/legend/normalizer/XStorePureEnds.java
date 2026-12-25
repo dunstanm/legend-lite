@@ -15,6 +15,8 @@ import com.legend.model.FunctionDefinition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.model.PropertyMapping;
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.model.SynthHat;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.AppliedFunction;
@@ -56,11 +58,11 @@ final class XStorePureEnds {
      * (pipeline + column view), a RELATIONAL set converted to its column
      * view, or a PURE set (property space — no pipeline, no column view;
      * {@code localProps} names its {@code +prop} lines). */
-    record XEnd(@com.legend.base.Nullable ValueSpecification pipeline, 
+    record XEnd(@com.legend.base.Nullable SetNode pipeline, 
             ClassMapping.@com.legend.base.Nullable RelationFunction colsView, 
             String setId, boolean pure, Set<String> localProps,
             boolean lossyView, Map<String, TypeExpression> localTypes) {
-        XEnd(@com.legend.base.Nullable ValueSpecification pipeline,
+        XEnd(@com.legend.base.Nullable SetNode pipeline,
                 ClassMapping.@com.legend.base.Nullable RelationFunction colsView,
                 String setId, boolean pure, Set<String> localProps) {
             this(pipeline, colsView, setId, pure, localProps, false, Map.of());
@@ -90,7 +92,7 @@ final class XStorePureEnds {
                     }
                 }
                 return new XEnd(
-                        PureWriter.pure(MappingNormalizer.relationFunctionPipeline(rf, model)),
+                        MappingNormalizer.relationFunctionPipeline(rf, model),
                         rf, ResolvedMapping.idOf(rf), false, locals);
             }
         }
@@ -135,7 +137,7 @@ final class XStorePureEnds {
                 // (the engine compiles each end's property mapping into the
                 // condition — relationalModelJoins.pure; batch 110)
                 return new XEnd(
-                        PureWriter.pure(ViewRelation.mainSourceRef(md, classFqn, model)),
+                        ViewRelation.mainSourceRef(md, classFqn, model),
                         new ClassMapping.RelationFunction(classFqn,
                                 ResolvedMapping.idOf(rcm), null, rcm.root(),
                                 "<relational>", cols),
@@ -226,14 +228,12 @@ final class XStorePureEnds {
                         + md.qualifiedName() + ")");
             }
         }
-        Variable a = new Variable("a");
-        Variable b = new Variable("b");
-        ValueSpecification body = Calls.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE,
-                List.of(a, b,
-                        new CString(endA.setId()),
-                        new CString(endB.setId()),
-                        new LambdaFunction(List.of(srcRow, tgtRow),
-                                List.of(cond))));
+        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE,
+                List.of(new SetNode.Row("a"), new SetNode.Row("b"),
+                        new SetNode.Text(endA.setId()),
+                        new SetNode.Text(endB.setId()),
+                        new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
+                                List.of(new SetNode.Pure(cond)))));
         FunctionDefinition.ParameterDefinition pA =
                 new FunctionDefinition.ParameterDefinition("a",
                         new TypeExpression.NameRef(classA),
@@ -248,7 +248,7 @@ final class XStorePureEnds {
                 new TypeExpression.NameRef(
                         "meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                List.of(body),
+                PureWriter.body(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(),

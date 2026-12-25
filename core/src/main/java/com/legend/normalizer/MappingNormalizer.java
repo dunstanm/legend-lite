@@ -1277,13 +1277,12 @@ public final class MappingNormalizer {
                         + md.qualifiedName() + ")");
             }
         }
-        Variable a = new Variable("a");
-        Variable b = new Variable("b");
-        ValueSpecification body = Calls.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
-                a, b,
-                endA.pipeline(),
-                endB.pipeline(),
-                new LambdaFunction(List.of(srcRow, tgtRow), List.of(cond))));
+        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
+                new SetNode.Row("a"), new SetNode.Row("b"),
+                java.util.Objects.requireNonNull(endA.pipeline(), "the first end's rows"),
+                java.util.Objects.requireNonNull(endB.pipeline(), "the second end's rows"),
+                new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
+                        List.of(new SetNode.Pure(cond)))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
         FunctionDefinition.ParameterDefinition pB = new FunctionDefinition.ParameterDefinition(
@@ -1293,7 +1292,7 @@ public final class MappingNormalizer {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                List.of(body),
+                PureWriter.body(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), xs.associationName()));
@@ -1344,21 +1343,20 @@ public final class MappingNormalizer {
         ModelJoinNesting.Composed nh = ModelJoinNesting.compose(md, model,
                 mj, ad2, classA, classB, aVar, bVar, rfByVar,
                 endA.pipeline(), endB.pipeline());
-        ValueSpecification pipeA = nh.pipeA();
-        ValueSpecification pipeB = nh.pipeB();
+        SetNode pipeA = nh.pipeA();
+        SetNode pipeB = nh.pipeB();
         Map<String, Map<String, Map<String, String>>> nestedCols =
                 nh.nestedCols();
         ValueSpecification cond = RelationReads.rewrite(
                 mj.lambda().body().get(mj.lambda().body().size() - 1),
                 rowByVar, rfByVar, mj.associationName(), md, nestedCols,
                 model);
-        Variable a = new Variable("a");
-        Variable b = new Variable("b");
-        ValueSpecification body = Calls.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
-                a, b,
-                pipeA,
-                pipeB,
-                new LambdaFunction(List.of(srcRow, tgtRow), List.of(cond))));
+        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
+                new SetNode.Row("a"), new SetNode.Row("b"),
+                java.util.Objects.requireNonNull(pipeA, "the first end's rows"),
+                java.util.Objects.requireNonNull(pipeB, "the second end's rows"),
+                new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
+                        List.of(new SetNode.Pure(cond)))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
         FunctionDefinition.ParameterDefinition pB = new FunctionDefinition.ParameterDefinition(
@@ -1368,7 +1366,7 @@ public final class MappingNormalizer {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                List.of(body),
+                PureWriter.body(body),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), mj.associationName()).ofRelationalLanguage());

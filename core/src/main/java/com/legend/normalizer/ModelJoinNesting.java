@@ -3,13 +3,14 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.NotImplementedException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
 import com.legend.model.ClassMapping;
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
@@ -35,23 +36,23 @@ final class ModelJoinNesting {
     private ModelJoinNesting() {
     }
 
-    record Composed(@com.legend.base.Nullable ValueSpecification pipeA,
-            @com.legend.base.Nullable ValueSpecification pipeB,
+    record Composed(@com.legend.base.Nullable SetNode pipeA,
+            @com.legend.base.Nullable SetNode pipeB,
             Map<String, Map<String, Map<String, String>>> nestedCols) {}
 
     static Composed compose(ResolvedMapping md, ModelBuilder model,
             AssociationMapping.ModelJoin mj, AssociationDefinition ad2,
             String classA, String classB, String aVar, String bVar,
             Map<String, ClassMapping.RelationFunction> rfByVar,
-            @com.legend.base.Nullable ValueSpecification pipeA0, @com.legend.base.Nullable ValueSpecification pipeB0) {
+            @com.legend.base.Nullable SetNode pipeA0, @com.legend.base.Nullable SetNode pipeB0) {
         // NESTED HOPS ($employees.address.city): the mid property is
         // ANOTHER ModelJoin association — the END's pipeline composes
         // with the nested target joined in (the engine golden's side
         // subselect: person ⟕ address on Person_Address's condition),
         // and the read rewrites to the nested target's column on the
         // composite row (task #78).
-        ValueSpecification pipeA = pipeA0;
-        ValueSpecification pipeB = pipeB0;
+        SetNode pipeA = pipeA0;
+        SetNode pipeB = pipeB0;
         Map<String, Map<String, Map<String, String>>> nestedCols =
                 new LinkedHashMap<>();
         Set<String[]> hops = new LinkedHashSet<>();
@@ -117,13 +118,14 @@ final class ModelJoinNesting {
                     Map.of(nPair[0], j0, nPair[1], j1),
                     Map.of(nPair[0], rf0, nPair[1], nRf),
                     nmj.associationName(), md, Map.of(), model);
-            ValueSpecification composite = Calls.exact(Pure.Lite.JOIN_SLOT, List.of(
-                    var.equals(aVar) ? pipeA : pipeB,
-                    new com.legend.protocol.spec.ColSpec(prop,
-                            new LambdaFunction(List.of(),
-                                    List.of(nEnd.pipeline())),
-                            null),
-                    new LambdaFunction(List.of(j0, j1), List.of(nCond))));
+            SetNode composite = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(
+                    java.util.Objects.requireNonNull(var.equals(aVar) ? pipeA : pipeB, "the end's rows"),
+                    new SetNode.Col(prop,
+                            new SetNode.Lambda(List.of(),
+                                    List.of(java.util.Objects.requireNonNull(nEnd.pipeline(), "the nested end's rows"))),
+                            null, null),
+                    new SetNode.Lambda(List.of(new SetNode.Row(j0.name()), new SetNode.Row(j1.name())),
+                            List.of(new SetNode.Pure(nCond)))));
             if (var.equals(aVar)) {
                 pipeA = composite;
             } else {
