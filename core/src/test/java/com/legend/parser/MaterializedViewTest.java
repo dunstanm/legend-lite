@@ -14,6 +14,7 @@ import com.legend.testing.Lean;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -256,9 +257,10 @@ class MaterializedViewTest {
         assertEquals(List.of(), Compiler.compileErrors(model));
         ModelContext ctx = Compiler.compileModel(model);
         assertEquals(List.of("SYMBOL", "LAKE_BATCH_ID"), names(ctx, "|#I{m::Views.V}#"));
-        assertEquals(List.of("SYMBOL", "AT", "BID", "LAKE_BATCH_ID"), names(ctx, "|#I{m::Feed.QUOTE|incoming}#"));
+        assertEquals(List.of("SYMBOL", "AT", "BID", "LAKE_BATCH_ID", "LAKE_APPEND_TIME"), names(ctx,
+                "|#I{m::Feed.QUOTE|incoming}#"));
         assertEquals(names(ctx, "|#I{m::Feed.QUOTE}#"), names(ctx, "|#I{m::Feed.QUOTE|incomingMilestoned}#"));
-        assertEquals(List.of("SYMBOL", "SECTOR", "LAKE_DIGEST", "LAKE_BATCH_ID"), names(ctx,
+        assertEquals(List.of("SYMBOL", "SECTOR", "LAKE_DIGEST", "LAKE_BATCH_ID", "LAKE_APPEND_TIME"), names(ctx,
                 "|#I{m::Ref.INSTRUMENT|incoming}#"));
         assertEquals(names(ctx, "|#I{m::Ref.INSTRUMENT}#"), names(ctx, "|#I{m::Ref.INSTRUMENT|incomingMilestoned}#"));
         for (String word : List.of("incoming", "incomingMilestoned")) {
@@ -273,11 +275,17 @@ class MaterializedViewTest {
         assertTrue(String.valueOf(past.getMessage()).contains("by the batches a materialized view has not read yet"
                 + " (|incoming), which are no rows as of a batch"), past.getMessage());
         String named = "###Lakehouse\nIngest m::Named Delta<CSV> writeMode=AppendOnly\n[\n  T( ID: Varchar(4)[1],"
-                + " lake_batch_id: BigInt );\n]\n";
-        RuntimeException clash = assertThrows(RuntimeException.class, () -> Compiler.query(Compiler.compileModel(named),
-                "|#I{m::Named.T|incoming}#").resultType());
-        assertTrue(String.valueOf(clash.getMessage()).contains("which declares the column lake_batch_id: its incoming rows"
-                + " have one of that name, the batch each came in"), clash.getMessage());
+                + " lake_batch_id: BigInt );\n  U( ID: Varchar(4)[1], Lake_Append_Time: BigInt );\n]\n";
+        ModelContext clashing = Compiler.compileModel(named);
+        for (Map.Entry<String, String> column : Map.of("T", "lake_batch_id", "U", "Lake_Append_Time").entrySet()) {
+            RuntimeException clash = assertThrows(RuntimeException.class, () -> Compiler.query(clashing, "|#I{m::Named."
+                    + column.getKey() + "|incoming}#").resultType());
+            assertTrue(String.valueOf(clash.getMessage()).contains("which declares the column " + column.getValue()
+                    + ": its incoming rows have one of that name, the batch each came in or its time"), clash.getMessage());
+            // as milestoned its rows are the dataset's own, the column among them
+            assertEquals(names(clashing, "|#I{m::Named." + column.getKey() + "}#"), names(clashing, "|#I{m::Named."
+                    + column.getKey() + "|incomingMilestoned}#"));
+        }
     }
 
     /** A view is read as a dataset is: as it was at a batch, and by the record of its batches, each under the columns

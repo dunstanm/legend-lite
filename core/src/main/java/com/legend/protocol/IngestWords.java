@@ -76,6 +76,9 @@ public final class IngestWords {
      *  (legend-studio's {@code EmbeddedCube.test.tsx} reads it by this name). */
     public static final String LAKE_BATCH_ID = "LAKE_BATCH_ID";
 
+    /** After {@link #LAKE_BATCH_ID}: the time of that batch. */
+    public static final String LAKE_APPEND_TIME = "LAKE_APPEND_TIME";
+
     /** Those of them that a history target keeps of an appended dataset's rows too. */
     public static final java.util.List<String> BATCHES = java.util.List.of(LAKE_IN_ID, LAKE_OUT_ID);
 

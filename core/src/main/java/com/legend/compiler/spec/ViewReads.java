@@ -93,7 +93,7 @@ public final class ViewReads {
      *  ({@code |incoming}, {@code |incomingMilestoned}): its rows are then a delta, as a Delta file's are. */
     public static boolean incremental(TypedSpec function) {
         boolean[] reads = new boolean[1];
-        function.eachNode(n -> reads[0] |= n instanceof TypedTableReference read && read.incoming());
+        function.eachNode(n -> reads[0] |= n instanceof TypedTableReference read && read.incoming() != null);
         return reads[0];
     }
 

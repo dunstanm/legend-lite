@@ -411,7 +411,8 @@ public final class HistoryPlanner {
             read.putIfAbsent(tableOf(of, d, connection), new Kept(Batch.kept(declared, milestoned), milestoned ? openRows(declared)
                     : null));
             if (!own) {
-                held.putIfAbsent(dataset.ingest(), new Held(dataset.ingest(), InSteps.lockBeside(declared)));
+                held.putIfAbsent(dataset.ingest(), new Held(dataset.ingest(), InSteps.lockBeside(declared),
+                        Batch.metadata(declared)));
             }
         }
 
@@ -777,8 +778,9 @@ public final class HistoryPlanner {
         }
     }
 
-    /** Another ingest a refresh reads: the table whose row says its last batch. */
-    private record Held(String ingest, SqlDdl.CreateTable lock) {
+    /** Another ingest a refresh reads: the table whose row says its last batch, and the record of its batches, which
+     *  says the time of each batch a view reads the incoming rows of. */
+    private record Held(String ingest, SqlDdl.CreateTable lock, SqlDdl.CreateTable metadata) {
     }
 
     /** A table a refresh reads, as its history target keeps it; {@code open}: how its current rows are told, or null. */
@@ -898,9 +900,11 @@ public final class HistoryPlanner {
 
         /** The batch the row {@code m} of {@link #METADATA} says its view read of the ingest {@code of}. */
         /** The statement that answers the batch of the ingest {@code of} that the view recorded as {@code name} in
-         *  {@code metadata} last read: what its last record names, or 0 where it has none, or none of that ingest. */
+         *  {@code metadata} last read: what its newest record that names the ingest says, since a view's function may
+         *  leave an ingest and read it again; 0 where no record of it names the ingest. */
         static SqlSelect lastRead(SqlDdl.CreateTable metadata, String name, String of) {
-            SqlSelect last = select(read(metadata, "m"), is("table_name", name), List.of(value("batch_id",
+            SqlSelect last = select(read(metadata, "m"), and(is("table_name", name), SqlExpr.Call.of(SqlFn.IS_NOT_NULL,
+                    recordedRead(of))), List.of(value("batch_id",
                     SqlType.Scalar.BIGINT, recordedRead(of)))).withOrderBy(List.of(SqlSelect.SortKey.desc(column("m",
                             "table_batch_id")))).withLimit(1L);
             return select(new SqlSource.Dual(), null, List.of(value("batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(
@@ -1479,10 +1483,13 @@ public final class HistoryPlanner {
          *  none. */
         private void hold(Asked.Refresh r) {
             ddl(temporary(HELD, LOCKED));
-            Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock));
+            Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock, metadata));
             for (Held h : r.held()) {
                 if (made.add(h.lock())) {
                     ddl(h.lock());
+                }
+                if (made.add(h.metadata())) {
+                    ddl(h.metadata());
                 }
                 write(new SqlDml.InsertSelect(null, HELD, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(), select(
                         new SqlSource.Dual(), null, List.of(value("ingest", SqlType.Scalar.VARCHAR, text(h.ingest())), value(

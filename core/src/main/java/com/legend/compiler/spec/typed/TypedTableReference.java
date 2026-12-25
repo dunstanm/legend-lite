@@ -35,14 +35,21 @@ import java.util.List;
  * @param historyOf the dataset's table, named as {@code table} is, whose history this reads: the dataset's rows by the
  *              batch columns a history target keeps, or the record of its batches, which sits beside it; null for any
  *              other read. Only a history target holds what such a read names
+ * @param incoming how this read shows the rows of the batches of its dataset that a materialized view has not read
+ *              yet, or null for any other read
  */
 public record TypedTableReference(String store, String table, ExprType info,
                                   boolean accessor, @com.legend.base.Nullable String frame,
                                   java.util.Set<String> quotedColumns, boolean call,
                                   java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes,
                                   boolean quotedTable, boolean quotedSchema, List<String> key,
-                                  String connectedStore, @com.legend.base.Nullable String historyOf, boolean incoming)
+                                  String connectedStore, @com.legend.base.Nullable String historyOf,
+                                  @com.legend.base.Nullable Incoming incoming)
         implements TypedSpec {
+    /** How a read of the batches a materialized view has not read yet shows their rows: as they were appended, with the
+     *  batch each came in and its time after the dataset's own columns; or as a plain read of the dataset shows rows. */
+    public enum Incoming { APPENDED, MILESTONED }
+
     public TypedTableReference {
         // a table's own facts, and a reference's already frozen here, are kept: every reference to a table, and every
         // copy of one, took its own copy of the table's columns
@@ -65,7 +72,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, null, false);
+                connectedStore, null, null);
     }
 
     public TypedTableReference(String store, String table, ExprType info, boolean accessor,
@@ -73,7 +80,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore, @com.legend.base.Nullable String historyOf) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, historyOf, false);
+                connectedStore, historyOf, null);
     }
 
     /** {@code key}: the table's declared primary key, its columns in declaration order (none: no key declared) -- a
@@ -120,9 +127,9 @@ public record TypedTableReference(String store, String table, ExprType info,
     /** This read, with the row {@code info} says, as one of the rows of the batches of its dataset that a
      *  materialized view has not read yet ({@link #incoming}): which batches those are is the refresh's to say, and no
      *  other plan reads one. */
-    public TypedTableReference readingIncoming(ExprType info) {
+    public TypedTableReference readingIncoming(ExprType info, Incoming shown) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, true);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, shown);
     }
 
     /** This read as one of the history of {@code dataset}'s table ({@link #historyOf}). */
@@ -147,7 +154,8 @@ public record TypedTableReference(String store, String table, ExprType info,
                 + ", frame=" + frame + ", quotedColumns=" + quotedColumns + ", call=" + call + ", storedTypes="
                 + storedTypes + ", quotedTable=" + quotedTable + ", quotedSchema=" + quotedSchema + ", key=" + key
                 + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore)
-                + (historyOf == null ? "" : ", historyOf=" + historyOf) + (incoming ? ", incoming" : "") + "]";
+                + (historyOf == null ? "" : ", historyOf=" + historyOf)
+                + (incoming == null ? "" : ", incoming=" + incoming) + "]";
     }
 
     @Override

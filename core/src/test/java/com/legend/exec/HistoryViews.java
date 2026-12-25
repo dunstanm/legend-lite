@@ -401,11 +401,14 @@ abstract class HistoryViews {
                 new HistoryLoads.Declared("t::Ticks", TICKS, "[ QUOTE( SYMBOL: Varchar(12)[1], SEQ: BigInt[1],"
                         + " BID: Decimal(18,4)[1] ); ]"),
                 new HistoryLoads.Declared("t::Views", "", "[ LOG( |#I{t::Ticks.QUOTE|incoming}#->select(~[SYMBOL, SEQ, BID,"
-                        + " LAKE_BATCH_ID]) ) writeMode=AppendOnly;"
+                        + " LAKE_BATCH_ID, LAKE_APPEND_TIME]) ) writeMode=AppendOnly;"
                         + " LAST( |#I{t::Ticks.QUOTE|incoming}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
                         + " writeMode=BatchMilestoned;"
                         + " LAST_SNAP( |#I{t::Ticks.QUOTE}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
-                        + " writeMode=BatchMilestoned; ]")), "");
+                        + " writeMode=BatchMilestoned; ]"),
+                // a view's own column of that name is its own, read as milestoned
+                new HistoryLoads.Declared("t::More", "", "[ LOG_AGAIN( |#I{t::Views.LOG|incomingMilestoned}#->select(~[SYMBOL,"
+                        + " SEQ, LAKE_BATCH_ID, LAKE_APPEND_TIME]) ) writeMode=AppendOnly; ]")), "");
         if (!lands(p)) {
             return;
         }
@@ -427,7 +430,7 @@ abstract class HistoryViews {
                 "NVDA,3,131.0000,2,999999999"), p.rows("SELECT symbol, seq, bid, lake_in_id, lake_out_id FROM last"
                         + " ORDER BY symbol, lake_in_id"));
         assertEquals(List.of("SYMBOL,SEQ,BID,LAKE_BATCH_ID", "AAPL,3,190.4000,3"), p.query("|#I{t::Views.LOG}#"
-                + "->filter(r | $r.SEQ == 3 && $r.SYMBOL == 'AAPL')"));
+                + "->filter(r | $r.SEQ == 3 && $r.SYMBOL == 'AAPL')->select(~[SYMBOL, SEQ, BID, LAKE_BATCH_ID])"));
         Random random = new Random(20261225);
         int seq = 3;
         int loaded = 5;
@@ -447,6 +450,75 @@ abstract class HistoryViews {
             assertEquals(p.rows("SELECT symbol, seq, bid, lake_in_id FROM quote ORDER BY seq"), p.rows("SELECT symbol,"
                     + " seq, bid, lake_batch_id FROM log ORDER BY seq"), "after round " + round);
             assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log"));
+            // each with the time of the batch it came in, as that batch's record has it
+            assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log l JOIN batch_metadata m ON"
+                    + " m.table_name = 'quote' AND m.table_batch_id = l.lake_batch_id AND m.batch_end_ts_utc ="
+                    + " l.lake_append_time"));
+            p.refresh("t::More");
+            String logged = "SELECT symbol, seq, lake_batch_id, lake_append_time FROM ";
+            assertEquals(p.rows(logged + "log ORDER BY seq"), p.rows(logged + "log_again ORDER BY seq"), "round " + round);
+        }
+    }
+
+    /** A view whose function leaves an ingest and reads it again goes on from where it left that ingest: each incoming
+     *  row lands once. */
+    @Test
+    void aViewThatReadsAnIngestAgainGoesOnFromWhereItLeftIt() throws Exception {
+        HistoryLoads.Db database = on.database();
+        java.util.function.Function<String, HistoryLoads.Project> declared = function -> on.new Project(database, List.of(
+                new HistoryLoads.Declared("t::A", TICKS, "[ TA( ID: Varchar(4)[1] ); ]"),
+                new HistoryLoads.Declared("t::B", TICKS, "[ TB( ID: Varchar(4)[1] ); ]"),
+                new HistoryLoads.Declared("t::Views", "", "[ V( |" + function + " ) writeMode=AppendOnly; ]")), "");
+        String a = "#I{t::A.TA|incoming}#->select(~[ID])";
+        String both = a + "->concatenate(#I{t::B.TB|incoming}#->select(~[ID]))";
+        HistoryLoads.Project p = declared.apply(both);
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::A", "TA", "ID\na1\n");
+        p.loadOf("t::B", "TB", "ID\nb1\n");
+        assertEquals(List.of("V,1,false,2,2,0,0,\"t::A 1, t::B 1\""), p.refresh("t::Views"));
+        assertEquals(List.of("V,2,false,0,0,0,0,t::A 1"), declared.apply(a).refresh("t::Views"));
+        p.loadOf("t::B", "TB", "ID\nb2\n");
+        assertEquals(List.of("V,3,false,1,1,0,0,\"t::A 1, t::B 2\""), p.refresh("t::Views"));
+        assertEquals(List.of("a1,1", "b1,1", "b2,3"), p.rows("SELECT id, lake_in_id FROM v ORDER BY id"));
+    }
+
+    /** A load that lands in the middle of a refresh is in the next one. What the refresh reads of the load's ingest is
+     *  as it stood at the batch the refresh held, so a row that the load has closed since is still read as open. Run
+     *  where the tests can hold a refresh where it lands its first view. */
+    @Test
+    void aLoadLandedInTheMiddleOfARefreshIsInTheNextOne() throws Exception {
+        HistoryLoads.Project p = project("[ R( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "[ ADDED( |#I{t::Feed.R|incoming}#->select(~[ID, N]) ) writeMode=AppendOnly;"
+                        + " STILL_OPEN( |#I{t::Feed.R|incomingMilestoned}#->filter(r | $r.LAKE_OUT_ID == 999999999)"
+                        + "->select(~[ID, N]) ) writeMode=AppendOnly; ]");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "R", "ID,N\na,1\n");
+        p.refresh("t::Views");
+        p.loadOf("t::Feed", "R", "ID,N\na,1\nb,2\n");
+        java.util.concurrent.Future<List<String>> refresh;
+        try (java.util.concurrent.ExecutorService apart = java.util.concurrent.Executors.newSingleThreadExecutor();
+                AutoCloseable held = on.holding(p, "added")) {
+            if (held == null) {
+                return;
+            }
+            refresh = apart.submit(() -> p.refresh("t::Views"));
+            for (int tenths = 0; !on.waiting(p); tenths++) {
+                assertTrue(tenths < 600, "the refresh never waited for the table it lands first");
+                Thread.sleep(100);
+            }
+            // the refresh has read which batch to read, and waits: this batch closes b and adds c
+            p.loadOf("t::Feed", "R", "ID,N\na,1\nc,3\n");
+        }
+        assertEquals(List.of("ADDED,2,false,1,1,0,0,t::Feed 2", "STILL_OPEN,2,false,1,1,0,0,t::Feed 2"), refresh.get());
+        assertEquals(List.of("a,1", "b,2"), p.rows("SELECT id, n FROM still_open ORDER BY id"));
+        assertEquals(List.of("ADDED,3,false,1,1,0,0,t::Feed 3", "STILL_OPEN,3,false,1,1,0,0,t::Feed 3"),
+                p.refresh("t::Views"));
+        for (String view : List.of("added", "still_open")) {
+            assertEquals(List.of("a,1", "b,2", "c,3"), p.rows("SELECT id, n FROM " + view + " ORDER BY id"), view);
         }
     }
 

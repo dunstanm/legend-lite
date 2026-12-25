@@ -172,7 +172,7 @@ public final class ProductStatements {
         // which batches a materialized view has not read yet is a refresh's to say, which has said it by now
         for (TypedSpec statement : body) {
             statement.eachNode(n -> {
-                if (n instanceof com.legend.compiler.spec.typed.TypedTableReference table && table.incoming()) {
+                if (n instanceof com.legend.compiler.spec.typed.TypedTableReference table && table.incoming() != null) {
                     throw new com.legend.error.MappingResolutionException("the query reads the rows of the batches of the"
                             + " table " + table.table() + " of " + table.store() + " that a materialized view has not read"
                             + " yet (|incoming): only a view's function reads them, as a refresh lands the view");

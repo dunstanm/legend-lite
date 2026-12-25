@@ -55,6 +55,22 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         databases.forEach(Sessions.Session::close);
     }
 
+    /** {@inheritDoc} Its session takes the table's lock in a transaction it leaves open: an insert waits for it. */
+    @Override
+    AutoCloseable holding(Project p, String table) {
+        Sessions.Session session = session(p, true);
+        Fixture.on(session, type()).execute(asked("BEGIN; LOCK TABLE " + table + " IN SHARE MODE"));
+        return () -> {
+            Fixture.on(session, type()).execute("ROLLBACK");
+            session.close();
+        };
+    }
+
+    @Override
+    boolean waiting(Project p) {
+        return !p.rows("SELECT 1 FROM pg_locks WHERE NOT granted").isEmpty();
+    }
+
     @Override
     void landed(int loads) {
         assertEquals(6, loads, "each waited for the one before it");
