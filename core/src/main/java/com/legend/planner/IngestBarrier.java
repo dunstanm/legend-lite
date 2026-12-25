@@ -42,14 +42,16 @@ import static com.legend.protocol.spec.IngestBarrier.LAST_BATCH_ID;
  * WHAT A REFRESH ASKS BEFORE IT LANDS (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): its
  * ingest's barrier, planned as any query is, over a row for each other ingest its views read. {@code latest} answers
  * those rows, each ingest's newest batch the one the refresh holds; {@code condition}, whether the barrier holds, reads
- * them by {@link #LATEST}, or is null where the ingest has none: its refresh waits, in a run, while one of {@code first},
- * whose views its own read and which may itself wait, has landed nothing. {@code feeds}: those ingests, by name.
+ * them by {@link #LATEST}, or is null where the ingest has none: its refresh waits, in a run, while one of {@code first}
+ * has landed nothing. {@code feeds}: those ingests, by name.
  */
-record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier, List<String> feeds, List<Feed> first,
+record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier, List<String> feeds, List<First> first,
         SqlQuery latest, @Nullable SqlQuery condition) {
 
     /** The last column of a waiting refresh's answer: a batch its barrier was given. */
     static final String WAITS_FOR = "waits_for";
+
+    private static final String NOTHING = ", which has landed nothing";
 
     /** What a barrier's statement reads the rows it is given by. */
     private static final String LATEST = "__latest";
@@ -59,10 +61,21 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
     record Feed(String ingest, SqlDdl.CreateTable metadata, SqlSelect batch) {
     }
 
+    /** A view of an ingest that may itself wait, which the ingest's own read: its name, the one it is recorded by, and the
+     *  record of its ingest's batches. A load of that ingest's own files lands a batch, and none of its views. */
+    record First(String view, String recorded, SqlDdl.CreateTable metadata) {
+
+        SqlExpr landed() {
+            return new SqlExpr.Exists(HistoryPlanner.Batch.select(HistoryPlanner.Batch.read(metadata, "m"),
+                    EqSame.ofThePlansOwn(HistoryPlanner.Batch.column("m", "table_name"), text(recorded)), List.of(
+                            HistoryPlanner.Batch.one())));
+        }
+    }
+
     /** {@code declared}'s barrier over {@code feeds}. {@code recorded}: the record of the ingest's own batches, in which
      *  its views are named {@code views}. */
     static IngestBarrier of(ModelContext ctx, String deployment, IngestDefinition declared,
-            DeploymentCommand.AtItsBarrier atItsBarrier, List<Feed> feeds, Set<String> first, SqlDdl.CreateTable recorded,
+            DeploymentCommand.AtItsBarrier atItsBarrier, List<Feed> feeds, List<First> first, SqlDdl.CreateTable recorded,
             List<String> views) {
         String ingest = declared.qualifiedName();
         if (feeds.isEmpty()) {
@@ -72,8 +85,7 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         List<SqlQuery> rows = feeds.stream().map(f -> row(f, recorded, views)).toList();
         SqlQuery latest = rows.size() == 1 ? rows.getFirst() : new SqlUnion(rows, true, rows.getFirst().outputs());
         LambdaFunction barrier = declared.ingest().barrier();
-        return new IngestBarrier(ingest, atItsBarrier, feeds.stream().map(Feed::ingest).toList(), feeds.stream().filter(f ->
-                first.contains(f.ingest())).toList(), latest, barrier == null ? null : condition(ctx, deployment, ingest,
+        return new IngestBarrier(ingest, atItsBarrier, feeds.stream().map(Feed::ingest).toList(), first, latest, barrier == null ? null : condition(ctx, deployment, ingest,
                         barrier, latest));
     }
 
@@ -159,8 +171,7 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
      *  so that nothing is asked where there is no such row, whatever the database works out ahead; or null where the
      *  statement stands alone. */
     SqlExpr holds(@Nullable SqlExpr asked) {
-        List<SqlExpr> all = new ArrayList<>(first.stream().map(f -> SqlExpr.Call.of(SqlFn.GREATER, new SqlExpr.ScalarSubquery(
-                f.batch()), new SqlExpr.IntLit(0))).toList());
+        List<SqlExpr> all = new ArrayList<>(first.stream().map(First::landed).toList());
         if (condition != null) {
             SqlQuery given = asked == null ? latest : SqlSelect.starOf(new SqlSource.Subselect(latest, "g", null)).withWhere(
                     SqlExpr.Call.of(SqlFn.GREATER, asked, new SqlExpr.IntLit(0)));
@@ -177,16 +188,25 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
     }
 
     /** {@code landed}, a refresh's answer, with {@link #WAITS_FOR} after its columns; or, where the refresh {@code waits},
-     *  a row for each batch its barrier was given, which says that alone. */
+     *  a row for each batch its barrier was given, and one for each of {@link #first} that has not landed, which says
+     *  that alone. */
     SqlSelect answer(SqlSelect landed, SqlExpr waits) {
         List<OutputCol> columns = landed.outputs();
         SqlSelect did = HistoryPlanner.Batch.select(new SqlSource.Subselect(landed, "d", null), HistoryPlanner.Batch.not(waits),
                 withWaitsFor(columns.stream().map(c -> maybe(c.name(), c.type(), inner("d", c.name()))).toList(),
                         new SqlExpr.Cast(new SqlExpr.NullLit(), SqlType.Scalar.VARCHAR, SqlExpr.Reason.CARRIER)));
-        SqlSelect waiting = HistoryPlanner.Batch.select(new SqlSource.Subselect(latest, "l", null), waits, withWaitsFor(
-                columns.stream().map(c -> maybe(c.name(), c.type(), new SqlExpr.Cast(new SqlExpr.NullLit(), c.type(),
-                        SqlExpr.Reason.CARRIER))).toList(), said()));
-        SqlQuery both = new SqlUnion(List.of(did, waiting), true, did.outputs());
+        List<SqlSelect.Projection> nothing = columns.stream().map(c -> maybe(c.name(), c.type(), new SqlExpr.Cast(
+                new SqlExpr.NullLit(), c.type(), SqlExpr.Reason.CARRIER))).toList();
+        List<SqlQuery> all = new ArrayList<>(List.of(did));
+        if (condition != null) {
+            all.add(HistoryPlanner.Batch.select(new SqlSource.Subselect(latest, "l", null), waits, withWaitsFor(nothing,
+                    said())));
+        }
+        for (First f : first) {
+            all.add(HistoryPlanner.Batch.select(new SqlSource.Dual(), HistoryPlanner.Batch.and(waits,
+                    HistoryPlanner.Batch.not(f.landed())), withWaitsFor(nothing, text(f.view() + NOTHING))));
+        }
+        SqlQuery both = new SqlUnion(all, true, did.outputs());
         return HistoryPlanner.Batch.select(new SqlSource.Subselect(both, "a", null), null, did.outputs().stream().map(c ->
                 maybe(c.name(), c.type(), inner("a", c.name()))).toList()).withOrderBy(List.of(SqlSelect.SortKey.asc(
                         inner("a", columns.getFirst().name())), SqlSelect.SortKey.asc(inner("a", WAITS_FOR))));
@@ -204,7 +224,7 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         SqlExpr attributes = SqlExpr.Column.of("l", BATCH_ATTRIBUTES, SqlType.Scalar.JSON, true,
                 OutputCol.Origin.DERIVED);
         return new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, inner("l",
-                BATCH_ID)), SqlExpr.Call.of(SqlFn.CONCAT, path, text(", which has landed nothing")))),
+                BATCH_ID)), SqlExpr.Call.of(SqlFn.CONCAT, path, text(NOTHING)))),
                 SqlExpr.Call.of(SqlFn.CONCAT, path, text(" "), new SqlExpr.Cast(inner("l", BATCH_ID),
                         SqlType.Scalar.VARCHAR, SqlExpr.Reason.OPERATOR), new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                                 inner("l", IS_NEW), text(", new"))), text(", read already"),

@@ -526,7 +526,7 @@ abstract class HistoryViews {
         }
         p.loadOf("t::Trades", "T", "ID,N\na,1\n");
         assertEquals(List.of("t::Views: t::Trades 1, new", "t::Views: t::Prices, which has landed nothing",
-                "t::Next: t::Views, which has landed nothing", "t::Last: t::Next, which has landed nothing").stream().sorted()
+                "t::Next: t::Views.A, which has landed nothing", "t::Last: t::Next.B, which has landed nothing").stream().sorted()
                 .toList(), followed(p, "t::Trades"));
         p.loadOf("t::Prices", "T", "ID,N\nx,1\n");
         assertEquals(List.of("t::Last: C,1,false,2,2,0,0,t::Next 1,", "t::Next: B,1,false,2,2,0,0,t::Views 1,",
@@ -534,6 +534,27 @@ abstract class HistoryViews {
         p.loadOf("t::Trades", "T", "ID,N\na,2\n");
         assertEquals(List.of("t::Last: C,1,true,2,2,0,0,t::Next 1,", "t::Next: B,1,true,2,2,0,0,t::Views 1,",
                 "t::Views: t::Prices 1, read already", "t::Views: t::Trades 2, new"), followed(p, "t::Trades"));
+    }
+
+    /** An ingest that waits may have landed files of its own: what reads its views waits for those, not for its files. */
+    @Test
+    void whatReadsAViewWaitsForItAndNotForItsIngestsFiles() throws Exception {
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Prices", FEED,
+                "datasetGroup=prices " + rows + "]"), new HistoryLoads.Declared("t::Mixed", FEED + " autoTrigger=true"
+                        + " barrier={latest | $latest->filter(r | !$r.is_new)->size() == 0}", rows + waiting("A", "Mixed",
+                                "Prices").substring(2)), new HistoryLoads.Declared("t::Next", "autoTrigger=true", "[ B("
+                                        + " |#I{t::Mixed.A}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                                        + " writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p, "t::Mixed")) {
+            return;
+        }
+        p.loadOf("t::Mixed", "T", "ID,N\na,1\n");
+        assertEquals(List.of("t::Mixed: t::Prices, which has landed nothing", "t::Next: t::Mixed.A, which has landed nothing"),
+                followed(p, "t::Mixed"));
+        p.loadOf("t::Prices", "T", "ID,N\nx,1\n");
+        assertEquals(List.of("t::Mixed: A,2,false,2,2,0,0,t::Mixed 2, t::Prices 1,",
+                "t::Next: B,1,false,2,2,0,0,t::Mixed 2,"), followed(p, "t::Prices"));
     }
 
     /** What each command that follows a load of {@code ingest} answers, none failing: its lines, sorted. */

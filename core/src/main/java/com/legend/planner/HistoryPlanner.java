@@ -363,13 +363,18 @@ public final class HistoryPlanner {
             throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
                     + " (--ignore-barrier), and it has none");
         }
-        // one that a run goes on to waits too while an ingest that may itself wait, whose views it reads, has landed none
-        Set<String> first = new LinkedHashSet<>();
+        // one that a run goes on to waits too while a view it reads, of another ingest that may itself wait, has not landed
+        List<IngestBarrier.First> first = new ArrayList<>();
         if (atItsBarrier == DeploymentCommand.AtItsBarrier.WAITS) {
             AutoTrigger.Reads read = AutoTrigger.Reads.of(ctx, deployment);
-            first.addAll(read.views().getOrDefault(ingest, Set.of()));
-            first.retainAll(read.mayWait(ctx));
-            first.remove(ingest);
+            Set<String> mayWait = read.mayWait(ctx);
+            for (DataProducts.Dataset v : read.views().getOrDefault(ingest, Set.of())) {
+                if (!v.ingest().equals(ingest) && mayWait.contains(v.ingest())) {
+                    IngestDefinition of = ctx.findIngest(v.ingest()).orElseThrow();
+                    first.add(new IngestBarrier.First(v.ingest() + "." + v.name(), tableOf(of, of.dataset(v.name())
+                            .orElseThrow(), connection), Objects.requireNonNull(reads.held.get(v.ingest())).metadata()));
+                }
+            }
         }
         IngestBarrier barrier = null;
         if (!ignored && (declared.ingest().barrier() != null || !first.isEmpty())) {

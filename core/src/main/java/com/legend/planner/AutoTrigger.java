@@ -45,7 +45,9 @@ final class AutoTrigger {
         }
         Reads all = Reads.of(ctx, deployment);
         Map<String, Set<String>> reads = all.ingests();
-        Map<String, Set<String>> readsViews = all.views();
+        Map<String, Set<String>> readsViews = new LinkedHashMap<>();
+        all.views().forEach((i, read) -> read.forEach(v -> readsViews.computeIfAbsent(i, x -> new LinkedHashSet<>()).add(
+                v.ingest())));
         Set<String> mayWait = all.mayWait(ctx);
         marked.retainAll(reached(all.named(), ingest));
         if (refreshed && before(ingest, reads, marked).isEmpty()) {
@@ -70,10 +72,11 @@ final class AutoTrigger {
         return new DeploymentCommand.Next(commands, null);
     }
 
-    /** What the views of each ingest a deployment lands read: the {@code ingests} of their datasets, and those among them
-     *  whose {@code views} they read. {@code named}: the first, and what the text of a view names whose typing is refused:
+    /** What the views of each ingest a deployment lands read: the {@code ingests} of their datasets, and the {@code
+     *  views} among these. {@code named}: the first, and what the text of a view names whose typing is refused:
      *  its refresh is gone on to, which says why and lands nothing, so it has no part in the order. */
-    record Reads(Map<String, Set<String>> ingests, Map<String, Set<String>> views, Map<String, Set<String>> named) {
+    record Reads(Map<String, Set<String>> ingests, Map<String, Set<DataProducts.Dataset>> views,
+            Map<String, Set<String>> named) {
 
         static Reads of(ModelContext ctx, String deployment) {
             Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
@@ -86,7 +89,7 @@ final class AutoTrigger {
                         add(all.ingests(), view, read);
                         add(all.named(), view, read);
                         if (views.contains(read)) {
-                            add(all.views(), view, read);
+                            all.views().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read);
                         }
                     }
                 } catch (RuntimeException | StackOverflowError refused) {
@@ -103,7 +106,8 @@ final class AutoTrigger {
             do {
                 before = waits.size();
                 ingests.keySet().stream().filter(i -> ctx.findIngest(i).orElseThrow().ingest().barrier() != null
-                        || views.getOrDefault(i, Set.of()).stream().anyMatch(waits::contains)).forEach(waits::add);
+                        || views.getOrDefault(i, Set.of()).stream().anyMatch(v ->
+                                waits.contains(v.ingest()))).forEach(waits::add);
             } while (waits.size() > before);
             return waits;
         }
