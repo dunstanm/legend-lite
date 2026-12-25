@@ -1,0 +1,435 @@
+From 43ef051743c67c6590082d195b4231b72b2c8a64 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 04:15:30 +0000
+Subject: [PATCH 2/2] A navigation to many to a union: 80 questions with their
+ answers
+
+Two models: members that share no object, and members that both keep one. The answers are worked out from the rows.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0195rQEjyYFo4LJRoe1yz5pn
+---
+ .../integration/ModelToModelShapesTest.java   |   2 +-
+ .../resources/model-to-model/unions-many.txt  | 397 ++++++++++++++++++
+ 2 files changed, 398 insertions(+), 1 deletion(-)
+ create mode 100644 core/src/test/resources/model-to-model/unions-many.txt
+
+diff --git a/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java b/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
+index d0a6b6bd0d..d0f6ebe733 100644
+--- a/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
++++ b/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
+@@ -42,7 +42,7 @@ class ModelToModelShapesTest {
+ 
+     private static final List<String> FILES = List.of("keys", "dated", "unions", "unions-more", "checked", "chains",
+             "lists", "kinds", "more", "unmapped", "once-refused",
+-            "unions-own", "computed");
++            "unions-own", "computed", "unions-many");
+ 
+     private record Asked(String file, String model, String name, String runtime, String query, String answer) {
+         @Override
+diff --git a/core/src/test/resources/model-to-model/unions-many.txt b/core/src/test/resources/model-to-model/unions-many.txt
+new file mode 100644
+index 0000000000..8feb99f5a3
+--- /dev/null
++++ b/core/src/test/resources/model-to-model/unions-many.txt
+@@ -0,0 +1,397 @@
++# A navigation to many to a union of sets mapped in Pure over one source: each object once for each member that keeps
++# it. U: no object is kept by two members; V: z is kept by both. Owner 1 has two objects or more of each member, owner 2
++# none. The answers are worked out from the rows here, and main gives them.
++@@seed U
++S|1|x|5
++S|2|y|null
++S|3|z|5
++S|4|x|9
++S|5|w|5
++S|6|v|5
++O|1|5|p
++O|2|null|q
++O|5|9|r
++@@model U
++###Pure
++Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
++Class t::O { id: Integer[1]; ref: Integer[0..1]; nm: String[1]; ss: t::S[*]; }
++Class t::T { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::Own { id: Integer[1]; ts: t::T[*]; }
++###Relational
++Database t::DB
++(
++  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
++  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
++  Join OS(O.REF = S.KY)
++)
++###Mapping
++Mapping t::M
++(
++  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
++  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, ref: [t::DB]O.REF, nm: [t::DB]O.NM, ss[s]: [t::DB]@OS }
++  *t::T: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }
++  t::T[a]: Pure { ~src t::S ~filter $src.k < 4 n: $src.k, label: $src.name, made: $src.name + '?', twice: $src.k * 2, opt: if($src.k > 1, |$src.name, |[]) }
++  t::T[b]: Pure { ~src t::S ~filter $src.k > 3 n: $src.k, label: $src.name, made: $src.name + '#', twice: $src.k * 3, opt: $src.name }
++  *t::Own[own]: Pure { ~src t::O id: $src.id, ts: $src.ss }
++)
++###Connection
++RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
++###Runtime
++Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
++@@q U size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->size()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q U size_kept t::RT
++t::Own.all()->filter(o|$o.ts->size() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->count()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q U count_kept t::RT
++t::Own.all()->filter(o|$o.ts->count() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U empty t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->isEmpty()])->sort(~i->ascending())
++@@a
++[[1, false], [2, true], [5, false]]
++@@q U empty_kept t::RT
++t::Own.all()->filter(o|$o.ts->isEmpty())->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[2]]
++@@q U some t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->isNotEmpty()])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, true]]
++@@q U some_kept t::RT
++t::Own.all()->filter(o|$o.ts->isNotEmpty())->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q U exists t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.label == 'x')])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, true]]
++@@q U exists_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.label == 'x'))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q U exists_made t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.made == 'w#')])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, false]]
++@@q U exists_made_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.made == 'w#'))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U exists_opt t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.opt->isEmpty())])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, false]]
++@@q U exists_opt_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.opt->isEmpty()))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U all t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->forAll(z|$z.twice > 2)])->sort(~i->ascending())
++@@a
++[[1, false], [2, true], [5, true]]
++@@q U all_kept t::RT
++t::Own.all()->filter(o|$o.ts->forAll(z|$z.twice > 2))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[2], [5]]
++@@q U kept_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1)->size()])->sort(~i->ascending())
++@@a
++[[1, 3], [2, 0], [5, 1]]
++@@q U kept_size_kept t::RT
++t::Own.all()->filter(o|$o.ts->filter(z|$z.n > 1)->size() == 3)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U kept_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1).twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 39], [2, null], [5, 12]]
++@@q U kept_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts->filter(z|$z.n > 1).twice->sum() == 39)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U map_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->map(z|$z.n + 1)->sum()])->sort(~i->ascending())
++@@a
++[[1, 19], [2, null], [5, 5]]
++@@q U map_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts->map(z|$z.n + 1)->sum() == 19)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U label_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.label->size()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q U label_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.label->size() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U made_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->size()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q U made_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->size() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U opt_count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.opt->count()])->sort(~i->ascending())
++@@a
++[[1, 3], [2, 0], [5, 1]]
++@@q U opt_count_kept t::RT
++t::Own.all()->filter(o|$o.ts.opt->count() == 3)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U twice_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 41], [2, null], [5, 12]]
++@@q U twice_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->sum() == 41)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U twice_max t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->max()])->sort(~i->ascending())
++@@a
++[[1, 18], [2, null], [5, 12]]
++@@q U twice_max_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->max() == 18)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U joined_length t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->joinStrings(',')->length()])->sort(~i->ascending())
++@@a
++[[1, 11], [2, null], [5, 2]]
++@@q U joined_length_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->joinStrings(',')->length() == 11)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q U rows t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.label])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v], [1, w], [1, x], [1, z], [2, null], [5, x]]
++@@q U rows_made t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v#], [1, w#], [1, x?], [1, z?], [2, null], [5, x#]]
++@@q U rows_two t::RT
++t::Own.all()->project(~[i: o|$o.id, a: o|$o.ts.made, b: o|$o.ts.twice])->sort([~i->ascending(), ~a->ascending()])
++@@a
++[[1, v#, 18], [1, w#, 15], [1, x?, 2], [1, z?, 6], [2, null, null], [5, x#, 12]]
++@@q U rows_kept t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1).made])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v#], [1, w#], [1, z?], [2, null], [5, x#]]
++@@q U sorted t::RT
++t::Own.all()->sortBy(o|$o.ts->size())->project(~[i: o|$o.id])
++@@a
++[[2], [5], [1]]
++@@q U grouped t::RT
++t::Own.all()->groupBy([o|$o.ts.label],[agg(o|$o.id,y|$y->count())],['l','c'])->sort([~l->ascending()])
++@@a
++[[v, 1], [w, 1], [x, 2], [z, 1], [null, 1]]
++@@seed V
++S|1|x|5
++S|2|y|null
++S|3|z|5
++S|4|x|9
++S|5|w|5
++S|6|v|5
++O|1|5|p
++O|2|null|q
++O|5|9|r
++@@model V
++###Pure
++Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
++Class t::O { id: Integer[1]; ref: Integer[0..1]; nm: String[1]; ss: t::S[*]; }
++Class t::T { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::Own { id: Integer[1]; ts: t::T[*]; }
++###Relational
++Database t::DB
++(
++  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
++  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
++  Join OS(O.REF = S.KY)
++)
++###Mapping
++Mapping t::M
++(
++  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
++  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, ref: [t::DB]O.REF, nm: [t::DB]O.NM, ss[s]: [t::DB]@OS }
++  *t::T: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }
++  t::T[a]: Pure { ~src t::S ~filter $src.k < 4 n: $src.k, label: $src.name, made: $src.name + '?', twice: $src.k * 2, opt: if($src.k > 1, |$src.name, |[]) }
++  t::T[b]: Pure { ~src t::S ~filter $src.k > 2 n: $src.k, label: $src.name, made: $src.name + '#', twice: $src.k * 3, opt: $src.name }
++  *t::Own[own]: Pure { ~src t::O id: $src.id, ts: $src.ss }
++)
++###Connection
++RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
++###Runtime
++Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
++@@q V size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->size()])->sort(~i->ascending())
++@@a
++[[1, 5], [2, 0], [5, 1]]
++@@q V size_kept t::RT
++t::Own.all()->filter(o|$o.ts->size() == 5)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->count()])->sort(~i->ascending())
++@@a
++[[1, 5], [2, 0], [5, 1]]
++@@q V count_kept t::RT
++t::Own.all()->filter(o|$o.ts->count() == 5)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V empty t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->isEmpty()])->sort(~i->ascending())
++@@a
++[[1, false], [2, true], [5, false]]
++@@q V empty_kept t::RT
++t::Own.all()->filter(o|$o.ts->isEmpty())->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[2]]
++@@q V some t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->isNotEmpty()])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, true]]
++@@q V some_kept t::RT
++t::Own.all()->filter(o|$o.ts->isNotEmpty())->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q V exists t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.label == 'x')])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, true]]
++@@q V exists_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.label == 'x'))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q V exists_made t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.made == 'w#')])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, false]]
++@@q V exists_made_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.made == 'w#'))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V exists_opt t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->exists(z|$z.opt->isEmpty())])->sort(~i->ascending())
++@@a
++[[1, true], [2, false], [5, false]]
++@@q V exists_opt_kept t::RT
++t::Own.all()->filter(o|$o.ts->exists(z|$z.opt->isEmpty()))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V all t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->forAll(z|$z.twice > 2)])->sort(~i->ascending())
++@@a
++[[1, false], [2, true], [5, true]]
++@@q V all_kept t::RT
++t::Own.all()->filter(o|$o.ts->forAll(z|$z.twice > 2))->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[2], [5]]
++@@q V kept_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1)->size()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q V kept_size_kept t::RT
++t::Own.all()->filter(o|$o.ts->filter(z|$z.n > 1)->size() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V kept_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1).twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 48], [2, null], [5, 12]]
++@@q V kept_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts->filter(z|$z.n > 1).twice->sum() == 48)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V map_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->map(z|$z.n + 1)->sum()])->sort(~i->ascending())
++@@a
++[[1, 23], [2, null], [5, 5]]
++@@q V map_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts->map(z|$z.n + 1)->sum() == 23)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V label_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.label->size()])->sort(~i->ascending())
++@@a
++[[1, 5], [2, 0], [5, 1]]
++@@q V label_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.label->size() == 5)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V made_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->size()])->sort(~i->ascending())
++@@a
++[[1, 5], [2, 0], [5, 1]]
++@@q V made_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->size() == 5)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V opt_count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.opt->count()])->sort(~i->ascending())
++@@a
++[[1, 4], [2, 0], [5, 1]]
++@@q V opt_count_kept t::RT
++t::Own.all()->filter(o|$o.ts.opt->count() == 4)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V twice_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 50], [2, null], [5, 12]]
++@@q V twice_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->sum() == 50)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V twice_max t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->max()])->sort(~i->ascending())
++@@a
++[[1, 18], [2, null], [5, 12]]
++@@q V twice_max_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->max() == 18)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V joined_length t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->joinStrings(',')->length()])->sort(~i->ascending())
++@@a
++[[1, 14], [2, null], [5, 2]]
++@@q V joined_length_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->joinStrings(',')->length() == 14)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q V rows t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.label])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v], [1, w], [1, x], [1, z], [1, z], [2, null], [5, x]]
++@@q V rows_made t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v#], [1, w#], [1, x?], [1, z#], [1, z?], [2, null], [5, x#]]
++@@q V rows_two t::RT
++t::Own.all()->project(~[i: o|$o.id, a: o|$o.ts.made, b: o|$o.ts.twice])->sort([~i->ascending(), ~a->ascending()])
++@@a
++[[1, v#, 18], [1, w#, 15], [1, x?, 2], [1, z#, 9], [1, z?, 6], [2, null, null], [5, x#, 12]]
++@@q V rows_kept t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(z|$z.n > 1).made])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, v#], [1, w#], [1, z#], [1, z?], [2, null], [5, x#]]
++@@q V sorted t::RT
++t::Own.all()->sortBy(o|$o.ts->size())->project(~[i: o|$o.id])
++@@a
++[[2], [5], [1]]
++@@q V grouped t::RT
++t::Own.all()->groupBy([o|$o.ts.label],[agg(o|$o.id,y|$y->count())],['l','c'])->sort([~l->ascending()])
++@@a
++[[v, 1], [w, 1], [x, 2], [z, 2], [null, 1]]
+-- 
+2.43.0
+

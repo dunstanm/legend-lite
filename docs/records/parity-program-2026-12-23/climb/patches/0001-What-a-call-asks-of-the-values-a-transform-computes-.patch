@@ -1,0 +1,462 @@
+From 2bce154a76351f3e929932727fccfd24d89252f3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 04:15:30 +0000
+Subject: [PATCH 1/2] What a call asks of the values a transform computes is
+ asked of the values, not of their guard
+
+A value computed of each object of a navigation is nothing where there is no object, which a row of the navigation
+has to ask. That guard was written round the whole list, so a sum, a count or a joined text of the list met an `if`
+and not a navigation: a raw database error, or a row for each value. The guard now stands beside the values and is
+written only where rows are read. What a call that does not reduce them asks of such values together is refused by
+name. A group taken through an association between two sets holds the objects that are there, and no others.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0195rQEjyYFo4LJRoe1yz5pn
+---
+ .../legend/resolver/CorrelatedSubselects.java |   2 +-
+ .../com/legend/resolver/SourceQueries.java    |  51 ++-
+ .../integration/ModelToModelShapesTest.java   |   2 +-
+ .../resources/model-to-model/computed.txt     | 292 ++++++++++++++++++
+ 4 files changed, 334 insertions(+), 13 deletions(-)
+ create mode 100644 core/src/test/resources/model-to-model/computed.txt
+
+diff --git a/core/src/main/java/com/legend/resolver/CorrelatedSubselects.java b/core/src/main/java/com/legend/resolver/CorrelatedSubselects.java
+index a6e59ca754..d25a50b039 100644
+--- a/core/src/main/java/com/legend/resolver/CorrelatedSubselects.java
++++ b/core/src/main/java/com/legend/resolver/CorrelatedSubselects.java
+@@ -923,7 +923,7 @@ private static @com.legend.base.Nullable List<String> targetEquiKeysOrNull(Typed
+         }
+         Type.RelationType jRow = new Type.RelationType(jCols);
+         TypedSpec joined = new TypedJoin(pMat.pipeline(), aj.targetPipeline(),
+-                AssociationJoins.leftKind(), cond, Optional.of(corrTp), null,
++                AssociationJoins.innerKind(), cond, Optional.of(corrTp), null,
+                 new ExprType(Type.relation(jRow),
+                         com.legend.compiler.element.type.Multiplicity
+                                 .Bounded.ONE),
+diff --git a/core/src/main/java/com/legend/resolver/SourceQueries.java b/core/src/main/java/com/legend/resolver/SourceQueries.java
+index e5a0eec75a..8ec8bf490d 100644
+--- a/core/src/main/java/com/legend/resolver/SourceQueries.java
++++ b/core/src/main/java/com/legend/resolver/SourceQueries.java
+@@ -77,8 +77,19 @@ final class SourceQueries {
+         }
+     }
+ 
+-    /** A value as it is. */
+-    record Plain(TypedSpec n) implements Val {}
++    /** A value as it is. {@code when}: what says there is an object at all that the values are computed of, which a
++     *  row of the navigation has to ask, and which a call given all the values together must not be given. */
++    record Plain(TypedSpec values, @com.legend.base.Nullable TypedSpec when) implements Val {
++        Plain(TypedSpec n) {
++            this(n, null);
++        }
++
++        TypedSpec n() {
++            return when == null ? values : new TypedIf(when, values, java.util.Optional.empty(),
++                    new ExprType(values.info().type(), toOne(values) ? Multiplicity.Bounded.ZERO_ONE
++                            : Multiplicity.Bounded.ZERO_MANY));
++        }
++    }
+ 
+     /** Values of the class a set maps from, each seen through the set. */
+     record Mapped(TypedSpec base, ClassSources.PureSet set, @com.legend.base.Nullable TypedSpec when,
+@@ -421,7 +432,8 @@ final class SourceQueries {
+ 
+     private static Val withBase(Val v, java.util.function.UnaryOperator<TypedSpec> f) {
+         return v instanceof Mapped m ? new Mapped(f.apply(m.base()), m.set(), m.when(),
+-                m.shown() == null ? null : f.apply(m.shown()), m.at()) : new Plain(f.apply(((Plain) v).n()));
++                m.shown() == null ? null : f.apply(m.shown()), m.at())
++                : new Plain(f.apply(((Plain) v).values()), ((Plain) v).when());
+     }
+ 
+     /** {@code l} over an element of {@code of}, whose values are now {@code base}'s. */
+@@ -501,8 +513,22 @@ final class SourceQueries {
+             in.put(m.mapper().parameters().get(0), new Mapped(o.base(), o.set(), o.at()));
+             return where(and(o.when(), there(o.base())), eval(m.mapper().body().get(0), in));
+         }
+-        TypedSpec base = base(s);
+         TypedLambda l = m.mapper();
++        if (s instanceof Plain of && of.values() instanceof TypedMap inner && inner.mapper().body().size() == 1
++                && l.body().size() == 1 && navigationOf(inner.source()) != null) {
++            // a value computed of each value computed of an object is computed of the object
++            TypedSpec each = inner.mapper().body().get(0);
++            if (!(each.info().multiplicity() instanceof Multiplicity.Bounded b && b.isToOne() && b.lower() > 0)) {
++                throw new Cannot("a value computed of each value of '" + navigationOf(inner.source())
++                        + "' that may not be there");
++            }
++            Map<String, Val> in = new HashMap<>(env);
++            in.put(l.parameters().get(0), new Plain(each));
++            TypedSpec body = plain(l.body().get(0), in);
++            return new Plain(new TypedMap(inner.source(), typed(inner.mapper().parameters().get(0), inner.source(),
++                    List.of(body), l), m.info()), of.when());
++        }
++        TypedSpec base = s instanceof Plain own ? own.values() : base(s);
+         String p = l.parameters().get(0);
+         String name = env.isEmpty() ? p : "_s" + fresh.getAsInt();
+         TypedVariable v = new TypedVariable(name, ExprType.one(base.info().type()));
+@@ -522,7 +548,7 @@ final class SourceQueries {
+             // the objects are what says how many values there are
+             throw new Cannot("a value that reads nothing of its object, for each object of a navigation to many");
+         }
+-        return new Plain(out);
++        return s instanceof Plain own ? new Plain(out, own.when()) : new Plain(out);
+     }
+ 
+     private Val choice(TypedIf i, Map<String, Val> env) {
+@@ -877,9 +903,10 @@ final class SourceQueries {
+         Val head = eval(c.args().get(0), env);
+         if (head instanceof Plain h) {
+             List<TypedSpec> args = new ArrayList<>();
+-            args.add(h.n());
++            args.add(h.values());
+             for (TypedSpec a : c.args().subList(1, c.args().size())) {
+-                args.add(plain(a, env));
++                Val v = eval(a, env);
++                args.add(v instanceof Plain p && !toOne(p.values()) ? p.values() : plain(a, env));
+             }
+             if (sourceContext != null && Pipelines.unwrapToOne(c) == c) {
+                 boolean reduces = CorrelatedSubselects.isAggregate((TypedNativeCall) c.withChildren(args));
+@@ -972,6 +999,10 @@ final class SourceQueries {
+                         + " that does not reduce them to one";
+             }
+         }
++        if (n instanceof TypedMap m && !reduced && !toOne(m.source()) && navigationOf(m.source()) != null) {
++            return "the values computed of '" + navigationOf(m.source()) + "' together, by a function that does not"
++                    + " reduce them to one";
++        }
+         for (TypedSpec k : n.children()) {
+             String each = aRowForEachValue(k instanceof TypedLambda l ? l.body().get(l.body().size() - 1) : k, reduced);
+             if (each != null) {
+@@ -1184,7 +1215,7 @@ final class SourceQueries {
+             throw new Cannot("nothing of its source, and is read through a navigation to many");
+         }
+         // a property of an object that is not there is not there, which a computed value does not say of itself
+-        return where(and(m.when(), any(base)), new Plain(out));
++        return one || m.when() != null ? where(and(m.when(), any(base)), new Plain(out)) : new Plain(out, any(base));
+     }
+ 
+     private static boolean reads(TypedSpec e, String name) {
+@@ -1253,9 +1284,7 @@ final class SourceQueries {
+             return new Mapped(m.base(), m.set(), and(when, m.when()),
+                     new TypedFilter(m.child(), kept, m.child().info(), TypedFilter.Stamp.NONE), m.at());
+         }
+-        TypedSpec value = ((Plain) v).n();
+-        return new Plain(new TypedIf(when, value, java.util.Optional.empty(), new ExprType(value.info().type(),
+-                toOne(value) ? Multiplicity.Bounded.ZERO_ONE : Multiplicity.Bounded.ZERO_MANY)));
++        return new Plain(new Plain(((Plain) v).n(), when).n());
+     }
+ 
+     private static TypedLambda typed(String name, TypedSpec base, List<TypedSpec> body) {
+diff --git a/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java b/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
+index cb2ff90a4b..d0a6b6bd0d 100644
+--- a/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
++++ b/core/src/test/java/com/legend/integration/ModelToModelShapesTest.java
+@@ -42,7 +42,7 @@ class ModelToModelShapesTest {
+ 
+     private static final List<String> FILES = List.of("keys", "dated", "unions", "unions-more", "checked", "chains",
+             "lists", "kinds", "more", "unmapped", "once-refused",
+-            "unions-own");
++            "unions-own", "computed");
+ 
+     private record Asked(String file, String model, String name, String runtime, String query, String answer) {
+         @Override
+diff --git a/core/src/test/resources/model-to-model/computed.txt b/core/src/test/resources/model-to-model/computed.txt
+new file mode 100644
+index 0000000000..47c6a5dc02
+--- /dev/null
++++ b/core/src/test/resources/model-to-model/computed.txt
+@@ -0,0 +1,292 @@
++# Values that a transform computes, taken together: read through a list a transform passes on (ts), through an association
++# between two sets (xs), and through two mappings one on the other (L). Owner 2 has no objects. The answers are worked
++# out from the rows here; main answers xs in a column and a filter with a '?' for owner 2, and refuses the rest.
++@@seed A
++S|1|x|5
++S|2|y|null
++S|3|z|5
++S|4|x|9
++O|1|5|p
++O|2|null|q
++O|5|9|r
++@@model A
++###Pure
++Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
++Class t::O { id: Integer[1]; ref: Integer[0..1]; nm: String[1]; }
++Association t::OS { o: t::O[0..1]; ss: t::S[*]; }
++Class t::T { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::X { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::Own { id: Integer[1]; ts: t::T[*];
++  tsJoin() { $this.ts.made->joinStrings(',') }: String[1];
++  tsSize() { $this.ts.made->size() }: Integer[1];
++  tsCount() { $this.ts.opt->count() }: Integer[1];
++  tsSum() { $this.ts.twice->sum() }: Integer[1];
++  tsMax() { $this.ts.twice->max() }: Integer[0..1];
++  xsJoin() { $this.xs.made->joinStrings(',') }: String[1];
++  xsSize() { $this.xs.made->size() }: Integer[1];
++  xsCount() { $this.xs.opt->count() }: Integer[1];
++  xsSum() { $this.xs.twice->sum() }: Integer[1];
++  xsMax() { $this.xs.twice->max() }: Integer[0..1];
++}
++Association t::OX { owner: t::Own[0..1]; xs: t::X[*]; }
++###Relational
++Database t::DB
++(
++  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
++  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
++  Join OS(O.REF = S.KY)
++)
++###Mapping
++Mapping t::M
++(
++  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
++  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, ref: [t::DB]O.REF, nm: [t::DB]O.NM }
++  t::OS: Relational { AssociationMapping ( ss[o, s]: [t::DB]@OS, o[s, o]: [t::DB]@OS ) }
++  *t::T[t]: Pure { ~src t::S n: $src.k, label: $src.name, made: $src.name + '?', twice: $src.k * 2, opt: if($src.k > 1, |$src.name, |[]) }
++  *t::X[x]: Pure { ~src t::S n: $src.k, label: $src.name, made: $src.name + '?', twice: $src.k * 2, opt: if($src.k > 1, |$src.name, |[]), +lk: Integer[0..1]: $src.key }
++  *t::Own[own]: Pure { ~src t::O id: $src.id, ts[t]: $src.ss, +lr: Integer[0..1]: $src.ref }
++  t::OX: XStore { xs[own, x]: $this.lr == $that.lk }
++)
++###Connection
++RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
++###Runtime
++Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
++@@q A ts_join t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->joinStrings(',')])->sort(~i->ascending())
++@@a
++[[1, x?,z?], [2, null], [5, x?]]
++@@q A ts_join_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->joinStrings(',') == 'x?,z?')->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A ts_join_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsJoin}}#)->serialize(#{t::Own{id,tsJoin}}#)
++@@a
++[[{"id":1,"tsJoin()":"x?,z?"}], [{"id":2,"tsJoin()":null}], [{"id":5,"tsJoin()":"x?"}]]
++@@q A ts_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->size()])->sort(~i->ascending())
++@@a
++[[1, 2], [2, 0], [5, 1]]
++@@q A ts_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->size() == 2)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A ts_size_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsSize}}#)->serialize(#{t::Own{id,tsSize}}#)
++@@a
++[[{"id":1,"tsSize()":2}], [{"id":2,"tsSize()":0}], [{"id":5,"tsSize()":1}]]
++@@q A ts_count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.opt->count()])->sort(~i->ascending())
++@@a
++[[1, 1], [2, 0], [5, 1]]
++@@q A ts_count_kept t::RT
++t::Own.all()->filter(o|$o.ts.opt->count() == 1)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q A ts_count_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsCount}}#)->serialize(#{t::Own{id,tsCount}}#)
++@@a
++[[{"id":1,"tsCount()":1}], [{"id":2,"tsCount()":0}], [{"id":5,"tsCount()":1}]]
++@@q A ts_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 8], [2, null], [5, 8]]
++@@q A ts_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->sum() == 8)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q A ts_sum_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsSum}}#)->serialize(#{t::Own{id,tsSum}}#)
++@@a
++[[{"id":1,"tsSum()":8}], [{"id":2,"tsSum()":null}], [{"id":5,"tsSum()":8}]]
++@@q A ts_max t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->max()])->sort(~i->ascending())
++@@a
++[[1, 6], [2, null], [5, 8]]
++@@q A ts_max_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->max() == 6)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A ts_max_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsMax}}#)->serialize(#{t::Own{id,tsMax}}#)
++@@a
++[[{"id":1,"tsMax()":6}], [{"id":2,"tsMax()":null}], [{"id":5,"tsMax()":8}]]
++@@q A xs_join t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.xs.made->joinStrings(',')])->sort(~i->ascending())
++@@a
++[[1, x?,z?], [2, null], [5, x?]]
++@@q A xs_join_kept t::RT
++t::Own.all()->filter(o|$o.xs.made->joinStrings(',') == 'x?,z?')->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A xs_join_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,xsJoin}}#)->serialize(#{t::Own{id,xsJoin}}#)
++@@a
++[[{"id":1,"xsJoin()":"x?,z?"}], [{"id":2,"xsJoin()":null}], [{"id":5,"xsJoin()":"x?"}]]
++@@q A xs_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.xs.made->size()])->sort(~i->ascending())
++@@a
++[[1, 2], [2, 0], [5, 1]]
++@@q A xs_size_kept t::RT
++t::Own.all()->filter(o|$o.xs.made->size() == 2)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A xs_size_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,xsSize}}#)->serialize(#{t::Own{id,xsSize}}#)
++@@a
++[[{"id":1,"xsSize()":2}], [{"id":2,"xsSize()":0}], [{"id":5,"xsSize()":1}]]
++@@q A xs_count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.xs.opt->count()])->sort(~i->ascending())
++@@a
++[[1, 1], [2, 0], [5, 1]]
++@@q A xs_count_kept t::RT
++t::Own.all()->filter(o|$o.xs.opt->count() == 1)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q A xs_count_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,xsCount}}#)->serialize(#{t::Own{id,xsCount}}#)
++@@a
++[[{"id":1,"xsCount()":1}], [{"id":2,"xsCount()":0}], [{"id":5,"xsCount()":1}]]
++@@q A xs_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.xs.twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 8], [2, null], [5, 8]]
++@@q A xs_sum_kept t::RT
++t::Own.all()->filter(o|$o.xs.twice->sum() == 8)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q A xs_sum_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,xsSum}}#)->serialize(#{t::Own{id,xsSum}}#)
++@@a
++[[{"id":1,"xsSum()":8}], [{"id":2,"xsSum()":null}], [{"id":5,"xsSum()":8}]]
++@@q A xs_max t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.xs.twice->max()])->sort(~i->ascending())
++@@a
++[[1, 6], [2, null], [5, 8]]
++@@q A xs_max_kept t::RT
++t::Own.all()->filter(o|$o.xs.twice->max() == 6)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q A xs_max_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,xsMax}}#)->serialize(#{t::Own{id,xsMax}}#)
++@@a
++[[{"id":1,"xsMax()":6}], [{"id":2,"xsMax()":null}], [{"id":5,"xsMax()":8}]]
++@@q A ts_rows t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, x?], [1, z?], [2, null], [5, x?]]
++@@q A ts_each t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->map(z|$z + '!')])->sort([~i->ascending(), ~v->ascending()])
++@@a
++[[1, x?!], [1, z?!], [2, null], [5, x?!]]
++@@q A ts_each_join t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->map(z|$z + '!')->joinStrings(',')])->sort(~i->ascending())
++@@a
++[[1, x?!,z?!], [2, null], [5, x?!]]
++@@q A ts_kept_join t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts->filter(t|$t.n > 1).made->joinStrings(',')])->sort(~i->ascending())
++@@a
++[[1, z?], [2, null], [5, x?]]
++@@seed L
++S|1|x|5
++S|2|y|null
++S|3|z|5
++S|4|x|9
++O|1|5|p
++O|2|null|q
++O|5|9|r
++@@model L
++###Pure
++Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
++Class t::O { id: Integer[1]; ref: Integer[0..1]; nm: String[1]; ss: t::S[*]; }
++Class t::T1 { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::Own1 { id: Integer[1]; ts: t::T1[*]; }
++Class t::T { n: Integer[1]; label: String[1]; made: String[1]; twice: Integer[1]; opt: String[0..1]; }
++Class t::Own { id: Integer[1]; ts: t::T[*];
++  tsJoin() { $this.ts.made->joinStrings(',') }: String[1];
++  tsSize() { $this.ts.made->size() }: Integer[1];
++  tsCount() { $this.ts.opt->count() }: Integer[1];
++  tsSum() { $this.ts.twice->sum() }: Integer[1];
++  tsMax() { $this.ts.twice->max() }: Integer[0..1];
++}
++###Relational
++Database t::DB
++(
++  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
++  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
++  Join OS(O.REF = S.KY)
++)
++###Mapping
++Mapping t::M
++(
++  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
++  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, ref: [t::DB]O.REF, nm: [t::DB]O.NM, ss[s]: [t::DB]@OS }
++  *t::T1[t1]: Pure { ~src t::S n: $src.k, label: $src.name, made: $src.name + '?', twice: $src.k * 2, opt: if($src.k > 1, |$src.name, |[]) }
++  *t::Own1[own1]: Pure { ~src t::O id: $src.id, ts[t1]: $src.ss }
++  *t::T[t]: Pure { ~src t::T1 n: $src.n, label: $src.label, made: $src.made + '!', twice: $src.twice + 1, opt: $src.opt }
++  *t::Own[own]: Pure { ~src t::Own1 id: $src.id, ts[t]: $src.ts }
++)
++###Connection
++RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
++###Runtime
++Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
++@@q L ts_join t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->joinStrings(',')])->sort(~i->ascending())
++@@a
++[[1, x?!,z?!], [2, null], [5, x?!]]
++@@q L ts_join_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->joinStrings(',') == 'x?!,z?!')->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q L ts_join_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsJoin}}#)->serialize(#{t::Own{id,tsJoin}}#)
++@@a
++[[{"id":1,"tsJoin()":"x?!,z?!"}], [{"id":2,"tsJoin()":null}], [{"id":5,"tsJoin()":"x?!"}]]
++@@q L ts_size t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.made->size()])->sort(~i->ascending())
++@@a
++[[1, 2], [2, 0], [5, 1]]
++@@q L ts_size_kept t::RT
++t::Own.all()->filter(o|$o.ts.made->size() == 2)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q L ts_size_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsSize}}#)->serialize(#{t::Own{id,tsSize}}#)
++@@a
++[[{"id":1,"tsSize()":2}], [{"id":2,"tsSize()":0}], [{"id":5,"tsSize()":1}]]
++@@q L ts_count t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.opt->count()])->sort(~i->ascending())
++@@a
++[[1, 1], [2, 0], [5, 1]]
++@@q L ts_count_kept t::RT
++t::Own.all()->filter(o|$o.ts.opt->count() == 1)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1], [5]]
++@@q L ts_count_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsCount}}#)->serialize(#{t::Own{id,tsCount}}#)
++@@a
++[[{"id":1,"tsCount()":1}], [{"id":2,"tsCount()":0}], [{"id":5,"tsCount()":1}]]
++@@q L ts_sum t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->sum()])->sort(~i->ascending())
++@@a
++[[1, 10], [2, null], [5, 9]]
++@@q L ts_sum_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->sum() == 10)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q L ts_sum_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsSum}}#)->serialize(#{t::Own{id,tsSum}}#)
++@@a
++[[{"id":1,"tsSum()":10}], [{"id":2,"tsSum()":null}], [{"id":5,"tsSum()":9}]]
++@@q L ts_max t::RT
++t::Own.all()->project(~[i: o|$o.id, v: o|$o.ts.twice->max()])->sort(~i->ascending())
++@@a
++[[1, 7], [2, null], [5, 9]]
++@@q L ts_max_kept t::RT
++t::Own.all()->filter(o|$o.ts.twice->max() == 7)->project(~[i: o|$o.id])->sort(~i->ascending())
++@@a
++[[1]]
++@@q L ts_max_fetched t::RT
++t::Own.all()->graphFetch(#{t::Own{id,tsMax}}#)->serialize(#{t::Own{id,tsMax}}#)
++@@a
++[[{"id":1,"tsMax()":7}], [{"id":2,"tsMax()":null}], [{"id":5,"tsMax()":9}]]
+-- 
+2.43.0
+
