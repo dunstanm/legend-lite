@@ -1878,6 +1878,7 @@
   "//engine-client:deephaven_session_test",
   "//engine-client:deployment_cases_test",
   "//engine-client:duckdb_live_test",
+  "//engine-client:snowflake_commands_test",
   "//projects:market-data_test",
   "//projects:pricing_test",
   "//python:deployment_test",
