@@ -534,14 +534,17 @@ abstract class HistoryViews {
         String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
         HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", FEED
                 + " batchAttributesType=t::Info", rows), new HistoryLoads.Declared("t::Views", "barrier={latest | $latest"
-                        + "->filter(r | $r.batch_attributes->to(@t::Info).businessDate->toOne() == %2026-12-24)->size() == 1}",
+                        + "->filter(r | $r.batch_attributes->get('businessDate')->to(@StrictDate)->toOne() == %2026-12-24)"
+                        + "->size() == 1}",
                         waiting("A", "Trades"))), "###Pure\nClass t::Info { businessDate: StrictDate[0..1]; }\n");
         if (!lands(p)) {
             return;
         }
         p.saying("t::Trades", null, "t1", "ID,N\na,1\n");
-        HistoryLoads.refused("a day that is not said", () -> p.refresh("t::Views"));
-        HistoryLoads.refused("in a run too", () -> triggered(p, "t::Views"));
+        for (String said : List.of(HistoryLoads.refused("a day that is not said", () -> p.refresh("t::Views")),
+                HistoryLoads.refused("in a run too", () -> triggered(p, "t::Views")))) {
+            assertTrue(!said.contains("their barrier does not hold"), said);
+        }
         assertEquals(List.of("A,1,false,1,1,0,0,t::Trades 1"), p.run(new DeploymentCommand.Refresh("t::Views", Set.of(), null,
                 DeploymentCommand.AtItsBarrier.IGNORES)));
         assertEquals(List.of("A,1,true,1,1,0,0,t::Trades 1"), p.refresh("t::Views"));
