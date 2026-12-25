@@ -48,6 +48,7 @@ public final class WarehouseServer implements AutoCloseable {
     private static final Pattern CANCEL = Pattern.compile("/sql/v1/statements/([0-9a-f-]{36})/cancel");
     private static final Pattern OBJECTS = Pattern.compile("/sql/v1/catalogs/([a-z][a-z0-9_]{0,62})/objects");
     private static final Pattern SESSION = Pattern.compile("/sql/v1/sessions/([0-9a-f-]{36})");
+    private static final Pattern FILE = Pattern.compile("/sql/v1/sessions/([0-9a-f-]{36})/files/([0-9a-f]{64})");
     private static final long MAX_WAIT_MS = 30_000;
 
     /** Everything the process is started with. */
@@ -183,7 +184,7 @@ public final class WarehouseServer implements AutoCloseable {
         catalogs = new Catalogs(config.dataDir(), config.catalogs(), config.attached(), config.duckdbExtensions(),
                 config.importDir());
         system = Database.open(config.dataDir().resolve("system.duckdb"));
-        system.lockDown(null);
+        system.lockDown();
         history = new History(system);
         grants = new Grants(system);
         sessions = new Sessions(catalogs, Duration.ofMinutes(30), clock);
@@ -238,7 +239,7 @@ public final class WarehouseServer implements AutoCloseable {
             return false;
         }
         if (allowed) {
-            ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, DELETE");
+            ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
             ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Authorization, Content-Type");
             ex.getResponseHeaders().set("Access-Control-Max-Age", "600");
             ex.sendResponseHeaders(204, -1);
@@ -330,6 +331,8 @@ public final class WarehouseServer implements AutoCloseable {
             if (s == null) throw Reply.error(404, ErrorCode.NOT_FOUND, "no session " + m.group(1));
             sessions.close(s);
             throw new Reply(200, Json.toCompact(ApiJson.session(s.api())));
+        } else if ((m = FILE.matcher(path)).matches() && method.equals("PUT")) {
+            keepFile(ex, principal, m.group(1), m.group(2));
         } else if (path.equals("/sql/v1/history") && method.equals("GET")) {
             int limit = (int) Math.max(1, Math.min(1_000, queryLong(ex, "limit", 100)));
             try {
@@ -412,11 +415,15 @@ public final class WarehouseServer implements AutoCloseable {
 
     private void openSession(HttpExchange ex, String principal) throws IOException, Reply {
         String catalog;
+        Duration idle;
         try {
-            String c = Json.parseObject(body(ex)).getStringOr("catalog", StatementRequest.DEFAULT_CATALOG);
+            Json.Obj asked = Json.parseObject(body(ex));
+            String c = asked.getStringOr("catalog", StatementRequest.DEFAULT_CATALOG);
             catalog = c == null ? StatementRequest.DEFAULT_CATALOG : c;
+            idle = asked.has("idleSeconds") ? Duration.ofSeconds(asked.getInt("idleSeconds")) : null;
         } catch (RuntimeException bad) {
-            throw Reply.error(400, ErrorCode.BAD_REQUEST, "the body must be {\"catalog\"}");
+            throw Reply.error(400, ErrorCode.BAD_REQUEST, "the body must be {\"catalog\", \"idleSeconds\"}, the second one a"
+                    + " whole number where it is said");
         }
         Attachment attachment = catalogs.attachment(catalog);
         if (attachment != null) {
@@ -426,12 +433,30 @@ public final class WarehouseServer implements AutoCloseable {
         }
         Sessions.Session s;
         try {
-            s = Catalogs.validName(catalog) ? sessions.open(principal, catalog) : null;
+            s = Catalogs.validName(catalog) ? sessions.open(principal, catalog, idle) : null;
         } catch (DuckException e) {
             throw Reply.error(500, ErrorCode.INTERNAL, String.valueOf(e.getMessage()));
         }
         if (s == null) throw Reply.error(404, ErrorCode.NOT_FOUND, "no catalog '" + catalog + "'");
         throw new Reply(200, Json.toCompact(ApiJson.session(s.api())));
+    }
+
+    /** {@code PUT /sql/v1/sessions/{id}/files/{sha256}}: a file for the session's statements to read, by the path it is
+     *  answered with, until the session ends. An owner's alone: a reader may send the server nothing to keep. */
+    private void keepFile(HttpExchange ex, String principal, String sessionId, String digest) throws IOException, Reply {
+        boolean owner = statements.isOwner(principal);
+        Sessions.Session s = owner ? sessions.find(principal, sessionId) : null;
+        if (s == null) {
+            // read to its end, or its sender hears a broken connection and not why
+            ex.getRequestBody().transferTo(OutputStream.nullOutputStream());
+            throw owner ? Reply.error(404, ErrorCode.NOT_FOUND, "no session " + sessionId)
+                    : Reply.error(403, ErrorCode.FORBIDDEN, "only an owner may send a file");
+        }
+        Path file = sessions.keep(s, digest, ex.getRequestBody());
+        if (file == null) {
+            throw Reply.error(400, ErrorCode.BAD_REQUEST, "the bytes sent are not those of the SHA-256 " + digest);
+        }
+        throw new Reply(200, ApiJson.file(file.toAbsolutePath().toString()));
     }
 
     private void submit(HttpExchange ex, String principal) throws IOException, Reply {
@@ -811,7 +836,9 @@ public final class WarehouseServer implements AutoCloseable {
         return config.withAttached(attached, config.duckdbExtensions());
     }
 
-    private static void deleteTree(Path root) {
+    /** {@code root} and what is in it, gone; what cannot be removed is said, and left. */
+    static void deleteTree(Path root) {
+        if (!java.nio.file.Files.isDirectory(root)) return;
         try (var walk = java.nio.file.Files.walk(root)) {
             for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(p);
         } catch (IOException e) {

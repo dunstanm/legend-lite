@@ -1,0 +1,90 @@
+// THE RUNNERS' SHARED CASES, as a page's runners are given them (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md):
+// each command of test/fixtures/deployment-cases.json handed to a door as a page hands it one, then what it answers and what
+// the database holds. Java's runner passes the same file (//core:deployment_cases_test).
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+
+import { runfileFromEnv } from '../../tools/js/runfiles.mts';
+import { heldFile, planned, type HeldFile, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
+import type { PlanRows } from '../src/plan-runner.ts';
+import type { PlanText } from '../src/planned-sql.ts';
+import type { DeploymentSource } from '../src/planner-sources.ts';
+
+interface CaseFile { readonly dataset: string; readonly name: string; readonly text?: string; readonly base64?: string; readonly handed?: string }
+interface Step {
+  readonly says: string;
+  readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
+  readonly answer?: readonly (readonly unknown[])[];
+  readonly refused?: string;
+  readonly tables: readonly { readonly sql: string; readonly rows: readonly (readonly unknown[])[] }[];
+}
+interface Fixture {
+  readonly model: string;
+  readonly deployment: string;
+  readonly cases: readonly { readonly name: string; readonly deployment?: string; readonly steps: readonly Step[] }[];
+}
+
+const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as Fixture;
+
+/** The cases' model, its deployment's history kept on `connection`. */
+export const modelOn = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
+export const MODEL = modelOn("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");
+export const DEPLOYMENT = FIXTURE.deployment;
+
+/** A load of the trades in `text`, as a page gives it, and one such text. */
+export const trades = (text: string): PageCommand =>
+  ({ load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', bytes: new TextEncoder().encode(text) }] } });
+export const TWO = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n';
+
+/** An empty database of a case's own, reached by one of the page's doors. */
+export interface Place {
+  /** A command given to the door whole. */
+  command(deployment: string, command: PageCommand): Promise<PlanRows>;
+  /** A command's plan, and the files its run is handed. */
+  run(plan: PlanText, files: readonly HeldFile[]): Promise<PlanRows>;
+  rows(sql: string): Promise<readonly (readonly unknown[])[]>;
+  /** The files kept for a command: none once it has ended. */
+  kept(): readonly string[];
+}
+
+const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
+  (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
+
+/** What a step's command answers, given to the door as a page gives it. */
+async function answer(at: Place, planner: DeploymentSource, deployment: string, command: Step['command']): Promise<PlanRows> {
+  if (!('load' in command)) return at.command(deployment, command);
+  const { files, ...asked } = command.load;
+  const file = (f: CaseFile, text = f.text): PageFile => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, text) });
+  const load = { load: { ...asked, files: files.map((f) => file(f)) } };
+  if (files.every((f) => f.handed === undefined)) return at.command(deployment, load);
+  // the run handed another file than its plan names: the door plans what it hands, so its two halves are asked apart
+  const { plan } = await planned(planner, MODEL, deployment, load);
+  return at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text)))));
+}
+
+/** Every case, by the runner that `by` names, each on a database `opened` for it. */
+export function sharedCases(by: string, planner: () => DeploymentSource, opened: () => Promise<Place>): void {
+  describe(`the shared cases, by ${by}`, () => {
+    assert.ok(FIXTURE.cases.length > 0, 'the file holds cases');
+    for (const one of FIXTURE.cases) {
+      it(one.name, async () => {
+        const deployment = one.deployment ?? DEPLOYMENT;
+        const at = await opened();
+        for (const step of one.steps) {
+          if (step.refused !== undefined) {
+            await assert.rejects(answer(at, planner(), deployment, step.command), (e: Error) => {
+              assert.ok(e.message.includes(step.refused!), `${step.says}: ${e.message}`);
+              return true;
+            });
+          } else {
+            assert.deepEqual((await answer(at, planner(), deployment, step.command)).rows, step.answer, step.says);
+          }
+          for (const t of step.tables) assert.deepEqual(await at.rows(t.sql), t.rows, `${step.says}: ${t.sql}`);
+          assert.deepEqual(at.kept(), [], `${step.says}: no file is kept`);
+        }
+      });
+    }
+  });
+}

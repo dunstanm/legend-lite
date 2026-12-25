@@ -980,6 +980,7 @@
     "//datacube:query_test",
     "//datacube:verify_app_test",
     "//engine-client:warehouse_corpus_test",
+    "//engine-client:warehouse_deployment_test",
     "//query-store:wasm_test",
     "//studio:query_builder_test",
     "//wasm:product_module_test"
@@ -1809,6 +1810,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//engine-client:warehouse_deployment_test",
    "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",

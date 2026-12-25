@@ -546,8 +546,10 @@ public final class Statements implements AutoCloseable {
 
     /** DuckDB's error kinds ({@link DuckException}'s), as the API's codes. */
     static ApiError classify(DuckException e) {
-        ErrorCode code = e.parse() ? ErrorCode.SQL_PARSE : e.bind() ? ErrorCode.SQL_BIND : ErrorCode.SQL_EXECUTE;
-        return new ApiError(code, String.valueOf(e.getMessage()).strip());
+        ErrorCode code = e.parse() ? ErrorCode.SQL_PARSE : e.bind() ? ErrorCode.SQL_BIND
+                : e.clash() ? ErrorCode.CONFLICT : ErrorCode.SQL_EXECUTE;
+        // no strip(): the mark that a raise of legend-lite's ends with is blank to Java, and lost, nobody can word it
+        return new ApiError(code, String.valueOf(e.getMessage()).replaceAll("^\\s+|\\s+$", ""));
     }
 
     private void finish(Run run, State state, @Nullable ApiError error) {
