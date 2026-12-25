@@ -34,6 +34,7 @@ export interface PlannerModule {
     tsItemOrError(request: string): string;
     tsStatementOrError(request: string): string;
     fileLoadOrError(request: string): string;
+    fileLinesOrError(request: string, file: { next(): string | null }): string;
     remoteMountOrError(request: string): string;
     snapStreamOrError(request: string): string;
     snapCopyOrError(request: string): string;
@@ -47,6 +48,12 @@ export interface PlannerModule {
     warmModelOrError(model: string): string;
     deephavenOrError(op: string, args: string): string;
   };
+}
+
+/** `bytes` as the module reads a file (planner.PageFile): a piece at a time, each character of it one byte. */
+export function pieces(bytes: Uint8Array): { next(): string | null } {
+  let at = 0;
+  return { next: () => (at >= bytes.length ? null : String.fromCharCode(...bytes.subarray(at, at += 8192))) };
 }
 
 /** One request, answered by the module's export of the same name: the export's own tagged answer, every kind folded. A
@@ -67,6 +74,7 @@ export function answer(m: PlannerModule, r: RequestBody): string {
       case 'sessionSetup': return m.exports.sessionSetupOrError(r.databaseType);
       case 'projectData': return m.exports.projectDataOrError(r.model, r.databaseType);
       case 'hostOperations': return m.exports.hostOperationsOrError(r.databaseType, r.operations);
+      case 'fileLines': return m.exports.fileLinesOrError(r.request, pieces(r.bytes));
       case 'warm': return m.exports.warmModelOrError(r.model);
       case 'deephaven': return m.exports.deephavenOrError(r.op, r.args);
       // every other kind is one request, answered by the export of its name: a kind with none does not compile

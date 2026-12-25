@@ -131,6 +131,27 @@ public final class Compiler {
         return answer(a);
     }
 
+    /** A file's lines checked as Python's runner is about to send them ({@code Boundary.fileLines}): the tab's
+     *  {@code fileLinesOrError}, the file read here by its path. */
+    @CEntryPoint(name = "lite_file_lines")
+    static CCharPointer fileLines(IsolateThread thread, CCharPointer request, CCharPointer path) {
+        String a;
+        try {
+            String r = text(request);
+            String p = text(path);
+            a = Folded.of(() -> {
+                try (java.io.InputStream bytes = java.nio.file.Files.newInputStream(java.nio.file.Path.of(p))) {
+                    return Boundary.fileLines(r, bytes);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        } catch (Throwable failure) {
+            a = Folded.failure(failure);
+        }
+        return answer(a);
+    }
+
     /** A remote file mounted, as a plan ({@code Boundary.remoteMount}, B3's Q3): the tab's {@code remoteMountOrError},
      *  a DataCube planner's worker's {@code remoteMount}. */
     @CEntryPoint(name = "lite_remote_mount")
