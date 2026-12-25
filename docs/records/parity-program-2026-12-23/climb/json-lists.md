@@ -21,17 +21,18 @@ as any to-many property has. Lite put the list in one cell, for a list of plain 
 **Measured.** 50 transforms over such a class, asked of legend-engine 4.145.0 and of lite, over a record that has
 everything, one with empty lists, one without them and one with nulls:
 
-| | same rows | both refuse | other rows | lite alone refuses |
-|---|---|---|---|---|
-| before | 1 | 5 | 0 | 44 |
-| after | 38 | 5 | 2 | 5 |
+| | same rows | both refuse | other rows | lite alone refuses | legend-engine alone refuses |
+|---|---|---|---|---|---|
+| before | 1 | 5 | 0 | 44 | 0 |
+| after | 38 | 4 | 2 | 5 | 1 |
 
 The two: a date-time, written with nine digits of a second as lite writes any, and `average()` of an empty list, which
-lite leaves empty and legend-engine's Java makes 0.0.
+lite leaves empty and legend-engine's Java makes 0.0. The one: a null among a list's objects, an optional property read
+of it, where legend-engine raises for a required property nothing reads.
 
-84 more, of required and optional objects below one another, each there, absent, null or without its own object: 56 the
-same rows, 27 refused by both, and one lite alone refuses: a null among a list's objects, read through for an optional
-property, raises, where legend-engine skips it.
+84 more, of required and optional objects below one another, each there, absent, null or without its own object: 57 the
+same rows, 27 refused by both. A null among a list's objects is one that gives nothing: an optional property read of it
+is no value, a required one raises.
 
 In the stress corpus 28 refused tests answer the rows they expect, and none turns wrong.
 

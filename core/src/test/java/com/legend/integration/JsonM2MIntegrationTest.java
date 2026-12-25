@@ -538,12 +538,14 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("an object of a list without a required value, and fewer objects than the class says, raise")
+    @DisplayName("an object of a list without a required value, a null one too, and fewer objects than the class says, raise")
     void anObjectOfAListIsWhatItsClassSays() {
         assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.partners.code",
                 "[{\"key\":\"a\",\"partners\":[{\"code\":\"F\"}]}]"));
-        assertRaises("to multiplicity [1]", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\"},null]}]"));
-        assertRaises("to multiplicity [1]", raised("$src.firms.nick", "[{\"key\":\"a\",\"firms\":[{\"nick\":\"f\"},null]}]"));
+        // a null among the objects is one that gives nothing
+        assertEquals("[{\"p\":[\"f\"]}]", mapped("String[*]", "$src.firms.nick",
+                "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\",\"nick\":\"f\"},null]}]"));
+        assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\"},null]}]"));
         assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"size\":1}]}]"));
         assertRaises("to multiplicity [1..*]", raised("$src.partners.code", "[{\"key\":\"a\",\"partners\":[]}]"));
     }
@@ -578,13 +580,14 @@ class JsonM2MIntegrationTest {
 
     /** The length of the plan of one property read through {@code levels} required objects, each in the one above. */
     private static int planOfAPath(int levels) {
-        StringBuilder classes = new StringBuilder("###Pure\nClass m::In { d: m::D1[1]; }\nClass m::Out { p: String[1]; }\n");
+        StringBuilder model = new StringBuilder("###Pure\nClass m::In { d: m::D1[1]; }\nClass m::Out { p: String[1]; }\n");
         for (int i = 1; i <= levels; i++) {
-            classes.append("Class m::D" + i + " { v: String[1]; " + (i < levels ? "d: m::D" + (i + 1) + "[1]; " : "") + "}\n");
+            model.append((i < levels ? "Class m::DA { v: String[1]; d: m::DB[1]; }\n" : "Class m::DA { v: String[1]; }\n")
+                    .replace("DA", "D" + i).replace("DB", "D" + (i + 1)));
         }
-        String model = classes + "###Mapping\nMapping m::Deep ( m::Out: Pure { ~src m::In p: $src" + ".d".repeat(levels) + ".v } )\n"
-                + runtime("R", "m::Deep", "m::In", "[]");
-        return com.legend.Compiler.query(com.legend.Compiler.compileModel(model), "|m::Out.all()->project(~[p: x|$x.p])")
+        model.append("###Mapping\nMapping m::Deep ( m::Out: Pure { ~src m::In p: $src.d.v } )\n"
+                .replace("$src.d", "$src" + ".d".repeat(levels))).append(runtime("R", "m::Deep", "m::In", "[]"));
+        return com.legend.Compiler.query(com.legend.Compiler.compileModel(model.toString()), "|m::Out.all()->project(~[p: x|$x.p])")
                 .plan("m::R").toString().length();
     }
 

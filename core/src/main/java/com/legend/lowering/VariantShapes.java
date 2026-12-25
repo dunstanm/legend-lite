@@ -160,8 +160,10 @@ final class VariantShapes {
             x = element.get();
             value = SqlExpr.Column.derived(null, x);
         }
-        // an element of a list is always an object
-        through.add(new Through(value, list != null || Stamps.exactlyOne(base)));
+        // a null among a list's objects is one that gives nothing: only what is read of it says whether that may be
+        if (list == null) {
+            through.add(new Through(value, Stamps.exactlyOne(base)));
+        }
         for (TypedPropertyAccess step : path) {
             Multiplicity own = declared(step, layout, list != null);
             value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
@@ -175,7 +177,6 @@ final class VariantShapes {
                 x = element.get();
                 value = SqlExpr.Column.derived(null, x);
                 through.clear();
-                through.add(new Through(value, true));
             } else if (step != p) {
                 through.add(new Through(value, one));
             } else {
