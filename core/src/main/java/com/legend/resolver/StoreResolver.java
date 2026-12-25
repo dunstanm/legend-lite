@@ -554,7 +554,7 @@ public final class StoreResolver {
             // size()/count() over a class extent = row count (engine
             // emits select count(*)); classExtentCount projects ONE const
             case TypedNativeCall nc
-                    when nc.args().size() == 1 && objectSpace(nc.args().get(0))
+                    when nc.args().size() == 1 && objectList(nc.args().get(0))
                     && (nc.callee().qualifiedName().equals(
                                     "meta::pure::functions::collection::size")
                             || nc.callee().qualifiedName().equals(
@@ -584,10 +584,7 @@ public final class StoreResolver {
                 yield new TypedConcatenate(a, b, TypedConcatenate.Of.COLLECTIONS, relations
                         ? TypedConcatenate.unionInfo(a, b, m.info().multiplicity()) : m.info());
             }
-            // executed-concatenate map distribution / whole-instance terminal (ClassConcatenates)
-            case TypedMap m when m.source() instanceof TypedFrom fr0 && classConcatOf(fr0.source()) != null ->
-                    ClassConcatenates.mapOverExecuted(m, fr0,
-                            java.util.Objects.requireNonNull(classConcatOf(fr0.source())), x -> resolveNode(x, context));
+            // whole-instance terminal (ClassConcatenates)
             case TypedNativeCall c when classConcatOf(c) != null && Type.asClassType(c.info().type()) instanceof Type.ClassType ->
                     ClassConcatenates.terminal(c, resolveNode(c.args().get(0), context), resolveNode(c.args().get(1), context));
             // ->map(o|$o.nav->match([...])) — a SCALAR map whose body is a
@@ -659,7 +656,7 @@ public final class StoreResolver {
             // relation-space wrapper, rebuilt over its resolved source — named
             // once (TypedRelationOp), so none can be missed (TypedPivot was)
             case com.legend.compiler.spec.typed.TypedRelationOp op when anchored(op.source()) ->
-                    structural(op, context);
+                    overObjects(op, context);
             // a relation operator over rows no class chain feeds, a class query only in its lambdas (a closed one,
             // SubQueryLift.resolveClosedQueries: the Cypher island's writes over a domain model, 2026-10-20): the same
             // relation-space wrapper
@@ -723,8 +720,8 @@ public final class StoreResolver {
             // args resolve structurally; CLASS-typed emptiness rewrites
             // FIRST (constant-project relation -> lowerer EXISTS; map §2).
             case TypedNativeCall nc ->
-                    structural(Pipelines.classEmptinessRewrite(nc,
-                            this::objectSpace), context);
+                    overObjects(Pipelines.classEmptinessRewrite(nc,
+                            this::objectList), context);
             // collection literal whose ELEMENTS carry class chains:
             // each element resolves independently, structurally
             case com.legend.compiler.spec.typed.TypedCollection col ->
@@ -792,6 +789,16 @@ public final class StoreResolver {
      * reassembles — no field can be re-founded by hand. */
     private TypedSpec structural(TypedSpec n, Context context) {
         return n.mapChildren(k -> resolveNode(k, context));
+    }
+
+    /** {@link #structural} of what reads a list: two lists of objects put together resolve to the text of their graph,
+     * which is no list to read. */
+    private TypedSpec overObjects(TypedSpec n, Context context) {
+        if (n.children().stream().anyMatch(this::objectsPutTogether)) {
+            throw new NotImplementedException("'" + (n instanceof TypedNativeCall call ? call.callee().qualifiedName()
+                    : n.getClass().getSimpleName()) + "' of two lists of objects put together is not supported yet");
+        }
+        return structural(n, context);
     }
 
     /** The element CLASS of an object-space chain (for synthetic lambdas). */
@@ -1525,7 +1532,7 @@ public final class StoreResolver {
                         List.of(new TypedFuncCol("c", one)),
                         new ExprType(Type.relation(relType),
                                 com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
-                TypedSpec rel = resolveChain(proj, context);
+                TypedSpec rel = resolveNode(proj, context);
                 var relSize = ctx.findFunction("meta::pure::functions::relation::size")
                         .stream().findFirst().orElseThrow(() -> new IllegalStateException(
                                 "relation size overload missing from the catalog"));
@@ -1641,12 +1648,27 @@ public final class StoreResolver {
     static final String HEAD_FQN = "meta::pure::functions::collection::head";
     static final String SORT_FQN = "meta::pure::functions::collection::sort";
 
-    /** concatenate over two class-collection chains, both fetch-bearing. */
+    /** concatenate over two class-collection chains, both fetch-bearing. One that a query runs is two lists, each run by
+     * it. */
     private @com.legend.base.Nullable TypedNativeCall classConcatOf(TypedSpec n) {
+        if (n instanceof TypedFrom run && classConcatOf(run.source()) instanceof TypedNativeCall c) {
+            return (TypedNativeCall) c.withChildren(
+                    c.args().stream().<TypedSpec>map(side -> run.withSource(side, side.info())).toList());
+        }
         return n instanceof TypedNativeCall c && c.args().size() == 2
                 && CONCAT_FQN.equals(c.callee().qualifiedName())
                 && anchored(c.args().get(0)) && anchored(c.args().get(1))
                 ? c : null;
+    }
+
+    /** Two lists of objects put together: no chain itself, but a projection reads each side's. */
+    private boolean objectsPutTogether(TypedSpec n) {
+        return classConcatOf(n) != null && Type.asClassType(n.info().type()) instanceof Type.ClassType;
+    }
+
+    /** A list of objects that a projection reads. */
+    private boolean objectList(TypedSpec n) {
+        return objectSpace(n) || objectsPutTogether(n);
     }
 
     /** Statically decide an if() condition, or null when genuinely runtime. */
