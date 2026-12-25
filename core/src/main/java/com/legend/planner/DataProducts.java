@@ -150,7 +150,7 @@ public final class DataProducts {
                 out.add(r);
             } else if (entered.add(f.function())) {
                 for (com.legend.model.FunctionDefinition called : ctx.findFunctionDefinitions(f.function())) {
-                    called.body().forEach(b -> scan(ctx, b, out, entered, unlanded));
+                    called.statements().forEach(b -> scan(ctx, b, out, entered, unlanded));
                 }
             }
         } else if (v instanceof DataProductAccessor read) {

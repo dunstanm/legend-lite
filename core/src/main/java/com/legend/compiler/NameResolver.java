@@ -1058,7 +1058,8 @@ public final class NameResolver {
         List<FunctionDefinition.ParameterDefinition> params =
                 resolveFunctionParams(fd.parameters(), scope);
         TypeExpression returnType = resolveType(fd.returnType(), scope);
-        List<ValueSpecification> body = resolveVsList(fd.body(), scope);
+        List<ValueSpecification> written = fd.statements();
+        List<ValueSpecification> body = resolveVsList(written, scope);
         List<StereotypeApplication> stereotypes = resolveStereotypes(fd.stereotypes(), scope);
         List<TaggedValue> taggedValues = resolveTaggedValues(fd.taggedValues(), scope);
         // its constraints read its parameters (and a post-condition $return): resolved as a class's are
@@ -1067,7 +1068,7 @@ public final class NameResolver {
         // its tests' parameter values name enumerations, classes and functions as any value does
         List<com.legend.protocol.Protocol.PTestSuite> suites = fd.testSuites().isEmpty() ? fd.testSuites()
                 : com.legend.protocol.ResolvedNames.functionTestSuites(fd.testSuites(), v -> nn(resolveVs(v, scope)));
-        if (params == fd.parameters() && returnType == fd.returnType() && body == fd.body()
+        if (params == fd.parameters() && returnType == fd.returnType() && body == written
                 && stereotypes == fd.stereotypes() && taggedValues == fd.taggedValues()
                 && pre == fd.preConstraints() && post == fd.postConstraints() && suites.equals(fd.testSuites())) {
             return fd;
@@ -1075,7 +1076,8 @@ public final class NameResolver {
         return new FunctionDefinition(fd.qualifiedName(), fd.typeParameters(),
                 fd.multiplicityParameters(), params, nn(returnType),
                 fd.returnMultiplicity(),
-                body, stereotypes, taggedValues, fd.synthesizedFrom(), pre, post, suites);
+                com.legend.model.FunctionBody.of(body), stereotypes, taggedValues, fd.synthesizedFrom(), pre, post,
+                suites);
     }
 
     private static NativeFunctionDefinition resolveNativeFunction(

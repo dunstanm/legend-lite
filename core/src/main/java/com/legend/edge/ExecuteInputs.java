@@ -79,7 +79,7 @@ public final class ExecuteInputs {
     /** {@code function} as the lambda it is, for values to be bound to its parameters as a lambda's are. */
     public static LambdaFunction lambda(com.legend.model.FunctionDefinition function) {
         return new LambdaFunction(function.parameters().stream()
-                .map(p -> new Variable(p.name(), p.type(), p.multiplicity())).toList(), function.body());
+                .map(p -> new Variable(p.name(), p.type(), p.multiplicity())).toList(), function.statements());
     }
 
     /** {@code let name = []->cast(@Type);}: the empty value keeps the parameter's declared type. */

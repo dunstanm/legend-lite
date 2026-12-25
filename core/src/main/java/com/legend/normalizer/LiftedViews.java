@@ -131,7 +131,7 @@ final class LiftedViews {
                 // build; lite's edition refuses it at compile (SpecCompiler.checkEveryBody), and every edition at the
                 // first query that needs the view's rows
                 walls.put(view, atRun);
-                functions.put(view, function(owner, view, signature, List.of(), atRun));
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()), atRun));
                 throw atRun;
             }
             try {
@@ -144,7 +144,7 @@ final class LiftedViews {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the
                 // gap to whatever needs the view's rows
                 walls.put(view, gap);
-                functions.put(view, function(owner, view, signature, List.of(),
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()),
                         new NotImplementedException("the view '" + view.name() + "' of " + owner.ownerDb()
                                 + " is not supported: " + gap.getMessage(), gap)));
                 throw gap;
@@ -158,7 +158,7 @@ final class LiftedViews {
                 // and every edition at the first query that needs the view's rows
                 ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
                 walls.put(view, own);
-                functions.put(view, function(owner, view, signature, List.of(), own));
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()), own));
                 throw own;
             }
         } catch (NotImplementedException gap) {
@@ -176,7 +176,7 @@ final class LiftedViews {
     }
 
     private static FunctionDefinition function(ModelBuilder.ViewLift owner, DatabaseDefinition.ViewDefinition view,
-            com.legend.compiler.element.type.Type.RelationType signature, List<ValueSpecification> body,
+            com.legend.compiler.element.type.Type.RelationType signature, com.legend.model.FunctionBody body,
             @com.legend.base.Nullable RuntimeException wall) {
         FunctionDefinition.Synthesized from =
                 new FunctionDefinition.Synthesized(SynthHat.VIEW, owner.ownerDb(), view.name()).ofRelationalLanguage();

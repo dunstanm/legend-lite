@@ -616,7 +616,7 @@ final class UnionSynthesis {
      * so the shared-property projection over the base owner is exactly the
      * engine's router semantics.
      */
-    static List<com.legend.protocol.spec.ValueSpecification> synthInheritance(ResolvedMapping md,
+    static com.legend.model.FunctionBody synthInheritance(ResolvedMapping md,
             ClassMapping.Inheritance ih, ModelBuilder model, MappingLedger ledger) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route

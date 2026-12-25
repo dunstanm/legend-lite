@@ -763,7 +763,7 @@ public final class MappingNormalizer {
         var fns = model.findFunction(fnFqn);
         for (var f : fns) {
             if (f instanceof FunctionDefinition fd) {
-                return fd.body();
+                return fd.statements();
             }
         }
         throw new ModelException(LegendCompileException.Phase.NORMALIZE,
@@ -835,7 +835,7 @@ public final class MappingNormalizer {
             String calleeFqn, ModelBuilder model) {
         for (var f : model.findFunction(calleeFqn)) {
             if (f instanceof FunctionDefinition fd) {
-                return fd.body();
+                return fd.statements();
             }
         }
         return null;
@@ -855,7 +855,7 @@ public final class MappingNormalizer {
                 fnFqn, List.of(), List.of(), List.of(),
                 new TypeExpression.NameRef(cb.classFqn()),
                 Multiplicity.Concrete.ZERO_MANY,
-                inl.body(),
+                com.legend.model.FunctionBody.of(inl.body()),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.CLASS, md.qualifiedName(), cb.classFqn()));
@@ -901,7 +901,7 @@ public final class MappingNormalizer {
                 fnFqn, List.of(), List.of(), List.of(paramA, paramB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                lam.body(),
+                com.legend.model.FunctionBody.of(lam.body()),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), ab.associationFqn()));
@@ -1027,7 +1027,7 @@ public final class MappingNormalizer {
         // cannot distinguish same-named duplicates (audit 11: textual PM
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
-        List<ValueSpecification> body = switch (cm) {
+        com.legend.model.FunctionBody body = switch (cm) {
             case ClassMapping.Pure pcm       -> new com.legend.model.NodeBody(synthM2M(md, pcm, model));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
             case ClassMapping.Union u        -> new com.legend.model.NodeBody(UnionSynthesis.synthUnion(md, u, model, ledger));
@@ -1168,12 +1168,12 @@ public final class MappingNormalizer {
                     "Relation mapping for '" + rf.className() + "': ~func '"
                     + ref + "' resolves to " + fns.size() + " function(s)");
         }
-        if (!fn.parameters().isEmpty() || fn.body().size() != 1) {
+        if (!fn.parameters().isEmpty() || fn.statements().size() != 1) {
             throw new NotImplementedException(
                     "Relation mapping ~func '" + fn.qualifiedName()
                     + "' must be a zero-arg single-expression function");
         }
-        return new SetNode.Pure(fn.body().get(0));
+        return new SetNode.Pure(fn.statements().get(0));
     }
 
     /**
@@ -1558,10 +1558,10 @@ public final class MappingNormalizer {
 
     /** The body of the function {@code rcm} is written as: a table's or a view's set as its record
      *  ({@link com.legend.model.SetBody}). */
-    static List<ValueSpecification> synthRelational(ResolvedMapping md,
-                                                     ClassMapping.Relational rcm,
-                                                     ModelBuilder model,
-                                                     MappingLedger ledger) {
+    static com.legend.model.SetBody synthRelational(ResolvedMapping md,
+                                                    ClassMapping.Relational rcm,
+                                                    ModelBuilder model,
+                                                    MappingLedger ledger) {
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
             // the record infers every set's main table first and refuses what cannot be (MappingReferences)

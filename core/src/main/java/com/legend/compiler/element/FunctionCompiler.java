@@ -110,7 +110,7 @@ final class FunctionCompiler {
                     classifier.classify(p.type(), typeParams),
                     TypeClassifier.multiplicity(p.multiplicity())));
         }
-        Optional<List<com.legend.protocol.spec.ValueSpecification>> body = f instanceof FunctionDefinition fd
+        Optional<com.legend.model.FunctionBody> body = f instanceof FunctionDefinition fd
                 ? Optional.of(fd.body())
                 : Optional.empty();
         return new TypedFunction(

@@ -148,7 +148,7 @@ final class MappingFeatureTests {
             if (!(el instanceof FunctionDefinition f)) {
                 continue;
             }
-            NewInstance test = instance(f.body().get(0));
+            NewInstance test = instance(f.statements().get(0));
             List<String> stores = new ArrayList<>();
             for (ValueSpecification d : values(test, "setupData")) {
                 NewInstance data = instance(d);

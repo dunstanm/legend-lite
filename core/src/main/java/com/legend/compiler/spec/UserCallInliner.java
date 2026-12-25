@@ -1365,7 +1365,7 @@ public final class UserCallInliner {
             return false;
         }
         java.util.ArrayDeque<com.legend.protocol.spec.ValueSpecification> work =
-                new java.util.ArrayDeque<>(fd.body());
+                new java.util.ArrayDeque<>(fd.statements());
         while (!work.isEmpty()) {
             var vs = work.poll();
             if (vs instanceof com.legend.protocol.spec.AppliedFunction af

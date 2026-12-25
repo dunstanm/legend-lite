@@ -51,8 +51,8 @@ import java.util.Objects;
  * @param parameters              parameter declarations in source order
  * @param returnType              declared return type as a structured AST
  * @param returnMultiplicity      return multiplicity ({@link Multiplicity.Concrete} or {@link Multiplicity.Parameter})
- * @param body                    parsed function body as a sequence of statements;
- *                                non-null but may be empty for a {@code {}} body
+ * @param body                    the body: the statements it was written as (none for a
+ *                                {@code {}} body), or what the normalizer built it as
  * @param stereotypes             applied stereotypes
  * @param taggedValues            applied tagged values
  * @param synthesizedFrom         {@code null} for a user-written function; otherwise
@@ -69,7 +69,7 @@ public record FunctionDefinition(
         List<ParameterDefinition> parameters,
         TypeExpression returnType,
         Multiplicity returnMultiplicity,
-        List<ValueSpecification> body,
+        FunctionBody body,
         List<StereotypeApplication> stereotypes,
         List<TaggedValue> taggedValues,
         @com.legend.base.Nullable Synthesized synthesizedFrom,
@@ -84,7 +84,7 @@ public record FunctionDefinition(
     /** A function with no test suite. */
     public FunctionDefinition(String qualifiedName, List<String> typeParameters, List<String> multiplicityParameters,
             List<ParameterDefinition> parameters, TypeExpression returnType, Multiplicity returnMultiplicity,
-            List<ValueSpecification> body, List<StereotypeApplication> stereotypes, List<TaggedValue> taggedValues,
+            FunctionBody body, List<StereotypeApplication> stereotypes, List<TaggedValue> taggedValues,
             @com.legend.base.Nullable Synthesized synthesizedFrom,
             List<com.legend.protocol.ConstraintDefinition> preConstraints,
             List<com.legend.protocol.ConstraintDefinition> postConstraints) {
@@ -100,7 +100,6 @@ public record FunctionDefinition(
         typeParameters = typeParameters == null ? List.of() : List.copyOf(typeParameters);
         multiplicityParameters = multiplicityParameters == null ? List.of() : List.copyOf(multiplicityParameters);
         parameters = parameters == null ? List.of() : List.copyOf(parameters);
-        body = body instanceof FromNodes ? body : List.copyOf(body);
         stereotypes = stereotypes == null ? List.of() : List.copyOf(stereotypes);
         taggedValues = taggedValues == null ? List.of() : List.copyOf(taggedValues);
         // synthesizedFrom intentionally nullable: null == user-written.
@@ -117,7 +116,7 @@ public record FunctionDefinition(
             List<ParameterDefinition> parameters,
             TypeExpression returnType,
             Multiplicity returnMultiplicity,
-            List<ValueSpecification> body,
+            FunctionBody body,
             List<StereotypeApplication> stereotypes,
             List<TaggedValue> taggedValues,
             @com.legend.base.Nullable Synthesized synthesizedFrom) {
@@ -138,11 +137,35 @@ public record FunctionDefinition(
             List<ParameterDefinition> parameters,
             TypeExpression returnType,
             Multiplicity returnMultiplicity,
-            List<ValueSpecification> body,
+            FunctionBody body,
             List<StereotypeApplication> stereotypes,
             List<TaggedValue> taggedValues) {
         this(qualifiedName, typeParameters, multiplicityParameters, parameters,
                 returnType, returnMultiplicity, body, stereotypes, taggedValues, null);
+    }
+
+    /** A user-written function whose body is the statements {@code statements}. */
+    public FunctionDefinition(
+            String qualifiedName,
+            List<String> typeParameters,
+            List<String> multiplicityParameters,
+            List<ParameterDefinition> parameters,
+            TypeExpression returnType,
+            Multiplicity returnMultiplicity,
+            List<ValueSpecification> statements,
+            List<StereotypeApplication> stereotypes,
+            List<TaggedValue> taggedValues) {
+        this(qualifiedName, typeParameters, multiplicityParameters, parameters,
+                returnType, returnMultiplicity, FunctionBody.of(statements), stereotypes, taggedValues, null);
+    }
+
+    /** The statements of a body written as Pure. A body the normalizer built has none: asked for them, it refuses. */
+    public List<ValueSpecification> statements() {
+        if (body instanceof FunctionBody.Statements written) {
+            return written.statements();
+        }
+        throw new IllegalStateException("the function '" + qualifiedName
+                + "' is held as the normalizer built it: it has no Pure to read");
     }
 
     /** {@code true} if this function was synthesized from a body site in Phase E. */

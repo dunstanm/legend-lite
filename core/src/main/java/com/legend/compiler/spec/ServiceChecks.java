@@ -121,7 +121,7 @@ final class ServiceChecks {
         }
         java.util.Map<String, ExprType> scope = new java.util.HashMap<>();
         query.parameters().forEach(p -> scope.put(p.name(), new ExprType(p.type(), p.multiplicity())));
-        for (ValueSpecification statement : query.body().orElseThrow()) {
+        for (ValueSpecification statement : query.statements().orElseThrow()) {
             requireAVariableKey(statement, scope, specs);
             if (statement instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
                     && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {

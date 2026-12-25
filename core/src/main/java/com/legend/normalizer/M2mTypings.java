@@ -385,7 +385,7 @@ final class M2mTypings {
             found = model.findFunctionById(rf.funcRef());
         }
         return found.size() == 1 && found.get(0) instanceof com.legend.model.FunctionDefinition fd
-                && fd.parameters().isEmpty() && fd.body().size() == 1 ? fd.body().get(0) : null;
+                && fd.parameters().isEmpty() && fd.statements().size() == 1 ? fd.statements().get(0) : null;
     }
 
     private static void relationColumns(List<ClassMapping.RelationFunction.Col> cols, String ownerFqn,

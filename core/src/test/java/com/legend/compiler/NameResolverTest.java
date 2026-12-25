@@ -418,7 +418,7 @@ class NameResolverTest {
         assertEquals("model::Person",
                 ((TypeExpression.NameRef) r.parameters().get(0).type()).name());
         assertEquals("model::Person", ((TypeExpression.NameRef) r.returnType()).name());
-        var rbody = (AppliedFunction) r.body().get(0);
+        var rbody = (AppliedFunction) r.statements().get(0);
         assertEquals("model::Firm",
                 ((PackageableElementPtr) rbody.parameters().get(0)).fullPath());
     }
@@ -1323,7 +1323,7 @@ class NameResolverTest {
                 List.of(), nameRef("Person"), ZERO_ONE,
                 List.of(body), List.of(), List.of());
         var r = (FunctionDefinition) resolveOne(fd);
-        var rbody = (AppliedFunction) r.body().get(0);
+        var rbody = (AppliedFunction) r.statements().get(0);
         var rfilter = (AppliedFunction) rbody.parameters().get(0);
         var rall = (AppliedFunction) rfilter.parameters().get(0);
         assertEquals("model::Person",
@@ -1634,7 +1634,7 @@ class NameResolverTest {
                 List.of(body), List.of(), List.of());
         var r = (FunctionDefinition) resolveOne(fd);
         assertEquals("my::pkg::myFn",
-                ((AppliedFunction) r.body().get(0)).function());
+                ((AppliedFunction) r.statements().get(0)).function());
     }
 
     @Test
@@ -1649,7 +1649,7 @@ class NameResolverTest {
                 List.of(body), List.of(), List.of());
         var r = (FunctionDefinition) resolveOne(fd, imp, fqns);
         assertEquals("my::pkg::myFn",
-                ((AppliedFunction) r.body().get(0)).function());
+                ((AppliedFunction) r.statements().get(0)).function());
     }
 
 
@@ -1664,7 +1664,7 @@ class NameResolverTest {
                 List.of(), nameRef("Person"), ZERO_ONE,
                 List.of(body), List.of(), List.of());
         var r = (FunctionDefinition) resolveOne(fd);
-        var rbody = (AppliedFunction) r.body().get(0);
+        var rbody = (AppliedFunction) r.statements().get(0);
         assertEquals("first", rbody.function(),
                 "builtin function name not in FQNS \u2192 passes through verbatim");
         assertEquals("all", ((AppliedFunction) rbody.parameters().get(0)).function());

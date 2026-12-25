@@ -65,7 +65,7 @@ public final class FromProtocol {
         return new FunctionDefinition(
                 f.qualifiedName(), f.typeParams(), f.multParams(),
                 toFunctionParams(f.parameters()), f.returnType(), f.returnMultiplicity(),
-                f.body(), stereotypes(f.stereotypes()), taggedValues(f.taggedValues()), null,
+                FunctionBody.of(f.body()), stereotypes(f.stereotypes()), taggedValues(f.taggedValues()), null,
                 f.preConstraints(), f.postConstraints(), f.testSuites());
     }
 

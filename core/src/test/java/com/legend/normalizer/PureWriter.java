@@ -3,6 +3,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.spec.Calls;
+import com.legend.model.FunctionBody;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.NodeBody;
 import com.legend.model.SetBody;
@@ -46,19 +47,17 @@ public final class PureWriter {
     /** {@code fn} with its statements written as Pure: what two functions built alike are equal as. */
     public static FunctionDefinition written(FunctionDefinition fn) {
         return new FunctionDefinition(fn.qualifiedName(), fn.typeParameters(), fn.multiplicityParameters(),
-                fn.parameters(), fn.returnType(), fn.returnMultiplicity(), body(fn), fn.stereotypes(),
+                fn.parameters(), fn.returnType(), fn.returnMultiplicity(), FunctionBody.of(body(fn)), fn.stereotypes(),
                 fn.taggedValues(), fn.synthesizedFrom(), fn.preConstraints(), fn.postConstraints(), fn.testSuites());
     }
 
     /** {@code body} as statements: a body the normalizer built of nodes, its nodes written as Pure. */
-    public static List<ValueSpecification> body(List<ValueSpecification> body) {
-        if (body instanceof SetBody set) {
-            return List.of(function(set));
-        }
-        if (body instanceof NodeBody nodes) {
-            return List.of(pure(nodes.expression()));
-        }
-        return body;
+    public static List<ValueSpecification> body(FunctionBody body) {
+        return switch (body) {
+            case FunctionBody.Statements written -> written.statements();
+            case SetBody set -> List.of(function(set));
+            case NodeBody nodes -> List.of(pure(nodes.expression()));
+        };
     }
 
     /** {@code node} written as Pure. */
