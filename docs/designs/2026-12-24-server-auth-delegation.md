@@ -106,7 +106,9 @@ The downside: Snowflake through lite's server waits for an administrator.
 ## What it will not do
 
 - Build anything for Snowflake, BigQuery or Databricks; show a sign-in page; serve TLS; decide who may read what.
-- Keep signed-in sessions between requests. Sign a command in by Kerberos.
+- Keep signed-in sessions between requests.
+- Sign a command in by Kerberos: `load`, `deploy` and `refresh` have no way in yet to a database that takes only that.
+  The natural next step is to sign them in with the ticket the person already holds.
 - Open such a connection from legend-engine's own route, which goes on refusing it by name.
 - Change a plan, or what `currentUserId()` writes: the views' page says that.
 
