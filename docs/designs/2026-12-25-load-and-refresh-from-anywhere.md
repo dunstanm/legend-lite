@@ -23,8 +23,7 @@ password on one machine. After this, each is a call:
    native library Python loads, in the WebAssembly module a page loads, and at lite's server. The plan is data: SQL, and
    each file named by its digest.
 2. **Lite's server runs one for a caller,** once it knows who is calling (the sign-in page, not yet signed).
-3. **A runner in Python and one in JavaScript run a plan** on a connection the caller opened, each held to the Java
-   runner's answers.
+3. **A runner in Python and one in JavaScript run a plan** as the caller, each held to the Java runner's answers.
 
 ```
 POST /api/lite/v1/deployment/plan
@@ -47,12 +46,16 @@ Read from the code on `main`, 2026-12-25:
 - **The lock, the batch's number, its record and the check that a delivery lands once are all SQL in the plan.** A
   runner holds none of that. On DuckDB and Postgres the plan has no `BEGIN`: the Java runner puts one transaction
   round its steps by its driver. On Snowflake the plan is two steps, and the second is one text that holds its own.
-- **What the Java runner does that is no statement of the plan's:** it signs in; finds each file by its digest and
-  refuses one whose size or SHA-256 differs; checks a CSV file for lines its database's reader would take for other
-  rows (`exec.CsvAsWritten`); hands the bytes to the driver's own call (DuckDB reads a path, Postgres takes them by
-  `COPY`, Snowflake by an upload to a stage, a file over 16 MB cut between two rows and its parts compressed and sent
-  eight at a time); commits or rolls back; gives the answer only after the commit; and on DuckDB sends the plan again
-  when another writer clashed.
+- **What the Java runner does that is no statement of the plan's:** it signs in, to a session of the command's own,
+  which it closes after; finds each file by its digest and refuses one whose size or SHA-256 differs; checks a CSV
+  file's lines (`exec.CsvAsWritten`: on every database where the format has an escape character or skips lines at the
+  top, and on Postgres for lines its reader would take for other rows); hands the bytes to the driver's own call
+  (DuckDB reads a path, Postgres takes them by `COPY`, Snowflake by an upload to a stage, a file over 16 MB cut
+  between two rows and its parts compressed and sent eight at a time); commits or rolls back; gives the answer only
+  after the commit; and on DuckDB sends the plan again when another writer clashed.
+- **A plan counts on that session of its own.** It leaves lite's settings on it, and on Snowflake temporary tables and
+  a stage that nothing drops: the first step of a Snowflake load sent twice in one session is refused, "Object
+  '__LANDED_1' already exists" (tried by this page's review).
 
 | Tried by hand, 2026-12-25 | What it answered |
 |---|---|
@@ -88,8 +91,8 @@ a plan asked here is the plan the command line runs.
 - **It is on every host the same way** as `query/plan`: one case on the one road (`LiteV1Api.operate`), one export of
   the module, one entry of the native library, one function in Python, one route at the server. Planning opens no
   database, so the route asks nobody to sign in, as `query/plan` asks nobody.
-- **What a caller hands a runner beside the plan:** the files, each found by its digest, and a connection to the
-  database, or what signs in to it. Nothing else: the model stays with the caller.
+- **What a caller hands a runner beside the plan:** the files, each found by its digest, and what opens a session
+  on the database as the caller. Nothing else: the model stays with the caller.
 - **The plan's format does not change.** What is refused today is refused the same, by name.
 
 ### Step 2: the server call
@@ -105,19 +108,25 @@ request, run in the database **as the caller**, answered with the rows the comma
 ### Step 3: the runners
 
 **What a runner is.** It sends the plan's statements in order and writes none. Beside that it does what the Java
-runner does that is no statement, the list above, and nothing more. It takes a connection the caller opened, or the
-caller's token, so the database sees the caller: the sign-in page's second and third ways.
+runner does that is no statement, the list above, and nothing more. So it runs each command on a session of the
+command's own: it is handed what opens one as the caller, never a connection in use, and closes it after. The database
+sees the caller: the sign-in page's second and third ways. In Python that is a function that opens a connection. A
+page's DuckDB can give a new connection and the warehouse a new session; Snowflake by HTTPS keeps a temporary table or
+stage only inside one request (its documents).
 
 | Runner, on | Refresh and deploy | How a load's file gets there | Open |
 |---|---|---|---|
-| Python, DuckDB | yes | DuckDB reads it by its path | |
+| Python, DuckDB | yes | DuckDB reads it by its path | the check of its lines: choice 4 |
 | Python, Postgres | yes | the driver's `COPY`, the bytes as they are | the check of its lines: choice 4 |
 | Python, Snowflake | yes | the connector's upload to the plan's stage | first as one part: choice 4 |
-| A page, its own DuckDB | yes | the page hands DuckDB its bytes, as today | where its history lives: choice 2 |
+| A page, its own DuckDB | yes | the page hands DuckDB its bytes, as today | choices 2 and 4 |
 | A page, lite's warehouse | yes, as an owner | no route there takes a file today | choice 6 |
 | A page, Snowflake by HTTPS | yes, not tried | **none: a page cannot send one** | choice 3 |
 
-- **Lite ships no database driver for Python.** The runner takes a psycopg 3 connection (LGPL-3.0-only) or one of
+- **Until the check of a file's lines is there** (choice 4), a runner refuses by name a load whose format has an
+  escape character or skips lines at the top, on every database, and every CSV file on Postgres. The Java runner
+  refuses such a file where a line reads otherwise on two databases; a runner that took it unchecked would land it.
+- **Lite ships no database driver for Python.** The runner takes psycopg 3 connections (LGPL-3.0-only) or those of
   Snowflake's connector (Apache-2.0), loads neither until it is handed one, and refuses any other by name.
 - **Snowflake's connector uploads a file by a `PUT` statement** (its example page). No runner writes SQL, so the plan
   would carry that text: a change of the plan's format, which that pull request brings to the lead first.
@@ -216,9 +225,10 @@ defect, not a row. The work is small pull requests, tier 2, in this order:
 
 1. **`deployment/plan` on the one road.** No runner.
 2. **The runners' shared cases,** passed by the Java runner on DuckDB.
-3. **Python on DuckDB:** load, refresh, deploy.
-4. **A page on its own DuckDB,** as choice 2 says.
-5. **The file checks for a runner that is not Java** (choice 4), then **Python on Postgres.**
+3. **Python on DuckDB:** load, refresh, deploy; a format that needs the check of its lines refused by name.
+4. **A page on its own DuckDB,** as choice 2 says, with the same refusal.
+5. **The file checks for a runner that is not Java** (choice 4), which ends that refusal, then **Python on
+   Postgres.**
 6. **Python on Snowflake,** with `run-cloud`.
 7. **A page on Snowflake over HTTPS:** refresh and deploy, with `run-cloud`.
 8. **A page on lite's warehouse:** refresh and deploy, then a load as choice 6 says.
