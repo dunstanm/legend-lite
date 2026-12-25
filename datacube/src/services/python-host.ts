@@ -192,6 +192,7 @@ const NOT_ASKED: Readonly<Record<Exclude<RequestKind, 'hold' | 'release' | 'quer
   tableModel: "a table's model is the tab's own database's",
   catalogColumnsSql: "a catalog's reading is the tab's own database's",
   fileLoad: "a host's own file is read into the tab's own database",
+  fileLines: "a file's lines are checked as the tab's own runner sends it (Python's checks its own files)",
   remoteMount: "a remote file is mounted on the tab's own database (Python mounts its own: remote.json)",
   snapStream: "a snap of a remote plane streams into the tab's own database (Python snaps its own: snap.json)",
   snapCopy: "a snap's copy is the tab's own database's (Python snaps its own: snap.json)",

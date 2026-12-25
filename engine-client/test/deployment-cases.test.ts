@@ -14,7 +14,7 @@ import { openedInTab } from '../src/doors/tab-duckdb.ts';
 import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { TabEngine } from '../src/legend/browser-engine.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import { PlanRefusal, type PlanRows } from '../src/plan-runner.ts';
+import { PlanRefusal, runPlanRows, type PlanRows } from '../src/plan-runner.ts';
 import { startNodeDuckDb } from './node-database.ts';
 import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
@@ -78,7 +78,7 @@ async function answer(tab: DuckDbInTab, command: Step['command']): Promise<PlanR
   const plan = await planner.deploymentPlan(MODEL, FIXTURE.deployment, {
     load: { ...command.load, files: said.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest })) },
   });
-  return runInTab(tab, plan, await Promise.all(command.load.files.map((f) => heldFile({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, f.handed ?? f.text) }))));
+  return runInTab(tab, planner, plan, await Promise.all(command.load.files.map((f) => heldFile({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, f.handed ?? f.text) }))));
 }
 
 async function rows(tab: DuckDbInTab, sql: string): Promise<unknown[][]> {
@@ -133,7 +133,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     assert.deepEqual((await commandInTab(tab, planner, MODEL, FIXTURE.deployment, again)).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);
   });
 
-  it('refuses by name what it does not run: another database, and lines that databases do not all read alike', async () => {
+  it('refuses by name what it does not run: another database, and, of a host that checks no lines, a file whose lines databases do not all read alike', async () => {
     const { tab, registered } = await opened();
     const server = on("type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword { baseVaultReference: 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };");
     await assert.rejects(commandInTab(tab, planner, server.replace('Delta<Parquet>', 'Delta<CSV(parseHeader=true)>'), FIXTURE.deployment, trades(TWO)),
@@ -141,7 +141,8 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     const [csv] = MODEL.match(/CSV\([^)]*\)/)!;
     for (const [format, why] of [["CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", 'names an escape character'],
       ["CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", 'leaves lines out at its top']] as const) {
-      await assert.rejects(commandInTab(tab, planner, MODEL.replace(csv, format), FIXTURE.deployment, trades(TWO)),
+      const plan = await planner.deploymentPlan(MODEL.replace(csv, format), FIXTURE.deployment, { load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', size: 1, digest: 'a'.repeat(64) }] } });
+      await assert.rejects(runPlanRows(plan, { databaseType: 'DuckDB', run: async () => assert.fail('nothing is sent') }, { files: { located: async () => 'a file' } }),
         new PlanRefusal(`the file 'trades.csv': its format ${why}, and this runner does not check such lines: the load command does`));
     }
     assert.deepEqual(await rows(tab, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);

@@ -60,12 +60,14 @@ describe('the run frame', () => {
     await assert.rejects(first, REFUSED);
   });
 
-  it('lets a held model go inside a run: a release plans nothing (T6), and nothing else is let through', async () => {
+  it('lets a held model go inside a run, and a file be checked as it is delivered: neither plans anything, and nothing else is let through', async () => {
     // the final audit of 9af16fbe58's T6: a release inside a run was refused, LitePlanner's let-go swallowed it, and
     // the model stayed held
-    assert.deepEqual([...NOT_PLANNING], ['release']);
+    assert.deepEqual([...NOT_PLANNING], ['release', 'fileLines']);
     await inRun("a test's run", async () => {
       planning('release');
+      // Java's runner makes the same check in its run (exec.DataLoads)
+      planning('fileLines');
       assert.equal(answer(module, { kind: 'release', handle: 7 }), 'OK\n');
     });
     assert.deepEqual(released, [7], 'the model was let go');

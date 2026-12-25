@@ -40,17 +40,9 @@ public final class PostgresCells implements DriverCells {
         /** Bytes sent at a time. */
         private static final int BUFFER = 1 << 16;
 
-        /** What a {@code COPY} of a file with no quote is told its quote is ({@code sql.dialect.PostgresBatchLanding},
-         *  which works it out the same way). */
-        private static char noQuote(char delimiter) {
-            return delimiter == '\u0001' ? '\u0002' : '\u0001';
-        }
-
-        /** {@inheritDoc} A CSV file's bytes are refused at a line Postgres reads as another without an error. */
         @Override
         public void send(PlannedSql statement, DataRef file, InputStream bytes) throws SQLException, IOException {
-            c.getCopyAPI().copyIn(statement.text(), file.format() instanceof DataRef.Csv csv
-                    ? CsvAsWritten.strict(file.name(), csv, noQuote(csv.delimiter()), bytes) : bytes, BUFFER);
+            c.getCopyAPI().copyIn(statement.text(), bytes, BUFFER);
         }
 
         @Override
