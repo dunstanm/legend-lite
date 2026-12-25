@@ -124,6 +124,12 @@ def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None) -> Databas
         raise TypeError(
             f"a deployment on Postgres runs on a psycopg.Connection (psycopg 3), and opens answered a {type(opened).__name__}"
         )
+    if opened.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        opened.close()
+        raise ValueError(
+            "this Postgres connection is in a transaction already, and a command is one of its own: hand in a new"
+            " connection, or one whose work is committed"
+        )
     if opened.info.encoding != "utf-8":
         opened.close()
         raise ValueError(

@@ -508,8 +508,12 @@ class Postgres(Database):
     delivery: ClassVar[str] = "copies"
 
     def __init__(self, connection: Any) -> None:
+        from psycopg import IsolationLevel
+
         super().__init__(connection)
         connection.autocommit = False
+        # a load that waited for another reads what that one left, which a stricter level's one snapshot hides
+        connection.isolation_level = IsolationLevel.READ_COMMITTED
 
     def begin(self) -> None:
         # the driver begins one with the next statement

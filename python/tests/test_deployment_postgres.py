@@ -15,6 +15,8 @@ import legend_lite as ll
 from legend_lite import _planned
 
 PORT = 0
+# what a server's, a role's or a database's own settings may say of every connection, which one's options stand in for
+SET_OTHERWISE = "-c datestyle=German -c extra_float_digits=0 -c default_transaction_isolation=serializable"
 
 
 def setUpModule():
@@ -94,10 +96,28 @@ class ALoadOnPostgres(OnPostgres):
         with self.assertRaisesRegex(ValueError, "open it with client_encoding='utf8'"):
             self.load(opens=lambda: latin)
         self.assertTrue(latin.closed)
+        busy = self.opens()
+        busy.execute("SELECT 1")
+        with self.assertRaisesRegex(ValueError, "in a transaction already, and a command is one of its own"):
+            self.load(opens=lambda: busy)
+        self.assertTrue(busy.closed)
+
+    def test_a_row_nobody_changed_is_the_same_row_whatever_the_connections_settings(self):
+        def landed(quantity, **options):
+            positions = f"DAY,SYMBOL,QTY\n2026-12-21,AAPL,1\n2026-12-22,MSFT,{quantity}\n"
+            files = {
+                "POSITION": self.delivered("positions.csv", positions),
+                "LIMITS": self.delivered("limits.csv", "DESK,MOST\nd1,0.1234567890123456\n"),
+            }
+            rows = ll.load(self.model(), DEPLOYMENT, "feed::Positions", files, opens=lambda: self.opens(**options))
+            return {row["dataset"]: (row["inserted"], row["updated"], row["terminated"]) for row in rows}
+
+        self.assertEqual(landed(2), {"POSITION": (2, 0, 0), "LIMITS": (1, 0, 0)})
+        self.assertEqual(landed(3, options=SET_OTHERWISE), {"POSITION": (0, 1, 0), "LIMITS": (0, 0, 0)})
 
     def test_loads_at_once_all_land(self):
         self.load()
-        self.all_land_at_once(self.opens)
+        self.all_land_at_once(lambda: self.opens(options=SET_OTHERWISE))
 
 
 if __name__ == "__main__":

@@ -23,8 +23,22 @@ public final class Targets {
     /** {@code database}'s target as {@code dialect} writes it, establishing {@code loads}. */
     public static ExecutionPlan.Target of(ExecutionPlan.Database database, com.legend.sql.dialect.SqlDialect dialect,
             List<ExecutionPlan.Load> loads) {
-        return new ExecutionPlan.Target(database, dialect.sessionSetup(), loads, readBack(dialect),
-                settings(database, dialect), transaction(dialect));
+        return of(database, dialect, dialect.sessionSetup(), loads);
+    }
+
+    private static ExecutionPlan.Target of(ExecutionPlan.Database database, com.legend.sql.dialect.SqlDialect dialect,
+            List<String> session, List<ExecutionPlan.Load> loads) {
+        return new ExecutionPlan.Target(database, session, loads, readBack(dialect), settings(database, dialect),
+                transaction(dialect));
+    }
+
+    /** {@code database}'s target for a plan that writes the rows a table keeps, as {@code dialect} writes it: {@link
+     *  #of}'s, its session's statements followed by those that say how a value is written as text ({@code
+     *  SqlDialect.landingSessionSetup}). */
+    static ExecutionPlan.Target landing(ExecutionPlan.Database database, com.legend.sql.dialect.SqlDialect dialect) {
+        List<String> session = new java.util.ArrayList<>(dialect.sessionSetup());
+        session.addAll(dialect.landingSessionSetup());
+        return of(database, dialect, session, List.of());
     }
 
     /** The settings {@code database}'s target declares: the dialect's, where the platform MAKES the database (its own
@@ -69,8 +83,7 @@ public final class Targets {
         if (madeInProcess(database)) {
             session.addAll(dialect.repeatableSessionSetup());
         }
-        return new ExecutionPlan.Target(database, session, List.of(), readBack(dialect), settings(database, dialect),
-                transaction(dialect));
+        return of(database, dialect, session, List.of());
     }
 
     /** {@code database}'s target as {@code dialect} writes it, with no load. */
