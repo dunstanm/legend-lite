@@ -315,7 +315,8 @@ class HistoryPlannerTest {
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
-     *  model where it is the model's own, by the target where it is what lite does there. */
+     *  model where it is the model's own, by the target where it is what lite does there. A view is no delivery, and one
+     *  that names a cleaning setting is refused by name. */
     @Test
     void whatACleaningSettingCannotSayIsRefusedByName() {
         String versioned = "TRADES( ID: Varchar(20)[1], QTY: BigInt[1], NOTE: String, PX: Double[1], AT: Timestamp ) pk=[ ID ]";
@@ -352,6 +353,22 @@ class HistoryPlannerTest {
         String twice = String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(versioned
                 + " preprocessors=[ TrimLeadingWhitespace, TrimLeadingWhitespace ];"), "t::Trades", "t::File")).getMessage());
         assertTrue(twice.contains("names the preprocessor TrimLeadingWhitespace twice"), twice);
+        // a view's rows are what its function gives: a refresh cleans none, and says so of any setting but its snapshot's
+        for (String on : KEEPING) {
+            java.util.function.Function<String, ModelContext> view = settings -> model(appended(TRADES)
+                    + "\nIngest t::Views [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] writeMode=BatchMilestoned preprocessors=[ "
+                    + settings + " ]; ]", "t::Trades, t::Views", on);
+            String cleaned = "the deployment t::D's materialized view t::Views.V has its rows cleaned (preprocessors=[ ... ]),"
+                    + " which a refresh does not do yet: a view's rows are what its function gives";
+            for (String setting : List.of("FilterOutExactDuplicateRecords", highest, "TrimLeadingWhitespace",
+                    "OverwriteOnSnapshot, TrimTrailingWhitespace")) {
+                assertEquals(List.of(cleaned), DeploymentPlanner.validate(view.apply(setting), "t::D"), on + " " + setting);
+                // and no refresh of it is planned
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(view.apply(
+                        setting), "t::D", "t::Views", Set.of())).getMessage()).contains(cleaned), on + " " + setting);
+            }
+            assertEquals(List.of(), DeploymentPlanner.validate(view.apply("OverwriteOnSnapshot"), "t::D"), on);
+        }
     }
 
     /** A Parquet file is read by a database whose own reader reads one, the reader its ingest names where there are two. */

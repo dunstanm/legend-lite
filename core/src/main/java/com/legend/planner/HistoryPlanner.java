@@ -762,10 +762,15 @@ public final class HistoryPlanner {
     }
 
     /** Why {@code d}, a materialized view of {@code ingest}, cannot be kept on a history target of {@code type}, or
-     *  null: what {@link #unkept} asks of a dataset's table that a view's declaration answers. What its function's
-     *  columns are asked, a refresh asks when it is planned ({@link Reads}). */
+     *  null: what {@link #unkept} asks of a dataset's table that a view's declaration answers, and that it names no
+     *  setting that cleans a delivery, which a view is not. What its function's columns are asked, a refresh asks when
+     *  it is planned ({@link Reads}). */
     static @Nullable String unkeptView(IngestDefinition ingest, Protocol.PIngestDataset d,
             ConnectionDefinition.DatabaseType type) {
+        if (cleaning(d).any()) {
+            return "has its rows cleaned (preprocessors=[ ... ]), which a refresh does not do yet: a view's rows are what"
+                    + " its function gives";
+        }
         return unnamed(ingest, d, type, Stream.of(d.primaryKey(), d.ingestPartitionColumns(),
                 d.storageLayoutClusterColumns()).flatMap(List::stream).toList());
     }
