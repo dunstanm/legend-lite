@@ -354,7 +354,8 @@ final class CollectionLanes {
                         : inner.source().info().multiplicity().requireBounded("lowering").isMany()
                         && body.get(body.size() - 1).info().multiplicity()
                                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
-                        && b.lower() == 0 && b.upper() != null && b.upper() <= 1 && valueLane(inner);
+                        && b.lower() == 0 && b.upper() != null && b.upper() <= 1
+                        && (valueLane(inner) || VariantShapes.listOfADocument(inner.source()));
             }
             // what orders, joins or thins the elements it is given keeps their slots
             case com.legend.compiler.spec.typed.TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id()) ->

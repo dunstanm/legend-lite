@@ -134,6 +134,7 @@ JsonM2MIntegrationTest#aDateOfAnObjectOfAListIsReadWithItsOffset	measured 2026-1
 JsonM2MIntegrationTest#aListIsAskedLikeAnyOther	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aListOfValuesIsAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aProjectedListHasARowForEachValue	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
+JsonM2MIntegrationTest#aProjectedListUnderASort	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
 JsonM2MIntegrationTest#aPropertyIsReadThroughAListOfObjects	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#aQueryFiltersOnAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aReadThroughAListOfObjectsIsComputedOver	measured 2026-12-25: LIST_SUM reached a dialect without a list encoding

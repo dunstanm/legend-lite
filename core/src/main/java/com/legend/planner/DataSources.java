@@ -58,7 +58,8 @@ public final class DataSources {
      * <li>the ROOT, where it asks no order and keeps its records, as the statement's rows: its answer in the payload's
      * order.</li>
      * </ul>
-     * Any other select is as its query wrote it: a sort is the query's own (and decides the order above it), and a
+     * Any other select is as its query wrote it: a sort is the query's own (and decides the order above it; a list's
+     * values it ties keep the payload's order, {@link #elements}), and a
      * join, a union, a common table expression's reference or a grouping without a LIMIT asks no order of the
      * payload's.
      */
@@ -66,15 +67,20 @@ public final class DataSources {
         SqlQuery limited = new SqlRewriter() {
             @Override
             protected SqlQuery select(SqlSelect s) {
+                if (ownSort(s) && explodes(s.from())) {
+                    // a list's values under the query's own sort: those it ties keep the payload's order
+                    Carried c = carried(s.withOrderBy(List.of()), true, false);
+                    return c == null ? s : c.select().withOrderBy(keys(s.orderBy(), c.place()));
+                }
                 if (s.limit() == null && s.offset() == null || !s.orderBy().isEmpty()) {
                     return s;
                 }
-                Carried c = carried(s, true);
+                Carried c = carried(s, true, false);
                 return c == null ? s : c.select().withOrderBy(List.of(SqlSelect.SortKey.asc(c.place())));
             }
         }.rewrite(q);
         if (limited instanceof SqlSelect root && root.orderBy().isEmpty()) {
-            Carried c = carried(root, false);
+            Carried c = carried(root, false, false);
             if (c != null) {
                 return c.select().withOrderBy(List.of(SqlSelect.SortKey.asc(c.place())));
             }
@@ -96,7 +102,7 @@ public final class DataSources {
      * key of its own, joins, or groups when {@code groups} is false (the root rule: a grouping asks no order of its
      * own) or windows there.
      */
-    private static @com.legend.base.Nullable Carried carried(SqlSelect s, boolean groups) {
+    private static @com.legend.base.Nullable Carried carried(SqlSelect s, boolean groups, boolean sorts) {
         boolean windows = s.qualify() != null || s.projections().stream().anyMatch(p -> windows(p.expr()));
         boolean aggregates = s.projections().stream().anyMatch(p -> com.legend.sql.SqlAgg.aggregatesSelect(p.expr()));
         boolean distinct = s.distinct();
@@ -107,14 +113,14 @@ public final class DataSources {
         }
         SqlSource from = s.from();
         List<OutputCol> own = from.outputs();
-        Placed read = placed(from, groups);
+        Placed read = placed(from, groups, sorts);
         if (read == null) {
             return null;
         }
         SqlSource placedFrom = read.source();
         SqlExpr rowPlace = read.place();
         SqlExpr place = grouped ? com.legend.sql.SqlAgg.Reducer.of(com.legend.sql.SqlAgg.Fn.MIN, rowPlace) : rowPlace;
-        if (!s.orderBy().isEmpty() && !placeOrder(s.orderBy())) {
+        if (ownSort(s)) {
             return null;   // a sort of the query's own: it decides the order
         }
         List<SqlSelect.Projection> named = from instanceof SqlSource.Join
@@ -141,8 +147,10 @@ public final class DataSources {
     private record Placed(SqlSource source, SqlExpr place) {
     }
 
-    /** {@code from} reading the place of the payload's records it reads, or null where it reads none, or loses it. */
-    private static @com.legend.base.Nullable Placed placed(SqlSource from, boolean groups) {
+    /** {@code from} reading the place of the payload's records it reads, or null where it reads none, or loses it.
+     *  {@code sorts}: whether records the query sorts below are placed by that sort ({@link #sorted}), as a list read of
+     *  them asks; else the sort decides the order above it, and there is no place. */
+    private static @com.legend.base.Nullable Placed placed(SqlSource from, boolean groups, boolean sorts) {
         if (from instanceof SqlSource.SourceUrl u && u.url().startsWith("data:")
                 && !SqlSource.SourceUrl.namesByDigest(u.url())) {
             OutputCol place = u.outputs().stream().filter(o -> o.name().equals(SqlSource.SourceUrl.PLACE)).findFirst()
@@ -156,26 +164,14 @@ public final class DataSources {
                     SqlExpr.Column.of(u.alias(), place));
         }
         if (from instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect inner) {
-            Carried below = carried(inner, groups);
-            if (below == null) {
-                return null;
+            if (sorts && ownSort(inner)) {
+                return sorted(sub, inner);
             }
-            SqlSelect exposed = below.select();
-            OutputCol place = exposed.outputs().stream().filter(o -> o.name().equals(SqlSource.SourceUrl.PLACE))
-                    .findFirst().orElse(null);
-            if (place == null) {
-                place = new OutputCol(SqlSource.SourceUrl.PLACE, com.legend.sql.SqlType.Scalar.BIGINT, false,
-                        OutputCol.Origin.DERIVED);
-                List<SqlSelect.Projection> ps = new ArrayList<>(exposed.projections());
-                ps.add(new SqlSelect.Projection(below.place(), SqlSource.SourceUrl.PLACE, place));
-                exposed = exposed.withProjections(ps);
-                place = exposed.outputs().get(exposed.outputs().size() - 1);
-            }
-            return new Placed(new SqlSource.Subselect(exposed, sub.alias(), sub.frameName()),
-                    SqlExpr.Column.of(sub.alias(), place));
+            Carried below = carried(inner, groups, sorts);
+            return below == null ? null : exposed(sub, below, SqlSource.SourceUrl.PLACE);
         }
         if (from instanceof SqlSource.Join j && j.kind() == SqlSource.Join.Kind.LEFT_LATERAL && !explodes(j.left())) {
-            Placed records = placed(j.left(), groups);
+            Placed records = placed(j.left(), groups, true);
             Placed elements = elements(j.right());
             // the record's place, then its element's (0 where the list has none)
             return records == null || elements == null ? null : new Placed(
@@ -185,6 +181,45 @@ public final class DataSources {
                             SqlExpr.Call.of(SqlFn.COALESCE, elements.place(), new SqlExpr.IntLit(0))));
         }
         return null;
+    }
+
+    /** {@code sub} exposing the place {@code below}, its own select, reads, as {@code name}. */
+    private static Placed exposed(SqlSource.Subselect sub, Carried below, String name) {
+        SqlSelect inner = below.select();
+        OutputCol place = inner.outputs().stream().filter(o -> o.name().equals(name)).findFirst().orElse(null);
+        if (place == null) {
+            place = new OutputCol(name, com.legend.sql.SqlType.Scalar.BIGINT, false, OutputCol.Origin.DERIVED);
+            List<SqlSelect.Projection> ps = new ArrayList<>(inner.projections());
+            ps.add(new SqlSelect.Projection(below.place(), name, place));
+            inner = inner.withProjections(ps);
+            place = inner.outputs().get(inner.outputs().size() - 1);
+        }
+        return new Placed(new SqlSource.Subselect(inner, sub.alias(), sub.frameName()),
+                SqlExpr.Column.of(sub.alias(), place));
+    }
+
+    /** Records the query sorts before their list is read ({@code ->sortBy(..)->take(2)->project(..)}): each one's place
+     *  is its place in that sort, the records it ties in the payload's order. */
+    private static @com.legend.base.Nullable Placed sorted(SqlSource.Subselect sub, SqlSelect records) {
+        Carried c = carried(records.withOrderBy(List.of()), false, true);
+        if (c == null) {
+            return null;
+        }
+        List<SqlSelect.SortKey> keys = keys(records.orderBy(), c.place());
+        SqlExpr place = new SqlExpr.WindowCall(new com.legend.sql.SqlAgg.RankingFn(com.legend.sql.SqlAgg.Fn.ROW_NUMBER,
+                List.of()), List.of(), keys.stream().map(k -> new SqlSelect.SortKey(k.expr(), k.ascending(),
+                        k.nullOrder(), null)).toList(), null);
+        return exposed(sub, new Carried(c.select().withOrderBy(keys), place), "__sorted");
+    }
+
+    private static List<SqlSelect.SortKey> keys(List<SqlSelect.SortKey> own, SqlExpr place) {
+        List<SqlSelect.SortKey> keys = new ArrayList<>(own);
+        keys.add(SqlSelect.SortKey.asc(place));
+        return keys;
+    }
+
+    private static boolean ownSort(SqlSelect s) {
+        return !s.orderBy().isEmpty() && !placeOrder(s.orderBy());
     }
 
     /** More than any list's elements, and less than a BIGINT holds of any payload's records. */
@@ -274,8 +309,9 @@ public final class DataSources {
             e = r.args().get(0);
         }
         if (e instanceof SqlExpr.Call row && row.fn() == SqlFn.PLUS
-                && row.args().get(0) instanceof SqlExpr.Call record && record.fn() == SqlFn.TIMES) {
-            e = record.args().get(0);   // a list's element's, its record's first
+                && row.args().get(0) instanceof SqlExpr.Call record && record.fn() == SqlFn.TIMES
+                && record.args().get(1) instanceof SqlExpr.IntLit lists && lists.value() == LONGEST_LIST) {
+            return true;   // a list's element's, its record's first
         }
         return e instanceof SqlExpr.Column c && c.name().equals(SqlSource.SourceUrl.PLACE);
     }

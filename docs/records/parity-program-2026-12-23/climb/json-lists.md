@@ -22,7 +22,10 @@ A list projected (`project([x|$x.key, x|$x.tags], ['k', 't'])`) has a row for ea
 record's, then the value's in its list. An empty list has one row with an empty cell. So does a list a function gives of
 one (`sort()`, `distinct()`, `concatenate`, `map`, an `if`), and a `take` or a `slice` keeps the first of those rows
 (`DataSources.elements`: each value read beside its place in the list). A query's `map` over the property is a map of the
-list (`Substitution.listOfADocument`): it was applied to the list as to one value, a raw error of DuckDB's. Lite put the list in one cell, for a list of
+list (`Substitution.listOfADocument`): it was applied to the list as to one value, a raw error of DuckDB's. An element a
+function gives nothing for has no row, and nothing after reads it (`CollectionLanes.buildsEmptySlots`, which knew only the
+lists a query writes). Under a sort of the query's own the values keep their order in each record, wherever the sort
+stands: Pure's sort is stable, and SQL's is not. Lite put the list in one cell, for a list of
 plain values too, but for `concatenate`, whose rows came in no order.
 
 legend-engine was asked (4.145.0) and answers none of these: any projection over a JSON connection is refused, "Found
@@ -49,6 +52,11 @@ of it, where legend-engine raises for a required property nothing reads.
 same rows, 27 refused by both. A null among a list's objects is one that gives nothing: an optional property read of it
 is no value, a required one raises.
 
+Two list functions one after the other over a projected list, every pair of 14 and 25, and a `take`: 556 queries on DuckDB
+and on SQLite, against the same computed in Python by Pure's rules: 522 the same rows in the same order, 34 refused by name
+(`sum`, `size` or `joinStrings` of a list that a `map` gives). 42 more, of other types, sorts, filters and cuts before and after
+the projection: none has other rows but the ones under "Seen beside it".
+
 In the stress corpus 28 refused tests answer the rows they expect, and none turns wrong.
 
 **Left.** Two lists side by side, as Pure combines them. SQLite, MariaDB, MySQL and BigQuery read a list's values by
@@ -60,6 +68,9 @@ inside a transform, `filter`, `take` and `drop` over one in a query's column; a 
 as it refuses lists elsewhere: its floor file has a line for each test.
 
 **Seen beside it, open.**
+- A class's `groupBy` by such a list groups by the whole list, where Pure groups by each value; an aggregate over one
+  (`agg(x|$x.tags, y|$y->count())`) is a raw error of the database's. Both as before.
+- `sortBy(x|1)`, a constant, is written `ORDER BY 1`, which a database reads as its first column.
 - `$src.firms.size->count()` is refused with a raw message (`serialize leaf 'p' references column 'aggregate
   ...count''`); `size()` answers.
 - `$src.a.b->isEmpty()`, where the object asked about is itself inside another, is refused with a raw message ("The type
@@ -71,6 +82,6 @@ as it refuses lists elsewhere: its floor file has a line for each test.
 `aPropertyIsReadThroughAListOfObjects`, `aReadThroughAListOfObjectsIsComputedOver`,
 `aDateOfAnObjectOfAListIsReadWithItsOffset`, `anObjectOfAListIsWhatItsClassSays`, `whatIsRequiredIsRequiredOfTheObjectAbove`,
 `theChecksOfAPathAreWrittenOnce`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
-`aProjectedListHasARowForEachValue`, `theFirstRowsOfAProjectedList`, `aListOfObjectsAsAValueIsRefused`.
+`aProjectedListHasARowForEachValue`, `theFirstRowsOfAProjectedList`, `aProjectedListUnderASort`, `aListOfObjectsAsAValueIsRefused`.
 `DataSourcesDeliveryTest.aProjectedListIsOrderedByItsRecordsPlaceThenItsElementsOnEveryDatabase`: the order in each
 database's SQL. H2 refuses a list as rows by name.

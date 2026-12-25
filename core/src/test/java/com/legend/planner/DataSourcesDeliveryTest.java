@@ -305,13 +305,28 @@ class DataSourcesDeliveryTest {
                                 true))));
         SqlSelect above = SqlSelect.starOf(new SqlSource.Subselect(projected.withLimit(2L), "t3", null))
                 .withWhere(new com.legend.sql.SqlExpr.BoolLit(true));
+        // the query's own sort first, the place after it; and records sorted and cut before their lists are read
+        SqlSelect sorted = projected.withOrderBy(List.of(SqlSelect.SortKey.asc(com.legend.sql.SqlExpr.Column.of("t0",
+                element)))).withLimit(2L);
+        assertEquals(2, ((SqlSelect) DataSources.inPayloadOrder(sorted)).orderBy().size(), "its own key, then the place");
+        SqlSource.SourceUrl payload = new SqlSource.SourceUrl(PAYLOAD, "t9", List.of(element),
+                SqlSource.SourceUrl.Form.ELEMENTS);
+        com.legend.sql.SqlExpr record = com.legend.sql.SqlExpr.Column.of("t9", element);
+        SqlSelect ofSorted = projected.withFrom(new SqlSource.Join(new SqlSource.Subselect(SqlSelect.starOf(payload)
+                .withProjections(List.of(new SqlSelect.Projection(record, "data", element)))
+                .withOrderBy(List.of(SqlSelect.SortKey.asc(record))).withLimit(2L), "t0", null), rows,
+                SqlSource.Join.Kind.LEFT_LATERAL, new com.legend.sql.SqlExpr.BoolLit(true)));
+        SqlSelect cut = (SqlSelect) ((SqlSource.Subselect) ((SqlSource.Join) ((SqlSelect) DataSources.inPayloadOrder(
+                ofSorted)).from()).left()).inner();
+        assertTrue(cut.projections().stream().anyMatch(x -> x.expr() instanceof com.legend.sql.SqlExpr.WindowCall),
+                "each record's place in the sort: " + cut);
         SqlSelect outer = (SqlSelect) DataSources.inPayloadOrder(above);
         assertTrue(outer.orderBy().size() == 1 && ((SqlSelect) ((SqlSource.Subselect) outer.from()).inner()).orderBy()
                 .size() == 1, "the limited list under a filter, and the filter above it: " + outer);
         assertEquals(List.of("e"), outer.outputs().stream().map(OutputCol::name).toList(), "no place in its rows");
         for (DatabaseType type : java.util.stream.Stream.concat(BOUND.keySet().stream(), INLINE.stream()).toList()) {
             SqlDialect dialect = dialect(type);
-            for (SqlSelect q : List.of(projected, projected.withLimit(2L), above)) {
+            for (SqlSelect q : List.of(projected, projected.withLimit(2L), above, sorted, ofSorted)) {
                 SqlQuery read = DataSources.read(q, dialect);
                 if (type == DatabaseType.H2) {
                     assertTrue(assertThrows(com.legend.sql.DialectCapability.class, () -> dialect.renderStatement(read))

@@ -2470,7 +2470,7 @@ public final class Lowerer {
                         String lat = nextAlias();
                         target = target.withFrom(new SqlSource.Join(
                                 target.from(),
-                                Fold.lateralElem(r.expr(),
+                                Fold.lateralElem(CollectionLanes.withoutEmptySlots(body, r.expr()),
                                         PureSql.type(elemT),
                                         nextAlias(), lat),
                                 SqlSource.Join.Kind.LEFT_LATERAL,

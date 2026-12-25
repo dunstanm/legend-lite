@@ -538,6 +538,15 @@ class JsonM2MIntegrationTest {
         assertProjected("$src.tags", "$x.p->map(t|$t + '!')", "", "a 2!, a 1!, a 3!, b 6!, b 7!, c null, d 8!, d 1!");
         assertProjected("$src.tags", "$x.p->sort()", "", "a 1, a 2, a 3, b 6, b 7, c null, d 1, d 8");
         assertProjected("$src.firms.tags", "$x.p->distinct()", "", "a m, a n, b k, c null, d null");
+        // what a function gives nothing for is no element: it has no row, and is not read by what comes after
+        String none = "$x.p->map(t|if($t == '1', |[], |$t + '!'))";
+        assertProjected("$src.tags", none, "", "a 2!, a 3!, b 6!, b 7!, c null, d 8!");
+        assertProjected("$src.tags", none, "->take(3)", "a 2!, a 3!, b 6!");
+        assertProjected("$src.tags", none + "->tail()", "", "a 3!, b 7!, c null, d null");
+        assertProjected("$src.tags", none + "->map(t|'k')", "", "a k, a k, b k, b k, c null, d k");
+        assertProjected("$src.tags->sort()", none + "->sort()", "", "a 2!, a 3!, b 6!, b 7!, c null, d 8!");
+        assertProjected("$src.tags", "$x.p->map(t|if($t == '1', |[], |[$t, $t]))", "",
+                "a 2, a 2, a 3, a 3, b 6, b 6, b 7, b 7, c null, d 8, d 8");
         // two lists side by side are not combined yet
         assertRaises("two many-valued TDS columns in one project", String.valueOf(assertThrows(
                 com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", LISTS),
@@ -556,6 +565,22 @@ class JsonM2MIntegrationTest {
         assertProjected("$src.tags", "->filter(r|$r.isNotNull('p'))->sort(desc('p'))->take(2)", "d 8, b 7");
     }
 
+    @Test
+    @DisplayName("under a sort of the query's own a projected list keeps its order in each record, wherever the sort stands")
+    void aProjectedListUnderASort() {
+        assertProjected("$src.tags", "->sort(desc('k'))", "d 8, d 1, c null, b 6, b 7, a 2, a 1, a 3");
+        assertProjected("$src.tags", "->sort(desc('k'))->take(4)", "d 8, d 1, c null, b 6");
+        assertProjected("$src.tags", "->take(4)->sort(desc('k'))", "b 6, a 2, a 1, a 3");
+        assertProjected("$src.tags", "->distinct()->sort(desc('k'))->take(2)", "d 8, d 1");
+        for (List<String> asked : List.of(List.of("->sortByReversed(x|$x.k)", "d 8, d 1, c null, b 6, b 7, a 2, a 1, a 3"),
+                List.of("->sortByReversed(x|$x.k)->take(3)", "d 8, d 1, c null, b 6, b 7"),
+                List.of("->sortByReversed(x|$x.k)->take(3)->filter(x|$x.p->isNotEmpty())", "d 8, d 1, b 6, b 7"),
+                List.of("->sortBy(x|$x.k->length())->take(2)", "a 2, a 1, a 3, b 6, b 7"))) {
+            assertEquals(asked.get(1), projected(orders("String[*]", "$src.tags", LISTS), "m::Out.all()" + asked.get(0)
+                    + "->project([x|$x.k, x|$x.p], ['k', 'p'])"), asked.get(0));
+        }
+    }
+
     private static final String LISTS = """
             [{"key":"a","tags":["2","1","3"],"main":{"code":"M","size":1,"tags":["q","p"]},
             "firms":[{"code":"F","size":1,"tags":["m","n"]},{"code":"G","size":2,"tags":["n"]}]},
@@ -569,10 +594,14 @@ class JsonM2MIntegrationTest {
     }
 
     private void assertProjected(String transform, String column, String then, String rows) {
-        assertEquals(rows, Lean.run(orders("String[*]", transform, LISTS), "m::Out.all()->project([x|$x.k, x|" + column
-                + "], ['k', 'p'])" + then, "m::R", connection).rows().stream()
+        assertEquals(rows, projected(orders("String[*]", transform, LISTS), "m::Out.all()->project([x|$x.k, x|" + column
+                + "], ['k', 'p'])" + then), transform + " " + column + then);
+    }
+
+    private String projected(String model, String query) {
+        return Lean.run(model, query, "m::R", connection).rows().stream()
                 .map(r -> r.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(" ")))
-                .collect(java.util.stream.Collectors.joining(", ")), transform + " " + column + then);
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     @Test
