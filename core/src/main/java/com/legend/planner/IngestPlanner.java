@@ -219,6 +219,8 @@ public final class IngestPlanner {
                                 where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
                                         + " one expression so far");
                     }
+                    // what it reads is what the host is told to land it after: datasets, as a refresh holds it to
+                    com.legend.compiler.spec.ViewReads.held(table.ctx(), view, inlined.getFirst());
                     if (com.legend.compiler.spec.ViewReads.incremental(inlined.getFirst())) {
                         throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming): a"
                                 + " live target keeps no batches, so an incremental view is for a history target");

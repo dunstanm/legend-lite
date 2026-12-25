@@ -245,6 +245,22 @@ class DuckDbIngestPlansTest {
             }
             """;
 
+    /** A function that reads a class, for a view to call. */
+    private static final String CLASSED = """
+            ###Pure
+            Class t::Trade { id: String[1]; }
+            function t::ids(): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+              t::Trade.all()->project(~[ID: x|$x.id])->from(t::M, t::RT)
+            }
+
+            ###Mapping
+            Mapping t::M ( *t::Trade: Relational { ~mainTable [t::DB]TRADES id: [t::DB]TRADES.ID } )
+
+            ###Runtime
+            Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::InTab ] ]; }
+            """;
+
     private static IngestPlanner.Plans viewPlans(com.legend.compiler.element.ModelContext ctx, String table) {
         return IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(ctx, "t::DB", "default",
                 table), "batch", "t::D");
@@ -336,6 +352,12 @@ class DuckDbIngestPlansTest {
         assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(ctx, "LATE")).getMessage().contains(
                 "the view t::Late.LATE reads the batches it has not read yet (|incoming): a live target keeps no batches, so"
                         + " an incremental view is for a history target"));
+        // what a function it calls reads is held as its own reads are: a class is no dataset, and the host would not
+        // be told which tables to land the view after
+        com.legend.compiler.element.ModelContext classed = com.legend.Compiler.compileModel(VIEWS.replace(
+                "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])", "|t::ids()") + CLASSED);
+        assertTrue(assertThrows(RuntimeException.class, () -> viewPlans(classed, "LATE")).getMessage().contains(
+                "the view t::Late.LATE's function reads a class: a view reads datasets, by #I{...}#"));
         // and a view's plans are asked for with the deployment its function is planned on
         assertTrue(assertThrows(IllegalArgumentException.class, () -> IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB,
                 new LoadPlanner.DeclaredTable(ctx, "t::DB", "default", "BIG"), "batch")).getMessage().contains(
