@@ -549,6 +549,7 @@
     "//core:driver_timeouts_test",
     "//core:instance_extreme_postgres_test",
     "//core:iq_parity_postgres_test",
+    "//core:kerberos_postgres_test",
     "//core:postgres_arm_test",
     "//core:server_pool_postgres_test",
     "//core:sql_parity_postgres_test",
@@ -1402,7 +1403,8 @@
    "//third_party/teavm_classlib:tests",
    "//tools/deps:arrow_closure_test",
    "//tools/engine-runner:smoke_test",
-   "//tools/metrics:tools_build_test"
+   "//tools/metrics:tools_build_test",
+   "//core:kerberos_postgres_test"
   ],
   "corpus_duckdb": [
    "//spec:corpus_duckdb_verdict",
@@ -1859,6 +1861,7 @@
   "//core:driver_timeouts_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
+  "//core:kerberos_postgres_test",
   "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",

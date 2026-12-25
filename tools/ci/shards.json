@@ -508,6 +508,7 @@
     "//compatibility/test-runner:stress_suites_h2",
     "//compatibility/test-runner:tests",
     "//core:iq_parity_test",
+    "//core:kerberos_postgres_test",
     "//core:server_pool_postgres_test",
     "//pct:pct_channel_b_lite_grammar",
     "//pct:pct_channel_b_mariadb_grammar",
@@ -1796,6 +1797,7 @@
    "//core:iq_syntax_cases_test",
    "//core:is_numeric_probe_test",
    "//core:javaclasses_test",
+   "//core:kerberos_postgres_test",
    "//core:keyed_expansion_conformance_test",
    "//core:lite_api_conformance_test",
    "//core:planner_on_java_base_test",
@@ -2401,6 +2403,7 @@
   ]
  },
  "unmeasured": [
+  "//core:kerberos_postgres_test",
   "//engine-client:cut_answer_test"
  ]
 }
