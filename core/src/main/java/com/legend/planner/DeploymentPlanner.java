@@ -682,6 +682,13 @@ public final class DeploymentPlanner {
         private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
+            for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                if (deployed.datasetNames(ctx).contains(d.name()) && d.preprocessors().stream().anyMatch(p ->
+                        !(p instanceof Protocol.PIngestOverwriteOnSnapshot))) {
+                    problems.add(where + "'s dataset " + ingest.qualifiedName() + "." + d.name() + " has its deliveries cleaned"
+                            + " (preprocessors=[ ... ]), which a live target does not do yet");
+                }
+            }
             boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest) || views) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();

@@ -82,6 +82,9 @@ public final class HistoryPlanner {
     /** The tables of the session's own that the datasets' files are read into, each by its number after this. */
     private static final String STAGED = "__landed_";
 
+    /** Where a row stands among its key's by their version, the highest first: a column of the session's own. */
+    private static final String HIGHEST = "__highest";
+
     private HistoryPlanner() {
     }
 
@@ -121,16 +124,17 @@ public final class HistoryPlanner {
             if (datasets.contains(d.name())) {
                 SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
                 DataRef named = Objects.requireNonNull(files.get(d.name()));
+                Cleaning cleaning = cleaning(d);
                 BatchLanding.Delivered delivered = layout == null
                         ? new BatchLanding.Delivered.Parquet(named.name(), Objects.requireNonNull(Objects.requireNonNull(
-                                declared.ingest().readMode()).format()).scanned().useVectorizedScanner())
+                                declared.ingest().readMode()).format()).scanned().useVectorizedScanner(), cleaning.trim())
                         : new BatchLanding.Delivered.Csv(named.name(), layout, WrittenTimes.of(declared, table,
-                                dialect.timestampColumnDigits()));
+                                dialect.timestampColumnDigits()), cleaning.trim());
                 DataRef.Format format = layout == null ? DataRef.Parquet.PARQUET : new DataRef.Csv(layout.delimiter(),
                         layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header());
                 landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1), delivered,
                         written(named, format), change(declared, d, mayBeEmpty.contains(d.name())),
-                        d.storageLayoutClusterColumns(), straight));
+                        d.storageLayoutClusterColumns(), straight, cleaning));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
@@ -162,12 +166,53 @@ public final class HistoryPlanner {
         return read != null && "Parquet".equals(read.formatType());
     }
 
+    /** How a dataset's delivery is cleaned as it lands, by its preprocessors: whether rows {@code alike} in every column
+     *  are one row; the column whose highest value says which of a key's rows is taken, or null; whether such a row is
+     *  taken only where that value is higher than its key's kept row has; and the whitespace its texts are read without. */
+    private record Cleaning(boolean alike, @Nullable String version, boolean increasing, BatchLanding.Trim trim) {
+
+        /** Whether it takes some of a file's rows and leaves others. */
+        boolean ofRows() {
+            return alike || version != null;
+        }
+
+        boolean any() {
+            return ofRows() || trim.leading() || trim.trailing();
+        }
+    }
+
+    private static Cleaning cleaning(Protocol.PIngestDataset d) {
+        Protocol.PIngestTakeMaxVersionFieldRecord highest = d.preprocessors().stream()
+                .filter(Protocol.PIngestTakeMaxVersionFieldRecord.class::isInstance)
+                .map(Protocol.PIngestTakeMaxVersionFieldRecord.class::cast).findFirst().orElse(null);
+        return new Cleaning(d.preprocessors().stream().anyMatch(
+                Protocol.PIngestFilterOutExactDuplicateRecords.class::isInstance), highest == null ? null
+                        : highest.versionField(), highest != null && highest.requireIncreasingVersion(),
+                new BatchLanding.Trim(d.preprocessors().stream().anyMatch(
+                        Protocol.PIngestTrimLeadingWhitespace.class::isInstance), d.preprocessors().stream().anyMatch(
+                                Protocol.PIngestTrimTrailingWhitespace.class::isInstance)));
+    }
+
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
      *  what its file is read into, how its ingest has its file read, the file its rows of this batch are in, what they do
-     *  to the rows it keeps, the columns the model has it sorted by, and whether its database reads a file
-     *  {@code straight} into a table it keeps. */
+     *  to the rows it keeps, the columns the model has it sorted by, whether its database reads a file {@code straight}
+     *  into a table it keeps, and how its delivery is cleaned. */
     private record Landing(SqlDdl.CreateTable table, String name, String staged, BatchLanding.Delivered delivered,
-            DataRef file, Change change, List<String> order, boolean straight) {
+            DataRef file, Change change, List<String> order, boolean straight, Cleaning cleaning) {
+
+        /** The name of what its file is read into: where its rows are cleaned, a table they are taken from on their way
+         *  to {@link #staged}. */
+        String arrived() {
+            return cleaning.ofRows() ? staged + "_all" : staged;
+        }
+
+        /** What it stages, as columns of a table of the session's own that names each as written and has no key: a key
+         *  two of a file's rows have is refused by name, not by the table. */
+        List<SqlDdl.Column> waiting() {
+            Stream<SqlDdl.Column> all = digest() == null ? brought().stream() : Stream.concat(brought().stream(),
+                    Stream.of(Objects.requireNonNull(digest()).column()));
+            return all.map(c -> new SqlDdl.Column(c.name(), true, c.type(), c.notNull(), false)).toList();
+        }
 
         /** The dataset's own columns. */
         List<SqlDdl.Column> own() {
@@ -205,7 +250,7 @@ public final class HistoryPlanner {
         /** Its file's rows wait in the session, to be compared with those its table keeps or to be put in order, or since
          *  its database reads none straight into a table it keeps. */
         boolean waits() {
-            return change.compares() || !order.isEmpty() || !straight;
+            return change.compares() || !order.isEmpty() || !straight || cleaning.ofRows();
         }
 
         /** What its table is kept sorted by: what the model says, a time by its day; or else, where its rows are compared, its
@@ -230,6 +275,10 @@ public final class HistoryPlanner {
             List<Object> read = new ArrayList<>(List.of(m.scope()));
             if (m.deletes() != null) {
                 read.add(List.of(m.deletes().deleteField(), m.deletes().deleteValues()));
+            }
+            if (cleaning.any()) {
+                read.add(Arrays.asList("cleaned", cleaning.alike(), cleaning.version(), cleaning.increasing(),
+                        cleaning.trim().leading(), cleaning.trim().trailing()));
             }
             if (!(delivered instanceof BatchLanding.Delivered.Csv csv)) {
                 return Json.toCompact(read);
@@ -340,6 +389,25 @@ public final class HistoryPlanner {
         if (Boolean.TRUE.equals(Objects.requireNonNull(read.format()).scanned().replaceInvalidCharacters())) {
             return "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of them"
                     + " is replaced";
+        }
+        Cleaning cleaning = cleaning(d);
+        if (cleaning.any() && !landingOn(type).cleansADelivery()) {
+            return "has its deliveries cleaned (preprocessors=[ ... ]), which lite does not do on a " + type
+                    + " database yet";
+        }
+        if (d.preprocessors().stream().anyMatch(Protocol.PIngestTakeMaxVersionFieldRecord.class::isInstance)) {
+            String highest = "says " + IngestWords.TAKE_MAX_VERSION_FIELD_RECORD;
+            if (cleaning.version() == null) {
+                return highest + " and no versionField: which column says a row's version is not public";
+            }
+            if (d.primaryKey().isEmpty()) {
+                return highest + " and names no key (pk=[ ... ]): the highest version is each key's";
+            }
+            if (cleaning.increasing() && (appended || snapshot(read))) {
+                return highest + " with requireIncreasingVersion=true, which only an incremental dataset takes (Delta<...>,"
+                        + " writeMode=BatchMilestoned): " + (appended ? "an appended one keeps every row, and has no one"
+                                + " row of a key to be higher than" : "a snapshot is the whole set, each row its key's own");
+            }
         }
         List<String> own = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
         String field = read.deleteIndicator() == null ? null : read.deleteIndicator().deleteField();
@@ -567,8 +635,78 @@ public final class HistoryPlanner {
         /** {@code row} is true of the kept row {@code t}, which has each of the {@code shared} columns as some row of
          *  {@code l}'s file has it: said beside what says it already where the database looks through all the others
          *  otherwise. */
-        SqlExpr among(Landing l, List<SqlDdl.Column> shared, SqlExpr row) {
+        final SqlExpr among(Landing l, List<SqlDdl.Column> shared, SqlExpr row) {
+            return among(l, shared, row, staged(l));
+        }
+
+        /** {@link #among(Landing, List, SqlExpr)}, the file's rows read from {@code rows}. */
+        SqlExpr among(Landing l, List<SqlDdl.Column> shared, SqlExpr row, SqlSource rows) {
             return row;
+        }
+
+        /** Every row of {@code l}'s file, as {@code s}, where its rows are cleaned on their way to be staged. */
+        static SqlSource arrived(Landing l) {
+            return read(temporary(l.arrived(), List.of()), "s");
+        }
+
+        /** {@code l}'s staged rows made of those that arrived: each once where rows the same in every column are one row; of
+         *  a key's rows the one of the highest version; and, where a version must increase, none whose key's kept row has
+         *  one as high. Two rows of a key with the same highest version both wait, and are refused as any key twice is. The
+         *  table they wait in is there already ({@link #waiting}). */
+        final void clean(Landing l) {
+            Cleaning cleaning = l.cleaning();
+            List<String> names = l.waiting().stream().map(SqlDdl.Column::name).toList();
+            List<SqlSelect.Projection> columns = names.stream().map(n -> new SqlSelect.Projection(staged(n), n, null))
+                    .toList();
+            SqlSelect rows = select(arrived(l), null, columns);
+            String version = cleaning.version();
+            if (version == null) {
+                rows = rows.withDistinct();
+            } else {
+                SqlSelect ranked = select(arrived(l), null, Stream.concat(columns.stream(), Stream.of(value(HIGHEST,
+                        SqlType.Scalar.BIGINT, new SqlExpr.WindowCall(new SqlAgg.RankingFn(SqlAgg.Fn.DENSE_RANK, List.of()),
+                                l.key().stream().map(k -> staged(k.name())).toList(), List.of(new SqlSelect.SortKey(
+                                        staged(version), false, null, null)), null)))).toList());
+                SqlExpr taken = EqSame.ofThePlansOwn(staged(HIGHEST), new SqlExpr.IntLit(1));
+                if (cleaning.increasing()) {
+                    SqlDdl.Column kept = l.column(version);
+                    taken = and(taken, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(and(among(l, l.key(), open(),
+                            arrived(l)), same(l.key())), SqlExpr.Call.of(SqlFn.GREATER_EQUAL, SqlExpr.Column.physical("t",
+                                    kept.name(), kept.declaredQuoted()), staged(version))), List.of(one())))));
+                }
+                rows = select(new SqlSource.Subselect(cleaning.alike() ? ranked.withDistinct() : ranked, "s", null), taken,
+                        columns);
+            }
+            write(new SqlDml.InsertSelect(null, l.staged(), NameQuoting.BARE, names, new LinkedHashSet<>(names), rows));
+        }
+
+        /** The table {@code l}'s cleaned rows wait in, made as its file is read: before the batch takes its turn, since on
+         *  one database the making of a table ends a transaction, and a batch refused after it would keep its number. */
+        final void waiting(Landing l) {
+            make(temporary(l.staged(), l.waiting()));
+        }
+
+        /** A table of the session's own, made. */
+        abstract void make(SqlDdl.CreateTable table);
+
+        /** {@code l}'s file has one key in two of its rows. */
+        final Stream<SqlExpr.Case.When> twice(Landing l) {
+            if (l.key().isEmpty()) {
+                return Stream.of();
+            }
+            SqlSelect twice = select(staged(l), null, List.of(one())).withGroupBy(l.key().stream().map(c -> staged(c.name()))
+                    .toList()).withHaving(SqlExpr.Call.of(SqlFn.GREATER, new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false,
+                            List.of()), new SqlExpr.IntLit(1)));
+            return Stream.of(new SqlExpr.Case.When(new SqlExpr.Exists(twice), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+                    RaiseKind.FILE_KEY_TWICE, List.of(text(l.file().name()), text(l.key().stream().map(SqlDdl.Column::name)
+                            .collect(Collectors.joining(", "))))))));
+        }
+
+        /** {@code counts}, with what {@code l}'s file brought counted of the rows that arrived, where they are cleaned: a
+         *  delivery brought every row its file has. */
+        private Counts ofTheFile(Landing l, Counts counts) {
+            return !l.cleaning().ofRows() ? counts : new Counts(cross(counts.from(), tally("f", arrived(l), null,
+                    List.of(counted("n")))), inner("f", "n"), counts.inserted(), counts.updated(), counts.terminated());
         }
 
         /** {@code row} is true of the staged row {@code s}, which is not marked deleted. */
@@ -673,7 +811,7 @@ public final class HistoryPlanner {
             if (l.change() instanceof Change.Milestoned m) {
                 file.addAll(List.of(text(FILE_READ), text(l.read(m))));
             }
-            Counts counts = counts(l);
+            Counts counts = ofTheFile(l, counts(l));
             List<SqlSelect.Projection> row = List.of(
                     value("table_name", SqlType.Scalar.VARCHAR, text(l.name())),
                     value("batch_start_ts_utc", SqlType.Scalar.TIMESTAMP, now()),
@@ -943,16 +1081,34 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file read into a table of the session's own. */
         private void read(Landing l) {
+            // rows that are cleaned arrive in a table with no key: a key two of them have is no error there
+            List<SqlDdl.Column> columns = !l.cleaning().ofRows() ? l.brought() : l.brought().stream().map(c ->
+                    new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(), c.notNull(), false)).toList();
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(l.file(), landing.staging(
-                    temporary(l.staged(), l.brought()), l.change().compares() ? l.digest() : null, l.delivered())), target));
+                    temporary(l.arrived(), columns), l.change().compares() ? l.digest() : null, l.delivered())), target));
+            if (l.cleaning().ofRows()) {
+                waiting(l);
+            }
         }
 
         /** {@code l}'s staged rows put with those its table keeps. */
         private void land(Landing l) {
+            if (l.cleaning().ofRows()) {
+                clean(l);
+                refuse(twice(l).toList());
+            }
             refuse(Stream.concat(empty(l), again(l)).toList());
             record(l);
             merge(l);
             drop(l.staged());
+            if (l.cleaning().ofRows()) {
+                drop(l.arrived());
+            }
+        }
+
+        @Override
+        void make(SqlDdl.CreateTable table) {
+            ddl(table);
         }
 
         @Override
@@ -1039,6 +1195,11 @@ public final class HistoryPlanner {
             landings.forEach(l -> acts.add(new LandingInOneText.Act.Kept(kept(l), l.laid(),
                     l.change() instanceof Change.Append ? null : l.open())));
             List<LandingInOneText.Act> before = gathered();
+            // in the batch's turn: a version that must increase is asked of the rows the table keeps then
+            landings.stream().filter(l -> l.cleaning().ofRows()).forEach(l -> {
+                clean(l);
+                refuse(twice(l).toList());
+            });
             landings.forEach(l -> refuse(Stream.concat(l.waits() ? empty(l) : Stream.of(), again(l)).toList()));
             List<LandingInOneText.Act> asked = gathered();
             landings.forEach(this::land);
@@ -1062,7 +1223,12 @@ public final class HistoryPlanner {
         }
 
         private static LandingInOneText.Sent sent(Landing l) {
-            return new LandingInOneText.Sent(l.staged(), l.delivered(), l.brought());
+            return new LandingInOneText.Sent(l.arrived(), l.delivered(), l.brought());
+        }
+
+        @Override
+        void make(SqlDdl.CreateTable table) {
+            acts.add(new LandingInOneText.Act.Own(table));
         }
 
         /** {@code l}'s file checked, and its rows read into the session where they wait there. */
@@ -1072,7 +1238,11 @@ public final class HistoryPlanner {
             }
             if (l.waits()) {
                 acts.add(new LandingInOneText.Act.Staged(sent(l), l.digest()));
-                refuse(twice(l).toList());
+                if (l.cleaning().ofRows()) {
+                    waiting(l);
+                } else {
+                    refuse(twice(l).toList());
+                }
             }
         }
 
@@ -1092,19 +1262,6 @@ public final class HistoryPlanner {
                 }
             }
             record(l);
-        }
-
-        /** {@code l}'s file has one key in two of its rows. */
-        private Stream<SqlExpr.Case.When> twice(Landing l) {
-            if (l.key().isEmpty()) {
-                return Stream.of();
-            }
-            SqlSelect twice = select(staged(l), null, List.of(one())).withGroupBy(l.key().stream().map(c -> staged(c.name()))
-                    .toList()).withHaving(SqlExpr.Call.of(SqlFn.GREATER, new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false,
-                            List.of()), new SqlExpr.IntLit(1)));
-            return Stream.of(new SqlExpr.Case.When(new SqlExpr.Exists(twice), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
-                    RaiseKind.FILE_KEY_TWICE, List.of(text(l.file().name()), text(l.key().stream().map(SqlDdl.Column::name)
-                            .collect(Collectors.joining(", "))))))));
         }
 
         @Override
@@ -1146,9 +1303,9 @@ public final class HistoryPlanner {
         /** {@inheritDoc} What the table is sorted by of them, each by itself: it tells the database what files of its own to
          *  leave alone. */
         @Override
-        SqlExpr among(Landing l, List<SqlDdl.Column> shared, SqlExpr row) {
+        SqlExpr among(Landing l, List<SqlDdl.Column> shared, SqlExpr row, SqlSource rows) {
             return l.laid().stream().filter(p -> shared.contains(p.column())).map(p -> EqSame.ofThePlansOwn(its(p,
-                    SqlExpr.Column.physical("t", p.column().name(), p.column().declaredQuoted())), select(staged(l), null,
+                    SqlExpr.Column.physical("t", p.column().name(), p.column().declaredQuoted())), select(rows, null,
                             List.of(new SqlSelect.Projection(its(p, staged(p.column().name())), p.column().name(), null)))))
                     .reduce(row, Batch::and);
         }

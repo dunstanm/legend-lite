@@ -73,6 +73,16 @@ final class PostgresBatchLanding extends LandingInSteps {
         return "which a Postgres database's own reader does not read";
     }
 
+    @Override
+    public boolean cleansADelivery() {
+        return true;
+    }
+
+    @Override
+    String whitespace() {
+        return "E' \\t\\n\\r'";
+    }
+
     /** {@inheritDoc} Its {@code COPY} leaves out one, until version 18. */
     @Override
     public int mostHeaderLines() {
@@ -103,11 +113,12 @@ final class PostgresBatchLanding extends LandingInSteps {
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
             List<String> values = new ArrayList<>();
             for (SqlDdl.Column c : columns) {
-                String value = fromText(c, name(c), file);
+                String cell = trimmed(c, name(c), file);
+                String value = fromText(c, cell, file);
                 read.add(name(c) + " " + (value != null ? "TEXT" : dialect.ddlType(c.type()))
                         + (c.type() instanceof SqlDdl.ColumnType.Scaled ? " CHECK (" + name(c) + " <> 'NaN')" : "")
                         + dialect.ddlNullability(c.primaryKey() || c.notNull()));
-                values.add((value == null ? name(c) : value) + " AS " + name(c));
+                values.add((value == null ? cell : value) + " AS " + name(c));
             }
             List<String> then = new ArrayList<>(List.of("INSERT INTO " + named(staged) + " SELECT v.*"
                     + (digest == null ? "" : ", " + md5(digest.of())) + " FROM (SELECT " + String.join(", ", values)

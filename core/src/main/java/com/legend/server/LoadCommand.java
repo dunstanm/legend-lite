@@ -69,7 +69,8 @@ final class LoadCommand {
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,
-            changed and ended.
+            changed and ended. Where a dataset's preprocessors clean a delivery (rows the same in every column, the
+            highest version of a key, the whitespace at a text's ends), its file's rows are counted before that.
             Exits with 0 where the delivery has landed, 1 where it is refused or fails, 2 where this command line is wrong.
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and

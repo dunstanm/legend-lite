@@ -87,3 +87,6 @@ write("times", {
     "USZ": pa.array([last.replace(tzinfo=utc), first.replace(tzinfo=utc), None], pa.timestamp("us", tz="UTC")),
     "NSZ": pa.array(nanos, pa.timestamp("ns", tz="UTC")),
 })
+# texts with whitespace at their ends, and one that is nothing else
+write("padded", {"ID": pa.array([" ab ", "abc   "], pa.string()), "NAME": pa.array([" x y\t", "  \n "], pa.string()),
+                 "N": pa.array([1, 2], pa.int64())})
