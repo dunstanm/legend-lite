@@ -267,11 +267,11 @@ class AccessPointPlannerTest {
         says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::On").sql(), "= " + principal);
         says(made.apply(FILE, "VIEW t__Desk.mine "), "= current_user");
         says(made.apply(FILE, "MACRO t__Desk.mine_up_to("), "= current_user");
-        // Snowflake is asked, before any is made, whether it tells a view a user: a view made, read and dropped, and
-        // only then the answer judged
+        // Snowflake is asked, before any is made, whether it tells a view a user: a view of the session's own made, read
+        // and dropped, and only then the answer judged
         List<String> sent = statements(AccessPointPlanner.deploy(model(ACCOUNT, points), "t::On"));
         String probe = "\"T__DESK\".\"LEGEND_LITE$READER\"";
-        String asked = "CREATE OR REPLACE SECURE VIEW " + probe + " AS SELECT " + principal + " AS \"WHO\" ->> SELECT \"WHO\""
+        String asked = "CREATE OR REPLACE SECURE TEMPORARY VIEW " + probe + " AS SELECT " + principal + " AS \"WHO\" ->> SELECT \"WHO\""
                 + " FROM " + probe + " ->> DROP VIEW " + probe + " ->> SELECT CASE WHEN \"WHO\" IS NULL THEN ";
         List<String> probes = sent.stream().filter(s -> s.startsWith(asked)).toList();
         assertEquals(1, probes.size(), sent.toString());

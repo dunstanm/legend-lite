@@ -132,9 +132,10 @@ python build in on client side / Server needs to do auth delegation as the origi
    privilege on the account", and: "In any other context, the function returns NULL." On the test account a secure view
    and a secure function are told the user. Where an account's deploying role is told none, a filter on the reader
    would give every reader no rows and say nothing. So a deploy with an access point that asks who reads it first makes
-   a secure view of that question, owned as the views it is about to make, reads it, drops it, and only then judges the
-   answer: where it is no user the deploy stops and names those access points, before any is made and with no view
-   left behind. One statement: by hand 1.1 to 1.5 s, in a deploy that takes seven to ten.
+   a secure view of that question, its session's own (a temporary one, so that two deploys at once do not meet) and
+   owned as the views it is about to make, reads it, drops it, and only then judges the answer: where it is no user the
+   deploy stops and names those access points, before any is made and with no view left behind. One statement: by hand
+   1.1 to 1.5 s, in a deploy that takes seven to ten.
 6. **DuckDB** writes `current_user`, as lite's own statements do there. A DuckDB file has no users to tell apart.
 7. **The protected kind.** A view or a function whose text asks who reads it is made as the kind its database lets no
    reader see behind, and no other is: a view `WITH (security_barrier)` on Postgres (a function there is closed
