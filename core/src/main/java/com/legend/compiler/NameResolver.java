@@ -1332,8 +1332,7 @@ public final class NameResolver {
                 }
                 yield new ClassMapping.Relational(className, r.setId(), r.extendsSetId(),
                         r.root(), mainTable, filter, r.distinct(),
-                        groupBy, primaryKey, props, r.sourceUrl(),
-                        r.propertyTargetSets(), agg);
+                        groupBy, primaryKey, props, r.propertyTargetSets(), agg);
             }
             case ClassMapping.Union u -> {
                 String className = resolveName(u.className(), scope);

@@ -568,7 +568,7 @@ public final class SubselectPrune {
                 yield kept == null ? c : new SqlSource.Cte(c.name(), c.alias(), kept);
             }
             case SqlSource.Held h -> h;   // a table its session holds: its columns are its own step's
-            case SqlSource.SourceUrl u -> u;
+            case SqlSource.SourceUrl u -> withoutUnreadPlace(u, r);
             case SqlSource.RawSql raw -> raw;   // carried text: a leaf
             case SqlSource.GridReport g -> g;   // a leaf
             case SqlSource.Catalog c -> c;   // a leaf
@@ -608,6 +608,17 @@ public final class SubselectPrune {
             case SqlSource.Values v -> v;
             case SqlSource.ListElements le -> le;
         };
+    }
+
+    /** A JSON source without its records' places where nothing reads them: the database computes each. */
+    private static SqlSource.SourceUrl withoutUnreadPlace(SqlSource.SourceUrl u, Refs r) {
+        String place = SqlSource.SourceUrl.PLACE;
+        if (!u.placed() || r.starred().contains("*") || r.starred().contains(u.alias())
+                || r.unqualified().contains(place) || r.cols().getOrDefault(u.alias(), Set.of()).contains(place)) {
+            return u;
+        }
+        return new SqlSource.SourceUrl(u.url(), u.alias(),
+                u.outputs().stream().filter(o -> !o.name().equals(place)).toList(), u.form());
     }
 
     /** UNION inner: positions unreferenced under the subselect's alias
