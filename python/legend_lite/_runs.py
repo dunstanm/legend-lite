@@ -174,7 +174,8 @@ def run_write(plan: PlanText, connection: Any) -> None:
         send(connection, sql)
     with _transaction(connection, target["transaction"]):
         for step in steps:
-            send(connection, from_plan(step["sql"]["statement"]), list(statement_params(step["sql"])))
+            sql = step["sql"]
+            send(connection, from_plan(sql["statement"]), list(statement_params(sql)), sql.get("sites"))
 
 
 @contextlib.contextmanager

@@ -476,6 +476,18 @@ class ASnapshotsCopyTest(unittest.TestCase):
         self.assertEqual(witness.received[-1], "ROLLBACK")
         self.assertEqual(self.con.execute("SELECT * FROM kept").fetchall(), [(9, "z", 9.5)])
 
+    def test_two_plans_of_one_text_each_say_what_their_own_raise_means(self):
+        plan = json.loads(compiler.snap_copy({"databaseType": "DuckDB", **_pull(), "table": "copied"}))
+        raising = plan["root"]["steps"][-1]["sql"]
+        raising["statement"] = "SELECT error(chr(31) || chr(28) || 'LG#1' || chr(31))"
+        said = {"DIVIDE_BY_ZERO": "Division by zero", "RANGE_STEP_ZERO": "range step must not be 0"}
+        for kind, words in [*said.items(), *said.items()]:
+            raising["sites"] = [{"n": 1, "kind": kind, "operands": []}]
+            written = plan_from_answer(json.dumps({**plan, "raises": [kind]}))
+            with self.assertRaises(duckdb.Error) as raised:
+                projects.run_write(written, Database(self.con))
+            self.assertEqual(str(raised.exception), words)
+
     def test_any_other_plan_and_a_request_carrying_a_statement_are_refused_by_name(self):
         with self.assertRaises(LegendError) as refused:
             compiler.snap_copy({"databaseType": "DuckDB", **_pull(), "sql": "SELECT 1", "table": "t"})

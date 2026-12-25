@@ -521,6 +521,7 @@ export class DuckDbEngine implements QueryEngine {
     epoch: number,
     signal?: AbortSignal,
     params: readonly (string | number | bigint | boolean | null)[] = [],
+    sites?: readonly Site[],
   ): Promise<RawTable> {
     // a run's, on Node: refused at the send primitives (#whole, #batches, #bound: run-frame.ts sending), DuckDB's one
     // choke point (PlannedSqlTest's DATABASE_SENDS)
@@ -535,10 +536,10 @@ export class DuckDbEngine implements QueryEngine {
       const started = performance.now();
       if (this.#streams()) {
         const acc = new BatchAccumulator();
-        await this.#batches(sql, signal, (batch) => acc.add(batch), bound);
+        await this.#batches(sql, signal, (batch) => acc.add(batch), bound, sites);
         return acc.build(epoch, performance.now() - started);
       }
-      return this.#whole(sql, epoch, signal, started, bound);
+      return this.#whole(sql, epoch, signal, started, bound, sites);
     });
   }
 
@@ -674,6 +675,7 @@ export class DuckDbEngine implements QueryEngine {
     signal: AbortSignal | undefined,
     onBatch: (batch: ArrowishTable) => void,
     params: readonly (string | number | bigint | boolean | null)[] = [],
+    sites?: readonly Site[],
   ): Promise<void> {
     sending("DuckDB's connection");
     const send = this.#conn.send;
@@ -696,7 +698,7 @@ export class DuckDbEngine implements QueryEngine {
       batches = params.length === 0 ? await send.call(this.#conn, sql) : this.#bound(sql, params);
     } catch (cause) {
       if (signal?.aborted) throw signal.reason ?? cause;
-      throw this.#failed(cause, sql);
+      throw this.#failed(cause, sql, sites);
     }
 
     try {
@@ -712,7 +714,7 @@ export class DuckDbEngine implements QueryEngine {
         await cancel();
         throw signal.reason ?? cause;
       }
-      throw this.#failed(cause, sql);
+      throw this.#failed(cause, sql, sites);
     }
 
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');

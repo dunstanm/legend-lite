@@ -78,9 +78,10 @@ export interface QueryEngine {
    * values, no types. Same `signal` rules. `params`: the values its `?`s bind, in order (a plan's data: payloads,
    * plan-params.ts, the tenets audit's M3; a run's parameters, typed by their declarations, plan-runner.ts
    * checkParameters: 2026-11-17, the edge program's HOST stream); an engine that binds none refuses them by name, never
-   * runs the text alone.
+   * runs the text alone. `sites`: what its raises mean, where its plan gives them.
    */
-  run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: readonly (string | number | bigint | boolean | null)[]): Promise<RawTable>;
+  run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: readonly (string | number | bigint | boolean | null)[],
+    sites?: readonly Site[]): Promise<RawTable>;
   close(): Promise<void>;
 }
 
