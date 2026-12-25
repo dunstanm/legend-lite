@@ -247,7 +247,20 @@ class HistoryPlannerTest {
             assertTrue(document(ctx, fits) != null, fits);
         }
         assertEquals("{\"day\":\"2026-12-24\",\"rows\":7}", document(ctx, "{'rows': 7, 'at': null, 'day': '2026-12-24'}").text());
+        // one document is one text: whatever its members' order, in it or in its class, and however a value is written
+        String one = "{'day': '2026-12-24', 'at': '2026-12-24T17:30:00Z', 'rate': 1.0, 'fee': 0.10, 'desks': []}";
+        assertEquals("{\"at\":\"2026-12-24T17:30:00\",\"day\":\"2026-12-24\",\"fee\":0.1,\"rate\":1}", document(ctx, one)
+                .text());
+        ModelContext turned = model(classes.replace("day: StrictDate[1]; at: DateTime[0..1];", "at: DateTime[0..1]; day:"
+                + " StrictDate[1];") + "###Lakehouse\n" + appended(TRADES).replace(" [", " batchAttributesType=t::Info ["),
+                "t::Trades", "t::File");
+        assertEquals(document(ctx, one), document(turned, "{'fee': 0.1, 'rate': 1, 'at': '2026-12-24T17:30',"
+                + " 'day': '2026-12-24'}"));
         Map<String, String> refused = new LinkedHashMap<>();
+        // what a database would not read back
+        refused.put("{'day': '+12026-12-24'}", "which is no StrictDate");
+        refused.put("{'day': '2026-12-24', 'at': '2026-12-24T17:30:00.123456789'}", "which is no DateTime");
+        refused.put("{'day': '2026-12-24', 'rate': 1e400}", "which is no Float");
         refused.put("{}", "it says no day, which a t::Info always has");
         refused.put("{'day': null}", "it says no day, which a t::Info always has");
         refused.put("{'day': '2026-12-24', 'dya': 1}", "t::Info has no property dya (it has day, at, upTo, session,");

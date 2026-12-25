@@ -594,14 +594,16 @@ abstract class HistoryLoads {
      *  again must say the same, in whatever order; and a batch may say nothing. */
     @Test
     void aBatchKeepsWhatItSaysOfItself() throws Exception {
-        Project p = new Project(database(), "t::One", "Delta<" + HEADED + "> writeMode=AppendOnly"
-                + " batchAttributesType=t::Info", "[ T( ID: BigInt ); ]", """
+        Db database = database();
+        String lands = "Delta<" + HEADED + "> writeMode=AppendOnly batchAttributesType=t::Info";
+        String classes = """
                 ###Pure
                 Class t::Source { system: String[1]; }
                 Class t::Info
                 { day: StrictDate[1]; at: DateTime[0..1]; rows: Integer[0..1]; fee: Decimal[0..1]; note: String[0..1];
                   source: t::Source[0..1]; }
-                """);
+                """;
+        Project p = new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]", classes);
         String full = "{\"day\": \"2026-12-24\", \"at\": \"2026-12-24T17:30:00Z\", \"rows\": 9007199254740993, \"fee\": 0.10,"
                 + " \"note\": \"it's $$ \\\\ \\\"é\\\"\", \"source\": {\"system\": \"eod\"}}";
         assertEquals(List.of("T,1,false,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
@@ -618,6 +620,9 @@ abstract class HistoryLoads {
         List<String> landed = p.everything();
         assertEquals(List.of("T,1,true,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
         assertEquals(List.of("T,2,true,1,1,0,0"), p.saying("{\"day\": \"2026-12-25\"}", "two", "ID\n2\n"));
+        assertEquals(List.of("T,1,true,1,1,0,0"), new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]",
+                classes.replace("day: StrictDate[1]; at: DateTime[0..1];", "at: DateTime[0..1]; day: StrictDate[1];"))
+                .saying(full, "one", "ID\n1\n"), "its class's properties in another order");
         String words = "has landed with other batch attributes";
         for (String other : Arrays.asList(full.replace("0.10", "0.11"), null)) {
             assertTrue(refused("another document", () -> p.saying(other, "one", "ID\n1\n")).contains("the request one "
