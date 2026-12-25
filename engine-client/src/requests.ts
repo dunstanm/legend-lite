@@ -166,16 +166,20 @@ export interface FileLoadRequest {
 /**
  * A COMMAND ON A DEPLOYMENT, as the planner is asked for its plan (lite's API's deployment/plan): a load of an ingest's
  * files, a refresh of its views, or a deploy of the access points. A file is said by its name, its size and its SHA-256:
- * the planner reads none.
+ * the planner reads none. Or by its address, where the deployment's database reads it by itself (a Snowflake one, from a
+ * path on a stage or a public s3:// address), with its SHA-256 where the caller has read it.
  */
 export type DeploymentCommand =
   | {
     readonly load: {
       readonly ingest: string;
-      readonly files: readonly { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }[];
+      readonly files: readonly (
+        | { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }
+        | { readonly dataset: string; readonly address: string; readonly digest?: string }
+      )[];
       /** The datasets whose snapshot may be empty. */
       readonly mayBeEmpty?: readonly string[];
-      /** The delivery's id: made of its files' digests where none is said. */
+      /** The delivery's id: made of its files' digests where none is said, and needed where one has none. */
       readonly request?: string;
     };
   }

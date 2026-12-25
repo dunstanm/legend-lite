@@ -179,6 +179,12 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_KEY_TWICE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_NOT_THERE: [
+    { arity: 1, emptySlot: -1, template: 'there is no file at \'%1$s\'', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_REPLACED: [
+    { arity: 1, emptySlot: -1, template: 'the file \'%1$s\' was replaced while it was read: load it again', slots: [], shape: 'TEMPLATE' },
+  ],
   TIME_ZONE_NOT_KNOWN: [
     { arity: 1, emptySlot: -1, template: 'the database has no time zone named %1$s', slots: [], shape: 'TEMPLATE' },
   ],

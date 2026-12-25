@@ -343,6 +343,8 @@ class SentStatementsAreThePlansTest {
                         out.addAll(reads.statements());
                         out.addAll(reads.after());
                     }
+                    case ExecutionPlan.LoadStep.Located l -> throw new IllegalStateException("no file read where it is in"
+                            + " these plans");
                     case ExecutionPlan.LoadStep.Bound b -> throw new IllegalStateException("no host's bound statement"
                             + " in these plans");
                     case ExecutionPlan.LoadStep.Stream r -> throw new IllegalStateException("no host's stream in these"
