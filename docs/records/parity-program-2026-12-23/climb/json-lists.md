@@ -1,38 +1,41 @@
-# A list inside a runtime's JSON is a list
+# A property is read through a list of objects in a runtime's JSON
 
-**What was wrong.** A class whose objects a runtime gives as JSON (`JsonModelConnection`) may declare lists: of values
-(`tags: String[*]`) and of objects (`firms: Firm[*]`). Lite read each property of a record as one value. A fetch of the
-list answered its text (`"tags":"[\"x\",\"y\"]"`), `size()` was 1, `contains('x')` was false, and a property read through a
-list of objects (`$src.firms.name`) was null for every record. Nothing said so.
+**What was wrong.** A class whose objects a runtime gives as JSON (`JsonModelConnection`) may declare a list of objects
+(`firms: Firm[*]`). A property read through one (`$src.firms.name`) was computed over nothing until the runtime's JSON
+was read from the runtime (`json-connections.md`), and refused by name since; so was whether such a list is empty.
+(A list of plain values, `tags: String[*]`, is read since #535.)
 
-**Measured.** 68 transforms of a model-to-model mapping over such a class, each asked of legend-engine 4.145.0 and of
-lite, over a record that has everything, one with empty lists and one without them:
+**What changed.** The property is read from each object: a list's own lists are joined into one, and an object without
+an optional value gives none. One object where the class declares a list is the list of it, as legend-engine's reader
+takes it, and an absent or null list is empty. `isEmpty()` and `isNotEmpty()` of the list count its objects. A plain
+list below an object (`$src.main.tags`) is read by the same native as one at the top (`valuesIn`).
 
-| | right | wrong, silently | refused |
-|---|---|---|---|
-| before | 5 | 34 | 29 |
-| after | 47 | 0 | 18 |
+What the class says is held, as legend-engine holds it: a required object or value the JSON does not give raises where
+it is read through, a null among the objects too, and so do fewer or more objects than the multiplicity allows.
 
-The other three after: two lists of date-times, which lite writes with its nine digits of a second as it writes any,
-and an `average` legend-engine cannot compile.
+A list projected (`project([x|$x.tags], ['t'])`) has a row for each value, and one with an empty cell where it has none,
+as any to-many property has. Lite put the list in one cell, for a list of plain values too.
 
-**What changed.** A property the class declares a list is cast as one (`toMany(@T)`, which lite has for a JSON column).
-A property read through a list of objects is read from each: a list's own lists are joined into one, an absent optional
-value gives nothing. An absent or null list is the empty list, and a fetch writes `[]`. One value where the class
-declares a list (`"tags":"x"`) is the list of it, as legend-engine's reader takes it (its `multiplicities` tests).
-`toOne()` of a list is its one element, checked. A record's inherited properties are read; they were refused. On SQLite
-a JSON list of Booleans read as nulls.
+**Measured.** 50 transforms over such a class, asked of legend-engine 4.145.0 and of lite, over a record that has
+everything, one with empty lists, one without them and one with nulls:
 
-**Refused by name, as before** (18 of the 68):
-- a list of objects as a value: `$src.firms->size()`, `->map(f|...)`, `->filter(f|...)`, `->exists(f|...)`, `->first()`,
-  and a derived property of a nested object. The lists of the design in pull request 486 are to answer them;
-- `filter` and `take` over a list of values;
-- an association's end read through a list of objects (`$src.firms.staff.name`), silently null before;
-- `name` of an enumeration's value inside `map`, and an `if` whose one side is a list and the other one value: the
-  database's own error, neither particular to JSON.
+| | same rows | both refuse | other rows | lite alone refuses |
+|---|---|---|---|---|
+| before | 1 | 5 | 0 | 44 |
+| after | 38 | 5 | 2 | 5 |
 
-H2 refuses these lists as it refuses lists elsewhere: its floor file has a line for each test.
+The two: a date-time, written with nine digits of a second as lite writes any, and `average()` of an empty list, which
+lite leaves empty and legend-engine's Java makes 0.0.
+
+In the stress corpus 28 refused tests answer the rows they expect, and none turns wrong.
+
+**Refused by name.** A list of objects as a value (`$src.firms->size()`, a fetched child); `map` and `filter` over a list
+inside a transform; a computed property of each object; an association's end read through a list. H2 refuses these lists
+as it refuses lists elsewhere: its floor file has a line for each test.
+
+**Seen beside it, open.** `$src.firms.size->count()` is refused with a raw message (`serialize leaf 'p' references column
+'aggregate ...count''`); `size()` answers.
 
 **Tests.** `JsonM2MIntegrationTest`: `aListOfValuesIsAList`, `oneValueOfAListIsAListOfOne`, `aListIsAskedLikeAnyOther`,
-`aPropertyIsReadThroughAListOfObjects`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
-`aListOfObjectsAsAValueIsRefused`.
+`aPropertyIsReadThroughAListOfObjects`, `anObjectOfAListIsWhatItsClassSays`, `aRequiredNestedObjectThatIsNotThereRaises`,
+`whetherThereAreObjects`, `aQueryFiltersOnAList`, `aProjectedListHasARowForEachValue`, `aListOfObjectsAsAValueIsRefused`.

@@ -29,7 +29,6 @@ In the stress corpus 14 refused tests answer the same: a value of an object nest
 test's JSON left nested objects out; it reads them now, but a list of them, which it still refuses by name.
 
 **Seen beside it, open.**
-- A list of objects in the JSON, read through or asked whether it is empty. The next change.
 - `$src.firm->isEmpty()` over `{"firm": null}` answers false; legend-engine answers true (an absent `firm` is right).
   Its fix reads the object's text, which makes every test of a Variant's class conversion longer, so the SQL size pins
   of ten databases rise.
@@ -40,5 +39,5 @@ test's JSON left nested objects out; it reads them now, but a list of them, whic
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
 `aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aClassNoMappingMapsIsReadFromItsRuntime`,
-`aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
+`aTransformReadsThroughANestedObject`, `aRequiredNestedObjectThatIsNotThereRaises`. `EngineMappingRulesTest`:
 `aRuntimesJsonConnectionIsNoSetOfTheMapping`. `ServiceTestDocumentsTest`: `aMappingsTestMayAskTheSourceClassItself`.

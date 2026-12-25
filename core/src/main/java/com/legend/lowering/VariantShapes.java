@@ -152,6 +152,8 @@ final class VariantShapes {
         SqlExpr list = null;
         String x = "";
         boolean absent = false;
+        // the object each property is read of: an element of a list is always one
+        boolean required = Stamps.isMany(base) || Stamps.exactlyOne(base);
         if (Stamps.isMany(base)) {
             list = elements(value, base.info().multiplicity());
             x = element.get();
@@ -160,9 +162,11 @@ final class VariantShapes {
         for (TypedPropertyAccess step : path) {
             // over a list, a read's own multiplicity is the list's: the class says the property's
             Multiplicity own = list == null ? step.info().multiplicity() : declared(step, layout);
-            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
+            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, objectOf(value, required, document),
+                    new SqlExpr.StringLit(step.property()));
+            required = own.isMany() || Multiplicity.Bounded.ONE.equals(own);
             if (!own.isMany()) {
-                absent |= !Multiplicity.Bounded.ONE.equals(own);
+                absent |= !required;
                 continue;
             }
             SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value)
@@ -203,6 +207,15 @@ final class VariantShapes {
 
     private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {
         return ListEncodings.map(list, new SqlExpr.Lambda(List.of(x), value), false, false, false, lists);
+    }
+
+    /** {@code value}, an object of a JSON {@code document}, for a property of it to be read: a required one raises where
+     *  the document has none. The object a program converts itself ({@code to(@C)}) is asked nothing. */
+    private static SqlExpr objectOf(SqlExpr value, boolean required, TypedCast document) {
+        return !TypedCast.PURE_CAST.equals(document.function()) || !required ? value
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(value, com.legend.sql.JsonKind.OBJECT),
+                        value)), SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), SqlExpr.Reason.RAISE);
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */
