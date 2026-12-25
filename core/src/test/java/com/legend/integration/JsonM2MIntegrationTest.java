@@ -373,22 +373,49 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a transform reads through an object nested in the JSON, absent or not")
+    @DisplayName("a class no mapping maps is read from the JSON its runtime gives, and refused where it gives none")
+    void aClassNoMappingMapsIsReadFromItsRuntime() {
+        String model = CLASSES + BASE + """
+                ###Pure
+                Class m::Also { name: String[1]; }
+                ###Mapping
+                Mapping m::Other ( m::Also: Pure { ~src m::RawPerson name: $src.firstName } )
+                """ + """
+                ###Relational
+                Database m::ElementDb ()
+                ###Connection
+                RelationalDatabaseConnection m::ElementConnection
+                { store: m::ElementDb; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::People
+                { class: m::RawPerson; url: 'data:application/json,[{"firstName":"Ann","lastName":"X","age":30}]'; }
+                ###Runtime
+                Runtime m::Element { mappings: [ m::Base ]; connections: [ m::ElementDb: [ env: m::ElementConnection ],
+                  ModelStore: [ json: m::People ] ]; }
+                Runtime m::NoJson { mappings: [ m::Base ]; connections: [ m::ElementDb: [ env: m::ElementConnection ] ]; }
+                """ + runtime("Both", "m::Base, m::Other");
+        assertEquals(List.of(List.of("Ann")), firstNames(model, "m::Element"));
+        assertEquals(List.of(List.of("Both")), firstNames(model, "m::Both"));
+        assertTrue(assertThrows(com.legend.error.MappingResolutionException.class, () -> firstNames(model, "m::NoJson"))
+                .getMessage().contains("has 0 mappings binding class 'm::RawPerson'"));
+    }
+
+    @Test
+    @DisplayName("a transform reads through an object nested in the JSON, required or optional, there or not")
     void aTransformReadsThroughANestedObject() {
         String model = CLASSES + """
                 Class m::Address { street: String[1]; }
                 Class m::Firm { name: String[1]; address: m::Address[0..1]; }
-                Class m::Order { id: Integer[1]; firm: m::Firm[0..1]; }
-                Class m::Line { id: Integer[1]; firm: String[0..1]; street: String[0..1]; }
+                Class m::Order { id: Integer[1]; seat: m::Firm[1]; firm: m::Firm[0..1]; }
+                Class m::Line { id: Integer[1]; seat: String[1]; firm: String[0..1]; street: String[0..1]; }
                 ###Mapping
                 Mapping m::Lines ( m::Line: Pure { ~src m::Order
-                  id: $src.id, firm: $src.firm.name, street: $src.firm.address.street } )
-                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"firm\":{\"name\":\"F\",\"address\":"
-                + "{\"street\":\"S\"}}},{\"id\":2,\"firm\":{\"name\":\"G\"}},{\"id\":3}]");
-        assertEquals(List.of(java.util.Arrays.asList(1L, "F", "S"), java.util.Arrays.asList(2L, "G", null),
-                java.util.Arrays.asList(3L, null, null)), Lean.run(model,
-                "m::Line.all()->project(~[id: x|$x.id, firm: x|$x.firm, street: x|$x.street])", "m::R", connection)
-                .rows());
+                  id: $src.id, seat: $src.seat.name, firm: $src.firm.name, street: $src.firm.address.street } )
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"seat\":{\"name\":\"A\"},\"firm\":{\"name\":\"F\","
+                + "\"address\":{\"street\":\"S\"}}},{\"id\":2,\"seat\":{\"name\":\"B\"},\"firm\":{\"name\":\"G\"}},"
+                + "{\"id\":3,\"seat\":{\"name\":\"C\"}}]");
+        assertEquals(List.of(java.util.Arrays.asList(1L, "A", "F", "S"), java.util.Arrays.asList(2L, "B", "G", null),
+                java.util.Arrays.asList(3L, "C", null, null)), Lean.run(model, "m::Line.all()->project(~[id: x|$x.id,"
+                + " seat: x|$x.seat, firm: x|$x.firm, street: x|$x.street])", "m::R", connection).rows());
     }
 
     @Test

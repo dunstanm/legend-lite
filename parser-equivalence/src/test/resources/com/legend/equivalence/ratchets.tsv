@@ -341,7 +341,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressio
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	71
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	78
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 
@@ -411,7 +411,7 @@ own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	54
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	57
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
 
