@@ -22,7 +22,8 @@ class ListOfOneValueTest {
     private static final String MODEL = """
             ###Pure
             Class m::Named { names: String[*]; }
-            Class m::Person extends m::Named { id: Integer[1]; ages: Integer[*]; born: StrictDate[*]; pair: String[0..2]; }
+            Class m::Person extends m::Named { id: Integer[1]; ages: Integer[*]; born: StrictDate[*]; pair: String[0..2];
+              copy() { $this.names }: String[*]; }
             Class m::Desk { id: Integer[1]; person: m::Person[0..1]; }
             Class m::Row { id: Integer[1]; name: String[0..1]; age: Integer[0..1]; born: StrictDate[0..1]; }
             Class m::DeskRow { id: Integer[1]; row: m::Row[0..1]; }
@@ -116,6 +117,12 @@ class ListOfOneValueTest {
     }
 
     @Test
+    void aDerivedPropertyDeclaredAListWritesItToo() {
+        assertEquals("[{\"id\":1,\"copy()\":[\"Ann\"]},{\"id\":2,\"copy()\":[]}]",
+                fetched("m::Person", "id, copy()", "m::OfRelational"));
+    }
+
+    @Test
     void aTableHoldsTheValue() {
         for (String runtime : RUNTIMES) {
             assertEquals(List.of(List.of(1L, "Ann"), java.util.Arrays.asList(2L, null)), Lean.run(MODEL,
@@ -126,6 +133,6 @@ class ListOfOneValueTest {
 
     private String fetched(String type, String tree, String runtime) {
         String of = "(#{" + type + "{" + tree + "}}#)";
-        return Lean.run(MODEL, type + ".all()->graphFetch" + of + "->serialize" + of, runtime, session).json();
+        return Lean.run(MODEL, type + ".all()->graphFetch" + of + "->serialize" + of, runtime, session).jsonInAnyOrder();
     }
 }

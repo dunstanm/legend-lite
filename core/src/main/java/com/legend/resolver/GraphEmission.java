@@ -303,7 +303,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(derived.info().type(),
-                                    derived.info().multiplicity()));
+                                    leafMultiplicity(cs.classFqn(), node, derived)));
                     // the engine serializes qualifier leaves under the
                     // ALIAS when given, else the CALL spelling {"name()"}
                     leaves.add(new TypedFuncCol(node.alias() != null
@@ -2005,7 +2005,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(dv.info().type(),
-                                    dv.info().multiplicity()));
+                                    leafMultiplicity(childClass, c, dv)));
                     leaves.add(new TypedFuncCol(c.alias() != null
                             ? c.alias() : callKey(c),
                             new TypedLambda(List.of(cs.rowVar()),
@@ -3349,7 +3349,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(dv.info().type(),
-                                    dv.info().multiplicity()));
+                                    leafMultiplicity(node.subTypeFqn(), sub, dv)));
                     patch.add(new TypedFuncCol(sub.alias() != null
                             ? sub.alias() : callKey(sub),
                             new TypedLambda(List.of(rowVar), List.of(dv),

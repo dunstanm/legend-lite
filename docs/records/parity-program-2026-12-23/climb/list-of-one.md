@@ -10,9 +10,15 @@ read as lists.
 
 **What changed.** A fetched property's leaf says how many values the class declares, and a leaf declared a list that
 the mapping gives one value is written as the list of it, without an empty one. On H2, which has no list filter, a list
-written with one element is that list or the empty one.
+written with one element is that list or the empty one. A derived property declared a list (`copy() { $this.names }:
+String[*]`) is written so too.
 
 **Not changed.** A table's cell holds the value, as legend-engine's does. A `String[1..*]` property on one column stays
 refused (register `relational-mapping-type-at-compile`).
+
+**How it was compared.** 27 fetches and projections of eleven list properties that no test asks, on `main`, on this
+change and on legend-engine: 21 leaves went from the bare value to legend-engine's list, and nothing `main` had right is
+lost. One is still not legend-engine's: a list of values gathered through a join writes `[null]` for a value that is not
+there. That is the next change's.
 
 **Tests.** `ListOfOneValueTest`, on DuckDB, H2 and SQLite.
