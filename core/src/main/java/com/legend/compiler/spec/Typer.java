@@ -2566,10 +2566,14 @@ final class Typer {
 
     /** A lambda parameter's declared type and multiplicity ({@code minQty: Integer[1]}; [1] when unstated). */
     ExprType declaredType(Variable parameter) {
-        Type type = namedType(java.util.Objects.requireNonNull(parameter.type(),
-                "lambda parameter without a declared type"));
-        return new ExprType(type, parameter.multiplicity() == null
-                ? Multiplicity.Bounded.ONE : Multiplicity.from(parameter.multiplicity()));
+        return declared(java.util.Objects.requireNonNull(parameter.type(),
+                "lambda parameter without a declared type"), parameter.multiplicity());
+    }
+
+    /** A value in scope at its declared type and multiplicity ([1] when unstated). */
+    ExprType declared(TypeExpression type, com.legend.protocol.@com.legend.base.Nullable Multiplicity multiplicity) {
+        return new ExprType(namedType(type), multiplicity == null
+                ? Multiplicity.Bounded.ONE : Multiplicity.from(multiplicity));
     }
 
     Type namedType(TypeExpression te) {

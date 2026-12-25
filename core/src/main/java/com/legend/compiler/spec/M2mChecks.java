@@ -49,7 +49,7 @@ final class M2mChecks {
             boolean engineOnlyToo, MilestonedEndChecks ends) {
         ExprType typed;
         try {
-            List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
+            List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeProgram(typing.program());
             typed = body.get(body.size() - 1).info();
             if (engineOnlyToo) {
                 // legend-engine's refusal of a milestoned association end read with no date

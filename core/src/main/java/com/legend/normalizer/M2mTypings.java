@@ -110,12 +110,12 @@ final class M2mTypings {
     private record SetWritten(ClassMapping.Pure set, @com.legend.base.Nullable String function) {
     }
 
-    /** {@code expression} as a lambda over {@code $src}, of {@code source} (of no parameter where the set declares
-     *  none). */
-    private static LambdaFunction overSource(@com.legend.base.Nullable String source, ValueSpecification expression) {
-        List<Variable> src = source == null ? List.of()
-                : List.of(new Variable("src", new TypeExpression.NameRef(source), ONE));
-        return new LambdaFunction(src, List.of(expression));
+    /** {@code expression} over {@code $src}, of {@code source} (of no parameter where the set declares none). */
+    private static com.legend.model.MappingExpansion.Program overSource(@com.legend.base.Nullable String source,
+            ValueSpecification expression) {
+        List<com.legend.model.FunctionDefinition.ParameterDefinition> src = source == null ? List.of()
+                : List.of(new com.legend.model.FunctionDefinition.ParameterDefinition("src", new TypeExpression.NameRef(source), ONE));
+        return new com.legend.model.MappingExpansion.Program(src, List.of(expression));
     }
 
     /** Each ModelJoin association mapping of the mapping: its parameters paired with the association's ends, then its
@@ -146,7 +146,7 @@ final class M2mTypings {
             }
             // the body, for each pair of sets the first direction maps (a set of the second end's class, and one of
             // the first end's), over each set's class and its local properties
-            List<LambdaFunction> programs = new ArrayList<>();
+            List<com.legend.model.MappingExpansion.Program> programs = new ArrayList<>();
             for (JoinSet source : joinSets(pp, head(ad.property2().targetClass()), model)) {
                 for (JoinSet target : joinSets(pp, head(ad.property1().targetClass()), model)) {
                     programs.add(joinProgram(lambda, first.names(), source, target));
@@ -224,30 +224,30 @@ final class M2mTypings {
     /** The ModelJoin's body as a program over {@code source}'s class and {@code target}'s (the parameters named
      *  {@code names}, this end's first), each read of a local property of either set ({@code $p.local}) a parameter of
      *  the property's declared type and multiplicity. */
-    private static LambdaFunction joinProgram(LambdaFunction lambda, List<String> names, JoinSet source,
-            JoinSet target) {
-        java.util.Map<String, Variable> locals = new java.util.LinkedHashMap<>();
+    private static com.legend.model.MappingExpansion.Program joinProgram(LambdaFunction lambda, List<String> names,
+            JoinSet source, JoinSet target) {
+        java.util.Map<String, com.legend.model.FunctionDefinition.ParameterDefinition> locals = new java.util.LinkedHashMap<>();
         java.util.Map<String, JoinSet> byParam = new java.util.LinkedHashMap<>();
         byParam.put(names.get(0), source);
         byParam.put(names.get(1), target);
         List<ValueSpecification> body = lambda.body().stream().map(vs -> withLocals(vs, byParam, locals)).toList();
-        List<Variable> parameters = new ArrayList<>();
-        parameters.add(new Variable(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
-        parameters.add(new Variable(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
+        List<com.legend.model.FunctionDefinition.ParameterDefinition> parameters = new ArrayList<>();
+        parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
+        parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
         parameters.addAll(locals.values());
-        return new LambdaFunction(parameters, body);
+        return new com.legend.model.MappingExpansion.Program(parameters, body);
     }
 
     /** {@code vs} with each read of a local property of a parameter's set a variable of the property's declared type
      *  and multiplicity, each one added to {@code locals}. */
     private static ValueSpecification withLocals(ValueSpecification vs, java.util.Map<String, JoinSet> byParam,
-            java.util.Map<String, Variable> locals) {
+            java.util.Map<String, com.legend.model.FunctionDefinition.ParameterDefinition> locals) {
         if (vs instanceof com.legend.protocol.spec.AppliedProperty ap && ap.receiver() instanceof Variable v
                 && byParam.get(v.name()) != null) {
             ClassMapping.Pure.LocalType local = byParam.get(v.name()).locals().get(ap.property());
             if (local != null) {
                 String name = "mj_" + v.name() + "_" + ap.property();
-                locals.putIfAbsent(name, new Variable(name, new TypeExpression.NameRef(local.type()),
+                locals.putIfAbsent(name, new com.legend.model.FunctionDefinition.ParameterDefinition(name, new TypeExpression.NameRef(local.type()),
                         local.multiplicity()));
                 return new Variable(name);
             }
@@ -299,9 +299,9 @@ final class M2mTypings {
 
     /** The specifications of the mapping's AggregationAware views as programs (both upstreams type them): each
      *  group-by function and each map function over {@code $this}, the set's class; each aggregate function over its
-     *  map function's values, read as the class's rows mapped ({@code $agg_rows->map(this | <map function>)}). */
-    static List<LambdaFunction> aggregateTypings(ResolvedMapping pp) {
-        List<LambdaFunction> out = new ArrayList<>();
+     *  map function's values ({@code $mapped}: the map function's, over each of the class's rows). */
+    static List<com.legend.model.MappingExpansion.Program> aggregateTypings(ResolvedMapping pp) {
+        List<com.legend.model.MappingExpansion.Program> out = new ArrayList<>();
         for (ClassMapping cm : pp.classMappings()) {
             if (cm instanceof ClassMapping.Pure p) {
                 for (ClassMapping.Pure.PureAggregateView v : p.aggregateViews()) {
@@ -317,17 +317,17 @@ final class M2mTypings {
     }
 
     private static void specification(String className, List<ValueSpecification> groupBy,
-            List<ClassMapping.AggregateValue> values, List<LambdaFunction> out) {
-        List<Variable> self = List.of(new Variable("this", new TypeExpression.NameRef(className), ONE));
+            List<ClassMapping.AggregateValue> values, List<com.legend.model.MappingExpansion.Program> out) {
+        List<com.legend.model.FunctionDefinition.ParameterDefinition> self = List.of(new com.legend.model.FunctionDefinition.ParameterDefinition("this", new TypeExpression.NameRef(className), ONE));
         for (ValueSpecification fn : groupBy) {
-            out.add(new LambdaFunction(self, body(fn)));
+            out.add(new com.legend.model.MappingExpansion.Program(self, body(fn)));
         }
         for (ClassMapping.AggregateValue value : values) {
-            out.add(new LambdaFunction(self, body(value.mapFn())));
-            ValueSpecification mapped = mapOver(new Variable("agg_rows"),
-                    new LambdaFunction(List.of(new Variable("this")), body(value.mapFn())));
-            out.add(new LambdaFunction(List.of(new Variable("agg_rows", new TypeExpression.NameRef(className), MANY)),
-                    body(value.aggregateFn()).stream().map(vs -> replacing(vs, "mapped", mapped)).toList()));
+            com.legend.model.MappingExpansion.Program mapped = new com.legend.model.MappingExpansion.Program(self, body(value.mapFn()));
+            out.add(mapped);
+            out.add(new com.legend.model.MappingExpansion.Program(List.of(),
+                    List.of(new com.legend.model.MappingExpansion.Derived("mapped", mapped)),
+                    body(value.aggregateFn())));
         }
     }
 
@@ -336,20 +336,8 @@ final class M2mTypings {
         return fn instanceof LambdaFunction lf ? lf.body() : List.of(fn);
     }
 
-    /** {@code vs} with each read of the variable {@code name} {@code with}. */
-    private static ValueSpecification replacing(ValueSpecification vs, String name, ValueSpecification with) {
-        if (vs instanceof Variable v && v.name().equals(name)) {
-            return with;
-        }
-        List<ValueSpecification> children = vs.children();
-        if (children.isEmpty()) {
-            return vs;
-        }
-        return vs.withChildren(children.stream().map(c -> replacing(c, name, with)).toList());
-    }
-
     /** Each property of the mapping's relation-function sets as a program over the set's relation: the relation mapped
-     *  by a lambda over its row ({@code rf_row}) whose body reads the property's column or expression, as the
+     *  by a lambda over its row ({@code src}) whose body reads the property's column or expression, as the
      *  expansion's own function reads it (MappingNormalizer.synthRelationFunction); with the property's declared
      *  multiplicity. A set whose function the model does not hold as one zero-parameter expression has none. */
     static List<com.legend.model.MappingExpansion.RelationTyping> relationTypings(ResolvedMapping pp,
@@ -370,11 +358,6 @@ final class M2mTypings {
     /** The relation a relation-function set reads: its inline source, or its function's one expression, where the
      *  model holds the function as one of no parameter; null otherwise (the record's and the type-checker's own
      *  refusals say why). */
-    /** {@code source->map(f)}. */
-    private static ValueSpecification mapOver(ValueSpecification source, LambdaFunction f) {
-        return com.legend.compiler.spec.Calls.platform("map", List.of(source, f));
-    }
-
     private static @com.legend.base.Nullable ValueSpecification pipeline(ClassMapping.RelationFunction rf,
             ModelBuilder model) {
         if (rf.funcRef() == null) {
@@ -414,12 +397,13 @@ final class M2mTypings {
             if (!(mult instanceof Multiplicity.Concrete declared)) {
                 continue;
             }
-            Variable row = new Variable("rf_row");
-            ValueSpecification read = c.expr() != null ? ClassMapping.RelationFunction.Col.bindSrc(c.expr(), row)
-                    : c.column() == null ? null : new com.legend.protocol.spec.AppliedProperty(row, c.column());
+            com.legend.model.SetNode.Row row = MappingNormalizer.relationRow();
+            com.legend.model.SetNode read = c.expr() != null ? new com.legend.model.SetNode.Pure(c.expr())
+                    : c.column() == null ? null : new com.legend.model.SetNode.Read(row, c.column());
             if (read != null) {
                 out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        mapOver(pipeline, new LambdaFunction(List.of(row), List.of(read))), ownRead));
+                        MappingNormalizer.mapOver(new com.legend.model.SetNode.Pure(pipeline),
+                                new com.legend.model.SetNode.Lambda(List.of(row), List.of(read))), ownRead));
             }
         }
     }

@@ -47,12 +47,11 @@ final class RelationFunctionChecks {
             SpecCompiler specs) {
         com.legend.compiler.element.type.Multiplicity body;
         try {
-            List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(typing.program());
-            com.legend.compiler.spec.typed.TypedLambda lambda = rowLambda(typed.get(typed.size() - 1));
-            if (lambda == null || lambda.body().isEmpty()) {
+            if (!(specs.typeNode(typing.program()) instanceof com.legend.compiler.spec.typed.TypedMap rows)
+                    || rows.mapper().body().isEmpty()) {
                 return;
             }
-            body = lambda.body().get(lambda.body().size() - 1).info().multiplicity();
+            body = rows.mapper().body().get(rows.mapper().body().size() - 1).info().multiplicity();
         } catch (LegendCompileException e) {
             // the expression's own refusal: the mapping's function is refused where it is typed, but for a line
             // no other program reads (one read through a Binding): its refusal is this one
@@ -108,22 +107,6 @@ final class RelationFunctionChecks {
                         md.qualifiedName());
             }
         }
-    }
-
-    /** The lambda over the row, in the typed read. */
-    private static com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedLambda rowLambda(
-            com.legend.compiler.spec.typed.TypedSpec spec) {
-        if (spec instanceof com.legend.compiler.spec.typed.TypedLambda lambda
-                && lambda.parameters().contains("rf_row")) {
-            return lambda;
-        }
-        for (com.legend.compiler.spec.typed.TypedSpec child : spec.children()) {
-            com.legend.compiler.spec.typed.TypedLambda found = rowLambda(child);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
     }
 
     /** Whether {@code declared} subsumes {@code actual} (legend-pure's Multiplicity.subsumes). */

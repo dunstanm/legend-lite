@@ -2,7 +2,6 @@ package com.legend.normalizer;
 
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
-import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
@@ -38,7 +37,6 @@ import com.legend.model.SynthHat;
 import com.legend.model.Withheld;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.CBoolean;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.NewInstanceCast;
@@ -323,7 +321,7 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public List<LambdaFunction> aggregateTypings() {
+        public List<com.legend.model.MappingExpansion.Program> aggregateTypings() {
             return M2mTypings.aggregateTypings(pp);
         }
 
@@ -1060,11 +1058,16 @@ public final class MappingNormalizer {
             ResolvedMapping md,
             ClassMapping.RelationFunction rf, ModelBuilder model) {
         SetNode pipeline = relationFunctionPipeline(rf, model);
-        SetNode.Row row = new SetNode.Row("rf_row");
+        SetNode.Row row = relationRow();
         Map<String, SetNode.Bound> fields = new LinkedHashMap<>();
         putRelationCols(fields, rf.columns(), row, rf.className(), md, model);
         return mapOver(pipeline, new SetNode.Lambda(List.of(row),
                 List.of(buildNewInstanceToOne(rf.className(), fields, model))));
+    }
+
+    /** The row a relation-function set's lines read: {@code src}, the name a line's expression reads it by. */
+    static SetNode.Row relationRow() {
+        return new SetNode.Row("src");
     }
 
     /** {@code source->map(f)}: the one map this package writes by its name (a relation-function set's function, and
@@ -1131,9 +1134,9 @@ public final class MappingNormalizer {
                 // not read yet: left out of the instance, so a query that reads it is refused
                 continue;
             }
-            // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
+            // a line's expression reads this row as $src, the row's name
             SetNode read = c.expr() != null
-                    ? new SetNode.Pure(ClassMapping.RelationFunction.Col.bindSrc(c.expr(), new Variable(row.name())))
+                    ? new SetNode.Pure(c.expr())
                     : new SetNode.Read(row, java.util.Objects.requireNonNull(
                             c.column(), "column read on an embedded ~func col"));
             if (c.enumMappingId() != null) {
@@ -1412,9 +1415,9 @@ public final class MappingNormalizer {
                 // composes as an extra isLocal binding column;
                 // collision with a declared property stays the audit
                 // 21a poison (M2mRouteGuards.localField)
-                fields.put(pb.propertyName(), SetNodes.bound(pb.propertyName(), M2mRouteGuards.localField(
+                fields.put(pb.propertyName(), M2mRouteGuards.localField(
                         pb, tgt, md, model,
-                        model.knowledge().propertyType(tgt, pb.propertyName()) != null)));
+                        model.knowledge().propertyType(tgt, pb.propertyName()) != null));
                 continue;
             }
             if (pb.explode()) {
@@ -3405,27 +3408,18 @@ public final class MappingNormalizer {
                             && PRIMITIVE_TYPE_NAMES.contains(simpleTypeName(ptName))
                             ? simpleTypeName(ptName) : null;
             boolean exempt;
-            if (v instanceof SetNode.Pure user) {
-                // a value a person wrote as Pure takes the same wraps, read as it was written
-                ValueSpecification w = user.written();
-                if (w instanceof AppliedFunction gf && untypedGet(gf.function()) && primitiveName != null) {
-                    w = Calls.platform("to", List.of(w, Calls.type(primitiveName)));
-                }
-                if ("Boolean".equals(primitiveName)) {
-                    w = booleanizeCaseLiterals(w);
-                }
-                exempt = w instanceof AppliedFunction af && takenAsItIs(af.function(), af.referents());
-                v = w == user.written() ? v : new SetNode.Pure(w);
-            } else {
-                if (v instanceof SetNode.Call gf && untypedGet(gf.function()) && primitiveName != null) {
-                    v = SetNodes.platform("to", List.of(v,
-                            SetNodes.type(primitiveName)));
-                }
-                if ("Boolean".equals(primitiveName)) {
-                    v = booleanizeCaseLiterals(v);
-                }
-                exempt = v instanceof SetNode.Call af && takenAsItIs(af.function(), af.referents());
+            // a value a person wrote takes the same wraps, around it as it was written
+            ValueSpecification written = v instanceof SetNode.Pure user ? user.written() : null;
+            if (primitiveName != null && (v instanceof SetNode.Call gf && untypedGet(gf.function())
+                    || written instanceof AppliedFunction wf && untypedGet(wf.function()))) {
+                v = SetNodes.platform("to", List.of(v, SetNodes.type(primitiveName)));
+            } else if ("Boolean".equals(primitiveName)) {
+                SetNode truths = written == null ? booleanizeCaseLiterals(v) : truths(written);
+                v = truths == null ? v : truths;
             }
+            exempt = v instanceof SetNode.Call af && takenAsItIs(af.function(), af.referents())
+                    || v instanceof SetNode.Pure kept && kept.written() instanceof AppliedFunction wf
+                            && takenAsItIs(wf.function(), wf.referents());
             if (toOneDeclared && !exempt) {
                 trusted.add(name);
             }
@@ -3452,32 +3446,37 @@ public final class MappingNormalizer {
                 || function.equals(AppliedFunction.NEW);
     }
 
-    /** {@link #booleanizeCaseLiterals(SetNode)} of a value a person wrote as Pure. */
-    private static ValueSpecification booleanizeCaseLiterals(ValueSpecification v) {
-        if (v instanceof CString cs) {
-            if (cs.value().equals("true")) {
-                return new CBoolean(true);
-            }
-            if (cs.value().equals("false")) {
-                return new CBoolean(false);
-            }
-            return v;
+    /** {@code written}, a value a person wrote for a Boolean property, as {@link #booleanizeCaseLiterals(SetNode)}
+     *  makes a node: the string 'true' or 'false' the truth it spells; an {@code if} of two one-expression branches
+     *  of no parameter the call it is, each branch read the same way. Null where it holds no such string: the value
+     *  stays as it was written. */
+    private static @com.legend.base.Nullable SetNode truths(ValueSpecification written) {
+        if (written instanceof CString cs) {
+            return cs.value().equals("true") ? new SetNode.Truth(true)
+                    : cs.value().equals("false") ? new SetNode.Truth(false) : null;
         }
-        if (v instanceof AppliedFunction af
-                && com.legend.compiler.ResolvedNames.names(af,
+        if (!(written instanceof AppliedFunction af)
+                || !com.legend.compiler.ResolvedNames.names(af,
                         Pure.IF__BOOLEAN_1__FUNCTION_1__FUNCTION_1.qualifiedName())
-                && af.parameters().size() == 3) {
-            List<ValueSpecification> ps = new ArrayList<>(af.parameters());
-            for (int i = 1; i <= 2; i++) {
-                if (ps.get(i) instanceof LambdaFunction lf && !lf.body().isEmpty()) {
-                    List<ValueSpecification> b = new ArrayList<>(lf.body());
-                    b.set(b.size() - 1, booleanizeCaseLiterals(b.get(b.size() - 1)));
-                    ps.set(i, new LambdaFunction(lf.parameters(), b));
-                }
-            }
-            return af.withParameters(ps);
+                || af.parameters().size() != 3
+                || !(af.parameters().get(1) instanceof LambdaFunction first) || !first.parameters().isEmpty()
+                || first.body().size() != 1
+                || !(af.parameters().get(2) instanceof LambdaFunction second) || !second.parameters().isEmpty()
+                || second.body().size() != 1) {
+            return null;
         }
-        return v;
+        SetNode then = truths(first.body().get(0));
+        SetNode otherwise = truths(second.body().get(0));
+        if (then == null && otherwise == null) {
+            return null;
+        }
+        return new SetNode.Call(af.function(), List.of(new SetNode.Pure(af.parameters().get(0)),
+                thunk(then, first), thunk(otherwise, second)), af.referents(), af.infix());
+    }
+
+    /** A branch of no parameter whose one expression is {@code value}, or the one {@code written} holds. */
+    private static SetNode.Lambda thunk(@com.legend.base.Nullable SetNode value, LambdaFunction written) {
+        return new SetNode.Lambda(List.of(), List.of(value != null ? value : new SetNode.Pure(written.body().get(0))));
     }
 
     /** {@code case(cond,'true','false')} bound to a Boolean property

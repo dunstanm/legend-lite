@@ -7,7 +7,6 @@ import com.legend.compiler.ResolvedNames;
 import com.legend.model.SetNode;
 import com.legend.platform.CoreFn;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.KeyExpression;
 
 import java.util.List;
 import java.util.Optional;
@@ -86,10 +85,5 @@ public final class SetNodes {
     /** Whether {@code call} can mean the function {@code fqn} ({@link ResolvedNames#names}). */
     public static boolean names(SetNode.Call call, String fqn) {
         return ResolvedNames.names(call.function(), call.referents(), fqn);
-    }
-
-    /** A binding written as Pure, as a binding of nodes: its value carried as it was written. */
-    public static SetNode.Bound bound(String name, KeyExpression key) {
-        return new SetNode.Bound(name, new SetNode.Pure(key.value()), key.isLocal());
     }
 }
