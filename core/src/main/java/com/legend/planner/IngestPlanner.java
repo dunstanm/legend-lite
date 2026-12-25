@@ -3,6 +3,8 @@
 
 package com.legend.planner;
 
+import com.legend.error.LakehouseFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.DatabaseDefinition;
 import com.legend.protocol.Protocol;
@@ -215,7 +217,7 @@ public final class IngestPlanner {
         PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(table.ctx(), view.function()), deployment,
                 java.util.Set.of(), false, inlined -> {
                     if (inlined.size() != 1) {
-                        throw new com.legend.error.NotImplementedException(com.legend.error.LakehouseFeature.MATERIALIZED_VIEWS,
+                        throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS,
                                 where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
                                         + " one expression so far");
                     }
@@ -235,7 +237,7 @@ public final class IngestPlanner {
                 });
         com.legend.sql.SqlQuery rows = planned.statement();
         if (rows == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult answered)) {
-            throw new com.legend.error.NotImplementedException(com.legend.error.LakehouseFeature.MATERIALIZED_VIEWS, where
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                     + "'s function is not read by one statement on " + type + ", so it does not land so far");
         }
         // its table as a history target would make it, but that each key has one row here: its latest
@@ -287,8 +289,8 @@ public final class IngestPlanner {
                 null, reads);
     }
 
-    private static com.legend.error.NotImplementedException unstaged(String where, ExecutionPlan.Target into) {
-        return new com.legend.error.NotImplementedException(com.legend.error.LakehouseFeature.MATERIALIZED_VIEWS, where
+    private static NotImplementedException unstaged(String where, ExecutionPlan.Target into) {
+        return new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                 + " lands on a live target of " + into.database().type() + ", where a view's rows are not landed yet");
     }
 
