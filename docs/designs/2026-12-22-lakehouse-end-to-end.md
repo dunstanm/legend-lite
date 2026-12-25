@@ -195,6 +195,9 @@ returns was open then, so its `LAKE_OUT_ID` reads 999999999 whatever batch has c
 read keeps every row, and the read gives the same rows before and after a later load. (Added 2026-12-24. The user:
 "5 okay", asked "Reading the past: `|milestoned` becomes another name for the plain read, and one sentence is added to
 your signed page (a read as of a batch shows each row as it stood then).")
+A class mapped over an append-only dataset needs nothing of lite's own: with a right key it already answers right, and
+nothing is built for a wrong one. (Added 2026-12-25. The user: "If the key is defined wrong there should be no
+expectation that lite works correctly".)
 
 **The load command** is `load`, in the server's own program. It takes the model, the deployment, the ingest, a file for
 each dataset and an optional request id, and prints the batch's number and its counts. The planner writes the plan, SQL
