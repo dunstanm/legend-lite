@@ -34,19 +34,21 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -92,19 +94,21 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -140,19 +144,21 @@
           "refused": "the request eod-1 has landed with other files: another delivery needs an id of its own",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -198,19 +204,21 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ],
@@ -219,6 +227,7 @@
                   "A,\"B",
                   "7",
                   "191.0000",
+                  null,
                   "2"
                 ]
               ]
@@ -313,15 +322,17 @@
               ]
             },
             {
-              "sql": "SELECT desk, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 2",
+              "sql": "SELECT desk, CAST(most AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 3",
               "rows": [
                 [
                   "x",
+                  "1.5",
                   "1",
                   "999999999"
                 ],
                 [
                   "y",
+                  null,
                   "1",
                   "999999999"
                 ]
@@ -404,15 +415,17 @@
               ]
             },
             {
-              "sql": "SELECT desk, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 2",
+              "sql": "SELECT desk, CAST(most AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 3",
               "rows": [
                 [
                   "x",
+                  "1.5",
                   "1",
                   "999999999"
                 ],
                 [
                   "y",
+                  null,
                   "1",
                   "1"
                 ]
@@ -476,15 +489,17 @@
               ]
             },
             {
-              "sql": "SELECT desk, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 2",
+              "sql": "SELECT desk, CAST(most AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 3",
               "rows": [
                 [
                   "x",
+                  "1.5",
                   "1",
                   "999999999"
                 ],
                 [
                   "y",
+                  null,
                   "1",
                   "1"
                 ]
@@ -577,15 +592,17 @@
               ]
             },
             {
-              "sql": "SELECT desk, CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 2",
+              "sql": "SELECT desk, CAST(most AS VARCHAR), CAST(lake_in_id AS VARCHAR), CAST(lake_out_id AS VARCHAR) FROM limits ORDER BY 1, 3",
               "rows": [
                 [
                   "x",
+                  "1.5",
                   "1",
                   "2"
                 ],
                 [
                   "y",
+                  null,
                   "1",
                   "1"
                 ]
@@ -1033,19 +1050,21 @@
           "refused": "the file 'bad.csv'",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -1081,19 +1100,21 @@
           "refused": "the file 'other.csv': its header is not the columns the model declares, in order: ID, SYMBOL, QTY, PX, AT",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -1130,19 +1151,21 @@
           "refused": "the plan's data 'changed.csv' is not the data it was planned against",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ]
@@ -1188,19 +1211,21 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 5",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
                   "AAPL",
                   "10",
                   "190.2500",
+                  "2026-12-22 09:30:00",
                   "1"
                 ],
                 [
                   "b",
                   "MSFT",
                   "5",
+                  null,
                   null,
                   "1"
                 ],
@@ -1209,6 +1234,7 @@
                   "AAPL",
                   "7",
                   "191.0000",
+                  null,
                   "2"
                 ]
               ]
