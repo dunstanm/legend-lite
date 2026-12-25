@@ -53,11 +53,98 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return Integer.MAX_VALUE;
     }
 
-    /** {@inheritDoc} Its reader names the columns as it is told, whatever the header says, so the header is read as a
-     *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
-     *  refused for it. */
+    @Override
+    public @Nullable String noParquet() {
+        return null;
+    }
+
     @Override
     public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
+        SqlDialect.CsvLoad load = dialect.collectingSites(() -> {
+            List<String> statements = switch (file) {
+                case Delivered.Csv csv -> csv(staged, csv);
+                case Delivered.Parquet parquet -> parquet(staged, parquet);
+            };
+            String rows = statements.removeLast();
+            statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
+                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")"));
+            return new SqlDialect.CsvLoad(statements, List.of());
+        }, SqlDialect.CsvLoad::withSites);
+        return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                new Reading.AtItsPath(load));
+    }
+
+    /** The types of its own by which a Parquet file's time says its zone, as a pattern: an instant, where any other is a
+     *  day and an hour. */
+    private static final String ZONED = "TIMESTAMP WITH TIME ZONE|TIMESTAMPTZ_NS";
+
+    /** The types of its own that a Parquet file's column of this kind can have, as a pattern. */
+    private static String types(Held held) {
+        return switch (held) {
+            // a decimal of no digits past the point is a whole number; a column its file gives no type, which holds no
+            // value, is one of whole numbers to the other database that reads such a file, so it is one here
+            case WHOLE -> "U?(TINY|SMALL|BIG|HUGE)INT|U?INTEGER|DECIMAL\\([0-9]+,0\\)|\"NULL\"";
+            case FLOATING -> "FLOAT|DOUBLE";
+            case DECIMAL -> "DECIMAL\\(.*|" + types(Held.WHOLE);
+            case TRUTH -> "BOOLEAN";
+            case DAY -> "DATE";
+            case TIME -> "TIMESTAMP(_S|_MS|_NS)?|" + ZONED;
+            // a column that says its text is a document's is a text
+            case TEXT -> "VARCHAR|JSON";
+        };
+    }
+
+    /** What checks the columns of a Parquet {@code file}, by their names and by what each holds, and then the query of
+     *  its rows, each value as {@code staged}'s column holds it. A time's digits past those a column keeps are refused,
+     *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
+     *  the file is read, so each conversion is written for every kind and asked of its own. */
+    private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
+        List<SqlDdl.Column> columns = staged.columns();
+        StringBuilder check = new StringBuilder("WITH f AS (SELECT column_name AS name, column_type AS type FROM (DESCRIBE"
+                + " SELECT * FROM read_parquet(?))) SELECT CASE");
+        for (SqlDdl.Column c : columns) {
+            Held held = Held.of(c);
+            check.append(" WHEN NOT EXISTS (SELECT 1 FROM f WHERE name = ").append(literal(c.name()))
+                    .append(" AND regexp_full_match(type, ").append(literal(types(held))).append(")) THEN ")
+                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
+        }
+        check.append(" WHEN (SELECT count(*) FROM f) <> ").append(columns.size()).append(" THEN ")
+                .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name())).append(" ELSE NULL END");
+        List<String> values = new ArrayList<>();
+        for (SqlDdl.Column c : columns) {
+            String value = "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
+            if (Held.of(c) == Held.TIME) {
+                String time = "CASE WHEN regexp_full_match(typeof(" + name(c) + "), " + literal(ZONED) + ") THEN CAST("
+                        + name(c) + " AS TIMESTAMPTZ) AT TIME ZONE 'UTC' ELSE CAST(" + name(c) + " AS TIMESTAMP) END";
+                String empty = name(c) + " IS NULL OR ";
+                // the digits are asked of the value as its file holds it: a time of other years has no nanoseconds to count
+                value = either(empty + "nanosecond(" + name(c) + ") % 1000 = 0", either(empty + time
+                        + " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'", time, c,
+                        file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a time of the years 1 to 9999"), c, file,
+                        RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a time of at most six digits of a second");
+            } else if (Held.of(c) == Held.WHOLE) {
+                value = either(name(c) + " IS NULL OR " + name(c) + " BETWEEN " + (-most(c) - 1) + " AND " + most(c), value, c,
+                        file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
+            } else if (Held.of(c) == Held.DAY) {
+                value = either(name(c) + " IS NULL OR " + name(c) + " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'", value,
+                        c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a date of the years 1 to 9999");
+            } else if (c.type() instanceof SqlDdl.ColumnType.Sized s) {
+                String text = "CAST(" + name(c) + " AS VARCHAR)";
+                value = either(name(c) + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
+                        RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+            } else if (c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON) {
+                value = either(name(c) + " IS NULL OR json_valid(CAST(" + name(c) + " AS VARCHAR))", value, c, file,
+                        RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, DOCUMENT);
+            }
+            values.add(value + " AS " + name(c));
+        }
+        return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
+    }
+
+    /** What checks the header of a CSV {@code file}, where it has one that is read, and then the query of its rows. Its
+     *  reader names the columns as it is told, whatever the header says, so the header is read as a row first; and it
+     *  rounds a number read into a column of whole ones, so such a number is read with its fraction and refused for it. */
+    private List<String> csv(SqlDdl.CreateTable staged, Delivered.Csv file) {
         List<SqlDdl.Column> columns = staged.columns();
         Layout layout = file.layout();
         Character quote = layout.quote();
@@ -65,42 +152,48 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
                         : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
                 + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
-        SqlDialect.CsvLoad load = dialect.collectingSites(() -> {
-            List<String> statements = new ArrayList<>();
-            if (layout.named()) {
-                statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
-                        .mapToObj(i -> "c" + i + " IS NOT DISTINCT FROM " + literal(columns.get(i).name()))
-                        .collect(Collectors.joining(" AND ")) + ") THEN NULL ELSE "
-                        + raise(RaiseKind.FILE_HEADER_DIFFERS, file.name(), columns.stream().map(SqlDdl.Column::name)
-                                .collect(Collectors.joining(", ")))
-                        + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
-                                .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)");
+        List<String> statements = new ArrayList<>();
+        if (layout.named()) {
+            statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
+                    .mapToObj(i -> "c" + i + " IS NOT DISTINCT FROM " + literal(columns.get(i).name()))
+                    .collect(Collectors.joining(" AND ")) + ") THEN NULL ELSE "
+                    + raise(RaiseKind.FILE_HEADER_DIFFERS, file.name(), columns.stream().map(SqlDdl.Column::name)
+                            .collect(Collectors.joining(", ")))
+                    + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
+                            .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)");
+        }
+        List<String> values = new ArrayList<>();
+        List<String> types = new ArrayList<>();
+        for (SqlDdl.Column c : columns) {
+            String value = fromText(c, name(c), file);
+            String type = "VARCHAR";
+            if (value == null && wholeNumber(c)) {
+                // nineteen digits before the point hold every 64-bit number
+                type = "DECIMAL(38,19)";
+                value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", "CAST(" + name(c)
+                        + " AS " + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
+            } else if (value == null) {
+                type = dialect.ddlType(c.type());
+                value = name(c);
             }
-            List<String> values = new ArrayList<>();
-            List<String> types = new ArrayList<>();
-            for (SqlDdl.Column c : columns) {
-                String value = fromText(c, name(c), file);
-                String type = "VARCHAR";
-                if (value == null && wholeNumber(c)) {
-                    // nineteen digits before the point hold every 64-bit number
-                    type = "DECIMAL(38,19)";
-                    value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", "CAST(" + name(c)
-                            + " AS " + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
-                } else if (value == null) {
-                    type = dialect.ddlType(c.type());
-                    value = name(c);
-                }
-                values.add(value + " AS " + name(c));
-                types.add(literal(c.name()) + ": " + literal(type));
-            }
-            String rows = "SELECT " + String.join(", ", values) + " FROM read_csv(?, " + (layout.named() ? "header = true"
-                    : "header = false, skip = " + layout.header()) + options + String.join(", ", types) + "})";
-            statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
-                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")"));
-            return new SqlDialect.CsvLoad(statements, List.of());
-        }, SqlDialect.CsvLoad::withSites);
-        return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest.column()))),
-                new Reading.AtItsPath(load));
+            values.add(value + " AS " + name(c));
+            types.add(literal(c.name()) + ": " + literal(type));
+        }
+        statements.add("SELECT " + String.join(", ", values) + " FROM read_csv(?, " + (layout.named() ? "header = true"
+                : "header = false, skip = " + layout.header()) + options + String.join(", ", types) + "})");
+        return statements;
+    }
+
+    /** The most {@code c}, a column of whole numbers, holds: the least is one less than that below zero. */
+    private static long most(SqlDdl.Column c) {
+        return switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+            case BIGINT -> Long.MAX_VALUE;
+            case INTEGER -> Integer.MAX_VALUE;
+            case SMALLINT -> Short.MAX_VALUE;
+            case TINYINT -> Byte.MAX_VALUE;
+            case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
+                    DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no whole number is of the type " + c.type());
+        };
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {

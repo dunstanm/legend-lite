@@ -49,13 +49,15 @@ final class LoadCommand {
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
-              --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest. Its values
-                                   are the dataset's columns, in their order, and after them the field that marks a row
-                                   deleted, where that is none of them. It is laid out as the ingest's format says
-                                   (fieldDelimiter, quoteCharacter, escapeCharacter, headerRowsToSkipCount, parseHeader):
-                                   what that leaves out is a comma between values, no quote, and no line at the top that
-                                   is no row. A file with a first line of the columns' names and values in double quotes
-                                   is CSV(parseHeader=true, quoteCharacter='"')
+              --file DATASET=PATH  a dataset's file, CSV or Parquet as the ingest's format says; one for each dataset
+                                   the deployment lands of the ingest. A CSV file's values are the dataset's columns, in
+                                   their order, and after them the field that marks a row deleted, where that is none of
+                                   them. It is laid out as the ingest's format says (fieldDelimiter, quoteCharacter,
+                                   escapeCharacter, headerRowsToSkipCount, parseHeader): what that leaves out is a comma
+                                   between values, no quote, and no line at the top that is no row. A file with a first
+                                   line of the columns' names and values in double quotes is
+                                   CSV(parseHeader=true, quoteCharacter='"'). A Parquet file (DuckDB and Snowflake) has
+                                   those columns by their names, in any order, each of its column's kind
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
