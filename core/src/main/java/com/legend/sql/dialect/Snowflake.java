@@ -203,11 +203,16 @@ public class Snowflake extends AnsiSqlRenderer {
         return labels == null ? List.of() : labels;
     }
 
+    /** {@inheritDoc} The formats a date and a time of day are read and written by are Snowflake's own defaults, which
+     *  this dialect's statements are written for: an account, a user or a role can have others, by which a date written
+     *  in a statement would be read as another date, and a date's text written otherwise. */
     @Override
     public List<String> sessionSetup() {
         return List.of("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
                 + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE,"
-                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE");
+                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE,"
+                + " DATE_INPUT_FORMAT = 'AUTO', TIME_INPUT_FORMAT = 'AUTO', TIMESTAMP_INPUT_FORMAT = 'AUTO',"
+                + " DATE_OUTPUT_FORMAT = 'YYYY-MM-DD', TIME_OUTPUT_FORMAT = 'HH24:MI:SS'");
     }
 
     @Override

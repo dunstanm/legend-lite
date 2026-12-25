@@ -529,6 +529,10 @@ class DeploymentPlannerTest {
                 HEADED.replace(")", ", timeZone='Asia/Tokyo')")) + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        List<String> cleaned = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("pk=[ ID ];",
+                "pk=[ ID ] preprocessors=[ FilterOutExactDuplicateRecords ];") + deployment), "t::OnDeephaven");
+        assertTrue(cleaned.stream().anyMatch(p -> p.contains("t::Drops.POS has its deliveries cleaned (preprocessors=[ ... ]),"
+                + " which a live target does not do yet")), cleaned.toString());
         // a live target's readers read one layout: any other is refused, the one of a format that says nothing among them
         for (String other : List.of("CSV", "CSV(fieldDelimiter='|', parseHeader=true, quoteCharacter='\"')",
                 "CSV(headerRowsToSkipCount=1, quoteCharacter='\"')")) {
