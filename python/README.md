@@ -35,9 +35,18 @@ ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any too
 ```
 
 Each runs the plan that the server's `load`, `refresh` and `deploy` commands run, all of it or nothing, and answers a
-row for each dataset, view or access point. The file the model names is opened for it and closed after; hand
-`opens=` a function that opens a DuckDB connection to use another. DuckDB only, for now (`pip install
-'legend-lite[datacube]'` brings it).
+row for each dataset, view or access point. On DuckDB (`pip install 'legend-lite[datacube]'` brings it) the file the
+model names is opened for it and closed after; hand `opens=` a function that opens a DuckDB connection to use another.
+
+On Postgres, `opens=` opens the connection, as whoever runs the command: Postgres's own grants say what they may do, and
+lite holds no password. It takes [psycopg](https://www.psycopg.org) 3 connections (`pip install 'psycopg[binary]'`),
+each closed after its command:
+
+```python
+ll.refresh(model_text, "trades::OnPostgres", "trades::Views", opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
+```
+
+Any other database is refused by name: the server's commands run those.
 
 ## Dataframes as Legend tables
 

@@ -116,8 +116,8 @@ describe("a page's commands on Snowflake", () => {
   });
 
   it("say which of a deploy's checks refused, by the line Snowflake says its statement begins on", async () => {
-    const two = MODEL.replace('feed::Desk ]; history', 'feed::Desk, feed::Risk ]; history').replace('###Relational', `DataProduct feed::Risk
-{ title: 'Risk' accessPoints: [ tables ('Its tables') [ marks ('Every mark'): LH(|#I{feed::Marks.MARK}#) ] ] }
+    const two = MODEL.replace('feed::desk ]; history', 'feed::desk, feed::Risk ]; history').replace('###Relational', `DataProduct feed::Risk
+{ title: 'Risk' accessPoints: [ tables ('Its tables') [ quotes ('Every quote'): LH(|#I{feed::Quotes.QUOTE}#) ] ] }
 ###Relational`);
     const plan = JSON.parse(await planner.deploymentPlan(two, FIXTURE.deployment, { deploy: {} })) as { root: { steps: { _type: string; sql: { statement: string; target: { session: string[] } } }[] } };
     let line = 1 + plan.root.steps[0]!.sql.target.session.reduce((lines, s) => lines + s.split('\n').length + 1, 0);
@@ -130,7 +130,7 @@ describe("a page's commands on Snowflake", () => {
       line += step.sql.statement.split('\n').length + 1;
     }
     assert.deepEqual(said.map((words) => /^the access point (\S+) is deployed as (\S+), and a view or a function of that name is/.exec(words)?.slice(1)),
-      [['feed::Desk.trades', 'FEED__DESK.TRADES'], ['feed::Risk.marks', 'FEED__RISK.MARKS']]);
+      [['feed::desk.trades', 'FEED__DESK.TRADES'], ['feed::Risk.quotes', 'FEED__RISK.QUOTES']]);
   });
 
   it('are stopped in Snowflake too where the page stops them', async () => {
