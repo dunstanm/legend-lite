@@ -22,7 +22,7 @@ collection holds no empty value.
 (`if-with-a-list.md`), on `main`, with the change and on legend-engine 4.145.0: 44 that were refused answer, the 17 that
 answered are as they were, 3 are refused as before. legend-engine answers 15 of them, 13 the same as here. The other
 two: `last()` above, and `$y->sum() / $y->size()` over a group with no values, which raises "Division by zero" here, as
-on `main`, and is nothing there. Of the new answers 42 are also as computed apart from both, by Pure's rules.
+on `main`, and is nothing there. Of the new answers 40 are also as computed apart from both, by Pure's rules.
 
 **Left, refused by name:** a group's whole rows as a list (`x|$x : y|$y->filter(z|$z.v > 2)`), and a list read inside
 `pivot` or the relation's `reduce()`. H2 has no list encoding in lite yet and refuses by name.
