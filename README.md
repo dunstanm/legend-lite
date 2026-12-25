@@ -342,8 +342,9 @@ SELECT * FROM trades__desk.trades_at('XLON');          -- on Snowflake: FROM TAB
 ```
 
 A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, and legend-lite's own
-reads do not use it. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again
-does, what is refused, and who may read.
+reads do not use it. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives
+each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
+refused, and who may read.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link DeployedAccessPoints} on the Snowflake account whose properties file the run names ({@code SnowflakeBackend}):
@@ -78,8 +79,10 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
+
     @Override
     Sessions.Session session(Project p) {
+        account();
         return TestBackends.of(DatabaseType.Snowflake).openSession();
     }
 
@@ -120,6 +123,21 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                     + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE, JSON_INDENT = 0,"
                     + " STRICT_JSON_OUTPUT = TRUE");
         }
+    }
+
+    /** A view and a function that ask who reads them are secure ones, which show a reader nothing of what is behind
+     *  them, and no other is. */
+    @org.junit.jupiter.api.Test
+    void whatAsksWhoReadsItIsSecure() throws Exception {
+        Project p = new Project(database(), ASKING + ", every: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID]))");
+        p.load(TRADES);
+        p.deploy();
+        String schema = p.database.own().toUpperCase(Locale.ROOT) + "__DESK";
+        assertEquals(List.of(List.of("EVERY", "NO"), List.of("MINE", "YES"), List.of("WHO", "YES")), account().texts(
+                "SELECT TABLE_NAME, IS_SECURE FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_SCHEMA = '" + schema + "' ORDER BY 1"));
+        assertEquals(List.of(List.of("MINE_UP_TO", "YES"), List.of("WHO_UP_TO", "YES")), account().texts(
+                "SELECT FUNCTION_NAME, IS_SECURE FROM INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = '" + schema
+                        + "' ORDER BY 1"));
     }
 
     @Override

@@ -233,22 +233,26 @@ public class Snowflake extends AnsiSqlRenderer {
         return super.keptTextCast(writer, c, from);
     }
 
-    /** {@inheritDoc} With the grants of the one before it. */
+    /** {@inheritDoc} With the grants of the one before it. One that asks who reads it is a secure one, which shows a
+     *  reader nothing of what is behind it. */
     @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
-        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns())
-                + " COPY GRANTS COMMENT = " + stringLit(v.comment()) + " AS " + keptText(v.body(), List.of(), v.raises());
+        KeptText body = keptText(v.body(), List.of(), v.raises());
+        return "CREATE OR REPLACE " + (body.asksItsReader() ? "SECURE " : "") + "VIEW " + keptName(v.schema(), v.name())
+                + " " + keptNames(v.columns()) + " COPY GRANTS COMMENT = " + stringLit(v.comment()) + " AS " + body.sql();
     }
 
     /** {@inheritDoc} With the grants of the one before it of the same parameter types. */
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
-        String body = keptText(f.body(), f.parameters(), f.raises());
+        KeptText kept = keptText(f.body(), f.parameters(), f.raises());
+        String body = kept.sql();
         if (body.contains("$$")) {
             throw new DialectCapability("the function " + f.schema() + "." + f.name() + " would hold $$ in its text, which"
                     + " ends a function's text on Snowflake");
         }
-        return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
+        return "CREATE OR REPLACE " + (kept.asksItsReader() ? "SECURE " : "") + "FUNCTION " + keptName(f.schema(), f.name())
+                + "(" + f.parameters().stream().map(p ->
                 storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") COPY GRANTS RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
@@ -1806,7 +1810,9 @@ public class Snowflake extends AnsiSqlRenderer {
             case RANDOM -> writer.append("(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)");
             case FORMAT -> writer.piece(format(a));
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
-            case CURRENT_USER_FN -> writer.append("CURRENT_USER()");
+            // as legend-engine asks for it: the organization's name for one who signed in through it, else the account's
+            case CURRENT_USER_FN -> writer.append("COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),"
+                    + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
             case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");

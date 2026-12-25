@@ -280,10 +280,17 @@ public class Postgres extends AnsiSqlRenderer {
         return super.keptTextCast(writer, c, from);
     }
 
+    /** The role a session acts as, as a text the database keeps asks for it: one it took with SET ROLE, else the one it
+     *  signed in as. A function that runs with its owner's rights still reads its reader here, where
+     *  {@code current_user} is its owner. */
+    private static final String ACTING_ROLE = "COALESCE(NULLIF(current_setting('role'), 'none'), session_user)";
+
+    /** {@inheritDoc} One that asks who reads it lets no reader's own function or filter see the rows it hides. */
     @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
-        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
-                + keptText(v.body(), List.of(), v.raises());
+        KeptText body = keptText(v.body(), List.of(), v.raises());
+        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns())
+                + (body.asksItsReader() ? " WITH (security_barrier)" : "") + " AS " + body.sql();
     }
 
     /** {@inheritDoc} Its body is read once, as it is made, so its tables are those found then; it runs with its
@@ -295,7 +302,7 @@ public class Postgres extends AnsiSqlRenderer {
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
-                + "; END";
+                        .sql() + "; END";
     }
 
     @Override
@@ -907,7 +914,7 @@ public class Postgres extends AnsiSqlRenderer {
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");   // its own cast: SqlFn's javadoc
             case ERF -> writer.function("erf", c.args());
             case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT -> throw expandedFirst(c);
-            case CURRENT_USER_FN -> writer.append("current_user");
+            case CURRENT_USER_FN -> writer.append(keptText() ? ACTING_ROLE : "current_user");
             // the hooks: this dialect's own (or the base's refusal)
             case BIT_AND, BIT_OR, BIT_XOR, BIT_SHIFT_LEFT, BIT_SHIFT_RIGHT -> bitOp(writer, c.fn(), c.args());
             case ROUND -> roundHalfEven(writer, c.args());

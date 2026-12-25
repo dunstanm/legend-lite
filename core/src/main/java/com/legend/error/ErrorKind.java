@@ -160,6 +160,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the access point, the name]: lite's own. */
     DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
             + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points]: lite's own. */
+    READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
+            + " answer nobody's rows (%1$s): none is deployed")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

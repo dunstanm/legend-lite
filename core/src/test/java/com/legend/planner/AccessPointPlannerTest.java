@@ -234,6 +234,55 @@ class AccessPointPlannerTest {
                 "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
     }
 
+    /** The user a query is run by is its session's: lite's own for a read of lite's, its reader's in a view and a
+     *  function, which the text asks the database for and never holds. One that asks is made as the kind its database
+     *  lets no reader see behind, and no other is. Where a database may tell a view no user, the deploy asks first. */
+    @Test
+    void aTextThatAsksWhoReadsItIsMadeAsTheProtectedKind() {
+        String rows = "#I{t::Trades.TRADE}#->latest()";
+        String every = "every: LH(|" + rows + "->select(~[ID])), every_up_to: LH(n: Integer[1]|" + rows
+                + "->filter(t|$t.ID <= $n)->select(~[ID]))";
+        String points = "mine: LH(|" + rows + "->filter(t|$t.VENUE == currentUserId())->select(~[ID])),"
+                + " mine_up_to: LH(n: Integer[1]|" + rows + "->filter(t|($t.VENUE == currentUserId()) && ($t.ID <= $n))"
+                + "->select(~[ID])), " + every;
+        java.util.function.BiFunction<String, String, String> made = (history, begins) -> statements(
+                AccessPointPlanner.deploy(model(history, points), "t::On")).stream().filter(s -> s.contains(begins))
+                .findFirst().orElseThrow(() -> new AssertionError(begins));
+        String acting = "COALESCE(NULLIF(current_setting('role'), 'none'), session_user)";
+        says(made.apply(SERVER, "VIEW t__desk.mine "), "CREATE OR REPLACE VIEW t__desk.mine (id) WITH (security_barrier) AS"
+                + " SELECT", "= " + acting);
+        says(made.apply(SERVER, "FUNCTION t__desk.mine_up_to("), "SECURITY DEFINER BEGIN ATOMIC", "= " + acting);
+        saysNo(made.apply(SERVER, "VIEW t__desk.every "), "security_barrier", "session_user");
+        String own = Compiler.query(model(SERVER, points), "|#P{t::Desk.mine}#").plan("t::On").sql();
+        says(own, "= current_user");
+        saysNo(own, "session_user");
+        // as legend-engine asks Snowflake for it, in lite's own read as in a view
+        String principal = "COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),"
+                + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))";
+        says(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"MINE\" "), "CREATE OR REPLACE SECURE VIEW \"T__DESK\".\"MINE\" (\"ID\")"
+                + " COPY GRANTS", "= " + principal);
+        says(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"MINE_UP_TO\"("), "CREATE OR REPLACE SECURE FUNCTION", "= " + principal);
+        saysNo(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"EVERY\" "), "SECURE");
+        saysNo(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"EVERY_UP_TO\"("), "SECURE");
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::On").sql(), "= " + principal);
+        says(made.apply(FILE, "VIEW t__Desk.mine "), "= current_user");
+        says(made.apply(FILE, "MACRO t__Desk.mine_up_to("), "= current_user");
+        // Snowflake is asked, before any is made, whether it tells a view a user: in a view of the session's own
+        List<String> sent = statements(AccessPointPlanner.deploy(model(ACCOUNT, points), "t::On"));
+        String asked = "CREATE OR REPLACE SECURE TEMPORARY VIEW \"T__DESK\".\"LEGEND_LITE$READER\" AS SELECT " + principal
+                + " AS \"WHO\" ->> SELECT CASE WHEN (SELECT \"WHO\" FROM \"T__DESK\".\"LEGEND_LITE$READER\") IS NULL THEN ";
+        List<String> probes = sent.stream().filter(s -> s.startsWith(asked)).toList();
+        assertEquals(1, probes.size(), sent.toString());
+        says(probes.getFirst(), " ELSE NULL END ->> DROP VIEW \"T__DESK\".\"LEGEND_LITE$READER\"");
+        assertTrue(sent.indexOf(probes.getFirst()) < sent.indexOf(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"EVERY\" ")), sent.toString());
+        for (String history : List.of(FILE, SERVER)) {
+            assertTrue(statements(AccessPointPlanner.deploy(model(history, points), "t::On")).stream().noneMatch(s ->
+                    s.contains("READER")), history);
+        }
+        assertTrue(statements(AccessPointPlanner.deploy(model(ACCOUNT, every), "t::On")).stream().noneMatch(s ->
+                s.contains("READER")), "nothing asks, so nothing is asked");
+    }
+
     /** The shapes of the demos' access points are deployed on each database: two tables joined on a renamed key, a
      *  filter on a number, a table's history filtered by a function's argument, and a table read whole. */
     @Test
@@ -339,19 +388,6 @@ class AccessPointPlannerTest {
             says(bucket, "the access point t::Desk.p is not deployed on ", ": TIME_BUCKET by WEEK in a view's or a function's"
                     + " text: not yet shown to answer the same for a reader of other settings on ");
         }
-        // the user a view answers is its reader, and a function's its owner: neither is the one lite's own read answers
-        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            for (String mine : List.of("p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))",
-                    "p: LH(n: Integer[1]|" + rows + "->filter(t|$t.ID <= $n)->select(~[ID])->extend(~[WHO: t|currentUserId()]))")) {
-                String user = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
-                        model(history, mine), "t::On")).getMessage());
-                says(user, "the access point t::Desk.p is not deployed on ", ": CURRENT_USER_FN in a view's or a function's"
-                        + " text: not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
-                        + " runs it");
-            }
-        }
-        assertTrue(Compiler.query(model(SERVER, "p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))"),
-                "|#P{t::Desk.p}#").plan("t::On").sql().contains("current_user AS \"WHO\""));
         String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> AccessPointPlanner.deploy(model(FILE,
                 POINTS, LIVE), "t::On")).getMessage());
         assertTrue(said.contains("the deployment t::On has no history target"), said);

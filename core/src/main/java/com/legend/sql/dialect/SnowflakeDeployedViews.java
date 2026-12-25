@@ -5,6 +5,8 @@ package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
 import com.legend.sql.SqlDdl;
+import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlFn;
 import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
@@ -58,6 +60,21 @@ final class SnowflakeDeployedViews extends DeployedViews {
                     List.of())));
         }
         return refused;
+    }
+
+    /** {@inheritDoc} Snowflake tells code that runs with its owner's rights a user only where the owning role may read
+     *  the session. One text: a secure view that asks, the session's own and gone with it, owned as the ones about to be
+     *  made and in the first one's schema, read and dropped. */
+    @Override
+    public List<RenderedStatement> readerTold(List<Made> asking) {
+        if (asking.isEmpty()) {
+            return List.of();
+        }
+        String probe = schema(asking.getFirst().schema()) + ".\"LEGEND_LITE$READER\"";
+        return List.of(dialect.collectingRaises(() -> new RenderedStatement("CREATE OR REPLACE SECURE TEMPORARY VIEW " + probe
+                + " AS SELECT " + dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.CURRENT_USER_FN), 0).text() + " AS \"WHO\""
+                + " ->> SELECT CASE WHEN (SELECT \"WHO\" FROM " + probe + ") IS NULL THEN " + untold(asking)
+                + " ELSE NULL END ->> DROP VIEW " + probe, List.of())));
     }
 
     @Override
