@@ -138,6 +138,11 @@ public final class Boundary {
         return operate("query/plan", request);
     }
 
+    /** {@code deployment/plan {model, deployment, command}}: {@code {plan}}, the plan of a load, a refresh or a deploy. */
+    public static String deploymentPlan(String request) {
+        return operate("deployment/plan", request);
+    }
+
     /** {@code model/createClass}: the action's request, its answer the model's writer's ({@code {changes}}). */
     public static String modelCreateClass(String request) {
         return operate("model/createClass", request);

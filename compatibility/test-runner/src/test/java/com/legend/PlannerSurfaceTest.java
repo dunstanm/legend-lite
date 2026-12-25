@@ -219,6 +219,9 @@ class PlannerSurfaceTest {
             door("queryPrint", p("request", REQUEST)),
             door("queryType", p("request", REQUEST)),
             door("queryPlan", p("request", REQUEST)),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
+            // deployment planned, its request closed by the one road's read and the command's own reader
+            door("deploymentPlan", p("request", REQUEST)),
             door("modelCreateClass", p("request", REQUEST)),
             door("modelCreateAssociation", p("request", REQUEST)),
             door("modelCreateDataSpace", p("request", REQUEST)),
@@ -719,6 +722,8 @@ class PlannerSurfaceTest {
             Map.entry("modelElementsOrError", "modelElements"), Map.entry("queryParseOrError", "queryParse"),
             Map.entry("queryPrintOrError", "queryPrint"), Map.entry("queryTypeOrError", "queryType"),
             Map.entry("queryPlanOrError", "queryPlan"), Map.entry("modelCreateClassOrError", "modelCreateClass"),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
+            Map.entry("deploymentPlanOrError", "deploymentPlan"),
             Map.entry("modelCreateAssociationOrError", "modelCreateAssociation"),
             Map.entry("modelCreateDataSpaceOrError", "modelCreateDataSpace"), Map.entry("tsItemOrError", "tsItem"),
             Map.entry("tsStatementOrError", "tsStatement"), Map.entry("fileLoadOrError", "fileLoad"),
@@ -763,6 +768,8 @@ class PlannerSurfaceTest {
             Map.entry("lite_model_check", "modelCheck"), Map.entry("lite_model_elements", "modelElements"),
             Map.entry("lite_query_parse", "queryParse"), Map.entry("lite_query_print", "queryPrint"),
             Map.entry("lite_query_type", "queryType"), Map.entry("lite_query_plan", "queryPlan"),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
+            Map.entry("lite_deployment_plan", "deploymentPlan"),
             Map.entry("lite_model_create_class", "modelCreateClass"),
             Map.entry("lite_model_create_association", "modelCreateAssociation"),
             Map.entry("lite_model_create_data_space", "modelCreateDataSpace"),
@@ -829,6 +836,9 @@ class PlannerSurfaceTest {
             Map.entry("/api/lite/v1/query/print", "a query's protocol JSON and a style"),
             Map.entry("/api/lite/v1/query/type", "a model's text and a query's protocol JSON"),
             Map.entry("/api/lite/v1/query/plan", "a model's text, a query's protocol JSON and a runtime"),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
+            Map.entry("/api/lite/v1/deployment/plan", "a model's text, a deployment's name and a command on it: a load,"
+                    + " a refresh or a deploy"),
             Map.entry("/api/lite/v1/query/run", "a model's text, a query's protocol JSON, a runtime, its parameters'"
                     + " values and a format"),
             // #TS's two lite operations (upstream has no #TS; merged main 3a217086a (#81), 2026-11-14)
@@ -867,7 +877,14 @@ class PlannerSurfaceTest {
                     // lite's API v1 (2026-11-17, the HOST stream): a query's tree, query/print's style, query/run's
                     // parameters' values and its format. 2026-12-23: kinds, the kinds of element model/elements is asked
                     // for; elements, the parse door's document read back, no longer read: the door writes the answer
-                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "kinds", OPTION)),
+                    // 2026-12-25: deployment/plan's deployment by its name, and the command on it (CommandRequest.java)
+                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "kinds", OPTION, "deployment",
+                    NAME, "command", OBJECT)),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
+            // deployment -- an ingest and its datasets by name, each file by its name, size and SHA-256, a load's id
+            "CommandRequest.java", new TreeMap<>(fields("load", OBJECT, "refresh", OBJECT, "deploy", OBJECT, "ingest",
+                    NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE, "dataset", NAME, "name",
+                    DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -950,7 +967,9 @@ class PlannerSurfaceTest {
      *  the project's elements as protocol JSON, never the request's); or a field of the class's relation, a lambda's
      *  protocol JSON ({@link Kind#LAMBDA}), which the protocol reader closes (register S29). */
     static final Set<String> CLOSED_ROUTE_FILES = Set.of("ModelChanges.java", "CreateClass.java",
-            "CreateAssociation.java", "CreateDataSpace.java");
+            "CreateAssociation.java", "CreateDataSpace.java",
+            // 2026-12-25: deployment/plan's command (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+            "CommandRequest.java");
 
     /** LITE'S OWN ROUTES, EACH BY ITS REASON (the final audit of 9af16fbe58's J4, 2026-11-14: #TS's two sat under the
      *  {@code LiteV1Api.java} row of {@link #UPSTREAM_PROTOCOL}, open, though upstream has no #TS): every
@@ -968,6 +987,9 @@ class PlannerSurfaceTest {
             Map.entry("/api/lite/v1/query/print", "CLOSED \"a query/print request\": query; optional style"),
             Map.entry("/api/lite/v1/query/type", "CLOSED \"a query/type request\": model, query"),
             Map.entry("/api/lite/v1/query/plan", "CLOSED \"a query/plan request\": model, query, runtime"),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step); the command's own
+            // object is closed in CommandRequest.java
+            Map.entry("/api/lite/v1/deployment/plan", "CLOSED \"a deployment/plan request\": model, deployment, command"),
             // 2026-11-17 (the orchestrator's ruling on lite's API v1 §4: format is the caller's ask, never defaulted): format
             // required
             Map.entry("/api/lite/v1/query/run", "CLOSED \"a query/run request\": model, query, runtime, format; optional"
@@ -2314,7 +2336,7 @@ class PlannerSurfaceTest {
 
     private static final List<String> SERVER_FILES = List.of("LiteV1Api.java", "TestDataRoutes.java",
             "ModelChanges.java", "ModelInput.java", "CreateClass.java", "CreateAssociation.java",
-            "CreateDataSpace.java");
+            "CreateDataSpace.java", "CommandRequest.java");
 
     /** The server's route files by name. Phase D's D1.0b (2026-11-12) moved pure/v1's upstream routes and
      *  TestDataRoutes to the compatibility edge ({@code com.legend.edge}): a file is read where it lives, and pure/v1's

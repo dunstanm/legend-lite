@@ -377,6 +377,13 @@ exports_files(
     visibility = ["//core:__pkg__", "//python:__pkg__"],
 )
 
+# the runners' shared cases (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): loads, refreshes and deploys, each
+# with what it answers and what the database then holds -- Java's runner (//core:deployment_cases_test) and the others'
+exports_files(
+    ["test/fixtures/deployment-cases.json"],
+    visibility = ["//core:__pkg__"],
+)
+
 # The host's plan runner as a source the census reads (P7 of docs/DATA_IN_THE_PLAN_2026_11_09.md, 2026-11-09: its plan
 # version equals the Java planner's, PlanVersionsAgreeTest)
 filegroup(
