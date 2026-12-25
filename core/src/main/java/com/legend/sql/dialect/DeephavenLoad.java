@@ -26,7 +26,9 @@ import java.util.regex.Pattern;
  * Avro topic is refused by name until production's registry lands); an appended table keeps its latest rows (a ring)
  * or all of them, a span of time refused by name; a milestoned table keeps its current version a key (each key's last
  * record, its milestoning columns filled: §5's live column), its delete indicator's values holding no quote. So the
- * loader never meets a name or a value it would have to check.
+ * loader never meets a name or a value it would have to check. After its tables, the server's materialized views
+ * (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): each the request the
+ * planner wrote for the view's function, which the loader sends to its own server at every start.
  */
 public final class DeephavenLoad {
 
@@ -34,7 +36,7 @@ public final class DeephavenLoad {
     }
 
     /** The loader version a plan is read by: the loader refuses a plan of any other. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** What a plan names itself, so the loader refuses any other document. */
     public static final String KIND = "legend.deephaven.load";
@@ -88,10 +90,28 @@ public final class DeephavenLoad {
         }
     }
 
-    /** A checked plan: the deployment it renders and its tables, in their order. */
-    public record Plan(String deployment, List<Table> tables) {
+    /**
+     * One materialized view the server makes once its tables are made, and makes again at every start: its name; the
+     * request that computes it, the wire's own bytes in base64 as the planner wrote them for the view's function, and
+     * the place of each id in them, where the loader writes the number it holds each exported table under, the last
+     * the view itself; its columns as the server holds them; the views it reads, each made before it; and, for a view
+     * kept by key, the milestoning columns the loader fills as it fills a milestoned table's.
+     */
+    public record View(String name, String request, List<Integer> ids, List<Column> columns, List<String> reads,
+            HostOperation.@com.legend.base.Nullable Milestones milestones) {
+        public View {
+            ids = List.copyOf(ids);
+            columns = List.copyOf(columns);
+            reads = List.copyOf(reads);
+        }
+    }
+
+    /** A checked plan: the deployment it renders, its tables in their order, and its views, each after the views it
+     *  reads. */
+    public record Plan(String deployment, List<Table> tables, List<View> views) {
         public Plan {
             tables = List.copyOf(tables);
+            views = List.copyOf(views);
         }
 
         /** The plan as the loader reads it: maps, lists, strings and numbers (the boundary writes it as JSON). */
@@ -105,7 +125,47 @@ public final class DeephavenLoad {
                 ts.add(table(t));
             }
             m.put("tables", ts);
+            List<Object> vs = new ArrayList<>();
+            for (View v : views) {
+                vs.add(view(v));
+            }
+            m.put("views", vs);
             return m;
+        }
+
+        private static Map<String, Object> view(View v) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", v.name());
+            m.put("request", v.request());
+            m.put("ids", v.ids());
+            List<Object> cs = new ArrayList<>();
+            for (Column c : v.columns()) {
+                cs.add(Map.of("name", c.name(), "type", c.type()));
+            }
+            m.put("columns", cs);
+            m.put("reads", v.reads());
+            HostOperation.Milestones ms = v.milestones();
+            if (ms != null) {
+                // a view's rows are made at the server's start: its one batch, as a delivered file's first delivery
+                m.put("milestones", milestones(ms, false));
+            }
+            return m;
+        }
+
+        /** A milestoned table's three columns as the loader fills them: a record's batch its partition-prefixed
+         *  offset where its rows come {@code fromATopic}, else the first. */
+        private static Map<String, Object> milestones(HostOperation.Milestones ms, boolean fromATopic) {
+            Map<String, Object> mm = new LinkedHashMap<>();
+            mm.put("digest", ms.digest());
+            mm.put("batchIn", ms.batchIn());
+            mm.put("batchOut", ms.batchOut());
+            mm.put("openBatch", ms.openBatch());
+            if (fromATopic) {
+                mm.put("partitionPrefix", PARTITION_PREFIX);
+            } else {
+                mm.put("delivery", 1);
+            }
+            return mm;
         }
 
         private static Map<String, Object> table(Table t) {
@@ -131,19 +191,8 @@ public final class DeephavenLoad {
                 case Current c -> {
                     keep.put("kind", "current");
                     keep.put("key", c.key());
-                    HostOperation.Milestones ms = c.milestones();
-                    Map<String, Object> mm = new LinkedHashMap<>();
-                    mm.put("digest", ms.digest());
-                    mm.put("batchIn", ms.batchIn());
-                    mm.put("batchOut", ms.batchOut());
-                    mm.put("openBatch", ms.openBatch());
                     // a record's batch its partition-prefixed offset; a delivered file's, its delivery (the first)
-                    if (t.source() instanceof Topic) {
-                        mm.put("partitionPrefix", PARTITION_PREFIX);
-                    } else {
-                        mm.put("delivery", 1);
-                    }
-                    keep.put("milestones", mm);
+                    keep.put("milestones", milestones(c.milestones(), t.source() instanceof Topic));
                     HostOperation.DeleteWhen d = c.delete();
                     if (d != null) {
                         keep.put("delete", Map.of("field", d.field(), "values", d.values()));
@@ -166,8 +215,9 @@ public final class DeephavenLoad {
     private static final java.util.Set<String> READ = java.util.Set.of("java.lang.String", "java.time.LocalDate",
             "double", "long", "java.lang.Boolean", "java.time.Instant");
 
-    /** {@code tables} checked as what Deephaven lands, as {@code deployment}'s plan; refused by name where it cannot. */
-    public static Plan plan(String deployment, List<Table> tables) {
+    /** {@code tables} and {@code views} checked as what Deephaven lands, as {@code deployment}'s plan; refused by name
+     *  where it cannot. */
+    public static Plan plan(String deployment, List<Table> tables, List<View> views) {
         java.util.Set<String> names = new java.util.HashSet<>();
         for (Table t : tables) {
             check(t);
@@ -175,7 +225,56 @@ public final class DeephavenLoad {
                 throw new DialectCapability("the table " + t.name() + " is landed twice on one Deephaven server");
             }
         }
-        return new Plan(deployment, tables);
+        for (View v : views) {
+            check(v, names);
+            if (!names.add(v.name())) {
+                throw new DialectCapability("the view " + v.name() + " is landed twice on one Deephaven server, or"
+                        + " beside a table of its name");
+            }
+        }
+        return new Plan(deployment, tables, views);
+    }
+
+    /** The Java types a view's column is held as: every type a Deephaven column holds a declared column as. */
+    private static final java.util.Set<String> HELD = java.util.Set.of("java.lang.String", "java.time.LocalDate",
+            "java.time.LocalTime", "double", "long", "java.lang.Boolean", "java.time.Instant", "java.math.BigDecimal");
+
+    /** {@code v} checked as a view the loader makes after {@code made}, the names made before it. */
+    private static void check(View v, java.util.Set<String> made) {
+        String where = "the view " + v.name();
+        name(v.name(), where);
+        int length;
+        try {
+            length = java.util.Base64.getDecoder().decode(v.request()).length;
+        } catch (IllegalArgumentException e) {
+            throw new DialectCapability(where + "'s request is not base64");
+        }
+        if (v.ids().isEmpty()) {
+            throw new DialectCapability(where + "'s request exports no table: its last export is the view");
+        }
+        for (int at : v.ids()) {
+            if (at < 1 || at + 4 > length) {
+                throw new DialectCapability(where + "'s request has no place for an id at " + at);
+            }
+        }
+        for (Column c : v.columns()) {
+            name(c.name(), where + "'s column");
+            if (!HELD.contains(c.type())) {
+                throw new DialectCapability(where + ": its column " + c.name() + " is held as " + c.type()
+                        + ", which no Deephaven column holds");
+            }
+        }
+        for (String read : v.reads()) {
+            if (!made.contains(read)) {
+                throw new DialectCapability(where + " reads " + read + ", which the plan makes after it or not at all");
+            }
+        }
+        HostOperation.Milestones m = v.milestones();
+        if (m != null) {
+            for (String n : List.of(m.digest(), m.batchIn(), m.batchOut())) {
+                name(n, where + "'s milestoning column");
+            }
+        }
     }
 
     private static void check(Table t) {

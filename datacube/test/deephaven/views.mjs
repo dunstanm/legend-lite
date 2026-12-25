@@ -1,0 +1,251 @@
+// A SERVER'S MATERIALIZED VIEWS (//datacube:deephaven_views_test;
+// docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"), run in the pinned Chromium.
+// Node drives: one topic behind lite's Kafka door, written by this test; a model of its own, a deployment of one
+// appended dataset and five views on a Deephaven server; the deployment's plan installed beside lite's loader, one
+// view's entry spoiled first (a column's type that is not what the server makes), so that view fails as it is made;
+// the pinned Deephaven started on the install. The page (views-page.ts) reads the views by a session of its own. Each
+// view holds its function's rows, a view kept by key its three milestoning columns, a view over a view the rows of
+// that view; they tick as the topic is written; the check on connect names the view that failed and the view that
+// reads it, and no other; a restart makes them all again; and a server signed in to with no pre-shared key makes none,
+// and says so.
+
+// first: points Playwright at the Chromium Bazel fetched
+import '../../../tools/browser/pinned-chromium.mjs';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { runfileDirUrl, runfileFromEnv, runfileNamed } from '../../../tools/js/runfiles.mts';
+import { installDeephaven, planOf } from '../../demo/deephaven/install.ts';
+import { startDeephaven } from '../../demo/deephaven/site.mjs';
+import { KafkaDoor } from '../../demo/market-sim/door/kafka-door.ts';
+import { LitePlanner } from '../../src/lite-planner.ts';
+
+const TOPIC = 'tp.trades.v1';
+const DEPLOYMENT = 't::Served';
+
+const door = new KafkaDoor([{ topic: TOPIC, compacted: false, keepRows: null, keepForMs: null }], () => {});
+const brokers = await door.listen(0);
+let written = 0;
+const trade = (id, desk, qty) => {
+  door.append(TOPIC, Date.now() + written++, null, JSON.stringify({ ID: id, DESK: desk, QTY: qty }));
+  door.arrived();
+};
+
+const model = `###Relational
+Database t::Topics
+(
+    Table "${TOPIC}" (ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(8), QTY BIGINT)
+)
+
+###Lakehouse
+Ingest t::Seen Delta<JSON>
+[
+  TRADES( |#>{t::Topics."${TOPIC}"}# ) pk=[ ID ] writeMode=AppendOnly;
+  BIG( |#I{t::Seen.TRADES}#->filter(r|$r.QTY > 100)->select(~[ID, DESK, QTY]) ) writeMode=AppendOnly;
+]
+Ingest t::Views
+[
+  BUSY( |#I{t::Views.BY_DESK}#->filter(r|$r.QTY > 150)->select(~[DESK, QTY]) ) writeMode=AppendOnly;
+  BY_DESK( |#I{t::Seen.TRADES}#->groupBy(~[DESK], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ DESK ]
+    writeMode=BatchMilestoned;
+  SPOILED( |#I{t::Seen.TRADES}#->select(~[ID, QTY]) ) writeMode=AppendOnly;
+  OVER_SPOILED( |#I{t::Views.SPOILED}#->select(~[ID]) ) writeMode=AppendOnly;
+]
+Deployment ${DEPLOYMENT}
+{
+  deploys: [ t::Seen, t::Views ];
+  sources: [ t::Brokers: [ t::Topics ] ];
+  live: t::Server keep [ appended: all ];
+}
+
+###Relational
+Database t::DB
+(
+  include Ingest t::Seen
+  include Ingest t::Views
+)
+
+###Connection
+RelationalDatabaseConnection t::Server
+{
+  store: t::DB;
+  type: Deephaven;
+  specification: Deephaven { host: 'localhost'; port: 10000; useTls: true; };
+  auth: PreSharedKey { keyVaultReference: 'dh.psk'; };
+}
+RelationalDatabaseConnection t::Brokers
+{
+  store: t::Topics;
+  type: Kafka;
+  specification: Kafka { bootstrapServers: '127.0.0.1:${brokers}'; };
+  auth: Test;
+}
+
+###Runtime
+Runtime t::OnServer
+{
+  mappings: [ ];
+  connections: [ t::DB: [ live: t::Server ] ];
+}
+`;
+
+let failed = false;
+const fail = (why) => { console.log(`FAIL ${why}`); failed = true; };
+const ok = (what) => console.log(`ok   ${what}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// the first trades, before the server starts
+for (const [id, desk, qty] of [['a', 'x', 120], ['b', 'x', 40], ['c', 'y', 90], ['d', 'y', 200], ['e', 'z', 10]]) trade(id, desk, qty);
+
+const planner = new LitePlanner({ model, runtime: 't::OnServer', assetBaseUrl: runfileDirUrl('WASM_PLANNER') });
+const plan = planOf(await planner.deephaven('plan', { model, deployment: DEPLOYMENT }));
+const names = plan.views.map((v) => v.name);
+if (same(names.slice(0, 2).sort(), ['BIG', 'BY_DESK']) && names.indexOf('BUSY') > names.indexOf('BY_DESK')
+  && names.indexOf('OVER_SPOILED') > names.indexOf('SPOILED') && names.length === 5) {
+  ok(`the plan lists each view after the views it reads: ${names.join(', ')}`);
+} else {
+  fail(`the plan's views: ${JSON.stringify(plan.views.map((v) => [v.name, v.reads]))}`);
+}
+// one view's entry spoiled: the server will make its QTY a long, and the plan now says a double
+const spoiled = { ...plan, views: plan.views.map((v) => v.name !== 'SPOILED' ? v
+  : { ...v, columns: v.columns.map((c) => c.name === 'QTY' ? { ...c, type: 'double' } : c) }) };
+const installed = installDeephaven(join(process.env.TEST_TMPDIR ?? tmpdir(), 'views-app'), spoiled, runfileFromEnv('LOADER'));
+let deephaven = startDeephaven({ quiet: true, fixture: 'DEEPHAVEN_FIXTURE', env: installed.env, args: [`--app=${installed.app}`] });
+
+let browser;
+let site;
+try {
+  const config = await deephaven.next('starting');
+  const files = {
+    '/views.html': ['text/html', '<!doctype html><meta charset="utf-8"><title>Views</title><script type="module" src="views.js"></script>'],
+    '/views.js': ['text/javascript', readFileSync(runfileFromEnv('VIEWS_PAGE'))],
+    '/wasm-gc-module-runtime.js': ['text/javascript', readFileSync(runfileNamed('PLANNER', 'wasm-gc-module-runtime.js'))],
+    '/classes.wasm': ['application/wasm', readFileSync(runfileNamed('PLANNER', 'classes.wasm'))],
+    '/model.pure': ['text/plain; charset=utf-8', model],
+    '/config.json': ['application/json', JSON.stringify({ url: config.url, psk: config.psk })],
+  };
+  site = createServer((req, res) => {
+    const f = files[new URL(req.url, 'http://page').pathname];
+    if (!f) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': f[0] });
+    res.end(f[1]);
+  });
+  const sitePort = await new Promise((done) => site.listen(0, '127.0.0.1', () => done(site.address().port)));
+  browser = await chromium.launch();
+  const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+  page.on('pageerror', (e) => fail(`page error: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`page console: ${m.text()}`); });
+  /** The page opened anew: a session of its own on the server as it now is. */
+  const open = async () => {
+    await page.goto(`http://127.0.0.1:${sitePort}/views.html`);
+    await page.waitForFunction(() => window.__views?.ready === true || window.__views?.setupError !== undefined, undefined, { timeout: 240_000 });
+    const setup = await page.evaluate(() => window.__views.setupError);
+    if (setup !== undefined) throw new Error(`the page's setup: ${setup}`);
+  };
+  const rows = (query) => page.evaluate((q) => window.__views.rows(q), query);
+  const missing = async () => (await page.evaluate(() => window.__views.missing())).map((m) => m.table).sort();
+  /** `test`, asked every half second until it holds (its last answer), or null after `ms`. */
+  const until = async (test, ms) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await test();
+      if (got) return got;
+      if (Date.now() > end) return null;
+      await sleep(500);
+    }
+  };
+  const BIG = '#I{t::Seen.BIG}#->sort(~ID->ascending())';
+  const BY_DESK = '#I{t::Views.BY_DESK}#->sort(~DESK->ascending())';
+  const BUSY = '#I{t::Views.BUSY}#->sort(~DESK->ascending())';
+  /** The three views' rows, read by the page's session on the runtime. */
+  const read = async () => ({ big: await rows(`|${BIG}`), byDesk: await rows(`|${BY_DESK}`), busy: await rows(`|${BUSY}`) });
+  /** What they hold of the trades written so far: `more` is the desk z's later trade. */
+  const expected = (more) => ({
+    big: more ? [['a', 'x', '120'], ['d', 'y', '200'], ['f', 'z', '500']] : [['a', 'x', '120'], ['d', 'y', '200']],
+    byDesk: [['x', '160'], ['y', '290'], ['z', more ? '510' : '10']],
+    busy: more ? [['x', '160'], ['y', '290'], ['z', '510']] : [['x', '160'], ['y', '290']],
+  });
+  /** A keyed view's rows without its digest, which is a hash: its own columns, then the batch it came in and the open one. */
+  const shown = (got) => ({ ...got, byDesk: got.byDesk.map((r) => [r[0], r[1]]) });
+  const made = async (more) => {
+    const got = await read().catch((e) => ({ refused: String(e?.message ?? e) }));
+    return got.refused === undefined && same(shown(got), expected(more)) ? got : null;
+  };
+
+  // THE CHECK ON CONNECT, once the views are made: the view that failed and the view that reads it are named, and no
+  // other (until the views are made, a moment after the server says it has started, it names each of them)
+  await open();
+  const asked = await page.evaluate(() => window.__views.asked());
+  if (same(asked, ['TRADES', ...names])) ok(`on connect the server is asked for each table and each view: ${asked.join(', ')}`);
+  else fail(`on connect the server is asked for ${JSON.stringify(asked)}`);
+  const started = Date.now();
+  const named = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 60_000);
+  if (named !== null) {
+    ok(`the check on connect names the view that failed and the view over it, and no other (${((Date.now() - started) / 1000).toFixed(1)} s after the page opened)`);
+  } else {
+    fail(`the check on connect names ${JSON.stringify(await missing())}`);
+  }
+
+  // EACH VIEW ITS FUNCTION'S ROWS, read by a session that did not make it
+  const first = await until(() => made(false), 30_000);
+  if (first !== null) {
+    ok(`each view holds its function's rows: BIG ${JSON.stringify(first.big)}, BY_DESK ${JSON.stringify(shown(first).byDesk)}, BUSY over it ${JSON.stringify(first.busy)}`);
+  } else {
+    fail(`the views' rows: ${JSON.stringify(await read().catch((e) => String(e)))}, expected ${JSON.stringify(expected(false))}`);
+  }
+  // a keyed view's three columns, filled as a milestoned table's are: a digest, its one batch, the open batch
+  const keyed = first?.byDesk ?? [];
+  if (keyed.length === 3 && keyed.every((r) => r.length === 5 && /^[0-9a-f]+$/.test(r[2]) && r[3] === '1' && r[4] === '999999999')) {
+    ok(`a view kept by key carries its milestoning columns: ${JSON.stringify(keyed[0])}`);
+  } else {
+    fail(`a keyed view's milestoning columns: ${JSON.stringify(keyed)}`);
+  }
+
+  // THEY TICK: a trade written to the topic is in each view that reads it, and in the view over that one
+  trade('f', 'z', 500);
+  const wrote = Date.now();
+  const ticked = await until(() => made(true), 30_000);
+  if (ticked !== null) ok(`a trade written to the topic is in every view within ${((Date.now() - wrote) / 1000).toFixed(1)} s: BUSY ${JSON.stringify(ticked.busy)}`);
+  else fail(`after one more trade: ${JSON.stringify(await read().catch((e) => String(e)))}, expected ${JSON.stringify(expected(true))}`);
+
+  // A RESTART MAKES THEM AGAIN: the server keeps nothing, and the loader runs at every start
+  deephaven.restart();
+  await deephaven.next('restarting');
+  await open();
+  const again = await until(() => made(true), 60_000);
+  const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);
+  if (again !== null && after !== null) ok('after a restart every view is made again, and the same two are named');
+  else fail(`after a restart: ${JSON.stringify(await read().catch((e) => String(e)))}; missing ${JSON.stringify(await missing().catch((e) => String(e)))}`);
+
+  // A SERVER SIGNED IN TO ANY OTHER WAY makes no view, since the loader signs in with the server's pre-shared key:
+  // the server starts, its tables made, and its log says so by name
+  await browser.close();
+  browser = undefined;
+  await deephaven.stop();
+  deephaven = startDeephaven({ quiet: true, fixture: 'DEEPHAVEN_FIXTURE', env: installed.env,
+    args: [`--app=${installed.app}`, '--server-flags=-DAuthHandlers=io.deephaven.auth.AnonymousAuthenticationHandler'] });
+  const { log } = await deephaven.next('starting, signed in to with no key');
+  const none = await until(() => readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('the Legend loader: no view of')) ?? null, 20_000);
+  if (none !== null && none.startsWith(`the Legend loader: no view of deployment ${DEPLOYMENT} is made: the loader signs in to its own`
+    + " server with the server's pre-shared key, and this server is signed in to otherwise")) {
+    ok('a server signed in to with no pre-shared key starts, makes no view, and says so in its log');
+  } else {
+    fail(`a server signed in to with no pre-shared key: its log says ${JSON.stringify(none)}`);
+  }
+} catch (e) {
+  fail(String(e?.stack ?? e));
+} finally {
+  await browser?.close();
+  site?.close();
+  await deephaven.stop();
+  await door.close();
+}
+console.log(failed ? '\nFAIL the views' : '\nok   the views');
+process.exit(failed ? 1 : 0);

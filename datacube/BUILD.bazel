@@ -3427,6 +3427,65 @@ browser_test(
     },
 )
 
+# A SERVER'S MATERIALIZED VIEWS (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and
+# Deephaven"): one topic behind lite's Kafka door, a deployment of a dataset and five views installed beside lite's
+# loader, the pinned Deephaven started on it; the page reads each view by a session of its own
+# (test/deephaven/views-page.ts), and the driver writes the topic, spoils one view's entry and restarts the server
+# (test/deephaven/views.mjs).
+esbuild_bundle(
+    name = "deephaven_views_page",
+    testonly = True,
+    srcs = [
+        "test/deephaven/held-plan.ts",
+        "test/deephaven/views-page.ts",
+        ":planner",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/views.js"],
+    args = [
+        "test/deephaven/views-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        # the planner's runtime, served beside the page
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/deephaven/views.js",
+    ],
+)
+
+browser_test(
+    name = "deephaven_views_test",
+    size = "medium",
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
+    # (//gates:deephaven)
+    tags = ["manual"],
+    data = [
+        "demo/deephaven/install.ts",
+        "demo/deephaven/site.mjs",
+        "demo/market-sim/door/kafka-door.ts",
+        "test/deephaven/views.mjs",
+        ":deephaven_fixture",
+        ":deephaven_fixture_executable",
+        ":deephaven_views_page",
+        ":node_modules/playwright",
+        ":src",
+        "//core:deephaven_loader",
+        "//engine-client:engine_client",
+        "//pure-protocol:typescript_sources",
+        "//wasm:planner",
+    ],
+    entry_point = "test/deephaven/views.mjs",
+    wasm = True,
+    env = {
+        "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+        "LOADER": "$(rlocationpath //core:deephaven_loader)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+        "VIEWS_PAGE": "$(rlocationpath :deephaven_views_page)",
+    },
+)
+
 # THE TRADING DESK ON A DEEPHAVEN SERVER (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, the trading desk; on main since
 # 2026-12-18, phase 4's fourth unit of docs/designs/2026-12-18-deephaven-landing-phase-4.md): DataCube's own site
 # (demo/deephaven/market/desk-site.mjs) with its config naming the desk's Deephaven, started as the other desk lanes
