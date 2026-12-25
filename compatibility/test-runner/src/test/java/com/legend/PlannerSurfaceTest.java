@@ -1176,6 +1176,8 @@ class PlannerSurfaceTest {
             // the run's parameter values, bound at run (the edge program's H7, 24ac6394a8, 2026-11-17: lite's query/run;
             // this row added 2026-11-17 by the HOST stream, the overload having landed without it); the run's control
             // since 2026-12-12 (the serving path's step 3: the server's request's, which its transport stops)
+            // and who the run is for since 2026-12-25 (docs/designs/2026-12-24-server-auth-delegation.md: a connection that
+            // says auth: DelegatedKerberos opens as them): exec's to open a session with, never planned
             Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Caller, Output, RunControl)",
                     List.of(LAMBDA, NAME, OPTION, VALUE, SESSION, OUTPUT, CONTROL)),
             // a command on a deployment, planned and run (2026-12-24, docs/designs/2026-12-23-access-points-as-views.md,
