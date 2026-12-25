@@ -190,6 +190,18 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
     }
 
+    /** {@inheritDoc} Not yet: a batch is one text here, and a view's has not been written. */
+    @Override
+    boolean landsViews() {
+        return false;
+    }
+
+    /** {@inheritDoc} Not here: a table's key is not read from what a load asks of its table. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
+    }
+
     /** {@inheritDoc} Fewer: each takes many seconds here, and the longest case is to end within CI's time for a job. */
     @Override
     int sent(int random) {

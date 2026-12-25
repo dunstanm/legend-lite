@@ -94,6 +94,10 @@ abstract class HistoryLoads {
         }
     }
 
+    /** An ingest of a model: its name, how it lands, and its datasets. */
+    record Declared(String name, String lands, String datasets) {
+    }
+
     /** How a schema of a test's own begins ({@link Db#own}); its number follows, in hexadecimal. */
     static final String OWN = "LITE_HL_";
 
@@ -134,9 +138,14 @@ abstract class HistoryLoads {
         }
 
         Project(Db database, String ingest, String lands, String datasets, String more) {
+            this(database, List.of(new Declared(ingest, lands, datasets)), more);
+        }
+
+        /** A model of several {@code ingests}, all deployed on {@code database}: a load is of the first, unless it says. */
+        Project(Db database, List<Declared> ingests, String more) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
-                    Ingest %s %s %s
+                    %s
                     Deployment t::Deployed
                     { deploys: [ %s ]; history: t::History keep [ appended: all, milestoned: versions ]; }
 
@@ -146,9 +155,11 @@ abstract class HistoryLoads {
                     ###Connection
                     RelationalDatabaseConnection t::History { store: t::DB; %s }
                     %s
-                    """.formatted(ingest, lands, database.placed(datasets), ingest, database.body(), more));
+                    """.formatted(ingests.stream().map(i -> "Ingest " + i.name() + " " + i.lands() + " " + database.placed(
+                            i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
+                                    Collectors.joining(", ")), database.body(), more));
             this.database = database;
-            this.ingest = ingest;
+            this.ingest = ingests.getFirst().name();
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
                     .target();
         }
@@ -162,6 +173,11 @@ abstract class HistoryLoads {
 
         private Planned allowing(Set<String> mayBeEmpty, @com.legend.base.Nullable String request, String... delivery)
                 throws IOException {
+            return allowing(ingest, mayBeEmpty, request, delivery);
+        }
+
+        private Planned allowing(String ingest, Set<String> mayBeEmpty, @com.legend.base.Nullable String request,
+                String... delivery) throws IOException {
             Map<String, DataRef> named = new HashMap<>();
             Map<String, Path> delivered = new HashMap<>();
             for (int i = 0; i < delivery.length; i += 2) {
@@ -189,6 +205,26 @@ abstract class HistoryLoads {
         /** What the load of {@code delivery} says it did, a line for each dataset. */
         List<String> load(@com.legend.base.Nullable String request, String... delivery) throws IOException {
             return planned(request, delivery).run(new RunControl());
+        }
+
+        /** {@link #load}, of a delivery of {@code ingest}, each of its datasets one that may be empty. */
+        List<String> loadOf(String ingest, String... delivery) throws IOException {
+            Set<String> datasets = new HashSet<>();
+            for (int i = 0; i < delivery.length; i += 2) {
+                datasets.add(delivery[i]);
+            }
+            return allowing(ingest, datasets, null, delivery).run(new RunControl());
+        }
+
+        /** The plan that lands {@code ingest}'s views; {@code mayBeEmpty}: those that may have no rows. */
+        Planned refreshing(String ingest, String... mayBeEmpty) throws IOException {
+            return new Planned(HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of(),
+                    environment());
+        }
+
+        /** What a refresh of {@code ingest}'s views says it did, a line for each view. */
+        List<String> refresh(String ingest, String... mayBeEmpty) throws IOException {
+            return refreshing(ingest, mayBeEmpty).run(new RunControl());
         }
 
         /** {@link #load}, each of its datasets one that may be empty. */
@@ -340,6 +376,24 @@ abstract class HistoryLoads {
         Incrementals() {
             super(HistoryLoads.this);
         }
+    }
+
+    @Nested
+    @Tag("milestoned")
+    class Views extends HistoryViews {
+        Views() {
+            super(HistoryLoads.this);
+        }
+    }
+
+    /** Whether a refresh lands views on this database yet. */
+    boolean landsViews() {
+        return true;
+    }
+
+    /** Whether a table is held to its key as it is to its columns. */
+    boolean holdsATableToItsKey() {
+        return true;
     }
 
     /** legend-engine's own append-only case (its loader's {@code AppendOnlyTest}): its files, a header written before
@@ -707,7 +761,7 @@ abstract class HistoryLoads {
     }
 
     /** How many digits of a second a time keeps here. */
-    private int digits() {
+    int digits() {
         return Databases.dialect(type()).timestampColumnDigits();
     }
 
@@ -1289,6 +1343,30 @@ abstract class HistoryLoads {
             assertTrue(said.contains(words), words + " in: " + said);
             assertEquals(before, p.everything());
         });
+    }
+
+    /** A table is made once, with its key: a dataset whose key the model has since changed is refused by name, as one
+     *  whose columns it has changed is, and nothing lands. */
+    @Test
+    void aTableWhoseKeyIsNotTheModelsIsRefused() throws Exception {
+        if (!holdsATableToItsKey()) {
+            return;
+        }
+        Db database = database();
+        String kept = "Snapshot<" + HEADED + "> writeMode=BatchMilestoned";
+        new Project(database, "t::Snap", kept, "[ T( ID: BigInt[1], N: BigInt[1] ) pk=[ ID ]; ]", "").load(null, "T",
+                "ID,N\n1,1\n");
+        Map<String, String> changed = Map.of(
+                "pk=[ ID, N ]", "the table T has no column N of type ",
+                "pk=[ N ]", "the table T has no column ID of type ");
+        for (Map.Entry<String, String> key : changed.entrySet()) {
+            Project p = new Project(database, "t::Snap", kept, "[ T( ID: BigInt[1], N: BigInt[1] ) " + key.getKey() + "; ]",
+                    "");
+            List<String> before = p.everything();
+            String said = refused(key.getKey(), () -> p.load(null, "T", "ID,N\n1,2\n"));
+            assertTrue(said.contains(key.getValue()) && said.contains(", which the model declares"), said);
+            assertEquals(before, p.everything());
+        }
     }
 
     @Test
