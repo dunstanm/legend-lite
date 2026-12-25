@@ -2584,6 +2584,56 @@ class SystemArchitectureTest {
     }
 
     /**
+     * <strong>THE PURE THE NORMALIZER STILL CONSTRUCTS.</strong> A relational set it builds as set nodes
+     * ({@code com.legend.model.SetNode}), which the type-checker types directly. The Pure expressions
+     * ({@code com.legend.protocol.spec..}) it still constructs are the MEASURED DEBT below: each wraps or rewrites
+     * an expression a person wrote in a mapping (a parameter list around it, a cross-store or model-join
+     * condition's property reads turned to its rows' column reads, a generated call around or inside it). Owed:
+     * each goes, and its row with it. Each row only shrinks (a shrink is recorded in the same commit); a class of
+     * the package absent from the map constructs none. Counted from bytecode, as {@link #PROTOCOL_DESUGAR_DEBT} is.
+     */
+    static final java.util.Map<String, Integer> NORMALIZER_PURE_DEBT =
+            new java.util.TreeMap<>(java.util.Map.ofEntries(
+                    // MEASURED 2026-12-25 (the mapping compile's step 2, PR 601: the day a relational set's Pure
+                    // went, and with it the writer that printed it), 6 classes / 44 constructor calls: a
+                    // model-to-model mapping's typings and route guards (18 + 1), a relation function's column
+                    // expression, a cross-store association's ends and an untyped variant read's coercion
+                    // (MappingNormalizer 10, XStorePureEnds 7), a model join's rows (2), a relation's reads (6).
+                    // The calls these build through compiler.spec.Calls (4: a map, a to, a trusted read, a local
+                    // property's read) are that builder's, not counted here
+                    java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", 1),
+                    java.util.Map.entry("com.legend.normalizer.M2mTypings", 18),
+                    java.util.Map.entry("com.legend.normalizer.MappingNormalizer", 10),
+                    java.util.Map.entry("com.legend.normalizer.ModelJoinNesting", 2),
+                    java.util.Map.entry("com.legend.normalizer.RelationReads", 6),
+                    java.util.Map.entry("com.legend.normalizer.XStorePureEnds", 7)));
+
+    @Test
+    void thePureTheNormalizerConstructsOnlyShrinks() {
+        java.util.Map<String, Integer> actual = new java.util.TreeMap<>();
+        for (com.tngtech.archunit.core.domain.JavaClass c : CORE_PROD_CLASSES) {
+            String pkg = c.getPackageName();
+            if (!pkg.equals("com.legend.normalizer") && !pkg.startsWith("com.legend.normalizer.")) {
+                continue;
+            }
+            int n = 0;
+            for (com.tngtech.archunit.core.domain.JavaAccess<?> access : c.getAccessesFromSelf()) {
+                String target = access.getTargetOwner().getPackageName();
+                if (constructs(".*").test(access) && target.equals("com.legend.protocol.spec")) {
+                    n++;
+                }
+            }
+            if (n > 0) {
+                actual.merge(c.getName().split("\\$")[0], n, Integer::sum);
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(NORMALIZER_PURE_DEBT, actual,
+                "the Pure expressions the normalizer constructs drifted: GROWTH is generated code written as Pure,"
+                + " which is built as set nodes instead (com.legend.compiler.spec.SetNodes); SHRINKAGE means one"
+                + " went: ratchet the row down in the same commit");
+    }
+
+    /**
      * ONE HOOK, ITS UPSTREAM SIDE THE EDGE'S (D's hook fold, 2026-11-16, agreed by D and E-Java: CompatForms, a second
      * road with a default, deleted; {@code com.legend.database.PlanStyle} the one hook): a class that implements the
      * plan style (or, until A2 of 2026-11-19 deleted it, printed legend-engine's text, EngineTextDialect), is the
