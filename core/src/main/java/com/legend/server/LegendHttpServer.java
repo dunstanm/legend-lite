@@ -770,14 +770,9 @@ public class LegendHttpServer {
             // its response when the run starts, after the body was read above: as legend-engine's door asks it (D29).
             // This door also says how long its run waits for a database other requests hold before it is answered
             // busy (D13, the user's ruling of 2026-12-15: the wait is the door's; legend-engine's names none)
-            // who is asking is read once the query is planned, before anything is opened, and forgotten after the run
-            LiteV1Planning.Runner runner = (query, runtime, values, output) -> {
-                try (com.legend.base.Caller caller = kerberos == null ? null : kerberos.caller(
-                        exchange.header("Authorization"), proof -> exchange.header("WWW-Authenticate", proof))) {
-                    ConnectionResolver.liteRunner(sources, () -> response.control().busyAfter(busyWait), caller)
-                            .run(query, runtime, values, output);
-                }
-            };
+            LiteV1Planning.Runner runner = ConnectionResolver.liteRunner(sources,
+                    () -> response.control().busyAfter(busyWait), () -> kerberos == null ? null : kerberos.caller(
+                            exchange.header("Authorization"), proof -> exchange.header("WWW-Authenticate", proof)));
             LiteV1Api.Answer answer = "POST".equals(exchange.method())
                     ? LiteV1Api.route(path, body, runner, LiteV1Api.Models.COMPILED, response)
                     : LiteV1Api.refuse(LiteV1Api.Kind.REQUEST, "lite's operations take POST, not "

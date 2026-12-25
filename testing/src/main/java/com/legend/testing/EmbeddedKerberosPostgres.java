@@ -201,8 +201,7 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
     }
 
     private Process postgres(Path conf) throws Exception {
-        Path pinned = Runfile.of(java.util.Objects.requireNonNull(System.getProperty("kerberos.postgres.root"),
-                "no -Dkerberos.postgres.root")).toRealPath().getParent();
+        Path pinned = Runfile.property("kerberos.postgres.root").toRealPath().getParent();
         Path bin = Files.createDirectories(dir.resolve("pg/bin"));
         Files.createSymbolicLink(dir.resolve("pg/lib"), pinned.resolve("lib"));
         Files.createSymbolicLink(dir.resolve("pg/share"), pinned.resolve("share"));
