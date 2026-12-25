@@ -408,7 +408,6 @@ class ViewsByEditionTest {
                 List.of("U", "T,T2"));
         refused(unread("      ~filter NOPE\n" + gap + "      y: T.NAME"), "an unknown filter",
                 CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
-        // and a filter reached through joins, which lite cannot write, hides neither its filter nor its join
         refused(unread("      ~filter [model::DB]@NOPEJ | [model::DB]NOPE\n" + ID), "both missing",
                 CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
     }
@@ -548,16 +547,39 @@ class ViewsByEditionTest {
     }
 
     @Test
-    @DisplayName("a filter lite cannot write is a gap, on the upstream editions as both upstream compilers compile "
-            + "it: one reached through joins")
-    void aFilterLiteCannotWriteIsAGap() {
-        String clause = "      ~filter [model::DB]@T_T2 | [model::DB]F2";
-        String model = viewWith(clause);
-        compilesOnTheUpstreamEditions(model, clause);
-        NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW),
-                clause);
-        assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
-                byName.getMessage());
+    @DisplayName("a filter reached through joins reads the table they end at; one that reads another, the view's root "
+            + "among them, is the model's error, raised at run")
+    void aFilterThroughJoinsReadsTheTableTheyEndAt() {
+        String kept = viewWith("      ~filter [model::DB]@T_T2 | [model::DB]F2");
+        compilesOnEveryEdition(kept, "on T2");
+        for (String query : List.of(THE_VIEW, THE_CLASS)) {
+            String sql = sql(kept, query);
+            assertTrue(sql.contains("LABEL = 'a'"), sql);
+        }
+        String onTheRoot = viewWith("      ~filter [model::DB]@T_T2 | [model::DB]F");
+        String sentence = "The view V reads the table 'T' in its filter, whose joins end at the table 'T2'";
+        compilesOnTheUpstreamEditions(onTheRoot, "on T");
+        List<String> lite = check(onTheRoot, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains(sentence), lite.toString());
+        ModelException byName = assertThrows(ModelException.class, () -> sql(onTheRoot, THE_VIEW));
+        assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+        assertTrue(CompileKind.raisedAtRun(byName), byName.getMessage());
+    }
+
+    @Test
+    @DisplayName("a filter through joins of a view whose table is another database's is a gap: the model compiles as "
+            + "legend-engine's, and only a query that reads the view is refused")
+    void aFilterThroughJoinsOfAnotherDatabasesTableIsAGap() {
+        for (String type : List.of("", "(INNER) ", "(OUTER) ")) {
+            String body = "      ~filter [model::Other]" + type + "@OSELF | [model::Other]OF\n      id: [model::Other]OT.ID PRIMARY KEY";
+            String model = unread(body).replace("   Filter OF(", "   Join OSELF(OT.ID = {target}.ID)\n   Filter OF(");
+            assertEquals(List.of(), check(model, Edition.ENGINE), type);
+            assertTrue(sql(model, THE_CLASS).contains("NAME"), type);
+            NotImplementedException byName = assertThrows(NotImplementedException.class,
+                    () -> sql(model, "|#>{model::DB.U}#->select(~[id])->from(model::RT)"), type);
+            assertTrue(byName.getMessage().startsWith("the view 'U' of model::DB is not supported: "), byName.getMessage());
+        }
     }
 
     @Test

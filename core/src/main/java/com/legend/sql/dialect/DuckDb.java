@@ -312,6 +312,12 @@ public class DuckDb extends AnsiSqlRenderer {
         return c.materialized() ? " AS MATERIALIZED (" : " AS (";
     }
 
+    /** {@inheritDoc} One without an offset is read in the session's zone, UTC. */
+    @Override
+    protected boolean readsZonedText() {
+        return true;
+    }
+
     /** A Date and a DateTime parameter are upstream's own type, DuckDB's microsecond {@code TIMESTAMP}
      *  (duckdbExtension.pure: {@code TIMESTAMP '%s'} for both), bound as its whole text, which DuckDB reads as upstream's
      *  literal does -- a value of a digit past the microsecond refused by the statement's own raise, never cut (S181,
@@ -680,7 +686,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             // a Float's full-precision text: DuckDB's own cast (its shortest digits, which read back)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case LIST_FILTER, LIST_TRANSFORM, LIST_CONCAT, LIST_GET, LIST_AT, LIST_POSITION, LIST_ZIP, LIST_DISTINCT,

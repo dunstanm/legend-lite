@@ -114,6 +114,12 @@ public class BigQuery extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Its {@code TIMESTAMP}'s (measured); its {@code DATETIME}'s takes no zone, {@code Z} neither. */
+    @Override
+    protected boolean readsZonedText() {
+        return true;
+    }
+
     /** {@inheritDoc} 6: its {@code DATETIME} keeps microseconds (a literal of nine digits is refused, measured) (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {
@@ -1703,7 +1709,7 @@ public class BigQuery extends AnsiSqlRenderer {
             case ERROR -> raiseEnvelope(writer, c.args(), "ERROR");
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "STRING");   // its own cast: SqlFn's javadoc
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());

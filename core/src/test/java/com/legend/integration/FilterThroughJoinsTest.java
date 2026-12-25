@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
@@ -18,14 +19,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** A class mapping's {@code ~filter} through joins: an {@code (INNER)} join drops a row it finds no match for, an
- *  {@code (OUTER)} or untyped one keeps it, its columns null for the filter to judge. The answers are legend-engine's. */
+/** The {@code ~filter} of a class mapping or a view through joins: an {@code (INNER)} join drops a row it finds no match
+ *  for, an {@code (OUTER)} or untyped one keeps it, its columns null for the filter to judge. The answers are
+ *  legend-engine's, but where it cannot group (register: grouped-filter-through-an-outer-join). */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class FilterThroughJoinsTest {
 
     private static final String MODEL = """
             ###Pure
-            Class model::Order { id: Integer[1]; }
+            Class model::Order { id: Integer[1]; alloc: Integer[0..1]; }
 
             ###Relational
             Database store::DB
@@ -36,6 +38,8 @@ class FilterThroughJoinsTest {
                 Join Alloc(ORDERS.ALLOC = ALLOC.ID)
                 Join Account(ALLOC.ACCOUNT = ACCOUNT.ID)
                 Join Either(ORDERS.ALLOC = ALLOC.ID or ORDERS.SPARE = ALLOC.ID)
+                Join After(ORDERS.ALLOC < ALLOC.ID)
+                Join Spare(ORDERS.SPARE = {target}.ID)
                 Filter NoAccount(ALLOC.ACCOUNT is null)
                 Filter NoLabel(ACCOUNT.LABEL is null)
                 Filter Labelled(ACCOUNT.LABEL is not null)
@@ -45,6 +49,7 @@ class FilterThroughJoinsTest {
                 Filter NotIsOpen(not(ALLOC.STATE = 'open'))
                 Filter Alike(ACCOUNT.LABEL = ACCOUNT.OTHER)
                 Filter Numbered(ALLOC.ONE = ALLOC.TWO)
+                Filter Late(ORDERS.ALLOC > 15)
             )
 
             ###Mapping
@@ -77,7 +82,7 @@ class FilterThroughJoinsTest {
         connection = LaneFloor.backend().openSession();
         try (Fixture stmt = Fixture.on(connection)) {
             stmt.seed(Compiler.parseModel(MODEL).elements(), Map.of(
-                    "ORDERS", List.of(Fixture.cells(1, 10, null), Fixture.cells(2, 20, null), Fixture.cells(3, 30, null),
+                    "ORDERS", List.of(Fixture.cells(1, 10, 2), Fixture.cells(2, 20, 1), Fixture.cells(3, 30, null),
                             Fixture.cells(4, null, null), Fixture.cells(5, 50, null), Fixture.cells(6, 60, null)),
                     "ALLOC", List.of(Fixture.cells(10, 100, "open", 1, 2), Fixture.cells(20, null, "shut", 1, 2),
                             Fixture.cells(50, 500, null, 1, 2), Fixture.cells(60, 600, "shut", 1, 2),
@@ -92,11 +97,30 @@ class FilterThroughJoinsTest {
         connection.close();
     }
 
-    /** The orders the class has under {@code filter}. */
+    /** The orders {@code filter} keeps: a class mapping's, and a view's the same. */
     private String orders(String filter) {
-        return Lean.run(MODEL.replace("~filter [store::DB] NoAccount", "~filter " + filter),
-                "model::Order.all()->project(~[id: o | $o.id])", "test::RT", connection)
+        String kept = rows(MODEL.replace("~filter [store::DB] NoAccount", "~filter " + filter), "id: o | $o.id");
+        assertEquals(kept, rows(mappedView("~filter " + filter + " id: ORDERS.ID PRIMARY KEY"), "id: o | $o.id"));
+        return kept;
+    }
+
+    /** The class mapped to a view of these columns, {@code alloc} the last of them. */
+    private static String mappedView(String view) {
+        String last = view.contains("alloc:") ? "alloc" : "id";
+        return MODEL.replace("    Filter Late(", "    View KEPT ( " + view + " )\n                Filter Late(")
+                .replace("~filter [store::DB] NoAccount", "")
+                .replace("~mainTable [store::DB] ORDERS", "~mainTable [store::DB] KEPT")
+                .replace("id: [store::DB] ORDERS.ID",
+                        "id: [store::DB] KEPT.id, alloc: [store::DB] KEPT." + last);
+    }
+
+    private String rows(String model, String columns) {
+        return Lean.run(model, "model::Order.all()->project(~[" + columns + "])", "test::RT", connection)
                 .rows().stream().map(String::valueOf).sorted().toList().toString();
+    }
+
+    private String viewRows(String view) {
+        return rows(mappedView(view), "id: o | $o.id, alloc: o | $o.alloc");
     }
 
     private static String through(String first, String second, String filter) {
@@ -157,6 +181,85 @@ class FilterThroughJoinsTest {
         assertEquals("[[1], [2], [3], [4], [5], [6]]", orders(through("(OUTER)", null, "NotLong")));
         assertEquals("[[2], [5], [6]]", orders(through("(INNER)", null, "NotIsOpen")));
         assertEquals("[[2], [3], [4], [5], [6]]", orders(through("(OUTER)", null, "NotIsOpen")));
+    }
+
+    /** The filter's table is the one its joins end at, the main table's other row here. */
+    @Test
+    void aJoinOfATableToItselfFiltersOnTheRowItFinds() {
+        for (String type : List.of("(INNER)", "(OUTER)", "")) {
+            assertEquals("[[1]]", orders("[store::DB] " + type + " @Spare | [store::DB] Late"));
+        }
+    }
+
+    /** So where the main table is a view that reads the table the joins end at: the condition is on that table's row. */
+    @Test
+    void aClassOfAViewFiltersOnTheRowItsJoinFinds() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String model = MODEL.replace("    Filter Late(", "    View V ( key: ORDERS.ID PRIMARY KEY, a: ORDERS.ALLOC,"
+                            + " spare: ORDERS.SPARE )\n    Join Kept(V.spare = ORDERS.ID)\n    Join Alike(V.spare = {target}.key)"
+                            + "\n    Filter LateView(V.a > 15)\n    Filter Late(")
+                    .replace("~mainTable [store::DB] ORDERS", "~mainTable [store::DB] V")
+                    .replace("id: [store::DB] ORDERS.ID", "id: [store::DB] V.key");
+            for (String filter : List.of("@Kept | [store::DB] Late", "@Alike | [store::DB] LateView")) {
+                assertEquals("[[1]]", rows(model.replace("~filter [store::DB] NoAccount",
+                        "~filter [store::DB] " + type + filter), "id: o | $o.id"), type + filter);
+            }
+            assertEquals("[[2], [5], [6]]", rows(model.replace("Filter NoAccount(ALLOC.ACCOUNT is null)",
+                    "Join ToAlloc(V.a = ALLOC.ID)\n    Filter NoAccount(ORDERS.ALLOC > 15 and ALLOC.ID > 0)")
+                    .replace("~filter [store::DB] NoAccount", "~filter [store::DB] " + type + "@ToAlloc | [store::DB] NoAccount"),
+                    "id: o | $o.id"), type + "the main row's column by the view's table");
+        }
+    }
+
+    /** A view whose table is another database's, which its own does not include, is lite's gap: only what reads it meets
+     *  it. */
+    @Test
+    void aViewOfAnotherDatabasesTableFailsNoOtherQuery() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String model = MODEL.replace("~filter [store::DB] NoAccount", "") + """
+                    ###Relational
+                    Database store::Other
+                    (
+                        View W ( ~filter [store::DB] (INNER) @Alloc | [store::DB] Shut id: [store::DB] ORDERS.ID PRIMARY KEY )
+                    )
+                    """.replace("(INNER) ", type);
+            assertEquals("[[1], [2], [3], [4], [5], [6]]", rows(model, "id: o | $o.id"), type);
+            RuntimeException read = assertThrows(NotImplementedException.class,
+                    () -> Lean.run(model, "#>{store::Other.W}#->select(~[id])", "test::RT", connection), type);
+            assertTrue(read.getMessage().contains("the view 'W' of store::Other"), read.getMessage());
+        }
+    }
+
+    /** An order is there once for each row its filter's join keeps. A view's column by the same join reads that row; an
+     *  (INNER) filter comes first, so the column's join is another. */
+    @Test
+    void aViewsColumnSharesTheJoinOfItsFilter() {
+        String columns = " @After | [store::DB] Shut id: ORDERS.ID PRIMARY KEY, alloc: @After | ALLOC.ID";
+        assertEquals("[[1, 20], [1, 60], [2, 60], [3, 60], [5, 60]]", viewRows("~filter [store::DB]" + columns));
+        assertEquals("[[1, 20], [1, 20], [1, 50], [1, 50], [1, 60], [1, 60], [2, 50], [2, 60], [3, 50], [3, 60],"
+                + " [5, 60]]", viewRows("~filter [store::DB] (INNER)" + columns));
+    }
+
+    @Test
+    void aViewGroupsAndMakesDistinctTheRowsItsFilterKeeps() {
+        for (String type : List.of(" (INNER)", "")) {
+            String filter = "~filter [store::DB]" + type + " @After | [store::DB] Shut ";
+            assertEquals("[[10, 2], [20, 1], [30, 1], [50, 1]]", viewRows(filter
+                    + "~groupBy (ORDERS.ALLOC) id: ORDERS.ALLOC PRIMARY KEY, alloc: count(ORDERS.ID)"));
+            assertEquals("[[1, 10], [2, 20], [3, 30], [5, 50]]", viewRows(filter
+                    + "~distinct id: ORDERS.ID PRIMARY KEY, alloc: ORDERS.ALLOC"));
+        }
+    }
+
+    @Test
+    void aClassGroupsTheRowsItsFilterKeeps() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String grouped = MODEL.replace("~filter [store::DB] NoAccount",
+                            "~filter [store::DB] " + type + "@Spare | [store::DB] Late ~groupBy([store::DB] ORDERS.SPARE)")
+                    .replace("id: [store::DB] ORDERS.ID",
+                            "id: [store::DB] ORDERS.SPARE, alloc: [store::DB] sum(ORDERS.ALLOC)");
+            assertEquals("[[2, 10]]", rows(grouped, "id: o | $o.id, alloc: o | $o.alloc"), type);
+        }
     }
 
     /** A join on either of two columns, neither of them the other row's where it is null. */

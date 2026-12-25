@@ -48,8 +48,7 @@ import java.util.Set;
  * write hides it; a view that expands through itself is found by its signature. The record finds the one error of a
  * view that legend-engine raises only when a query runs too (its filter reads a table the view does not join), which
  * is kept as a gap is and fails no build (check what is asked, 2026-12-20). A SHAPE LITE CANNOT WRITE YET (a
- * function with no lowering, a lambda over an array, a filter reached through joins, a column reading a table no
- * join of the view reaches) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
+ * function with no lowering, a lambda over an array, a column reading a table no join of the view reaches) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
  * neither looking inside a column's expression, so the gap is met where a mapping or a query reads the view, as a
  * mapping's gap is (views follow the edition, the user, 2026-12-19; until then the ruling of 2026-09-22 made every
  * wall of a view fail the build). Such a view keeps its lifted function, as its declared signature and the gap
