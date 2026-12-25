@@ -1079,4 +1079,33 @@ describe('a raise, worded', () => {
     await assert.rejects(() => inRun('a test', () => asTest(engine).run(unplanned(sent), 0)),
       (e: unknown) => e instanceof PlanRaise && e.message === 'Division by zero' && e.kind === 'DIVIDE_BY_ZERO');
   });
+
+  it("words a raise by its own plan's site, whatever another plan's same text means, on every route a plan is run", async () => {
+    const divides = planned(fn('divide', lit.integer(1), lit.integer(0)));
+    // two plans of one text: the second says the raise is another kind
+    const two = [divides, unplannedPlan(divides.replaceAll('"DIVIDE_BY_ZERO"', '"RANGE_STEP_ZERO"'))];
+    // the same statement as a pivot's keys and as its body
+    const answers = (looseJson(divides).root) as { readonly sql: { readonly statement: string; readonly sites: Site[] } };
+    const keyed = (at: 'keys' | 'body', sites: readonly Site[]): PlanText => {
+      const good = { ...answers.sql, statement: "SELECT 'k', 'v'", sites: [] };
+      const raises = { ...answers.sql, sites };
+      return unplannedPlan(JSON.stringify({ ...looseJson(divides), raises: sites.map((x) => x.kind), root: { _type: 'keyed', keysOf: 'ROWS',
+        keyFields: ['k'], outputs: [{ _type: 'perKey', name: 1, field: 'f0', column: { name: 'v', type: 'Integer' } }], perKeyAt: 0,
+        snapshot: 'NONE', maxColumns: null, keys: at === 'keys' ? raises : good, body: { ...(at === 'body' ? raises : good), regions: [] } } }));
+    };
+    const plans = two.map((plan) => (looseJson(plan).root as typeof answers).sql.sites);
+    const said = ['Division by zero', 'range step must not be 0'];
+    const query = await grammar.queryParse('|1');
+    for (let round = 0; round < 2; round++) {
+      for (const [i, words] of said.entries()) {
+        const worded = (e: unknown): boolean => e instanceof PlanRaise && e.message === words;
+        const tab = new TabEngine({ queryPlan: async () => two[i]! } as unknown as WasmGrammar, asTest(engine), engine.databaseType);
+        await assert.rejects(() => engine.exclusive((held) => runPlan(two[i]!, sessionOn('DuckDB', held))), worded);
+        await assert.rejects(() => tab.queryRun(MODEL, query, 'w::RT'), worded);
+        for (const at of ['keys', 'body'] as const) {
+          await assert.rejects(() => engine.exclusive((held) => runPlan(keyed(at, plans[i]!), sessionOn('DuckDB', held))), worded, at);
+        }
+      }
+    }
+  });
 });
