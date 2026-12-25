@@ -243,7 +243,10 @@ class OneEqualityLedgerTest {
     // walk for the names a statement's lambdas bind is deleted, FreeVars.binders in its place.
     // 13,840 -> 13,836 (2026-12-23, PR #469, a shrink): SqlTextAtTheDoor's own reading of a runtime argument is gone,
     // ExecuteChainAssembly.contextOf in its place.
-    private static final int LINES = 13_836;
+    // 13,836 -> 13,821 (2026-12-24, docs/designs/2026-12-24-graph-fetch-order.md, a shrink): the database judge's comments
+    // that a comment's code had outlived. testplan/JsonArrayOrder.java, new, is not counted, as JsonKeyOrder is not: it
+    // writes a side's arrays in one order and compares nothing
+    private static final int LINES = 13_821;
 
     /** The ceiling of the CLEAN equality's own classes ({@link #CLEAN_EQUALITY}), counted apart from the
      *  old code (the user, 2026-11-28: "Yes own pin for new classes"; the ceiling ruled the same day with the design,

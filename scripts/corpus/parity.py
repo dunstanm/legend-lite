@@ -92,7 +92,6 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
     (r"^execute: class '[^']*' is not mapped in mapping", "refused", "a class lite finds no mapping for"),
-    (r"^execute: u_serial_ord__", "refused", "a union cut and fetched as a graph"),
     (r"multi-hop navigation \S+ through an embedded/slot head", "refused",
      "a property two steps past a nested or embedded object"),
     (r"class-typed property '[^']*' used as a whole value is graph output", "refused",

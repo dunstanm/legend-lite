@@ -716,7 +716,7 @@ public final class Pipelines {
                                     prefixes, stripped, classFqn),
                             walk(cc.right(), demanded, demandedNavs, targets,
                                     prefixes, stripped, classFqn),
-                            cc.info());
+                            cc.of(), cc.info());
             // a PROJECT over a slotted member pipeline: the colspec lambdas
             // demand their own slot reads; materialize the source with that
             // demand and rewrite the reads to the prefixed columns

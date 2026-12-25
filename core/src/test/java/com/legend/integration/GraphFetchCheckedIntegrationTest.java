@@ -302,16 +302,17 @@ class GraphFetchCheckedIntegrationTest {
         assertTrue(json.contains("\"id\":\"named\"") && json.contains(
                 "\"path\":[{\"propertyName\":\"firm\",\"index\":null}]"),
                 "to-one nested defect with its path: " + json);
-        // Ann's firm has three addresses; the second has an empty street:
-        // the address constraint hoisted through firm (to-one) then
-        // addresses (to-many, index 1)
-        assertTrue(json.contains("\"id\":\"hasStreet\"") && json.contains(
-                "\"path\":[{\"propertyName\":\"firm\",\"index\":null},"
-                        + "{\"propertyName\":\"addresses\",\"index\":1}]"),
-                "to-many nested defect with its indexed path: " + json);
+        // Ann's firm has three addresses, one with an empty street: the
+        // address constraint hoisted through firm (to-one) then addresses
+        // (to-many), its index the place that address has in the value
+        java.util.regex.Matcher place = java.util.regex.Pattern.compile("\"id\":\"hasStreet\".*?\"path\":\\[\\{"
+                + "\"propertyName\":\"firm\",\"index\":null},\\{\"propertyName\":\"addresses\",\"index\":(\\d)}]").matcher(json);
+        assertTrue(place.find(), "to-many nested defect with its indexed path: " + json);
         // the nested values still serialize as plain objects/arrays
-        assertTrue(json.contains("\"firm\":{\"legalName\":\"Good Firm\",\"addresses\":[{\"street\":\"Main St\"}"),
-                "nested value shape: " + json);
+        java.util.regex.Matcher addresses = java.util.regex.Pattern.compile("\"firm\":\\{\"legalName\":\"Good Firm\","
+                + "\"addresses\":\\[\\{\"street\":\"(.*?)\"},\\{\"street\":\"(.*?)\"},\\{\"street\":\"(.*?)\"}]").matcher(json);
+        assertTrue(addresses.find(), "nested value shape: " + json);
+        assertEquals("", addresses.group(1 + Integer.parseInt(place.group(1))), "the defect's element: " + json);
         // Cid has no firm: no defect, firm serializes null
         assertTrue(json.contains("\"defects\":[],\"value\":{\"name\":\"Cid\",\"firm\":null}"),
                 "a null to-one child is skipped: " + json);
@@ -351,8 +352,8 @@ class GraphFetchCheckedIntegrationTest {
         String json = r.json();
         assertTrue(json.contains("{\"legalName\":\"\",\"addresses\":[]}"),
                 "an empty to-many property is Pure's []: " + json);
-        assertTrue(json.contains("\"legalName\":\"Good Firm\",\"addresses\":[{\"street\":\"Main St\"}"),
-                "a to-many property's elements in order: " + json);
+        assertTrue(json.contains("\"legalName\":\"Good Firm\",\"addresses\":[{\"street\":\""),
+                "a to-many property's elements: " + json);
     }
 
     private static final String REACHED_MODEL = FIRM_MODEL.replace(
@@ -388,13 +389,15 @@ class GraphFetchCheckedIntegrationTest {
                     AssociationMapping ( firm: [store::FDB] @FirmPerson, employees: [store::FDB] @FirmPerson )
                 }""");
 
-    /** Each object's defects, {@code id@path}, {@code ?} after an id for one that could not be evaluated. */
+    /** Each object's defects, {@code id@path}, {@code ?} after an id for one that could not be evaluated. A fetch's rows
+     *  have no order: the lines are in their texts', and an element of a to-many property is {@code []}, no place. */
     private String defects(String model, String runtime, String root, String tree) {
         String t = "#{" + root + " {" + tree + "}}#";
         String json = Lean.run(model, root + ".all()->graphFetchChecked(" + t + ")->serialize(" + t + ")", runtime, conn)
                 .json();
-        StringBuilder out = new StringBuilder();
+        java.util.List<String> lines = new java.util.ArrayList<>();
         for (Object o : (java.util.List<?>) com.legend.sql.Json.parse(json)) {
+            StringBuilder out = new StringBuilder();
             java.util.Map<?, ?> object = (java.util.Map<?, ?>) o;
             out.append(((java.util.Map<?, ?>) object.get("value")).values().iterator().next()).append(':');
             for (Object d : (java.util.List<?>) object.get("defects")) {
@@ -405,13 +408,14 @@ class GraphFetchCheckedIntegrationTest {
                 for (Object n : (java.util.List<?>) defect.get("path")) {
                     java.util.Map<?, ?> hop = (java.util.Map<?, ?>) n;
                     out.append(sep).append(hop.get("propertyName"))
-                            .append(hop.get("index") == null ? "" : "[" + hop.get("index") + "]");
+                            .append(hop.get("index") == null ? "" : "[]");
                     sep = ".";
                 }
             }
-            out.append('\n');
+            lines.add(out.append('\n').toString());
         }
-        return out.toString();
+        java.util.Collections.sort(lines);
+        return String.join("", lines);
     }
 
     /** A constraint may ask of a to-many property (exists, forAll, size, a filter that reads the object too), and the
@@ -419,13 +423,13 @@ class GraphFetchCheckedIntegrationTest {
     @Test
     void aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn() {
         assertEquals("""
-                Dupes: named allSmith oneOfItsName notBob@employees[2]
-                Clean: allSmith notOfClean@employees[0] notOfClean@employees[1]
+                Clean: allSmith notOfClean@employees[] notOfClean@employees[]
+                Dupes: named allSmith oneOfItsName notBob@employees[]
                 Empty: someAnn staffed oneOfItsName
-                Mono: someAnn allSmith oneOfItsName allKnown?
                 MatchThenNone: someAnn allSmith allKnown?
-                NoneThenMatch: someAnn allSmith allKnown?
                 MissThenNone: someAnn allSmith allKnown
+                Mono: someAnn allSmith oneOfItsName allKnown?
+                NoneThenMatch: someAnn allSmith allKnown?
                 NoneThenMiss: someAnn allSmith allKnown?
                 """, defects(REACHED_MODEL, "test::FRT", "test::Firm", "legalName"));
     }
@@ -435,20 +439,20 @@ class GraphFetchCheckedIntegrationTest {
     @Test
     void aClassMetAgainIsCheckedByWhatWasReadOfIt() {
         assertEquals("""
-                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
-                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
-                Bob: notBob named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
+                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[]
+                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[]
                 Ann: notOfClean allSmith@firm
                 Ann: notOfClean allSmith@firm
+                Bob: notBob named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[]
                 Cher: someAnn@firm allSmith@firm oneOfItsName@firm allKnown?@firm
                 Dan: someAnn@firm allSmith@firm allKnown?@firm
-                Eve: someAnn@firm allSmith@firm allKnown?@firm
-                Eve: someAnn@firm allSmith@firm allKnown?@firm
                 Dan: someAnn@firm allSmith@firm allKnown?@firm
-                Fay: someAnn@firm allSmith@firm allKnown@firm
-                Gus: someAnn@firm allSmith@firm allKnown@firm
-                Gus: someAnn@firm allSmith@firm allKnown?@firm
+                Eve: someAnn@firm allSmith@firm allKnown?@firm
+                Eve: someAnn@firm allSmith@firm allKnown?@firm
                 Fay: someAnn@firm allSmith@firm allKnown?@firm
+                Fay: someAnn@firm allSmith@firm allKnown@firm
+                Gus: someAnn@firm allSmith@firm allKnown?@firm
+                Gus: someAnn@firm allSmith@firm allKnown@firm
                 """, defects(REACHED_MODEL, "test::FRT", "test::Person", "firstName"));
     }
 
@@ -460,7 +464,7 @@ class GraphFetchCheckedIntegrationTest {
                   firmNamed: $this.firm.legalName != '',
                   streets: $this.firm.addresses->forAll(a|$a.street != '')""");
         assertEquals("""
-                Ann: streets hasStreet@firm.addresses[1]
+                Ann: streets hasStreet@firm.addresses[]
                 Bob: firmNamed named@firm
                 Cid:
                 """, defects(model, "test::NRT", "test::Person", "name"));
@@ -479,7 +483,7 @@ class GraphFetchCheckedIntegrationTest {
                 ###Relational""").replace(person, person + person.replace("test::Person", "test::Clerk")
                         + person.replace("test::Person", "test::Teller"));
         assertEquals("""
-                Ann: hasStreet@firm.addresses[1]
+                Ann: hasStreet@firm.addresses[]
                 Bob: named@firm
                 Cid:
                 """, defects(model, "test::NRT", "test::Clerk", "name, firm {legalName, addresses {street}}"));
@@ -515,13 +519,13 @@ class GraphFetchCheckedIntegrationTest {
                 "called: $this.firstName != ''").replace("named: ($this.legalName != 'Dupes') && ($this.id > 0)",
                 "named: $this.legalName != ''");
         assertEquals("""
-                Dupes:
                 Clean:
+                Dupes:
                 Empty: someLong someAfter
-                Mono: someLong? allLong? someAfter allAfter
                 MatchThenNone: allLong? allAfter
-                NoneThenMatch: someLong? allLong? allAfter
                 MissThenNone: someLong? allLong allAfter
+                Mono: someLong? allLong? someAfter allAfter
+                NoneThenMatch: someLong? allLong? allAfter
                 NoneThenMiss: someLong? allLong? allAfter
                 """, defects(model, "test::FRT", "test::Firm", "legalName"));
     }

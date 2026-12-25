@@ -14,6 +14,7 @@ import com.legend.testing.Lean;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -245,16 +246,46 @@ class MaterializedViewTest {
         }
     }
 
-    /** What lite has not built fails no compile, and is refused where a query reaches it: an incremental view. */
+    /** An incremental view is typed and read as a dataset is. A dataset's incoming rows have its own columns, its digest
+     *  where it keeps one, then the batch each came in; its incoming milestoned rows have a plain read's columns. Which
+     *  batches a view has not read is a refresh's to say, so a query that reads them itself is refused by name when it is
+     *  planned; so is a read of them as of a batch, and one of a dataset that declares the column they add. */
     @Test
-    void anIncrementalViewIsRefusedWhereItIsRead() {
-        String model = FEED + "Ingest m::Views\n[\n  V( |#I{m::Feed.QUOTE|incoming}#->select(~[SYMBOL]) )"
+    void anIncrementalViewIsTypedAndItsIncomingRowsAreARefreshsToRead() {
+        String model = FEED + "Ingest m::Views\n[\n  V( |#I{m::Feed.QUOTE|incoming}#->select(~[SYMBOL, LAKE_BATCH_ID]) )"
                 + " writeMode=AppendOnly;\n]\n" + STORE;
         assertEquals(List.of(), Compiler.compileErrors(model));
-        RuntimeException e = assertThrows(RuntimeException.class, () -> Compiler.query(Compiler.compileModel(model),
-                "|#I{m::Views.V}#").resultType());
-        assertTrue(String.valueOf(e.getMessage()).contains("#I{m::Feed.QUOTE|incoming}# reads the batches an incremental"
-                + " materialized view has not read yet"), e.getMessage());
+        ModelContext ctx = Compiler.compileModel(model);
+        assertEquals(List.of("SYMBOL", "LAKE_BATCH_ID"), names(ctx, "|#I{m::Views.V}#"));
+        assertEquals(List.of("SYMBOL", "AT", "BID", "LAKE_BATCH_ID", "LAKE_APPEND_TIME"), names(ctx,
+                "|#I{m::Feed.QUOTE|incoming}#"));
+        assertEquals(names(ctx, "|#I{m::Feed.QUOTE}#"), names(ctx, "|#I{m::Feed.QUOTE|incomingMilestoned}#"));
+        assertEquals(List.of("SYMBOL", "SECTOR", "LAKE_DIGEST", "LAKE_BATCH_ID", "LAKE_APPEND_TIME"), names(ctx,
+                "|#I{m::Ref.INSTRUMENT|incoming}#"));
+        assertEquals(names(ctx, "|#I{m::Ref.INSTRUMENT}#"), names(ctx, "|#I{m::Ref.INSTRUMENT|incomingMilestoned}#"));
+        for (String word : List.of("incoming", "incomingMilestoned")) {
+            RuntimeException e = assertThrows(RuntimeException.class, () -> Compiler.query(ctx, "|#I{m::Feed.QUOTE|" + word
+                    + "}#").executionPlan("m::RT"), word);
+            assertTrue(String.valueOf(e.getMessage()).contains("the query reads the rows of the batches of the table QUOTE"
+                    + " of m::Feed that a materialized view has not read yet (|incoming): only a view's function reads"
+                    + " them, as a refresh lands the view"), e.getMessage());
+        }
+        RuntimeException past = assertThrows(RuntimeException.class, () -> Compiler.query(ctx, "|#I{m::Feed.QUOTE|incoming}#"
+                + "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')").resultType());
+        assertTrue(String.valueOf(past.getMessage()).contains("by the batches a materialized view has not read yet"
+                + " (|incoming), which are no rows as of a batch"), past.getMessage());
+        String named = "###Lakehouse\nIngest m::Named Delta<CSV> writeMode=AppendOnly\n[\n  T( ID: Varchar(4)[1],"
+                + " lake_batch_id: BigInt );\n  U( ID: Varchar(4)[1], Lake_Append_Time: BigInt );\n]\n";
+        ModelContext clashing = Compiler.compileModel(named);
+        for (Map.Entry<String, String> column : Map.of("T", "lake_batch_id", "U", "Lake_Append_Time").entrySet()) {
+            RuntimeException clash = assertThrows(RuntimeException.class, () -> Compiler.query(clashing, "|#I{m::Named."
+                    + column.getKey() + "|incoming}#").resultType());
+            assertTrue(String.valueOf(clash.getMessage()).contains("which declares the column " + column.getValue()
+                    + ": its incoming rows have one of that name, the batch each came in or its time"), clash.getMessage());
+            // as milestoned its rows are the dataset's own, the column among them
+            assertEquals(names(clashing, "|#I{m::Named." + column.getKey() + "}#"), names(clashing, "|#I{m::Named."
+                    + column.getKey() + "|incomingMilestoned}#"));
+        }
     }
 
     /** A view is read as a dataset is: as it was at a batch, and by the record of its batches, each under the columns

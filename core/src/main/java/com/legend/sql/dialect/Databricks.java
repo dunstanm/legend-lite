@@ -1925,8 +1925,7 @@ public class Databricks extends AnsiSqlRenderer {
 
     @Override
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
-        List<SortKey> keys = j.orderKeys().stream()
-                .map(k -> new SortKey(w -> w.expr(k.expr(), 0), !k.desc(), false)).toList();
+        List<SortKey> keys = j.orderKeys().stream().map(this::sortKeyOf).toList();
         return writer.append("to_variant_object(").piece(collected(w -> w.piece(toVariant(j.value())), keys))
                 .append(")");
     }
