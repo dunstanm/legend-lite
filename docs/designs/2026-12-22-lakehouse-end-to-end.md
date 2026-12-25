@@ -216,9 +216,12 @@ and data only; exec opens the session and runs it.
   2(f). The user, asked whether a format that says nothing keeps lite's header and double quote or follows Legend
   everywhere: "CSV option B unless it's expensive", B being Legend everywhere.)
 - *A Parquet file* is read by DuckDB's and Snowflake's own readers where the ingest's format says so
-  (`Delta<Parquet>`): its columns are the dataset's by their names, in any order, each of its column's kind, and a
-  file that is otherwise, or holds a value its column does not, is refused by the file's name and the column's (the
-  register's `ingest-parquet-files`). (Added 2026-12-24, with step 2(f).)
+  (`Delta<Parquet>`): it has the dataset's columns by their names, in any order, each of its column's kind. A column
+  the dataset has not is not read; a file that has not one of the dataset's, or holds a value its column does not, is
+  refused by the file's name and the column's (the register's `ingest-parquet-files`). (Added 2026-12-24, with step
+  2(f). A column more is not read since 2026-12-25: the user, asked whether a Parquet file follows a JSON one,
+  "should we drop extra columns but refuse missing?  Or is that too confusing"; and, asked to confirm that rule,
+  "Accept parquet".)
 - *A JSON file* is one object a line where the ingest's format says so (`Delta<JSON>`, `Snapshot<JSON>`), on DuckDB,
   Postgres and Snowflake: a member of a column's name is that column's value, in any order, and a member of any other
   name is not read, as in legend-engine's open loader. Each value is of its column's kind, a date and a time a text

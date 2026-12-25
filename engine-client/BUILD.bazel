@@ -34,6 +34,7 @@ exports_files(["pnpm-lock.yaml", "package.json"])
 # - edge: legend-engine's API in TypeScript (H11, 2026-11-17) -- its wire shapes, its refusal, its Grammar and Engine,
 #   their HTTP clients and their tab bindings -- over the layers above; no product layer and no app reaches it.
 _RECORDS = [
+    "src/answer-end.ts",
     # the raises the plans declare (phase D's option (D), 2026-11-15): a plan reader of either side declares them, the
     # run side words a failure from them -- no send, no plan
     "src/declared-raises.ts",
@@ -776,6 +777,17 @@ node_test(
     engine = True,
 )
 
+# an answer cut short, as each client says it: lite's failed ending read, legend-engine's cut said in words
+node_test(
+    name = "cut_answer_test",
+    size = "small",
+    data = [
+        ":edge",
+        ":engine_client",
+    ],
+    entry_point = "test/cut-answer.test.ts",
+)
+
 # LITE API V1'S CONFORMANCE SUITE, THE SERVER BINDING (docs/records/lite-api-v1-2026-11-17.md §5, the user's go of
 # 2026-11-17): each case of the one cases file asked of legend-lite's server (//core:server, started for the file by
 # query-store's booter) over /api/lite/v1/<op>, its answer held to the case's
@@ -869,6 +881,7 @@ test_suite(
     name = "tests",
     tests = [
         ":arrow_ipc_test",
+        ":cut_answer_test",
         # lite's own reader of a Deephaven answer (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
         # the engine and the live reader, no server (2026-12-18, phase 3 of the same plan, unit 1)
         ":deephaven_engine_test",

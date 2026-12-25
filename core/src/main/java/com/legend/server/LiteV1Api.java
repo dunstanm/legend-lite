@@ -71,15 +71,15 @@ public final class LiteV1Api {
 
     /**
      * WHERE A STREAMED ANSWER IS WRITTEN (the Arrow data path's P0, docs/ARROW_DATA_PATH_PLAN_2026_12_06.md section 4,
-     * 2026-12-07): a route whose answer is a stream ({@code query/run} and legend-engine's execute in Arrow) opens its
-     * response once -- a 200, its media type and headers -- writes its body as the run makes it, and answers
-     * {@link Answer#written}. What the client sees is the host's: the server holds the body's first bytes, so a failure
-     * before they go is answered as any refusal and a small body keeps its length; a failure after they go cuts the
-     * answer short, with no terminal chunk (the plan's decision 4, accepted by the owner 2026-12-09: "An explicit
-     * end-of-answer status on lite's own API comes later (#171). legend-engine's door keeps the cut, to match its
-     * format."). A host that holds whole answers ({@link Buffered}) hands the body back as bytes. The stream is
-     * the host's: a route never closes it. A host's response is a class of the product's (the server's,
-     * {@link Buffered}): one the compatibility edge made would be a hook (AGENTS.md, the one-seam goal).
+     * 2026-12-07): a route whose answer is a stream ({@code query/run} and legend-engine's execute, in Arrow since P0
+     * and in JSON since the serving path's step 5, 2026-12-14) opens its response once -- a 200, its media type and
+     * headers -- writes its body as the run makes it, and answers {@link Answer#written}. What the client sees is the
+     * host's: the server holds the body's first bytes, so a failure before they go is answered as any refusal and a
+     * small body keeps its length; a failure after they go cuts the answer short, with no terminal chunk. A host that
+     * holds whole answers ({@link Buffered}) hands the body back whole: a text body (a JSON answer, {@link #openText}:
+     * the serving path's step 5, 2026-12-14) as its text, any other as its bytes. The stream is the host's: a route
+     * never closes it. A host's response is a class of the product's (the server's, {@link Buffered}): one the
+     * compatibility edge made would be a hook (AGENTS.md, the one-seam goal).
      */
     public abstract static class Response {
 
@@ -87,12 +87,27 @@ public final class LiteV1Api {
         public abstract java.io.OutputStream open(String contentType, Map<String, String> headers)
                 throws java.io.IOException;
 
+        /** The body opened as text, under a 200, {@code contentType} and {@code headers}: a JSON answer's, written as
+         *  the run makes it (the serving path's step 5, the owner's ruling of 2026-12-09 on #165, one streaming mode
+         *  for every answer). A stream's host encodes it in UTF-8 onto {@link #open}'s body; a host that holds whole
+         *  answers keeps it as the text it is ({@link Buffered}). */
+        public java.io.Writer openText(String contentType, Map<String, String> headers) throws java.io.IOException {
+            return new java.io.OutputStreamWriter(open(contentType, headers), java.nio.charset.StandardCharsets.UTF_8);
+        }
+
         /** The control of the run this request starts, asked once its body is read and when its run starts, the same
          *  however often it is asked: the server's request's ({@code Exchange#runControl}: the transport stops the run
          *  at its deadline, when its client leaves, or when the server stops), or, for a host with no transport, one
          *  nobody holds. Both doors ask it here, lite's and a mounted module's, legend-engine's, which is handed no
          *  exchange, only its answer's response (the serving path's D29, ruled 2026-12-13). */
         public abstract com.legend.base.RunControl control();
+
+        /** What a route throws where a write of its answer failed: the run's stop, where its control was stopped (its
+         *  client gone, its deadline passed), else the failure itself. */
+        public final RuntimeException unwritten(java.io.IOException failed) {
+            com.legend.base.RunControl.Stopped stopped = control().stoppedBy(failed);
+            return stopped != null ? stopped : new java.io.UncheckedIOException(failed);
+        }
 
         /** Whether any of the opened body has gone to the client. Until some has, the host still answers a failure
          *  as its refusal, so a stream that failed writes no ending into what is held (the serving path's step 7;
@@ -103,15 +118,22 @@ public final class LiteV1Api {
         }
     }
 
-    /** A response held whole in memory: the answer of a host with no stream of its own (the browser's edge and the
-     *  tests), its body handed back as the answer's bytes. */
+    /** A response held whole in memory: the answer of a host with no stream of its own (HTTP/1.0's client, the
+     *  browser's edge, the in-process hosts and the tests), the same writer writing into a buffer (the serving path's
+     *  step 5): its body handed back as the answer's text, where the route opened it as text, or as its bytes. */
     public static final class Buffered extends Response {
         private final java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
-        private @com.legend.base.Nullable String contentType;
-        private Map<String, String> headers = Map.of();
+        /** A text body, held as the text the route wrote: no encoding into bytes and back. */
+        private final java.io.StringWriter text = new java.io.StringWriter();
+        /** How the body was opened, once it is. */
+        private @com.legend.base.Nullable Opened opened;
         /** The run's control, made at the first {@link #control} and held, so every ask is answered the same. */
         private final java.util.concurrent.atomic.AtomicReference<com.legend.base.RunControl> control =
                 new java.util.concurrent.atomic.AtomicReference<>();
+
+        /** A body's media type and headers, and whether it is text. */
+        private record Opened(String contentType, Map<String, String> headers, boolean text) {
+        }
 
         /** {@inheritDoc} One nobody holds: this host has no transport to stop a run (the browser's edge, the tests). The
          *  server holds an HTTP/1.0 client's answer whole in one of these, and answers the exchange's control itself
@@ -123,20 +145,29 @@ public final class LiteV1Api {
 
         @Override
         public java.io.OutputStream open(String contentType, Map<String, String> headers) {
-            if (this.contentType != null) {
+            opened(new Opened(contentType, headers, false));
+            return body;
+        }
+
+        @Override
+        public java.io.Writer openText(String contentType, Map<String, String> headers) {
+            opened(new Opened(contentType, headers, true));
+            return text;
+        }
+
+        private void opened(Opened how) {
+            if (opened != null) {
                 throw new IllegalStateException("an answer's body is opened once");
             }
-            this.contentType = contentType;
-            this.headers = headers;
-            return body;
+            opened = how;
         }
 
         /** {@code routed}, the route's answer, with the body written to this response where the route wrote one: a
          *  refusal stands (the held body dropped); a route that answered {@link Answer#written} with no body opened, or
          *  opened one and answered a body of its own too, is refused by name (G7: neither is guessed at). */
         public Answer answer(Answer routed) {
-            String type = contentType;
-            if (type == null) {
+            Opened how = opened;
+            if (how == null) {
                 if (routed.isWritten()) {
                     throw new IllegalStateException("a route answered that it wrote its body, and opened none");
                 }
@@ -148,7 +179,8 @@ public final class LiteV1Api {
             if (!routed.isWritten()) {
                 throw new IllegalStateException("a route wrote a body and answered a body of its own too");
             }
-            return new Answer(200, "", type, body.toByteArray(), headers);
+            return how.text() ? new Answer(200, text.toString(), how.contentType(), null, how.headers())
+                    : new Answer(200, "", how.contentType(), body.toByteArray(), how.headers());
         }
     }
 
