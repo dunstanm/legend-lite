@@ -4,6 +4,7 @@ is sent, in order, what comes back, and what is refused. On an account itself: t
 import unittest
 import zlib
 
+import snowflake.connector
 import test_deployment
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.errors import ProgrammingError
@@ -140,11 +141,20 @@ class OnSnowflake(test_deployment.OnAFile):
         ):
             self.load(object(), trades)
 
+    def test_an_older_connector_does_all_but_send_a_file(self):
         class Old(Cursor):
-            upload_stream = property()
+            upload_stream = property()  # none before 5.3
 
+        # and before 5.0 the connector's own module names a cursor of dictionaries alone
+        self.addCleanup(setattr, snowflake.connector, "SnowflakeCursor", snowflake.connector.SnowflakeCursor)
+        del snowflake.connector.SnowflakeCursor
+        refreshed = StandIn([("BY_SYMBOL", 1, False, 2, 2, 0, 0, "feed::Trades 1")], cursor=Old)
+        (row,) = ll.refresh(self.model(), DEPLOYMENT, "feed::Views", opens=lambda: refreshed)
+        self.assertEqual(row["batch"], 1)
+        (row,) = self.load(StandIn(cursor=Old), addresses={"TRADE": "@LANDING/day/trades.csv"}, request="eod")
+        self.assertEqual(row["inserted"], 2)
         with self.assertRaisesRegex(Exception, "the file 'trades.csv': .* by its connector's version 5.3 or later"):
-            self.load(StandIn(cursor=Old), trades)
+            self.load(StandIn(cursor=Old), ("TRADE", "trades.csv", TWO))
 
 
 if __name__ == "__main__":

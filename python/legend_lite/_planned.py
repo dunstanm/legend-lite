@@ -573,7 +573,8 @@ class Snowflake(Database):
         _framed("a transaction rolled back")
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
-        from snowflake.connector import Error, SnowflakeCursor
+        from snowflake.connector import Error
+        from snowflake.connector.cursor import SnowflakeCursor  # where every version of it has the name
 
         if params:
             raise NotPlanned("a command's statement on Snowflake takes no value: its plan writes each")
