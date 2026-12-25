@@ -1,7 +1,8 @@
 // A SERVER'S MATERIALIZED VIEWS, READ (//datacube:deephaven_views_test;
 // docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): the page holds the test's
 // model with the WebAssembly planner and a session of its own on the server, never the loader's, and answers the driver
-// (views.mjs): the check on connect, as a page makes it, and a query's rows on the runtime bound to the server.
+// (views.mjs): the check on connect, as a page makes it, a query's rows on the runtime bound to the server, and the rows
+// of a table the server holds, opened by its name as any other client of the server opens one.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { LiveClient, type Followed, type FollowedRows } from '../../../engine-client/src/deephaven-live.ts';
@@ -15,11 +16,27 @@ import { plannedHeld } from './held-plan.ts';
 const RUNTIME = 't::OnServer';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** The server's JS library, as much of it as a client reads a table with. */
+interface Library {
+  readonly CoreClient: new (url: string) => {
+    login(credential: DeephavenServer['signIn']): Promise<unknown>;
+    getAsIdeConnection(): Promise<{ getObject(o: { readonly type: string; readonly name: string }): Promise<Table> }>;
+  };
+}
+interface Table {
+  readonly columns: readonly unknown[];
+  setViewport(first: number, last: number): unknown;
+  getViewportData(): Promise<{ readonly rows: readonly { get(column: unknown): unknown }[] }>;
+  close(): void;
+}
+
 const views: {
   ready: boolean;
   setupError?: string;
   /** A query's rows on the runtime, its first snapshot, each value as text. */
   rows?: (query: string) => Promise<string[][]>;
+  /** The rows of the server's table `name`, its first snapshot, each value as text: lite plans nothing for it. */
+  table?: (name: string) => Promise<string[][]>;
   /** The check on connect, refused as it refuses a page: every table it asked the server for. */
   connect?: () => Promise<string[]>;
 } = { ready: false };
@@ -68,6 +85,20 @@ try {
       return first;
     } finally {
       kept.release();
+    }
+  };
+  // a client that knows nothing of lite: the server's own library, a session of its own, a table by its name
+  const library = await deephavenApi<Library>(server.url);
+  const client = new library.CoreClient(server.url);
+  await client.login(server.signIn);
+  const ide = await client.getAsIdeConnection();
+  views.table = async (name) => {
+    const table = await ide.getObject({ type: 'Table', name });
+    try {
+      table.setViewport(0, 99);
+      return (await table.getViewportData()).rows.map((r) => table.columns.map((c) => String(r.get(c))));
+    } finally {
+      table.close();
     }
   };
   views.connect = async () => {

@@ -26,7 +26,9 @@ export interface DeephavenPlan {
     readonly keep: { readonly kind: string; readonly key?: readonly string[] };
   }[];
   /** The materialized views the loader makes once the tables are, each after the views it reads: the request the
-   *  planner wrote for the view's function, which the loader sends to its own server. */
+   *  planner wrote for the view's function, which the loader sends to its own server. After them, the access points of
+   *  the data products the deployment deploys, made the same way (`trades::Desk.positions` as
+   *  `trades__Desk__positions`). */
   readonly views: readonly {
     readonly name: string;
     readonly request: string;
@@ -34,6 +36,8 @@ export interface DeephavenPlan {
     readonly columns: readonly { readonly name: string; readonly type: string }[];
     readonly reads: readonly string[];
   }[];
+  /** The access points the server makes no table of, each with why: the loader says them in the server's log. */
+  readonly unmade: readonly { readonly accessPoint: string; readonly why: string }[];
 }
 
 /** The plan the planner answered (its `deephaven` request, op `plan`: `OK` and the JSON, or `ERR` and why). */

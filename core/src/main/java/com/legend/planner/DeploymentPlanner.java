@@ -160,10 +160,6 @@ public final class DeploymentPlanner {
                 .databaseType().toString();
         IngestPlanner.Answer answer = IngestPlanner.answer(ctx, view, deployment, type,
                 "the view made again at the server's next start");
-        com.legend.executionplan.ExecutionPlan.Request request = answer.answered().sql().request();
-        if (request == null || !request.reads().isEmpty()) {
-            throw new IllegalStateException(where + "'s statement is no request of its own to a server");
-        }
         com.legend.sql.SqlDdl.CreateTable table = HistoryPlanner.viewTable(view, answer.answered().columns(),
                 answer.rows(), answer.milestoned(), Integer.MAX_VALUE, type);
         Map<String, com.legend.sql.SqlDdl.ColumnType> held = new LinkedHashMap<>();
@@ -179,10 +175,9 @@ public final class DeploymentPlanner {
         List<String> views = landed(ctx, deployment).views().stream().filter(v -> answer.reads().contains(
                 new IngestDefinition.View(ctx.findIngest(v.ingest()).orElseThrow(), datasetOf(ctx, v)).table()))
                 .map(DataProducts.Dataset::name).toList();
-        return new Served(new DeephavenLoad.View(dataset.name(), request.bytes(), request.exports().stream()
-                .map(com.legend.executionplan.ExecutionPlan.Request.Export::at).toList(), columns, views,
-                answer.milestoned() ? new HostOperation.Milestones(IngestWords.LAKE_DIGEST, IngestWords.LAKE_IN_ID,
-                        IngestWords.LAKE_OUT_ID, IngestWords.OPEN_BATCH_ID) : null), null, held);
+        return new Served(view(dataset.name(), answer.answered(), columns, views, answer.milestoned()
+                ? new HostOperation.Milestones(IngestWords.LAKE_DIGEST, IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID,
+                        IngestWords.OPEN_BATCH_ID) : null), null, held);
     }
 
     private static Protocol.PIngestDataset datasetOf(ModelContext ctx, DataProducts.Dataset dataset) {
@@ -190,9 +185,19 @@ public final class DeploymentPlanner {
                 .filter(d -> d.name().equals(dataset.name())).findFirst().orElseThrow();
     }
 
-    /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
-     *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
+    /** The plan for {@code deployment}'s live target, a Deephaven server, as data for the fixed loader: its tables, its
+     *  materialized views and its data products' access points. Refused, with every reason, when the deployment does not
+     *  validate, and by name when its live target is a tab's. */
     public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
+        List<DeephavenLoad.Table> tables = landedTables(ctx, deployment);
+        List<DeephavenLoad.View> views = views(ctx, deployment);
+        List<DeephavenLoad.Unmade> unmade = new ArrayList<>();
+        views.addAll(accessPoints(ctx, deployment, unmade));
+        return DeephavenLoad.plan(deployment, tables, views, unmade);
+    }
+
+    /** The tables {@code deployment} lands on its server ({@link #deephaven}). */
+    private static List<DeephavenLoad.Table> landedTables(ModelContext ctx, String deployment) {
         Protocol.PDeployment d = landable(ctx, deployment).deployment();
         Protocol.PDeploymentTarget live = live(d);
         if (targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN) {
@@ -224,7 +229,79 @@ public final class DeploymentPlanner {
                                 + c.name()))).toList(), k));
             }
         }
-        return DeephavenLoad.plan(deployment, tables, views(ctx, deployment));
+        return tables;
+    }
+
+    /** The access points of the data products {@code deployment} deploys that its server makes, each a view of the rows
+     *  lite's own read of it gives there, for whoever reads the server without lite
+     *  (docs/designs/2026-12-23-access-points-as-views.md); each it makes none of, with why, in {@code unmade}. */
+    private static List<DeephavenLoad.View> accessPoints(ModelContext ctx, String deployment,
+            List<DeephavenLoad.Unmade> unmade) {
+        Protocol.PDeployment d = find(ctx, deployment).deployment();
+        String type = ctx.findConnection(live(d).connection()).orElseThrow().databaseType().name();
+        List<DeephavenLoad.View> made = new ArrayList<>();
+        for (String name : new java.util.LinkedHashSet<>(d.deploys())) {
+            com.legend.model.DataProductDefinition product = ctx.findDataProduct(name).orElse(null);
+            if (product == null) {
+                continue;
+            }
+            for (Protocol.PAccessPointGroup group : product.dataProduct().accessPointGroups()) {
+                for (Protocol.PLakehouseAccessPoint point : group.accessPoints()) {
+                    IngestPlanner.Planned<DeephavenLoad.View> planned = point.targetEnvironment() != null
+                            && !point.targetEnvironment().equals(type)
+                                    ? new IngestPlanner.Planned<>(null, "its target is " + point.targetEnvironment())
+                                    : IngestPlanner.planned(() -> accessPoint(ctx, deployment, type, product, point));
+                    if (planned.plans() != null) {
+                        made.add(planned.plans());
+                    } else {
+                        unmade.add(new DeephavenLoad.Unmade(name + "." + point.id(), java.util.Objects.requireNonNull(
+                                planned.why())));
+                    }
+                }
+            }
+        }
+        return made;
+    }
+
+    /** {@code point} of {@code product} as {@code deployment}'s server makes it: named for its product and itself, since
+     *  a server has one namespace of tables ({@code trades::Desk.positions} is {@code trades__Desk__positions}); each
+     *  refusal by name. */
+    private static DeephavenLoad.View accessPoint(ModelContext ctx, String deployment, String type,
+            com.legend.model.DataProductDefinition product, Protocol.PLakehouseAccessPoint point) {
+        if (!point.func().parameters().isEmpty()) {
+            throw new DialectCapability("it takes parameters, and a table on a " + type + " server takes none: lite's own"
+                    + " read of it gives them");
+        }
+        String name = product.qualifiedName();
+        PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(ctx, com.legend.protocol.spec
+                .DataProductAccessor.withItsOwnParameters(name, point.id(), List.of())), deployment, java.util.Set.of(),
+                false);
+        com.legend.sql.SqlQuery rows = planned.statement();
+        if (rows == null || !(planned.plan().root() instanceof com.legend.executionplan.ExecutionPlan.TdsResult answered)) {
+            throw new DialectCapability("it is not read by one statement on " + type);
+        }
+        List<DeephavenLoad.Column> columns = new ArrayList<>();
+        for (int i = 0; i < answered.columns().size(); i++) {
+            com.legend.executionplan.ExecutionPlan.Column c = answered.columns().get(i);
+            columns.add(new DeephavenLoad.Column(c.name(), Deephaven.columnJavaType(c.store() != null ? c.store()
+                    : HistoryPlanner.keptAs("the access point", c.name(), rows.outputs().get(i).type()),
+                    point.id() + "." + c.name())));
+        }
+        java.util.Set<DataProducts.Dataset> read = DataProducts.datasets(ctx, product, point).datasets();
+        return view(name.replace("::", "__") + "__" + point.id(), answered, columns, landed(ctx, deployment).views().stream()
+                .filter(read::contains).map(DataProducts.Dataset::name).toList(), null);
+    }
+
+    /** A view of a server's plan: {@code answered}'s request as the server reads it, published as {@code name}. */
+    private static DeephavenLoad.View view(String name, com.legend.executionplan.ExecutionPlan.TdsResult answered,
+            List<DeephavenLoad.Column> columns, List<String> reads,
+            HostOperation.@com.legend.base.Nullable Milestones milestones) {
+        com.legend.executionplan.ExecutionPlan.Request request = answered.sql().request();
+        if (request == null || !request.reads().isEmpty()) {
+            throw new IllegalStateException(name + "'s statement is no request of its own to a server");
+        }
+        return new DeephavenLoad.View(name, request.bytes(), request.exports().stream()
+                .map(com.legend.executionplan.ExecutionPlan.Request.Export::at).toList(), columns, reads, milestones);
     }
 
     /** The views {@code deployment}'s server makes, each after the views it reads: those its plans do not refuse
@@ -440,7 +517,8 @@ public final class DeploymentPlanner {
     private static List<Held> held(ModelContext ctx, DeploymentDefinition dp, List<String> stores) {
         String server = live(dp.deployment()).connection();
         List<Held> held = new ArrayList<>();
-        for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
+        for (DeephavenLoad.Table t : DeephavenLoad.plan(dp.qualifiedName(), landedTables(ctx, dp.qualifiedName()),
+                List.of(), List.of()).tables()) {
             stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
                     .ifPresent(s -> held.add(new Held(server, dp.qualifiedName(), s, t.name())));
         }

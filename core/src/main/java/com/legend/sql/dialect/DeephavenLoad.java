@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  * record, its milestoning columns filled: §5's live column), its delete indicator's values holding no quote. So the
  * loader never meets a name or a value it would have to check. After its tables, the server's materialized views
  * (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): each the request the
- * planner wrote for the view's function, which the loader sends to its own server at every start.
+ * planner wrote for the view's function, which the loader sends to its own server at every start; then its data
+ * products' access points (docs/designs/2026-12-23-access-points-as-views.md), made as the views are.
  */
 public final class DeephavenLoad {
 
@@ -36,7 +37,7 @@ public final class DeephavenLoad {
     }
 
     /** The loader version a plan is read by: the loader refuses a plan of any other. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** What a plan names itself, so the loader refuses any other document. */
     public static final String KIND = "legend.deephaven.load";
@@ -144,12 +145,18 @@ public final class DeephavenLoad {
         }
     }
 
-    /** A checked plan: the deployment it renders, its tables in their order, and its views, each after the views it
-     *  reads. */
-    public record Plan(String deployment, List<Table> tables, List<View> views) {
+    /** An access point of a data product the deployment deploys that its server makes no table of, and why. */
+    public record Unmade(String accessPoint, String why) {
+    }
+
+    /** A checked plan: the deployment it renders, its tables in their order, its views, each after the views it reads
+     *  (a data product's access points after the materialized ones), and the access points it makes none of, which the
+     *  loader says in the server's log. */
+    public record Plan(String deployment, List<Table> tables, List<View> views, List<Unmade> unmade) {
         public Plan {
             tables = List.copyOf(tables);
             views = List.copyOf(views);
+            unmade = List.copyOf(unmade);
         }
 
         /** The plan as the loader reads it: maps, lists, strings and numbers (the boundary writes it as JSON). */
@@ -168,6 +175,7 @@ public final class DeephavenLoad {
                 vs.add(view(v));
             }
             m.put("views", vs);
+            m.put("unmade", unmade.stream().map(u -> Map.of("accessPoint", u.accessPoint(), "why", u.why())).toList());
             return m;
         }
 
@@ -253,9 +261,9 @@ public final class DeephavenLoad {
     private static final java.util.Set<String> READ = java.util.Set.of("java.lang.String", "java.time.LocalDate",
             "double", "long", "java.lang.Boolean", "java.time.Instant");
 
-    /** {@code tables} and {@code views} checked as what Deephaven lands, as {@code deployment}'s plan; refused by name
-     *  where it cannot. */
-    public static Plan plan(String deployment, List<Table> tables, List<View> views) {
+    /** {@code tables} and {@code views} checked as what Deephaven lands, as {@code deployment}'s plan, with the access
+     *  points it makes none of ({@code unmade}); refused by name where it cannot. */
+    public static Plan plan(String deployment, List<Table> tables, List<View> views, List<Unmade> unmade) {
         java.util.Set<String> names = new java.util.HashSet<>();
         for (Table t : tables) {
             check(t);
@@ -275,7 +283,7 @@ public final class DeephavenLoad {
                         + " beside a table of its name");
             }
         }
-        return new Plan(deployment, tables, views);
+        return new Plan(deployment, tables, views, unmade);
     }
 
     /** The Java types a view's column is held as: every type a Deephaven column holds a declared column as. */

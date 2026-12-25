@@ -329,8 +329,8 @@ Four things must hold, and the rest follows from them:
   `asReproducible` and `reproducible: true`, and an availability's tests are each refused by name.
 - **Rebuild an incremental view whose function changed, or change a view's table once it is made:** a view whose
   columns, key or write mode have changed is refused by name (step 2, point 8).
-- **A function that reads the clock** (`now()`, `today()`): refused by name on a history target, since run again it
-  would give other rows. **One that asks who is querying** (`currentUserId()`), itself or through an access point or
+- **A function that reads the clock** (`now()`, `today()`), or draws a value afresh: refused by name on every target,
+  since run again it would give other rows. **One that asks who is querying** (`currentUserId()`), itself or through an access point or
   function it reads: refused by name, since a view is computed once and stored, and cannot mean the reader.
 - **Settle a tie.** A function that picks rows by an order which ties leave open, as the newest row where two have one
   time, can give other rows run again. Its author makes the order total, as the example does. Lite cannot tell.

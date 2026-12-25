@@ -529,38 +529,38 @@ public final class HistoryPlanner {
                 boolean milestoned) {
             return viewTable(view, columns, rows, milestoned, landingOn(type).longestName(), type.toString());
         }
+    }
 
-        /** The type a table keeps a column of {@code type} in; one no dataset's table has is refused by name. */
-        private static SqlDdl.ColumnType keptAs(IngestDefinition.View view, String column, SqlType type) {
-            SqlDdl.ColumnType.Kind kind = switch (type) {
-                case SqlType.Scalar s -> switch (s) {
-                    case BOOLEAN -> SqlDdl.ColumnType.Kind.BIT;
-                    case INTEGER -> SqlDdl.ColumnType.Kind.INTEGER;
-                    // a whole number is kept as every dataset's Integer is: one past 64 bits, a sum's, is refused by the
-                    // database as its batch lands
-                    case BIGINT, HUGEINT -> SqlDdl.ColumnType.Kind.BIGINT;
-                    case DOUBLE -> SqlDdl.ColumnType.Kind.DOUBLE;
-                    case VARCHAR -> SqlDdl.ColumnType.Kind.VARCHAR;
-                    case DATE -> SqlDdl.ColumnType.Kind.DATE;
-                    case TIMESTAMP -> SqlDdl.ColumnType.Kind.TIMESTAMP;
-                    case JSON -> SqlDdl.ColumnType.Kind.JSON;
-                    case TIMESTAMPTZ, TIME, TEMPORAL_TEXT, DECIMAL_TEXT -> null;
-                };
-                case SqlType.Decimal dec -> null;
-                case SqlType.Array a -> null;
-                case SqlType.Map m -> null;
-                case SqlType.Struct st -> null;
-                case SqlType.Tagged t -> null;
+    /** The type a table keeps {@code of}'s column of {@code type} in; one no dataset's table has is refused by name. */
+    static SqlDdl.ColumnType keptAs(String of, String column, SqlType type) {
+        SqlDdl.ColumnType.Kind kind = switch (type) {
+            case SqlType.Scalar s -> switch (s) {
+                case BOOLEAN -> SqlDdl.ColumnType.Kind.BIT;
+                case INTEGER -> SqlDdl.ColumnType.Kind.INTEGER;
+                // a whole number is kept as every dataset's Integer is: one past 64 bits, a sum's, is refused by the
+                // database as its batch lands
+                case BIGINT, HUGEINT -> SqlDdl.ColumnType.Kind.BIGINT;
+                case DOUBLE -> SqlDdl.ColumnType.Kind.DOUBLE;
+                case VARCHAR -> SqlDdl.ColumnType.Kind.VARCHAR;
+                case DATE -> SqlDdl.ColumnType.Kind.DATE;
+                case TIMESTAMP -> SqlDdl.ColumnType.Kind.TIMESTAMP;
+                case JSON -> SqlDdl.ColumnType.Kind.JSON;
+                case TIMESTAMPTZ, TIME, TEMPORAL_TEXT, DECIMAL_TEXT -> null;
             };
-            if (type instanceof SqlType.Decimal dec) {
-                return new SqlDdl.ColumnType.Scaled("DECIMAL", dec.precision(), dec.scale());
-            }
-            if (kind == null) {
-                throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, "the view " + view.name()
-                        + "'s column '" + column + "' is a " + type + ", which no dataset's table keeps so far");
-            }
-            return new SqlDdl.ColumnType.Plain(kind);
+            case SqlType.Decimal dec -> null;
+            case SqlType.Array a -> null;
+            case SqlType.Map m -> null;
+            case SqlType.Struct st -> null;
+            case SqlType.Tagged t -> null;
+        };
+        if (type instanceof SqlType.Decimal dec) {
+            return new SqlDdl.ColumnType.Scaled("DECIMAL", dec.precision(), dec.scale());
         }
+        if (kind == null) {
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, of + "'s column '" + column
+                    + "' is a " + type + ", which no dataset's table keeps so far");
+        }
+        return new SqlDdl.ColumnType.Plain(kind);
     }
 
     /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
@@ -586,8 +586,8 @@ public final class HistoryPlanner {
                         + unkept);
             }
             boolean key = d.primaryKey().contains(c.name());
-            all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : Reads.keptAs(view, c.name(),
-                    rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
+            all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs("the view " + view.name(),
+                    c.name(), rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
         }
         SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
                 milestoned), view.ingest().ingest().datasetGroup());
