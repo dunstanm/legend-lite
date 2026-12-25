@@ -56,6 +56,26 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         }
     }
 
+    /** A document read of a JSON file is kept as its file writes it, without the spaces between its parts. Its JSON
+     *  functions would write a number again as a double does, so a line's texts and numbers are tagged before they
+     *  read it: a number keeps its digits, and no text of the file is taken for a tag, whatever it holds. */
+    @Test
+    void aDocumentOfAJsonFileIsKeptAsItsFileWritesIt() throws Exception {
+        List<String> documents = List.of(
+                "{\"y\":12345678901234567.89,\"z\":1.10,\"w\":[0.30000000000000004,1e3,\"1.50\",-0.0,1E+2]}",
+                "1.10", "-5", "true", "\"\"", "\"s\"", "\"n\"", "\"n1.5\"", "\"name\"", "\"say \\\"no\\\" 12 \\\\\"",
+                "\"\\u0001\\u0002true\"", "[\"\\u0001\\u00025\"]", "{\"a\":\"say \\\"\\u0001\\u0002hi\"}",
+                "\"\\u0002\\u0003\\u0004\"", "[1,2.50,{\"k 1.5\":\"v\",\"n\":null,\"s\":true,\"\":\"\"}]",
+                "{\"a\":[1.10,{\"b\":[2.20,{\"c\":3.30}]}]}", "[1.0,\"s1.0\",\"n1.0\"]");
+        StringBuilder file = new StringBuilder();
+        for (int i = 0; i < documents.size(); i++) {
+            file.append("{\"ID\": ").append(i).append(", \"DOC\": ").append(documents.get(i)).append(" }\n");
+        }
+        Project p = new Project(database(), "t::Documents", "JSON", "[ DOCUMENTS( ID: BigInt[1], DOC: Variant ); ]");
+        p.load(null, "DOCUMENTS", file.toString());
+        assertEquals(documents, p.rows("SELECT CAST(doc AS VARCHAR) FROM documents ORDER BY id"));
+    }
+
     /** Its JSON functions read a comma after an object's last member, and its reader of text leaves a byte-order mark
      *  out; any other line that is no JSON object is refused by the file's name. */
     @Test

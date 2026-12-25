@@ -163,34 +163,47 @@ final class DuckDbBatchLanding extends LandingInSteps {
     /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */
     private static final String NUMBERS = "('UBIGINT', 'BIGINT', 'DOUBLE')";
 
-    /** A JSON text or, outside one, a number: what its JSON functions would write again as a double writes it. */
-    private static final String TEXT_OR_NUMBER = "(\"(?:[^\"\\\\]|\\\\.)*\")|(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)";
+    /** What a JSON text holds between its quotes, as a pattern: any character but a quote and a backslash, or a
+     *  backslash and the character after it. */
+    private static final String WITHIN = "(?:[^\"\\\\]|\\\\.)*";
 
-    /** What stands before a number that is kept as a text while its JSON functions read its line: two characters no
-     *  text begins with, as JSON writes them. */
-    private static final String KEPT = "\\u0001\\u0002";
+    /** A JSON number, as a pattern. */
+    private static final String NUMBER = "-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?";
 
-    /** {@code line} with each number outside a text put in quotes behind {@link #KEPT}: its JSON functions read a
-     *  number with digits past its point as a double and write it again as one, where a text is kept as it is written. A
-     *  text is followed by nothing, which is taken away again; no line of JSON holds the two characters that mark it. */
-    private String numbersKept(String line) {
-        return "replace(replace(replace(regexp_replace(" + line + ", " + literal(TEXT_OR_NUMBER) + ", " + literal(
-                "\\1\u0002\\2\u0003") + ", 'g'), " + literal("\u0002\u0003") + ", ''), " + literal("\u0002") + ", "
-                + literal("\"" + KEPT) + "), " + literal("\u0003") + ", '\"')";
+    /** Three characters no line of JSON holds, which stand where a text or a number begins and ends until each is
+     *  written out: a pattern's replacement cannot say which of the two it found. */
+    private static final String BEGIN = "\u0002";
+    private static final String BETWEEN = "\u0003";
+    private static final String END = "\u0004";
+
+    /** {@code line} with every text and every number tagged: a text begins {@code s} after its quote, a member's name
+     *  too, and a number is a text that begins {@code n}. Its JSON functions read a number with digits past its point
+     *  as a double and write it again as one, where a text is kept as it is written; and since every text of the file
+     *  begins {@code s}, none can be taken for a number. */
+    private String tagged(String line) {
+        String found = "regexp_replace(" + line + ", " + literal("\"(" + WITHIN + "\")|(" + NUMBER + ")") + ", "
+                + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END
+        return "replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", ''), " + literal(BEGIN
+                + BETWEEN) + ", '\"n'), " + literal(END) + ", '\"'), " + literal(BEGIN) + ", '\"s')";
     }
 
-    /** {@code document}, read of a line whose numbers were kept ({@link #numbersKept}), with each as its file writes it. */
-    private String asWritten(String document) {
-        return "CAST(regexp_replace(CAST(" + document + " AS VARCHAR), " + literal("\"" + KEPT.replace("\\", "\\\\")
-                + "([^\"]*)\"") + ", '\\1', 'g') AS JSON)";
+    /** {@code document}, read of a {@link #tagged} line, as its file writes it: each text without its tag, and each
+     *  number out of its quotes. */
+    private String untagged(String document) {
+        String found = "regexp_replace(CAST(" + document + " AS VARCHAR), " + literal("\"s(" + WITHIN + ")\"|\"n(" + WITHIN
+                + ")\"") + ", " + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END, and is never empty
+        return "CAST(replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", '\"'), " + literal(BEGIN
+                + BETWEEN) + ", ''), " + literal(END) + ", ''), " + literal(BEGIN) + ", '\"') AS JSON)";
     }
 
     /** The query of a JSON {@code file}'s rows, each line read whole and its members by its own JSON functions: what
      *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes. A
      *  whole number written with digits past its point or with an exponent is asked as a double too ({@code __w}): its
-     *  nineteen digits past the point do not hold a smaller fraction. A document is read of the line with its numbers
-     *  kept ({@code __d}), so each is as its file writes it. A line that is no JSON is no document, so none of them is
-     *  asked of it. Its JSON functions read a comma after an object's last member, which is its own. */
+     *  nineteen digits past the point do not hold a smaller fraction. A document is read of the line with its texts and
+     *  numbers tagged ({@code __d}), so each number is as its file writes it. A line that is no JSON is no document, so
+     *  none of them is asked of it. Its JSON functions read a comma after an object's last member, which is its own. */
     private List<String> json(SqlDdl.CreateTable staged, Delivered.Json file) {
         List<SqlDdl.Column> columns = staged.columns();
         List<String> values = new ArrayList<>();
@@ -225,8 +238,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member);
                     case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member);
                     case JSON -> {
-                        documents.add(path);
-                        yield member(c, file, none, "true", asWritten("__d[" + documents.size() + "]"));
+                        documents.add(literal("$." + quoted("s" + c.name())));
+                        yield member(c, file, none, "true", untagged("__d[" + documents.size() + "]"));
                     }
                     case BIGINT, INTEGER, SMALLINT, TINYINT, DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
                             OTHER, DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no member is read as " + type);
@@ -246,7 +259,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 + " json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{" + String.join(",",
                         shape) + "}") + ") AS __v, len(json_keys(__line)) AS __n"
                 + (whole.isEmpty() ? "" : ", json_extract_string(__line, [" + String.join(", ", whole) + "]) AS __w")
-                + (documents.isEmpty() ? "" : ", json_extract(" + numbersKept("__line") + ", [" + String.join(", ", documents)
+                + (documents.isEmpty() ? "" : ", json_extract(" + tagged("__line") + ", [" + String.join(", ", documents)
                         + "]) AS __d")
                 + " FROM (SELECT CASE WHEN json_valid(line) THEN line END AS __line FROM read_csv(?, header = false"
                 + options(LINES) + "'line': 'VARCHAR'}) WHERE regexp_matches(line, '[^ \\t\\r\\n]')))"));
