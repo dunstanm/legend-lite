@@ -136,6 +136,9 @@ public enum ErrorKind implements ErrorCode {
             Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
     /** [the file, the columns]: lite's own. */
     FILE_HEADER_DIFFERS(Form.of(2, "the file '%1$s': its header is not the columns the model declares, in order: %2$s")),
+    /** [the file], or [the file, the column, what it holds]: lite's own. */
+    FILE_NOT_AS_DECLARED(Form.of(1, "the file '%1$s' has a column the model does not declare"),
+            Form.of(3, "the file '%1$s' has no column %2$s that holds %3$s, which the model declares")),
     /** [the file]: lite's own. */
     FILE_ROW_WIDTH_DIFFERS(Form.of(1, "the file '%1$s': one of its rows has more values than its header, or fewer")),
     /** [the file, the column]: lite's own. */

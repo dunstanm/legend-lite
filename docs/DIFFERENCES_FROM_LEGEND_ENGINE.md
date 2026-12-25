@@ -697,8 +697,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   database.
 - **Lite** answers the whole table for all four, in every edition: a table is one value. `at(n)` for any other `n` is
   refused when the query is planned.
-- **`->first()->toOne()`** of a table of several rows raises on lite, which is not right yet; legend-engine answers the
-  table.
+- **`toOne()` of a table** is the table on both, whatever its rows. `$tds.rows->toOne()` holds the rows to one on lite.
 - **To get one row,** write `$tds.rows->first()` or `take(1)`.
 - **Measured:** the four on legend-engine 4.145.0, 2026-12-24.
 

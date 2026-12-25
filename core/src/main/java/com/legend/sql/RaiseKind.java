@@ -73,12 +73,16 @@ public enum RaiseKind {
     TABLE_NOT_AS_DECLARED,
     /** A delivered file whose header is not its dataset's columns. Operands: the file, those columns. */
     FILE_HEADER_DIFFERS,
+    /** A delivered file whose columns are not its dataset's by their names, or hold another kind of value. Operands: the
+     *  file, the declared column it has not and what such a column holds; the file alone where it has a column the model
+     *  does not declare. */
+    FILE_NOT_AS_DECLARED,
     /** A delivered file's row with more values than its header has, or fewer. Operand: the file. */
     FILE_ROW_WIDTH_DIFFERS,
     /** A delivered file's value that is no whole number of its column's size. Operands: the file, the column. */
     FILE_NUMBER_NOT_WHOLE,
-    /** A delivered file's date or time that is not written as its ingest says. Operands: the file, the column, how it
-     *  says. */
+    /** A delivered file's date or time that is not written as its ingest says, or a value a file of typed values holds
+     *  that is not written as its column keeps one. Operands: the file, the column, how it says. */
     FILE_DATE_WRITTEN_OTHERWISE,
     /** A delivered file's text that its column cannot hold. Operands: the file, the column, the most characters it
      *  holds. */

@@ -68,6 +68,11 @@ final class PostgresBatchLanding extends LandingInSteps {
                 + ") AND attnum > 0 AND NOT attisdropped";
     }
 
+    @Override
+    public @Nullable String noParquet() {
+        return "which a Postgres database's own reader does not read";
+    }
+
     /** {@inheritDoc} Its {@code COPY} leaves out one, until version 18. */
     @Override
     public int mostHeaderLines() {
@@ -89,7 +94,10 @@ final class PostgresBatchLanding extends LandingInSteps {
      *  and one pass is quicker than a row at a time. {@code OFFSET 0} keeps Postgres from working a conversion out again for
      *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered delivered) {
+        if (!(delivered instanceof Delivered.Csv file)) {
+            throw new IllegalStateException("its reader reads no file but a CSV one: " + delivered);
+        }
         List<SqlDdl.Column> columns = staged.columns();
         List<String> read = new ArrayList<>();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
