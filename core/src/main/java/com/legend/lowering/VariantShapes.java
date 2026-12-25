@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -77,8 +79,12 @@ final class VariantShapes {
     static SqlExpr emptiness(com.legend.compiler.spec.typed.TypedNativeCall n,
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
+        // an object of a JSON source may be given as null, which has no text
+        TypedSpec held = !TypedCast.PURE_CAST.equals(vc.function()) ? vc.source()
+                : new TypedCast(vc.source(), Type.Primitive.STRING,
+                        new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
         return SqlExpr.Call.of(Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL,
-                scalar.apply(vc.source()));
+                scalar.apply(held));
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
