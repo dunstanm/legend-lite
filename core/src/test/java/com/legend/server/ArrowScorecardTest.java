@@ -46,9 +46,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>{@code arrow.alloc_bytes_per_row}: heap bytes the answer allocates per row, the route called on the test's
  *       own thread (the whole run is on one thread: PLAN_AND_RESULT Q4), so nothing else's allocation is counted.</li>
  *   <li>{@code arrow.alloc_x100_per_answer_byte}: the same bytes per byte of the answer, times 100 (the copies).</li>
- *   <li>{@code arrow.first_byte_x100} (timing): in one large request over HTTP, the time to the answer's first byte
- *       as a share of the time to its last, times 100 (about 100 while the answer is held whole; small once it
- *       streams).</li>
+ *   <li>{@code arrow.first_byte_to_one_row_x100} (timing): over HTTP, the time to the first byte of every row's answer,
+ *       unsorted, over the whole time of a one-row answer, times 100 (about 100 where the rows go out as the database
+ *       makes them; many times that where the answer is held whole). Not a share of its own answer's time: a share
+ *       rises as the rest of the answer gets faster.</li>
  *   <li>{@code arrow.run_ahead_x100} (timing): back pressure. A client reads 1 MB of the answer and waits; the share of
  *       the request's whole allocation the server has made by then, times 100 (about 100 while the answer is made whole
  *       before its first byte; small once the server waits on the client). Counted, not read off the heap: the JDK
@@ -66,8 +67,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       same query's answer in JSON, lite's typed rows (the serving path's step 5, 2026-12-14, the owner's ruling of
  *       2026-12-09 on #165: one streaming mode for every answer, JSON's written as the run makes it as Arrow's is).
  *       legend-engine's {@code execute} in JSON has no row of its own here.</li>
- *   <li>{@code json.first_byte_x100} (timing): {@code arrow.first_byte_x100} for the same query's answer in JSON (the
- *       serving path's step 5, 2026-12-15: about 100 while the answer was built whole; small once it streams).</li>
+ *   <li>{@code json.first_byte_to_one_row_x100} (timing): {@code arrow.first_byte_to_one_row_x100} for the same
+ *       answers in JSON.</li>
  * </ul>
  * The capped heap's row is {@link ArrowScorecardHeapTest}'s, a target of its own with a 256 MB heap.
  *
@@ -112,7 +113,17 @@ final class ArrowScorecardTest {
             // the user with this phase. Ruled, the user, 2026-12-15: "Everything else is fine", to the pin at 25
             // now and an absolute time for this row later (the serving path's plan, section 4b, "The first-byte
             // gate").
-            "arrow.first_byte_x100", 25,
+            // REPLACED 2026-12-25 (arrow.first_byte_x100, pinned 25, gated at 28, until then) by the row below. A share
+            // of the request's own time rises when the rest of the request gets faster, and the nightly read it at 29
+            // to 31 on some nights and at 28 or less on others from 2026-12-19 on. It hid a real slowdown: DuckDB 2
+            // (2026-12-20) fills 10 MiB of a streamed answer before it hands over the first rows, where DuckDB 1 filled
+            // 1 MB, which the binding sets back (DuckDatabase.connect). On one Linux x86_64 machine, 4 cores, the share
+            // read 31 to 35 with the 10 MiB and 28 to 30 without: no limit tells them apart. The row below read 124 to
+            // 149 with it and 69 to 99 without, five runs each. The ruling above asked for an absolute time; GitHub's
+            // runners differ in speed, so the time is held against a one-row answer's, taken in the same run (the user,
+            // told of this change from the ruling, 2026-12-25: "Yes do it"). Pinned at the target, not at a
+            // measurement: the first rows come as soon as a one-row answer does.
+            "arrow.first_byte_to_one_row_x100", 100,
             "arrow.run_ahead_x100", 25,
             // The timed rows (speed and concurrency: neither is pinned now, below), pinned 2026-12-07 at the worst of
             // four Linux x86_64 runs ("Worst of four", proposed by
@@ -177,20 +188,22 @@ final class ArrowScorecardTest {
             // Scaled by Arrow's 25 on Linux x86_64, this row should read about 6 to 9 there, under its limit of 12
             // (unproven: its first Linux reading is the nightly's). Read over 12 there, the row is red on the nightly,
             // and its pin goes to the owner: a pin rises only on the owner's word.
-            "json.first_byte_x100", 10);
+            // REPLACED 2026-12-25 (json.first_byte_x100, pinned 10, gated at 12, until then) with Arrow's and for its
+            // reason: 129 to 170 with DuckDB 2's 10 MiB, 94 to 101 without, in the same runs.
+            "json.first_byte_to_one_row_x100", 100);
 
     /** The plan's targets, printed beside each row (not gated: a target becomes the pin once a phase meets it). */
     static final Map<String, String> TARGETS = Map.of(
             "arrow.alloc_bytes_per_row", "P2: near 0 (no Java object per cell)",
             "arrow.alloc_x100_per_answer_byte", "P0: 100 or less (one copy); P6: near 0",
-            "arrow.first_byte_x100", "25 or less, since the serving path's phase 6 (the answer streams)",
+            "arrow.first_byte_to_one_row_x100", "100: the first rows come as soon as a one-row answer does",
             "arrow.run_ahead_x100", "P0: 25 or less (the server waits on its client)",
             "arrow.speed_x100", "P2: lite's ADBC pull as the reference, 130 or less",
             "arrow.concurrent_x100", "none: it reads the machine's cores (the serving path's baseline)",
             "arrow.same_answer", "always yes",
             "json.alloc_bytes_per_row", "the serving path's step 5: no tree of the answer (the batch is the unit)",
             "json.alloc_x100_per_answer_byte", "the serving path's step 5: no copy of the whole answer",
-            "json.first_byte_x100", "the serving path's step 5: 10 or less (the answer streams)");
+            "json.first_byte_to_one_row_x100", "100: the first rows come as soon as a one-row answer does");
 
     /** How much worse than its pin a row may be: 10% for an allocation count, 15% for a timed ratio; and never less
      *  than {@link #SLACK} (a small ratio's 15% is no room at all). A pinned row's alone: speed's and concurrency's
@@ -200,22 +213,25 @@ final class ArrowScorecardTest {
     private static final Map<String, Integer> TOLERANCE_PERCENT = Map.of(
             "arrow.alloc_bytes_per_row", 10,
             "arrow.alloc_x100_per_answer_byte", 10,
-            "arrow.first_byte_x100", 15,
+            // 2026-12-25: the first byte's new measure, at the 15% of the row it replaces (PINS says why)
+            "arrow.first_byte_to_one_row_x100", 15,
             "arrow.run_ahead_x100", 10,
             // + 2026-12-14 (the serving path's step 5): the JSON answer's allocation rows, an allocation count's 10% as
             // Arrow's
             "json.alloc_bytes_per_row", 10,
             "json.alloc_x100_per_answer_byte", 10,
             // + 2026-12-15 (the serving path's step 5): JSON's first byte, a timed ratio's 15% as Arrow's
-            "json.first_byte_x100", 15);
+            // 2026-12-25: its new measure, at the same 15%
+            "json.first_byte_to_one_row_x100", 15);
 
     private static final int SLACK = 2;
 
     /** The rows pinned at the plan's target rather than at a measurement (their measure depends on the platform's
      *  socket buffers): held to the target, never told to move toward a better measurement. */
-    private static final List<String> PLATFORM_BOUND = List.of("arrow.first_byte_x100", "arrow.run_ahead_x100",
+    private static final List<String> PLATFORM_BOUND = List.of("arrow.first_byte_to_one_row_x100",
+            "arrow.run_ahead_x100",
             // + 2026-12-15 (the serving path's step 5): JSON's first byte, pinned at the plan's target as Arrow's
-            "json.first_byte_x100");
+            "json.first_byte_to_one_row_x100");
 
     /** THE TIMING ROWS: {@link ArrowScorecardTimingTest}'s card, which the nightly runs, gated on Linux x86_64
      *  alone. A row added here leaves every PR's card. */
@@ -224,7 +240,8 @@ final class ArrowScorecardTest {
             // ruling of 2026-12-09 on P0's pull request (its item 2: "First byte, run-ahead, speed and concurrency move
             // to a target of their own that the nightly runs, gated on Linux x86_64, and that PR shards don't"; first
             // byte measured 9-11 on Linux x86_64 against its gate of 12); their pins unchanged
-            "arrow.first_byte_x100",
+            // 2026-12-25: the first byte's new measure, timed as the row it replaces was
+            "arrow.first_byte_to_one_row_x100",
             "arrow.run_ahead_x100",
             // gated on Linux x86_64 alone since 2026-12-07 (a shared runner's clock decides them), by the nightly since
             // the same ruling of 2026-12-09 (speed and concurrency are measured and reported there, with no pin to
@@ -234,7 +251,8 @@ final class ArrowScorecardTest {
             // + 2026-12-15 (the serving path's step 5): JSON's first byte, measured as Arrow's and with it, gated on
             // Linux x86_64 alone by the nightly; the plan's table of targets holds it there ("a JSON row beside
             // Arrow's", D24)
-            "json.first_byte_x100");
+            // 2026-12-25: its new measure, timed as the row it replaces was
+            "json.first_byte_to_one_row_x100");
 
     /** The relation's rows. A constant, not a switch: a harness property is a switch by another road (the one-edition
      *  finish line's L1, SystemOneEditionFinishLineTest); a measurement at another size edits this line. */
@@ -511,10 +529,16 @@ final class ArrowScorecardTest {
         /** {@code query/run}'s request for every bench row in {@code format} ({@code arrow} or {@code json}), in id
          *  order. */
         static String request(String model, String format) {
+            return request(model, format, "->sort(~id->ascending())");
+        }
+
+        /** {@code query/run}'s request in {@code format} for the bench rows that {@code then} leaves, the Pure written
+         *  after the projection. */
+        static String request(String model, String format, String then) {
             Map<String, Object> request = new LinkedHashMap<>();
             request.put("model", model);
             request.put("query", Json.parse(com.legend.door.Parse.lambdaJson("|bench::Row.all()->project(~[id: r|$r.id,"
-                    + " name: r|$r.name, amount: r|$r.amount, ts: r|$r.ts, bucket: r|$r.bucket])->sort(~id->ascending())"
+                    + " name: r|$r.name, amount: r|$r.amount, ts: r|$r.ts, bucket: r|$r.bucket])" + then
                     + "->from(bench::M, bench::RT)", false)));
             request.put("runtime", "bench::RT");
             request.put("format", format);

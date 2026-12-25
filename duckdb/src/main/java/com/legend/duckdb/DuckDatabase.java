@@ -55,6 +55,14 @@ public final class DuckDatabase implements AutoCloseable {
             "storage_compatibility_version", "v0.10.2",
             "disabled_optimizers", "projection_pullup");
 
+    /**
+     * What every connection is set to as it opens. DuckDB fills a streamed answer's buffer before it hands over the
+     * first rows, and 2.0.1 fills it on one thread, so its default of 10 MiB only makes every row later. 2.0.2 fills it
+     * on several, where the default is the faster one: this goes with that upgrade. DuckDB keeps the setting by
+     * connection and refuses it as a database opens, so it is not one of {@link #FIXED_SETTINGS}.
+     */
+    private static final String CONNECTION_SETTINGS = "SET SESSION streaming_buffer_size = '1MB'";
+
     /** A private database in memory, gone when it is closed and its last connection with it. */
     public static DuckDatabase memory(Map<String, String> settings) throws DuckException {
         return open(null, settings, false);
@@ -150,7 +158,14 @@ public final class DuckDatabase implements AutoCloseable {
             if ((int) d.connect.invokeExact(handle, out) != 0) {
                 throw new DuckException(0, "DuckDB could not connect to " + name);
             }
-            return new DuckConnection(out.get(ADDRESS, 0), name, readOnly);
+            DuckConnection connection = new DuckConnection(out.get(ADDRESS, 0), name, readOnly);
+            try {
+                connection.run(CONNECTION_SETTINGS);
+            } catch (DuckException | RuntimeException | Error e) {
+                connection.close();
+                throw e;
+            }
+            return connection;
         } catch (DuckException e) {
             throw e;
         } catch (Throwable t) {

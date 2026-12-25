@@ -295,6 +295,12 @@ class GraphFetchOrderTest {
     }
 
     @Test
+    @DisplayName("an object reached by a link is itself, whatever it was reached from: three people's two firms are two")
+    void theFirmsOfThreePeopleAreTwo() {
+        assertEquals("[{value:2}]", answer("|t::Person.all()->filter(p|$p.name != 'Kim').firm->removeDuplicates()->size()"));
+    }
+
+    @Test
     @DisplayName("an array below is in the order of the relation it is read from")
     void aSortedRelationsRowsKeepTheirOrder() {
         assertEquals("[{name:Acme,ranked:[{name:Mia}]},{name:Beta,ranked:[{name:Zoe},{name:Kim},{name:Adam}]}]",
