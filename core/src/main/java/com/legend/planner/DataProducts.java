@@ -83,7 +83,7 @@ public final class DataProducts {
     }
 
     /** Each relational class binding's main table, through the mapping's includes, in order: the compiled mapping's
-     *  stamped source (MappingDefinition.RelationalSource.Table, docs/LEGACY_MAPPING_REACHBACK_CENSUS.md's razor: a
+     *  stamped source (MappingDefinition.RelationalSource, docs/LEGACY_MAPPING_REACHBACK_CENSUS.md's razor: a
      *  closed fact read verbatim from the binding, never from the parse). */
     private static List<LegacyMappingDefinition.TableReference> mainTables(ModelContext ctx, String mapping,
             List<String> unlanded) {
@@ -95,7 +95,7 @@ public final class DataProducts {
         List<LegacyMappingDefinition.TableReference> tables = new ArrayList<>();
         for (com.legend.model.MappingDefinition.ClassBinding b : com.legend.compiler.element.MappingIncludes.bindings(ctx, m.get())) {
             if (b instanceof com.legend.model.MappingDefinition.ClassBinding.Relational r
-                    && r.source() instanceof com.legend.model.MappingDefinition.RelationalSource.Table t) {
+                    && r.source() instanceof com.legend.model.MappingDefinition.RelationalSource t) {
                 LegacyMappingDefinition.TableReference ref = new LegacyMappingDefinition.TableReference(t.database(),
                         t.table());
                 if (!tables.contains(ref)) {

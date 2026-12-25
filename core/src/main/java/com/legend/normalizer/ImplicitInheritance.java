@@ -91,7 +91,7 @@ final class ImplicitInheritance {
                     child.className(), child.setId(), child.extendsSetId(),
                     child.root(), child.mainTable(), child.filter(),
                     child.distinct(), child.groupBy(), child.primaryKey(),
-                    merged, child.sourceUrl(), child.propertyTargetSets(),
+                    merged, child.propertyTargetSets(),
                     child.aggregation()));
         }
         return any ? md.withClassMappings(rewritten) : md;

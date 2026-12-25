@@ -512,8 +512,8 @@ public final class FromProtocol {
      * {@code Runtime | SingleConnectionRuntime} to its model form. Pointer
      * bindings keep declaration order and allow SEVERAL connections per
      * store (engine semantics — the old model twin's {@code Map} refused
-     * duplicates). Embedded islands split three ways: Json islands feed the
-     * cross-bake list (execution parity with the twin); every other flavor
+     * duplicates). Embedded islands split two ways: Json islands are the
+     * runtime's {@code jsonConnections}; every other flavor
      * hoists to an anonymous element named with the reserved {@code $}
      * sigil, registered by {@code ModelBuilder.ingestRuntime} and BOUND to
      * its store, so dialect selection sees an inline relational

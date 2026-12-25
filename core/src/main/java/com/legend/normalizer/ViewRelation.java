@@ -403,7 +403,7 @@ final class ViewRelation {
         }
         return new ClassMapping.Relational(rcm.className(), rcm.setId(), rcm.extendsSetId(),
                 rcm.root(), rcm.mainTable(), rcm.filter(), rcm.distinct(), groupBy, pk, pms,
-                null, rcm.propertyTargetSets(), rcm.aggregation());
+                rcm.propertyTargetSets(), rcm.aggregation());
     }
 
     private static PropertyMapping pmThroughFrame(PropertyMapping pm,
