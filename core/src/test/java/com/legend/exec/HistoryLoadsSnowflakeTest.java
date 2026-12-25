@@ -80,12 +80,22 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
-    /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to its last digit. */
+    /** The suite's session. */
     private static Fixture account() {
-        Fixture account = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
-        account.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
+        return direct(Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession()));
+    }
+
+    /** {@code asked}, for a read of these tests' own: its rows come as JSON, which the driver reads in any Java, and a
+     *  time to its last digit, where a session of lite's writes a time's text to its thousandths. */
+    private static Fixture direct(Fixture asked) {
+        asked.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
                 + " 'YYYY-MM-DD HH24:MI:SS.FF9'");
-        return account;
+        return asked;
+    }
+
+    @Override
+    List<List<String>> texts(Sessions.Session session, String sql) {
+        return direct(Fixture.on(session, type())).texts(sql);
     }
 
     @AfterEach

@@ -76,7 +76,10 @@ class KeptTextSessionsTest {
                     Map.entry("DATE_OUTPUT_FORMAT = 'YYYY-MM-DD'", "a date's text is written by a format in the text,"
                             + " TO_CHAR with 'YYYY-MM-DD'"),
                     Map.entry("TIME_OUTPUT_FORMAT = 'HH24:MI:SS'", "a time of day's text is no cast a text may hold,"
-                            + " refused by name")));
+                            + " refused by name"),
+                    Map.entry("TIMESTAMP_NTZ_OUTPUT_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF3'", "a date-time made into a"
+                            + " document is no form a text may hold, refused by name; a date-time's text is written by"
+                            + " a format in the text")));
 
     @Test
     void whatASessionOfLitesSetsIsWrittenWithHowAKeptTextDoesWithoutIt() {
