@@ -213,9 +213,25 @@ final class LakehouseComposer {
             b.append(" storageLayoutClusterColumns=").append(columns(d.storageLayoutClusterColumns()));
         }
         if (!d.preprocessors().isEmpty()) {
-            b.append(" preprocessors=").append(columns(d.preprocessors().stream().map(IngestWords::wordOf).toList()));
+            b.append(" preprocessors=").append(columns(d.preprocessors().stream().map(LakehouseComposer::preprocessor)
+                    .toList()));
         }
         return b.append(';').toString();
+    }
+
+    /** A preprocessor as it is written: its word, and what the one that takes the highest version says of it. */
+    private static String preprocessor(Protocol.PIngestPreprocessor p) {
+        if (!(p instanceof Protocol.PIngestTakeMaxVersionFieldRecord highest)) {
+            return IngestWords.wordOf(p);
+        }
+        List<String> said = new ArrayList<>();
+        if (highest.versionField() != null) {
+            said.add("versionField=" + quoted(highest.versionField()));
+        }
+        if (highest.requireIncreasingVersion()) {
+            said.add("requireIncreasingVersion=true");
+        }
+        return IngestWords.wordOf(p) + (said.isEmpty() ? "" : "(" + String.join(", ", said) + ")");
     }
 
     private static String writeMode(String wire) {

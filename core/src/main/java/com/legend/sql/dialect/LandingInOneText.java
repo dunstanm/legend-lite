@@ -50,7 +50,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Copied(Sent sent, SqlDdl.CreateTable table, List<SqlSelect.Projection> beside) implements Act {
         }
 
-        /** A table of lite's own, made where it is missing. */
+        /** A table of lite's own, made where it is missing, or one of the session's own, made. */
         record Own(SqlDdl.CreateTable table) implements Act {
         }
 

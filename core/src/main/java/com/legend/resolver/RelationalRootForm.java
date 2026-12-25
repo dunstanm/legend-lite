@@ -17,7 +17,7 @@ import java.util.Set;
  * The PRIMARY-KEY RULE of a class root, legend-engine's resolvePrimaryKey order: the mapping's declared
  * {@code ~primaryKey} columns first, the root table's PRIMARY KEY flags only when the mapping declares none (audit 19:
  * the mapping's declared keys come FIRST). The product resolver's key rule on executed paths: an object reference's
- * decode, a class source's keys, a correlated subselect's and a graph emission's order keys.
+ * keys and its decode, a class source's keys and a correlated subselect's.
  *
  * <p>Its flat relational form of a bare class root ({@code apply}, the SELECT legend-engine assembles objects from:
  * {@code pk_0}.. plus the property leaves), which only legend-engine's {@code toSQLString} text read, was deleted with
@@ -28,7 +28,7 @@ public final class RelationalRootForm {
     private RelationalRootForm() {
     }
 
-    /** The GraphEmission order-key entry (same rule, pre-node). */
+    /** The primary key columns of {@code classFqn}'s rows, {@code source} its relation; none where neither declares one. */
     static List<String> primaryKeyColumns(@com.legend.base.Nullable String classFqn, TypedSpec source,
             @com.legend.base.Nullable String mappingFqn, ModelContext ctx) {
         if (mappingFqn != null && classFqn != null) {

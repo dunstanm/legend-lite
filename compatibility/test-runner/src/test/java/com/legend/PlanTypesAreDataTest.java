@@ -378,7 +378,10 @@ class PlanTypesAreDataTest {
                     "HostJudgment$Keys.byClass",
                     "HostJudgment$RowArg$Field.name", "HostJudgment$Rows.actualClass",
                     "HostJudgment$Rows.expectedClass", "HostJudgment$Rows.name", "HostJudgment$SideFacts.classFqn",
-                    "HostJudgment$SideFacts.typeName", "HostJudgment$Subset.name", "KeyTree$Key.declaredClass",
+                    "HostJudgment$SideFacts.typeName", "HostJudgment$Subset.name",
+                    // the arrays of a document that have no order of their own, each by the properties that lead to it
+                    // (2026-12-24, test plan JSON v44 -- a new component, docs/designs/2026-12-24-graph-fetch-order.md)
+                    "JsonOrder.arrays", "KeyTree$Key.declaredClass",
                     "KeyTree$Key.name", "KeyTree.classFqn", "KindClass$Element.fqn", "KindClass$Enum.fqn",
                     "KindClass$Instance.fqn", "OutputCol.name", "RootLoop$Root.listenerName", "RootLoop$Row.name",
                     "SideShape$Column.name", "SqlExpr$CheckedDefects$Hoist.path", "SqlExpr$Column.name",

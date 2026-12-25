@@ -706,6 +706,12 @@ public final class DeploymentPlanner {
         private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
+            for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                if (deployed.datasetNames(ctx).contains(d.name()) && HistoryPlanner.cleaned(d)) {
+                    problems.add(where + "'s dataset " + ingest.qualifiedName() + "." + d.name() + " has its deliveries cleaned"
+                            + " (preprocessors=[ ... ]), which a live target does not do yet");
+                }
+            }
             boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
             // a view's rows are put in by a host's loads, after what it reads changes: where lite runs them
             boolean viewsLand = target == Target.TAB;

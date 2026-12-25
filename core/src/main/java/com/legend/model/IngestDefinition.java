@@ -246,6 +246,17 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             if (delete != null && read.stream().anyMatch(c -> c.name().equals(delete.deleteField()))) {
                 tellsRows(read, delete.deleteField(), where + "'s delete field '" + delete.deleteField() + "'");
             }
+            for (int i = 0; i < d.preprocessors().size(); i++) {
+                Protocol.PIngestPreprocessor p = d.preprocessors().get(i);
+                String word = com.legend.protocol.IngestWords.wordOf(p);
+                if (d.preprocessors().subList(0, i).stream().anyMatch(q -> com.legend.protocol.IngestWords.wordOf(q)
+                        .equals(word))) {
+                    throw new IllegalArgumentException(where + " names the preprocessor " + word + " twice");
+                }
+                if (p instanceof Protocol.PIngestTakeMaxVersionFieldRecord highest && highest.versionField() != null) {
+                    orders(read, highest.versionField(), where + "'s version field '" + highest.versionField() + "'");
+                }
+            }
             if (milestoned) {
                 for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
                     if (read.stream().anyMatch(c -> c.name().equals(lake))) {
@@ -304,6 +315,47 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         if (column.dataType() instanceof RelationalDataType.SemiStructured
                 || column.dataType() instanceof RelationalDataType.Json) {
             throw new IllegalArgumentException(as + " is a document (Variant), which rows are not told or sorted by");
+        }
+    }
+
+    /** {@code name} is one of {@code columns} that a key's rows are put in order by: one every database orders alike, a
+     *  text being ordered by each its own way, with a value in every row. */
+    private static void orders(List<DatabaseDefinition.ColumnDefinition> columns, String name, String as) {
+        DatabaseDefinition.ColumnDefinition column = columns.stream().filter(c -> c.name().equals(name)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(as + " is not one of its columns"));
+        boolean ordered = switch (column.dataType()) {
+            case RelationalDataType.BigInt t -> true;
+            case RelationalDataType.Integer_ t -> true;
+            case RelationalDataType.SmallInt t -> true;
+            case RelationalDataType.TinyInt t -> true;
+            case RelationalDataType.Decimal t -> true;
+            case RelationalDataType.Numeric t -> true;
+            case RelationalDataType.Timestamp t -> true;
+            case RelationalDataType.Date_ t -> true;
+            case RelationalDataType.Float_ t -> false;
+            case RelationalDataType.Double_ t -> false;
+            case RelationalDataType.Real t -> false;
+            case RelationalDataType.Bit t -> false;
+            case RelationalDataType.Varchar t -> false;
+            case RelationalDataType.Char_ t -> false;
+            case RelationalDataType.Binary t -> false;
+            case RelationalDataType.Varbinary t -> false;
+            case RelationalDataType.Time t -> false;
+            case RelationalDataType.TimestampNs t -> false;
+            case RelationalDataType.Distinct t -> false;
+            case RelationalDataType.Other t -> false;
+            case RelationalDataType.SemiStructured t -> false;
+            case RelationalDataType.Json t -> false;
+            case RelationalDataType.Array t -> false;
+            case RelationalDataType.Object_ t -> false;
+        };
+        if (!ordered) {
+            throw new IllegalArgumentException(as + " is typed " + RelationalDataType.sqlText(column.dataType())
+                    + ": a version is a whole number, a decimal, a date or a time");
+        }
+        if (!column.notNull()) {
+            throw new IllegalArgumentException(as + " may be empty: a row with no version has no place among its key's"
+                    + " (write the column [1])");
         }
     }
 

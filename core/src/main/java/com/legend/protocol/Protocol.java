@@ -2380,13 +2380,34 @@ public final class Protocol {
         }
     }
 
-    /** What is done to a delivery as it lands. Upstream has five more, each refused by name where it is read. */
-    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot {
+    /** What is done to a delivery as it lands ({@code V1_IngestPreprocessor}). Upstream has one more,
+     *  {@code IncludeInZOutZTimestamp}, refused by name where it is read. */
+    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot, PIngestFilterOutExactDuplicateRecords,
+            PIngestTakeMaxVersionFieldRecord, PIngestTrimLeadingWhitespace, PIngestTrimTrailingWhitespace {
     }
 
     /** {@code OverwriteOnSnapshot}: a snapshot closes every row it finds open and adds every one of its own, where
      *  another leaves alone those that did not change. */
     public record PIngestOverwriteOnSnapshot() implements PIngestPreprocessor {
+    }
+
+    /** {@code FilterOutExactDuplicateRecords}: rows of a delivery that are the same in every column are one row. */
+    public record PIngestFilterOutExactDuplicateRecords() implements PIngestPreprocessor {
+    }
+
+    /** {@code TakeMaxVersionFieldRecord}: of a delivery's rows with one key, the one whose {@code versionField} is highest
+     *  is taken; where the version must increase, only one higher than its key's kept row's. Upstream lets the field be
+     *  left out, and reads a version that need not increase where that is not said. */
+    public record PIngestTakeMaxVersionFieldRecord(@com.legend.base.Nullable String versionField,
+                                                   boolean requireIncreasingVersion) implements PIngestPreprocessor {
+    }
+
+    /** {@code TrimLeadingWhitespace}: a text's whitespace before its first other character is no part of it. */
+    public record PIngestTrimLeadingWhitespace() implements PIngestPreprocessor {
+    }
+
+    /** {@code TrimTrailingWhitespace}: a text's whitespace after its last other character is no part of it. */
+    public record PIngestTrimTrailingWhitespace() implements PIngestPreprocessor {
     }
 
     /** Where a dataset's rows come from. */

@@ -234,6 +234,8 @@ Taking the engine's **verbatim golden SQL** and running it in DuckDB (`SET threa
 And legend-lite **already** injects mapping-PK order keys on the graph path (`… ORDER BY t0.ID ASC
 NULLS LAST` in every `to_json(list(…))` envelope), so extending that to tabular is **existing policy,
 not a new pin**. Alternatively, execute on H2 — `H2_BACKEND.md` scopes it.
+> **⚠ Not policy.** No query had asked for those keys, and they are deleted
+> (`docs/designs/2026-12-24-graph-fetch-order.md`).
 
 ### 6.2 Where the expectation itself is wrong
 
