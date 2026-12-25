@@ -1177,6 +1177,249 @@
       }
     },
     {
+      "name": "a load planned: lite's plan, data, its file named by what is in it",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "name": "trades.csv",
+                "size": 1234,
+                "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+              }
+            ],
+            "request": "eod-2026-12-22"
+          }
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "format": "legend-lite-plan",
+          "writes": true,
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "load",
+                "cadence": "AT_STEP",
+                "steps": [
+                  {
+                    "_type": "file",
+                    "ref": {
+                      "namespace": "HOST",
+                      "name": "trades.csv",
+                      "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+                      "size": 1234
+                    },
+                    "delivery": {
+                      "_type": "reads"
+                    }
+                  }
+                ]
+              },
+              {
+                "_type": "tdsResult",
+                "shape": "RELATION",
+                "columns": [
+                  {
+                    "name": "dataset",
+                    "type": "String"
+                  },
+                  {
+                    "name": "batch",
+                    "type": "Integer"
+                  },
+                  {
+                    "name": "already_landed",
+                    "type": "Boolean"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a refresh planned: a load whose rows the database computes, so it names no file",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "refresh": {
+            "ingest": "t::Views",
+            "mayBeEmpty": [
+              "BY_SYMBOL"
+            ]
+          }
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "format": "legend-lite-plan",
+          "writes": true,
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "tdsResult",
+                "shape": "RELATION",
+                "columns": [
+                  {
+                    "name": "dataset",
+                    "type": "String"
+                  },
+                  {
+                    "name": "read",
+                    "type": "String"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a deploy planned: a deployment's access points made views and functions",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "deploy": {}
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "format": "legend-lite-plan",
+          "writes": true,
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "tdsResult",
+                "shape": "RELATION",
+                "columns": [
+                  {
+                    "name": "access_point",
+                    "type": "String"
+                  },
+                  {
+                    "name": "kind",
+                    "type": "String"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a load that names no file for a dataset is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": []
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a file whose digest is no SHA-256 is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "name": "trades.csv",
+                "size": 1234,
+                "digest": "9f"
+              }
+            ]
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a command that names two is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "deploy": {},
+          "refresh": {
+            "ingest": "t::Views"
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a load holding a key it does not read is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "name": "trades.csv",
+                "size": 1234,
+                "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+              }
+            ],
+            "password": "x"
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a command on a deployment the model does not declare is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::Nowhere",
+        "command": {
+          "deploy": {}
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
       "name": "a run's format is the caller's ask: a query/run naming none is refused, kind request",
       "op": "query/run",
       "bindings": [

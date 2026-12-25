@@ -15,7 +15,8 @@ import java.util.Set;
 /**
  * LITE'S OWN OPERATIONS ON THE MODEL AND THE QUERY (lite's API v1 spec §2, the user's go of 2026-11-17; the server
  * binding: {@code /api/lite/v1/<operation>}): {@code model/check}, {@code model/elements}, {@code query/parse},
- * {@code query/print}, {@code query/type}, {@code query/plan} and {@code query/run}. Each operation is a product function
+ * {@code query/print}, {@code query/type}, {@code query/plan} and {@code query/run}; and {@code deployment/plan}, a
+ * command on a deployment planned. Each operation is a product function
  * here -- text and trees in, JSON out -- which every binding is a thin layer over: the server's routes
  * ({@link LiteV1Api#route}), the browser's planner exports and Python's native entries call the same functions. A model travels as its text, a
  * query as its tree (the V1 protocol's lambda JSON); every refusal is lite's one error shape ({@link LiteV1Api#refusal}).
@@ -136,6 +137,20 @@ public final class LiteV1Planning {
             com.legend.protocol.spec.LambdaFunction query, String runtime, LiteV1Api.Plans plans) {
         return "{\"plan\":" + com.legend.executionplan.PlanJson.write(
                 plans.plan(com.legend.Compiler.query(ctx, query), runtime)) + "}";
+    }
+
+    /** {@code deployment/plan}: {@code {plan}}, the plan that does {@code command} on {@code deployment}, the one the
+     *  command line runs ({@code planner.DeploymentCommand#plan}). What the planner refuses of the command -- an ingest
+     *  the deployment does not land, a dataset with no file, a model it cannot land as asked -- is the request's fault,
+     *  in the planner's words. */
+    public static String deploymentPlan(com.legend.compiler.element.ModelContext ctx, String deployment,
+            com.legend.planner.DeploymentCommand command) {
+        try {
+            return "{\"plan\":" + com.legend.executionplan.PlanJson.write(
+                    com.legend.planner.DeploymentCommand.plan(ctx, deployment, command)) + "}";
+        } catch (IllegalArgumentException e) {
+            throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
+        }
     }
 
     /**

@@ -107,6 +107,12 @@ public final class TabExports {
         return Folded.of(() -> Boundary.queryPlan(request));
     }
 
+    /** {@code deployment/plan} ({@link Boundary#deploymentPlan}). */
+    @JSExport
+    public static String deploymentPlanOrError(String request) {
+        return Folded.of(() -> Boundary.deploymentPlan(request));
+    }
+
     /** {@code model/createClass} ({@link Boundary#modelCreateClass}). */
     @JSExport
     public static String modelCreateClassOrError(String request) {
