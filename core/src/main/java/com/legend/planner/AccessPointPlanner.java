@@ -112,6 +112,15 @@ public final class AccessPointPlanner {
         for (RenderedStatement refused : written(whole, names.database, () -> views.othersRefused(made))) {
             steps.add(new ExecutionPlan.Check(PlanMaker.sql(refused, dialect, target)));
         }
+        List<DeployedViews.Made> asking = new ArrayList<>();
+        for (int i = 0; i < made.size(); i++) {
+            if (views.asksItsReader(body(texts.get(i)))) {
+                asking.add(made.get(i));
+            }
+        }
+        for (RenderedStatement told : written(whole, names.database, () -> views.readerTold(asking))) {
+            steps.add(new ExecutionPlan.Check(PlanMaker.sql(told, dialect, target)));
+        }
         for (int i = 0; i < made.size(); i++) {
             SqlDdl text = texts.get(i);
             DeployedViews.Made its = made.get(i);
@@ -146,6 +155,10 @@ public final class AccessPointPlanner {
     private static List<String> making(DeployedViews views, SqlDdl text, DeployedViews.Made made) {
         return text instanceof SqlDdl.CreateFunction function ? views.making(function, made)
                 : views.making((SqlDdl.CreateView) text, made);
+    }
+
+    private static SqlQuery body(SqlDdl text) {
+        return text instanceof SqlDdl.CreateFunction function ? function.body() : ((SqlDdl.CreateView) text).body();
     }
 
     private static DeployedViews.Made made(String path, SqlDdl text) {

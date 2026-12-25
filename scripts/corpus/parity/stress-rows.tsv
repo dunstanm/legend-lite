@@ -6654,7 +6654,7 @@ stress::VGN_CountName / VGN_CountName_suite / expected_rows	same	same		b6-primar
 stress::VGN_CountName / VGN_CountName_suite / in_order	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby t8-equalto-assertion t8-several-assertions-in-a-test t8-several-tests-in-a-suite
 stress::VGN_FirstName / VGN_FirstName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VGN_JoinStringsName / VGN_JoinStringsName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function q4-aggregate-with-arguments
-stress::VGN_LastName / VGN_LastName_suite / expected_rows	same	refused	an instance literal with no row scope	b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
+stress::VGN_LastName / VGN_LastName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VGN_MaxAmount / VGN_MaxAmount_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VGN_MaxQuantity / VGN_MaxQuantity_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VGN_MaxRate / VGN_MaxRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
@@ -6695,7 +6695,7 @@ stress::VG_CovarPopulationRate / VG_CovarPopulationRate_suite / expected_rows	sa
 stress::VG_CovarSampleRate / VG_CovarSampleRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs q4-aggregate-then-a-function
 stress::VG_FirstName / VG_FirstName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VG_JoinStringsName / VG_JoinStringsName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function q4-aggregate-with-arguments
-stress::VG_LastName / VG_LastName_suite / expected_rows	same	refused	an instance literal with no row scope	b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
+stress::VG_LastName / VG_LastName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VG_MaxAmount / VG_MaxAmount_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby
 stress::VG_MaxByName / VG_MaxByName_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs
 stress::VG_MaxQuantity / VG_MaxQuantity_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby

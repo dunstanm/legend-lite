@@ -2817,7 +2817,7 @@ channel_a	Snowflake	TypedSelect	8	2787	50200	1	399	0
 channel_a	Snowflake	TypedSlice	7	1310	18542	0	0	0
 channel_a	Snowflake	TypedSort	17	8937	118619	8	603	0
 channel_a	Snowflake	TypedWrite	1	274	5634	2	0	0
-channel_a	Snowflake	let	240	156694	2142796	139	16950	4
+channel_a	Snowflake	let	240	156803	2142905	139	16950	4
 channel_a	Snowflake	meta::pure::functions::boolean::and_Boolean_1__Boolean_1__Boolean_1_	0	0	5375	0	0	0
 channel_a	Snowflake	meta::pure::functions::boolean::between_Date_$0_1$__Date_$0_1$__Date_$0_1$__Boolean_1_	21	3369	51539	0	0	0
 channel_a	Snowflake	meta::pure::functions::boolean::between_Number_$0_1$__Number_$0_1$__Number_$0_1$__Boolean_1_	26	1702	59671	0	0	0
@@ -3042,7 +3042,7 @@ channel_a	Snowflake	meta::pure::functions::multiplicity::toOne_T_MANY__T_1_	4	10
 channel_a	Snowflake	meta::pure::functions::relation::exists_Relation_1__Function_1__Boolean_1_	2	212	5282	2	0	0
 channel_a	Snowflake	meta::pure::functions::relation::lateral_Relation_1__Function_1__Relation_1_	1	418	5929	1	0	0
 channel_a	Snowflake	meta::pure::functions::relation::size_Relation_1__Integer_1_	6	1464	32085	11	0	0
-channel_a	Snowflake	meta::pure::functions::runtime::currentUserId__String_1_	1	32	1389	0	0	0
+channel_a	Snowflake	meta::pure::functions::runtime::currentUserId__String_1_	1	141	1498	0	0	0
 channel_a	Snowflake	meta::pure::functions::string::ascii_String_1__Integer_1_	10	281	14984	0	0	0
 channel_a	Snowflake	meta::pure::functions::string::char_Integer_1__String_1_	9	225	13374	0	0	0
 channel_a	Snowflake	meta::pure::functions::string::contains_String_1__String_1__Boolean_1_	3	271	5927	0	0	0

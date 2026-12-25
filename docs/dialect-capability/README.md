@@ -38,8 +38,8 @@ input).
 | dialect | database types | spelled | emulated | refused | not here | written, not reached by PCT |
 |---|---|---:|---:|---:|---:|---:|
 | H2 ([functions](functions.md#h2), [aggregates](aggregates.md#h2)) | H2 | 81 | 90 | 50 | 20 | 39 |
-| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 76 | 137 | 9 | 19 | 47 |
-| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 96 | 118 | 7 | 20 | 49 |
+| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 75 | 138 | 9 | 19 | 47 |
+| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 95 | 119 | 7 | 20 | 49 |
 | Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 130 | 6 | 19 | 50 |
 | BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 135 | 13 | 20 | 46 |
 | Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 100 | 113 | 8 | 20 | 47 |
@@ -204,7 +204,7 @@ input).
 | `REPEAT_STR` | S | S | S | E | S | S | S | E | E | E | E | E· | R |
 | `JARO_WINKLER` | S | E | E | E | R | E | S | S | E | E | E | E· | R |
 | `DECODE_BASE64` | R | E | S | E | E | E | E | S | E | E | E | E· | R |
-| `CURRENT_USER_FN` | S | S | S | S | S | S | S | S | R | E | E | R | R |
+| `CURRENT_USER_FN` | S | E | E | S | S | S | S | S | R | E | E | R | R |
 | `LIST_LENGTH` | E | E | S | E | S | E | S | E | S | S | S | E· | R |
 | `LIST_ZIP` | R | R | R | E· | R | R | S· | E· | E· | E· | E· | E· | R |
 | `LIST_DISTINCT` | R | E· | E· | E· | E· | E· | S· | E· | E· | E· | E· | E· | R |
