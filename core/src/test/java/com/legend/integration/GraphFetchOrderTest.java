@@ -113,22 +113,23 @@ class GraphFetchOrderTest {
             Runtime t::RT { mappings: [ t::Companies ]; connections: [ t::DB: [ c: t::C ] ]; }
             """.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", LaneFloor.backend().connectionBody());
 
+    /** The tables as the database holds them, one with a column the store does not declare. */
+    private static final String STORED = MODEL.replace("AGE INTEGER)", "AGE INTEGER, SPARE INTEGER)");
+
     private Sessions.Session connection;
 
     @BeforeEach
     void setUp() {
         connection = LaneFloor.backend().openSession();
         try (Fixture tables = Fixture.on(connection)) {
-            tables.seed(Compiler.parseModel(MODEL).elements(), Map.of(
+            tables.seed(Compiler.parseModel(STORED).elements(), Map.of(
                     "FIRM", List.of(List.of("1", "Beta", "Oslo"), List.of("2", "Acme", "Rome")),
-                    "PERSON", List.of(List.of("1", "1", "Zoe", "30"), List.of("2", "1", "Adam", "50"),
-                            Arrays.asList("3", "2", "Mia", null), List.of("4", "1", "Kim", "40")),
+                    "PERSON", List.of(List.of("1", "1", "Zoe", "30", "7"), List.of("2", "1", "Adam", "50", "7"),
+                            Arrays.asList("3", "2", "Mia", null, "7"), List.of("4", "1", "Kim", "40", "7")),
                     "ADDRESS", List.of(List.of("1", "1", "Elm")),
                     "DOG", List.of(List.of("1", "Rex")),
                     "CAT", List.of(List.of("1", "Tom", "9")),
                     "TOY", List.of(List.of("1", "1", "rope"))));
-            // a column the store does not declare, as a stored table may have
-            tables.execute("ALTER TABLE PERSON ADD COLUMN SPARE INTEGER");
         }
     }
 
