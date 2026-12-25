@@ -387,8 +387,8 @@ final class NewChecker {
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
-            // a relational set's binding is the normalizer's: its property names it
-            if (env.setFunction()) {
+            // a binding the normalizer built has no Pure a person wrote to show: its property names it
+            if (written == null || env.setFunction()) {
                 throw new TypeInferenceException("property '" + name + "' of '" + classFqn + "': " + e.getMessage());
             }
             String v = String.valueOf(pure(written));
