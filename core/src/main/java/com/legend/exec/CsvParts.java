@@ -18,7 +18,7 @@ import java.util.List;
 /** A CSV file cut between its records, for a database that reads many files at once but each on one processor. Every part
  *  after the first begins with a copy of the file's top, which is no row: its header, a record, or the lines it leaves
  *  out, each ended where its line is, as the database counts them. Closed, it ends the reading of all of them. */
-final class CsvParts implements AutoCloseable {
+final class CsvParts implements java.io.Closeable {
 
     /** The file's bytes from {@code from} to {@code to}: the part's line {@code n} is the file's {@code after + n}. */
     record Part(long from, long to, long after) {

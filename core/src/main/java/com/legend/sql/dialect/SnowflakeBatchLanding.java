@@ -65,13 +65,31 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return Integer.MAX_VALUE;
     }
 
+    @Override
+    public @Nullable String noParquet() {
+        return null;
+    }
+
+    /** The session's name for a Parquet file's format, where a format is asked for by a name. */
+    private static final String PARQUET_NAMED = "\"lite_parquet\"";
+
+    /** How a Parquet file is read: a time by what its file says it is, not as the number it is kept as; bytes its file
+     *  does not say are a text as bytes, never taken for one; and by the reader its ingest names, where it names one. */
+    private static String parquet(Delivered.Parquet file) {
+        return "TYPE = PARQUET USE_LOGICAL_TYPE = TRUE BINARY_AS_TEXT = FALSE" + (file.vectorized() == null ? ""
+                : " USE_VECTORIZED_SCANNER = " + (file.vectorized() ? "TRUE" : "FALSE"));
+    }
+
     /** {@inheritDoc} Making a schema moves the session there; one that is there already does not. */
     @Override
     public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
         String name = schema == null ? dialect.storedName(defaultSchema(), true)
                 : dialect.storedName(schema.schema(), schema.quoted());
         return List.of("BEGIN " + (schema == null ? "" : "CREATE SCHEMA IF NOT EXISTS " + name + "; ") + "USE SCHEMA " + name
-                + "; " + files.stream().map(f -> "CREATE TEMPORARY STAGE " + stage(f) + " FILE_FORMAT = " + format(f.file(), 0)
+                + "; " + files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
+                        "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
+                        .orElse("")
+                + files.stream().map(f -> "CREATE TEMPORARY STAGE " + stage(f) + " FILE_FORMAT = " + format(f.file(), 0)
                         + "; ").collect(Collectors.joining()) + "END");
     }
 
@@ -87,7 +105,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     /** How the file is written, its first {@code header} lines left out: an empty cell is an empty text, so that a value
      *  its line does not have is told from it, as NULL. */
     private String format(Delivered file, int header) {
-        Layout layout = file.layout();
+        if (file instanceof Delivered.Parquet parquet) {
+            return "(" + parquet(parquet) + ")";
+        }
+        Delivered.Csv csv = (Delivered.Csv) file;
+        Layout layout = csv.layout();
         return "(TYPE = CSV COMPRESSION = DEFLATE FIELD_DELIMITER = " + literal(String.valueOf(layout.delimiter()))
                 + " FIELD_OPTIONALLY_ENCLOSED_BY = " + (layout.quote() == null ? "NONE" : literal(String.valueOf(
                         layout.quote()))) + (layout.escape() == null ? "" : " ESCAPE = " + literal(String.valueOf(
@@ -142,8 +164,35 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 + " OTHER THEN SELECT " + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, zone) + "; END; ";
     }
 
-    /** A file sent in parts has its header in each. */
+    /** The types its reader finds a Parquet file's column of this kind to have, as a pattern. */
+    private static String types(Held held) {
+        return switch (held) {
+            case WHOLE -> "NUMBER\\([0-9]+, 0\\)";
+            case FLOATING -> "REAL";
+            case DECIMAL -> "NUMBER\\([0-9]+, [0-9]+\\)";
+            case TRUTH -> "BOOLEAN";
+            case DAY -> "DATE";
+            case TIME -> "TIMESTAMP_(NTZ|LTZ|TZ)";
+            case TEXT -> "TEXT";
+        };
+    }
+
+    /** A CSV file's first line is its columns' names in their order: one sent in parts has its header in each. A
+     *  Parquet file has its columns by their names, in any order, each of what its column holds. */
     private String header(Sent sent) {
+        if (sent.file() instanceof Delivered.Parquet) {
+            StringBuilder check = new StringBuilder("SELECT CASE");
+            for (SqlDdl.Column c : sent.columns()) {
+                Held held = Held.of(c);
+                check.append(" WHEN COUNT(CASE WHEN COLUMN_NAME = ").append(literal(c.name())).append(" AND REGEXP_LIKE(TYPE, ")
+                        .append(literal(types(held))).append(") THEN 1 END) = 0 THEN ")
+                        .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, sent.file().name(), c.name(), held.words));
+            }
+            return check.append(" WHEN COUNT(*) <> ").append(sent.columns().size()).append(" THEN ")
+                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, sent.file().name())).append(" ELSE NULL END FROM TABLE("
+                            + "INFER_SCHEMA(LOCATION => ").append(literal(place(sent))).append(", FILE_FORMAT => ")
+                    .append(literal(PARQUET_NAMED)).append(")); ").toString();
+        }
         List<String> names = sent.columns().stream().map(SqlDdl.Column::name).toList();
         return "SELECT CASE WHEN COUNT(CASE WHEN " + IntStream.range(0, names.size()).mapToObj(i -> "$" + (i + 1) + " = "
                 + literal(names.get(i))).collect(Collectors.joining(" AND ")) + " AND $" + (names.size() + 1)
@@ -178,21 +227,71 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         for (int i = 1; i <= columns.size(); i++) {
             SqlDdl.Column c = columns.get(i - 1);
             into.add(dialect.ddlIdentifier(c.name(), c.declaredQuoted()));
-            String value = value(c, "NULLIF($" + i + ", '')", sent.file());
-            values.add(i > 1 ? value : either("$" + columns.size() + " IS NOT NULL AND $" + (columns.size() + 1) + " IS NULL",
-                    value, c, raise(RaiseKind.FILE_ROW_WIDTH_DIFFERS, sent.file().name())));
+            switch (sent.file()) {
+                case Delivered.Parquet file -> values.add(held(c, "$1:" + dialect.delimited(c.name()), file));
+                case Delivered.Csv file -> {
+                    String value = value(c, "NULLIF($" + i + ", '')", file);
+                    values.add(i > 1 ? value : either("$" + columns.size() + " IS NOT NULL AND $" + (columns.size() + 1)
+                            + " IS NULL", value, c, raise(RaiseKind.FILE_ROW_WIDTH_DIFFERS, file.name())));
+                }
+            }
         }
         for (SqlSelect.Projection b : beside) {
             into.add(dialect.ddlIdentifier(Objects.requireNonNull(b.outputName()), false));
             values.add(dialect.newWriter().expr(b.expr(), 0).text());
         }
         return "COPY INTO " + table + " (" + String.join(", ", into) + ") FROM (SELECT " + String.join(", ", values) + " FROM "
-                + place(sent) + ") FILE_FORMAT = " + format(sent.file(), sent.file().layout().header())
-                + " ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
+                + place(sent) + ") FILE_FORMAT = " + format(sent.file(), sent.file() instanceof Delivered.Csv csv
+                        ? csv.layout().header() : 0) + " ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
+    }
+
+    /** {@code cell}, a Parquet file's value, as {@code c}'s: a text no longer than its column, a whole number within its
+     *  column's size, a date and a time within the years every database keeps, a time that says its zone in UTC, and any
+     *  other as UTC's. A text that is empty is no document: its own conversion would take it for none. A value its row
+     *  has not is asked of what it converts to: in a row read whole, one reader leaves it out and the other writes it
+     *  there as a null that is no NULL. */
+    private String held(SqlDdl.Column c, String cell, Delivered.Parquet file) {
+        String text = "CAST(" + cell + " AS VARCHAR)";
+        return switch (c.type()) {
+            case SqlDdl.ColumnType.Sized s -> holding(text, "LENGTH(" + text + ") <= " + s.size(), c, file,
+                    RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+            case SqlDdl.ColumnType.Scaled s -> converted(c, cell);
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case VARCHAR, FLOAT, DOUBLE, REAL, BIT -> converted(c, cell);
+                case JSON -> either(text + " IS NULL OR CHECK_JSON(" + text + ") IS NULL AND LTRIM(" + text
+                        + ", ' \\t\\n\\r') <> ''", "PARSE_JSON(" + text + ")", c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE,
+                        DOCUMENT);
+                case BIGINT -> within(c, cell, file, Long.MIN_VALUE, Long.MAX_VALUE);
+                case INTEGER -> within(c, cell, file, Integer.MIN_VALUE, Integer.MAX_VALUE);
+                case SMALLINT -> within(c, cell, file, Short.MIN_VALUE, Short.MAX_VALUE);
+                case TINYINT -> within(c, cell, file, Byte.MIN_VALUE, Byte.MAX_VALUE);
+                case DATE -> holding(converted(c, cell), converted(c, cell) + " BETWEEN DATE '0001-01-01' AND DATE"
+                        + " '9999-12-31'", c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a date of the years 1 to 9999");
+                case TIMESTAMP -> {
+                    String time = "CASE WHEN TYPEOF(" + cell + ") = 'TIMESTAMP_NTZ' THEN CAST(" + cell + " AS TIMESTAMP_NTZ)"
+                            + " ELSE CAST(CONVERT_TIMEZONE('UTC', CAST(" + cell + " AS TIMESTAMP_TZ)) AS TIMESTAMP_NTZ) END";
+                    yield holding(time, time + " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP"
+                            + " '9999-12-31 23:59:59.999999999'", c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE,
+                            "a time of the years 1 to 9999");
+                }
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                        throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+            };
+        };
+    }
+
+    private String within(SqlDdl.Column c, String cell, Delivered file, long least, long most) {
+        String number = converted(c, cell);
+        return holding(number, number + " BETWEEN " + least + " AND " + most, c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
+    }
+
+    /** {@code value} where it is none or {@code holds}, else the refusal by {@code kind}. */
+    private String holding(String value, String holds, SqlDdl.Column c, Delivered file, RaiseKind kind, String... facts) {
+        return either(value + " IS NULL OR " + holds, value, c, file, kind, facts);
     }
 
     /** {@code text} as {@code c}'s value: what its conversion takes that the file should not hold is refused first. */
-    private String value(SqlDdl.Column c, String text, Delivered file) {
+    private String value(SqlDdl.Column c, String text, Delivered.Csv file) {
         return switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> text;
             case SqlDdl.ColumnType.Scaled s -> converted(c, text);
@@ -216,7 +315,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     /** A number with a fraction would be rounded, and every size of whole number is the same column there. */
-    private String whole(SqlDdl.Column c, String text, Delivered file, long least, long most) {
+    private String whole(SqlDdl.Column c, String text, Delivered.Csv file, long least, long most) {
         String number = converted(c, text);
         String empty = text + " IS NULL OR ";
         // one inside the other: in one condition they end a COPY into a table with a cluster key in the server's internal error

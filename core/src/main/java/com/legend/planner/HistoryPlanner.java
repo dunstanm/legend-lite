@@ -115,15 +115,22 @@ public final class HistoryPlanner {
         SqlDialect dialect = Databases.dialect(connection.databaseType());
         boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
         String group = declared.ingest().datasetGroup();
-        BatchLanding.Layout layout = WrittenLayout.of(declared);
+        BatchLanding.Layout layout = parquet(declared) ? null : WrittenLayout.of(declared);
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
                 SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
-                landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
-                        layout, WrittenTimes.of(declared, table, dialect.timestampColumnDigits()), laidOut(
-                                Objects.requireNonNull(files.get(d.name())), layout),
-                        change(declared, d, mayBeEmpty.contains(d.name())), d.storageLayoutClusterColumns(), straight));
+                DataRef named = Objects.requireNonNull(files.get(d.name()));
+                BatchLanding.Delivered delivered = layout == null
+                        ? new BatchLanding.Delivered.Parquet(named.name(), Objects.requireNonNull(Objects.requireNonNull(
+                                declared.ingest().readMode()).format()).scanned().useVectorizedScanner())
+                        : new BatchLanding.Delivered.Csv(named.name(), layout, WrittenTimes.of(declared, table,
+                                dialect.timestampColumnDigits()));
+                DataRef.Format format = layout == null ? DataRef.Parquet.PARQUET : new DataRef.Csv(layout.delimiter(),
+                        layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header());
+                landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1), delivered,
+                        written(named, format), change(declared, d, mayBeEmpty.contains(d.name())),
+                        d.storageLayoutClusterColumns(), straight));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
@@ -139,23 +146,28 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
-    /** {@code file}, a CSV file, its bytes read as its ingest's {@code layout} says: what its reference says of its own
-     *  is whoever names the file's, who has not read the model. */
-    private static DataRef laidOut(DataRef file, BatchLanding.Layout layout) {
-        if (!(file.format() instanceof DataRef.Csv)) {
+    /** {@code file}, its bytes read in the {@code format} its ingest says. A reference that calls its file a CSV one is
+     *  whoever names the file's, who has not read the model; one that calls it another kind than its ingest's is refused. */
+    private static DataRef written(DataRef file, DataRef.Format format) {
+        if (!(file.format() instanceof DataRef.Csv) && !file.format().equals(format)) {
             throw new IllegalArgumentException("the file " + file.name() + " is " + file.format().getClass().getSimpleName()
-                    + ": a history target lands CSV files");
+                    + ": its ingest's files are " + (format instanceof DataRef.Csv ? "CSV" : "Parquet") + " ones");
         }
-        return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), new DataRef.Csv(layout.delimiter(),
-                layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header()));
+        return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), format);
+    }
+
+    /** Whether {@code ingest}'s files are Parquet's. */
+    private static boolean parquet(IngestDefinition ingest) {
+        Protocol.PIngestReadMode read = ingest.ingest().readMode();
+        return read != null && "Parquet".equals(read.formatType());
     }
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
-     *  what its file is read into, how its files are laid out and how they write each date and time, the file its rows of
-     *  this batch are in, what they do to the rows it keeps, the columns the model has it sorted by, and whether its
-     *  database reads a file {@code straight} into a table it keeps. */
-    private record Landing(SqlDdl.CreateTable table, String name, String staged, BatchLanding.Layout layout,
-            Map<String, BatchLanding.Written> dates, DataRef file, Change change, List<String> order, boolean straight) {
+     *  what its file is read into, how its ingest has its file read, the file its rows of this batch are in, what they do
+     *  to the rows it keeps, the columns the model has it sorted by, and whether its database reads a file
+     *  {@code straight} into a table it keeps. */
+    private record Landing(SqlDdl.CreateTable table, String name, String staged, BatchLanding.Delivered delivered,
+            DataRef file, Change change, List<String> order, boolean straight) {
 
         /** The dataset's own columns. */
         List<SqlDdl.Column> own() {
@@ -184,10 +196,6 @@ public final class HistoryPlanner {
         /** The columns its file is all there is within. */
         List<SqlDdl.Column> scope(Change.Milestoned m) {
             return own().stream().filter(c -> m.scope().contains(c.name())).toList();
-        }
-
-        BatchLanding.Delivered delivered() {
-            return new BatchLanding.Delivered(file.name(), layout, dates);
         }
 
         BatchLanding.@Nullable Digest digest() {
@@ -223,8 +231,12 @@ public final class HistoryPlanner {
             if (m.deletes() != null) {
                 read.add(List.of(m.deletes().deleteField(), m.deletes().deleteValues()));
             }
-            dates.forEach((column, its) -> read.add(Arrays.asList(column, its.format() == null ? null : its.words(),
+            if (!(delivered instanceof BatchLanding.Delivered.Csv csv)) {
+                return Json.toCompact(read);
+            }
+            csv.dates().forEach((column, its) -> read.add(Arrays.asList(column, its.format() == null ? null : its.words(),
                     its.zone())));
+            BatchLanding.Layout layout = csv.layout();
             if (!layout.equals(WrittenLayout.HEADED)) {
                 read.add(Arrays.asList(String.valueOf(layout.delimiter()), layout.quote() == null ? null
                         : String.valueOf(layout.quote()), layout.escape() == null ? null : String.valueOf(layout.escape()),
@@ -316,10 +328,18 @@ public final class HistoryPlanner {
                     + " BatchMilestoned (writeMode=BatchMilestoned)";
         }
         if (!appended && !"batch_milestoned".equals(ingest.writeModeOf(d)) || read == null
-                || !"CSV".equals(read.formatType()) || ingest.ingest().schedule() != null
+                || !"CSV".equals(read.formatType()) && !parquet(ingest) || ingest.ingest().schedule() != null
                 || !(d.source() instanceof Protocol.PIngestColumns columns)) {
-            return "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or milestoned"
-                    + " (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+            return "is not one a history target lands so far: CSV or Parquet files (Delta<CSV>, Snapshot<Parquet>), appended"
+                    + " or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+        }
+        String none = landingOn(type).noParquet();
+        if (parquet(ingest) && none != null) {
+            return "is delivered as Parquet files, " + none;
+        }
+        if (Boolean.TRUE.equals(Objects.requireNonNull(read.format()).scanned().replaceInvalidCharacters())) {
+            return "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of them"
+                    + " is replaced";
         }
         List<String> own = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
         String field = read.deleteIndicator() == null ? null : read.deleteIndicator().deleteField();
@@ -1047,7 +1067,7 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file checked, and its rows read into the session where they wait there. */
         private void read(Landing l) {
-            if (l.layout().named()) {
+            if (!(l.delivered() instanceof BatchLanding.Delivered.Csv csv) || csv.layout().named()) {
                 acts.add(new LandingInOneText.Act.Header(sent(l)));
             }
             if (l.waits()) {
