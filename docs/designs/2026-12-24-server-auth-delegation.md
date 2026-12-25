@@ -49,10 +49,13 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    from lite's own address.
 7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
 
-**What a company must do.** Kerberos lets a caller hand on a whole ticket: until the request ends, the server could use
-it for anything that caller may do. So limit, in the company's own login server, which services lite may act for
-(constrained delegation). Kerby, the tests' login server, cannot do that kind, so it is untested. The server speaks
-plain HTTP, as today, and goes behind the company's TLS.
+**What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
+server could use it for anything that caller may do, so whoever took over the server could act as the people calling it
+then, and as nobody else. The narrower kind, where a company's login server lets lite act for a caller only towards
+services it names (constrained delegation), works another way: no ticket is handed on, and the server asks for one. It
+is not built: Kerby, the tests' login server, cannot do it, so nothing here could test it. A company that allows only
+that kind is refused as "not handed on" until it is built and tried against a login server that can. legend-engine takes
+both. The server speaks plain HTTP, as today, and goes behind the company's TLS.
 
 ## A caller that does not come through lite's server
 
