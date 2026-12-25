@@ -278,6 +278,11 @@ class GraphFetchOrderTest {
         assertEquals(true, value(none + "->concatenate(" + none + ")->isEmpty()"));
         assertEquals(false, value(none + "->concatenate(" + none + ")->isNotEmpty()"));
         assertEquals(true, value(none + "->concatenate(" + all + ")->isNotEmpty()"));
+        // a query's own run of them, between the two and the count
+        String run = "->from(t::M, t::RT)";
+        assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->size()"));
+        assertEquals(true, value(none + "->concatenate(" + none + ")" + run + "->isEmpty()"));
+        assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->project(~[n: p|$p.name])->size()"));
         for (String operation : List.of("take(3)", "drop(1)", "slice(1, 9)", "reverse()", "toOne()")) {
             String cut = all + "->concatenate(" + all + ")->" + operation + "->size()";
             assertTrue(assertThrows(NotImplementedException.class, () -> value(cut), cut).getMessage()

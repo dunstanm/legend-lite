@@ -584,10 +584,7 @@ public final class StoreResolver {
                 yield new TypedConcatenate(a, b, TypedConcatenate.Of.COLLECTIONS, relations
                         ? TypedConcatenate.unionInfo(a, b, m.info().multiplicity()) : m.info());
             }
-            // executed-concatenate map distribution / whole-instance terminal (ClassConcatenates)
-            case TypedMap m when m.source() instanceof TypedFrom fr0 && classConcatOf(fr0.source()) != null ->
-                    ClassConcatenates.mapOverExecuted(m, fr0,
-                            java.util.Objects.requireNonNull(classConcatOf(fr0.source())), x -> resolveNode(x, context));
+            // whole-instance terminal (ClassConcatenates)
             case TypedNativeCall c when classConcatOf(c) != null && Type.asClassType(c.info().type()) instanceof Type.ClassType ->
                     ClassConcatenates.terminal(c, resolveNode(c.args().get(0), context), resolveNode(c.args().get(1), context));
             // ->map(o|$o.nav->match([...])) — a SCALAR map whose body is a
@@ -1651,8 +1648,13 @@ public final class StoreResolver {
     static final String HEAD_FQN = "meta::pure::functions::collection::head";
     static final String SORT_FQN = "meta::pure::functions::collection::sort";
 
-    /** concatenate over two class-collection chains, both fetch-bearing. */
+    /** concatenate over two class-collection chains, both fetch-bearing. One that a query runs is two lists, each run by
+     * it. */
     private @com.legend.base.Nullable TypedNativeCall classConcatOf(TypedSpec n) {
+        if (n instanceof TypedFrom run && classConcatOf(run.source()) instanceof TypedNativeCall c) {
+            return (TypedNativeCall) c.withChildren(
+                    c.args().stream().<TypedSpec>map(side -> run.withSource(side, side.info())).toList());
+        }
         return n instanceof TypedNativeCall c && c.args().size() == 2
                 && CONCAT_FQN.equals(c.callee().qualifiedName())
                 && anchored(c.args().get(0)) && anchored(c.args().get(1))
