@@ -868,7 +868,8 @@ public final class Lowerer {
             // under it (LetBinding); the query as it was where nothing repeats
             q = LetBinding.bindRepeats(q);
         }
-        return LeanRules.of(QuestionJoins.of(JoinedTables.of(q, tied), tied, this::nextAlias), tableKeys, this::nextAlias);
+        return LeanRules.of(QuestionJoins.of(JoinedTables.of(q, tied), tied, this::nextAlias), tied, tableKeys,
+                this::nextAlias);
     }
 
     /** {@code root} lowered with each relation it reads more than once written once (SharedRelations): the statement's

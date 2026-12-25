@@ -837,13 +837,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   `$f.people.age->sort()->first()`.
 - **legend-engine** joins each firm to its people and, where its SQL has no form for the function, asks it of each joined
   row: a firm is listed once for each person with no address, though others have one, and `first()` gives every value.
-  Some functions fail (`at`, `last`, `contains` in a column).
+  `exists` and `isNotEmpty()` through two lists give a firm once for each person on the way. Some functions fail (`at`,
+  `last`, `contains` in a column).
 - **Lite** asks the list as a whole, as Pure does, in every edition: one answer for each firm.
 - **The same in both:** `$f.people.name == 'ann'` is asked value by value, and a list asked for as it is
   (`$f.people.name` in a column) gives a row a value.
 - **What to do:** to keep the firms with some person who has no address, say so:
   `->filter(f|$f.people->exists(p|$p.address.name->isEmpty()))`.
-- **Measured:** legend-engine 4.145.0, 2026-12-24, and three of its own tests, listed in the row.
+- **Measured:** legend-engine 4.145.0, 2026-12-24, and six of its own tests, listed in the row.
 
 ### 71. A function of an object that is not there answers nothing (ruled by the user, 2026-12-25; register `function-of-a-missing-object`)
 - **You write** a function of an object some rows do not have: `$p.boss->map(b|$b.first + ' ' + $b.last)`, or a derived

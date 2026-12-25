@@ -32,7 +32,7 @@ corpus	DuckDB	meta::relational::graphFetch::tests::embedded::otherwise	0	0	0	0	0
 corpus	DuckDB	meta::relational::graphFetch::tests::isolation	1	1018	3708	0	116	0
 corpus	DuckDB	meta::relational::graphFetch::tests::milestoning	0	0	0	0	0	0
 corpus	DuckDB	meta::relational::graphFetch::tests::qualifier	0	0	0	0	0	0
-corpus	DuckDB	meta::relational::graphFetch::tests::resultSourcing	16	25335	106504	8	8572	0
+corpus	DuckDB	meta::relational::graphFetch::tests::resultSourcing	16	25547	107132	8	8572	0
 corpus	DuckDB	meta::relational::graphFetch::tests::simple	2	1125	8598	1	114	0
 corpus	DuckDB	meta::relational::graphFetch::tests::subType	0	0	0	0	0	0
 corpus	DuckDB	meta::relational::graphFetch::tests::union::propertyLevel	0	0	0	0	0	0
@@ -345,7 +345,7 @@ corpus	H2	meta::relational::graphFetch::tests::embedded::otherwise	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::isolation	1	1010	4153	0	116	0
 corpus	H2	meta::relational::graphFetch::tests::milestoning	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::qualifier	0	0	0	0	0	0
-corpus	H2	meta::relational::graphFetch::tests::resultSourcing	16	26224	111715	4	9168	0
+corpus	H2	meta::relational::graphFetch::tests::resultSourcing	16	26302	112209	4	9168	0
 corpus	H2	meta::relational::graphFetch::tests::simple	2	1140	9605	1	114	5
 corpus	H2	meta::relational::graphFetch::tests::subType	0	0	0	0	0	2
 corpus	H2	meta::relational::graphFetch::tests::union::propertyLevel	0	0	0	0	0	0

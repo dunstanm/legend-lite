@@ -56,21 +56,25 @@ final class QuestionPlanner {
     private final Callees callees;
     private final IntSupplier fresh;
     private final BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolved;
+    private final BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> onTheRow;
     private final Questions questions;
     /** The rows each question is over, by the name its extent carries. */
     private final Map<String, Rows> extents = new HashMap<>();
     /** The enclosing queries' rows, by the variable each is read by. */
     private final Map<String, Place> enclosing = new LinkedHashMap<>();
 
-    /** {@code resolved}: a query, resolved in a context. */
+    /** {@code resolved}: a query, resolved in a context; {@code onTheRow}: an expression as the row that holds every
+     *  object it reads works it out. */
     QuestionPlanner(ModelContext ctx, ClassSources sources, AssociationJoins joins, Callees callees, IntSupplier fresh,
-            BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolved) {
+            BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolved,
+            BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> onTheRow) {
         this.ctx = ctx;
         this.sources = sources;
         this.joins = joins;
         this.callees = callees;
         this.fresh = fresh;
         this.resolved = resolved;
+        this.onTheRow = onTheRow;
         this.questions = new Questions(ctx, callees);
     }
 
@@ -241,8 +245,8 @@ final class QuestionPlanner {
         return first;
     }
 
-    /** {@code q} planned as a query of its own over the objects it asks about; as it was asked where they are in the
-     *  row itself. */
+    /** {@code q} planned as a query of its own over the objects it asks about; worked out on the row where they are in
+     *  the row itself. */
     private TypedSpec answered(TypedSubQuery q, Map<String, Place> row, StoreResolver.Context context) {
         Questions.Places places = Questions.Places.of(q);
         TypedSpec over = q.query();
@@ -250,7 +254,7 @@ final class QuestionPlanner {
             Hop hop = hopOf(list, row.containsKey(q.of()) ? row.get(q.of()) : enclosing.get(q.of()), q.of(), context);
             // (an object made of another's values: a question about its objects is still asked of the row)
             if (hop == null || sources.asMapped(hop.from().of().of()).over() != null) {
-                return q.filled();
+                return onTheRow.apply(q.filled(), context);
             }
             Rows extent = extentOf(hop.from(), hop.leads(), places);
             String id = "$extent:" + fresh.getAsInt();

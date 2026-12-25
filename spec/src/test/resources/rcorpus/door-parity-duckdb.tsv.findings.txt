@@ -10,12 +10,6 @@ meta::relational::graphFetch::tests::simple::testObjectReferenceInUsingResultRef
     statement 0 at 123: tional_tests_model_simple_Person:0000000227:{"_type":"RelationalDatabaseConnection","authenticationStrategy":{"_type":"h | tional_tests_model_simple_Person:0000000013:rcorpus::Conn:', lpad(CAST(length(CAST(concat('{', '"pk$_0":', CAST(t0.ID AS
 meta::relational::graphFetch::tests::simple::testRelationalGraphFetchWithAlloySerializationConfig	UNEXPLAINED	connection
     statement 0 at 123: tional_tests_model_simple_Person:0000000227:{"_type":"RelationalDatabaseConnection","authenticationStrategy":{"_type":"h | tional_tests_model_simple_Person:0000000013:rcorpus::Conn:', lpad(CAST(length(CAST(concat('{', '"pk$_0":', CAST(t0.ID AS
-meta::relational::graphFetch::tests::subType::RootSubTypeWithRootPropertyUnion	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 86 at 223: me', t7.lmName) AS result FROM ( SELECT t5.addId AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CAST(NULL AS BIGINT | me', t7.lmName) AS result FROM ( SELECT CAST(t5.addId AS VARCHAR) AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CA
-meta::relational::graphFetch::tests::subType::RootSubTypeWithSubtypeLevelAndRootLevelPropertyUnionMapping	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 86 at 223: me', t7.lmName) AS result FROM ( SELECT t5.addId AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CAST(NULL AS BIGINT | me', t7.lmName) AS result FROM ( SELECT CAST(t5.addId AS VARCHAR) AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CA
-meta::relational::graphFetch::tests::subType::subTypeWithQualifiedPropertyUnionMapping	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 76 at 215: TINCT t7.lmName AS lmName FROM ( SELECT t5.addId AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CAST(NULL AS BIGINT | TINCT t7.lmName AS lmName FROM ( SELECT CAST(t5.addId AS VARCHAR) AS addId, t5.lmName AS lmName, t5.addId AS addId_0, CA
 meta::relational::tests::advanced::structure::testQualifierWithForkAndOrWithInline	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 75: STNAME AS name2, t8.LASTNAME AS name3, t4.LASTNAME AS name4, t12.LASTNAME AS name5 FROM firmTable AS t0 LEFT OUTER JOIN  | STNAME AS name2, t8.LASTNAME AS name3, t12.LASTNAME AS name4, t16.LASTNAME AS name5 FROM firmTable AS t0 LEFT OUTER JOIN
 meta::relational::tests::advanced::structure::testQualifierWithForkAndOrWithInlineWithOffset	UNEXPLAINED	
@@ -29,7 +23,7 @@ meta::relational::tests::functions::objectReferenceIn::testObjectReferenceInWith
 meta::relational::tests::functions::pureToSqlQuery::tesIsToOneDataTypeFunctionExpressionSequenceWithQualifiers	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 37692 at 5169: all_0 FROM ( SELECT * FROM (VALUES ('fn:e5fd2d02:3600', NULL)) AS _tds0(id, name) WHERE _tds0.id = 'fn:e5fd2d02:3600' )  | all_0 FROM ( SELECT * FROM (VALUES ('fn:d2ee0683:3600', NULL)) AS _tds0(id, name) WHERE _tds0.id = 'fn:d2ee0683:3600' ) 
 meta::relational::tests::mapping::dynajoin::testSelfJoinWithAggregateFunction	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 1544 at 0: BIGINT | VARCHAR
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 1530 at 0: BIGINT | VARCHAR
 meta::relational::tests::mapping::relation::testAutoInferPKEmptyForNonAccessorLeaf	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 188 at 220:        SELECT *       FROM (VALUES ('fn:402406c:5819', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:402406c:5819 |        SELECT *       FROM (VALUES ('fn:3d4032ed:5897', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:3d4032ed:58
 meta::relational::tests::mapping::relation::testAutoInferPKFromInnerJoinWithExtend	UNEXPLAINED	
@@ -111,27 +105,27 @@ meta::relational::tests::mapping::tree::testJoinIsolationDeeperTwoIsolations_Lef
 meta::relational::tests::mapping::tree::testJoinIsolationDeeper_LeftOuterLeftOuterThenInner	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 7: SELECT t0.id AS number, t8.trader_orgs_name AS team FROM accountTable AS t0 LEFT OUTER  | SELECT CAST(t0.id AS VARCHAR) AS number, t8.trader_orgs_name AS team FROM accountTable 
 meta::relational::tests::mapping::union::extend::testChainedUnionsWithAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 805:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 801:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
 meta::relational::tests::mapping::union::extend::testChainedUnionsWithAggregationWithAdditionalColumn	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 879:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 875:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
 meta::relational::tests::mapping::union::extend::testChainedUnionsWithMapAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 797:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 794:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t10 ON t10.__route_all_0 = t2.__ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t10 ON t10.__route_all
 meta::relational::tests::mapping::union::extend::testChainedUnionsWithMultipleAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 1958:  t14.__route_all_0   WHERE trim(t14.name) = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t14.__route_all_0   WHERE trim(t14.name, '	  ') = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_al
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 1952:  t13.__route_all_0   WHERE trim(t13.name) = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t13.__route_all_0   WHERE trim(t13.name, '	  ') = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_al
 meta::relational::tests::mapping::union::extend::testChainedUnionsWithMultipleAggregationWithAdditionalColumn	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 2032:  t14.__route_all_0   WHERE trim(t14.name) = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t14.__route_all_0   WHERE trim(t14.name, '	  ') = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_al
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 2026:  t13.__route_all_0   WHERE trim(t13.name) = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t13.__route_all_0   WHERE trim(t13.name, '	  ') = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_al
 meta::relational::tests::mapping::union::sqlQueryMerging::testSQLQueryMergingForInnerJoins2	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 96: OM (   SELECT t0.pk AS pk, t2.c1 AS p1, t4.pk AS p3   FROM aTable1 AS t0   LEFT OUTER JOIN bTable1 AS t1 ON t0.fk = t1.f | OM (   SELECT t0.pk AS pk, t2.c1 AS p1, CAST(t4.pk AS VARCHAR) AS p3   FROM aTable1 AS t0   LEFT OUTER JOIN bTable1 AS t
 meta::relational::tests::mapping::union::testChainedUnionsWithAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 805:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 801:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
 meta::relational::tests::mapping::union::testChainedUnionsWithAggregationWithAdditionalColumn	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 879:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 875:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
 meta::relational::tests::mapping::union::testChainedUnionsWithMapAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 797:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0 = t2.__s_ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t9 ON t9.__route_all_0
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 794:  = t8.__route_all_0   WHERE trim(t8.name) = 'New York'   GROUP BY t5.__route_all_0 ) AS t10 ON t10.__route_all_0 = t2.__ |  = t8.__route_all_0   WHERE trim(t8.name, '	  ') = 'New York'   GROUP BY t5.__route_all_0 ) AS t10 ON t10.__route_all
 meta::relational::tests::mapping::union::testChainedUnionsWithMultipleAggregation	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 1958:  t14.__route_all_0   WHERE trim(t14.name) = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t14.__route_all_0   WHERE trim(t14.name, '	  ') = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_al
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 1952:  t13.__route_all_0   WHERE trim(t13.name) = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t13.__route_all_0   WHERE trim(t13.name, '	  ') = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_al
 meta::relational::tests::mapping::union::testChainedUnionsWithMultipleAggregationWithAdditionalColumn	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 2032:  t14.__route_all_0   WHERE trim(t14.name) = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t14.__route_all_0   WHERE trim(t14.name, '	  ') = 'New York'   GROUP BY t11.__route_all_0 ) AS t15 ON t15.__route_al
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 2026:  t13.__route_all_0   WHERE trim(t13.name) = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_all_0 = t2._ |  t13.__route_all_0   WHERE trim(t13.name, '	  ') = 'New York'   GROUP BY t10.__route_all_0 ) AS t15 ON t15.__route_al
 meta::relational::tests::projection::filter::in::testInWithDynaFunction	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 15 at 7: SELECT t0.ID AS id, CAST(CASE WHEN t0.active = 'Y' THEN 'true' ELSE 'false' END AS BOOL | SELECT CAST(t0.ID AS VARCHAR) AS id, CAST(CASE WHEN t0.active = 'Y' THEN 'true' ELSE 'f
 meta::relational::tests::projection::view::testProjectionOfPropertyJoinedToViewWithGroupByAndFilter	UNEXPLAINED	
@@ -341,19 +335,19 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseEqualBooleanLit_thenBothWrapped
 1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 188979
     meta::relational::functions::sqlQueryToString::debugPrint::testSomeAST_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 25903283
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 25950764
     meta::relational::functions::toPostgresModel::tests::testConvertDynaFnToFunctionCall
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8272850
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8288677
     meta::relational::functions::toPostgresModel::tests::testConvertSubqueryPredicates
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8286395
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8302222
     meta::relational::functions::toPostgresModel::tests::testConvertUnion
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8290994
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8306821
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQueryWithCTE
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8291606
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8307433
     meta::relational::functions::toPostgresModel::tests::testConvertTableAliasColumn
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8350807
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8366634
     meta::relational::functions::toPostgresModel::tests::testConvertTabularFunction
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8393519
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8409346
     meta::relational::functions::toPostgresModel::tests::testConvertWindowColumn
 1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
     meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition

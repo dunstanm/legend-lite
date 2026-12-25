@@ -122,13 +122,15 @@ a maximum or a joined text of no values (kept, below "Answers that change").
 | 865 functions of a list | 281 right, 180 wrong, 404 refused or failed | 806 right; 42 refused by name; 17 as before (`==` value by value) |
 | 56 `#Cypher{...}#` queries over plain associations with links to nobody | 10 of them count nobody as a node | those 10 right; the others as before |
 
-legend-engine's own tests: the six above fail, no other moves. The stress corpus loses none and gains none
-(what it stacks is mapped in Pure or fetched as a graph: steps 2 and 3).
+legend-engine's own tests: the six above fail. Two that `main` refuses pass (`testembeddedMapping::existsRecursiveTDS`,
+and EMIT's `headcountAcrossTwoHops`). Three more pass but for an object legend-engine's rows repeat and Pure gives once,
+the first ruling again (named in its register row). No other moves. The stress corpus loses none and gains none (what it
+stacks is mapped in Pure or fetched as a graph: steps 2 and 3).
 
 **SQL and saved plans** of legend-engine's own tests, against `main`: DuckDB's SQL is 218 characters longer in 3 groups of
-tests and 9,967 shorter in 17; its saved plans 7,685 longer in 7 and 250,917 shorter in 17. H2's SQL is 257 longer in 4 and
-11,036 shorter in 19; its plans 7,770 longer in 7 and 253,007 shorter in 17. Of lite's own queries two groups are longer, by 46
-characters in all.
+tests and 16,828 shorter in 29; its saved plans 7,685 longer in 7 and 263,024 shorter in 28. H2's SQL is 257 longer in 4 and
+18,853 shorter in 28; its plans 7,770 longer in 7 and 265,374 shorter in 28. Of lite's own queries two groups are longer, by
+46 characters in all.
 
 ## Refused by name
 

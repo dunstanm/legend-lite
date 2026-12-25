@@ -7,6 +7,7 @@ import com.legend.sql.OutputCol;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlRewriter;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlUnion;
@@ -65,7 +66,8 @@ public final class SubselectPrune {
         }
 
         /** {@code q}'s references collected as an expression's subquery's (EXISTS, IN, a scalar one, a quantified
-         *  one): the rewrite does not reach into it, so a CTE it reads keeps every column. */
+         *  one): the rewrite reaches into a question's alone ({@link #withinQuestions}), so a CTE it reads keeps every
+         *  column. */
         void subquery(SqlQuery q) {
             subqueryDepth[0]++;
             try {
@@ -103,6 +105,17 @@ public final class SubselectPrune {
      *  not -- its testUnionWithGroupBy golden pins firstName in both arms; the edge's engine shape passes its frame,
      *  the product none). */
     public static SqlQuery prune(SqlQuery q, boolean computed, @com.legend.base.Nullable String keptUnionFrame) {
+        return prune(q, computed, keptUnionFrame, Set.of());
+    }
+
+    /** {@link #prune(SqlQuery, boolean)}, computed projections too, and within the questions asked of the rows
+     *  {@code tied}, by alias ({@link QuestionJoins#asks}). */
+    static SqlQuery prune(SqlQuery q, Set<String> tied) {
+        return prune(q, true, null, tied);
+    }
+
+    private static SqlQuery prune(SqlQuery q, boolean computed, @com.legend.base.Nullable String keptUnionFrame,
+            Set<String> tied) {
         // FIXPOINT: dropping a projection can strand references one
         // level deeper (an isolation frame's pruned column was the only
         // reader of a union output — ledger cluster 57), and the
@@ -115,7 +128,7 @@ public final class SubselectPrune {
             Refs refs = new Refs(computed, keptUnionFrame);
             collectQuery(q, refs);
             mergeCteReads(refs);
-            SqlQuery next = relabeledReads(rewriteQuery(q, refs), refs.relabeled());
+            SqlQuery next = relabeledReads(withinQuestions(rewriteQuery(q, refs), tied, refs), refs.relabeled());
             if (next.equals(q)) {
                 return q;
             }
@@ -548,39 +561,28 @@ public final class SubselectPrune {
         };
     }
 
-    private static SqlSelect rewriteSelect(SqlSelect s, Refs r) {
-        SqlSource from = s.from() instanceof SqlSource.Dual ? s.from() : rewriteSource(s.from(), r);
-        SqlExpr where = s.where() == null ? null : below(s.where(), r);
-        SqlExpr having = s.having() == null ? null : below(s.having(), r);
-        SqlExpr qualify = s.qualify() == null ? null : below(s.qualify(), r);
-        List<SqlSelect.Projection> projections = s.projections().stream().map(p -> {
-            SqlExpr e = below(p.expr(), r);
-            return e == p.expr() ? p : new SqlSelect.Projection(e, p.alias(), p.out());
-        }).toList();
-        List<SqlExpr> groupBy = s.groupBy().stream().map(e -> below(e, r)).toList();
-        List<SqlSelect.SortKey> orderBy = s.orderBy().stream().map(k -> {
-            SqlExpr e = below(k.expr(), r);
-            return e == k.expr() ? k : new SqlSelect.SortKey(e, k.ascending(), k.nullOrder(), k.outputName());
-        }).toList();
-        return from == s.from() && where == s.where() && having == s.having() && qualify == s.qualify()
-                && projections.equals(s.projections()) && groupBy.equals(s.groupBy()) && orderBy.equals(s.orderBy()) ? s
-                : new SqlSelect(projections, s.distinct(), from, where, groupBy, having, qualify, orderBy, s.limit(),
-                        s.offset(), s.outputs());
+    /** {@code q}, each question it asks of the rows {@code tied} pruned within, as a statement is. */
+    private static SqlQuery withinQuestions(SqlQuery q, Set<String> tied, Refs r) {
+        return tied.isEmpty() ? q : new SqlRewriter() {
+            @Override
+            protected SqlExpr expr(SqlExpr e) {
+                return switch (e) {
+                    case SqlExpr.ScalarSubquery s when QuestionJoins.asks(s.subquery(), tied) ->
+                            new SqlExpr.ScalarSubquery(rewriteQuery(s.subquery(), r));
+                    case SqlExpr.Exists x when QuestionJoins.asks(x.subquery(), tied) ->
+                            new SqlExpr.Exists(rewriteQuery(x.subquery(), r));
+                    default -> e;
+                };
+            }
+        }.rewrite(q);
     }
 
-    /** {@code e}, the subqueries in it pruned below their own columns. */
-    private static SqlExpr below(SqlExpr e, Refs r) {
-        return switch (e) {
-            case SqlExpr.ScalarSubquery q -> {
-                SqlQuery inner = rewriteQuery(q.subquery(), r);
-                yield inner == q.subquery() ? q : new SqlExpr.ScalarSubquery(inner);
-            }
-            case SqlExpr.Exists q -> {
-                SqlQuery inner = rewriteQuery(q.subquery(), r);
-                yield inner == q.subquery() ? q : new SqlExpr.Exists(inner);
-            }
-            default -> e.mapChildren(c -> below(c, r));
-        };
+    private static SqlSelect rewriteSelect(SqlSelect s, Refs r) {
+        if (s.from() instanceof SqlSource.Dual) {
+            return s;
+        }
+        SqlSource from = rewriteSource(s.from(), r);
+        return from == s.from() ? s : s.withFrom(from);
     }
 
     private static SqlSource rewriteSource(SqlSource src, Refs r) {

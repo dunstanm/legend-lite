@@ -186,7 +186,7 @@ public final class StoreResolver {
         this.assocMaterial = new AssociationJoins(ctx, sources, specs,
                 synthetics);
         this.questions = new QuestionPlanner(ctx, sources, assocMaterial, callees, () -> freshVarCounter++,
-                this::resolveNested);
+                this::resolveNested, this::onTheRow);
         this.corrSubs = new CorrelatedSubselects(sources, assocMaterial);
         this.dottedExists = new DottedExists(sources, assocMaterial, ctx, synthetics);
         this.navProvenance = new NavProvenance(sources, assocMaterial,
@@ -203,6 +203,15 @@ public final class StoreResolver {
     private TypedLambda planned(TypedLambda condition, ClassSource rows, TemporalFrame dates,
             @com.legend.base.Nullable ClassSource around, TemporalFrame aroundDates) {
         return questions.planned(condition, rows, dates, around, aroundDates);
+    }
+
+    /** {@code n} as the joined row works it out: each filtered list it reads a path of the row, and each identity the
+     *  text of its key. */
+    private TypedSpec onTheRow(TypedSpec n, Context context) {
+        // The identity reads (lite's elementId, docs/CYPHER_TCK_TO_ZERO_PLAN_2026_10_17.md W2, 2026-10-17): an
+        // elementId($x) anywhere in the chain's lambdas becomes the text of $x's primary-key pseudo-binding, a
+        // property read the one funnel (demand scan + substitution) then carries like any other
+        return identityReads(synthetics.liftFilteredHeads(n), context);
     }
 
     /** A resolver for a resolution nested in this one: made as this one was, its per-chain state its own. */
@@ -2893,13 +2902,8 @@ public final class StoreResolver {
         // 2-hop heads whose join target carries the predicate.
         final Context canonCtx = RoutingContext
                 .spineContext(top, context, this::fromContext);
-        top = questions.taken(corrSubs.castsAsFilters(top, canonCtx, fqn -> dispatch(canonCtx, fqn),
-                java.util.Objects.requireNonNull(callees.isNotEmpty(), "callees.isNotEmpty()")));
-        top = synthetics.liftFilteredHeads(top);
-        // The identity reads (lite's elementId, docs/CYPHER_TCK_TO_ZERO_PLAN_2026_10_17.md W2, 2026-10-17): an
-        // elementId($x) anywhere in the chain's lambdas becomes the text of $x's primary-key pseudo-binding, a
-        // property read the one funnel (demand scan + substitution) then carries like any other
-        top = identityReads(top, canonCtx);
+        top = onTheRow(questions.taken(corrSubs.castsAsFilters(top, canonCtx, fqn -> dispatch(canonCtx, fqn),
+                java.util.Objects.requireNonNull(callees.isNotEmpty(), "callees.isNotEmpty()"))), canonCtx);
         // The relation-shaping TERMINAL: project or class-source groupBy
         // (lambdas through the one funnel), or the GRAPH terminals —
         // explicit serialize, and every other class-shaped root = the

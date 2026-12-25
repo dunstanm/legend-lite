@@ -6,7 +6,6 @@ package com.legend.integration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.legend.exec.Sessions;
-import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
 import com.legend.testcases.CypherAnswers;
 import com.legend.testcases.CypherGraph;
@@ -51,10 +50,10 @@ class CypherDanglingEdgeTest {
                     knows: [test::DB]@Src > [test::DB]@Dst, knownBy: [test::DB]@Dst > [test::DB]@Src ) }
             )
             ###Connection
-            RelationalDatabaseConnection test::Conn { %s }
+            RelationalDatabaseConnection test::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::RT { mappings: [ test::M ]; connections: [ test::DB: [ environment: test::Conn ] ]; }
-            """.formatted(PLATFORM.connectionBody());
+            """.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", PLATFORM.connectionBody());
 
     private static Sessions.Session session;
     private static String model;
@@ -135,12 +134,13 @@ class CypherDanglingEdgeTest {
 
     @Test
     void anAssociationToNobodyIsNoNodeOfAnOptionalMatch() {
-        try (Fixture s = Fixture.on(session)) {
-            s.execute("CREATE TABLE P (ID INTEGER PRIMARY KEY, NAME VARCHAR(100))");
-            s.execute("CREATE TABLE K (SRC INTEGER, DST INTEGER)");
-            s.execute("INSERT INTO P VALUES (1, 'a'), (2, 'b'), (3, 'c')");
-            s.execute("INSERT INTO K VALUES (1, 2), (1, 9), (2, 1)");
-        }
+        SqlParity.seed(PLATFORM, session, List.of(
+                new SqlParity.Table("P", List.of(new SqlParity.Column("ID", "INTEGER"),
+                        new SqlParity.Column("NAME", "VARCHAR(100)")),
+                        List.of(List.of(1, "a"), List.of(2, "b"), List.of(3, "c"))),
+                new SqlParity.Table("K", List.of(new SqlParity.Column("SRC", "INTEGER"),
+                        new SqlParity.Column("DST", "INTEGER")),
+                        List.of(List.of(1, 2), List.of(1, 9), List.of(2, 1)))));
         String match = "MATCH (a:P) OPTIONAL MATCH (a)-[r:knows]->(b:P) ";
         assertEquals(List.of("a|false", "a|true", "b|false", "c|true"),
                 ask(KNOWS, match + "RETURN a.name AS a, b IS NULL AS gone", "test::RT"));

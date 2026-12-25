@@ -80,9 +80,16 @@ class TypedSpecChildrenTest {
      * for them alone, and they are not its children -- the orchestrator's amendment 2 to build 1 ("a generic node,
      * carried sides not walked"), measured by spike E's stage 3c: walked, a query the assert's rows read read as the
      * statement's own and 21 bodies' class changed. Its compared sides are its children and are checked here.
+     *
+     * <p>2026-12-25 (model to model, step 1: a question is a query of its own): a question ({@code TypedSubQuery})
+     * holds a whole query over other objects, whose variables are its own. The query around it computes what the
+     * question reads of its row, which are its children, and nothing else of it: walked, the question's paths would be
+     * read as the row's and joined into it. The resolver alone holds one, and puts it in its place before lowering
+     * ({@code StoreEscapees} refuses one left over).
      */
     static final java.util.Map<String, java.util.Set<String>> NOT_WALKED = java.util.Map.of(
-            "TypedJudgedAtEdge", java.util.Set.of("carried", "carriedLets"));
+            "TypedJudgedAtEdge", java.util.Set.of("carried", "carriedLets"),
+            "TypedSubQuery", java.util.Set.of("query"));
 
     @Test
     void everyNodesChildrenCoverItsTypedSpecComponents() throws Exception {

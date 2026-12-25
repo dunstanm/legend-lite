@@ -56,6 +56,11 @@ final class QuestionJoins extends SqlRewriter {
         this.alias = alias;
     }
 
+    /** Whether {@code q} asks a question: of rows a mapping ties to the row around it ({@code tied}, by alias). */
+    static boolean asks(SqlQuery q, Set<String> tied) {
+        return q instanceof SqlSelect s && !Collections.disjoint(OuterReads.aliases(s.from()), tied);
+    }
+
     static SqlQuery of(SqlQuery q, Set<String> tied, Supplier<String> alias) {
         return tied.isEmpty() ? q : new QuestionJoins(tied, alias).rewrite(q);
     }
@@ -174,10 +179,10 @@ final class QuestionJoins extends SqlRewriter {
         /** {@code q} with the values its rows are found by among its columns, the keys added to {@code found}; null where it
          *  is not such a query. */
         private @Nullable SqlSelect keyed(SqlQuery q, List<List<Key>> found) {
-            if (!(q instanceof SqlSelect s) || Collections.disjoint(OuterReads.aliases(s.from()), tied)
-                    || !OuterReads.of(s.from()).isEmpty() || !s.groupBy().isEmpty() || s.having() != null
-                    || s.qualify() != null || !s.orderBy().isEmpty() || s.limit() != null || s.offset() != null
-                    || s.projections().isEmpty() || Fold.aggregatesWithoutKeys(s)) {
+            if (!(q instanceof SqlSelect s) || !asks(s, tied) || !OuterReads.of(s.from()).isEmpty()
+                    || !s.groupBy().isEmpty() || s.having() != null || s.qualify() != null || !s.orderBy().isEmpty()
+                    || s.limit() != null || s.offset() != null || s.projections().isEmpty()
+                    || Fold.aggregatesWithoutKeys(s)) {
                 return null;
             }
             Set<String> inside = OuterReads.aliases(s.from());
@@ -215,8 +220,7 @@ final class QuestionJoins extends SqlRewriter {
         /** The value {@code question} gives, of the join that holds its rows' answers; null where no key finds its rows. */
         private @Nullable SqlExpr answered(SqlSelect question) {
             SqlSelect asked = withKeysOutside(question);
-            if (asked == question && Collections.disjoint(OuterReads.aliases(asked.from()), tied)
-                    || !OuterReads.of(asked.from()).isEmpty()
+            if (asked == question && !asks(asked, tied) || !OuterReads.of(asked.from()).isEmpty()
                     || asked.distinct() || !asked.groupBy().isEmpty() || asked.having() != null || asked.qualify() != null
                     || !asked.orderBy().isEmpty() || asked.limit() != null || asked.offset() != null
                     || asked.projections().size() != 1) {
