@@ -20,20 +20,35 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  *  them does is each runner's (engine-client/test/fixtures/deployment-cases.json). */
 class AutoTriggerTest {
 
-    /** An ingest of a view for each of {@code reads}, a dataset or a view of another ingest. */
+    /** An ingest of a view for each of {@code reads}, a dataset or a view of another ingest, or an expression of one. */
     private static String views(String name, String mark, String... reads) {
         StringBuilder out = new StringBuilder("Ingest t::" + name + " " + mark + "\n[\n");
         for (int i = 0; i < reads.length; i++) {
-            String read = reads[i].startsWith("#") ? reads[i] : "#I{t::" + reads[i] + "}#";
+            String read = reads[i].contains("(") || reads[i].startsWith("#") ? reads[i] : "#I{t::" + reads[i] + "}#";
             out.append("  V").append(i).append("( |").append(read).append("->select(~[ID, N])->filter(r|$r.N > 0) )")
                     .append(" pk=[ ID ] writeMode=BatchMilestoned;\n");
         }
         return out.append("]\n").toString();
     }
 
+    /** A function {@code named}, of a value of the type {@code of}, that reads {@code reads}. */
+    private static String function(String named, String of, String reads) {
+        return "function " + named + "(x: " + of + "[1]): meta::pure::metamodel::relation::Relation<(ID: Integer[1], N:"
+                + " Integer)>[1] { #I{t::" + reads + "}#->select(~[ID, N]) }\n";
+    }
+
     private static ModelContext model(String deploys, String... ingests) {
+        return calling("", deploys, ingests);
+    }
+
+    /** A model whose views may call {@code functions}, those of {@code one} and of {@code two} by their bare names. */
+    private static ModelContext calling(String functions, String deploys, String... ingests) {
         return Compiler.compileModel("""
+                ###Pure
+                %s
                 ###Lakehouse
+                import one::*;
+                import two::*;
                 Ingest t::Feed Delta<CSV> writeMode=AppendOnly
                 [ D( ID: BigInt[1], N: BigInt ); ]
                 Ingest t::Other Delta<CSV> writeMode=AppendOnly
@@ -55,7 +70,7 @@ class AutoTriggerTest {
                 ###Connection
                 RelationalDatabaseConnection t::History
                 { store: t::DB; type: DuckDB; specification: DuckDB { path: '/tmp/x.duckdb'; }; auth: Test; }
-                """.formatted(String.join("", ingests), deploys));
+                """.formatted(functions, String.join("", ingests), deploys));
     }
 
     private static final String MARKED = "autoTrigger=true";
@@ -141,6 +156,12 @@ class AutoTriggerTest {
         ModelContext open = model(deploys, ingests);
         assertEquals(List.of("Ahead []", "Behind []", "Aside []", "Left [Ahead]"), next(open, load("Feed")));
         assertEquals(List.of("Behind []"), next(open, refresh("Left")));
+        // of two loops, one is named: taking a mark off opens it
+        DeploymentCommand.Next two = DeploymentCommand.next(model("t::Into, t::One, t::Two, t::Three, t::Four",
+                views("Into", MARKED, "Four.V0"), views("One", MARKED, "Feed.D", "Two.V0"), views("Two", MARKED, "One.V0"),
+                views("Three", MARKED, "Two.V0", "Four.V0"), views("Four", MARKED, "Three.V0")), "t::On", load("Feed"));
+        assertEquals("the ingests t::One and t::Two are marked autoTrigger=true and read each other",
+                Objects.requireNonNull(two.refused()).split(",")[0]);
         // a refresh is repeated where one that follows puts it behind
         ModelContext again = model("t::One, t::Two, t::Hand", views("One", MARKED, "Feed.D", "Two.V0"),
                 views("Two", MARKED, "Hand.V0"), views("Hand", "", "One.V0"));
@@ -198,5 +219,38 @@ class AutoTriggerTest {
                 views("Called", MARKED, "#I{t::Other.D|metadata}#->extend(~[ID: r|$r.table_batch_id, N: r|1])"));
         assertEquals(List.of("First []", "Point [First]"), next(ctx, load("Feed")));
         assertEquals(List.of("Called []"), next(ctx, load("Other")));
+    }
+
+    /** A view reads what the function that each call is of reads, however it is named, and not what another of its name
+     *  does: neither an ingest it waits for nor a loop is made of that one's. */
+    @Test
+    void aCallReadsWhatItsOwnFunctionReads() {
+        String functions = function("one::pick", "Integer", "Feed.D") + function("one::pick", "String", "Other.D")
+                + function("one::far", "Integer", "Feed.D") + function("two::far", "String", "Other.D");
+        for (String call : List.of("one::pick(1)", "far(1)", "one::pick_Integer_1__Relation_1_(1)",
+                "one::pick_Integer_1__Relation_1_->eval(1)", "one::pick('a')->filter(x|false)->concatenate(far(1))")) {
+            ModelContext ctx = calling(functions, "t::Calls", views("Calls", MARKED, call));
+            assertEquals(List.of("Calls []"), next(ctx, load("Feed")), call);
+            assertEquals(call.contains("'a'") ? List.of("Calls []") : List.of(), next(ctx, load("Other")), call);
+        }
+        // the function of the same name reads what reads this view's ingest
+        ModelContext ctx = calling(function("one::pick", "Integer", "Feed.D") + function("one::pick", "String",
+                "Reader.V0"), "t::Reader, t::Calls", views("Calls", MARKED, "one::pick(1)"), views("Reader", MARKED,
+                        "Calls.V0"));
+        assertEquals(List.of("Calls []", "Reader [Calls]"), next(ctx, load("Feed")));
+        assertEquals(List.of(), next(ctx, refresh("Reader")));
+    }
+
+    /** A view whose typing is refused is gone on to from what its text names: its refresh says why. It lands nothing, so
+     *  what it would read is not waited for, nor makes a loop. */
+    @Test
+    void aViewThatIsRefusedIsGoneOnTo() {
+        for (String refused : List.of("#I{t::Feed.D}#->select(~[NOPE])", "one::pick(1)->select(~[NOPE])")) {
+            ModelContext ctx = calling(function("one::pick", "Integer", "Feed.D"), "t::Reader, t::Refused, t::Apart",
+                    views("Refused", MARKED, refused, "#I{t::Reader.V0}#->select(~[NOPE])", "Feed.D"),
+                    views("Reader", MARKED, "Refused.V2"), views("Apart", MARKED, "Other.D"));
+            assertEquals(List.of("Refused []", "Reader [Refused]"), next(ctx, load("Feed")), refused);
+            assertEquals(List.of("Apart []"), next(ctx, load("Other")), refused);
+        }
     }
 }

@@ -780,6 +780,10 @@ test_suite(
         # docs/designs/2026-12-18-deephaven-landing-phase-3.md): the tab's planner, sender and live reader, a result
         # followed live
         "//datacube:deephaven_test",
+        # a server's materialized views, made by lite's loader from the deployment's plan: read by another session,
+        # ticking, made again by a restart, one that fails refusing only the queries that read it
+        # (docs/designs/2026-12-24-materialized-views-and-availability.md)
+        "//datacube:deephaven_views_test",
     ],
 )
 
@@ -938,6 +942,8 @@ test_suite(
         # in the test's outputs
         "//datacube:tour_test",
         "//datacube:ts_examples_measure",
+        # a deployment's commands sent to a Snowflake account from a page: its credentials and its cost
+        "//engine-client:snowflake_live_test",
         # the PCT suites and channel B on the cloud databases (2026-10-11, docs/CLOUD_BACKENDS_PCT_2026_10_11.md): an
         # account's credentials (its §4, never in the repository; CI's nightly and a PR's run-cloud label read them
         # since 2026-12-08 and 2026-12-09) and its cost
@@ -1277,7 +1283,8 @@ test_suite(
     ],
 )
 
-# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
+# Snowflake's history loads, its data products' access points deployed as views there, and the same commands sent from a
+# page, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1285,6 +1292,7 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
+        "//engine-client:snowflake_live_test",
     ],
 )
 

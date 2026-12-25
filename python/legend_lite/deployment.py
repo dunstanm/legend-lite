@@ -60,7 +60,9 @@ def load(
     of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows.
     ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say, a document of the class its
     ingest names (``batchAttributesType``), kept in its record; refused where it does not fit, and where the delivery has
-    landed with another. ``opens`` opens the session, a DuckDB connection of its own, closed when the load ends; without it, the file the model names is opened."""
+    landed with another. ``opens`` opens a
+    session, a DuckDB connection of its own, for the load and for each refresh that follows it, closed when that ends;
+    without it, the file the model names is opened."""
     held = {dataset: Path(path) for dataset, path in files.items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     asked: dict[str, Any] = {"ingest": ingest, "files": said, "mayBeEmpty": list(may_be_empty)}

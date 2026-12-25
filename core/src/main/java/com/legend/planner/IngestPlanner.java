@@ -203,48 +203,19 @@ public final class IngestPlanner {
             case null -> throw unstaged(where, into);
         };
         Protocol.PIngestDataset dataset = view.dataset();
-        String mode = view.ingest().writeModeOf(dataset);
-        boolean milestoned = "batch_milestoned".equals(mode);
-        if (!milestoned && !"append_only".equals(mode)) {
-            throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
-                    + ": a view's rows are put in appended (AppendOnly) or keyed (BatchMilestoned)");
-        }
         String unlanded = unlanded(view.ingest(), dataset, dataset.primaryKey());
         if (unlanded != null) {
             throw new IllegalArgumentException(where + " " + unlanded);
         }
-        List<String> reads = new java.util.ArrayList<>();
-        PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(table.ctx(), view.function()), deployment,
-                java.util.Set.of(), false, inlined -> {
-                    if (inlined.size() != 1) {
-                        throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS,
-                                where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
-                                        + " one expression so far");
-                    }
-                    // what it reads is what the host is told to land it after: datasets, as a refresh holds it to
-                    com.legend.compiler.spec.ViewReads.held(table.ctx(), view, inlined.getFirst());
-                    if (com.legend.compiler.spec.ViewReads.incremental(inlined.getFirst())) {
-                        throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming): a"
-                                + " live target keeps no batches, so an incremental view is for a history target");
-                    }
-                    inlined.getFirst().eachNode(n -> {
-                        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference read
-                                && !reads.contains(read.table())) {
-                            reads.add(read.table());
-                        }
-                    });
-                    return inlined;
-                });
-        com.legend.sql.SqlQuery rows = planned.statement();
-        if (rows == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult answered)) {
-            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
-                    + "'s function is not read by one statement on " + type + ", so it does not land so far");
-        }
-        HistoryPlanner.keptAgain(where, rows, "the whole set put in again");
+        Answer function = answer(table.ctx(), view, deployment, type.toString(), "the whole set put in again");
+        com.legend.sql.SqlQuery rows = function.rows();
+        ExecutionPlan.TdsResult answered = function.answered();
+        boolean milestoned = function.milestoned();
+        List<String> reads = function.reads();
         // its table as a history target would make it, but that each key has one row here: its latest
         String schema = "default".equals(table.schema()) ? null : table.schema();
         com.legend.sql.SqlDdl.CreateTable history = HistoryPlanner.viewTable(view, answered.columns(), rows, milestoned,
-                staging, type.toString());
+                staging.longestName(), type.toString());
         com.legend.sql.SqlDdl.CreateTable kept = new com.legend.sql.SqlDdl.CreateTable(schema, history.table(),
                 history.quoting(), history.columns().stream().map(c -> c.name().equals(
                         com.legend.protocol.IngestWords.LAKE_IN_ID) ? new com.legend.sql.SqlDdl.Column(c.name(),
@@ -290,6 +261,58 @@ public final class IngestPlanner {
                 null, reads);
     }
 
+    /** What a view's function answers where it is planned: its statement, the plan's answer, the tables it reads, and
+     *  whether its rows are kept by key. */
+    record Answer(com.legend.sql.SqlQuery rows, ExecutionPlan.TdsResult answered, List<String> reads, boolean milestoned) {
+    }
+
+    /**
+     * {@code view}'s function as a query on {@code deployment}, whose live target is a database of {@code type}, held
+     * to what a target that keeps no batches lands of a view: one expression, read by one statement; datasets alone,
+     * once every call in it is inlined, and never the batches it has not read yet; and no clock, no reader and no
+     * value drawn afresh, since {@code again} (what such a target does with the function a second time) would give
+     * other rows. Each refusal by name.
+     */
+    static Answer answer(com.legend.compiler.element.ModelContext ctx, com.legend.model.IngestDefinition.View view,
+            String deployment, String type, String again) {
+        String where = "the view " + view.name();
+        String mode = view.ingest().writeModeOf(view.dataset());
+        boolean milestoned = "batch_milestoned".equals(mode);
+        if (!milestoned && !"append_only".equals(mode)) {
+            throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
+                    + ": a view's rows are put in appended (AppendOnly) or keyed (BatchMilestoned)");
+        }
+        List<String> reads = new java.util.ArrayList<>();
+        PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(ctx, view.function()), deployment,
+                java.util.Set.of(), false, inlined -> {
+                    if (inlined.size() != 1) {
+                        throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS,
+                                where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
+                                        + " one expression so far");
+                    }
+                    // what it reads is what it is landed after: datasets, as a refresh holds it to
+                    com.legend.compiler.spec.ViewReads.held(ctx, view, inlined.getFirst());
+                    if (com.legend.compiler.spec.ViewReads.incremental(inlined.getFirst())) {
+                        throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming): a"
+                                + " live target keeps no batches, so an incremental view is for a history target");
+                    }
+                    inlined.getFirst().eachNode(n -> {
+                        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference read
+                                && !reads.contains(read.table())) {
+                            reads.add(read.table());
+                        }
+                    });
+                    return inlined;
+                });
+        com.legend.sql.SqlQuery rows = planned.statement();
+        if (rows == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult answered)) {
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
+                    + "'s function is not read by one statement on " + type + ", so it does not land so far");
+        }
+        HistoryPlanner.keptAgain(where, rows, again);
+        return new Answer(rows, answered, List.copyOf(reads), milestoned);
+    }
+
     private static NotImplementedException unstaged(String where, ExecutionPlan.Target into) {
         return new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                 + " lands on a live target of " + into.database().type() + ", where a view's rows are not landed yet");
@@ -324,13 +347,23 @@ public final class IngestPlanner {
     static @com.legend.base.Nullable String unlandedView(com.legend.compiler.element.ModelContext ctx, String deployment,
             com.legend.model.ConnectionDefinition target, com.legend.model.IngestDefinition ingest, String name) {
         String group = ingest.ingest().datasetGroup();
+        return planned(() -> plans(com.legend.database.Databases.dialect(target.databaseType()),
+                ConnectionPlans.type(target.databaseType()), new LoadPlanner.DeclaredTable(ctx, ingest.qualifiedName(),
+                        group == null ? "default" : group, name), "batch", deployment)).why();
+    }
+
+    /** What a view's plans answer, or the words of what they refuse. */
+    record Planned<T>(@com.legend.base.Nullable T plans, @com.legend.base.Nullable String why) {
+    }
+
+    /** {@code plans}, a view's on a live target, asked for: whether such a target lands a view is that view's own
+     *  fact, and what its plans refuse by name is why it does not. */
+    static <T> Planned<T> planned(java.util.function.Supplier<T> plans) {
         try {
-            plans(com.legend.database.Databases.dialect(target.databaseType()), ConnectionPlans.type(target.databaseType()),
-                    new LoadPlanner.DeclaredTable(ctx, ingest.qualifiedName(), group == null ? "default" : group, name),
-                    "batch", deployment);
-            return null;
-        } catch (IllegalArgumentException | NotImplementedException | com.legend.error.LegendCompileException e) {
-            return e.getMessage();
+            return new Planned<>(plans.get(), null);
+        } catch (IllegalArgumentException | NotImplementedException | com.legend.error.LegendCompileException
+                | com.legend.sql.DialectCapability e) {
+            return new Planned<>(null, e.getMessage());
         }
     }
 

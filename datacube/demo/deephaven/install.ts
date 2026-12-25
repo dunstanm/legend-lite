@@ -5,7 +5,8 @@
 // install on an empty server. The deployment's plan for its live target (the planner's `deephaven` request, op `plan`:
 // data, never code) is written beside lite's one fixed loader (core/src/main/deephaven/legend-loader.groovy), and the
 // server's application runs the loader, which makes each table the plan lists and checks it against the plan before
-// publishing it -- a table not as declared fails the start, naming it. Node alone (node:fs).
+// publishing it -- a table not as declared fails the start, naming it -- and then each view the plan lists. Node alone
+// (node:fs).
 
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -23,6 +24,15 @@ export interface DeephavenPlan {
     readonly format: string;
     readonly columns: readonly { readonly name: string; readonly type: string }[];
     readonly keep: { readonly kind: string; readonly key?: readonly string[] };
+  }[];
+  /** The materialized views the loader makes once the tables are, each after the views it reads: the request the
+   *  planner wrote for the view's function, which the loader sends to its own server. */
+  readonly views: readonly {
+    readonly name: string;
+    readonly request: string;
+    readonly ids: readonly number[];
+    readonly columns: readonly { readonly name: string; readonly type: string }[];
+    readonly reads: readonly string[];
   }[];
 }
 

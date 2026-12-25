@@ -947,6 +947,7 @@
     "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//engine-client:snap_test",
+    "//engine-client:snowflake_commands_test",
     "//studio:demo_test",
     "//wasm:conformance_test"
    ]
@@ -1786,6 +1787,7 @@
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",
    "//engine-client:snap_test",
+   "//engine-client:snowflake_commands_test",
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
@@ -1876,6 +1878,7 @@
   "//engine-client:deephaven_session_test",
   "//engine-client:deployment_cases_test",
   "//engine-client:duckdb_live_test",
+  "//engine-client:snowflake_commands_test",
   "//projects:market-data_test",
   "//projects:pricing_test",
   "//python:deployment_test",

@@ -80,8 +80,10 @@ class PlannedSqlTest {
             // 2026-11-12 (the second audit): the hosts' plan runner, each step's statement typed as it is read; 17 -> 18
             // (the C final audit's H9): an authored plan's target's session statements, typed as they are read; 18 ->
             // 21 (the re-audit's S8, 2026-11-12): a target's transaction statements (begin, commit, rollback), typed as
-            // they are read -- until then a host's session asked the planner for them at run (hostSession, deleted)
-            "engine-client/src/plan-runner.ts", 21,
+            // they are read -- until then a host's session asked the planner for them at run (hostSession, deleted); 21 ->
+            // 22 (2026-12-25, step 6 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a command's plan sent
+            // whole (wholePlan), its statements typed as they are read
+            "engine-client/src/plan-runner.ts", 22,
             // the planner clients: Query's and Studio's, DataCube's, and the reader of a server's generatePlan
             // 2026-11-12, 8 -> 14 (the re-audit's M1): its five plan answers (fileLoad, remoteMount, snapStream,
             // synthesize, authored) typed as read, and the mint's import; 14 -> 15 (the final audit's item 1(b),
@@ -206,8 +208,9 @@ class PlannedSqlTest {
      * engine-client/src/duckdb.ts alone (DuckDbEngine: ArrowishConnection takes a PlannedSql); the rest are named.</li>
      * <li>CONNECTS: a call of {@code .connect(} -- DuckDB-WASM's raw connection (whose own query takes any string) is
      * made in duckdb-tab.ts alone and handed to DuckDbEngine; the others connect to something else (named).</li>
-     * <li>FETCHES: each {@code fetch(}: the HTTP a host sends; a SQL API's statement (the warehouse's {@code submit}) is
-     * sent by engine-client/src/warehouse.ts alone (WarehouseEngine.arrowChunks, a PlannedSql: SUBMITS). Any
+     * <li>FETCHES: each {@code fetch(}: the HTTP a host sends; a SQL API's statement is sent by
+     * engine-client/src/warehouse.ts, the warehouse's {@code submit} (WarehouseEngine.arrowChunks, a PlannedSql: SUBMITS),
+     * and by engine-client/src/doors/snowflake.ts, a command's plan, each of its statements a PlannedSql. Any
      * XMLHttpRequest, WebSocket or sendBeacon is refused but in the files OTHER_HTTP_KEPT names: Node's stand-in that
      * answers DuckDB's extension requests, and the market demo's public crypto feed (a WebSocket that reaches no
      * database).</li>
@@ -366,6 +369,10 @@ class PlannedSqlTest {
             // (/api/lite/v1: grammar, typing, a query's plan and its run answered as typed rows), its one send
             Map.entry("engine-client/src/doors/lite-server.ts", List.of("fetch(`${this.#base}/lite/v1/${route}`")),
             Map.entry("engine-client/src/warehouse.ts", List.of("fetch(baseUrl.replace(/\\/+$/, '') + call.path")),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 6): Snowflake's SQL API, which a
+            // page sends a deployment's command to: its plan's statements as one request, then that request asked after,
+            // read or stopped
+            Map.entry("engine-client/src/doors/snowflake.ts", List.of("fetch(api + path")),
             // 2026-11-17 (the edge program's H7, the orchestrator's Q-b ruling): the store's one send, its url now the
             // caller's -- the store's routes and its user, asked of lite's store mount (GET /api/lite/v1/query/currentUser)
             Map.entry("query-store/src/client.ts", List.of("fetch(url")),
