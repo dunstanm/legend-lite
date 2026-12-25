@@ -363,6 +363,9 @@ public final class HistoryPlanner {
             throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
                     + " (--ignore-barrier), and it has none");
         }
+        Map<String, IngestBarrier.Feed> feeds = new LinkedHashMap<>();
+        reads.held.forEach((i, h) -> feeds.put(i, new IngestBarrier.Feed(h.ingest(), h.metadata(), reads.places.batch(
+                h.ingest()))));
         // one that a run goes on to waits too while a view it reads, of another ingest that may itself wait, has not landed
         List<IngestBarrier.First> first = new ArrayList<>();
         if (atItsBarrier == DeploymentCommand.AtItsBarrier.WAITS) {
@@ -372,14 +375,13 @@ public final class HistoryPlanner {
                 if (!v.ingest().equals(ingest) && mayWait.contains(v.ingest())) {
                     IngestDefinition of = ctx.findIngest(v.ingest()).orElseThrow();
                     first.add(new IngestBarrier.First(v.ingest() + "." + v.name(), tableOf(of, of.dataset(v.name())
-                            .orElseThrow(), connection), Objects.requireNonNull(reads.held.get(v.ingest())).metadata()));
+                            .orElseThrow(), connection), Objects.requireNonNull(feeds.get(v.ingest()))));
                 }
             }
         }
         IngestBarrier barrier = null;
         if (!ignored && (declared.ingest().barrier() != null || !first.isEmpty())) {
-            barrier = IngestBarrier.of(ctx, deployment, declared, atItsBarrier, reads.held.values().stream().map(h ->
-                    new IngestBarrier.Feed(h.ingest(), h.metadata(), reads.places.batch(h.ingest()))).toList(), first,
+            barrier = IngestBarrier.of(ctx, deployment, declared, atItsBarrier, List.copyOf(feeds.values()), first,
                     Batch.metadata(ordered.getFirst().table()), ordered.stream().map(Landing::name).toList());
         }
         Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"), barrier,

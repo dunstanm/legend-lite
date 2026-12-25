@@ -262,6 +262,27 @@ class HistoryPlannerTest {
                 .getMessage()).contains("waits for no ingest: its views read none but their own"));
     }
 
+    /** Whether a view that a refresh waits for has landed is asked by the batch the refresh holds, as its rows are read:
+     *  another run may land it meanwhile. */
+    @Test
+    void aViewWaitedForIsAskedByTheBatchTheRefreshHolds() {
+        String ingests = appended(TRADES) + "\nIngest t::Views autoTrigger=true barrier={latest | $latest->filter(r |"
+                + " !$r.is_new)->size() == 0} [ FIRST( |#I{t::Trades.TRADES}#->select(~[ID, QTY]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]\nIngest t::Next autoTrigger=true [ LAST("
+                + " |#I{t::Views.FIRST}#->latest()->select(~[ID, QTY]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            String said = String.valueOf(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views, t::Next", on), "t::D",
+                    "t::Next", Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS).root());
+            List<String> asked = java.util.regex.Pattern.compile("table_name\\W+= 'FIRST'.{0,60}",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL).matcher(said).results().map(
+                            java.util.regex.MatchResult::group).toList();
+            assertFalse(asked.isEmpty(), said);
+            for (String a : asked) {
+                assertTrue(a.toLowerCase(java.util.Locale.ROOT).matches("(?s).*and.*table_batch_id\\W+<=.*"), on + ": " + a);
+            }
+        }
+    }
+
     /** What a batch says of itself is held to the class its ingest names, member by member, each refusal by its name; one
      *  document is one text, however its members are ordered; and an ingest that names no class takes none. */
     @Test

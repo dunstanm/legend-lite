@@ -61,14 +61,17 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
     record Feed(String ingest, SqlDdl.CreateTable metadata, SqlSelect batch) {
     }
 
-    /** A view of an ingest that may itself wait, which the ingest's own read: its name, the one it is recorded by, and the
-     *  record of its ingest's batches. A load of that ingest's own files lands a batch, and none of its views. */
-    record First(String view, String recorded, SqlDdl.CreateTable metadata) {
+    /** A view of an ingest that may itself wait, which the ingest's own read: its name, the one it is recorded by, and
+     *  its ingest. A load of that ingest's own files lands a batch, and none of its views. */
+    record First(String view, String recorded, Feed of) {
 
+        /** By the batch the refresh holds, as its rows are read: another run may land the view meanwhile. */
         SqlExpr landed() {
-            return new SqlExpr.Exists(HistoryPlanner.Batch.select(HistoryPlanner.Batch.read(metadata, "m"),
-                    EqSame.ofThePlansOwn(HistoryPlanner.Batch.column("m", "table_name"), text(recorded)), List.of(
-                            HistoryPlanner.Batch.one())));
+            return new SqlExpr.Exists(HistoryPlanner.Batch.select(HistoryPlanner.Batch.read(of.metadata(), "m"),
+                    HistoryPlanner.Batch.and(EqSame.ofThePlansOwn(HistoryPlanner.Batch.column("m", "table_name"), text(
+                            recorded)), SqlExpr.Call.of(SqlFn.LESS_EQUAL, HistoryPlanner.Batch.column("m",
+                                    "table_batch_id"), new SqlExpr.ScalarSubquery(of.batch()))), List.of(
+                                            HistoryPlanner.Batch.one())));
         }
     }
 
