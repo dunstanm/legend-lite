@@ -1412,7 +1412,8 @@
     "//datacube:deephaven_feed_test",
     "//datacube:deephaven_flat_test",
     "//datacube:deephaven_market_test",
-    "//datacube:deephaven_test"
+    "//datacube:deephaven_test",
+    "//datacube:deephaven_views_test"
    ],
    "est_s": null,
    "waits_for": [
@@ -2125,7 +2126,8 @@
    "//datacube:deephaven_feed_test",
    "//datacube:deephaven_flat_test",
    "//datacube:deephaven_market_test",
-   "//datacube:deephaven_test"
+   "//datacube:deephaven_test",
+   "//datacube:deephaven_views_test"
   ],
   "edge_net": [
    "//compatibility/test-runner:update_edge_cases_test",
