@@ -109,7 +109,7 @@ own_corpus.matched:src/test/java/com/legend/catalogpreload/CatalogPreloadTest.ja
 
 own_corpus.matched:src/test/java/com/legend/compat/UpstreamDdlTextsTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/compat/UpstreamPrintsTest.java	6
+own_corpus.matched:src/test/java/com/legend/compat/UpstreamPrintsTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/compiler/InternalNativeCallTest.java	1
 
@@ -325,6 +325,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EqualityOfOptionalValues
 
 own_corpus.matched:src/test/java/com/legend/integration/ExtendedSetOverridesTest.java	16
 
+own_corpus.matched:src/test/java/com/legend/integration/FetchedArraysInAnyOrderTest.java	22
+
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
@@ -336,6 +338,8 @@ own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	29
+
+own_corpus.matched:src/test/java/com/legend/integration/GraphFetchOrderTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/integration/GroupAsAListTest.java	5
 
