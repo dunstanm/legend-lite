@@ -316,8 +316,13 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         String type = dialect.ddlType(c.type());
         String kept = "CAST(" + name(c) + " AS " + type + ")";
         boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
-        return document ? kept : either(kept + " IS NOT DISTINCT FROM " + name(c), kept, c, raise(
-                RaiseKind.VIEW_VALUE_CHANGED, view, c.name(), type));
+        return document ? kept : either(keeps(kept, c), kept, c, raise(RaiseKind.VIEW_VALUE_CHANGED, view, c.name(),
+                type));
+    }
+
+    /** Whether {@code kept}, the value named as {@code c} is as its column's type has it, is that value as it was. */
+    String keeps(String kept, SqlDdl.Column c) {
+        return kept + " IS NOT DISTINCT FROM " + name(c);
     }
 
     /** {@code raise} where a value of {@code c}'s type is wanted. */

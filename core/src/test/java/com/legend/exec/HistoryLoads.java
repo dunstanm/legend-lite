@@ -412,6 +412,11 @@ abstract class HistoryLoads {
         return true;
     }
 
+    /** Whether the database keeps a whole number of any size in a column of whole numbers. */
+    boolean keepsAWholeNumberOfAnySize() {
+        return false;
+    }
+
     /** Whether the database refuses a second row with a key that a table of its own has. */
     boolean holdsRowsToAKey() {
         return true;

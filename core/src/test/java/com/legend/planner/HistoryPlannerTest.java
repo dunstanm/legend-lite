@@ -610,6 +610,43 @@ class HistoryPlannerTest {
         }
     }
 
+    /** Where a batch is one text, its session is in a schema, and a table whose name says none is read there. A refresh
+     *  names other ingests' tables: its session is where such tables are kept, as each one's load is, whenever it names
+     *  one, and in its own ingest's schema where every table it names says its own. */
+    @Test
+    void aRefreshInOneTextReadsATableWithNoSchemaWhereItsLoadKeepsIt() {
+        String views = " [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ] writeMode=BatchMilestoned;"
+                + " EVERY( |#I{t::Trades.TRADES|incoming}#->select(~[ID, QTY]) ) writeMode=AppendOnly; ]";
+        java.util.function.BiFunction<String, String, List<String>> texts = (feed, grouped) -> {
+            ExecutionPlan plan = HistoryPlanner.refresh(model(feed + "\nIngest t::Views" + grouped + views,
+                    "t::Trades, t::Views", "t::Cloud"), "t::D", "t::Views", Set.of());
+            return List.of(PlanJson.write(plan), text(plan));
+        };
+        // the feed's load keeps its tables where a name with no schema is read
+        assertTrue(PlanJson.write(HistoryPlanner.load(model(appended(TRADES), "t::Trades", "t::Cloud"), "t::D", "t::Trades",
+                Map.of("TRADES", file("a.csv", "a")), Set.of(), null)).contains("BEGIN USE SCHEMA \\\"PUBLIC\\\";"));
+        // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
+        // where the feed's tables are, which the text names with no schema
+        List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
+        assertTrue(mixed.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"VIEWS\\\"; USE SCHEMA"
+                + " \\\"PUBLIC\\\"; END"), mixed.getFirst());
+        for (String named : List.of("Create Table if not exists \"TRADES\"(", "Create Table if not exists"
+                + " \"BATCH_LOCK_T__TRADES\"(", "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
+                "Create Table if not exists \"VIEWS\".\"BIG\"(", "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ",
+                "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
+            assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
+        }
+        // each in a group of its own: every table says its schema, and the session is in the views' own
+        List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
+        assertTrue(apart.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"FEED\\\"; CREATE SCHEMA IF NOT EXISTS"
+                + " \\\"VIEWS\\\"; USE SCHEMA \\\"VIEWS\\\"; END"), apart.getFirst());
+        assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
+                apart.getLast());
+        // neither in a group: the session is where both are
+        List<String> bare = texts.apply(appended(TRADES), "");
+        assertTrue(bare.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), bare.getFirst());
+    }
+
     /** A view's table is held to what a dataset's is, when its deployment is checked: a partition its key holds, a
      *  name the database keeps whole, a table of its own. And its function's columns are held to their names when a
      *  refresh is planned. */

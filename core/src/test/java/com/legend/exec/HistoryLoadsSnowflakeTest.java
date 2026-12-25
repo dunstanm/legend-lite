@@ -171,6 +171,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
+    boolean keepsAWholeNumberOfAnySize() {
+        return true;
+    }
+
+    @Override
     boolean holdsRowsToAKey() {
         return false;
     }

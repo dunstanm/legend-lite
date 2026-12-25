@@ -239,8 +239,8 @@ abstract class HistoryViews {
         }
     }
 
-    /** A view that groups: its whole-number sums are kept as a dataset's Integer is, its decimals in their own scale,
-     *  and a group that no longer has rows is closed. */
+    /** A view that groups: its whole-number sums are kept as a dataset's Integer is, one past its 64 bits refused, its
+     *  decimals in their own scale, and a group that no longer has rows is closed. */
     @Test
     void aViewThatGroupsKeepsWhatItsFunctionAnswers() throws Exception {
         HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], DESK: Varchar(4)[1], N: BigInt, PX: Decimal(10,2) )"
@@ -258,6 +258,14 @@ abstract class HistoryViews {
                 "SELECT desk, cnt, n, top, lake_in_id, lake_out_id FROM by_desk ORDER BY desk, lake_in_id"));
         assertEquals(List.of("DESK,CNT,N,TOP", "x,2,5,2.25"), p.query("|#I{t::Views.BY_DESK}#->latest()->select(~[DESK, CNT,"
                 + " N, TOP])"));
+        // a sum past the 64 bits its column keeps: the database's own refusal, or lite's by name where the database
+        // keeps a whole number of any size; nothing lands
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX\na,x,9223372036854775807,1.50\nb,x,9223372036854775807,2.25\n");
+        List<String> before = p.everything();
+        String past = HistoryLoads.refused("a sum past 64 bits", () -> p.refresh("t::Views"));
+        assertTrue(!on.keepsAWholeNumberOfAnySize() || past.contains("the view BY_DESK: its function gives a value in the"
+                + " column N that its table, which keeps the column as BIGINT, would change"), past);
+        assertEquals(before, p.everything());
     }
 
     /** A view's table keeps each value as its function answers it, or the batch is refused by name: rows and their

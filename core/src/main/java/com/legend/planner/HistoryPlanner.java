@@ -1795,7 +1795,14 @@ public final class HistoryPlanner {
                             beside.add(its);
                         }
                     }
-                    landing.enters(schema(), beside, List.of()).forEach(entering::statement);
+                    // a table whose name says no schema is read where the session is: the refresh's is where such
+                    // tables are kept, as the load of each is, wherever its own ingest's are
+                    SqlDdl.CreateSchema own = schema();
+                    if (own != null && r.read().stream().anyMatch(k -> k.table().schema() == null)) {
+                        beside.add(own);
+                        own = null;
+                    }
+                    landing.enters(own, beside, List.of()).forEach(entering::statement);
                     makeTables();
                     r.read().forEach(k -> acts.add(new LandingInOneText.Act.Kept(k.table(), k.laid(), k.open())));
                     for (Held h : r.held()) {

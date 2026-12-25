@@ -132,7 +132,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
 
     /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
      *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. {@code beside}: the
-     *  schemas of the tables a refresh reads, each made where it is missing. */
+     *  other schemas of the tables a refresh names, each made where it is missing. */
     public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
             List<Sent> files);
 

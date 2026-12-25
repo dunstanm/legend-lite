@@ -176,17 +176,34 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         };
     }
 
-    /** The table a view's rows wait in: each column by its name as written, and no key, which the database would not
-     *  hold it to. Its digest is worked out as the rows are put there. */
+    /** The table a view's rows wait in, with its digest's column, which is worked out as the rows are put there. */
     private String waiting(Act.Waiting w) {
         Digest compared = w.digest();
-        List<SqlDdl.Column> columns = new ArrayList<>(w.staged().columns().stream().map(c -> new SqlDdl.Column(c.name(), true,
-                c.type(), c.primaryKey() || c.notNull(), false)).toList());
-        if (compared != null) {
-            columns.add(new SqlDdl.Column(compared.column().name(), true, compared.column().type(), false, false));
-        }
         return (compared != null && md5(compared.of()).contains(DIGITS) ? MAKE_DIGITS : "") + dialect.render(
-                new SqlDdl.CreateTable(null, w.staged().table(), NameQuoting.BARE, columns, true)) + " ";
+                compared == null ? w.staged() : w.staged().with(new SqlDdl.Column(compared.column().name(), true,
+                        compared.column().type(), false, false))) + " ";
+    }
+
+    /** {@inheritDoc} And one its column holds: every size of whole number is the same column there, which keeps one
+     *  of any. */
+    @Override
+    String keeps(String kept, SqlDdl.Column c) {
+        String same = super.keeps(kept, c);
+        if (!(c.type() instanceof SqlDdl.ColumnType.Plain p)) {
+            return same;
+        }
+        return switch (p.kind()) {
+            case BIGINT -> same + inSize(kept, Long.MIN_VALUE, Long.MAX_VALUE);
+            case INTEGER -> same + inSize(kept, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            case SMALLINT -> same + inSize(kept, Short.MIN_VALUE, Short.MAX_VALUE);
+            case TINYINT -> same + inSize(kept, Byte.MIN_VALUE, Byte.MAX_VALUE);
+            case VARCHAR, FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, JSON, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER,
+                    DISTINCT, ARRAY, OBJECT -> same;
+        };
+    }
+
+    private static String inSize(String number, long least, long most) {
+        return " AND (" + number + " IS NULL OR " + number + " BETWEEN " + least + " AND " + most + ")";
     }
 
     /** A view's rows, each column by its place in its function's statement. */
