@@ -18,10 +18,20 @@ Each object of a path is checked once, on its plain path: until then the stateme
 A date read through a list is read as any date of a JSON source is (`ListEncodings.valuesIn`): by its own offset, and
 refused where the database would cut its digits.
 
-A list projected (`project([x|$x.tags], ['t'])`) has a row for each value, and one with an empty cell where it has none,
-as any to-many property has. Lite put the list in one cell, for a list of plain values too.
-Two lists projected side by side are refused by name, as two to-many values in one projection are: which value of one
-stands beside which of the other is not said. Lite put each in its cell.
+A list projected (`project([x|$x.key, x|$x.tags], ['k', 't'])`) has a row for each value, in the JSON's order: the
+record's, then the value's in its list. An empty list has one row with an empty cell. So does a list a function gives of
+one (`sort()`, `distinct()`, `concatenate`, `map`, an `if`), and a `take` or a `slice` keeps the first of those rows
+(`DataSources.elements`: each value read beside its place in the list). A query's `map` over the property is a map of the
+list (`Substitution.listOfADocument`): it was applied to the list as to one value, a raw error of DuckDB's. Lite put the list in one cell, for a list of
+plain values too, but for `concatenate`, whose rows came in no order.
+
+legend-engine was asked (4.145.0) and answers none of these: any projection over a JSON connection is refused, "Found
+unexpected connection type for TabularDataSet Query: JsonModelConnection" (F178). What this stands on is its own Pure:
+`meta::pure::tds::project` (`core/pure/tds/tds.pure`, line 321) maps the objects in order, and for each column gives a row
+for each value, or one row with `TDSNull` where there is none. The stress corpus's rows, by its calculator, are the same.
+
+Two lists side by side are refused by name, as two to-many values in one projection are. That same Pure gives every value
+of the one with every value of the other. Lite put each list in its cell.
 
 **Measured.** 50 transforms over such a class, asked of legend-engine 4.145.0 and of lite, over a record that has
 everything, one with empty lists, one without them and one with nulls:
@@ -41,8 +51,12 @@ is no value, a required one raises.
 
 In the stress corpus 28 refused tests answer the rows they expect, and none turns wrong.
 
+**Left.** Two lists side by side, as Pure combines them. SQLite, MariaDB, MySQL and BigQuery read a list's values by
+position and write the list again for each read, so this projection's statement is long there (one list of plain values: 400
+characters on DuckDB, 5,500 on SQLite).
+
 **Refused by name.** A list of objects as a value (`$src.firms->size()`, a fetched child); `map` and `filter` over a list
-inside a transform; a computed property of each object; an association's end read through a list. H2 refuses these lists
+inside a transform, `filter`, `take` and `drop` over one in a query's column; a computed property of each object; an association's end read through a list. H2 refuses these lists
 as it refuses lists elsewhere: its floor file has a line for each test.
 
 **Seen beside it, open.**
@@ -57,4 +71,6 @@ as it refuses lists elsewhere: its floor file has a line for each test.
 `aPropertyIsReadThroughAListOfObjects`, `aReadThroughAListOfObjectsIsComputedOver`,
 `aDateOfAnObjectOfAListIsReadWithItsOffset`, `anObjectOfAListIsWhatItsClassSays`, `whatIsRequiredIsRequiredOfTheObjectAbove`,
 `theChecksOfAPathAreWrittenOnce`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
-`aProjectedListHasARowForEachValue`, `aListOfObjectsAsAValueIsRefused`.
+`aProjectedListHasARowForEachValue`, `theFirstRowsOfAProjectedList`, `aListOfObjectsAsAValueIsRefused`.
+`DataSourcesDeliveryTest.aProjectedListIsOrderedByItsRecordsPlaceThenItsElementsOnEveryDatabase`: the order in each
+database's SQL. H2 refuses a list as rows by name.

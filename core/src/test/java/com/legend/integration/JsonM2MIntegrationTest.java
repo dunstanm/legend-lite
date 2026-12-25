@@ -524,21 +524,55 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a projected list has a row for each value, and one with none where the list is empty")
+    @DisplayName("a projected list has a row for each value, in the JSON's order, and one with none where the list is empty")
     void aProjectedListHasARowForEachValue() {
-        for (List<String> asked : List.of(List.of("$src.tags", "[null, null, x, yy]"),
-                List.of("$src.main.tags", "[m, null, null]"), List.of("$src.firms.address.lines", "[1, 2, null, null]"),
-                List.of("$src.firms.code", "[F, G, null, null]"))) {
-            assertEquals(asked.get(1), Lean.run(orders("String[*]", asked.get(0), ORDERS),
-                    "m::Out.all()->project([x|$x.p], ['p'])", "m::R", connection).rows().stream()
-                    .map(r -> String.valueOf(r.get(0))).sorted().toList().toString(), asked.get(0));
-        }
-        assertEquals(List.of(List.of("yy")), Lean.run(orders("String[*]", "$src.tags", ORDERS),
-                "m::Out.all()->project([x|$x.p], ['p'])->filter(r|$r.getString('p') == 'yy')", "m::R", connection).rows());
-        // two lists side by side have no one row for each value
+        assertProjected("$src.tags", "", "a 2, a 1, a 3, b 6, b 7, c null, d 8, d 1");
+        assertProjected("$src.firms.tags", "", "a m, a n, a n, b k, c null, d null");
+        assertProjected("$src.main.tags", "", "a q, a p, b null, c null, d r");
+        // what a function gives of a list is a list too
+        assertProjected("$src.tags->sort()", "", "a 1, a 2, a 3, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.firms.tags->distinct()", "", "a m, a n, b k, c null, d null");
+        assertProjected("$src.tags->concatenate('z')", "", "a 2, a 1, a 3, a z, b 6, b 7, b z, c z, d 8, d 1, d z");
+        assertProjected("if($src.key == 'a', |$src.tags, |$src.main.tags)", "", "a 2, a 1, a 3, b null, c null, d r");
+        // and in the query
+        assertProjected("$src.tags", "$x.p->map(t|$t + '!')", "", "a 2!, a 1!, a 3!, b 6!, b 7!, c null, d 8!, d 1!");
+        assertProjected("$src.tags", "$x.p->sort()", "", "a 1, a 2, a 3, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.firms.tags", "$x.p->distinct()", "", "a m, a n, b k, c null, d null");
+        // two lists side by side are not combined yet
         assertRaises("two many-valued TDS columns in one project", String.valueOf(assertThrows(
-                com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", ORDERS),
+                com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", LISTS),
                         "m::Out.all()->project([x|$x.p, x|$x.p], ['p', 'q'])", "m::R", connection)).getMessage()));
+    }
+
+    @Test
+    @DisplayName("the first rows of a projected list are the JSON's first, wherever they are taken")
+    void theFirstRowsOfAProjectedList() {
+        assertProjected("$src.tags", "->take(2)", "a 2, a 1");
+        assertProjected("$src.tags", "->slice(2, 5)", "a 3, b 6, b 7");
+        assertProjected("$src.tags", "->filter(r|$r.getString('k') != 'a')->take(2)", "b 6, b 7");
+        assertProjected("$src.tags", "->take(4)->filter(r|$r.getString('p') != '1')", "a 2, a 3, b 6");
+        assertProjected("$src.tags", "->take(5)->take(3)", "a 2, a 1, a 3");
+        assertProjected("$src.tags", "->take(7)->restrict('p')->distinct()->take(5)", "2, 1, 3, 6, 7");
+        assertProjected("$src.tags", "->filter(r|$r.isNotNull('p'))->sort(desc('p'))->take(2)", "d 8, b 7");
+    }
+
+    private static final String LISTS = """
+            [{"key":"a","tags":["2","1","3"],"main":{"code":"M","size":1,"tags":["q","p"]},
+            "firms":[{"code":"F","size":1,"tags":["m","n"]},{"code":"G","size":2,"tags":["n"]}]},
+            {"key":"b","tags":["6","7"],"main":{"code":"M","size":1},"firms":[{"code":"H","size":1,"tags":["k"]}]},
+            {"key":"c","tags":[],"main":{"code":"M","size":1}},
+            {"key":"d","tags":["8","1"],"main":{"code":"M","size":1,"tags":["r"]},"firms":[]}]""".replace("\n", "");
+
+    /** The rows, in order, of each order's key beside its list {@code p}, mapped to {@code transform}. */
+    private void assertProjected(String transform, String then, String rows) {
+        assertProjected(transform, "$x.p", then, rows);
+    }
+
+    private void assertProjected(String transform, String column, String then, String rows) {
+        assertEquals(rows, Lean.run(orders("String[*]", transform, LISTS), "m::Out.all()->project([x|$x.k, x|" + column
+                + "], ['k', 'p'])" + then, "m::R", connection).rows().stream()
+                .map(r -> r.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(" ")))
+                .collect(java.util.stream.Collectors.joining(", ")), transform + " " + column + then);
     }
 
     @Test
@@ -682,10 +716,10 @@ class JsonM2MIntegrationTest {
                 Class m::Order extends m::Keyed
                 { tags: String[*]; counts: Integer[*]; prices: Float[*]; flags: Boolean[*]; days: StrictDate[*];
                   colors: m::Color[*]; firms: m::Firm[*]; partners: m::Firm[1..*]; main: m::Firm[1]; best: m::Firm[0..1]; }
-                Class m::Out { p: String[1]; }
+                Class m::Out { k: String[1]; p: String[1]; }
                 ###Mapping
-                Mapping m::Outs ( m::Out: Pure { ~src m::Order p: $src.key } )
-                """.replace("m::Out { p: String[1]; }", "m::Out { p: " + type + "; }").replace("$src.key", transform)
+                Mapping m::Outs ( m::Out: Pure { ~src m::Order k: $src.key, p: $src.key } )
+                """.replace("p: String[1]; }", "p: " + type + "; }").replace("p: $src.key", "p: " + transform)
                 + runtime("R", "m::Outs", "m::Order", json);
     }
 

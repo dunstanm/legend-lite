@@ -114,13 +114,32 @@ final class VariantShapes {
         return null;
     }
 
-    /** Whether {@code spec} reads a list out of a JSON document: a property's own values, or one property of each object
-     *  of a list. */
+    /** Whether {@code spec} is a list read out of a JSON document (a property's own values, or one property of each
+     *  object of a list) or what a function gives of one, a list too ({@code $src.tags->sort()}). */
     static boolean listOfADocument(TypedSpec spec) {
-        return spec.info().multiplicity().requireBounded("lowering").isMany()
-                && (spec instanceof TypedPropertyAccess && variantCastBase(spec) != null
-                        || spec instanceof com.legend.compiler.spec.typed.TypedNativeCall n
-                                && com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(n.callee().id()));
+        if (!spec.info().multiplicity().requireBounded("lowering").isMany()) {
+            return false;
+        }
+        return switch (spec) {
+            case TypedPropertyAccess p -> variantCastBase(p) != null;
+            case com.legend.compiler.spec.typed.TypedNativeCall n ->
+                    com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(n.callee().id())
+                            || n.args().stream().anyMatch(VariantShapes::listOfADocument);
+            case com.legend.compiler.spec.typed.TypedCast c -> listOfADocument(c.source());
+            case com.legend.compiler.spec.typed.TypedMap m -> listOfADocument(m.source());
+            case com.legend.compiler.spec.typed.TypedFilter f -> listOfADocument(f.source());
+            case com.legend.compiler.spec.typed.TypedSort o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedSortBy o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedDistinct o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedLimit o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedDrop o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedSlice o -> listOfADocument(o.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate c -> listOfADocument(c.left())
+                    || listOfADocument(c.right());
+            case com.legend.compiler.spec.typed.TypedIf i -> listOfADocument(PureSql.thunkBody(i.thenBranch()))
+                    || i.elseBranch().map(PureSql::thunkBody).filter(VariantShapes::listOfADocument).isPresent();
+            default -> false;
+        };
     }
 
     /** A list of a document's objects used as a value, which no read makes yet. */
