@@ -200,10 +200,14 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
-    public List<String> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows) {
-        String typed = typed(staged, rows);
-        return List.of(dialect.render(digest == null ? staged : staged.with(digest.column())), "INSERT INTO "
-                + named(staged) + " " + (digest == null ? typed : "SELECT *, " + md5(digest.of()) + " FROM (" + typed + ")"));
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        return List.of(plain(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                dialect.collectingRaises(() -> {
+                    String typed = typed(staged, rows, view);
+                    return plain("INSERT INTO " + named(staged) + " " + (digest == null ? typed : "SELECT *, "
+                            + md5(digest.of()) + " FROM (" + typed + ")"));
+                }));
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {

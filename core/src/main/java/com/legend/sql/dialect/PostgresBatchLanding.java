@@ -48,16 +48,17 @@ final class PostgresBatchLanding extends LandingInSteps {
 
     /** {@inheritDoc} Its key is added once it is filled, as a file's is. */
     @Override
-    public List<String> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows) {
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
         List<SqlDdl.Column> columns = staged.columns();
-        List<String> all = new ArrayList<>(List.of("CREATE TEMPORARY TABLE " + named(staged) + " (" + (digest == null
-                ? columns.stream() : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c -> name(c) + " "
-                        + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")", "INSERT INTO " + named(staged)
-                                + " SELECT v.*" + (digest == null ? "" : ", " + md5(digest.of())) + " FROM (" + typed(staged,
-                                        rows) + " OFFSET 0) v"));
+        List<RenderedStatement> all = new ArrayList<>(List.of(plain("CREATE TEMPORARY TABLE " + named(staged) + " ("
+                + (digest == null ? columns.stream() : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c ->
+                        name(c) + " " + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"),
+                dialect.collectingRaises(() -> plain("INSERT INTO " + named(staged) + " SELECT v.*" + (digest == null ? ""
+                        : ", " + md5(digest.of())) + " FROM (" + typed(staged, rows, view) + " OFFSET 0) v"))));
         String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name).collect(Collectors.joining(", "));
         if (!key.isEmpty()) {
-            all.add("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")");
+            all.add(plain("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")"));
         }
         return List.copyOf(all);
     }

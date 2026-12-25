@@ -333,8 +333,7 @@ public final class HistoryPlanner {
 
         /** {@code rows}, a view's statement, held to what rows computed once and kept can be: whatever its function is
          *  written with, it asks the database for no clock, no reader and no value drawn afresh, since a batch worked out
-         *  again would then be other rows; and the table, which keeps each column of a concatenate in the type of its
-         *  first part, keeps every part's values as they are ({@link #keptWhole}). */
+         *  again would then be other rows. */
         private static void keptAgain(String where, SqlQuery rows) {
             new com.legend.sql.SqlRewriter() {
                 @Override
@@ -353,46 +352,7 @@ public final class HistoryPlanner {
                     }
                     return e;
                 }
-
-                @Override
-                protected SqlQuery union(com.legend.sql.SqlUnion u) {
-                    for (int i = 0; i < u.outputs().size(); i++) {
-                        SqlType first = u.branches().getFirst().outputs().get(i).type();
-                        for (SqlQuery part : u.branches()) {
-                            SqlType its = part.outputs().get(i).type();
-                            if (!keptWhole(first, its)) {
-                                throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
-                                        + "'s function concatenates rows whose column '" + u.outputs().get(i).name()
-                                        + "' is " + said(first) + " in one part and " + said(its)
-                                        + " in another: a view's table keeps a column in one type, and a refresh does"
-                                        + " not choose one that holds both so far" + (first instanceof SqlType.Decimal
-                                                && its instanceof SqlType.Decimal ? " (round the column to one number"
-                                                        + " of decimal places in each part)" : ""));
-                            }
-                        }
-                    }
-                    return u;
-                }
             }.rewrite(rows);
-        }
-
-        /** Whether a column kept as {@code kept} takes a value of {@code other} as it is or not at all: a whole number
-         *  past its width and a decimal past its digits are refused by the database as the batch lands, where a decimal
-         *  of another scale would be rounded and kept. */
-        private static boolean keptWhole(SqlType kept, SqlType other) {
-            if (kept instanceof SqlType.Decimal a && other instanceof SqlType.Decimal b) {
-                return a.scale() == b.scale();
-            }
-            return kept.equals(other) || whole(kept) && whole(other);
-        }
-
-        private static boolean whole(SqlType type) {
-            return type == SqlType.Scalar.INTEGER || type == SqlType.Scalar.BIGINT || type == SqlType.Scalar.HUGEINT;
-        }
-
-        private static String said(SqlType type) {
-            return type instanceof SqlType.Decimal d ? "DECIMAL(" + d.precision() + "," + d.scale() + ")"
-                    : String.valueOf(type);
         }
 
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
@@ -1498,7 +1458,8 @@ public final class HistoryPlanner {
             write(new SqlDml.CreateTempTableAs(ROWS, SqlSelect.starOf(new SqlSource.Subselect(view.rows(), "f", null))
                     .withWhere(numbered()), l.own().stream().map(SqlDdl.Column::name).toList(), false));
             landing.staged(temporary(l.staged(), l.brought()), l.change().compares() ? l.digest() : null, temporary(ROWS,
-                    l.own())).forEach(s -> effect("a view's rows", s));
+                    l.own()), l.table().table()).forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.sql(s, dialect,
+                            target), null)));
             drop(ROWS);
         }
 

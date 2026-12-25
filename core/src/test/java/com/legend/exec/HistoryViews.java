@@ -259,32 +259,65 @@ abstract class HistoryViews {
                 + " N, TOP])"));
     }
 
-    /** A view of rows and their totals: a sum is wider than what it sums, and the table keeps both parts' values as they
-     *  are; a decimal rounded to its column's places is kept beside it; and a total past the digits its column keeps is
-     *  the database's refusal, of which nothing lands. */
+    /** A view's table keeps each value as its function answers it, or the batch is refused by name: rows and their
+     *  totals, whichever comes first, a sum being wider than what it sums; a decimal of more places than its column
+     *  keeps, which would be rounded, refused where one rounded by the function lands; and a total past the digits its
+     *  column keeps, the database's own refusal. Nothing of a refused batch lands. */
     @Test
-    void aViewOfRowsAndTheirTotalsKeepsBoth() throws Exception {
+    void aViewsTableKeepsWhatItsFunctionAnswersOrRefusesTheBatch() throws Exception {
         String rows = "#I{t::Feed.T}#->latest()";
-        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], DESK: Varchar(4)[1], N: BigInt, PX: Decimal(10,2),"
-                + " Q: Decimal(10,4)[1] ) pk=[ ID ]; ]", "[ WITH_TOTALS( |" + rows + "->select(~[ID, N, PX])->concatenate("
-                        + rows + "->groupBy(~[DESK], ~[N: x | $x.N : y | $y->sum(), PX: x | $x.PX : y | $y->sum()])"
-                        + "->rename(~DESK, ~ID)) ) pk=[ ID ] writeMode=BatchMilestoned;"
-                        + " ROUNDED( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
-                        + "->filter(r | $r.ID != 'a')->extend(~R: r | $r.Q->round(2))->select(~[ID, R])->rename(~R, ~PX)) )"
-                        + " pk=[ ID ] writeMode=BatchMilestoned; ]");
+        String feed = "[ T( ID: Varchar(4)[1], DESK: Varchar(4)[1], N: BigInt, PX: Decimal(10,2), Q: Decimal(10,4)[1],"
+                + " D: Decimal(30,20) ) pk=[ ID ]; ]";
+        String kept = " pk=[ ID ] writeMode=BatchMilestoned;";
+        String totals = rows + "->groupBy(~[DESK], ~[N: x | $x.N : y | $y->sum(), PX: x | $x.PX : y | $y->sum()])"
+                + "->rename(~DESK, ~ID)";
+        String fine = rows + "->groupBy(~[DESK], ~[PX: x | $x.D : y | $y->sum()])->rename(~DESK, ~ID)";
+        String each = rows + "->select(~[ID, D])->rename(~D, ~PX)";
+        String rounded = "->extend(~R: r | $r.Q->round(2))->select(~[ID, R])->rename(~R, ~PX)";
+        HistoryLoads.Project p = project(feed, "[ ROWS_FIRST( |" + rows + "->select(~[ID, N, PX])->concatenate(" + totals
+                + ") )" + kept + " TOTALS_FIRST( |" + totals + "->concatenate(" + rows + "->select(~[ID, N, PX])) )" + kept
+                + " ROUNDED( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')" + rounded + ") )" + kept
+                + " FINE( |" + each + "->concatenate(" + fine + ") )" + kept + " ]");
         if (!lands(p)) {
             return;
         }
-        p.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q\na,x,1,1.50,0.0001\nb,x,2,2.25,2.2567\nc,y,5,0.10,7.0049\n");
-        assertEquals(List.of("ROUNDED,1,false,3,3,0,0,t::Feed 1", "WITH_TOTALS,1,false,5,5,0,0,t::Feed 1"),
-                p.refresh("t::Views"));
-        assertEquals(List.of("a,1,1.50", "b,2,2.25", "c,5,0.10", "x,3,3.75", "y,5,0.10"), p.rows(
-                "SELECT id, n, px FROM with_totals ORDER BY id"));
+        String first = "ID,DESK,N,PX,Q,D\na,x,1,1.50,0.0001,1.12345678901234567891\nb,x,2,2.25,2.2567,"
+                + "2.12345678901234567891\nc,y,5,0.10,7.0049,0.5\n";
+        p.loadOf("t::Feed", "T", first);
+        assertEquals(List.of("FINE,1,false,5,5,0,0,t::Feed 1", "ROUNDED,1,false,3,3,0,0,t::Feed 1",
+                "ROWS_FIRST,1,false,5,5,0,0,t::Feed 1", "TOTALS_FIRST,1,false,5,5,0,0,t::Feed 1"), p.refresh("t::Views"));
+        // a column is kept in the type its plan gives it, which is not everywhere the function's own: the numbers are
+        for (String view : List.of("rows_first", "totals_first")) {
+            assertEquals(List.of("a,1,1.50", "b,2,2.25", "c,5,0.10", "x,3,3.75", "y,5,0.10"), p.rows(
+                    "SELECT id, n, CAST(px AS DECIMAL(10,2)) FROM " + view + " ORDER BY id"), view);
+        }
         assertEquals(List.of("a,1.50", "b,2.26", "c,7.00"), p.rows("SELECT id, px FROM rounded ORDER BY id"));
-        p.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q\na,x,1,99999999.99,0.0001\nb,x,2,99999999.99,2.2567\n");
+        assertEquals(List.of("a,1.12345678901234567891", "b,2.12345678901234567891", "c,0.50000000000000000000",
+                "x,3.24691357802469135782", "y,0.50000000000000000000"), p.rows("SELECT id, px FROM fine ORDER BY id"));
+        // a total past the digits its column keeps
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,99999999.99,0.0001,1\nb,x,2,99999999.99,2.2567,1\n");
         List<String> before = p.everything();
         assertThrows(RuntimeException.class, () -> p.refresh("t::Views"));
         assertEquals(before, p.everything());
+        // a value its column would round: the totals first, kept in fewer places than the rows have; and two scales
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put("PLACES( |" + fine + "->concatenate(" + each + ") )" + kept, "the view PLACES: its function gives a value"
+                + " in the column PX that its table, which keeps the column as ");
+        refused.put("SCALES( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')->select(~[ID, Q])->rename(~Q, ~PX)) )" + kept, "the view SCALES: its function"
+                        + " gives a value in the column PX that its table, which keeps the column as ");
+        for (Map.Entry<String, String> view : refused.entrySet()) {
+            HistoryLoads.Project q = project(feed, "[ " + view.getKey() + " ]");
+            q.loadOf("t::Feed", "T", first);
+            List<String> had = q.everything();
+            DataError e = assertThrows(DataError.class, () -> q.refresh("t::Views"), view.getKey());
+            assertTrue(HistoryLoads.said(String.valueOf(e.getMessage())).contains(view.getValue()), e.getMessage());
+            assertEquals(had, q.everything(), view.getKey());
+            // the same view over values its column keeps
+            q.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,1.50,0.0001,1.5\nb,x,2,2.25,2.2500,2.25\n");
+            assertEquals(1, q.refresh("t::Views").size(), view.getKey());
+        }
     }
 
     /** A view whose function gives no rows is refused unless the command says it may; one that gives a key twice is
@@ -356,7 +389,7 @@ abstract class HistoryViews {
     /** What a refresh does not land is refused by name as its plan is made. */
     @Test
     void whatARefreshDoesNotLandIsRefusedByName() throws Exception {
-        String t = "[ T( ID: Varchar(4)[1], N: BigInt, P: Decimal(10,2), Q: Decimal(10,4) ) pk=[ ID ]; ]";
+        String t = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
         String kept = ": a view's rows are computed once and kept, and a batch of them worked out again would be other rows";
         Map<String, String> refused = new java.util.LinkedHashMap<>();
         refused.put("[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) writeMode=AppendOnly; ]",
@@ -382,13 +415,6 @@ abstract class HistoryViews {
                 + " writeMode=BatchMilestoned; ]",
                 "the view t::Views.V's function reads the record of a dataset's batches (|metadata), which a refresh"
                         + " does not read as of a batch yet");
-        // a column of two scales in the two parts of a concatenate: the table would keep it in the first's
-        refused.put("[ V( |#I{t::Feed.T}#->latest()->select(~[ID, P])->concatenate(#I{t::Feed.T}#->latest()->select(~[ID, Q])"
-                + "->rename(~Q, ~P)) ) pk=[ ID ] writeMode=BatchMilestoned; ]",
-                "the view t::Views.V's function concatenates rows whose column 'P' is DECIMAL(10,2) in one part and"
-                        + " DECIMAL(10,4) in another: a view's table keeps a column in one type, and a refresh does not"
-                        + " choose one that holds both so far (round the column to one number of decimal places in each"
-                        + " part)");
         for (Map.Entry<String, String> view : refused.entrySet()) {
             HistoryLoads.Project p = project(t, view.getKey());
             if (!lands(p)) {

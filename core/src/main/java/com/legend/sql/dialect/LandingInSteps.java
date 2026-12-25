@@ -46,16 +46,29 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
     public abstract Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file);
 
     /** The statements that make {@code staged}, a table of the session's own, and fill it from {@code rows}, another of
-     *  them that holds its columns by their names ({@link #typed}): made as {@link #staging} makes a file's, so one key
-     *  in two of its rows is refused. {@code digest}: one more column, after them, or null. A view's rows are staged so,
-     *  as a file's are read. */
-    public abstract List<String> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows);
+     *  them that holds {@code view}'s columns by their names ({@link #typed}): made as {@link #staging} makes a file's, so
+     *  one key in two of its rows is refused. {@code digest}: one more column, after them, or null. A view's rows are
+     *  staged so, as a file's are read. */
+    public abstract List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest,
+            SqlDdl.CreateTable rows, String view);
+
+    /** {@code text}, a statement that raises nothing. */
+    static RenderedStatement plain(String text) {
+        return new RenderedStatement(text, List.of());
+    }
 
     /** {@code rows}' rows, each value as its column of {@code staged} keeps it: what is compared is then what the table
-     *  holds. */
-    final String typed(SqlDdl.CreateTable staged, SqlDdl.CreateTable rows) {
-        return "SELECT " + staged.columns().stream().map(c -> "CAST(" + name(c) + " AS " + dialect.ddlType(c.type())
-                + ") AS " + name(c)).collect(Collectors.joining(", ")) + " FROM " + named(rows);
+     *  holds. A value its column would change is refused as {@code view}'s, as a file's value is that its column does
+     *  not hold: the column's type is the plan's word for what the database computes, which the database may not
+     *  keep to. A document is kept as it is written. */
+    final String typed(SqlDdl.CreateTable staged, SqlDdl.CreateTable rows, String view) {
+        return "SELECT " + staged.columns().stream().map(c -> {
+            String type = dialect.ddlType(c.type());
+            String kept = "CAST(" + name(c) + " AS " + type + ")";
+            boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
+            return (document ? kept : either(kept + " IS NOT DISTINCT FROM " + name(c), kept, c, raise(
+                    RaiseKind.VIEW_VALUE_CHANGED, view, c.name(), type))) + " AS " + name(c);
+        }).collect(Collectors.joining(", ")) + " FROM " + named(rows);
     }
 
     /** A staged table's making and its filling. */

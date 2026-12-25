@@ -105,6 +105,9 @@ public enum RaiseKind {
     /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
      *  Operands: the access point, and the name. */
     DEPLOYED_NAME_TAKEN,
+    /** A value a materialized view's function gives that the view's table would not keep as it is: its column's type
+     *  would round or cut it. Operands: the view, the column, the column's type. */
+    VIEW_VALUE_CHANGED,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

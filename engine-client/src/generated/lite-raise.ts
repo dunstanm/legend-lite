@@ -187,6 +187,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   DEPLOYED_NAME_TAKEN: [
     { arity: 2, emptySlot: -1, template: 'the access point %1$s is deployed as %2$s, and a view or a function of that name is there that legend-lite did not deploy for it: it is left as it was', slots: [], shape: 'TEMPLATE' },
   ],
+  VIEW_VALUE_CHANGED: [
+    { arity: 3, emptySlot: -1, template: 'the view %1$s: its function gives a value in the column %2$s that its table, which keeps the column as %3$s, would change', slots: [], shape: 'TEMPLATE' },
+  ],
   WINDOW_FRAME_INVERTED: [
     { arity: -1, emptySlot: -1, template: 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', slots: [], shape: 'TEMPLATE' },
   ],
