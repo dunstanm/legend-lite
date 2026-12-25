@@ -1158,6 +1158,8 @@ final class ArchitectureTest {
             // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): a refresh as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
+            // 2026-12-25 (the same page's step 4): with what its batch says of itself, as a load, and what it does at a
+            // barrier that does not hold
             "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set, com.legend.json.Json$Obj, "
                     + "com.legend.planner.DeploymentCommand$AtItsBarrier)",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
@@ -1174,8 +1176,9 @@ final class ArchitectureTest {
             "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
+            // 2026-12-25 (the same page's step 4): what a refresh that follows says of its batch, written with it
             "planner.DeploymentCommand$Refresh#attributes()", "com.legend.server.CommandRequest",
-            // the same step's barrier: whether a refresh is refused at one, waits or ignores it
+            // 2026-12-25, the same step's barrier: whether a refresh is refused at one, waits or ignores it
             "planner.DeploymentCommand$Refresh#barrier()", "com.legend.server.CommandRequest",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)

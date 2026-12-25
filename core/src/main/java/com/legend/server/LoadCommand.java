@@ -206,7 +206,7 @@ final class LoadCommand {
             if (Json.parse(given) instanceof Json.Obj attributes) {
                 return attributes;
             }
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("--attributes " + given + " is no JSON: " + e.getMessage(), e);
         }
         throw new IllegalArgumentException("--attributes " + given + " is no JSON object");

@@ -233,6 +233,14 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/server/CommandRunTest.java 0 -> 1, a new test file (2026-12-25,"
                     + " the same step): its one model, a template whose view's function, further ingests and database file"
                     + " are each a %s the test fills; the same declared grammar",
+            "own_corpus.rejected:src/test/java/com/legend/planner/AutoTriggerTest.java 1 -> 2 (2026-12-25, a"
+                    + " batch's document, step 4 of docs/designs/2026-12-24-materialized-views-and-availability.md, signed"
+                    + " by the user 2026-12-25): a second model, a template as the first, whose ingests name the class of"
+                    + " what a batch says of itself; lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/parser/LakehouseIngestTest.java 2 -> 3 (2026-12-25,"
+                    + " the same step): a model whose ingest names that class by its bare name, the name a %s the test"
+                    + " fills; the same declared grammar",
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
