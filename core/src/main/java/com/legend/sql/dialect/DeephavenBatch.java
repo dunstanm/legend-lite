@@ -2012,6 +2012,10 @@ final class DeephavenBatch {
                     + " Deephaven: a server has one namespace of tables (DH18)");
             case SqlDdl.DropSchema s -> throw new DialectCapability("a schema (" + s.schema() + ") reached"
                     + " Deephaven: a server has one namespace of tables (DH18)");
+            case SqlDdl.CreateView v -> throw new DialectCapability("a view kept in the database (" + v.schema() + "."
+                    + v.name() + ") is not built on Deephaven");
+            case SqlDdl.CreateFunction f -> throw new DialectCapability("a function kept in the database (" + f.schema()
+                    + "." + f.name() + ") is not built on Deephaven");
         };
     }
 

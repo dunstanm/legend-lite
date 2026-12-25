@@ -221,6 +221,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'FILE_LANDED_BEFORE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the file for %1$s landed before, and its rows or how it is read have changed since: to land it again, give it an id of its own (--request)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'DEPLOYED_NAME_TAKEN': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the access point %1$s is deployed as %2$s, and a view or a function of that name is there that legend-lite did not deploy for it: it is left as it was', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},
     ],

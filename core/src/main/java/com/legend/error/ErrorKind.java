@@ -166,6 +166,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the dataset]: lite's own. */
     FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
             + " it again, give it an id of its own (--request)")),
+    /** [the access point, the name]: lite's own. */
+    DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
+            + " there that legend-lite did not deploy for it: it is left as it was")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

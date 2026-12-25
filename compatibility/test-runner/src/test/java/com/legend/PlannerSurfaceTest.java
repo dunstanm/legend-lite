@@ -1178,13 +1178,24 @@ class PlannerSurfaceTest {
             // since 2026-12-12 (the serving path's step 3: the server's request's, which its transport stops)
             Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Output, RunControl)",
                     List.of(LAMBDA, NAME, OPTION, VALUE, OUTPUT, CONTROL)),
-            // a delivery's files landed on a history target (2026-12-22, docs/designs/2026-12-22-lakehouse-end-to-end.md,
-            // step 2): a deployment and an ingest by name, each file by its digest, the datasets whose snapshot may be
-            // empty by name, the delivery's id as a value; its environment is the user and the password the run signs in
-            // with, never planned
-            Map.entry("Execution#load(ModelContext, String, String, Map<String, DataRef>, Set<String>, String, DataStores,"
-                    + " Map<String, String>, Output, RunControl)",
-                    List.of(MODEL, NAME, NAME, DATA_REFERENCE, NAME, VALUE, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
+            // a command on a deployment, planned and run (2026-12-24, docs/designs/2026-12-23-access-points-as-views.md,
+            // step 3 of docs/designs/2026-12-22-lakehouse-end-to-end.md: the deploy command is the second, so the load's
+            // door of 2026-12-22, Execution#load, is this one): a deployment by name, the command an object whose fields
+            // are the rows below, where its files are by their digests; its environment is the user and the password
+            // the run signs in with, never planned
+            Map.entry("Execution#command(ModelContext, String, DeploymentCommand, DataStores, Map<String, String>, Output,"
+                    + " RunControl)", List.of(MODEL, NAME, OBJECT, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
+            // DeploymentCommand, the command door's object (the same step): the entry that plans one, and each command
+            // as data -- a load's ingest by name, each file by its digest, the datasets whose snapshot may be empty by
+            // name, the delivery's id as a value; a deploy has no field
+            Map.entry("DeploymentCommand#plan(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
+            Map.entry("DeploymentCommand.Load#new(String, Map<String, DataRef>, Set<String>, String)",
+                    List.of(NAME, DATA_REFERENCE, NAME, VALUE)),
+            Map.entry("DeploymentCommand.Load#ingest()", List.of()),
+            Map.entry("DeploymentCommand.Load#files()", List.of()),
+            Map.entry("DeploymentCommand.Load#mayBeEmpty()", List.of()),
+            Map.entry("DeploymentCommand.Load#request()", List.of()),
+            Map.entry("DeploymentCommand.Deploy#new()", List.of()),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries
@@ -1233,7 +1244,10 @@ class PlannerSurfaceTest {
 
     /** The root doors' classes. */
     private static final List<Class<?>> ROOT_CLASSES = List.of(Compiler.class, TypedQuery.class, HeldModels.class,
-            Execution.class, TestExecution.class, ExecuteOptions.class);
+            Execution.class, TestExecution.class, ExecuteOptions.class,
+            // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md): the command door's parameter, read as
+            // ExecuteOptions is, so a command's every field is a row
+            com.legend.planner.DeploymentCommand.class);
 
     /** WHAT A ROOT DOOR DOES WITH A QUERY (the follow-up audit's G1, 2026-11-14: the census counted a
      *  {@link Kind#LAMBDA} as a value the planner reads, and a Pure query can hold an executeInDb's SQL text -- a

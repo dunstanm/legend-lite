@@ -104,6 +104,9 @@ public enum RaiseKind {
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.
      *  Operand: the dataset. */
     FILE_LANDED_BEFORE,
+    /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
+     *  Operands: the access point, and the name. */
+    DEPLOYED_NAME_TAKEN,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

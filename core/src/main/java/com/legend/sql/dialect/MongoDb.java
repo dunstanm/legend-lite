@@ -2818,6 +2818,8 @@ public class MongoDb extends AnsiSqlRenderer {
                     + ") reached MongoDb: a collection's database is the connection's, and has no schema");
             case com.legend.sql.SqlDdl.DropSchema ds -> throw new DialectCapability("a schema (" + ds.schema()
                     + ") reached MongoDb: a collection's database is the connection's, and has no schema");
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
     }
 
