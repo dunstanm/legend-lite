@@ -54,9 +54,6 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
 
     private final List<String> made = new ArrayList<>();
 
-    /** The stage in each database of these tests' own, where a file is put that a load reads where it is. */
-    private static final String LANDING = "LANDING";
-
     @Override
     DatabaseType type() {
         return DatabaseType.Snowflake;
@@ -66,7 +63,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     Db database() {
         String own = OWN + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         made.add(own);
-        account().execute("CREATE SCHEMA " + own + "; CREATE STAGE " + own + "." + LANDING);
+        account().execute("CREATE SCHEMA " + own);
         Properties p = TestBackends.cloudAccounts();
         // the account's name, its region and its cloud
         Matcher address = Pattern.compile("//([^.]+)\\.([^.]+)\\.([^.]+)\\.snowflakecomputing\\.com/.*[?&]role=([^&]+)").matcher(
@@ -333,12 +330,12 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(List.of("1"), p.rows("SELECT DISTINCT lake_in_id FROM t"));
     }
 
-    /** {@code file} put into {@code folder} on the stage of {@code database} under its own name, as anybody puts one
+    /** {@code file} put into {@code folder} on a stage of {@code p}'s database under its own name, as anybody puts one
      *  there: its address. */
-    private static String put(Db database, Path file, String folder) {
-        account().execute("PUT 'file://" + file.toString().replace("'", "''") + "' '@" + database.own() + "." + LANDING + "/"
-                + folder + "' AUTO_COMPRESS = FALSE OVERWRITE = TRUE");
-        return "@" + LANDING + "/" + folder + file.getFileName();
+    private String put(Project p, Path file, String folder) {
+        p.change("CREATE STAGE IF NOT EXISTS landing");
+        p.change("PUT 'file://" + file + "' '@landing/" + folder.replace("'", "''") + "' AUTO_COMPRESS = FALSE OVERWRITE = TRUE");
+        return "@LANDING/" + folder + file.getFileName();
     }
 
     /** A file named by its path on a stage is read where it is, and it alone: another's name may begin with all of its own. It
@@ -346,53 +343,52 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
      *  another by then. */
     @Test
     void aFileIsReadWhereItIs() throws Exception {
-        Db database = database();
+        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(9)[1], N: BigInt ); ]");
         String two = "ID,N\na,1\nb,2\n";
-        String at = put(database, Files.writeString(dir.resolve("t.csv"), two), "day/");
-        put(database, Files.writeString(dir.resolve("t.csv_old"), "OTHER,N\nz,9\n"), "day/");
-        Project p = new Project(database, "t::One", "[ T( ID: Varchar(9)[1], N: BigInt ); ]");
+        String at = put(p, Files.writeString(dir.resolve("t.csv"), two), "day/");
+        put(p, Files.writeString(dir.resolve("t.csv_old"), "OTHER,N\nz,9\n"), "day/");
         assertEquals(List.of("T,1,false,2,2,0,0"), p.loadAt("one", "T", at));
         assertEquals(List.of("T,1,true,2,2,0,0"), p.loadAt("one", "T", at));
         assertEquals(List.of("@LANDING/day/t.csv,TRUE,TRUE"), p.rows("SELECT batch_source_info:file_paths[0]::VARCHAR,"
                 + " LENGTH(batch_source_info:file_checksum::VARCHAR) = 32, batch_source_info:file_digest IS NULL FROM batch_metadata"));
-        put(database, Files.writeString(dir.resolve("t.csv"), two + "c,3"), "day/");
+        put(p, Files.writeString(dir.resolve("t.csv"), two + "c,3"), "day/");
         String said = refused("another file by then", () -> p.loadAt("one", "T", at));
         assertTrue(said.contains("the request one has landed with other files"), said);
-        assertEquals(List.of("T,2,false,3,3,0,0"), p.loadAt("two", "T", at.replace("@", "@" + database.own() + ".")));
+        assertEquals(List.of("T,2,false,3,3,0,0"), p.loadAt("two", "T", at.replace("@", "@" + p.database.own() + ".")));
         said = refused("none is there", () -> p.loadAt("none", "T", "@LANDING/day/t"));
         assertTrue(said.contains("there is no file at '@LANDING/day/t'"), said);
         said = refused("another's header", () -> p.loadAt("old", "T", at + "_old"));
         assertTrue(said.contains("the file '@LANDING/day/t.csv_old': its header is not the columns the model declares, in order:"
                 + " ID, N"), said);
-        put(database, Files.writeString(dir.resolve("t.csv"), "ID,N\nd,1.7\n"), "day/");
+        put(p, Files.writeString(dir.resolve("t.csv"), "ID,N\nd,1.7\n"), "day/");
         said = refused("no whole number", () -> p.loadAt("three", "T", at));
         assertTrue(said.contains("the file '@LANDING/day/t.csv': a value in its column N is not a whole number the column holds"),
                 said);
         assertEquals(List.of("a,1", "a,2", "b,1", "b,2", "c,2"), p.rows("SELECT id, lake_in_id FROM t ORDER BY 1, 2"));
     }
 
-    /** So is a compressed one whose path has a space and a quote in it, a JSON one and a Parquet one, whose rows wait to be
-     *  compared with those kept. */
+    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder
+     *  whose name has a space and a quote in it. */
     @Test
     void aFileOfAnyKindIsReadWhereItIs() throws Exception {
         Db database = database();
-        Path packed = dir.resolve("t's.csv.gz");
+        Path packed = dir.resolve("t.csv.gz");
         try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(packed))) {
             out.write("ID,N\n1,10\n2,20\n".getBytes(StandardCharsets.UTF_8));
         }
         Map<Path, String> files = Map.of(packed, HEADED, Files.writeString(dir.resolve("t.json"),
                 "{\"ID\": 1, \"N\": 10}\n{\"N\": \"20\", \"ID\": 2}\n"), "JSON", parquet("comma"), "Parquet");
         for (Map.Entry<Path, String> file : files.entrySet()) {
-            String at = put(database, file.getKey(), "a day/");
             String kind = file.getValue().replaceAll("\\W.*", "").toUpperCase(Locale.ROOT);
-            // the Parquet file's other column has a comma in its name
+            // the Parquet file's other column has a comma in its name, which a table keeps in capitals
             String n = kind.equals("PARQUET") ? "Last, First" : "N";
             Project p = new Project(database, "t::" + kind, "Snapshot<" + file.getValue() + "> writeMode=BatchMilestoned", "[ T_"
                     + kind + "( ID: BigInt[1], '" + n + "': BigInt ) pk=[ ID ]; ]", "");
+            String at = put(p, file.getKey(), "a day's/");
             assertEquals(List.of("T_" + kind + ",1,false,2,2,0,0"), p.loadAt("one", "T_" + kind, at), at);
             assertEquals(List.of("T_" + kind + ",2,false,2,0,0,0"), p.loadAt("two", "T_" + kind, at), at);
-            assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n + "\", lake_in_id FROM t_" + kind
-                    + " ORDER BY 1"), at);
+            assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n.toUpperCase(Locale.ROOT)
+                    + "\", lake_in_id FROM t_" + kind + " ORDER BY 1"), at);
         }
     }
 
