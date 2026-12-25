@@ -754,6 +754,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers a group for each value of the joined column.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 60. A grouped class or view whose filter goes through an outer join answers (ruled by the user, 2026-12-25; register `grouped-filter-through-an-outer-join`)
+- **You write** a relational class mapping with `~groupBy`, or a view with one, whose `~filter` goes through an
+  `(OUTER)` join, or one of no written type.
+- **legend-engine** fails every query on it: the database refuses its SQL ("must be in the GROUP BY list"). Under an
+  `(INNER)` join the same mapping answers.
+- **Lite** groups the rows the filter keeps by the main table's column under all three, in every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-24 (F180 in `docs/UPSTREAM_FINDINGS.md`).
+
 ### 54. A checked graph fetch checks the objects an inherited property reaches (the parity program, 2026-12-24; ruled by the user, register `checked-below-inherited-property`)
 - **You write** a checked graph fetch of a class that inherits the property leading to another object: `Clerk extends
   Person`, and `firm` is `Person`'s.
@@ -1127,8 +1135,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 
 - **What you see:** a database whose view has a column lite cannot read compiles, as it does in legend-engine: a
   column calling a function nothing declares, one whose arguments are of the wrong type, or one lite has no SQL for
-  yet (`array_first`, an `array_reduce`, a join's `{target}`, a join navigation that reads no column at its end (`x: @J`), a column reading a table the view never joins, a
-  filter reached through joins). A function that names the view compiles too. The first query that
+  yet (`array_first`, an `array_reduce`, a join's `{target}`, a join navigation that reads no column at its end (`x: @J`), a column reading a table the view never joins).
+  A function that names the view compiles too. The first query that
   needs the view's rows is refused, and the refusal says why. A query that names the view says which view, where
   the reason is a shape lite cannot write ("the view 'V' of model::DB is not supported: ..."); a query through a
   mapping on the view names the class and the mapping ("class 'model::A' is not mapped in mapping 'model::M'
@@ -1139,7 +1147,9 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   words ("The view V reads the table 'T2' in its filter, which it does not join: its root table is 'T'"); lite's own
   compile check (`model/check`) refuses the model when it is compiled.
   A filter's tables are named as legend-engine names them, by their plain name: a filter on `S.T`, or on
-  another database's `T`, over a view on `T` reads the view's root.
+  another database's `T`, over a view on `T` reads the view's root. A filter reached through joins reads the table
+  they end at and no other, the view's root among them: legend-engine fails there too, and lite's words are "The view
+  V reads the table 'T' in its filter, whose joins end at the table 'T2'".
 - **What is the same:** a view naming a table, a column, a join or a filter no database declares, or whose columns
   name no root table or more than one, is refused when the model compiles, as legend-engine refuses it, and by
   legend-engine's rule of a view's root table (two columns that each read another table are refused; one column
