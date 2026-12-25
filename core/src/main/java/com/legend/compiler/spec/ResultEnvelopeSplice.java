@@ -344,9 +344,9 @@ public final class ResultEnvelopeSplice {
             // arm below applies once the source has spliced
             TypedSpec spliced = valuesRead(peelEnvelopeCasts(w.args().get(0)), frames);
             if (spliced != null) {
-                // relation-rootedness IS the spliced chain's root type
-                boolean relation = Type.relationValued(spliced.info());
-                if (relation) {
+                // one table: a query's table, not its rows, which are the values
+                boolean table = Type.isRelation(spliced.info().type());
+                if (table) {
                     if (AT_FQN.equals(w.callee().qualifiedName())
                             && !(w.args().size() == 2 && w.args().get(1)
                                     instanceof TypedCInteger k

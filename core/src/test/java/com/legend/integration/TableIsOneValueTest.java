@@ -108,7 +108,7 @@ class TableIsOneValueTest {
             assertEquals("[[a], [b], [c]]", rows("{|let t = " + table + "->toOne(); $t;}"), table);
             assertEquals("[]", rows(table.replace("all()", "all()->filter(d|$d.k == 'none')") + "->toOne()"), table);
             assertEquals("[[3]]", rows(table + "->toOne()->size()"), table);
-            for (String several : List.of(table + ".rows->toOne()", table + "->toOne().rows->toOne()",
+            for (String several : List.of(table + ".rows->toOne()", table + ".rows->toOne()->toOne()", table + "->toOne().rows->toOne()",
                     table + ".rows->nd::one()", "{|let r = " + table + ".rows; $r->toOne();}")) {
                 RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(MODEL + GENERIC, several), several);
                 assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
@@ -126,6 +126,7 @@ class TableIsOneValueTest {
             for (String several : List.of("execute(|" + table + ".rows->toOne()" + run, "execute(|" + table + ".rows->nd::one()" + run,
                     "{|let r = execute(|" + table + ".rows->toOne()" + run + "; $r;}", "execute(|nd::row()" + run,
                     "execute(nd::query()" + run, "execute(|" + table + ".rows" + run + "->nd::one()",
+                    "execute(|" + table + ".rows" + run + "->toOne()",
                     "{|let r = execute(|" + table + ".rows" + run + "; $r->nd::one();}",
                     "{|let r = execute(|" + table + ".rows" + run + "; $r->toOne();}")) {
                 RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(model, several), several);
@@ -135,11 +136,14 @@ class TableIsOneValueTest {
             assertThrows(com.legend.error.NotImplementedException.class,
                     () -> rows(model, "execute(|" + table + ".rows->last()" + run), table);
             assertEquals("[[b]]", rows(model, "execute(|" + table + ".rows->at(1)" + run), table);
-            String executed = "{|let r = execute(|" + table + ".rows" + run + "; $r";
-            assertEquals("[[a], [b], [c]]", rows(model, executed + ";}"), table);
-            assertEquals("[[a]]", rows(model, executed + "->first();}"), table);
-            assertEquals("[[a]]", rows(model, executed + "->nd::pick();}"), table);
-            assertEquals("[[b]]", rows(model, executed + "->at(1);}"), table);
+            for (String executed : List.of("{|execute(|" + table + ".rows" + run,
+                    "{|let r = execute(|" + table + ".rows" + run + "; $r")) {
+                assertEquals("[[a], [b], [c]]", rows(model, executed + ";}"), executed);
+                assertEquals("[[a]]", rows(model, executed + "->first();}"), executed);
+                assertEquals("[[a]]", rows(model, executed + "->nd::pick();}"), executed);
+                assertEquals("[[b]]", rows(model, executed + "->at(1);}"), executed);
+            }
+            assertEquals("[[a], [b], [c]]", rows(model, "execute(|" + table + run + "->toOne()"), table);
         }
     }
 
