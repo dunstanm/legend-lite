@@ -300,6 +300,10 @@ class PlanTypesAreDataTest {
                     "ConnectionSpecification$Trino.schema", "DataRef.digest", "DataRef.name",
                     "ExecutionPlan$Binding$Payload.digest", "ExecutionPlan$Binding$Source.location",
                     "ExecutionPlan$Database$System.graphKey", "ExecutionPlan$Load.identity",
+                    // a file its database reads where it is (2026-12-25, v68, step 5 of
+                    // docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): its address, one with no token, and
+                    // its digest where the caller gave one, as a file handed over has a name and a digest
+                    "ExecutionPlan$LoadStep$Located.address", "ExecutionPlan$LoadStep$Located.digest",
                     // a request's identity, SHA-256 of its bytes with their places zeroed: the name a session holds
                     // the made table by, a digest as a load's identity is (2026-12-18, v63, the same design)
                     "ExecutionPlan$Request.identity",

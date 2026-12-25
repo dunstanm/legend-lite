@@ -1212,13 +1212,13 @@ class PlannerSurfaceTest {
             // as data -- a load's ingest by name, each file by its digest, the datasets whose snapshot may be empty by
             // name, the delivery's id as a value; a deploy has no field
             Map.entry("DeploymentCommand#plan(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
-            Map.entry("DeploymentCommand.Load#new(String, Map<String, DatasetFile>, Set<String>, String)",
+            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String)",
                     List.of(NAME, DATA_REFERENCE, NAME, VALUE)),
             // a load's file (2026-12-25, step 5 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): by its
             // digest, or by the address its database reads it at, an address that carries no token
             Map.entry("DeploymentCommand.DatasetFile.Handed#new(DataRef)", List.of(DATA_REFERENCE)),
             Map.entry("DeploymentCommand.DatasetFile.Handed#ref()", List.of()),
-            Map.entry("DeploymentCommand.DatasetFile.Located#new(PlainLocation, String)",
+            Map.entry("DeploymentCommand.DatasetFile.Located#new(LoadPlanner.PlainLocation, String)",
                     List.of(DATA_REFERENCE, DATA_REFERENCE)),
             Map.entry("DeploymentCommand.DatasetFile.Located#of(String, String)",
                     List.of(DATA_REFERENCE, DATA_REFERENCE)),
