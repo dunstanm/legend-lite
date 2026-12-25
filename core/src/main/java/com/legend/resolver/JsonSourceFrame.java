@@ -143,12 +143,13 @@ final class JsonSourceFrame {
                         new ExprType(p.type(), p.multiplicity())));
                 continue;
             }
+            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
             if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),
-                        new ExprType(p.type(), zeroOne), TypedCast.PURE_CAST);
+                        new ExprType(p.type(), object ? p.multiplicity() : zeroOne), TypedCast.PURE_CAST);
             }
-            if (one.equals(p.multiplicity())) {
+            if (one.equals(p.multiplicity()) && !object) {
                 // conform to the declared [1] BY EMISSION (toOne erases
                 // value-wise in SQL — an absent key stays a NULL cell)
                 v = new TypedNativeCall(toOneFn, List.of(v),
