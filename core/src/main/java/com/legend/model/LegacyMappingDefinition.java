@@ -127,10 +127,7 @@ public record LegacyMappingDefinition(
 
     /**
      * Return a copy of this mapping with {@code classMappings}
-     * replaced. Used by {@code ModelBuilder.from()} to cross-bake
-     * synthetic {@link ClassMapping.Relational}s derived from
-     * {@code JsonModelConnection} bindings on bound runtimes, and by
-     * {@code MappingNormalizer} prepasses (extends-flatten, multi-hop
+     * replaced. Used by {@code MappingNormalizer} prepasses (extends-flatten, multi-hop
      * association injection). All callers are B&rarr;E (resolution-time)
      * manipulation of the legacy surface.
      */

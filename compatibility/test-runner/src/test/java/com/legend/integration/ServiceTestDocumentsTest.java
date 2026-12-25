@@ -187,4 +187,25 @@ class ServiceTestDocumentsTest {
             }
         }
     }
+
+    /** legend-engine refuses it: the mapping has no set of the class (docs/register/unmapped-class-from-runtime-json.md). */
+    @Test
+    void aMappingsTestMayAskTheSourceClassItself() {
+        String model = """
+                ###Pure
+                Class s::In { first: String[1]; }
+                Class s::Out { name: String[1]; }
+                ###Mapping
+                Mapping s::M
+                (
+                  *s::Out: Pure { ~src s::In name: $src.first }
+                  testSuites: [ s: { function: |s::In.all()->graphFetch(#{ s::In { first } }#)->serialize(#{ s::In { first } }#); tests: [ t: { data: [ ModelStore: ModelStore #{ s::In: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Ann"}'; }# }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Ann"}'; }#; }# ]; } ]; } ]
+                )
+                """;
+        try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
+                () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED, LaneFloor.backend().type())) {
+            assertEquals(List.of("s::M.t true"), Own.model(model).elements().stream().flatMap(e -> runner.run(e).stream())
+                    .map(r -> r.testable() + "." + r.testId() + " " + r.pass()).toList());
+        }
+    }
 }
