@@ -625,6 +625,12 @@ class DeploymentPlannerTest {
                 + " t::Elsewhere.NOWHERE on the connection t::Server, a server whose tables are made at its start: no"
                 + " deployment lands it there");
 
+        // two views of one name would be one table on the server: refused by name, never one of them left out
+        String twice = SERVED_VIEWS.replace("Ingest t::Grouped datasetGroup=desk\n[\n  G(", "Ingest t::Grouped\n[\n  DEAR(");
+        assertTrue(!twice.equals(SERVED_VIEWS));
+        assertTrue(assertThrows(RuntimeException.class, () -> DeploymentPlanner.deephaven(Compiler.compileModel(STORES
+                + twice), "t::Served")).getMessage().contains("the view DEAR is landed twice on one Deephaven server"));
+
         // what a view declares is the deployment's to check: a server's loader lands nothing by partition, and a
         // view's rows are cleaned by nothing
         String declared = STORES + SERVED_VIEWS.replace("pk=[ DAY ]\n", "pk=[ DAY ] ingestPartitionColumns=[ DAY ]\n")

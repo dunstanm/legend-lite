@@ -228,29 +228,28 @@ public final class DeploymentPlanner {
     }
 
     /** The views {@code deployment}'s server makes, each after the views it reads: those its plans do not refuse
-     *  ({@link #served}; one refused is said by the list of tables and by a query that reads it). */
+     *  ({@link #served}; one refused is said by the list of tables and by a query that reads it). Two of one name are
+     *  both here, for the plan's own check to refuse. */
     private static List<DeephavenLoad.View> views(ModelContext ctx, String deployment) {
-        Map<String, DeephavenLoad.View> waiting = new LinkedHashMap<>();
+        List<DeephavenLoad.View> waiting = new ArrayList<>();
         for (DataProducts.Dataset view : landed(ctx, deployment).views()) {
             DeephavenLoad.View made = served(ctx, deployment, view).view();
             if (made != null) {
-                waiting.put(made.name(), made);
+                waiting.add(made);
             }
         }
         List<DeephavenLoad.View> ordered = new ArrayList<>();
         java.util.Set<String> placed = new java.util.HashSet<>();
         while (!waiting.isEmpty()) {
             // a view reads only views planned before it could be, so each round places one at least
-            List<DeephavenLoad.View> next = waiting.values().stream().filter(v -> placed.containsAll(v.reads())).toList();
+            List<DeephavenLoad.View> next = waiting.stream().filter(v -> placed.containsAll(v.reads())).toList();
             if (next.isEmpty()) {
-                throw new IllegalStateException("the views " + waiting.keySet() + " of " + deployment
-                        + " read each other, which a view's typing refuses");
+                throw new IllegalStateException("the views " + waiting.stream().map(DeephavenLoad.View::name).toList()
+                        + " of " + deployment + " read each other, which a view's typing refuses");
             }
-            for (DeephavenLoad.View v : next) {
-                ordered.add(v);
-                placed.add(v.name());
-                waiting.remove(v.name());
-            }
+            ordered.addAll(next);
+            next.forEach(v -> placed.add(v.name()));
+            waiting.removeAll(next);
         }
         return ordered;
     }
