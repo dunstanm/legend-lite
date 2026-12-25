@@ -37,7 +37,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Zones(List<String> zones) implements Act {
         }
 
-        /** It is refused where the file's header is not its columns. */
+        /** It is refused where the file's header, or a file's own columns, are not its columns. */
         record Header(Sent sent) implements Act {
         }
 
@@ -54,8 +54,9 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         }
 
         /** A dataset's table, made where it is missing, the batch refused where its columns are another's.
-         *  {@code sorted}: what it is kept sorted by, or none. */
-        record Kept(SqlDdl.CreateTable table, List<Part> sorted) implements Act {
+         *  {@code sorted}: what it is kept sorted by, or none. {@code open}: how a table that keeps a key's every version
+         *  tells the current ones, or null. */
+        record Kept(SqlDdl.CreateTable table, List<Part> sorted, @Nullable OpenRows open) implements Act {
             public Kept {
                 sorted = List.copyOf(sorted);
             }
@@ -85,9 +86,24 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     public static final SqlExpr NUMBER = new SqlExpr.PlanParam("n", SqlExpr.PlanParam.ValueType.OTHER, true,
             new TypeFact.Typed(SqlType.Scalar.BIGINT, true), null);
 
-    /** The text that puts the session in {@code schema}, made where it is missing, or in {@link #defaultSchema} where that is
-     *  null, and makes the places {@code files} are sent to. */
-    public abstract String enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files);
+    /** What a function in JavaScript answers for a double {@code X}, as {@link #digits} has it. JavaScript rounds a tie away
+     *  from zero, where the other databases round it to the even digit. */
+    static final String DIGITS_IN_JAVASCRIPT = "var x = X + 0; if (!isFinite(x)) return isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf';"
+            + " var s = x.toExponential(16), n = s.indexOf('e') - 1, e = s.slice(n + 2), t = x.toExponential(17);"
+            + " if (t[n + 1] === '5' && '02468'.includes(t[n])) { var all = x.toExponential(100);"
+            + " if (/^50*e/.test(all.slice(n + 1))) s = all.slice(0, n + 1) + 'e' + e; }"
+            + " return e.length < 3 ? s.slice(0, n + 3) + '0' + e[1] : s;";
+
+    /** Whether the database's own reader puts a file's rows straight into a table that keeps them, each value converted
+     *  and checked as it is read. Where it does not, every file's rows wait in the session. */
+    public abstract boolean readsIntoATable();
+
+    /** Whether a dataset's column named {@code column} would be read for a name of the batch's own. */
+    public abstract boolean namesItsOwn(String column);
+
+    /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
+     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. */
+    public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files);
 
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);

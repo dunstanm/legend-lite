@@ -158,8 +158,10 @@ final class SetTyper {
                         || n == 3 && !(parameters.get(1) instanceof SetNode.Text)) {
                     yield null;
                 }
-                yield TableReferenceChecker.table(t, database.fullPath(),
-                        n == 3 ? ((SetNode.Text) parameters.get(1)).value() : null, table.value(), false);
+                TableReferenceChecker.Named named = TableReferenceChecker.named(database.fullPath(),
+                        n == 3 ? ((SetNode.Text) parameters.get(1)).value() : null, table.value());
+                yield TableReferenceChecker.view(t.model(), named) != null ? null
+                        : TableReferenceChecker.table(t, named);
             }
             case IF -> {
                 // if(condition, |then, |else): each branch a function of no parameter and one expression

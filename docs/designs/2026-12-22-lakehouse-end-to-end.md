@@ -151,11 +151,11 @@ go ten minutes after its last query.
 
 **Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the nine
 columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest, with
-its last batch number (on Snowflake, a table for each ingest). (Amended 2026-12-23: they were in the database's own
-schema, whatever the ingest's.) The lock is a table of its own, as it is in legend-engine's loader: it has to be there
-before a batch begins, and `batch_metadata` lists the batches that landed. A dataset's table that holds rows, and of
-which that `batch_metadata` has no batch, is refused: numbered from 1, the next batches would be mixed with the ones
-that brought those rows.
+its last batch number (on Snowflake and BigQuery, a table for each ingest). (Amended 2026-12-23: they were in the
+database's own schema, whatever the ingest's.) The lock is a table of its own, as it is in legend-engine's loader: it
+has to be there before a batch begins, and `batch_metadata` lists the batches that landed. A dataset's table that holds
+rows, and of which that `batch_metadata` has no batch, is refused: numbered from 1, the next batches would be mixed with
+the ones that brought those rows.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
@@ -202,14 +202,29 @@ and data only; exec opens the session and runs it.
   column: `Delta<CSV(dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York')>`. Where
   it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
   every database. (Added 2026-12-22; the user: "Why not do it properly right now".) A time keeps nine digits of a second
-  on Snowflake, and six on DuckDB and Postgres; one with more is refused, never cut. (Added 2026-12-23.)
+  on Snowflake, and six on DuckDB, Postgres and BigQuery; one with more is refused, never cut. (Added 2026-12-23;
+  BigQuery 2026-12-24.)
+- *How a file is laid out* is its ingest's to say too, in the spec's own settings:
+  `Delta<CSV(fieldDelimiter='|', headerRowsToSkipCount=0)>`. What a format leaves out is the default of legend-studio's
+  own model of the format, in a format that says nothing too: a comma between values, no header and no quote. A file
+  with a first line of its columns' names and values in double quotes says so:
+  `CSV(parseHeader=true, quoteCharacter='"')`, which is also the one layout a live target reads. What the databases' own
+  readers do not read alike is refused by name (the register's `ingest-csv-layout`). (Added 2026-12-24, with step
+  2(f). The user, asked whether a format that says nothing keeps lite's header and double quote or follows Legend
+  everywhere: "CSV option B unless it's expensive", B being Legend everywhere.)
+- *A Parquet file* is read by DuckDB's and Snowflake's own readers where the ingest's format says so
+  (`Delta<Parquet>`): its columns are the dataset's by their names, in any order, each of its column's kind, and a
+  file that is otherwise, or holds a value its column does not, is refused by the file's name and the column's (the
+  register's `ingest-parquet-files`). (Added 2026-12-24, with step 2(f).)
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
-  Postgres, a `JSON` on DuckDB. One that is not JSON is refused, but for what a database's own reader takes (a comma
-  after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a document is
-  compared as its database keeps it. Snowflake and Postgres keep what it says, so its spaces and the order of its
-  members are no change. DuckDB keeps its text, and has no function that orders a document's members without rounding
-  its numbers, so there a document written another way is a new version. A document is never a key, a partition or what
-  a table is sorted by. (Added 2026-12-23; the user's time series has its "data as variant".)
+  Postgres, a `JSON` on DuckDB and on BigQuery. One that is not JSON is refused, but for what a database's own reader
+  takes (a comma after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a
+  document is compared as its database keeps it. Snowflake, Postgres and BigQuery keep what it says, so its spaces and
+  the order of its members are no change. DuckDB keeps its text, and has no function that orders a document's members
+  without rounding its numbers, so there a document written another way is a new version. BigQuery keeps a document's
+  number as a whole number or a double, so one with a number of more digits than a double keeps is refused there, never
+  rounded. A document is never a key, a partition or what a table is sorted by. (Added 2026-12-23; the user's time
+  series has its "data as variant". BigQuery 2026-12-24.)
 
 **On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
 first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16
@@ -281,6 +296,90 @@ by ingest spec".)
   same moment by one running program, were all in after 14 seconds, where the first version took 76. A load killed in
   its last step was finished by Snowflake, and the next one took its usual time.
 
+**On BigQuery** the same deliveries leave the same rows, sent in the way BigQuery is quick at and bills least for.
+(Added 2026-12-24, with its loads. A first version sent Postgres's steps there, one statement at a time: two rows took
+28 to 32 seconds (measured 2026-12-23). Tried by hand on the test account before it was built, and measured after with
+the program as shipped.)
+- *The files* are each loaded into a table of the session's own whose columns are texts, by a job of BigQuery's own
+  loader, which costs nothing. That loader converts a value its own way and cannot say which batch a row came in, so no
+  file is read straight into a dataset's table: a statement converts the texts, with lite's checks, into a second table
+  of the session's. Lite checks that each file is the one planned and that it is UTF-8, since BigQuery puts another
+  letter where it cannot read one. The loader keeps no order of lines, so a header that is read (`parseHeader=true`)
+  is told by its values: a file with a row that is its header again is refused.
+- *How a file is laid out* is told to that loader as the ingest's format says it: what parts the values, the quote,
+  none where the format names none, and how many lines at the top to leave out, any number. What it does not read as
+  the others do is refused by name. It has no escape character, a quote inside a value being written twice, so a
+  format that names one is refused on a BigQuery target. And three things it reads its own way with no error, so lite
+  refuses them as the file's bytes pass, in the one reader that already holds Postgres's rules: a byte-order mark,
+  which it takes for text of the first value, where the first line is a row; a carriage return inside a value in
+  quotes, which it lands as a line feed, and one that no line feed follows, which it takes for a line's end; and a
+  quote that is not a value's first or last character or written twice inside it, since it opens a value in quotes
+  after a blank of its own choosing and reads past one after it. So BigQuery, like Postgres, is given only files
+  written by the rule. (Added 2026-12-24, when step 2(f) landed. Tried by hand on the loader first: a bar, a tab and
+  U+0001 between values, no quote and a single quote, one to three lines left out in sixty generated files, a mark
+  before a row and in a line left out, an empty file. The carriage return and the blanks were found by this change's
+  review, each on the real loader. Then generated files of risky bytes were read by DuckDB's reader, as lite reads
+  them, and by BigQuery's loader side by side: of 400, the 62 that both landed otherwise each held a carriage return
+  inside a value in quotes; and of 600 more, with every kind of blank around quotes, lite's reader accepted 378 for
+  BigQuery, of which both landed the same rows for 367, both refused 4, DuckDB alone refused 7 (a line feed inside
+  quotes in a file of CRLF lines, which BigQuery lands as written), and none landed as other rows.)
+- *All that follows the files is one text,* a script with one transaction in it, which BigQuery finishes or undoes
+  whatever becomes of the program. A transaction that a program holds open itself outlives the program there and holds
+  its tables for hours, so lite opens none on BigQuery: every program it runs there sends its statements one by one, as
+  on ClickHouse. A load killed in its last step was finished by BigQuery, both rows and their record, and the next load
+  took 19 seconds. Lite never tells BigQuery to stop a statement it has sent: a script stopped inside its transaction
+  does not undo it, and the tables it changed stay held against every other load. A run that is stopped reads its stop
+  once the statement has ended. (Tried by hand: a quarter of an hour after a script was stopped its table was still
+  held, and neither a rollback, which found no transaction, nor ending its session had freed it.)
+- *A script takes as long as its statements:* a third of a second between two, over a second for each change of a table,
+  up to half a second for a question. So a batch asks all it checks before its transaction in one question, counts its
+  rows before it changes them, and makes a table only where the catalog has none. That last is also a limit: BigQuery
+  lets a table be changed five times in ten seconds, counts a `CREATE TABLE IF NOT EXISTS` of a table that is there, and
+  refuses the sixth.
+- *Each ingest has a lock of its own,* as on Snowflake. BigQuery has the second of two loads of one ingest wait for
+  nothing: it refuses it at once. Lite sends that load's text again, after one second, then two, up to sixteen, sixty
+  times: a quarter of an hour at the least. It sends again, the same way, a statement BigQuery refuses as one too many
+  of its user in a second (it refused one so in CI, where five jobs of tests sign in as one user). Loads of different
+  ingests do not wait for each other: eight, begun at the same moment by one running program, were all in after 17.5
+  seconds, as long as one alone.
+- *A table that keeps a key's versions is clustered* by its partition columns, then `LAKE_OUT_ID`, or as the model says
+  (`storageLayoutClusterColumns`: a time by itself, since BigQuery clusters by a column, not by its day). It is not
+  partitioned: BigQuery changes at most 4,000 partitions in one job (its documented limit), which a first load of eleven
+  years of days would pass, and clustering read nearly as little (below). Clustering costs nothing there.
+- *What a load costs is what it reads.* BigQuery bills a statement for the columns it reads, and leaves part of a table
+  unread only for values it knows as the statement begins: a list worked out inside the statement does not count. So a
+  batch first works out its file's own values of the columns its table lies by (a list of up to 2,000; of a time, the
+  first and the last day) and names them to every statement. All a batch's lists share one room, half of what a script's
+  variable holds (a megabyte; a number in a list takes 16 bytes of it and a text some 50 beside its own, measured), so
+  that no file is refused for what is told of it: a list of more than 2,000 values, or one that does not fit its share,
+  is left out, and its statements read the table whole. By hand, with the load's own two statements, on 100 million rows
+  of 1,000 days clustered by day: a million rows of ten recent days closed and added in 9 seconds reading 0.3 GB, where
+  naming the days by a subquery read 10.2 GB, nearly all the table; ten new days took 8 seconds and 0.13 GB; a million
+  rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB. So a
+  scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well, the
+  ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty read, to
+  close its rows, 21 to 81 MB (three such loads, one after another) of the some 300 MB the columns it compares hold: a
+  small table has few blocks to leave out.
+- *A model's delete values* are read as a file's would be: BigQuery compares a text with nothing but a text. And it
+  reads only `true` and `false` as a Boolean, so lite reads there the words every database here takes: `true`, `t`,
+  `yes`, `y`, `1` and `false`, `f`, `no`, `n`, `0`, in any case.
+- *A refusal* by BigQuery's own conversion is in its words, after the file's name. They do not say which column: a
+  document it cannot keep (a text that is no JSON, or a number it would round) is refused by lite, with the column.
+- *Signing in* is as Google's own tools do (`auth: GCPApplicationDefaultCredentials`): `GOOGLE_APPLICATION_CREDENTIALS`
+  names a service account's key file. A session runs, for good, where its first statement does, so that is the one that
+  makes its first table, in the part of the world the connection's dataset is in; a dataset a load makes is made there
+  too.
+- *The driver,* Google's own, is 68 MB, so it is not part of the program, as Snowflake's is not.
+- *Time,* with the program as shipped, its start and its signing in included: two rows took 16 to 18 seconds, 22 the
+  first time, when their tables are made. A million rows of four columns (39 MB) took 25 to 29 appended, 32 to 35 as a
+  snapshot rewritten in full, and 38 to 39 as one compared, the first or one with 1% changed. Of the 38, 3 are the
+  program's start, 6 the file's sending and loading, 26 the script (9 of them the rows converted with their digests, 6
+  the closing) and 2 the driver reading what each statement did. Five million rows of fifty days (193 MB) took 67 as a
+  first partitioned incremental. A double's seventeen digits are written by a function in JavaScript, as on Snowflake,
+  which is slow there: ten columns of doubles in a million rows took 14 seconds by it, and 8 by BigQuery's own exact
+  decimal, which gave the same digits wherever the two were compared (100,000 values one by one, and the digests of
+  980,000 rows), and is not built.
+
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
 
@@ -295,7 +394,8 @@ the times beside the batch numbers) come last in the step. Until then they are r
   and a batch that broke halfway left nothing behind on any of them
   (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it in one transaction. Databricks'
   ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its record is a second statement: a
-  re-run must notice a batch that landed unrecorded.
+  re-run must notice a batch that landed unrecorded. (BigQuery's loads are built, 2026-12-24: "On BigQuery", in step 2.
+  It needs a lock for each ingest too, since it refuses at once the second of two transactions that change one table.)
 - **Step 6:** only the shape of a barrier and of an availability is public, not how they run. Watermarks, which
   `asReproducible` and `forWatermarkId` name, belong here.
 - **Step 7:** upstream has three kinds of rule: on classes, on relations, and a comparison of two relations.

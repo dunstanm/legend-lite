@@ -1935,9 +1935,10 @@ public final class MappingNormalizer {
      *           propB = $row.data-&gt;get('propB', @TypeB),
      *           ...))
      * </pre>
-     * Property bindings are derived from the class's declared
-     * properties; the class mapping itself carries no PMs (the cross-
-     * bake from ModelBuilder synthesizes an empty PM list).
+     * Property bindings are derived from the class's stored
+     * properties, inherited ones with its own; the class mapping itself
+     * carries no PMs (the cross-bake from ModelBuilder synthesizes an
+     * empty PM list).
      */
     private static SetNode synthJsonSourceMapping(ResolvedMapping md,
                                                             ClassMapping.Relational rcm,
@@ -1947,11 +1948,12 @@ public final class MappingNormalizer {
                         "sourceUrl-backed set without a source url"))));
         SetNode.Row rowBind = new SetNode.Row("row");
         // the record refuses an unknown class first (MappingReferences)
-        ClassDefinition cd = model.knowledge().hierarchyClass(rcm.className()).orElseThrow(() ->
-                MappingReferences.missedByRecord(
-                        MappingReferences.jsonSourceUnknownClass(rcm.className(), md.qualifiedName())));
+        if (model.knowledge().hierarchyClass(rcm.className()).isEmpty()) {
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.jsonSourceUnknownClass(rcm.className(), md.qualifiedName()));
+        }
         Map<String, SetNode.Bound> fields = new LinkedHashMap<>();
-        for (ClassDefinition.PropertyDefinition prop : cd.properties()) {
+        for (ClassDefinition.PropertyDefinition prop : model.knowledge().storedProperties(rcm.className())) {
             // get($row.data, 'propName') — 2-arg variant access. The only
             // `get` native is get(Variant[1], Any[1]):Variant[0..1]; the
             // single VARIANT `data` column is fanned into property values
@@ -2805,9 +2807,10 @@ public final class MappingNormalizer {
         // a set over a VIEW: the filter's references to the view's root table
         // resolve through the frame; a set over a TABLE whose filter names a
         // view's columns reads the view's expressions (the base table in scope)
+        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
         RelationalOperation fcond = model.findView(mainDb, mainTable).isPresent()
-                ? ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(fd.condition(), dbFqn, model);
+                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
+                : ViewRelation.inlineViewRefs(written, dbFqn, model);
         SetNode cond = RelOpTranslator.translate(fcond, scope, null, rowBind, p.view());
         return SetNodes.platform("filter", List.of(source,
                 new SetNode.Lambda(List.of(rowBind), List.of(cond))));

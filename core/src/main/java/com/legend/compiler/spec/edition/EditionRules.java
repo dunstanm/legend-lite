@@ -157,19 +157,21 @@ public final class EditionRules {
     public enum MappingChecks {
         /** Nothing more: legend-engine 4.145.0 compiles each of the 19 mappings legend-pure refuses by its
          *  structure rules, and types none. */
-        NAMES(UpstreamRules.LEGEND_ENGINES),
+        NAMES(UpstreamRules.LEGEND_ENGINES, true),
         /** legend-pure's structure rules, which its compiler makes and legend-engine's does not; it types no
          *  relational mapping (legend-pure 5.99.0 over the record's 87 mappings,
          *  docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md). */
-        STRUCTURE(UpstreamRules.LEGEND_PURES),
+        STRUCTURE(UpstreamRules.LEGEND_PURES, false),
         /** legend-pure's structure rules, and every function written in the relational mapping language typed:
          *  lite's own. */
-        STRUCTURE_AND_TYPES(UpstreamRules.BOTH);
+        STRUCTURE_AND_TYPES(UpstreamRules.BOTH, false);
 
         private final UpstreamRules upstreamRules;
+        private final boolean multiExecutionKeyIsAVariable;
 
-        MappingChecks(UpstreamRules upstreamRules) {
+        MappingChecks(UpstreamRules upstreamRules, boolean multiExecutionKeyIsAVariable) {
             this.upstreamRules = upstreamRules;
+            this.multiExecutionKeyIsAVariable = multiExecutionKeyIsAVariable;
         }
 
         /** THE RULES ONLY ONE UPSTREAM COMPILER HOLDS, AND WHICH EDITION HOLDS THEM (the user, 2026-12-19: "Yes on
@@ -182,6 +184,16 @@ public final class EditionRules {
          *  read off the one answer the check asks of the edition ({@link #mappingChecks}), never asked again. */
         public UpstreamRules upstreamRules() {
             return upstreamRules;
+        }
+
+        /** Whether A SERVICE'S MULTI EXECUTION TAKES ITS KEY FROM A VARIABLE, where it lists no executions and its
+         *  query reads an execution environment: legend-engine's rule, which its compiler holds and lite's edition
+         *  does not (so it is none of {@link #upstreamRules}). legend-engine takes the key's name from {@code get}'s
+         *  first key and compiles no key but a variable; legend-pure has no service; lite's own code runs a written
+         *  key as the execution it names. The ruling and its words: register
+         *  {@code multi-execution-written-environment-key}. Read off the same one answer. */
+        public boolean multiExecutionKeyIsAVariable() {
+            return multiExecutionKeyIsAVariable;
         }
     }
 

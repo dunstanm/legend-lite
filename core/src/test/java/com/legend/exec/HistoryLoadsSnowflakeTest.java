@@ -160,6 +160,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
+    boolean readsPastAByteOrderMark() {
+        return true;
+    }
+
+    @Override
     boolean keepsADocumentsText() {
         return false;
     }
@@ -187,8 +192,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {
-        Project p = new Project(database(), "t::One", "CSV(columnOverrides=[ColumnOverride(column='HERE',"
-                + " timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York')])", "[ T( ID: Varchar(9)[1], N: BigInt,"
+        Project p = new Project(database(), "t::One", headed("CSV(columnOverrides=[ColumnOverride(column='HERE',"
+                + " timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York')])"), "[ T( ID: Varchar(9)[1], N: BigInt,"
                 + " PX: Decimal(10,2), D: Double, AT: Timestamp, HERE: Timestamp, DAY: StrictDate, OK: Boolean ); ]");
         String file = "ID,N,PX,D,AT,HERE,DAY,OK\na,7,1.50,0.1,2026-12-22T09:00:00.5Z,04-Jul-2026 01:05:09 PM,2026-12-22,true\n"
                 + "b,,,,,,,\n";

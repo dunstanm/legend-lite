@@ -163,7 +163,7 @@ public final class ProductStatements {
         // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
         // then every store the statement touches must be bound to it (C3b)
         Compiler.executesOn(ctx, runtime);
-        CrossStoreGuard.check(body, ctx, runtime);
+        body = CrossStoreGuard.check(body, ctx, runtime);
         // one session per statement: none reads the system metamodel store beside a user store (the walk's route
         // refuses it alike, SystemRoutes.of)
         Set<String> stores = SystemRoutes.stores(body);
@@ -300,9 +300,9 @@ public final class ProductStatements {
     // cell: deleted by piece 2(b), 2026-12-06 -- no value is no row on every road, constant() below, the user's
     // decision 3A)
 
-    /** Whether {@code root} is a TO-ONE READER: {@code toOne()} over a relation, its exactly-one contract checked by
-     *  the database at the statement's root ({@code lowering.ToOneGuard}, decision D2, 2026-11-07). One rule for the
-     *  test door's body classes and its router. */
+    /** Whether {@code root} is a TO-ONE READER: {@code toOne()} over a relation, which is the table, or over what is by
+     *  now one (a table's rows), held to one row by the database at the statement's root ({@code lowering.ToOneGuard}).
+     *  One rule for the test door's body classes and its router. */
     public static boolean toOneReader(TypedSpec root) {
         return root instanceof TypedNativeCall call
                 && com.legend.builtin.Pure.isToOneCall(call.callee().qualifiedName())

@@ -207,14 +207,14 @@ public final class ClassSources {
      * its tree's qualified properties off the objects the mapping made, in the audience's own Java. */
     CompiledFunction compileSynthFn(String fqn) {
         CompiledFunction cf = compiled(fqn);
-        return outside.transforms() && !composedClasses.isEmpty() ? stamped(cf) : cf;
+        return rowsAsTheirTables(outside.transforms() && !composedClasses.isEmpty() ? stamped(cf) : cf);
     }
 
     /** The compiled body of a class constraint's function, for a checked graph fetch: stamped where this resolution
      *  stamps constraints. */
     CompiledFunction compileConstraintFn(String fqn) {
         CompiledFunction cf = compiled(fqn);
-        return outside.constraints() ? stamped(cf) : cf;
+        return rowsAsTheirTables(outside.constraints() ? stamped(cf) : cf);
     }
 
     private CompiledFunction compiled(String fqn) {
@@ -235,6 +235,11 @@ public final class ClassSources {
         return new CompiledFunction(cf.signature(), cf.body().stream()
                 .map(n -> served == null ? n : accessPointsInlined(n))
                 .map(com.legend.compiler.spec.UserCallInliner::tablesPicked).toList());
+    }
+
+    private static CompiledFunction rowsAsTheirTables(CompiledFunction cf) {
+        return new CompiledFunction(cf.signature(), cf.body().stream()
+                .map(com.legend.compiler.spec.UserCallInliner::rowsAsTheirTables).toList());
     }
 
     private TypedSpec accessPointsInlined(TypedSpec n) {
@@ -1076,7 +1081,7 @@ public final class ClassSources {
             return stacks.build(mappingFqn, classFqn, mapping, op, context);
         }
 
-        CompiledFunction cf = broughtIn(realizing(binding));
+        CompiledFunction cf = rowsAsTheirTables(broughtIn(realizing(binding)));
 
         // The terminal contract: a single-statement body whose last statement
         // is map(pipeline, row | ^Class(...)). Anything else is a normalizer

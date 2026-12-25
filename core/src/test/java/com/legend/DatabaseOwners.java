@@ -257,7 +257,7 @@ final class DatabaseOwners {
         // A2 of the compatibility program, CP-4)
         if (rel.startsWith(MAIN + "sql/dialect/") || rel.startsWith("core/src/main/duckdb/")
                 || rel.startsWith("core/src/main/mongodb/") || rel.startsWith("core/src/main/postgres/")
-                || rel.startsWith("core/src/main/snowflake/")
+                || rel.startsWith("core/src/main/bigquery/") || rel.startsWith("core/src/main/snowflake/")
                 // (legend-engine's H2 text translation and the harness's two dialects' file, owners here until step 9's
                 // S6, count 8, 2026-11-30: compatibility's test harness's, SystemDatabaseOwners)
                 || rel.matches(MAIN + "edge/EngineStyle\\w+\\.java")) {

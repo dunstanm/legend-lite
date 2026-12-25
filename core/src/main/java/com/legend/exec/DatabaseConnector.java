@@ -86,6 +86,28 @@ public interface DatabaseConnector {
      *  rule 1, the orchestrator's check of 2026-11-10). Each connector answers. */
     boolean takesTransactions();
 
+    /** Whether {@code refusal}, what the database said of a statement it refused, says that the statement, which has then
+     *  changed nothing, lost only to another program changing the same table: on a database that has such a statement wait
+     *  for no other, the runner waits, and sends it again ({@code JdbcStatements}). No, by default: the database has it
+     *  wait. */
+    default boolean lostItsTurn(String refusal) {
+        return false;
+    }
+
+    /** Whether a statement this database has been sent may be told to stop (JDBC's {@code cancel}), as a run's stop
+     *  tells it. No where a stopped statement leaves a transaction of its own open, which nothing then ends: the run
+     *  then reads its stop once the statement has ended. Yes, by default. */
+    default boolean stopsAStatement() {
+        return true;
+    }
+
+    /** Whether its driver answers the rows of a statement that is a text of several, made after the changes the others
+     *  make, only to JDBC's {@code execute}, after their counts: a read of typed rows is then sent so, and reads the first
+     *  answer of rows. No, by default: its {@code executeQuery} answers them. */
+    default boolean answersRowsAfterCounts() {
+        return false;
+    }
+
     /** The rows a read of typed rows asks this database's driver to hold at a time ({@code Statement.setFetchSize}),
      *  where asking is what makes the driver read an answer as a cursor, row by row, rather than whole into memory
      *  before its first row; 0 where it is not asked: its driver reads as a cursor already, asking changes nothing, or

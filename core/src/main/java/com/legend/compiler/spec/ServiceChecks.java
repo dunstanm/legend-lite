@@ -1,18 +1,27 @@
 package com.legend.compiler.spec;
 
+import com.legend.builtin.NativeFn;
+import com.legend.builtin.Pure;
+import com.legend.compiler.ResolvedNames;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.TypedParameter;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.ServiceDefinition;
+import com.legend.platform.CoreFn;
 import com.legend.protocol.Protocol;
+import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 
 import java.util.List;
 
@@ -23,15 +32,20 @@ import java.util.List;
  * legend-engine's order: a legacy test's parameter values are typed, and its assertions' parameters; each test's
  * parameter values are typed, then each stands where the query's parameter of its name is written; each post
  * validation's parameters are typed, and its assertions' parameters, and each assertion's one parameter is the query's
- * result, by type and multiplicity.
+ * result, by type and multiplicity. One rule more is an edition's ({@link #requireAVariableKey}): the compile check
+ * asks whether its edition holds it.
  */
 final class ServiceChecks {
 
     private ServiceChecks() {
     }
 
-    /** Refuse {@code sv} where one of these rules refuses it. */
-    static void check(ServiceDefinition sv, SpecCompiler specs) {
+    /** Refuse {@code sv} where one of these rules refuses it; {@code multisKeyIsAVariable}: whether the edition holds
+     *  the rule of a multi execution's key ({@code EditionRules.MappingChecks}). */
+    static void check(ServiceDefinition sv, boolean multisKeyIsAVariable, SpecCompiler specs) {
+        if (multisKeyIsAVariable) {
+            requireAVariableKey(sv, specs);
+        }
         Protocol.PLegacyServiceTest legacy = sv.test();
         if (legacy != null) {
             List<Protocol.PLegacyServiceTest.PLegacyAssert> asserts = new java.util.ArrayList<>(legacy.asserts());
@@ -94,6 +108,53 @@ final class ServiceChecks {
                     }
                 }
             }
+        }
+    }
+
+    /** Refuse {@code sv} where its multi execution lists no executions and its query reads an execution environment by a
+     *  first key that is no variable: the execution's key is that variable. Read off the query's function as it is
+     *  written, whose typed form holds what an environment's {@code get} names and no {@code get}. */
+    private static void requireAVariableKey(ServiceDefinition sv, SpecCompiler specs) {
+        TypedFunction query = query(sv, specs);
+        if (sv.multiExecution() == null || sv.multiExecution().executions() != null || query == null) {
+            return;
+        }
+        java.util.Map<String, ExprType> scope = new java.util.HashMap<>();
+        query.parameters().forEach(p -> scope.put(p.name(), new ExprType(p.type(), p.multiplicity())));
+        for (ValueSpecification statement : query.body().orElseThrow()) {
+            requireAVariableKey(statement, scope, specs);
+            if (statement instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
+                    && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {
+                TypedSpec value = typed(let.parameters().get(1), scope, specs);
+                if (value != null) {
+                    scope.put(name.value(), value.info());
+                }
+            }
+        }
+    }
+
+    private static void requireAVariableKey(ValueSpecification read, java.util.Map<String, ExprType> scope,
+            SpecCompiler specs) {
+        // which get the call is, an environment's or a Map's, its receiver's type says
+        if (read instanceof AppliedFunction get && get.parameters().size() > 1
+                && !(get.parameters().get(1) instanceof Variable)
+                && ResolvedNames.names(get, Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1.qualifiedName())
+                && typed(get, scope, specs) instanceof TypedNativeCall call
+                && NativeFn.ResolverForm.of(call.callee().id()).orElse(null) == NativeFn.ResolverForm.ENVIRONMENT_GET) {
+            throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.SERVICE_MULTI_EXECUTION_KEY,
+                    List.of());
+        }
+        read.children().forEach(child -> requireAVariableKey(child, scope, specs));
+    }
+
+    /** {@code code}, typed where {@code scope} is in scope; null where it has no type there: the query's own refusal,
+     *  which the compile check reports at the query's function, or a read of a lambda's parameter. */
+    private static @com.legend.base.Nullable TypedSpec typed(ValueSpecification code,
+            java.util.Map<String, ExprType> scope, SpecCompiler specs) {
+        try {
+            return specs.typeExpression(code, scope);
+        } catch (LegendCompileException | com.legend.error.NotImplementedException e) {
+            return null;
         }
     }
 

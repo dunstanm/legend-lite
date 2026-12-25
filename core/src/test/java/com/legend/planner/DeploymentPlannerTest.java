@@ -127,6 +127,39 @@ class DeploymentPlannerTest {
                 "t::InTabDeployment")).getMessage().contains("lands by its ingests' plans"));
     }
 
+    /** A materialized view beside a topic's datasets is passed by where the ingest lands on a live target: the others
+     *  land as they did, nothing lands the view yet, and a page lists it with why it opens nowhere. An ingest of views
+     *  alone lands nothing there, and says so. */
+    @Test
+    void aLiveTargetPassesAViewBy() {
+        String views = """
+                Ingest t::Seen Delta<JSON>
+                [
+                  TRADES( |#>{t::Topics."tp.trades.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+                  DEAR( |#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0) ) writeMode=AppendOnly;
+                ]
+                Ingest t::Views
+                [
+                  CHEAP( |#I{t::Seen.TRADES}#->filter(r|$r.PX < 1.0) ) writeMode=AppendOnly;
+                ]
+                """;
+        String deploys = "sources: [ t::World: [ t::Topics ] ]; live: t::InTab keep [ appended: LastRows(500) ];";
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + "###Lakehouse\n" + views
+                + "Deployment t::InTabDeployment { deploys: [ t::Seen ]; " + deploys + " }\n"
+                + "Deployment t::OfViews { deploys: [ t::Views ]; " + deploys + " }\n");
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(),
+                "TRADES"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
+                "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(), "DEAR")).getMessage()
+                .contains("lands no dataset DEAR of t::Seen"));
+        assertEquals("no deployment loads it", DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
+                .findFirst().orElseThrow().why());
+        List<String> ofViews = DeploymentPlanner.validate(ctx, "t::OfViews");
+        assertTrue(ofViews.stream().anyMatch(p -> p.contains("the deployment t::OfViews's ingest t::Views lands views"
+                + " alone, which a live target does not land yet")), ofViews.toString());
+    }
+
     /** A data product over the stores: its model group's mapping maps classes onto QUOTES and NEWS; its access point
      *  reads TRADES. Deployed, it lands exactly those three datasets -- upstream's dependencyDatasets. */
     private static final String PRODUCT = """
@@ -451,7 +484,7 @@ class DeploymentPlannerTest {
     void aDeliveredIngestsFilesAreReadAtItsDropLocation() {
         String drops = """
                 ###Lakehouse
-                Ingest t::Drops Snapshot<CSV> writeMode=BatchMilestoned
+                Ingest t::Drops Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [
                   POS( ID: Varchar(20)[1], QTY: Double ) pk=[ ID ];
                 ]
@@ -485,14 +518,29 @@ class DeploymentPlannerTest {
         assertTrue(found.stream().anyMatch(p -> p.contains("POS is delivered to t::Drops as files, which the"
                 + " deployment's sources bind to no Files connection")), found.toString());
         RuntimeException parquet = assertThrows(RuntimeException.class, () -> DeploymentPlanner
-                .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>", "Snapshot<Parquet>")
+                .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<" + HEADED + ">", "Snapshot<Parquet>")
                         + deployment), "t::OnDeephaven"));
         assertTrue(parquet.getMessage().contains("only a CSV file is landed on Deephaven yet"), parquet.getMessage());
-        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>",
-                "Snapshot<CSV(timeZone='Asia/Tokyo')>") + deployment), "t::OnDeephaven");
+        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED,
+                HEADED.replace(")", ", timeZone='Asia/Tokyo')")) + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        // a live target's readers read one layout: any other is refused, the one of a format that says nothing among them
+        for (String other : List.of("CSV", "CSV(fieldDelimiter='|', parseHeader=true, quoteCharacter='\"')",
+                "CSV(headerRowsToSkipCount=1, quoteCharacter='\"')")) {
+            List<String> laidOut = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED, other)
+                    + deployment), "t::OnDeephaven");
+            assertTrue(laidOut.stream().anyMatch(p -> p.contains("lays its files out otherwise than a live target reads them"
+                    + " yet: with a comma between values, a double quote around one and a first line of the columns' names"
+                    + " (CSV(parseHeader=true, quoteCharacter='\"'))")), other + ": " + laidOut);
+        }
+        // the same layout said in full is the same layout
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED,
+                "CSV(fieldDelimiter=',', recordDelimiter='\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"',"
+                        + " escapeCharacter='\"')") + deployment), "t::OnDeephaven"));
     }
+
+    private static final String HEADED = "CSV(parseHeader=true, quoteCharacter='\"')";
 
     /** A field that marks a row deleted and is no column of its dataset: a live target reads the columns alone. */
     @Test
@@ -623,6 +671,7 @@ class DeploymentPlannerTest {
 
             ###Runtime
             Runtime t::OnTab { mappings: [ ]; connections: [ t::DB: [ live: t::InTab ] ]; }
+            Runtime t::OnLake { mappings: [ ]; connections: [ t::DB: [ kept: t::Lake ] ]; }
             """;
 
     private static String planOn(com.legend.compiler.element.ModelContext ctx, String query, String on) {
@@ -680,6 +729,66 @@ class DeploymentPlannerTest {
         }
         refusedOn(ctx, "t::InTabDeployment", "|#I{t::Books.BOOKS|metadata}#", "the query reads the dataset t::Books.BOOKS:"
                 + " the deployment t::InTabDeployment does not load it");
+    }
+
+    /** A table's key is a fact of the table as its target keeps it. A tab's table of an appended dataset is made with
+     *  the dataset's key, so a count of the rows of one key is 1 there and is written so. A Deephaven server's table
+     *  holds each row as it came, a key twice where it came twice: there the rows are counted. */
+    @Test
+    void anAppendedDatasetsKeyHoldsOnlyWhereItsTableIsMadeWithIt() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED
+                + RUNTIMES.substring(RUNTIMES.indexOf("Runtime t::OnServer\n"), RUNTIMES.indexOf("Runtime t::OnTab")));
+        String counted = "|#I{t::Feed.TRADES}#->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())";
+        for (String on : List.of("t::InTabDeployment", "t::OnTab")) {
+            assertTrue(planOn(ctx, counted, on).contains("t0.DAY AS DAY, 1 AS n\\nFROM TRADES AS t0"), on);
+        }
+        for (String on : List.of("t::TapeOnServer", "t::OnServer")) {
+            String plan = planOn(ctx, counted, on);
+            assertTrue(plan.contains("aggregations") && plan.contains("groupByColumns"), on + ": " + plan);
+        }
+        // a runtime on the connection a deployment names as its history target reads the table that target keeps
+        assertTrue(planOn(ctx, counted, "t::OnLake").contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"));
+    }
+
+    /** What an execute() records as the SQL it ran is the SQL that runs: where the key does not hold, both count. */
+    @Test
+    void anExecutesRecordedSqlCountsWhereTheStatementDoes() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED + """
+                ###Mapping
+                Mapping t::Mp ( )
+                """);
+        String plan = planOn(ctx, "|meta::pure::router::execute(|#I{t::Feed.TRADES}#->extend(over(~ID),"
+                + " ~n:{p,w,r|1}:y|$y->count()), t::Mp, t::OnLake.runtimeValue, [])", "t::OnLake");
+        assertTrue(plan.contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"), plan);
+        assertTrue(!plan.contains("1 AS n"), plan);
+    }
+
+    /** A history target's table is the same table through any connection to its database: one that names the same
+     *  file, however its path is written, the same account and database with a warehouse of the reader's own, or the
+     *  same project with a default dataset of the reader's own. */
+    @Test
+    void anAppendedDatasetsKeyIsNoKeyOnAnyConnectionToAHistoryTargetsDatabase() {
+        String lake = "type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test;";
+        assertTrue(QUERIED.contains(lake), "the history target's connection is written so");
+        String cloud = "type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: '%s';"
+                + " region: 'r'; cloudType: 'aws'; }; auth: SnowflakePublic { publicUserName: 'u';"
+                + " privateKeyVaultReference: 'k'; passPhraseVaultReference: 'p'; };";
+        String project = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: '%s'; };"
+                + " auth: GCPApplicationDefaultCredentials;";
+        String reader = """
+                ###Runtime
+                Runtime t::OnReader { mappings: [ ]; connections: [ t::DB: [ kept: t::Reader ] ]; }
+                """;
+        String[][] kept = {{lake, lake}, {lake, lake.replace("'lake", "'./lake")},
+                {cloud.formatted("w"), cloud.formatted("w")}, {cloud.formatted("w"), cloud.formatted("query_wh")},
+                {project.formatted("lake"), project.formatted("desk")}};
+        for (String[] k : kept) {
+            com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT
+                    + QUERIED.replace(lake, k[0]) + reader
+                    + "###Connection\nRelationalDatabaseConnection t::Reader { store: t::DB; " + k[1] + " }\n");
+            assertTrue(planOn(ctx, "|#I{t::Feed.TRADES}#->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())", "t::OnReader")
+                    .contains("COUNT(*) OVER (PARTITION BY"), k[1]);
+        }
     }
 
     /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */

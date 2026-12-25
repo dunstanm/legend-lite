@@ -55,7 +55,7 @@ abstract class HistorySnapshots {
     }
 
     private HistoryLoads.Project project(HistoryLoads.Db database, String datasets, String more) {
-        return on.new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned", datasets, more);
+        return on.new Project(database, "t::Snap", "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned", datasets, more);
     }
 
     // ---- legend-engine's own cases
@@ -94,12 +94,16 @@ abstract class HistorySnapshots {
                             Collectors.joining());
             assertEquals(List.of("main," + pass + ",false," + counts[pass - 1]), p.loadMaybeEmpty(null, "main",
                     header + marked + "\n" + rows), name + " " + pass);
-            // a time's seconds as each driver writes them
             assertEquals(lines(data.resolve("expected/batch_id_based/" + name + "/expected_pass" + pass + ".csv")).stream()
-                    .map(l -> l.replaceFirst(",DIGEST\\w+", "").replace(":00.0,", ":00,")).sorted().toList(),
-                    p.rows("SELECT " + header + ", lake_in_id, lake_out_id FROM main").stream()
-                            .map(l -> l.replace(":00.0,", ":00,")).sorted().toList(), name + " " + pass);
+                    .map(l -> p.written(asEachDriver(l.replaceFirst(",DIGEST\\w+", "")))).sorted().toList(), p.rows("SELECT "
+                            + header + ", lake_in_id, lake_out_id FROM main").stream().map(l -> p.written(asEachDriver(l)))
+                                    .sorted().toList(), name + " " + pass);
         }
+    }
+
+    /** A driver writes a time's seconds only where they are not zero; another always. */
+    private static String asEachDriver(String line) {
+        return line.replace(":00.0,", ":00,");
     }
 
     private static List<String> lines(Path file) throws IOException {

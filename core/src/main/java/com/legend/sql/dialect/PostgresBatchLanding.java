@@ -68,15 +68,36 @@ final class PostgresBatchLanding extends LandingInSteps {
                 + ") AND attnum > 0 AND NOT attisdropped";
     }
 
+    @Override
+    public @Nullable String noParquet() {
+        return "which a Postgres database's own reader does not read";
+    }
+
+    /** {@inheritDoc} Its {@code COPY} leaves out one, until version 18. */
+    @Override
+    public int mostHeaderLines() {
+        return 1;
+    }
+
     /** The file as it is written: each value that is not yet its column's type, a text. */
     private static final String READ = "__read";
+
+    /** What its {@code COPY}, which always has a quote, is told the quote is where a file has none: a character no text
+     *  file holds but as the one that parts its values, and a file that does hold it is refused as its bytes are sent
+     *  ({@code exec.PostgresCells}, which works it out the same way). */
+    private static char noQuote(char delimiter) {
+        return delimiter == '\u0001' ? '\u0002' : '\u0001';
+    }
 
     /** {@inheritDoc} The file is copied into a table of its own, its columns written as the header must write them, and
      *  its rows are converted into {@code staged} from there, whose key is made last: a key is of what the table keeps,
      *  and one pass is quicker than a row at a time. {@code OFFSET 0} keeps Postgres from working a conversion out again for
      *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered delivered) {
+        if (!(delivered instanceof Delivered.Csv file)) {
+            throw new IllegalStateException("its reader reads no file but a CSV one: " + delivered);
+        }
         List<SqlDdl.Column> columns = staged.columns();
         List<String> read = new ArrayList<>();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
@@ -97,8 +118,12 @@ final class PostgresBatchLanding extends LandingInSteps {
                 then.add("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")");
             }
             then.add("DROP TABLE " + READ);
-            return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER match, DELIMITER "
-                    + literal(String.valueOf(file.delimiter())) + ", QUOTE " + literal(String.valueOf(file.quote())) + ", FORCE_NULL ("
+            Layout layout = file.layout();
+            return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER " + (layout.named()
+                    ? "match" : layout.header() == 1 ? "true" : "false") + ", DELIMITER "
+                    + literal(String.valueOf(layout.delimiter())) + ", QUOTE " + literal(String.valueOf(layout.quote() == null
+                            ? noQuote(layout.delimiter()) : layout.quote())) + (layout.escape() == null ? "" : ", ESCAPE "
+                                    + literal(String.valueOf(layout.escape()))) + ", FORCE_NULL ("
                     + columns.stream().map(this::name).collect(Collectors.joining(", ")) + "))", then, List.of());
         }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
         return new Staging(List.of("CREATE TEMPORARY TABLE " + READ + " (" + String.join(", ", read) + ")",

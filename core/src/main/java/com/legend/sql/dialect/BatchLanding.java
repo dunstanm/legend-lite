@@ -33,9 +33,80 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** A delivered CSV file: its name, how it is written, and how it writes each date and time column, by the column's
-     *  name. */
-    public record Delivered(String name, char delimiter, char quote, Map<String, Written> dates) {
+    /** A delivered file, by its name. */
+    public sealed interface Delivered {
+
+        String name();
+
+        /** A CSV file: how it is laid out, and how it writes each date and time column, by the column's name. */
+        record Csv(String name, Layout layout, Map<String, Written> dates) implements Delivered {
+        }
+
+        /** A Parquet file: its columns are its dataset's by their names, in any order, and each holds values of its
+         *  column's own kind. Its ingest may say which of a database's two readers of such files reads it
+         *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
+        record Parquet(String name, @Nullable Boolean vectorized) implements Delivered {
+        }
+    }
+
+    /** What a Parquet file's column holds for a dataset's: what a refusal says, and the types of its that are of the
+     *  kind. A file's whole number, floating point number and text are no such values of one another: none is converted
+     *  into another's column. */
+    enum Held {
+        WHOLE("a whole number"),
+        FLOATING("a floating point number"),
+        DECIMAL("a decimal or a whole number"),
+        TRUTH("a boolean"),
+        DAY("a date"),
+        TIME("a date and time"),
+        TEXT("a text");
+
+        final String words;
+
+        Held(String words) {
+            this.words = words;
+        }
+
+        /** What a file's column holds for {@code c}; a document's is the text of one. */
+        static Held of(SqlDdl.Column c) {
+            return switch (c.type()) {
+                case SqlDdl.ColumnType.Sized s -> TEXT;
+                case SqlDdl.ColumnType.Scaled s -> DECIMAL;
+                case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                    case BIGINT, INTEGER, SMALLINT, TINYINT -> WHOLE;
+                    case FLOAT, DOUBLE, REAL -> FLOATING;
+                    case BIT -> TRUTH;
+                    case DATE -> DAY;
+                    case TIMESTAMP -> TIME;
+                    case VARCHAR, JSON -> TEXT;
+                    case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                            throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+                };
+            };
+        }
+    }
+
+    /** What a Parquet file's text in a column of documents is refused for not being. */
+    static final String DOCUMENT = "a JSON document";
+
+    /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
+     *  where its own reader is handed one. */
+    public abstract @Nullable String noParquet();
+
+    /** How a CSV file is laid out: what parts its values; what encloses one, or null where none is enclosed; what a value
+     *  in quotes writes before a quote and before itself, or null where it writes the quote twice; how many lines at its
+     *  top are no rows; and whether the one such line must be its columns' names in their order. Each character is ASCII's:
+     *  one byte to every database. */
+    public record Layout(char delimiter, @Nullable Character quote, @Nullable Character escape, int header, boolean named) {
+    }
+
+    /** The most lines at a file's top that the database's reader leaves out. */
+    public abstract int mostHeaderLines();
+
+    /** Whether the database's reader reads an escape character before a quote inside a value: where not, it reads a
+     *  quote written twice alone, and a format that names an escape character is refused. */
+    public boolean readsAnEscape() {
+        return true;
     }
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
@@ -57,8 +128,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         }
     }
 
-    /** The schema of a table whose name says none. */
-    public abstract String defaultSchema();
+    /** The schema of a table whose name says none; null where that is its connection's to say. */
+    public abstract @Nullable String defaultSchema();
 
     /** The most bytes of UTF-8 the database keeps of a name: a longer one is cut, so two can become one. */
     public abstract int longestName();
@@ -125,7 +196,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** {@code c}'s value from its {@code text} in {@code file}, where the database's own reader would take a text the file
      *  should not hold: a date, a time, and a text longer than its column, which one keeps whole and another cuts. Null for
      *  any other column: its reader converts it, or refuses it. */
-    final @Nullable String fromText(SqlDdl.Column c, String text, Delivered file) {
+    final @Nullable String fromText(SqlDdl.Column c, String text, Delivered.Csv file) {
         return switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> either(text + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
                     RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
@@ -146,7 +217,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** A date's or a time's value where its text is exactly as the file writes one. A database's own conversion takes many
      *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
      *  its own, against the value written back by it. */
-    final String dated(SqlDdl.Column c, String text, Delivered file) {
+    final String dated(SqlDdl.Column c, String text, Delivered.Csv file) {
         boolean day = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.DATE;
         Written written = Objects.requireNonNull(file.dates().get(c.name()));
         String zone = written.zone();
@@ -169,10 +240,15 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             value = inUtc(value, literal(zone));
         }
         String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
-                : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59."
-                        + "9".repeat(dialect.timestampColumnDigits()) + "'");
+                : " BETWEEN " + time("0001-01-01 00:00:00") + " AND " + time("9999-12-31 23:59:59."
+                        + "9".repeat(dialect.timestampColumnDigits())));
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+    }
+
+    /** The time {@code written}, of no zone, as a column of times holds one. */
+    String time(String written) {
+        return "TIMESTAMP '" + written + "'";
     }
 
     /** {@code a} and {@code b} are the same but for capitals. */
@@ -184,7 +260,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  line of CSV, the columns by name, a null as nothing, each text in quotes, and each number with a fraction in the
      *  seventeen digits that tell it from any other. */
     final String md5(List<SqlDdl.Column> columns) {
-        return "md5(" + line(columns.stream().sorted(Comparator.comparing(SqlDdl.Column::name)).map(c -> switch (c.type()) {
+        return md5(line(columns.stream().sorted(Comparator.comparing(SqlDdl.Column::name)).map(c -> switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> quoted(c);
             case SqlDdl.ColumnType.Scaled s -> asText(c);
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
@@ -194,7 +270,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                 case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
-        }).toList()) + ")";
+        }).toList()));
+    }
+
+    /** The MD5 of {@code text}, in lower-case hexadecimal. */
+    String md5(String text) {
+        return "md5(" + text + ")";
     }
 
     /** {@code c}'s value, which is no text and no double, as {@link #md5} writes it: a time with no zero at its end past
@@ -223,7 +304,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
 
     /** {@code value} where {@code holds}, else {@code raise}, typed as {@code c} is. */
     final String either(String holds, String value, SqlDdl.Column c, String raise) {
-        return "CASE WHEN " + holds + " THEN " + value + " ELSE CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ") END";
+        return "CASE WHEN " + holds + " THEN " + value + " ELSE " + typed(raise, c) + " END";
+    }
+
+    /** {@code raise} where a value of {@code c}'s type is wanted. */
+    String typed(String raise, SqlDdl.Column c) {
+        return "CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ")";
     }
 
     /** Whether {@code text} matches {@code pattern}, one every database here reads alike. */

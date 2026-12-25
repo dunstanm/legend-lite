@@ -62,26 +62,23 @@ final class BoundDocument {
             ModelBuilder model) {
         within.add(classFqn);
         Map<String, SetNode.Bound> keys = new LinkedHashMap<>();
-        Set<String> declared = new HashSet<>();   // a subclass's property hides its superclass's, read here or not
-        for (ClassDefinition declaring : model.knowledge().lineage(classFqn)) {
-            for (ClassDefinition.PropertyDefinition p : declaring.properties()) {
-                if (!declared.add(p.name()) || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
-                    continue;
-                }
-                SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(p.name())));
-                String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
-                        : type.name();
-                if (model.findClass(type.name()).isPresent()) {
-                    Map<String, SetNode.Bound> inner = within.contains(type.name()) ? Map.of()
-                            : keys(type.name(), at, within, model);
-                    if (!inner.isEmpty()) {
-                        keys.put(p.name(), new SetNode.Bound(p.name(),
-                                MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false));
-                    }
-                } else if (READ.contains(primitive)) {
+        for (ClassDefinition.PropertyDefinition p : model.knowledge().storedProperties(classFqn)) {
+            if (!toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
+                continue;
+            }
+            SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(p.name())));
+            String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
+                    : type.name();
+            if (model.findClass(type.name()).isPresent()) {
+                Map<String, SetNode.Bound> inner = within.contains(type.name()) ? Map.of()
+                        : keys(type.name(), at, within, model);
+                if (!inner.isEmpty()) {
                     keys.put(p.name(), new SetNode.Bound(p.name(),
-                            SetNodes.platform("to", List.of(at, SetNodes.type(primitive))), false));
+                            MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false));
                 }
+            } else if (READ.contains(primitive)) {
+                keys.put(p.name(), new SetNode.Bound(p.name(),
+                        SetNodes.platform("to", List.of(at, SetNodes.type(primitive))), false));
             }
         }
         within.remove(classFqn);

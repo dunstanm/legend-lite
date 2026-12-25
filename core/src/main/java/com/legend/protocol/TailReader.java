@@ -729,7 +729,9 @@ final class TailReader {
         return new Protocol.PIngestReadMode(type, format, delete);
     }
 
-    /** A read mode's format: its word, and of a CSV file how it writes its dates and times. */
+    /** A read mode's format: its word, of a CSV file how it is laid out and how it writes its dates and times, and of a
+     *  Parquet file how it is scanned. A setting lite does not read yet is refused by name where it is said: left out,
+     *  or null, it says nothing. */
     private static Protocol.PIngestFormat ingestFormat(Fields f) {
         String written = f.type();
         if (written == null || !IngestWords.FORMATS.contains(written)) {
@@ -738,8 +740,24 @@ final class TailReader {
         String date = null;
         String timestamp = null;
         String zone = null;
+        String field = null;
+        String record = null;
+        Long header = null;
+        Boolean parse = null;
+        String quote = null;
+        String escape = null;
+        Boolean replace = null;
+        Boolean vectorized = null;
         List<Protocol.PIngestColumnOverride> overrides = List.of();
         for (String k; (k = f.next()) != null; ) {
+            if (written.equals("Parquet")) {
+                switch (k) {
+                    case "useVectorizedScanner" -> vectorized = said(f) ? (Boolean) f.bool() : null;
+                    case "replaceInvalidCharacters" -> replace = said(f) ? (Boolean) f.bool() : null;
+                    default -> throw f.unknown();
+                }
+                continue;
+            }
             if (!written.equals("CSV")) {
                 throw f.unknown();
             }
@@ -747,11 +765,42 @@ final class TailReader {
                 case "dateFormat" -> date = f.strOrNull();
                 case "timestampFormat" -> timestamp = f.strOrNull();
                 case "timeZone" -> zone = f.strOrNull();
+                case "fieldDelimiter" -> field = f.strOrNull();
+                case "recordDelimiter" -> record = f.strOrNull();
+                case "quoteCharacter" -> quote = f.strOrNull();
+                case "escapeCharacter" -> escape = f.strOrNull();
+                case "headerRowsToSkipCount" -> header = said(f) ? (Long) f.lng() : null;
+                case "parseHeader" -> parse = said(f) ? (Boolean) f.bool() : null;
+                case "replaceInvalidCharacters" -> replace = said(f) ? (Boolean) f.bool() : null;
                 case "columnOverrides" -> overrides = f.objects("an ingest's column override", TailReader::columnOverride);
-                default -> throw f.unknown();
+                default -> {
+                    if (!IngestWords.CSV_SETTINGS_UNREAD.contains(k)) {
+                        throw f.unknown();
+                    }
+                    if (said(f)) {
+                        throw Fields.refuse("the CSV setting " + k + ": lite does not read it yet");
+                    }
+                }
             }
         }
-        return new Protocol.PIngestFormat(written, new Protocol.PIngestTimes(date, timestamp, zone), overrides);
+        if (header != null && header < 0) {
+            throw Fields.refuse("a CSV format's headerRowsToSkipCount of " + header + ": a file has 0 or more");
+        }
+        if (written.equals("Parquet")) {
+            return new Protocol.PIngestFormat(written, Protocol.PIngestLayout.UNSAID, new Protocol.PIngestTimes(null, null,
+                    null), List.of(), new Protocol.PIngestScan(vectorized, replace));
+        }
+        return new Protocol.PIngestFormat(written, new Protocol.PIngestLayout(field, record, header, parse, quote, escape,
+                replace), new Protocol.PIngestTimes(date, timestamp, zone), overrides);
+    }
+
+    /** Whether the field at hand says something: a null, which says nothing, is read past. */
+    private static boolean said(Fields f) {
+        if (f.isNull()) {
+            f.strOrNull();
+            return false;
+        }
+        return true;
     }
 
     private static Protocol.PIngestColumnOverride columnOverride(Fields o) {

@@ -649,7 +649,8 @@ public final class SpecCompiler {
         // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
         ctx.index().ifPresent(index -> index.services().forEach(sv -> {
             if (!boot.contains(sv.qualifiedName())) {
-                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction, () -> ServiceChecks.check(sv, this));
+                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction,
+                        () -> ServiceChecks.check(sv, mappings.multiExecutionKeyIsAVariable(), this));
             }
         }));
         // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
@@ -681,6 +682,15 @@ public final class SpecCompiler {
                                             com.legend.protocol.spec.DataProductAccessor.withItsOwnParameters(
                                                     product.qualifiedName(), point.id(), point.func().parameters()),
                                             Env.empty(), Expected.infer())))));
+        }
+        // an ingest's materialized views, each a function of its own, typed as a read of the view types it: lite's
+        // edition alone, as an access point's
+        if (everyFunction) {
+            ctx.index().ifPresent(index -> index.ingests().toList().forEach(ingest -> ingest.ingest().datasets().stream()
+                    .filter(ctx::isView).forEach(view -> refusalOf(ingest.qualifiedName() + "." + view.name(),
+                            mappingFailures, everyFunction, () -> typeBody(
+                                    com.legend.protocol.spec.IngestAccessor.reading(ingest.qualifiedName(),
+                                            view.name()), Env.empty(), Expected.infer())))));
         }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();

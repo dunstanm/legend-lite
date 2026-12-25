@@ -170,6 +170,19 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
+    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}). */
+    default boolean isView(com.legend.protocol.Protocol.PIngestDataset dataset) {
+        return com.legend.model.IngestDefinition.isView(dataset, read -> ingestMakes(read.database(), read.name()));
+    }
+
+    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} names:
+     *  the dataset of the store that has the name ({@code StoreLookups.findDatasetOwner}, the one order a name is looked
+     *  up in), where that is an ingest's view. The model keeps no table for a view, whose columns are its function's. */
+    default Optional<com.legend.model.IngestDefinition.View> findIngestView(String database, String table) {
+        return findDatasetOwner(database, table).flatMap(this::findIngest).flatMap(ingest -> ingest.dataset(table)
+                .filter(this::isView).map(d -> new com.legend.model.IngestDefinition.View(ingest, d)));
+    }
+
     /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,
      *  on what ({@code planner.DeploymentPlanner}). */
     default Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
@@ -300,6 +313,30 @@ public interface ModelContext extends StoreLookups {
      * declaration wins.
      */
     Optional<Property> findProperty(String classFqn, String name);
+
+    /** The stored properties an object of {@code classFqn} has (no association ends), the class's own and then its
+     *  supertypes': of one name, the one {@link #findProperty} answers. */
+    default List<Property.Stored> storedProperties(String classFqn) {
+        List<Property.Stored> out = new java.util.ArrayList<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Deque<String> work = new java.util.ArrayDeque<>(List.of(classFqn));
+        while (!work.isEmpty()) {
+            String fqn = work.remove();
+            TypedClass declaring = seen.add(fqn) ? findClass(fqn).orElse(null) : null;
+            if (declaring == null) {
+                continue;
+            }
+            for (Property p : declaring.properties()) {
+                if (names.add(p.name())
+                        && findProperty(classFqn, p.name()).orElseThrow() instanceof Property.Stored stored) {
+                    out.add(stored);
+                }
+            }
+            work.addAll(declaring.superClassFqns());
+        }
+        return out;
+    }
 
     /**
      * The relational table {@code name} of database {@code dbFqn} as a reference to it is typed ({@link TypedTable}):

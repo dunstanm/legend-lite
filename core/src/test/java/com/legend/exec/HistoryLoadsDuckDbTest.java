@@ -33,6 +33,11 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
     }
 
     @Override
+    boolean readsPastAByteOrderMark() {
+        return true;
+    }
+
+    @Override
     boolean keepsADocumentsText() {
         return true;
     }

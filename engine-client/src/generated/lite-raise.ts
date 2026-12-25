@@ -146,6 +146,10 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_HEADER_DIFFERS: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_NOT_AS_DECLARED: [
+    { arity: 1, emptySlot: -1, template: 'the file \'%1$s\' has a column the model does not declare', slots: [], shape: 'TEMPLATE' },
+    { arity: 3, emptySlot: -1, template: 'the file \'%1$s\' has no column %2$s that holds %3$s, which the model declares', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_ROW_WIDTH_DIFFERS: [
     { arity: 1, emptySlot: -1, template: 'the file \'%1$s\': one of its rows has more values than its header, or fewer', slots: [], shape: 'TEMPLATE' },
   ],
@@ -157,6 +161,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   ],
   FILE_TEXT_TOO_LONG: [
     { arity: 3, emptySlot: -1, template: 'the file \'%1$s\': a text in its column %2$s has more than %3$s characters', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_DOCUMENT_NOT_KEPT: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': a value in its column %2$s is not JSON, or has a number of more digits than a double keeps', slots: [], shape: 'TEMPLATE' },
   ],
   FILE_KEY_TWICE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },

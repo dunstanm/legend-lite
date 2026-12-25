@@ -471,6 +471,21 @@ public final class KnowledgeLayer {
         return first;
     }
 
+    /** The stored properties an object of {@code cls} has (no association ends), its own and then its ancestors'
+     *  ({@link #lineage}): of one name, the one {@link #propertyDef} answers. */
+    public List<ClassDefinition.PropertyDefinition> storedProperties(String cls) {
+        ClassDefinition cd = walked(cls);
+        Map<String, ClassDefinition.PropertyDefinition> byName = new java.util.LinkedHashMap<>();
+        for (ClassDefinition declaring : lineage(cls)) {
+            for (ClassDefinition.PropertyDefinition p : declaring.properties()) {
+                if (!byName.containsKey(p.name())) {
+                    byName.put(p.name(), java.util.Objects.requireNonNull(propertyDef(cd, p.name())));
+                }
+            }
+        }
+        return List.copyOf(byName.values());
+    }
+
     /** The stored-property DEFINITION {@code name} on {@code cd} or the
      * nearest superclass declaring it (no association ends). */
     public ClassDefinition.@com.legend.base.Nullable PropertyDefinition propertyDef(

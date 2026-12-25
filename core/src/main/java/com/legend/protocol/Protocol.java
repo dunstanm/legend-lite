@@ -2252,22 +2252,35 @@ public final class Protocol {
         }
     }
 
-    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); and how a CSV
-     *  file writes its dates and times ({@code V1_IngestCsvMessageFormat}): every column as {@code times} says, but what
-     *  {@code columnOverrides} says of one. */
-    public record PIngestFormat(String type, PIngestTimes times, List<PIngestColumnOverride> columnOverrides) {
+    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); of a CSV file
+     *  ({@code V1_IngestCsvMessageFormat}) how it is laid out, and how it writes its dates and times: every column as
+     *  {@code times} says, but what {@code columnOverrides} says of one; and of a Parquet file
+     *  ({@code V1_IngestParquetMessageFormat}) how it is {@code scanned}. */
+    public record PIngestFormat(String type, PIngestLayout layout, PIngestTimes times,
+                                List<PIngestColumnOverride> columnOverrides, PIngestScan scanned) {
         public PIngestFormat {
             columnOverrides = List.copyOf(columnOverrides);
         }
 
-        /** A format that says nothing of its dates and times. */
+        /** A CSV format. */
+        public PIngestFormat(String type, PIngestLayout layout, PIngestTimes times,
+                             List<PIngestColumnOverride> columnOverrides) {
+            this(type, layout, times, columnOverrides, PIngestScan.UNSAID);
+        }
+
+        /** A format that says nothing of its layout. */
+        public PIngestFormat(String type, PIngestTimes times, List<PIngestColumnOverride> columnOverrides) {
+            this(type, PIngestLayout.UNSAID, times, columnOverrides);
+        }
+
+        /** A format that says nothing but its word. */
         public PIngestFormat(String type) {
             this(type, new PIngestTimes(null, null, null), List.of());
         }
 
         /** Whether it says anything of its dates and times. */
         public boolean saysTimes() {
-            return !equals(new PIngestFormat(type));
+            return !times.equals(new PIngestTimes(null, null, null)) || !columnOverrides.isEmpty();
         }
 
         /** How {@code column}'s dates and times are written: as its override says, else as every column's are. */
@@ -2275,6 +2288,33 @@ public final class Protocol {
             return columnOverrides.stream().filter(o -> o.column().equals(column)).findFirst()
                     .map(o -> o.times().over(times)).orElse(times);
         }
+    }
+
+    /** What a Parquet format says of its reading, each null where it is not said: which of the lakehouse's two readers of
+     *  such a file reads it ({@code useVectorizedScanner}), and whether bytes that are no text are replaced
+     *  ({@code replaceInvalidCharacters}). */
+    public record PIngestScan(@com.legend.base.Nullable Boolean useVectorizedScanner,
+                              @com.legend.base.Nullable Boolean replaceInvalidCharacters) {
+
+        /** One that says nothing. */
+        public static final PIngestScan UNSAID = new PIngestScan(null, null);
+    }
+
+    /** How a CSV file is laid out, in the spec's own settings and their values as written, each null where it is not
+     *  said: what parts its values ({@code fieldDelimiter}) and its lines ({@code recordDelimiter}), how many lines at
+     *  its top are no rows ({@code headerRowsToSkipCount}), whether its first line names its columns
+     *  ({@code parseHeader}), what encloses a value ({@code quoteCharacter}) and stands before that character inside one
+     *  ({@code escapeCharacter}), and whether bytes that are no text are replaced ({@code replaceInvalidCharacters}). */
+    public record PIngestLayout(@com.legend.base.Nullable String fieldDelimiter,
+                                @com.legend.base.Nullable String recordDelimiter,
+                                @com.legend.base.Nullable Long headerRowsToSkipCount,
+                                @com.legend.base.Nullable Boolean parseHeader,
+                                @com.legend.base.Nullable String quoteCharacter,
+                                @com.legend.base.Nullable String escapeCharacter,
+                                @com.legend.base.Nullable Boolean replaceInvalidCharacters) {
+
+        /** One that says nothing. */
+        public static final PIngestLayout UNSAID = new PIngestLayout(null, null, null, null, null, null, null);
     }
 
     /** {@code dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York'}, in Java's
