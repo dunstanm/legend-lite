@@ -25,8 +25,8 @@ import java.util.Set;
  * </pre>
  *
  * and every other field is spelled by that form's conventions, {@code key=value} on the header and each dataset, the
- * key the wire's field name: {@code datasetGroup=}, {@code writeMode=}, {@code deleteIndicator=}, {@code retention=},
- * {@code privacyClassification=} and the partition and cluster column lists. The read modes and formats are Legend's
+ * key the wire's field name: {@code datasetGroup=}, {@code writeMode=}, {@code deleteIndicator=}, {@code autoTrigger=},
+ * {@code retention=}, {@code privacyClassification=} and the partition and cluster column lists. The read modes and formats are Legend's
  * ({@code Snapshot}, {@code Delta}; {@code CSV}, {@code Parquet}, {@code JSON}, {@code Avro}); an ingest of materialized
  * views alone writes none, as legend-studio's fixtures hold one. Lite's additions (docs/DEPLOYMENT_DESIGN_2026_11_14.md
  * §5): a pull's {@code schedule=}, a dataset's {@code retention}, and a dataset made by a read of another store's table
@@ -208,6 +208,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         Protocol.PIngestOwner owner = null;
         String datasetGroup = null;
         String writeMode = null;
+        Boolean autoTrigger = null;
         Set<String> seen = new HashSet<>();
         while (c.peek() != TokenType.BRACKET_OPEN) {
             String key = c.parseIdentifier();
@@ -219,8 +220,9 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 case "writeMode" -> writeMode = parseWriteMode(c);
                 case "deleteIndicator" -> deleteIndicator = parseDeleteIndicator(c);
                 case "schedule" -> schedule = parseSchedule(c);
+                case "autoTrigger" -> autoTrigger = SectionParse.booleanValue(c);
                 default -> throw c.error("unknown Ingest field '" + key
-                        + "' (owner, datasetGroup, writeMode, deleteIndicator, schedule)");
+                        + "' (owner, datasetGroup, writeMode, deleteIndicator, schedule, autoTrigger)");
             }
         }
         if (deleteIndicator != null && !"Delta".equals(kind)) {
@@ -248,7 +250,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             throw c.error("the ingest '" + h.name() + "' declares no dataset");
         }
         return new Protocol.PIngest(h.pkg(), h.name(), h.dec().stereotypes(), h.dec().taggedValues(), readMode,
-                schedule, owner, datasetGroup, writeMode, datasets, c.spanOf(h.declStart(), c.pos() - 1));
+                schedule, owner, datasetGroup, writeMode, autoTrigger, datasets, c.spanOf(h.declStart(), c.pos() - 1));
     }
 
     /** {@code CSV}, or {@code CSV(fieldDelimiter='|', headerRowsToSkipCount=0, dateFormat='dd/MM/yyyy',
