@@ -31,9 +31,14 @@ function standIn(waits: number, ends: { readonly rows?: readonly (readonly (stri
   const asked: Asked[] = [];
   let left = waits;
   let signedIn = 0;
+  let stopped = false;
   const running = { status: 202, body: { statementHandle: 'whole', message: 'Asynchronous execution in progress.' } };
   const said = (method: string, path: string): { readonly status: number; readonly body: object } => {
-    if (method === 'POST' && path.endsWith('/cancel')) return { status: 200, body: { message: 'SQL execution canceled' } };
+    if (method === 'POST' && path.endsWith('/cancel')) {
+      stopped = true;
+      return { status: 200, body: { message: 'successfully canceled execution' } };
+    }
+    if (stopped) return { status: 422, body: { code: '000604', message: 'SQL execution canceled' } };
     if (method === 'POST' && ends.status !== undefined) return { status: ends.status, body: { message: ends.refused } };
     if (method === 'POST' || (path === '/whole' && left-- > 0)) return running;
     if (ends.refused !== undefined) return { status: 422, body: { message: ends.refused } };
@@ -51,6 +56,21 @@ function standIn(waits: number, ends: { readonly rows?: readonly (readonly (stri
     },
   } };
 }
+
+/** Snowflake as it answers each request in turn: a status, and a body as JSON unless it is a text. */
+function inTurn(...answers: readonly (readonly [number, object | string])[]): { readonly on: PageSnowflake; readonly asked: string[] } {
+  const asked: string[] = [];
+  return { asked, on: {
+    signIn: async () => ({ token: 't', kind: 'OAUTH' }),
+    fetch: async (input, init) => {
+      const [status, body] = answers[asked.push(`${init!.method} ${String(input).replace(/^.*\/statements/, '')}`) - 1]!;
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    },
+  } };
+}
+const TAKEN = [202, { statementHandle: 'whole' }] as const;
+const DONE = [200, { statementHandles: ['first', 'last'] }] as const;
+const ROWS = [200, { data: [['TRADE', '1', '0', '2', '2', '0', '0']] }] as const;
 
 /** A failure of the statement that begins on `line`, among several, as Snowflake's splitter words it: a load's own is the
  *  third, each before it on one line and what parts them on one of its own. */
@@ -119,10 +139,37 @@ describe("a page's commands on Snowflake", () => {
     const running = commandOnSnowflake(snowflake, planner, MODEL, FIXTURE.deployment, AT, stop.signal);
     setTimeout(() => stop.abort(new Error('the person stopped it')), 300);
     await assert.rejects(running, { message: 'the person stopped it' });
-    assert.match(`${asked.at(-1)!.method} ${asked.at(-1)!.url}`, /^POST .*\/api\/v2\/statements\/whole\/cancel$/);
+    assert.deepEqual(asked.slice(-2).map((a) => `${a.method} ${a.url.replace(/^.*\/statements/, '')}`), ['POST /whole/cancel', 'GET /whole'], 'asked to stop, and asked whether it did');
+    // one that had ended by then is answered: it has landed
+    const late = new AbortController();
+    const { on: ending, asked: requests } = inTurn(TAKEN, [202, {}], [422, { message: 'it has ended' }], DONE, ROWS);
+    setTimeout(() => late.abort(new Error('too late')), 50);
+    assert.deepEqual((await commandOnSnowflake(ending, planner, MODEL, FIXTURE.deployment, AT, late.signal)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
+    assert.equal(requests[2], 'POST /whole/cancel');
     const early = standIn(0, { rows: [] });
     await assert.rejects(commandOnSnowflake(early.on, planner, MODEL, FIXTURE.deployment, AT, AbortSignal.abort(new Error('before it began'))), { message: 'before it began' });
     assert.deepEqual(early.asked, []);
+  });
+
+  it('are waited for where Snowflake answers that it is asked too often', async () => {
+    const busy = [429, { message: 'Too many requests' }] as const;
+    const { on: snowflake, asked } = inTurn(TAKEN, busy, DONE, busy, ROWS);
+    assert.deepEqual((await commandOnSnowflake(snowflake, planner, MODEL, FIXTURE.deployment, AT)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual(asked, ['POST ?async=true', 'GET /whole', 'GET /whole', 'GET /last', 'GET /last']);
+    await assert.rejects(commandOnSnowflake(inTurn(busy).on, planner, MODEL, FIXTURE.deployment, AT), { message: 'Too many requests' }, 'one not taken is a refusal');
+  });
+
+  it('say that they may have landed where how they ended is not learnt, and that they are refused where they were not taken', async () => {
+    const said = (on: PageSnowflake): Promise<string> => commandOnSnowflake(on, planner, MODEL, FIXTURE.deployment, AT).then(() => 'answered', (e: Error) => e.message);
+    const notKnown = (why: string): string => `how the command ended is not known (${why}): it may still be running, or have landed. The same command again lands nothing twice`;
+    assert.equal(await said(inTurn(TAKEN, [503, '<html>busy</html>']).on), notKnown('Snowflake answered 503'));
+    assert.equal(await said(inTurn([504, '<html>slow</html>']).on), notKnown('Snowflake answered 504'));
+    assert.equal(await said(inTurn(TAKEN, [401, { message: 'JWT token is invalid.' }]).on), notKnown('JWT token is invalid.'));
+    let asked = 0;
+    const signedOut = { ...inTurn(TAKEN).on, signIn: async () => (asked++ === 0 ? { token: 't', kind: 'OAUTH' as const } : assert.fail('signed out')) };
+    assert.equal(await said(signedOut), notKnown('signed out'));
+    assert.equal(await said({ signIn: () => Promise.reject(new Error('nobody signed in')) }), 'nobody signed in', 'nothing was sent');
+    assert.equal(await said(inTurn([404, '<html>no such account</html>']).on), 'Snowflake answered 404');
   });
 
   it('are refused by name, before anybody is signed in, where a page cannot run them', async () => {
@@ -137,5 +184,7 @@ describe("a page's commands on Snowflake", () => {
       await assert.rejects(commandOnSnowflake(nobody, planner, cloud(`name: 'l'; account: '${account}'; warehouse: 'w'; region: 'r';`), FIXTURE.deployment, { deploy: {} }),
         { message: `'${account}' is no part of a Snowflake account's address` });
     }
+    await assert.rejects(commandOnSnowflake(nobody, planner, cloud("name: 'l'; account: 'a'; warehouse: 'w'; region: 'r'; accountType: Private;"), FIXTURE.deployment, { deploy: {} }),
+      { message: "connection 'feed::History' names the account type Private: Snowflake's are VPS and MultiTenant" });
   });
 });

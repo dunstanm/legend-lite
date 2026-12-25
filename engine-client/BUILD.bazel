@@ -536,6 +536,7 @@ node_test(
     name = "snowflake_live_test",
     size = "large",
     data = [
+        "test/unplanned.ts",
         ":engine_client",
         "test/planner.ts",
     ],

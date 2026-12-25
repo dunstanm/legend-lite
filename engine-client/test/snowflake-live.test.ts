@@ -11,6 +11,7 @@ import { after, before, describe, it } from 'node:test';
 import { commandOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
+import { unplannedPlan } from './unplanned.ts';
 
 // a Java properties file, which writes a colon or an equals sign after a backslash
 const said = new Map(readFileSync(process.env.LEGENDLITE_PCT_CLOUD_PROPERTIES!, 'utf8').split('\n').filter((l) => !l.startsWith('#') && l.includes('='))
@@ -42,7 +43,10 @@ Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Views, ${OWN
 DataProduct ${OWN}::Desk
 {
   title: 'Desk'
-  accessPoints: [ tables ('Its tables') [ symbols ('What is held of each symbol'): LH(|#I{${OWN}::Views.BY_SYMBOL}#) ] ]
+  accessPoints: [ tables ('Its tables') [
+    symbols ('What is held of each symbol'): LH(|#I{${OWN}::Views.BY_SYMBOL}#),
+    held ('What is held of one'): LH(symbol: String[1]|#I{${OWN}::Views.BY_SYMBOL}#->filter(v|$v.SYMBOL == $symbol))
+  ] ]
 }
 DataProduct ${OWN}::Risk
 {
@@ -98,6 +102,11 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual((await command('@LANDING/day/trades.csv', 'eod')).rows, [['TRADE', 1, true, 3, 3, 0, 0]]);
     await assert.rejects(command('@LANDING/day/trades.csv_old', 'eod'), { message: 'the request eod has landed with other files: another delivery needs an id of its own' });
     await assert.rejects(command('@LANDING/day/gone.csv', 'gone'), { message: "there is no file at '@LANDING/day/gone.csv'" });
+    // stopped while it runs, it lands nothing: the load's plan, with a wait before its rows are read as its one change
+    const slow = { deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => unplannedPlan((await planner.deploymentPlan(...asked)).replace('COPY INTO', 'CALL SYSTEM$WAIT(60); COPY INTO')) };
+    await assert.rejects(commandOnSnowflake(on, slow, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Trades`, request: 'stopped', files: [{ dataset: 'TRADE', address: '@LANDING/day/trades.csv' }] } },
+      AbortSignal.timeout(6000)), { name: 'TimeoutError' });
+    assert.deepEqual(await asked(`SELECT COUNT(*) FROM ${OWN}.TRADE`), [['3']]);
     const refreshed = await commandOnSnowflake(on, planner, MODEL, `${OWN}::OnSnowflake`, { refresh: { ingest: `${OWN}::Views` } });
     assert.deepEqual(refreshed.rows.map((r) => r.slice(0, 5)), [['BY_SYMBOL', 1, false, 2, 2]]);
     const deploy = () => commandOnSnowflake(on, planner, MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
@@ -106,7 +115,9 @@ describe("a page's commands on a Snowflake account", () => {
     await asked(`CREATE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
     await assert.rejects(deploy(), (e: Error) => e.message.startsWith(`the access point ${OWN}::Risk.trades is deployed as ${OWN.toUpperCase()}__RISK.TRADES, and a view or a function of that name is`));
     await asked(`DROP VIEW ${OWN}__RISK.TRADES`);
-    assert.deepEqual((await deploy()).rows, [[`${OWN}::Desk.symbols`, `${OWN.toUpperCase()}__DESK.SYMBOLS`, 'view'], [`${OWN}::Risk.trades`, `${OWN.toUpperCase()}__RISK.TRADES`, 'view']]);
+    assert.deepEqual((await deploy()).rows, [[`${OWN}::Desk.symbols`, `${OWN.toUpperCase()}__DESK.SYMBOLS`, 'view'],
+      [`${OWN}::Desk.held`, `${OWN.toUpperCase()}__DESK.HELD`, 'function'], [`${OWN}::Risk.trades`, `${OWN.toUpperCase()}__RISK.TRADES`, 'view']]);
     assert.deepEqual(await asked(`SELECT SYMBOL, QTY FROM ${OWN}__DESK.SYMBOLS ORDER BY 1`), [['AAPL', '11'], ['MSFT', '5']]);
+    assert.deepEqual(await asked(`SELECT QTY FROM TABLE(${OWN}__DESK.HELD('AAPL'))`), [['11']]);
   });
 });

@@ -23,7 +23,8 @@ export interface PageSnowflake {
 }
 
 /** `command` on `deployment` of `model`, planned by `planner` and run on the Snowflake account the model names. Stopped by
- *  `signal`, it asks Snowflake to stop too: what had landed by then stays. */
+ *  `signal`, it has Snowflake stop it, and is answered as ever where it had ended by then. Where how it ended cannot be
+ *  learnt, its failure says that it may have landed. */
 export async function commandOnSnowflake(on: PageSnowflake, planner: DeploymentSource, model: string, deployment: string,
   command: DeploymentCommand, signal?: AbortSignal): Promise<PlanRows> {
   const plan = wholePlan(await planner.deploymentPlan(model, deployment, command), 'Snowflake');
@@ -38,41 +39,79 @@ interface Account {
 
 /** What Snowflake's SQL API says of a request: what it answers, or why not. */
 interface Said {
+  readonly message: string;
+  readonly code?: string;
   readonly statementHandle?: string;
   readonly statementHandles?: readonly string[];
-  readonly message?: string;
   readonly data?: readonly (readonly (string | null)[])[];
   readonly resultSetMetaData?: { readonly partitionInfo?: readonly unknown[] };
 }
 
+/** The code of a statement that ended because it was asked to. */
+const STOPPED = '000604';
+
 async function run(on: PageSnowflake, plan: WholePlan, signal: AbortSignal | undefined): Promise<PlanRows> {
   const account = plan.connection.specification as Account;
-  const api = `https://${address(account)}/api/v2/statements`;
+  const api = `https://${address(plan.connection.name, account)}/api/v2/statements`;
   const fetch = on.fetch ?? globalThis.fetch;
+  // whether Snowflake may have the command: it then runs whether it is asked after or not
+  let sent = false;
   const ask = async (method: 'GET' | 'POST', path: string, body?: object): Promise<{ readonly status: number; readonly said: Said }> => {
-    const { token, kind } = await on.signIn();
-    const answer = await fetch(api + path, { method,
-      headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    return { status: answer.status, said: await answer.json() as Said };
+    try {
+      const { token, kind } = await on.signIn();
+      sent = true;
+      // the person's token goes to the account's address alone
+      const answer = await fetch(api + path, { method, redirect: 'error',
+        headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: answer.status, said: { message: `Snowflake answered ${answer.status}`, ...inJson(await answer.text()) } };
+    } catch (e) {
+      throw sent ? notKnown(e instanceof Error ? e.message : String(e), e) : e;
+    }
   };
   signal?.throwIfAborted();
   sending("Snowflake's SQL API");
-  let { status, said } = await ask('POST', '?async=true', { statement: together(plan.statements), database: named(account.databaseName),
+  const taken = await ask('POST', '?async=true', { statement: together(plan.statements), database: named(account.databaseName),
     warehouse: named(account.warehouseName), ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0' } });
-  const handle = said.statementHandle;
-  for (let wait = 200; status === 202; wait = Math.min(wait * 1.5, 5000)) {
-    await rest(wait, signal);
-    if (signal?.aborted) {
-      await ask('POST', `/${handle}/cancel`, {});
-      signal.throwIfAborted();
+  if (taken.status >= 500) throw notKnown(taken.said.message);
+  if (taken.status >= 300) throw refused(taken.said.message, plan.statements);
+
+  let stopping = false;
+  const ended = async (handle: string | undefined): Promise<Said> => {
+    if (handle === undefined) throw notKnown('Snowflake named no statement to ask after');
+    for (let wait = 200; ; wait = Math.min(wait * 1.5, 5000)) {
+      const { status, said } = await ask('GET', `/${handle}`);
+      if (status === 200) return said;
+      if (status === 422 || status === 408) {
+        if (stopping && said.code === STOPPED) signal!.throwIfAborted();
+        throw refused(said.message, plan.statements);
+      }
+      // 429 is not done yet either: it was asked too often
+      if (status !== 202 && status !== 429) throw notKnown(said.message);
+      await rest(wait, stopping ? undefined : signal);
+      if (signal?.aborted && !stopping) {
+        stopping = true;
+        await ask('POST', `/${handle}/cancel`, {});
+      }
     }
-    ({ status, said } = await ask('GET', `/${handle}`));
+  };
+  const { data, resultSetMetaData } = await ended((await ended(taken.said.statementHandle)).statementHandles?.at(-1));
+  if (data === undefined || (resultSetMetaData?.partitionInfo?.length ?? 1) > 1) throw new Error("the command has landed, and Snowflake's answer is not in the one part a page reads");
+  return { columns: plan.columns, rows: data.map((row) => row.map((text, i) => typed(plan.columns[i]!.type, text))) };
+}
+
+/** An answer's JSON; none where it is a page of whatever stands before Snowflake. */
+function inJson(text: string): Partial<Said> {
+  try {
+    return JSON.parse(text) as Partial<Said>;
+  } catch {
+    return {};
   }
-  if (status === 200) ({ status, said } = await ask('GET', `/${said.statementHandles?.at(-1)}`));
-  if (status !== 200) throw refused(said.message ?? `Snowflake answered ${status}`, plan.statements);
-  if ((said.resultSetMetaData?.partitionInfo?.length ?? 1) > 1) throw new Error("a command's answer came in several parts, which a page does not read");
-  return { columns: plan.columns, rows: (said.data ?? []).map((row) => row.map((text, i) => typed(plan.columns[i]!.type, text))) };
+}
+
+/** The failure of a command that Snowflake has, or may have, and whose end is not learnt. */
+function notKnown(why: string, cause?: unknown): Error {
+  return new Error(`how the command ended is not known (${why}): it may still be running, or have landed. The same command again lands nothing twice`, { cause });
 }
 
 /** The statements as the one text a request takes. */
@@ -108,7 +147,10 @@ function rest(ms: number, signal: AbortSignal | undefined): Promise<void> {
 
 /** The account's own address, its parts put together as Java's runner puts them (exec.SnowflakeConnector). The person's
  *  token goes there, so each part is a name and nothing that would make it another site's. */
-function address(a: Account): string {
+function address(connection: string, a: Account): string {
+  if (a.accountType !== undefined && a.accountType !== 'VPS' && a.accountType !== 'MultiTenant') {
+    throw new Error(`connection '${connection}' names the account type ${a.accountType}: Snowflake's are VPS and MultiTenant`);
+  }
   const parts = a.accountType === 'VPS' ? [a.accountName, a.organization, a.region, a.cloudType, 'privatelink']
     : a.accountType === 'MultiTenant' ? [a.accountName, a.region, 'privatelink'] : [a.accountName, a.region, a.cloudType];
   const said = parts.filter((p) => p !== undefined);

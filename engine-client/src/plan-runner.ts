@@ -786,7 +786,7 @@ export async function runPlanRows(plan: PlanText, session: PlanSession, o: RunOp
 }
 
 /** The connection a plan runs on, as the model declares it. */
-interface PlanConnection { readonly specification: unknown }
+interface PlanConnection { readonly name: string; readonly specification: unknown }
 
 /** A statement of a plan sent whole, and what a raise of its own means. */
 export interface WholeStatement { readonly sql: PlannedSql; readonly sites: readonly Site[] }
