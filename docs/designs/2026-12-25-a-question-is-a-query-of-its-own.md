@@ -48,12 +48,14 @@ tenet: the database computes every value. It changes no ruling; the answers it m
    never to the row. Three kinds of list are read so and need no planner beside it: objects, values of objects, and
    values a mapping reads through a join (`names: @PF | PERSON.NAME`). Two lists joined together (`concatenate`) are
    asked one by one where the answers can be put together (a size is the sum of the sizes, `exists` holds where either
-   does), else their rows are read together, each found by its own keys.
+   does); else the rows of two lists of values are read together, each found by its own keys.
 2. **That is the default, and the row's list is closed.** On the row stay: values and functions of an object a to-one
-   path leads to; a list asked for as it is, a row a value; and `==`, asked of each value of a list. What is on neither
-   side is refused by name.
+   path leads to; what is asked of one such value, however the path is spelled (`$x.firm.name` and
+   `$x.firm->map(f|$f.name)` are one path), but for `count`, `exists` and `forAll`; a list asked for as it is, a row a
+   value; and `==`, asked of each value of a list. What is on neither side is refused by name.
 3. **A function of an object stands where the object is there**: where a column the join compares holds a value, or
-   else the key of its table does. An object with neither is refused by name.
+   else the key of its table does. An object with neither is refused by name. A derived property read with a dot is not
+   one yet ("Left for later").
 
 One piece of lite's own had to say what it meant. `#Cypher{...}#` asked "is there a node" of a row's whole list of
 relationships, and relied on being answered row by row; it now asks it of the row's own node (`CypherToPure`). Its
@@ -93,12 +95,22 @@ join the corpus's fail rosters on both databases:
 
 - **A question about a list is asked of the whole list** (register `question-of-a-list`): 3 tests.
 - **A function of an object that is not there is nothing** (register `function-of-a-missing-object`): 2 tests.
-  `map-over-no-value` had left this case open.
+  `map-over-no-value` had left this case open. Not yet a derived property read with a dot ("Left for later").
 - **Two lists of objects joined together keep their own rows** (register `lists-joined-together`): 1 test. Ruled on
   its own: "Yes leave it failing".
 
 Kept as legend-engine has it: the row a query's own root keeps for an object that leads to none, its values empty; a
 sum, a maximum or a joined text of no values is null; `$f.people.name == 'ann'`, asked of each value.
+
+## Left for later
+
+**A derived property of an object that is not there, read with a dot.** `$p.boss.fullName` of a person with no boss is a
+single space here, as on `main` and in legend-engine; `$p.boss->map(b|$b.fullName)` is nothing. By the ruling both are
+nothing. The first review of this step found it. The type-checker has to write it as the function of an object it is;
+tried here, that took a special case in each of four places that read paths, and four more of legend-engine's tests
+expect the space. Model to model writes every mapped property as such a function, so step 2 gives it one form first; then
+it gets a page of its own, for the user to sign. Asked whether to leave it out of this step, the user: "Dunno what do you
+think? Should we design it now while hot or later"; answered: later.
 
 ## What is deleted, and when
 
@@ -120,6 +132,7 @@ a maximum or a joined text of no values (kept, below "Answers that change").
 | The 516 queries the model-to-model rewrite writes, over plain classes | 211 right, 176 wrong, 129 refused or failed | 472 right; the other 44 keep legend-engine's row for an object that leads to none |
 | 254 questions inside a condition on a list | 86 right, 26 wrong, 142 refused | 246 right; 8 as before (a list asked for as it is, `==` value by value) |
 | 865 functions of a list | 281 right, 180 wrong, 404 refused or failed | 806 right; 42 refused by name; 17 as before (`==` value by value) |
+| 1,200 questions about the values of an object that may not be there, in every spelling | 972 right, 6 wrong, 222 refused or failed | 1,200 right |
 | 56 `#Cypher{...}#` queries over plain associations with links to nobody | 10 of them count nobody as a node | those 10 right; the others as before |
 
 legend-engine's own tests: the six above fail. Two that `main` refuses pass (`testembeddedMapping::existsRecursiveTDS`,
@@ -135,13 +148,14 @@ tests and 16,828 shorter in 29; its saved plans 7,685 longer in 7 and 263,024 sh
 ## Refused by name
 
 - As on `main`: the size of a `limit`, `take`, `drop` or `slice` of a list of values; a value of the first object of a
-  list; a map as an answer (`groupBy` of a list); the text or sum of a list joined with a written value.
+  list; a map as an answer (`groupBy` of a list); the text or sum of a list joined with a written value; two lists of
+  objects joined together, then told apart, sorted or cut.
 - An association whose condition reads what further objects of its target hold.
 - A function of an object whose table has no key and which no equality joins.
 
 ## The proof and its guards
 
-`WorkedAnswersTest`: 455 queries whose answers are worked out from the rows by Pure's rules, apart from any
+`WorkedAnswersTest`: 509 queries whose answers are worked out from the rows by Pure's rules, apart from any
 run, on DuckDB, H2 and SQLite. `StoreEscapees` refuses a question left unplanned. The stress corpus and legend-engine's
 own tests judge that nothing is lost.
 

@@ -106,7 +106,8 @@ final class PresenceChecks extends SqlRewriter {
         if (!apart) {
             return s;
         }
-        return s.withWhere(Conditions.allOf(kept.toArray(SqlExpr[]::new))).withProjections(s.projections().stream()
+        SqlSelect there = s.withWhere(Conditions.allOf(kept.toArray(SqlExpr[]::new)));
+        return s.projections().isEmpty() ? there : there.withProjections(s.projections().stream()
                 .map(p -> checked(p.expr()) instanceof SqlExpr.Case c && known.contains(c.whens().get(0).condition())
                         ? new SqlSelect.Projection(c.whens().get(0).then(), p.alias(), p.out()) : p).toList());
     }

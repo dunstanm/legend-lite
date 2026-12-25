@@ -788,8 +788,10 @@ final class Substitution {
         if (n instanceof TypedMap m
                 && m.mapper().parameters().size() == 1
                 && m.mapper().body().size() == 1
-                && pathOf(m.mapper().body().get(0),
-                        m.mapper().parameters().get(0)) != null) {
+                && (m.mapper().body().get(0) instanceof TypedVariable itself
+                        && itself.name().equals(m.mapper().parameters().get(0))
+                        || pathOf(m.mapper().body().get(0),
+                                m.mapper().parameters().get(0)) != null)) {
             return pathOf(inlineParam(m.mapper().body().get(0),
                     m.mapper().parameters().get(0), m.source()), userVar);
         }

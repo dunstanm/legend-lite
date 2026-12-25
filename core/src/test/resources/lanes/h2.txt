@@ -336,4 +336,6 @@ WorkedAnswersTest#answers[#403]	measured 2026-12-25 (a new test): list-functions
 WorkedAnswersTest#answers[#436]	measured 2026-12-25 (a new test): through-tables: A/joined.colleagues answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, rea
 WorkedAnswersTest#answers[#439]	measured 2026-12-25 (a new test): through-tables: A/joined.values answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
 WorkedAnswersTest#answers[#445]	measured 2026-12-25 (a new test): through-tables: B/ages answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to a::Firm.all()
+WorkedAnswersTest#answers[#459]	measured 2026-12-25 (a new test): groups-and-quoted-names: G/empty answers !! DataError: Column "t0.KY" must be in the GROUP BY list; SQL statement: SELEC
+WorkedAnswersTest#answers[#466]	measured 2026-12-25 (a new test): groups-and-quoted-names: Q/joined.ages answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, 
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

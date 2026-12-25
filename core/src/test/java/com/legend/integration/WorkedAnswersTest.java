@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class WorkedAnswersTest {
 
     private static final List<String> FILES = List.of("other-objects", "inside-a-list", "list-functions",
-            "through-tables");
+            "through-tables", "groups-and-quoted-names", "one-value");
 
     private record Asked(String file, String model, String name, String runtime, String query, String answer) {
         @Override

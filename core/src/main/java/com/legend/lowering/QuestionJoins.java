@@ -94,6 +94,7 @@ final class QuestionJoins extends SqlRewriter {
             }
             List<SqlSelect.Projection> projections = s.projections().stream().map(p ->
                     new SqlSelect.Projection(read(p.expr(), !groups), p.alias(), p.out())).toList();
+            SqlExpr having = s.having() == null ? null : read(s.having(), !groups);
             SqlExpr qualify = s.qualify() == null ? null : read(s.qualify(), !groups);
             List<SqlSelect.SortKey> orderBy = s.orderBy().stream().map(k -> new SqlSelect.SortKey(
                     read(k.expr(), !groups), k.ascending(), k.nullOrder(), k.outputName())).toList();
@@ -104,7 +105,7 @@ final class QuestionJoins extends SqlRewriter {
             for (Joined j : joins.values()) {
                 from = new SqlSource.Join(from, j.source(), SqlSource.Join.Kind.LEFT, j.on());
             }
-            return new SqlSelect(starred(projections), s.distinct(), from, where, groupBy, s.having(), qualify, orderBy,
+            return new SqlSelect(starred(projections), s.distinct(), from, where, groupBy, having, qualify, orderBy,
                     s.limit(), s.offset(), s.outputs());
         }
 

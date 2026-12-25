@@ -20,6 +20,9 @@ final class RowReads extends LinkedHashMap<String, TypedSpec> {
 
     private static final String COLUMN = "$row:";
 
+    /** Between two steps of a path: a column's quoted name may hold any other character. */
+    private static final String STEP = "\u0000";
+
     private final String rowVar;
     private final Type.RelationType row;
     private final String prefix;
@@ -33,7 +36,7 @@ final class RowReads extends LinkedHashMap<String, TypedSpec> {
 
     /** The name the column at {@code path}, of the row or of a table joined to it, is read by. */
     static String name(java.util.List<String> path) {
-        return COLUMN + String.join(".", path);
+        return COLUMN + String.join(STEP, path);
     }
 
     private @com.legend.base.Nullable TypedSpec column(Object key) {
@@ -42,7 +45,7 @@ final class RowReads extends LinkedHashMap<String, TypedSpec> {
         }
         TypedSpec read = new TypedVariable(rowVar, ExprType.one(row));
         Type.RelationType at = row;
-        String[] path = k.substring(COLUMN.length()).split("\\.");
+        String[] path = k.substring(COLUMN.length()).split(STEP);
         for (int i = 0; i < path.length; i++) {
             String column = i == 0 ? prefix + path[i] : path[i];
             Type.Column c = at.columns().stream().filter(x -> x.name().equals(column)).findFirst().orElse(null);

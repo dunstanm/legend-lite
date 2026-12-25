@@ -168,8 +168,11 @@ final class QuestionPlanner {
                 TypedSpec source = planned(m.source(), row, context);
                 TypedSpec value = Substitution.inlineParam(planned(m.mapper().body().get(0), joined, context), param,
                         source);
-                boolean read = row.keySet().stream().anyMatch(r -> Substitution.pathOf(value, r) != null);
-                return read || each.there() == null || Type.asClassType(value.info().type()) instanceof Type.ClassType
+                if (row.keySet().stream().anyMatch(r -> Substitution.pathOf(value, r) != null)) {
+                    // a read of an object that may not be there may hold nothing, whatever the property says
+                    return value.withInfo(m.info());
+                }
+                return each.there() == null || Type.asClassType(value.info().type()) instanceof Type.ClassType
                         ? value : questions.whereThere(each.there(), value);
             }
         }
@@ -250,7 +253,12 @@ final class QuestionPlanner {
     private TypedSpec answered(TypedSubQuery q, Map<String, Place> row, StoreResolver.Context context) {
         Questions.Places places = Questions.Places.of(q);
         TypedSpec over = q.query();
-        for (TypedSpec list : Questions.sources(Questions.listOf((TypedNativeCall) q.query()))) {
+        List<TypedSpec> lists = Questions.sources(Questions.listOf((TypedNativeCall) over));
+        if (lists.size() > 1 && Type.asClassType(lists.get(0).info().type()) instanceof Type.ClassType) {
+            throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of"
+                    + " several lists joined into one, told apart, sorted or cut together, is not supported yet");
+        }
+        for (TypedSpec list : lists) {
             Hop hop = hopOf(list, row.containsKey(q.of()) ? row.get(q.of()) : enclosing.get(q.of()), q.of(), context);
             // (an object made of another's values: a question about its objects is still asked of the row)
             if (hop == null || sources.asMapped(hop.from().of().of()).over() != null) {

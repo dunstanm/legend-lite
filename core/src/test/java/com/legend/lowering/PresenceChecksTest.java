@@ -15,6 +15,7 @@ import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -90,5 +91,9 @@ class PresenceChecksTest {
         SqlExpr checked = where(FIRM, GREETING);
         assertEquals("SELECT concat('Hi ', p.name) AS v ... WHERE p.firm IS NOT NULL AND concat('Hi ', p.name) IS NOT NULL",
                 sql(ofEach(checked).withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
+        assertEquals("SELECT f.id AS id, p.firm AS firm, p.age AS age, p.name AS name ... WHERE p.firm IS NOT NULL AND"
+                        + " concat('Hi ', p.name) IS NOT NULL",
+                sql(SqlSelect.starOf(Objects.requireNonNull(ofEach(checked).from()))
+                        .withWhere(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, checked))));
     }
 }

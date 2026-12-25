@@ -847,13 +847,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Measured:** legend-engine 4.145.0, 2026-12-24, and six of its own tests, listed in the row.
 
 ### 71. A function of an object that is not there answers nothing (ruled by the user, 2026-12-25; register `function-of-a-missing-object`)
-- **You write** a function of an object some rows do not have: `$p.boss->map(b|$b.first + ' ' + $b.last)`, or a derived
-  property written so.
+- **You write** a function of an object some rows do not have: `$p.boss->map(b|$b.first + ' ' + $b.last)`.
 - **legend-engine** works it out on empty columns. For a person with no boss that is a single space; a constant answers
   itself, an `if` its else, a comparison `false`.
 - **Lite** answers nothing there, as Pure does, in every edition.
 - **The same in both:** a query whose rows end at such objects (`Person.all().boss->project(...)`) has a row for a person
   with none, its columns empty.
+- **Still the same in both, until it has a design of its own:** a derived property read with a dot, `$p.boss.fullName`, is
+  a single space. For nothing there, write the function over the object: `$p.boss->map(b|$b.fullName)`.
 - **Measured:** legend-engine 4.145.0, 2026-12-25, and two of its own tests, listed in the row.
 
 ### 72. A question about two lists of objects joined together (ruled by the user, 2026-12-25; register `lists-joined-together`)

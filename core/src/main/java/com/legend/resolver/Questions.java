@@ -175,7 +175,7 @@ final class Questions {
                 return of(ofEach, row, enclosing);
             }
             Set<String> hops = rowsOf(listOf(c), union(row, enclosing));
-            if (hops.size() == 1 && !onTheRow(listOf(c), row)) {
+            if (hops.size() == 1 && !onTheRow(c, row)) {
                 return asked(c, hops.iterator().next(), row, enclosing);
             }
         }
@@ -397,11 +397,14 @@ final class Questions {
                 || Pure.AT_COLLECTION_DISTINCT.contains(c.callee().id()));
     }
 
-    /** Whether the row, joined to what {@code list} leads to, answers a question about it: a value at the end of a plain
-     *  to-one path. */
-    private static boolean onTheRow(TypedSpec list, Set<String> rows) {
+    /** Whether the row, joined to what the list of {@code q} leads to, answers it: one asked of the value at the end of
+     *  a plain to-one path, and not of each value ({@code exists}) nor how many rows hold one ({@code count}). */
+    private static boolean onTheRow(TypedNativeCall q, Set<String> rows) {
+        TypedSpec list = listOf(q);
         return !(Type.asClassType(list.info().type()) instanceof Type.ClassType)
-                && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
+                && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list)
+                && !Pure.AT_COLLECTION_COUNT.contains(q.callee().id())
+                && q.args().stream().noneMatch(a -> a instanceof TypedLambda);
     }
 
     private static boolean toOne(TypedSpec path) {
@@ -410,6 +413,7 @@ final class Questions {
             case TypedPropertyAccess pa -> !pa.info().multiplicity().isMany() && toOne(pa.source());
             case TypedMilestonedAccess ma -> !ma.info().multiplicity().isMany() && toOne(ma.source());
             case TypedNativeCall c when StoreResolver.isClassToOne(c) -> toOne(c.args().get(0));
+            case TypedMap m -> toOne(m.source()) && toOne(m.mapper().body().get(0));
             default -> false;
         };
     }
