@@ -1219,8 +1219,11 @@ abstract class HistoryLoads {
         String current = "SELECT id, name, v FROM marked WHERE lake_out_id = 999999999 ORDER BY id";
         assertEquals(List.of("2,b,5", "3,c,5", "4,newer,7"), p.rows(current));
         List<String> landed = p.everything();
-        refused("a row marked deleted with no version", () -> p.load(null, "MARKED", header + "2,,,Y\n"));
-        refused("such a row beside one with a version", () -> p.load(null, "MARKED", header + "2,,,Y\n2,newest,9,\n"));
+        // in the database's own words, which name the file and the column
+        for (String file : List.of("2,,,Y\n", "2,,,Y\n2,newest,9,\n")) {
+            String said = refused("a row marked deleted with no version", () -> p.load(null, "MARKED", header + file));
+            assertTrue(names(said, "MARKED") && said.contains("V"), said);
+        }
         assertEquals(landed, p.everything());
     }
 
