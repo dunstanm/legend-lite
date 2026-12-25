@@ -216,12 +216,13 @@ class FilterThroughJoinsTest {
     @Test
     void aViewOfAnotherDatabasesTableFailsNoOtherQuery() {
         for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
-            String model = MODEL.replace("~filter [store::DB] NoAccount", "").replace("###Mapping", """
+            String model = MODEL.replace("~filter [store::DB] NoAccount", "") + """
                     ###Relational
                     Database store::Other
-                    ( View W ( ~filter [store::DB] %s@Alloc | [store::DB] Shut id: [store::DB] ORDERS.ID PRIMARY KEY ) )
-
-                    ###Mapping""".formatted(type));
+                    (
+                        View W ( ~filter [store::DB] (INNER) @Alloc | [store::DB] Shut id: [store::DB] ORDERS.ID PRIMARY KEY )
+                    )
+                    """.replace("(INNER) ", type);
             assertEquals("[[1], [2], [3], [4], [5], [6]]", rows(model, "id: o | $o.id"), type);
             RuntimeException read = assertThrows(NotImplementedException.class,
                     () -> Lean.run(model, "#>{store::Other.W}#->select(~[id])", "test::RT", connection), type);
