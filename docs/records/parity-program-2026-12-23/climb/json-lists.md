@@ -68,9 +68,10 @@ inside a transform, `filter`, `take` and `drop` over one in a query's column; a 
 as it refuses lists elsewhere: its floor file has a line for each test.
 
 **Seen beside it, open.**
-- A class's `groupBy` by such a list groups by the whole list, where Pure groups by each value; an aggregate over one
-  (`agg(x|$x.tags, y|$y->count())`) is a raw error of the database's. Both as before.
-- `sortBy(x|1)`, a constant, is written `ORDER BY 1`, which a database reads as its first column.
+- A class's `groupBy` by such a list groups by the whole list, where Pure groups by each value. An aggregate over one reads
+  the whole list as one value: `agg(x|$x.tags, y|$y->count())` counts 1 a record, `max()` gives the list, `sum()` is a raw
+  error of the database's. All as on `main`.
+- `sortBy(x|1)`, a constant, is written `ORDER BY 1`, which a database reads as its first column: the rows come sorted by it, on `main` too.
 - `$src.firms.size->count()` is refused with a raw message (`serialize leaf 'p' references column 'aggregate
   ...count''`); `size()` answers.
 - `$src.a.b->isEmpty()`, where the object asked about is itself inside another, is refused with a raw message ("The type
