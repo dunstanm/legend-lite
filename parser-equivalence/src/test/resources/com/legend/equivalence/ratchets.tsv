@@ -332,7 +332,7 @@ own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	29
 
-own_corpus.matched:src/test/java/com/legend/integration/GraphFetchOrderTest.java	19
+own_corpus.matched:src/test/java/com/legend/integration/GraphFetchOrderTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 

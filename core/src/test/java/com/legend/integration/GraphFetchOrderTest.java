@@ -45,6 +45,7 @@ class GraphFetchOrderTest {
             Class t::Company { title: String[1]; staff: t::Person[*]; }
             Class t::Ranked { name: String[1]; }
             Class t::Animal { name: String[1]; }
+            Class <<temporal.businesstemporal>> t::Post { name: String[1]; }
             Association t::Ranking { of: t::Firm[0..1]; ranked: t::Ranked[*]; }
             function t::byNameDown(): meta::pure::metamodel::relation::Relation<Any>[1]
             {
@@ -63,6 +64,7 @@ class GraphFetchOrderTest {
               Table DOG (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
               Table CAT (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), LIVES INTEGER)
               Table TOY (ID INTEGER PRIMARY KEY, DOG INTEGER, KIND VARCHAR(20))
+              Table POST (milestoning(business(BUS_FROM=SINCE, BUS_THRU=UNTIL)) ID INTEGER PRIMARY KEY, NAME VARCHAR(20), SINCE DATE, UNTIL DATE)
               Join FirmPerson(FIRM.ID = PERSON.FIRM)
               Join PersonAddress(PERSON.ID = ADDRESS.PERSON)
               Join DogToy(DOG.ID = TOY.DOG)
@@ -100,6 +102,7 @@ class GraphFetchOrderTest {
                 +firmId: Integer[1]: FIRM
               }
               *t::Animal[n]: Relation { ~func t::dogsAndCats():Relation<Any>[1] name: NAME }
+              *t::Post[o]: Relational { ~mainTable [t::DB]POST name: [t::DB]POST.NAME }
               t::Ranking: ModelJoin { {of: t::Firm[1], ranked: t::Ranked[1] | $of.id == $ranked.firmId} }
             )
             Mapping t::Companies
@@ -129,7 +132,9 @@ class GraphFetchOrderTest {
                     "ADDRESS", List.of(List.of("1", "1", "Elm")),
                     "DOG", List.of(List.of("1", "Rex")),
                     "CAT", List.of(List.of("1", "Tom", "9")),
-                    "TOY", List.of(List.of("1", "1", "rope"))));
+                    "TOY", List.of(List.of("1", "1", "rope")),
+                    "POST", List.of(List.of("1", "Clerk", "2020-01-01", "2021-01-01"),
+                            List.of("2", "Head", "2021-01-01", "9999-12-31"))));
         }
     }
 
@@ -253,6 +258,20 @@ class GraphFetchOrderTest {
         assertEquals("[" + String.join(",", mia, adam, kim, zoe, kim) + "]", ordered("|t::Person.all()"
                 + "->sortBy(p|$p.name)->sortBy(p|$p.firm.name->toOne())->distinct()"
                 + "->concatenate(t::Person.all()->filter(p|$p.name == 'Kim'))"));
+        // one side reached through a link, the other not
+        assertEquals("[" + mia + "," + kim + "]", ordered("|t::Firm.all()->filter(f|$f.name == 'Acme').people"
+                + "->concatenate(t::Person.all()->filter(p|$p.name == 'Kim'))"));
+    }
+
+    @Test
+    @DisplayName("objects of two dates put together say each its own")
+    void objectsPutTogetherAreEachItsOwnSides() {
+        String clerk = "{name:Clerk,businessDate:2020-06-01}";
+        String head = "{name:Head,businessDate:2021-06-01}";
+        assertEquals("[" + clerk + "," + head + "]",
+                ordered("|t::Post.all(%2020-06-01)->concatenate(t::Post.all(%2021-06-01))"));
+        assertEquals("[" + String.join(",", head, clerk, head) + "]", ordered("|t::Post.all(%2021-06-01)"
+                + "->sortBy(p|$p.name)->concatenate(t::Post.all(%2020-06-01))->concatenate(t::Post.all(%2021-06-01))"));
     }
 
     @Test

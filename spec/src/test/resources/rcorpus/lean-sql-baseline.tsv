@@ -258,7 +258,7 @@ corpus	DuckDB	meta::relational::tests::query::function::asin	1	735	9783	1	92	0
 corpus	DuckDB	meta::relational::tests::query::function::atan	1	524	9322	1	0	0
 corpus	DuckDB	meta::relational::tests::query::function::atan2	1	542	9501	1	0	0
 corpus	DuckDB	meta::relational::tests::query::function::ceiling	1	540	9342	1	0	0
-corpus	DuckDB	meta::relational::tests::query::function::concatenate	8	3762	72540	13	34	0
+corpus	DuckDB	meta::relational::tests::query::function::concatenate	8	3805	72831	13	34	0
 corpus	DuckDB	meta::relational::tests::query::function::cos	2	1054	18660	2	0	0
 corpus	DuckDB	meta::relational::tests::query::function::distinct	1	475	10505	4	0	0
 corpus	DuckDB	meta::relational::tests::query::function::divide	3	397	9170	0	0	0
@@ -571,7 +571,7 @@ corpus	H2	meta::relational::tests::query::function::asin	1	898	10501	1	48	0
 corpus	H2	meta::relational::tests::query::function::atan	1	617	9966	1	0	0
 corpus	H2	meta::relational::tests::query::function::atan2	1	661	10173	1	0	0
 corpus	H2	meta::relational::tests::query::function::ceiling	1	633	9986	1	0	0
-corpus	H2	meta::relational::tests::query::function::concatenate	8	3674	76724	9	34	0
+corpus	H2	meta::relational::tests::query::function::concatenate	8	3701	76999	9	34	0
 corpus	H2	meta::relational::tests::query::function::cos	2	1288	19996	2	0	0
 corpus	H2	meta::relational::tests::query::function::distinct	0	0	0	0	0	1
 corpus	H2	meta::relational::tests::query::function::divide	3	421	10751	0	0	0

@@ -136,32 +136,32 @@ final class Sorts {
     }
 
     /**
-     * {@code members}, the collections a query puts together, as the rows a graph's envelope is built over ({@link
-     * #apart}): the first's, then the next one's, each in the order asked of it. SQL's union leaves no order, so each
-     * row shows, beside the columns {@code shown}, its member's number and, where a member is sorted, its own there.
+     * The rows of {@code members}, one column each, and the order asked of them: the first's in its own, then the next
+     * one's. SQL's union leaves no order, so each row shows its member's number and, where a member is sorted, its own
+     * there.
      */
-    static Apart inTurn(Lowerer lw, List<SqlSelect> members, List<OutputCol> shown) {
-        List<Apart> each = members.stream().map(m -> apart(lw, m)).toList();
-        boolean sorted = each.stream().anyMatch(a -> !a.order().isEmpty());
-        List<String> names = shown.stream().map(OutputCol::name).toList();
-        List<String> numbers = sorted ? List.of(Fold.BRANCH, "u_row") : List.of(Fold.BRANCH);
+    static Apart inTurn(Lowerer lw, List<Apart> members) {
+        boolean sorted = members.stream().anyMatch(a -> !a.order().isEmpty());
+        List<OutputCol> numbers = sorted ? List.of(Fold.numbered(Fold.BRANCH), Fold.numbered("u_row"))
+                : List.of(Fold.numbered(Fold.BRANCH));
         List<SqlQuery> branches = new ArrayList<>();
-        for (Apart a : each) {
-            List<SqlSelect.Projection> shows = new ArrayList<>(java.util.Objects.requireNonNull(
-                    Fold.tryProjectAll(a.rows(), names, shown, null), "a collection's rows lack one of " + names));
-            shows.add(Fold.number(Fold.BRANCH, new SqlExpr.IntLit(branches.size())));
+        for (Apart a : members) {
+            List<SqlSelect.Projection> place = new ArrayList<>();
+            place.add(Fold.number(Fold.BRANCH, new SqlExpr.IntLit(branches.size())));
             if (sorted) {
-                shows.add(Fold.number("u_row", a.order().isEmpty() ? new SqlExpr.IntLit(0) : new SqlExpr.WindowCall(
+                place.add(Fold.number("u_row", a.order().isEmpty() ? new SqlExpr.IntLit(0) : new SqlExpr.WindowCall(
                         new SqlAgg.RankingFn(SqlAgg.Fn.ROW_NUMBER, List.of()), List.of(), placingNulls(a.order()),
                         null)));
             }
-            branches.add(a.rows().withProjections(shows));
+            branches.add(Fold.showing(a.rows(), place));
         }
-        List<OutputCol> outputs = new ArrayList<>(shown);
-        numbers.forEach(n -> outputs.add(Fold.numbered(n)));
+        OutputCol shown = members.get(0).rows().outputs().get(0);
+        List<OutputCol> outputs = new ArrayList<>(List.of(shown));
+        outputs.addAll(numbers);
         SqlSource.Subselect union = new SqlSource.Subselect(new SqlUnion(branches, true, outputs), lw.nextAlias(), null);
-        return new Apart(SqlSelect.starOf(union), numbers.stream().map(n -> SqlSelect.SortKey.asc(
-                SqlExpr.Column.of(union.alias(), outputs, n))).toList());
+        return new Apart(SqlSelect.starOf(union).withProjections(List.of(new SqlSelect.Projection(
+                SqlExpr.Column.of(union.alias(), shown), null, shown))), numbers.stream().map(n ->
+                SqlSelect.SortKey.asc(SqlExpr.Column.of(union.alias(), n))).toList());
     }
 
     private static SqlSelect.Projection hiddenKey(SqlSelect src, SqlSelect.SortKey k, String name) {

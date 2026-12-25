@@ -51,9 +51,11 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
    order promises nothing outside.
    - **Distinct objects.** The `distinct` is written under the sorts asked before it, as equal objects sort alike:
      Postgres and H2 refuse a `SELECT DISTINCT` sorted by a value outside its list, which DuckDB and SQLite take.
-   - **Collections put together.** Pure's `concatenate` keeps the first's objects before the second's. Each branch of
-     the `UNION ALL` shows its number and, where a side is sorted, its rows' own. The sets of a mapping's union, and two
-     relations put together, have no order, so none is written.
+   - **Collections put together.** Pure's `concatenate` keeps the first's objects before the second's. Each side's
+     graph writes its own objects, and its branch of the `UNION ALL` shows beside each its own number and, where a side
+     is sorted, the row's. One graph over both sides' rows, as before, wrote the second's objects as the first's: read
+     at two dates, all said the first. The sets of a mapping's union, and two relations put together, have no order, so
+     none is written.
 3. **The judges compare an array with no order of its own in any order, at every level of the document.** What has an
    order is `OrderView`'s to say, as it already is for rows; `UnorderedArrays` asks it of each array of a tree. The host
    judge compares such an array as a multiset. The database judge writes both sides' in one order, by the elements' own
@@ -82,6 +84,8 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 - **Some orders asked for are still lost, as before this change:** a sort and a cut, then a filter or a `distinct`; a
   sort by whether some linked object matches, then a `distinct`. The rows come from a subselect whose order nothing
   outside it states. A follow-up.
+- **The size of two collections of objects put together is wrong, as before this change:** `size()` counts the letters
+  of their JSON (285 for eight people), and `isEmpty()` says no of two empty ones. A follow-up.
 - **One statement grows**, by 33 characters: a `sortByReversed(...)->take(3)` over a table with no primary key, which
   had no order outside its limit and could answer its three rows in any.
 
@@ -89,8 +93,8 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 
 - `GraphFetchOrderTest`: no fetch that asks for no order writes one, over every shape of tree (children, embedded, a
   subtype's, a union's, a model-to-model's, checked, with object references); one that asks is answered in it; a union
-  is sorted and cut as one; collections put together come in turn, and distinct objects in the order asked for, by the
-  statement's own `ORDER BY`. On DuckDB, H2 and SQLite.
+  is sorted and cut as one; collections put together come in turn, each object at its own side's date, and distinct
+  objects in the order asked for, by the statement's own `ORDER BY`. On DuckDB, H2 and SQLite.
 - `FetchedArraysInAnyOrderTest`, `EqualityJsonOrderTest`: both judges, on DuckDB, H2 and SQLite, pass an array in any
   order, and fail one with a wrong, missing or repeated element, or a sorted one out of order. `UpstreamPrintsTest`: the
   host judge does through legend-engine's envelope and keys.

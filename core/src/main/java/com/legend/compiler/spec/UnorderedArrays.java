@@ -47,8 +47,10 @@ public final class UnorderedArrays {
     private static void document(TypedSpec s, List<String> path, Map<List<String>, Boolean> out) {
         switch (s) {
             case TypedSerializeGraph g -> {
-                if (g.checkedConstraints() == null) {   // a defect names an element by its place
-                    properties(g, g.objectReference() == null ? path : below(path, "value"), out);
+                for (TypedSerializeGraph w : g.writers()) {
+                    if (w.checkedConstraints() == null) {   // a defect names an element by its place
+                        properties(w, w.objectReference() == null ? path : below(path, "value"), out);
+                    }
                 }
             }
             case TypedCast c -> document(c.source(), path, out);

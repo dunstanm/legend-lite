@@ -1715,28 +1715,6 @@ public final class Lowerer {
         return SqlSelect.starOf(new SqlSource.Subselect(rows, alias, null));
     }
 
-    /** The rows a graph's envelope is built over, the order asked of them apart. */
-    private Sorts.Apart graphRows(TypedSpec source) {
-        if (!inTurn(source)) {
-            return Sorts.apart(this, relation(source));
-        }
-        List<SqlSelect> members = new ArrayList<>();
-        collectMembers(source, members);
-        return Sorts.inTurn(this, members, outputsOf(source.info()));
-    }
-
-    private static boolean inTurn(TypedSpec spec) {
-        return spec instanceof TypedConcatenate c && c.of() == TypedConcatenate.Of.COLLECTIONS;
-    }
-
-    private void collectMembers(TypedSpec spec, List<SqlSelect> out) {
-        if (inTurn(spec)) {
-            spec.children().forEach(side -> collectMembers(side, out));
-        } else {
-            out.add(relation(spec));
-        }
-    }
-
     /** Nested concatenates flatten into ONE multi-branch union. */
     private SqlUnion union(TypedConcatenate c) {
         List<SqlQuery> branches = new ArrayList<>();
@@ -1857,9 +1835,29 @@ public final class Lowerer {
                         p.outputName(), p.out())));
     }
 
+    /** {@code g}'s envelope: its objects as one array, or, streamed, one a row, in the order asked for, and only that
+     *  one; an object alone as it is. */
     private SqlSelect serializeGraph(TypedSerializeGraph g,
             boolean streamRoot) {
-        Sorts.Apart asked = graphRows(g.source());
+        List<Sorts.Apart> each = g.writers().stream().map(this::objects).toList();
+        Sorts.Apart objects = each.size() == 1 ? each.get(0) : Sorts.inTurn(this, each);
+        SqlExpr object = objects.rows().projections().get(0).expr();
+        if (!g.arrayWrap() || streamRoot) {
+            SqlSelect rows = objects.rows().withProjections(resultColumn(object));
+            return g.arrayWrap() ? rows.withOrderBy(objects.order()) : rows;
+        }
+        return objects.rows().withProjections(resultColumn(
+                new SqlExpr.JsonArrayAgg(object, Sorts.placingNulls(objects.order()))));
+    }
+
+    private static List<SqlSelect.Projection> resultColumn(SqlExpr value) {
+        return List.of(new SqlSelect.Projection(value, "result",
+                new OutputCol("result", PureSql.type(Type.Primitive.STRING), false)));
+    }
+
+    /** The objects {@code g} writes of its own rows, one a row, the order asked of them apart. */
+    private Sorts.Apart objects(TypedSerializeGraph g) {
+        Sorts.Apart asked = Sorts.apart(this, relation(g.source()));
         SqlSelect base0 = asked.rows();
         SqlSelect[] fr = {base0};
         // no fold pass's resolver (its reads have no isolate-and-retry behind them): the budget refuses nothing
@@ -1969,16 +1967,8 @@ public final class Lowerer {
             obj = SnapshotEnvelope.asorWrap(g.objectReference(), connection, obj,
                     k -> envelopeScalar(k, fr[0], "objectReference pk"));
         }
-        // many objects are one array, or, streamed, one object a row: in the order asked for, and only that one
-        boolean streamed = g.arrayWrap() && streamRoot;
-        SqlExpr result = g.arrayWrap() && !streamRoot
-                ? new SqlExpr.JsonArrayAgg(obj, Sorts.placingNulls(asked.order())) : obj;
-        SqlSelect envelope = fr[0].withProjections(
-                List.of(new SqlSelect.Projection(result, "result",
-                        new OutputCol("result",
-                                PureSql.type(Type.Primitive.STRING),
-                                false))));
-        return streamed ? envelope.withOrderBy(asked.order()) : envelope;
+        return new Sorts.Apart(fr[0].withProjections(List.of(new SqlSelect.Projection(obj, "result",
+                new OutputCol("result", SqlType.Scalar.JSON, false)))), asked.order());
     }
 
     /** An INLINE (embedded) child's json object over the parent select:

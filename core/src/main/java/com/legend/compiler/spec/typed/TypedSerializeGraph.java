@@ -63,13 +63,22 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
                                   boolean readThroughExecuteValues)
         implements TypedSpec {
 
-    /** The same graph over another row source (a resolver fusing two
-     * terminals of one layout over the union of their sources). */
-    public TypedSerializeGraph withSource(TypedSpec newSource) {
-        return new TypedSerializeGraph(newSource, rowVar, leaves, nested, arrayWrap,
-                bareValue, classFqn, info, inlineChild, subTypePatches,
-                typeKeyName, fqTypePath, checkedConstraints, removeNullKeys,
-                removeEmptySets, objectReference, readThroughExecuteValues);
+    /** The objects of {@code first}, then those of {@code next}, each written by its own graph ({@link #writers}). */
+    public static TypedSerializeGraph inTurn(TypedSerializeGraph first, TypedSerializeGraph next) {
+        List<TypedSpec> parts = new ArrayList<>(first.children());
+        parts.set(0, new TypedConcatenate(first, next, TypedConcatenate.Of.COLLECTIONS, first.info()));
+        return (TypedSerializeGraph) first.withChildren(parts);
+    }
+
+    /** The graphs that write this one's objects, in turn: itself, or those it puts together ({@link #inTurn}). */
+    public List<TypedSerializeGraph> writers() {
+        if (!(source instanceof TypedConcatenate c) || !(c.left() instanceof TypedSerializeGraph first)
+                || !(c.right() instanceof TypedSerializeGraph next)) {
+            return List.of(this);
+        }
+        List<TypedSerializeGraph> out = new ArrayList<>(first.writers());
+        out.addAll(next.writers());
+        return out;
     }
 
     /** This graph as the values of an {@code execute(...)} call (the
