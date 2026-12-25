@@ -188,16 +188,18 @@ final class SetTyper {
                 yield then == null || otherwise == null ? null : IfChecker.of(t, condition, then, Optional.of(otherwise));
             }
             case TYPE_AS_DECLARED, CAST_AS_DECLARED -> {
-                if (parameters.size() != 2 || !(parameters.get(1) instanceof SetNode.TypeOf)) {
+                // (value), its type the one its place declares, or (value, the type)
+                int n = parameters.size();
+                if (n != 1 && n != 2 || n == 2 && !(parameters.get(1) instanceof SetNode.TypeOf)) {
                     yield null;
                 }
                 TypedSpec value = direct(t, parameters.get(0), env);
                 if (value == null) {
                     yield null;
                 }
-                Application applied = t.resolveTyped(call.function(), call.referents(),
-                        List.of(value, t.typeRef(((SetNode.TypeOf) parameters.get(1)).name())));
-                yield applied == null ? null : t.asDeclared(call.function(), applied, null);
+                yield t.asDeclared(call.function(), t.checkGenericTyped(call.function(), call.referents(), n == 1
+                        ? List.of(value)
+                        : List.of(value, t.typeRef(((SetNode.TypeOf) parameters.get(1)).name()))), null);
             }
             case CAST, TO, TO_MANY -> {
                 if (parameters.size() != 2 || !(parameters.get(1) instanceof SetNode.TypeOf to)) {
@@ -207,9 +209,8 @@ final class SetTyper {
                 if (value == null) {
                     yield null;
                 }
-                Application applied = t.resolveTyped(call.function(), call.referents(),
-                        List.of(value, t.typeRef(to.name())));
-                yield applied == null ? null : t.cast(applied, call.function(), null);
+                yield t.cast(t.checkGenericTyped(call.function(), call.referents(),
+                        List.of(value, t.typeRef(to.name()))), call.function(), null);
             }
             case CONCATENATE -> {
                 if (parameters.size() != 2 || Overloads.deferredNode(parameters.get(0))
@@ -228,9 +229,8 @@ final class SetTyper {
                         || TdsNullForms.named(of.fullPath())) {
                     yield null;
                 }
-                Application applied = t.resolveTyped(call.function(), call.referents(),
-                        List.of(t.classReference(of.fullPath())));
-                yield applied == null ? null : GetAllChecker.of(applied);
+                yield GetAllChecker.of(t.checkGenericTyped(call.function(), call.referents(),
+                        List.of(t.classReference(of.fullPath()))));
             }
             case FILTER -> {
                 // a filter of a document's key and value pairs is a read of the document: the typing of its Pure
@@ -383,8 +383,8 @@ final class SetTyper {
                 && (!mapped || c.function1() != null));
     }
 
-    /** The overload of {@code call}'s function applied to {@code parameters}, by the generic check; null where
-     *  none takes them or a parameter has no rule yet. */
+    /** The overload of {@code call}'s function applied to {@code parameters}, by the generic check, refused as
+     *  the call's Pure is where none takes them; null where a parameter has no rule yet. */
     private static @Nullable Application application(Typer t, SetNode.Call call, List<SetNode> parameters, Env env) {
         for (SetNode parameter : parameters) {
             if (Overloads.deferredNode(parameter)) {
@@ -399,7 +399,7 @@ final class SetTyper {
             }
             args.add(arg);
         }
-        return t.resolveTyped(call.function(), call.referents(), args);
+        return t.checkGenericTyped(call.function(), call.referents(), args);
     }
 
     /** Whether {@code read} is a read of the names, types or documentation of a relation's columns: a fact of

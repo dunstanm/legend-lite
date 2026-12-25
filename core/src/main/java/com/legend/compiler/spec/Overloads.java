@@ -1037,30 +1037,6 @@ final class Overloads {
         return new Type.Param(paramType, paramMult);
     }
 
-    /** The overload of {@code function} that takes {@code args}, typed already, applied to them
-     *  ({@link #checkGenericTyped}); null where none does. */
-    @com.legend.base.Nullable Application resolveTyped(String function, List<String> referents, List<TypedSpec> args) {
-        List<TypedFunction> candidates = candidatesOf(function, referents);
-        boolean arity = false;
-        for (TypedFunction candidate : candidates) {
-            arity |= candidate.parameters().size() == args.size();
-        }
-        if (!arity) {
-            return null;
-        }
-        List<ExprType> argTypes = new ArrayList<>(args.size());
-        for (TypedSpec arg : args) {
-            argTypes.add(arg.info());
-        }
-        InferenceKernel.Resolution r;
-        try {
-            r = kernel.resolveOverload(candidates, argTypes, null);
-        } catch (TypeInferenceException noneAccepts) {
-            return null;
-        }
-        return application(r, args);
-    }
-
     /** The call of {@code chosen} with {@code args} as typed and {@code out} its value: the node every generic call
      *  of a native ends in, compared as every call is. */
     private TypedSpec applied(TypedFunction chosen, List<TypedSpec> args, ExprType out,

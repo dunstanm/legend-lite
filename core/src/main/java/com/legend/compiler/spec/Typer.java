@@ -2423,11 +2423,6 @@ final class Typer {
         return d != null && held.multiplicity() instanceof Multiplicity.Bounded rb && !rb.isMany() ? d : null;
     }
 
-    /** {@link Overloads#resolveTyped}. */
-    @com.legend.base.Nullable Application resolveTyped(String function, List<String> referents, List<TypedSpec> args) {
-        return overloads.resolveTyped(function, referents, args);
-    }
-
     /** The functions a call that names {@code function} may mean. */
     List<TypedFunction> functionCandidates(String function, List<String> referents) {
         return overloads.candidatesOf(function, referents);
