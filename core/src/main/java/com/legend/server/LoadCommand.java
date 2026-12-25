@@ -49,13 +49,15 @@ final class LoadCommand {
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
-              --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest. Its values
-                                   are the dataset's columns, in their order, and after them the field that marks a row
-                                   deleted, where that is none of them. It is laid out as the ingest's format says
-                                   (fieldDelimiter, quoteCharacter, escapeCharacter, headerRowsToSkipCount, parseHeader):
-                                   what that leaves out is a comma between values, no quote, and no line at the top that
-                                   is no row. A file with a first line of the columns' names and values in double quotes
-                                   is CSV(parseHeader=true, quoteCharacter='"')
+              --file DATASET=PATH  a dataset's file, CSV or Parquet as the ingest's format says; one for each dataset
+                                   the deployment lands of the ingest. A CSV file's values are the dataset's columns, in
+                                   their order, and after them the field that marks a row deleted, where that is none of
+                                   them. It is laid out as the ingest's format says (fieldDelimiter, quoteCharacter,
+                                   escapeCharacter, headerRowsToSkipCount, parseHeader): what that leaves out is a comma
+                                   between values, no quote, and no line at the top that is no row. A file with a first
+                                   line of the columns' names and values in double quotes is
+                                   CSV(parseHeader=true, quoteCharacter='"'). A Parquet file (DuckDB and Snowflake) has
+                                   those columns by their names, in any order, each of its column's kind
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
@@ -73,10 +75,12 @@ final class LoadCommand {
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
-            privateKeyVaultReference and its passPhraseVaultReference name. The user must be allowed to make tables, and
-            the datasets' groups as schemas, in the database; on Snowflake, views and functions too.
-            Snowflake's JDBC driver is not part of this program: put its jar on the class path after this one's
-            (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
+            privateKeyVaultReference and its passPhraseVaultReference name. On BigQuery one signs in as Google's own tools
+            do (auth: GCPApplicationDefaultCredentials): GOOGLE_APPLICATION_CREDENTIALS names a service account's key file.
+            The user must be allowed to make tables, and the datasets' groups as schemas, in the database; on Snowflake,
+            views and functions too; on BigQuery, where a schema is a dataset, to run jobs too.
+            Snowflake's JDBC driver and BigQuery's are not part of this program: put the jar on the class path after this
+            one's (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
             A DuckDB file is one program's at a time: a load is refused while another program has the file open, as a
             legend-lite server has until 10 minutes after its last query on it.""";
 

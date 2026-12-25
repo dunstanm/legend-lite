@@ -163,6 +163,9 @@ class ConnectorsTest {
                     + " connector opens it, through the plan runner";
             case Snowflake -> spec instanceof ConnectionSpecification.Snowflake
                     ? "url jdbc:snowflake://a.r.snowflakecomputing.com/?allowUnderscoresInHost=true&db=d&warehouse=w" : refused;
+            case BigQuery -> spec instanceof ConnectionSpecification.BigQuery
+                    ? "url jdbc:bigquery://https://www.googleapis.com/bigquery/v2:443;ProjectId=p;DefaultDataset=d;"
+                            + "EnableSession=1;" : refused;
             default -> "refused: connections to database type '" + type + "' are not implemented (connection '" + Q
                     + "')";
         };
@@ -205,6 +208,71 @@ class ConnectorsTest {
                 + "?allowUnderscoresInHost=true&db=D+1&warehouse=W&role=R%26D", opening(new ConnectionDefinition(Q, null,
                         DatabaseType.Snowflake, new ConnectionSpecification.Snowflake("D 1", "my_co", "W", "us-east-2",
                                 parts.get(0), parts.get(1), null, parts.get(2), "R&D"), new AuthenticationSpec.NoAuth()))));
+    }
+
+    /** What BigQuery refuses only because another program changes the same table, or as one statement too many of its
+     *  user in a second, is sent again, after a wait; what it refuses otherwise, a question about a statement already
+     *  begun among it, is the run's. */
+    @Test
+    void aStatementThatLosesItsTurnIsSentAgain() throws Exception {
+        java.util.Iterator<String> refusals = List.of(
+                "Transaction is aborted due to concurrent update against table t.batch_lock",
+                "Exceeded rate limits: too many table update operations for this table",
+                "Exceeded rate limits: too many api requests per user per method for this user_method (JobService.query).",
+                "Exceeded rate limits: too many api requests per user per method for this user_method"
+                        + " (JobService.getQueryResults).").iterator();
+        java.util.concurrent.Callable<Object> refused = () -> {
+            throw new java.sql.SQLException(refusals.next());
+        };
+        java.util.Iterator<java.util.concurrent.Callable<Object>> answers = List.<java.util.concurrent.Callable<Object>>of(
+                refused, () -> false, refused, () -> 1, refused, () -> true, refused).iterator();
+        java.sql.PreparedStatement sent = standIn(java.sql.PreparedStatement.class, Map.of("execute", () -> answers.next().call(),
+                "executeUpdate", () -> answers.next().call()));
+        Connection c = standIn(Connection.class, Map.of("createStatement", () -> sent, "prepareStatement", () -> sent,
+                "getMetaData", () -> standIn(java.sql.DatabaseMetaData.class, Map.of("getDatabaseProductName",
+                        () -> "Google BigQuery"))));
+        com.legend.executionplan.PlannedSql sql = com.legend.testbackend.Unplanned.sql("SELECT 1");
+        try (var run = com.legend.base.RunScope.enter()) {
+            JdbcStatements session = new JdbcStatements(c, new SessionState());
+            session.check(new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
+                    com.legend.planner.ConnectionPlans.type(DatabaseType.BigQuery), null), List.of(), List.of(), null, null, null));
+            assertEquals(false, session.execute(sql));
+            assertEquals(1, session.update(sql, List.of(), List.of()));
+            assertEquals(true, session.execute(sql));
+            assertThrows(com.legend.error.DataError.class, () -> session.execute(sql));
+        }
+    }
+
+    /** A run stopped while BigQuery runs a statement of its tells BigQuery nothing: stopped, a text that began a
+     *  transaction would keep its tables. A session whose database no plan named is told, as every other is. */
+    @Test
+    void aStatementBigQueryHasBeenSentIsNotToldToStop() throws Exception {
+        for (boolean declared : List.of(true, false)) {
+            com.legend.base.RunControl control = new com.legend.base.RunControl();
+            java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+            java.sql.PreparedStatement sent = standIn(java.sql.PreparedStatement.class, Map.of("execute", () -> {
+                control.stop(com.legend.base.RunControl.Reason.GONE);
+                return false;
+            }, "cancel", told::incrementAndGet));
+            Connection c = standIn(Connection.class, Map.of("createStatement", () -> sent, "getMetaData", () -> standIn(
+                    java.sql.DatabaseMetaData.class, Map.of("getDatabaseProductName", () -> "Google BigQuery"))));
+            try (var run = com.legend.base.RunScope.enter(java.util.UUID.randomUUID(), control)) {
+                JdbcStatements session = new JdbcStatements(c, new SessionState());
+                if (declared) {
+                    session.check(new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
+                            com.legend.planner.ConnectionPlans.type(DatabaseType.BigQuery), null), List.of(), List.of(), null,
+                            null, null));
+                }
+                assertEquals(false, session.execute(com.legend.testbackend.Unplanned.sql("SELECT 1")));
+            }
+            assertEquals(declared ? 0 : 1, told.get());
+        }
+    }
+
+    /** One that answers the methods named, and nothing to any other. */
+    private static <T> T standIn(Class<T> type, Map<String, java.util.concurrent.Callable<?>> answers) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(ConnectorsTest.class.getClassLoader(), new Class<?>[] {type},
+                (proxy, method, args) -> answers.containsKey(method.getName()) ? answers.get(method.getName()).call() : null));
     }
 
     /** Whether a database runs in this process is one fact on both sides: the plan side's (its dialect's, which a plan

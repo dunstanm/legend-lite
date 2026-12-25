@@ -165,7 +165,14 @@ public sealed interface ConnectionSpecification
 
     /** Engine's BigQuery datasource; carried for parse coverage. */
     record BigQuery(String projectId, String defaultDataset)
-            implements ConnectionSpecification {}
+            implements ConnectionSpecification {
+        /** The project: the default dataset is where a reader's table named with no dataset is looked up, the
+         *  reader's own, and a table named with its dataset is one table to every reader of the project. */
+        @Override
+        public Object databaseIdentity() {
+            return projectId;
+        }
+    }
 
     /** A Deephaven server (lite's own, docs/DEEPHAVEN_PLAN_2026_10_22.md §4): its host, its gRPC port, and whether the
      *  channel is TLS. Every field is written; none defaults (AGENTS invariant 4). */
