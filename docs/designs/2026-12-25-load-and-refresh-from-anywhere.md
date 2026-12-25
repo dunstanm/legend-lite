@@ -96,17 +96,18 @@ place of one the caller sends. Snowflake's own `COPY` then reads it there. One f
 has it, `load --address FILL=@LANDING/2026-12-22/fills.csv` first. Any other database refuses it by name for now.
 
 - **The right to read is the database's:** somebody with the rights makes a stage over a private bucket once, and grants
-  it. No key is in a model, a plan, a page or lite.
+  it. No key to read one is in a model, a plan, a page or lite.
 - **It is lite's own `LoadPlanner.PlainLocation`,** which names a DuckDB mount's file today, and refuses an address with
   a token in it. No second way.
-- **It is named exactly.** In a `COPY` a path is only the start of a name: `trades.csv` loaded `trades.csv_old` too, and
-  a missing file loaded nothing, with no error. So the plan names the file (`FILES = ('fills.csv')`), and a missing one
-  is an error.
+- **It is named exactly.** To Snowflake a path is only the start of a name: `trades.csv` loaded `trades.csv_old` too,
+  and a missing file loaded nothing, with no error. So the `COPY` names the file (`FILES = ('fills.csv')`), which makes
+  a missing one an error, and every other read of it, its header's among them, is held to that file's own name.
 - **Lite never sees it,** so its load needs an id from the caller, and a format whose lines lite must check is refused.
 - **The same id with other files is refused, as today.** The record holds the address and Snowflake's own checksum of
-  the file (`METADATA$FILE_CONTENT_KEY`), so a corrected file at the same address is not taken for the one that landed.
-  Downside: Snowflake encrypts each sending to a stage of its own with a new key, so there the very same bytes, sent
-  again under the same id, are refused too (not on a stage made with `ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')`).
+  the file, as its `LIST` says it, which a file with no rows has too. So a corrected file at the same address is not
+  taken for the one that landed. Downside: Snowflake encrypts each sending to a stage of its own with a new key, so
+  there the very same bytes, sent again under the same id, are refused too (not on a stage made with
+  `ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')`).
 - **The plan's format gains one load step,** which says what the statements after it read. A runner sends nothing for
   it:
 
@@ -126,19 +127,25 @@ holds the digest and the address, and the page checks the lines itself once thos
 - **The page is handed the function that gives a link,** as it is handed what opens a session: a file's name, size and
   digest in; the link, the headers to send with it and the address out. So no AWS is in the page, and a company plugs in
   its own.
+- **What AWS documents, not tried yet:** an upload whose bytes are not those of the SHA-256 sent with it is refused;
+  one sent with `If-None-Match: *` never replaces a file; and a link works until it ends, not once. So the link signs
+  both headers, to take that file and take it once.
+- **The page holds the store to it.** Nobody reads the bytes again once they are sent. So the page loads only where the
+  store's answer says which SHA-256 it kept, and it is the file's; a company's link that does not have its store say so
+  is refused by name. In `deployment/plan` a digest beside an address is its sender's word, as every digest there is.
 - **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
   folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
 - **The bucket's own settings, made once:** it takes files from the page's address, it deletes the folder's files after
   a day, and Snowflake may read the folder.
-- **What AWS documents, not tried yet:** an upload whose bytes are not those of the SHA-256 sent with it is refused;
-  one sent with `If-None-Match: *` never replaces a file; and a link works until it ends, not once. So the link signs
-  both headers, to take that file and take it once.
+- **Downside: whoever may load through a stage can read what others sent there,** until it is deleted. In Snowflake the
+  right to use a stage is also the right to list it and read its files. So people who may not see one another's files
+  need a folder and a stage each: the address that a link comes with says which, and lite's server knows one.
 
 ### The server call
 
 Once sign-in is on `main`: `deployment/run`, the same request, run in the database as the caller and answered with the
-rows the command prints. A file goes up first, by its digest, and is kept until the run that names it ends. A DuckDB
-file has no users to grant to, so it is refused there by name.
+rows the command prints, on the databases sign-in reaches, Postgres first. A file goes up first, by its digest, and is
+kept until the run that names it ends. A DuckDB file has no users to grant to, so it is refused there by name.
 
 ## What was tried, 2026-12-25
 
@@ -149,6 +156,7 @@ file has no users to grant to, so it is refused there by name.
 | `PUT` of a file by it; the REST API's link for a stage's file | refused; a link for reading only |
 | In one request: a temporary stage on a public `s3://` address, a `COPY` from it, a read | 5 rows, 1,921 ms |
 | `FILES` naming one file of a stage; a missing one; one with a space and a quote in its path | it alone; an error; it |
+| In one text: `LIST`, one file's header beside a neighbour's, the `COPY` | its checksum, its header, its rows |
 
 The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A private
 bucket was not tried. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the
