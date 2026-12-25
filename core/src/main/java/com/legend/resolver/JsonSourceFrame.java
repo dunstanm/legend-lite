@@ -139,7 +139,6 @@ final class JsonSourceFrame {
                         new ExprType(p.type(), p.multiplicity())));
                 continue;
             }
-            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
             if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),

@@ -169,14 +169,22 @@ final class ListEncodings {
                         new com.legend.compiler.element.type.ExprType(type,
                                 com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
                         com.legend.compiler.spec.typed.TypedCast.PURE_CAST), json, false), false));
-        if (!com.legend.compiler.element.type.PlatformTypes.isVariant(type)) {
-            elements = Scalars.guarded(SqlExpr.Call.of(SqlFn.LESS, size(new SqlExpr.CompactList(elements)),
-                    size(elements)), new SqlExpr.RaiseText(com.legend.sql.RaiseKind.CAST_IMPOSSIBLE,
-                    List.of(new SqlExpr.StringLit("null"), new SqlExpr.StringLit(type.typeName()))), elements);
-        }
         SqlExpr values = new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(json,
-                com.legend.sql.JsonKind.ARRAY), elements)), alone, SqlExpr.Reason.USER);
-        var bounds = listed.multiplicity().requireBounded("a list property's multiplicity");
+                com.legend.sql.JsonKind.ARRAY), withoutNull(elements, type))), alone, SqlExpr.Reason.USER);
+        return inBounds(values, listed.multiplicity());
+    }
+
+    /** {@code values}, a document's values of {@code type}, raising where one is null: a Variant may hold a null. */
+    static SqlExpr withoutNull(SqlExpr values, com.legend.compiler.element.type.Type type) {
+        return com.legend.compiler.element.type.PlatformTypes.isVariant(type) ? values
+                : Scalars.guarded(SqlExpr.Call.of(SqlFn.LESS, size(new SqlExpr.CompactList(values)), size(values)),
+                        new SqlExpr.RaiseText(com.legend.sql.RaiseKind.CAST_IMPOSSIBLE,
+                                List.of(new SqlExpr.StringLit("null"), new SqlExpr.StringLit(type.typeName()))), values);
+    }
+
+    /** {@code values}, raising where they are fewer or more than {@code declared} says. */
+    static SqlExpr inBounds(SqlExpr values, com.legend.compiler.element.type.Multiplicity declared) {
+        var bounds = declared.requireBounded("a list property's multiplicity");
         SqlExpr outside = bounds.lower() == 0 ? null
                 : SqlExpr.Call.of(SqlFn.LESS, size(values), new SqlExpr.IntLit(bounds.lower()));
         if (bounds.upper() != null) {

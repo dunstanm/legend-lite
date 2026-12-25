@@ -132,8 +132,9 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 202
 JsonM2MIntegrationTest#aListIsAskedLikeAnyOther	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aListOfValuesIsAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aProjectedListHasARowForEachValue	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
-JsonM2MIntegrationTest#aPropertyIsReadThroughAListOfObjects	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
+JsonM2MIntegrationTest#aPropertyIsReadThroughAListOfObjects	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aQueryFiltersOnAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#anObjectOfAListIsWhatItsClassSays	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#oneValueOfAListIsAListOfOne	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#whetherThereAreObjects	measured 2026-12-25: variant navigation reached a dialect without JSON support
 JsonM2MIntegrationTest#testFilterOverTheElementsOfAList	measured 2026-12-24: collection membership reached a dialect without a list encoding [collection: Case]

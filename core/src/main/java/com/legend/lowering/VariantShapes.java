@@ -90,7 +90,7 @@ final class VariantShapes {
         boolean none = Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY);
         SqlExpr held = scalar.apply(vc.source());
         if (Stamps.isMany(vc)) {
-            SqlExpr empty = Scalars.noElements(elements(held));
+            SqlExpr empty = Scalars.noElements(elements(held, vc.info().multiplicity()));
             return none ? empty : SqlExpr.Call.of(SqlFn.NOT, empty);
         }
         return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, held);
@@ -153,7 +153,7 @@ final class VariantShapes {
         String x = "";
         boolean absent = false;
         if (Stamps.isMany(base)) {
-            list = elements(value);
+            list = elements(value, base.info().multiplicity());
             x = element.get();
             value = SqlExpr.Column.derived(null, x);
         }
@@ -165,7 +165,8 @@ final class VariantShapes {
                 absent |= !Multiplicity.Bounded.ONE.equals(own);
                 continue;
             }
-            SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value) : elements(value);
+            SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value)
+                    : elements(value, own);
             list = list == null ? inner : each(list, x, inner, true);
             if (step == p) {
                 return list;
@@ -178,8 +179,9 @@ final class VariantShapes {
         if (list == null) {
             return one;
         }
-        // an element without the property has no value of it
-        return absent ? new SqlExpr.CompactList(each(list, x, one, false)) : each(list, x, one, false);
+        SqlExpr values = each(list, x, one, false);
+        // an object without an optional property has no value of it; without a required one it is no such object
+        return absent ? new SqlExpr.CompactList(values) : ListEncodings.withoutNull(values, leaf);
     }
 
     private static Multiplicity declared(TypedPropertyAccess read, Function<Type, Optional<List<Type.Column>>> layout) {
@@ -191,12 +193,12 @@ final class VariantShapes {
     }
 
     /** The objects {@code document} holds where a list of them is declared: an array's elements, the one object it is,
-     *  or none. */
-    private static SqlExpr elements(SqlExpr document) {
-        return new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(document, com.legend.sql.JsonKind.ARRAY),
+     *  or none, as many as {@code declared} says. */
+    private static SqlExpr elements(SqlExpr document, Multiplicity declared) {
+        return ListEncodings.inBounds(new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(document, com.legend.sql.JsonKind.ARRAY),
                 SqlExpr.Call.of(SqlFn.VARIANT_ELEMENTS, document))),
                 new SqlExpr.CompactList(PureSql.asList(CollectionLanes.nullifyJsonNull(document), false)),
-                SqlExpr.Reason.CARRIER);
+                SqlExpr.Reason.CARRIER), declared);
     }
 
     private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {

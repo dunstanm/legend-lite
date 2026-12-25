@@ -506,6 +506,20 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("an object of a list without a required value, and fewer objects than the class says, raise")
+    void anObjectOfAListIsWhatItsClassSays() {
+        assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\"},null]}]"));
+        assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"size\":1}]}]"));
+        assertRaises("to multiplicity [1..*]", raised("$src.partners.code", "[{\"key\":\"a\",\"partners\":[]}]"));
+        assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.partners.code",
+                "[{\"key\":\"a\",\"partners\":[{\"code\":\"F\"}]}]"));
+    }
+
+    private String raised(String transform, String json) {
+        return String.valueOf(assertThrows(RuntimeException.class, () -> mapped("String[*]", transform, json)).getMessage());
+    }
+
+    @Test
     @DisplayName("a list of objects as a value, and an association's end read through one, are refused by name")
     void aListOfObjectsAsAValueIsRefused() {
         com.legend.error.NotImplementedException whole = assertThrows(com.legend.error.NotImplementedException.class,
@@ -551,7 +565,7 @@ class JsonM2MIntegrationTest {
                 Association m::FirmStaff { firm: m::Firm[0..1]; staff: m::Staff[*]; }
                 Class m::Order extends m::Keyed
                 { tags: String[*]; counts: Integer[*]; prices: Float[*]; flags: Boolean[*]; days: StrictDate[*];
-                  colors: m::Color[*]; firms: m::Firm[*]; main: m::Firm[1]; }
+                  colors: m::Color[*]; firms: m::Firm[*]; partners: m::Firm[1..*]; main: m::Firm[1]; }
                 Class m::Out { p: String[1]; }
                 ###Mapping
                 Mapping m::Outs ( m::Out: Pure { ~src m::Order p: $src.key } )
