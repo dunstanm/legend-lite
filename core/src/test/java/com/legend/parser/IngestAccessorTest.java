@@ -98,8 +98,12 @@ class IngestAccessorTest {
 
     /** {@code query} run on DuckDB, the rows {@code m::Conn} declares landed first. */
     private static List<List<Object>> run(String query) {
+        return run(MODEL, query);
+    }
+
+    private static List<List<Object>> run(String model, String query) {
         try (Sessions.Session session = DUCKDB.openSession()) {
-            return Lean.established(MODEL, query, "m::RT", session).rows();
+            return Lean.established(model, query, "m::RT", session).rows();
         }
     }
 
@@ -130,7 +134,8 @@ class IngestAccessorTest {
     @Test
     void aRefusalOfWhatIsNotBuiltNamesItsPartOfTheLakehouse() {
         String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
-        assertEquals(LakehouseFeature.MATERIALIZED_VIEWS, part("|#I{m::Feed.QUOTES|incoming}#"));
+        // the batches a view has not read yet are its refresh's to read: a query's own mistake, which names no part
+        assertNull(part("|#I{m::Feed.QUOTES|incoming}#"));
         assertEquals(LakehouseFeature.READING_THE_PAST, part("|m::quotes()" + at));
         assertEquals(LakehouseFeature.READING_THE_PAST, part("{v: String[1]|#I{m::Feed.QUOTES}#->forVectorJSON($v)}"));
         assertNull(part("|#I{m::Feed.NOPE}#"));
@@ -249,9 +254,20 @@ class IngestAccessorTest {
         refused("|#I{m::Nope.TRADES}#", "#I{m::Nope.TRADES}#", "m::Nope", "does not declare");
         refused("|#I{m::DB.KEPT}#", "m::DB", "does not declare");
         refused("|#I{m::Feed.NOPE}#", "the ingest m::Feed has no dataset 'NOPE'", "TRADES", "QUOTES");
+        // which batches a view has not read is its refresh's to say: a query has no such place in a dataset's batches
         for (Qualifier q : List.of(Qualifier.INCOMING, Qualifier.INCOMING_MILESTONED)) {
-            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#", "materialized view",
-                    "without '|" + q.word() + "'");
+            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "the rows of the batches of the table QUOTES of m::Feed that a"
+                    + " materialized view has not read yet", "only a view's function reads them, as a refresh lands the"
+                            + " view");
+            // the same read, brought in by the function a class is mapped to
+            String plain = "{ #I{m::Feed.QUOTES}#->latest() }";
+            assertTrue(MODEL.contains(plain));
+            String mapped = MODEL.replace(plain, "{ #I{m::Feed.QUOTES|" + q.word() + "}# }");
+            RuntimeException e = assertThrows(RuntimeException.class, () -> run(mapped,
+                    "|m::Quote.all()->project(~[id: x|$x.id, name: x|$x.name])"), q.word());
+            assertTrue(String.valueOf(e.getMessage()).contains("the rows of the batches of the table QUOTES of m::Feed that"
+                    + " a materialized view has not read yet (|incoming): only a view's function reads them, as a refresh"
+                    + " lands the view"), e.getMessage());
         }
     }
 
