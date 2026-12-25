@@ -507,6 +507,7 @@ node_test(
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
         "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/deployment-cases.test.ts",
     env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},

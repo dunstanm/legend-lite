@@ -14,8 +14,8 @@ import { openedInTab } from '../src/doors/tab-duckdb.ts';
 import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { TabEngine } from '../src/legend/browser-engine.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import { startPlainNodeDuckDb } from '../src/node-require.ts';
 import { PlanRefusal, type PlanRows } from '../src/plan-runner.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
@@ -35,14 +35,14 @@ interface Fixture {
 
 const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as Fixture;
 const on = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
-const MODEL = on("type: DuckDB; specification: DuckDB { path: 'history.duckdb' }; auth: Test;");
+const MODEL = on("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");
 
 let planner: WasmGrammar;
 
 /** A tab's own DuckDB, empty, and the names of the files registered in it now. */
 async function opened(): Promise<{ readonly tab: DuckDbInTab; readonly registered: ReadonlySet<string> }> {
   const registered = new Set<string>();
-  const tab = await openedInTab(async () => ({ db: await startPlainNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS')) as unknown as AsyncDuckDB }),
+  const tab = await openedInTab(async () => ({ db: await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner) as unknown as AsyncDuckDB }),
     'https://site/vendor/duckdb-extensions', planner, connectDuckDbInTab);
   return {
     registered,
@@ -122,7 +122,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     assert.deepEqual(landed.columns.map((c) => c.name), ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated']);
     assert.match(landed.kept, /in this tab's memory: it is gone when the tab is closed or reloaded/);
     const lite = new TabEngine(planner, tab.engine, tab.engine.databaseType);
-    const read = await lite.queryRun(MODEL, await planner.queryParse('|#I{feed::Trades.TRADE}#->select(~[ID, QTY])->sort(~ID->ascending())->from(feed::Deployed)'), FIXTURE.deployment);
+    const read = await lite.queryRun(MODEL, await planner.queryParse('|#I{feed::Trades.TRADE}#->select(~[ID, QTY])->sort(~ID->ascending())'), FIXTURE.deployment);
     assert.deepEqual(read.rows, [['a', 10], ['b', 5]]);
   });
 
@@ -135,8 +135,8 @@ describe("a deployment's commands on the page's own DuckDB", () => {
 
   it('refuses by name what it does not run: another database, and lines that databases do not all read alike', async () => {
     const { tab, registered } = await opened();
-    const server = on("type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword { username: 'u'; passwordVaultReference: 'p'; };");
-    await assert.rejects(commandInTab(tab, planner, server, FIXTURE.deployment, trades(TWO)),
+    const server = on("type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword { baseVaultReference: 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };");
+    await assert.rejects(commandInTab(tab, planner, server.replace('Delta<Parquet>', 'Delta<CSV(parseHeader=true)>'), FIXTURE.deployment, trades(TWO)),
       new PlanRefusal('a plan of a Postgres database is not run on this DuckDB one'));
     const [csv] = MODEL.match(/CSV\([^)]*\)/)!;
     for (const [format, why] of [["CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", 'names an escape character'],

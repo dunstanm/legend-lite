@@ -4,6 +4,7 @@
 // planned query's rows typed by its plan (typedByPlan). No send, no plan (//engine-client:records); engine.ts and
 // duckdb.ts re-export them for their importers.
 
+import type { Site } from './declared-raises.ts';
 import type { Plan } from './relation-type.ts';
 import type { Receipt } from './receipt.ts';
 import type { ResultTable, Scalar } from './result.ts';
@@ -93,10 +94,10 @@ export interface PointedEngine extends QueryEngine {
 /** The connection as a plan holds it (DuckDbEngine.exclusive): no other query between its statements. */
 export interface HeldConnection {
   /** A statement's rows, each its values by column; one with values to bind, prepared and run with them (refused by
-   *  name where the connection prepares none). */
-  rows(sql: PlannedSql, params: readonly (string | number | bigint | boolean | null)[]): Promise<unknown[][]>;
+   *  name where the connection prepares none). `sites`: what its raises mean, where its plan gives them. */
+  rows(sql: PlannedSql, params: readonly (string | number | bigint | boolean | null)[], sites?: readonly Site[]): Promise<unknown[][]>;
   /** A statement's answer decoded as the engine's queries are (a catalog read inside the hold). */
-  table(sql: PlannedSql): Promise<RawTable>;
+  table(sql: PlannedSql, sites?: readonly Site[]): Promise<RawTable>;
   /**
    * One Arrow IPC stream's rows into `target` by the connection's own Arrow import, no statement spelled: `create` makes
    * the table, else the rows are appended -- a planned stream step's chunks (plan-runner.ts runLoad: a snapshot from a

@@ -205,8 +205,9 @@ export { ConnectionSettings, replaySettings, type Bind, type HostSecrets, type K
 export interface PlanSession {
   /** The database's type, as the planner names it (`DuckDB`): a plan's steps must be of it. */
   readonly databaseType: string;
-  /** A statement run with its `?`s bound in order: its rows, each its values by column. */
-  run(sql: PlannedSql, params: readonly PlanValue[]): Promise<readonly (readonly unknown[])[]>;
+  /** A statement run with its `?`s bound in order: its rows, each its values by column. `sites`: what its raises mean in
+   *  its own plan, for a text that another plan means otherwise (two loads' check, each of its own dataset). */
+  run(sql: PlannedSql, params: readonly PlanValue[], sites?: readonly Site[]): Promise<readonly (readonly unknown[])[]>;
 }
 
 interface Slot { readonly parameter: string; readonly binding: { readonly _type: string; readonly asText?: unknown; readonly digest?: string } }
@@ -214,6 +215,7 @@ interface Sql {
   readonly statement: string; readonly slots: readonly Slot[]; readonly regions?: readonly unknown[]; readonly target: unknown; readonly stamp?: string;
   /** The payloads its slots bind, by digest (the JSON pass): the plan's own data. */
   readonly content?: Readonly<Record<string, string>>;
+  readonly sites?: readonly Site[];
 }
 
 /** The execution plan's format this runner reads (core/.../executionplan/PlanJson.java VERSION): 18 since 2026-10-29
@@ -642,7 +644,7 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
         }
       }
     } else if (step._type === 'file') {
-      const { ref, delivery } = step as Extract<LoadStep, { _type: 'file' }> & { readonly delivery: { readonly _type: string; readonly statements: readonly string[]; readonly after: readonly string[] } };
+      const { ref, delivery } = step as Extract<LoadStep, { _type: 'file' }> & { readonly delivery: { readonly _type: string; readonly statements: readonly string[]; readonly after: readonly string[]; readonly sites?: readonly Site[] } };
       if (ref.namespace !== 'HOST') throw new PlanRefusal(`the file '${ref.name}' (${ref.namespace}) is not a host's own: this host reads its own files alone`);
       if (files === undefined) throw new PlanRefusal(`the file '${ref.name}' is a host's own, and this run was given no host's files`);
       if (delivery._type !== 'reads') throw new PlanRefusal(`a file's delivery is its database's reading of it, not ${delivery._type}`);
@@ -650,10 +652,11 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
       try {
         for (const statement of delivery.statements) {
           try {
-            await session.run(fromPlan(statement), [at]);
+            await session.run(fromPlan(statement), [at], delivery.sites);
           } catch (e) {
-            // the database's own words, the file named (its reader names the bound path)
-            throw new Error(`the file '${ref.name}': ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+            const said = e instanceof Error ? e.message : String(e);
+            // the database's own words name the bound path, not the file; a raise of lite's own names it already
+            throw said.startsWith(`the file '${ref.name}'`) ? e : new Error(`the file '${ref.name}': ${said}`, { cause: e });
           }
         }
       } finally {
@@ -879,7 +882,7 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
           continue;
         }
         const sql = stepSql(step);
-        const rows = await session.run(fromPlan(sql.statement), bound(sql));
+        const rows = await session.run(fromPlan(sql.statement), bound(sql), sql.sites);
         if (step._type === 'update') {
           // the database's count, a value it produced, bound where a later step reads it
           const count = (step as { readonly count?: string | null }).count;
@@ -1016,7 +1019,7 @@ async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> 
     answered.forEach((c, i) => { inOrder[place[i]!] = c; });
     const body = expandKeyed(keyed.body, keys);
     // the copies' text raises the body's own sites (its regions copy its tokens): declared for the text sent
-    declareStatementSites(body.statement, (keyed.body as { readonly sites?: readonly Site[] }).sites ?? [], 'a keyed body');
+    declareStatementSites(body.statement, (keyed.body as { readonly sites?: readonly Site[] }).sites ?? []);
     const rows = (await session.run(fromPlan(body.statement), body.params)).map((row) => {
       const placed = new Array<unknown>(width);
       row.forEach((cell, i) => { placed[place[i]!] = cell; });

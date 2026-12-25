@@ -63,31 +63,14 @@ export function answer(m: PlannerModule, r: RequestBody): string {
       case 'queryTypeHeld': return m.exports.queryTypeHeldOrError(r.handle, r.request);
       case 'tableModel': return m.exports.tableModelOrError(r.table);
       case 'catalogColumnsSql': return m.exports.catalogColumnsSqlOrError(r.schema, r.table);
-      case 'modelCheck': return m.exports.modelCheckOrError(r.request);
-      case 'modelElements': return m.exports.modelElementsOrError(r.request);
-      case 'queryParse': return m.exports.queryParseOrError(r.request);
-      case 'queryPrint': return m.exports.queryPrintOrError(r.request);
-      case 'queryType': return m.exports.queryTypeOrError(r.request);
-      case 'queryPlan': return m.exports.queryPlanOrError(r.request);
-      case 'deploymentPlan': return m.exports.deploymentPlanOrError(r.request);
-      case 'modelCreateClass': return m.exports.modelCreateClassOrError(r.request);
-      case 'modelCreateAssociation': return m.exports.modelCreateAssociationOrError(r.request);
-      case 'modelCreateDataSpace': return m.exports.modelCreateDataSpaceOrError(r.request);
-      case 'tsItem': return m.exports.tsItemOrError(r.request);
-      case 'tsStatement': return m.exports.tsStatementOrError(r.request);
-      case 'fileLoad': return m.exports.fileLoadOrError(r.request);
-      case 'remoteMount': return m.exports.remoteMountOrError(r.request);
-      case 'snapStream': return m.exports.snapStreamOrError(r.request);
-      case 'snapCopy': return m.exports.snapCopyOrError(r.request);
-      case 'outputPlan': return m.exports.outputPlanOrError(r.request);
-      case 'synthesize': return m.exports.synthesizeOrError(r.request);
-      case 'ingestPlans': return m.exports.ingestPlansOrError(r.request);
       case 'authored': return m.exports.authoredOrError(r.request);
       case 'sessionSetup': return m.exports.sessionSetupOrError(r.databaseType);
       case 'projectData': return m.exports.projectDataOrError(r.model, r.databaseType);
       case 'hostOperations': return m.exports.hostOperationsOrError(r.databaseType, r.operations);
       case 'warm': return m.exports.warmModelOrError(r.model);
       case 'deephaven': return m.exports.deephavenOrError(r.op, r.args);
+      // every other kind is one request, answered by the export of its name: a kind with none does not compile
+      default: return m.exports[`${r.kind}OrError`](r.request);
     }
   } catch (e) {
     // planner.Folded.failure's answer, which the module cannot write (out-of-stack.ts)

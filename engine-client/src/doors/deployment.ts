@@ -64,12 +64,12 @@ export async function runInTab(on: PageDuckDb, plan: PlanText, files: readonly H
       for (const { at, bytes } of registered.values()) await on.data.registerFileBuffer(at, bytes.slice());
       const answered = await on.engine.exclusive((held) => runPlanRows(plan, {
         databaseType: on.engine.databaseType,
-        run: async (sql, params) => {
-          if (params.length > 0) return held.rows(sql, params);
-          const { columns, rowCount } = await held.table(sql);
+        run: async (sql, params, sites) => {
+          if (params.length > 0) return held.rows(sql, params, sites);
+          const { columns, rowCount } = await held.table(sql, sites);
           return Array.from({ length: rowCount }, (_, r) => columns.map((c) => c.values[r]));
         },
-      }, { files: { located: async (ref) => registered.get(ref.digest)?.at ?? notPlanned(ref, files.find((f) => f.name === ref.name)) } }));
+      }, { files: { located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)) } }));
       if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
       return { ...answered, kept: IN_THIS_TAB };
     } finally {
@@ -80,7 +80,7 @@ export async function runInTab(on: PageDuckDb, plan: PlanText, files: readonly H
 }
 
 /** The refusal of a file the plan names by a SHA-256 that no file handed to its run has; `other`, one of its name. */
-function notPlanned(ref: { readonly name: string; readonly digest: string; readonly size: number }, other: HeldFile | undefined): never {
+function anotherFile(ref: { readonly name: string; readonly digest: string; readonly size: number }, other: HeldFile | undefined): never {
   throw new Error(`the plan's data '${ref.name}' ${other === undefined ? 'is not among the files this run was given'
     : `is not the data it was planned against: ${other.size} bytes of digest ${other.digest}, where the plan names ${ref.size} bytes of digest ${ref.digest}`}`);
 }

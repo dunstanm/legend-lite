@@ -15,6 +15,7 @@
 // is narrowed here, once, at the boundary.
 
 import type { ConnectionSettings } from './connection-settings.ts';
+import type { Site } from './declared-raises.ts';
 import type { Receipt } from './receipt.ts';
 import type { QueryEngine, RawColumn, RawTable } from './engine.ts';
 import { type QueryError, sentAsText, typedByPlan } from './engine.ts';
@@ -467,7 +468,7 @@ export class DuckDbEngine implements QueryEngine {
     return this.#serialised(() => work({
       // each send a run's, on Node (run-frame.ts sending): the held connection's statements are a plan's, run by the
       // plan runner inside its run -- refused at each send (its own, or #whole's)
-      rows: async (sql, params) => {
+      rows: async (sql, params, sites) => {
         sending("DuckDB's connection");
         if (params.length > 0 && conn.prepare === undefined) throw new Error("this tab's database binds no statement's values");
         const bound = jsonBound(params);
@@ -481,11 +482,11 @@ export class DuckDbEngine implements QueryEngine {
           }
         } catch (cause) {
           // the database's words, any value a kept setting binds taken out (M2)
-          throw this.#failed(cause, sql);
+          throw this.#failed(cause, sql, sites);
         }
       },
       // a promise, refused as one (#whole's refusal rejects it): never a throw where a promise is promised
-      table: async (sql) => this.#whole(sql, 0, undefined, performance.now()),
+      table: async (sql, sites) => this.#whole(sql, 0, undefined, performance.now(), [], sites),
       insertArrow: async (bytes, target, create) => {
         sending("DuckDB's connection");
         const insert = conn.insertArrowFromIPCStream;
@@ -622,13 +623,13 @@ export class DuckDbEngine implements QueryEngine {
    * value a kept setting binds taken out (ConnectionSettings.redact) -- an expired presigned link's read repeats the
    * whole URL -- and, where any was, without the database's own error, which still holds it.
    */
-  #failed(cause: unknown, sql: string): QueryError {
+  #failed(cause: unknown, sql: string, sites?: readonly Site[]): QueryError {
     const said = cause instanceof Error ? cause.message : String(cause);
     const message = this.settings === undefined ? said : this.settings.redact(said);
     // a product raise in lite's words, as Java's runner and Python's one send word it (raised.ts; #104's M2(b)), its
     // words the plans' own (declared-raises.ts; phase D's option (D), 2026-11-15); static, measured 2026-11-16 (lazy,
     // the engine and notebook pages paid ~600 bytes for the chunk's loader, the grid saved ~50)
-    return failure(message, sql, message === said ? { cause } : {});
+    return failure(message, sql, message === said ? { cause } : {}, sites);
   }
 
   async #whole(
@@ -637,6 +638,7 @@ export class DuckDbEngine implements QueryEngine {
     signal: AbortSignal | undefined,
     started: number,
     params: readonly (string | number | bigint | boolean | null)[] = [],
+    sites?: readonly Site[],
   ): Promise<RawTable> {
     // THE SEND PRIMITIVES each refuse a statement sent outside a run, on Node (run-frame.ts sending; the C5-T audit's
     // item 7, 2026-11-15): this one, #batches and #bound -- so no public method that reaches one skips it
@@ -653,7 +655,7 @@ export class DuckDbEngine implements QueryEngine {
         return acc.build(epoch, performance.now() - started);
       }
     } catch (cause) {
-      throw this.#failed(cause, sql);
+      throw this.#failed(cause, sql, sites);
     }
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
     return toRawTable(table, epoch, performance.now() - started);
