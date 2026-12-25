@@ -500,9 +500,17 @@ public final class UserCallInliner {
     }
 
     /** {@code code}, a statement or a mapping's or a class's code brought into one, with each pick of one value of a
-     *  table or of its rows answered ({@link CallNodes#picked}), and then the views of the rows read as their tables. */
+     *  table or of its rows answered ({@link CallNodes#picked}). The rows stay the view they are: this code may be
+     *  inlined into more, whose own picks ask which of the two it hands them. */
     public static TypedSpec tablesPicked(TypedSpec code) {
-        return code.rewriteNodes(c -> true, CallNodes::picked).rewriteNodes(c -> true, CallNodes::rowsAsTheirTable);
+        return code.rewriteNodes(c -> true, CallNodes::picked);
+    }
+
+    /** {@code code}, which nothing more is inlined into, with the view of a table's rows read as the table
+     *  ({@link CallNodes#rowsAsTheirTable}): the store resolver's first step, on a statement and on the code of a mapping
+     *  or a class it brings in. */
+    public static TypedSpec rowsAsTheirTables(TypedSpec code) {
+        return code.rewriteNodes(c -> true, CallNodes::rowsAsTheirTable);
     }
 
     /** {@code kids}, a node whose children are answered. */

@@ -1121,7 +1121,8 @@ public final class Lowerer {
         return lower(List.of(new TypedVariable(name, type)));
     }
 
-    /** Whether {@code spec} is a USER {@code toOne()} over a relation (never the conformance {@code trustOne}). */
+    /** Whether {@code spec} is a USER {@code toOne()} over a table's rows (never the conformance {@code trustOne}): one
+     *  table's own {@code toOne()} is the table, and no call by now (the inliner's {@code tablesPicked}). */
     private static boolean checkedToOne(TypedSpec spec) {
         return spec instanceof com.legend.compiler.spec.typed.TypedNativeCall tc
                 && Pure.isToOneCall(tc.callee().qualifiedName())
@@ -1167,8 +1168,8 @@ public final class Lowerer {
         if (Type.schemaView(spec.info().type()) instanceof Type.RelationType rrt) {
             SqlQuery rows = Fold.collectionRootEgress(relation(spec), rrt,
                     Stamps.isMany(spec), this::nextAlias);
-            // a relation's toOne() at the statement's ROOT: the database checks it is exactly one row (D2, the user,
-            // 2026-11-07: "sql guard is good"); a toOne nested in a pipeline keeps upstream's look-through
+            // the toOne() of a table's rows at the statement's ROOT: the database checks it is exactly one row; a toOne
+            // nested in a pipeline keeps upstream's look-through
             return checkedToOne(spec) ? ToOneGuard.exactlyOne(rows, this::nextAlias) : rows;
         }
         // relation->map(row|scalar) at the ROOT is the single-column

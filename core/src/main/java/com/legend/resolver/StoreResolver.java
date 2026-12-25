@@ -250,7 +250,8 @@ public final class StoreResolver {
             reserved.addAll(com.legend.compiler.spec.typed.FreeVars.lets(st));
         }
         List<TypedSpec> out = new ArrayList<>(body.size());
-        for (TypedSpec stmt00 : body) {
+        for (TypedSpec inlined : body) {
+            TypedSpec stmt00 = com.legend.compiler.spec.UserCallInliner.rowsAsTheirTables(inlined);
             TypedSpec stmt0 = stmt00 instanceof com.legend.compiler.spec.typed.TypedLet let
                     ? let.withChildren(List.of(com.legend.compiler.spec.typed.TypedSubst
                             .renameBinders(let.value(), reserved, queryScope)))
