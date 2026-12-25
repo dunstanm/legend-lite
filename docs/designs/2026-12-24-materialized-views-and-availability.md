@@ -176,7 +176,7 @@ The last four rows are the differences: each is one the source forces, but the l
    so its rows and its place land together or not at all.
 7. **The same refresh twice lands once, and an ingest's views land together.** An ingest is behind when a view's
    function or landing is not what its last record names, or an ingest its views read has had a batch since the one they
-   read (its own, a load's). A refresh of an ingest that is behind computes every view of it in the one batch, as a
+   read (its own, a load's). A refresh of an ingest that is behind lands every view of it in the one batch, as a
    delivery brings every file, and a view whose rows did not change changes no row. One that is not behind lands
    nothing, and the answer says which batch each view was left at. It ends as `load` does: with 0 where its views are
    current, 1 where it is refused or fails, 2 where its command line is wrong.
@@ -402,8 +402,8 @@ built as recommended unless they say otherwise, as they were told.
   chosen: every landed batch, as upstream's test relation has.
 - **Agreed, 2026-12-25: the views of one ingest land together or not at all, and its barrier is asked once of the
   ingest** (their words: step 4). Downsides: a view waits for a feed it does not read unless it is in an ingest of its
-  own; a current view is computed again with the others; one view that fails undoes the others; ingests whose views read
-  each other's views cannot be triggered. It turned round this page's "asked of each view".
+  own; a current view lands with the others, changing no row; one view that fails undoes the others; ingests whose views
+  read each other's views cannot be triggered. It turned round this page's "asked of each view".
 - **Agreed, 2026-12-25: a batch's extra data is a document of a modeled class, kept in the batch's record** (their
   words: step 4). *Where the class is named, recommended and put to them with this text:* on the feed's ingest, in
   upstream's own field `batchAttributesType`, so a document that does not fit is refused as its batch lands. Downsides:
