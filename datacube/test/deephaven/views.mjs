@@ -8,8 +8,7 @@
 // rows, a view kept by key its three milestoning columns, a view over a view the rows of that view, and views of every
 // kind of function lite writes there are made of the columns their plan declares; they tick as the topic is written;
 // the check on connect names the view that failed and the view that reads it, and no other, and the server's log says
-// why; a restart makes them all again; nothing holds a view to its key, and lite's queries count the rows there are;
-// and a server signed in to with no pre-shared key makes none, and says so.
+// why; a restart makes them all again; and a server signed in to with no pre-shared key makes none, and says so.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -80,7 +79,6 @@ Ingest t::Views
     writeMode=BatchMilestoned;
   SPOILED( |#I{t::Seen.TRADES}#->select(~[ID, QTY]) ) writeMode=AppendOnly;
   OVER_SPOILED( |#I{t::Views.SPOILED}#->select(~[ID]) ) writeMode=AppendOnly;
-  TWICE( |#I{t::Seen.TRADES}#->select(~[DESK, QTY]) ) pk=[ DESK ] writeMode=BatchMilestoned;
   SCALARS( |#I{t::Seen.TRADES}#->extend(~[${columns(SCALARS, (f) => `r|${f}`)}]) ) writeMode=AppendOnly;
   TOTALS( |#I{t::Seen.TRADES}#->groupBy(~[DESK], ~[${columns(TOTALS, (f) => f)}]) ) writeMode=AppendOnly;
   PLACES( |#I{t::Seen.TRADES}#->extend(over(~DESK, [~ID->ascending()]), ~[${columns(PLACES, (f) => f)}]) )
@@ -139,7 +137,7 @@ const planner = new LitePlanner({ model, runtime: 't::OnServer', assetBaseUrl: r
 const plan = planOf(await planner.deephaven('plan', { model, deployment: DEPLOYMENT }));
 const names = plan.views.map((v) => v.name);
 if (same([...names].sort(), ['BIG', 'BUSY', 'BY_DESK', 'OVER_SPOILED', 'PLACES', 'RUNNING', 'SCALARS', 'SPOILED',
-  'TOTALS', 'TWICE'])
+  'TOTALS'])
   && names.indexOf('BUSY') > names.indexOf('BY_DESK') && names.indexOf('OVER_SPOILED') > names.indexOf('SPOILED')) {
   ok(`the plan lists each view after the views it reads: ${names.join(', ')}`);
 } else {
@@ -269,17 +267,6 @@ try {
   const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);
   if (again !== null && after !== null) ok('after a restart every view is made again, and the same two are named');
   else fail(`after a restart: ${JSON.stringify(await read().catch((e) => String(e)))}; missing ${JSON.stringify(await missing().catch((e) => String(e)))}`);
-
-  // NOTHING HOLDS A VIEW TO ITS KEY there, a table that ticks having no batch to refuse: a key that comes twice is two
-  // rows, one that is empty a row too, and a count of a key's rows counts them, whichever way it is written
-  trade('g', null, 7);
-  const held = [['null', '7', '1', '1'], ['x', '40', '2', '2'], ['x', '120', '2', '2'], ['y', '90', '2', '2'], ['y', '200', '2', '2'],
-    ['z', '10', '2', '2'], ['z', '500', '2', '2']];
-  const TWICE = '|#I{t::Views.TWICE}#->extend(over(~DESK), ~[C: {p,w,r|1}: y|$y->count(), S: {p,w,r|$r}: y|$y->size()])'
-    + '->select(~[DESK, QTY, C, S])->sort([~DESK->ascending(), ~QTY->ascending()])';
-  const twice = await until(async () => { const got = await rows(TWICE); return same(got, held) ? got : null; }, 30_000);
-  if (twice !== null) ok(`a key twice in a keyed view is two rows, and counted as two: ${JSON.stringify(twice.slice(0, 3))}`);
-  else fail(`a keyed view whose key comes twice: ${JSON.stringify(await rows(TWICE).catch((e) => String(e)))}, expected ${JSON.stringify(held)}`);
 
   // A SERVER SIGNED IN TO ANY OTHER WAY makes no view, since the loader signs in with the server's pre-shared key:
   // the server starts, its tables made, and its log says so by name

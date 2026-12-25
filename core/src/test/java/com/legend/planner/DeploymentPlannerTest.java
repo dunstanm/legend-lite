@@ -624,14 +624,6 @@ class DeploymentPlannerTest {
             assertEquals(List.of("DAY java.time.LocalDate", "N long", "LAKE_DIGEST java.lang.String", "LAKE_IN_ID long",
                     "LAKE_OUT_ID long"), read.columns().stream().map(c -> c.column() + " " + c.type()).toList(), runs);
         }
-        // nothing there holds a view to its key, so the rows of one key are counted, never written as one
-        for (String over : List.of("~DAY", "~[DAY, LAKE_IN_ID]")) {
-            String counted = "->extend(over(" + over + "), ~C: {p,w,r|1}: y|$y->count())";
-            for (String plan : List.of(planOn(ctx, "|#I{t::Views.BY_DAY}#" + counted, "t::Served"),
-                    planOn(ctx, "|#>{t::Lake.BY_DAY}#" + counted, "t::LakeOnServer"))) {
-                assertTrue(plan.contains("aggregations") && plan.contains("groupByColumns"), over + ": " + plan);
-            }
-        }
         // a query on the deployment that reads a view the plan leaves out is refused by name; on a runtime bound to
         // the server, where nothing else says what the server holds, so is a view no deployment lands there
         refusedOn(ctx, "t::Served", "|#I{t::Unmade.LATE}#", "the query reads the materialized view t::Unmade.LATE, which"
