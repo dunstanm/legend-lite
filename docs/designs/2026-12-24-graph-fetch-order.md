@@ -30,12 +30,19 @@ threads, over a table stored in its key's order and over one that is not (median
 | the memory DuckDB takes for 3 million, beyond the table | 225 MB | 5 MB |
 
 **The whole answer of a fetch with no arrays gets no faster, and slower over a table stored in key order.** The cause is
-a fault of DuckDB 2.0.1, not the missing sort: it runs a prepared statement that asks for no order on one core, and lite
-prepares every statement it sends. The sort ran on two or three cores and hid it; every large unsorted query of the
-product pays it today. DuckDB has fixed it for 2.0.2, planned for 2027-01-13. DuckDB alone, one query, prepared: 863 ms
-unsorted and 332 sorted on 2.0.1, 328 and 328 on the test build 2.0.2.dev2612181210. Moving to 2.0.2 is the fix, a
-follow-up. `preserve_insertion_order=false` is no way round it: with it DuckDB 2.0.1 answers a prepared `ORDER BY` out
-of order (6 runs of 6).
+a fault of DuckDB 2.0.1, not the missing sort: it runs the last step of a prepared statement on one core, and lite
+prepares every statement it sends. Without a sort that step is the whole query; with one it only reads the sorted rows
+out. Every DuckDB query that answers many rows pays it, on `main` too: over 3 million rows DuckDB takes 1.7 to 6.5 times
+as long as its 2.0.2 test build does, a sorted query 1.8. DuckDB has fixed it for 2.0.2, planned for 2027-01-13, and
+moving to it is a follow-up. A million objects through lite, whole:
+
+| | DuckDB 2.0.1 | the test build 2.0.2.dev2612181210 |
+|---|---|---|
+| `main`, sorted by the key | 173 ms | 156 ms |
+| this change | 221 ms | 110 ms |
+
+`preserve_insertion_order=false` is no way round it: with it DuckDB 2.0.1 answers a prepared `ORDER BY` out of order (6
+runs of 6).
 
 ## The rulings it rests on
 
@@ -86,8 +93,8 @@ of order (6 runs of 6).
   fetch's objects into a text. They pass because the test database answers in a stable order, as legend-engine's own runs
   of them do.
 - **Some orders asked for are still lost, as before this change:** a sort and a cut, then a filter or a `distinct`; a
-  sort by whether some linked object matches, then a `distinct`. The rows come from a subselect whose order nothing
-  outside it states. A follow-up.
+  sort, then `distinct` twice; a sort by whether some linked object matches, then a `distinct`. The rows come from a
+  subselect whose order nothing outside it states. A follow-up.
 - **The size of two collections of objects put together is wrong, as before this change:** `size()` counts the letters
   of their JSON (285 for eight people), and `isEmpty()` says no of two empty ones. A follow-up.
 - **One statement grows**, by 33 characters: a `sortByReversed(...)->take(3)` over a table with no primary key, which

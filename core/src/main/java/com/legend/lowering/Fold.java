@@ -1022,8 +1022,9 @@ final class Fold {
     }
 
     /** A funcCol whose body is a SCALAR-STREAM COMBINATION (a
-     * concatenate-rooted many-valued lambda) — the one project shape
-     * that lowers to a LIST slot (CSV_DIFFERENTIAL mechanism 3).
+     * concatenate-rooted many-valued lambda) or a list read out of a JSON
+     * document — the project shapes that lower to a LIST slot
+     * (CSV_DIFFERENTIAL mechanism 3).
      * Association to-many NAVIGATIONS type many too but route through
      * the join machinery and already explode as rows — the first draft
      * keyed on the typed multiplicity alone and broke 28 of them. */
@@ -1033,10 +1034,11 @@ final class Fold {
         Type.FunctionType ft = c.fn().functionType();
         return ft.result().multiplicity().isMany()
                 && Type.schemaView(ft.result().type()) == null
-                && body.get(body.size() - 1)
-                        instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
-                && "meta::pure::functions::collection::concatenate"
-                        .equals(nc.callee().qualifiedName());
+                && (VariantShapes.listOfADocument(body.get(body.size() - 1))
+                        || body.get(body.size() - 1)
+                                instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
+                        && "meta::pure::functions::collection::concatenate"
+                                .equals(nc.callee().qualifiedName()));
     }
 
     /** The column-collect fold over relation rows as the MAP it is
@@ -1485,7 +1487,18 @@ final class Fold {
         return out == null ? s : s.withProjections(out);
     }
 
-    static SqlExpr jsonDateWrap(SqlExpr e,
+    /** A fetched {@code leaf} as its object writes {@code e}; the one value a mapping gives a property declared a list
+     *  is the list of it. */
+    static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.spec.typed.TypedFuncCol leaf) {
+        com.legend.compiler.element.type.Type.Param declared = leaf.fn().functionType().result();
+        SqlExpr written = jsonDateWrap(e, declared.type());
+        com.legend.sql.SqlType held = e.type() instanceof com.legend.sql.TypeFact.Typed known ? known.type() : null;
+        boolean oneValue = held != null && !(held instanceof com.legend.sql.SqlType.Array)
+                && held != com.legend.sql.SqlType.Scalar.JSON;
+        return oneValue && declared.multiplicity().isMany() ? ListEncodings.concatSide(true, written) : written;
+    }
+
+    private static SqlExpr jsonDateWrap(SqlExpr e,
             com.legend.compiler.element.type.Type t) {
         if (e.type() instanceof com.legend.sql.TypeFact.Typed held
                 && held.type() instanceof com.legend.sql.SqlType.Array) {
@@ -1529,17 +1542,6 @@ final class Fold {
         }
         return new SqlExpr.Case(arms, iso, SqlExpr.Reason.OPERATOR);
     }
-
-
-    /** The serialize leaf's DECLARED result type (the lambda's
-     * FunctionType result — the resolver stamps the MODEL property type
-     * there; the body's own info is column-typed). */
-    static com.legend.compiler.element.type.Type leafResultType(
-            com.legend.compiler.spec.typed.TypedFuncCol leaf) {
-        return leaf.fn().functionType().result().type();
-    }
-
-
 
     /** A TDS cell's print text (the Lowerer's makeString-over-row-cells
      * arm): booleans ride the semantic node — the reference prints

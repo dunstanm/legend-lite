@@ -126,25 +126,18 @@ final class JsonSourceFrame {
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (Property.Stored p : ctx.storedProperties(classFqn)) {
-            // a list of objects has no reader yet: with no binding, a read through it is refused by name
-            if (p.multiplicity().isMany() && Type.asClassType(p.type()) instanceof Type.ClassType ct
-                    && !PlatformTypes.isVariant(ct)) {
-                continue;
-            }
             TypedSpec v = new TypedNativeCall(getFn, List.of(data,
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
-            if (p.multiplicity().isMany()) {
-                Type any = new Type.ClassType(PlatformTypes.ANY);
-                bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
-                        List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
-                                new TypedTypeRef(any, new ExprType(any, p.multiplicity()))),
-                        new ExprType(p.type(), p.multiplicity())));
+            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
+            if (p.multiplicity().isMany() && !object) {
+                bindings.put(p.name(), valuesIn(ctx, v, p.type(), p.multiplicity()));
                 continue;
             }
-            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
-            if (!PlatformTypes.isVariant(p.type())) {
+            if (p.type() == Type.Primitive.DATE || p.type() == Type.Primitive.DATE_TIME) {
+                v = valuesIn(ctx, v, p.type(), zeroOne);
+            } else if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),
                         new ExprType(p.type(), object ? p.multiplicity() : zeroOne), TypedCast.PURE_CAST);
@@ -163,6 +156,14 @@ final class JsonSourceFrame {
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
                 rowVar, bindings, rowType, false, context);
+    }
+
+    /** The document's reader of a property's values ({@code Pure.Lite.VALUES_IN}). */
+    private static TypedSpec valuesIn(ModelContext ctx, TypedSpec json, Type type, Multiplicity size) {
+        Type any = new Type.ClassType(PlatformTypes.ANY);
+        return new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
+                List.of(json, new TypedTypeRef(type, ExprType.one(type)),
+                        new TypedTypeRef(any, new ExprType(any, size))), new ExprType(type, size));
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {

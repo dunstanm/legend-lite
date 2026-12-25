@@ -293,6 +293,13 @@ final class CollectionLanes {
             case TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id())
                     || ENDS.contains(call.callee().id()) ->
                     call.args().stream().allMatch(CollectionLanes::holdsNoEmptySlot);
+            // (what a class reads of a JSON source holds none: VariantShapes.read drops them)
+            case com.legend.compiler.spec.typed.TypedPropertyAccess p when VariantShapes.variantCastBase(p)
+                    instanceof TypedCast document && document.pure() -> true;
+            case TypedNativeCall call when com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(
+                    call.callee().id()) -> true;
+            case TypedIf i -> exactlyOne(spec) || holdsNoEmptySlot(PureSql.thunkBody(i.thenBranch()))
+                    && i.elseBranch().map(e -> holdsNoEmptySlot(PureSql.thunkBody(e))).orElse(true);
             // (one value that is always there, compared as the list of it, holds no empty slot either)
             default -> exactlyOne(spec);
         };
@@ -380,12 +387,20 @@ final class CollectionLanes {
                     com.legend.builtin.Pure.AT_COLLECTION_TAIL, com.legend.builtin.Pure.AT_COLLECTION_INIT)));
 
     /** {@code lowered}, the list {@code list} lowers to, with its empty slots dropped where the query's text shows it is
-     *  built with some ({@link #buildsEmptySlots}): what every reader of a list by position, or of its emptiness, reads.
-     *  A mixed list keeps its own size: its positions are its elements. */
+     *  built with some ({@link #buildsEmptySlots}), and from a list read out of a JSON document unless it can hold none
+     *  ({@link #holdsNoEmptySlot}): what every reader of a list by position, or of its emptiness, reads. A mixed list
+     *  keeps its own size: its positions are its elements. */
     static com.legend.sql.SqlExpr withoutEmptySlots(TypedSpec list, com.legend.sql.SqlExpr lowered) {
         return Equalities.aList(lowered) && !(lowered instanceof com.legend.sql.SqlExpr.TaggedList
-                || lowered instanceof com.legend.sql.SqlExpr.CompactList) && buildsEmptySlots(list)
+                || lowered instanceof com.legend.sql.SqlExpr.CompactList)
+                && (buildsEmptySlots(list) || documentsWithSlots(list))
                 ? new com.legend.sql.SqlExpr.CompactList(lowered) : lowered;
+    }
+
+    /** Whether {@code list}, read out of a JSON document, may hold an empty slot: it does unless it is known to hold
+     *  none, so a list written in a way this does not know costs a filter, never an element that is not there. */
+    private static boolean documentsWithSlots(TypedSpec list) {
+        return VariantShapes.listOfADocument(list) && !holdsNoEmptySlot(list);
     }
 
     /** Whether {@code spec} is declared to hold at most one value and possibly none (through an upcast). */
@@ -413,8 +428,8 @@ final class CollectionLanes {
     static com.legend.sql.SqlExpr compactIfValueLane(TypedSpec typedOp,
             com.legend.sql.SqlExpr arg) {
         // (a list compacted where it was built is compacted: a second filter over it is SQL for nothing)
-        return valueLane(typedOp) && !scalarCarriedIf(typedOp) && !(arg instanceof com.legend.sql.SqlExpr.CompactList)
-                && !readAsItIs(typedOp)
+        return (valueLane(typedOp) && !scalarCarriedIf(typedOp) || documentsWithSlots(typedOp))
+                && !(arg instanceof com.legend.sql.SqlExpr.CompactList) && !readAsItIs(typedOp)
                 ? new com.legend.sql.SqlExpr.CompactList(arg)
                 : arg;
     }
@@ -560,7 +575,7 @@ final class CollectionLanes {
 
     /** A variant-lane element whose value is the json null slot reads as
      * SQL NULL (the coalesce sees the cell as empty). */
-    private static SqlExpr nullifyJsonNull(SqlExpr el) {
+    static SqlExpr nullifyJsonNull(SqlExpr el) {
         return new SqlExpr.Case(java.util.List.of(new SqlExpr.Case.When(
                 new SqlExpr.Call(SqlFn.EQUAL, java.util.List.of(
                         SqlExpr.Call.of(SqlFn.JSON_TYPE, el), new SqlExpr.JsonKindLit(com.legend.sql.JsonKind.NULL))),

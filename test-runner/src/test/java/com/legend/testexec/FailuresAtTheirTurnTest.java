@@ -93,13 +93,16 @@ class FailuresAtTheirTurnTest {
         // name as a String (its tds.pure functions), so a wrong one is raised when the query runs
         // VIEW_TABLE_NOT_JOINED (2026-12-20, views follow the edition, the ruling "check what is asked"): legend-engine
         // 4.145.0 compiles a view whose filter reads a table it does not join and fails every query on it, run that day
+        // VIEW_FILTER_TABLE_NOT_ITS_JOINS (2026-12-25, a filter through joins, PR #602): the same of a view whose filter
+        // goes through joins and reads another table than the one they end at, run on legend-engine 4.145.0 2026-12-24
         // ENVIRONMENT_* (2026-12-24, an execution environment by key, PR #532's audit): asserts in the bodies of
         // legend-engine's meta::legend::service::get (core_service/service/helperFunctions.pure)
         assertEquals(List.of(CompileKind.LEGACY_TDS_COLUMN, CompileKind.ELEMENT_AT_OFFSET,
                 CompileKind.ENVIRONMENT_KEY_UNKNOWN, CompileKind.ENVIRONMENT_SUBKEY_UNREAD,
                 CompileKind.ENVIRONMENT_SUBKEY_UNKNOWN, CompileKind.WINDOW_FRAME_INVERTED,
                 CompileKind.TYPE_NOT_SUPPORTED_YET,
-                CompileKind.STRICT_DATE_BUCKET_UNIT, CompileKind.VIEW_TABLE_NOT_JOINED), atRun,
+                CompileKind.STRICT_DATE_BUCKET_UNIT, CompileKind.VIEW_TABLE_NOT_JOINED,
+                CompileKind.VIEW_FILTER_TABLE_NOT_ITS_JOINS), atRun,
                 "each read from the pinned sources and cited on its kind: a kind added at run is named here");
     }
 }

@@ -57,6 +57,8 @@ public enum RaiseKind {
     MIXED_RANK_INEXACT,
     PARAMETER_FRACTION_NOT_KEPT,
     SECOND_FRACTION_NOT_KEPT,
+    /** A date's text in a JSON document with a digit of a second the database would cut (S181). */
+    TEXT_FRACTION_NOT_KEPT,
     /** A date-time an assert compares that the database holds no instant for (S181 and S399; the user's rule of
      *  2026-11-22: a date-time is compared at every digit it carries where the database holds it, refused where it
      *  cannot -- never cut, never rounded): its text has a nonzero digit of a second past the ones the database reads,
@@ -102,6 +104,12 @@ public enum RaiseKind {
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.
      *  Operand: the dataset. */
     FILE_LANDED_BEFORE,
+    /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
+     *  Operands: the access point, and the name. */
+    DEPLOYED_NAME_TAKEN,
+    /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
+     *  access points. */
+    READER_UNKNOWN,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

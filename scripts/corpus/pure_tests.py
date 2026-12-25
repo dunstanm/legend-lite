@@ -74,6 +74,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"TypedMilestonedAccess", "a milestoned property in a model-to-model transform"),
     (r"uses the whole source instance", "a model-to-model transform that passes on the whole source object"),
     (r"JSON-sourced class '.*' declares no scalar", "a JSON source class with no plain property of its own"),
+    (r"a list of '.*' objects of a JSON document, used whole", "a list of a JSON record's objects used whole"),
     (r"object-space operation TypedGraphFetch", "a graph fetch over objects"),
     (r"serialize config flag", "a serialize option lite does not have"),
     (r"model-to-model binding node Typed\w+ is not substitutable", "a model-to-model transform lite cannot compose yet"),

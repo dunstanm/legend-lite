@@ -49,6 +49,39 @@ class AggregateUnderAScalarIntegrationTest {
     }
 
     @Test
+    @DisplayName("every reduce that computes with its reducers is the database's aggregates wherever it stands")
+    void whereverAReduceStands() {
+        List<String> places = List.of("->extend(over(~s), ~w: {p,w,r|$r.v}:y|REDUCE)",
+                "->extend(over(~s, ~v->ascending()), ~w: {p,w,r|$r.v}:y|REDUCE)",
+                "->extend(~w: x|$x.v:y|REDUCE)",
+                "->filter(r|$r.v->isNotEmpty())->extend(over(~s), ~w: {p,w,r|$p->reduce($w, $r, {z|$z.v}, {y|REDUCE})})",
+                "->aggregate(~w: x|$x.v:y|REDUCE)");
+        String order = "->sort([~s->ascending(), ~v->ascending()])";
+        for (var asked : List.of(
+                List.of("$y->sum() + 1", "[6, 6, null, 8]", "[2, 6, null, 8]", "[13, 13, 13, 13]", "[6, 6, 8]", "[13]"),
+                List.of("1 + $y->count()", "[3, 3, 1, 2]", "[2, 3, 1, 2]", "[4, 4, 4, 4]", "[3, 3, 2]", "[4]"),
+                List.of("$y->max()->toOne() - $y->min()->toOne() + 1", "[4, 4, null, 1]", "[1, 4, null, 1]", "[7, 7, 7, 7]", "[4, 4, 1]", "[7]"),
+                List.of("$y->sum() - $y->min()->toOne()", "[4, 4, null, 0]", "[0, 4, null, 0]", "[11, 11, 11, 11]", "[4, 4, 0]", "[11]"),
+                List.of("$y->sum() * 2", "[10, 10, null, 14]", "[2, 10, null, 14]", "[24, 24, 24, 24]", "[10, 10, 14]", "[24]"),
+                List.of("$y->plus()", "[5, 5, null, 7]", "[1, 5, null, 7]", "[12, 12, 12, 12]", "[5, 5, 7]", "[12]"),
+                List.of("$y->isEmpty()", "[false, false, true, false]", "[false, false, true, false]", "[false, false, false, false]", "[false, false, false]", "[false]"),
+                List.of("$y->isNotEmpty()", "[true, true, false, true]", "[true, true, false, true]", "[true, true, true, true]", "[true, true, true]", "[true]"),
+                List.of("if($y->isEmpty(), |0, |$y->sum())", "[5, 5, 0, 7]", "[1, 5, 0, 7]", "[12, 12, 12, 12]", "[5, 5, 7]", "[12]"))) {
+            for (int i = 0; i < places.size(); i++) {
+                String query = places.get(i).replace("REDUCE", asked.get(0)) + (i < places.size() - 1 ? order : "");
+                assertEquals(asked.get(i + 1), values(query), query);
+            }
+        }
+    }
+
+    /** The last column of what {@code query} answers. */
+    private static String values(String query) {
+        String rows = rows(query);
+        return java.util.Arrays.stream(rows.substring(2, rows.length() - 2).split("], \\["))
+                .map(r -> r.substring(r.lastIndexOf(' ') + 1)).toList().toString();
+    }
+
+    @Test
     @DisplayName("a query's own parameter, in a reduce, is no group")
     void aParameter() {
         String hundreds = "if($z->isEmpty(), |100, |200)";

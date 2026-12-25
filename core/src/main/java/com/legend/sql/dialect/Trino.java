@@ -78,6 +78,12 @@ public class Trino extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Nine: its cast is to a {@code TIMESTAMP(9)}. */
+    @Override
+    protected int castFractionDigits() {
+        return 9;
+    }
+
     /** {@inheritDoc} 9: its {@code TIMESTAMP '...'} literal is typed by the digits it is written with (measured) (S181,
      *  A7, 2026-11-10). Kept at nine by the user's rule, "refuse if the db cannot handle" (round 34, 2026-11-11): Trino's
      *  {@code TIMESTAMP(9)} keeps them, and so does every arm that reads a date-time (the orchestrator's correction,
@@ -986,7 +992,7 @@ public class Trino extends AnsiSqlRenderer {
             // a Float's full-precision text: Trino's own cast, never re-spelled (always its exponent form, 1.5E0)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
             case ERF -> erfByNormalCdf(writer, c);
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());

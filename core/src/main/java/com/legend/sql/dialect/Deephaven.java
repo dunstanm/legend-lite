@@ -962,7 +962,7 @@ public final class Deephaven extends AnsiSqlRenderer {
                  ERF ->
                     throw new DialectCapability("function " + c.fn() + " reached Deephaven: no shape yet");
             // the base renderer's first passes expand these before any dialect reads them
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT -> throw expandedFirst(c);
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT -> throw expandedFirst(c);
             // main's merge (2026-11-14): a text's order by its code points -- Java's compareTo orders UTF-16 code units,
             // which differ past the basic plane, and no Deephaven collation is measured -- and a Decimal's text, of a
             // type no Deephaven column holds (DeephavenBatch's DDL refuses it): each refused by name, as SqlFn asks

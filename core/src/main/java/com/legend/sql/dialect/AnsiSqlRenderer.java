@@ -120,6 +120,155 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
+    /** What the text under way is written with where the database keeps it (a view's, a function's), or null in a
+     *  statement a run sends. One render at a time, as {@link #raiseSites}. */
+    private @com.legend.base.Nullable Kept kept;
+
+    private record Kept(List<com.legend.sql.SqlDdl.Parameter> parameters, List<com.legend.sql.SqlDdl.Worded> raises) {
+    }
+
+    /** Whether the text under way is one the database keeps and any session reads: it then says what a statement of a
+     *  run leaves to its session's settings. */
+    protected final boolean keptText() {
+        return kept != null;
+    }
+
+    /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
+    protected KeptForms keptForms() {
+        return KeptForms.NONE;
+    }
+
+    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, texts, the clock, a
+     *  date's parts, its arithmetic and its text, a member of a document, a count, a sum, an average, the least and the
+     *  most. And the one that answers each reader with their own name: the user who is querying. */
+    protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
+                    SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
+                    SqlFn.IS_NOT_NULL, SqlFn.COALESCE, SqlFn.ERROR, SqlFn.PLUS, SqlFn.MINUS, SqlFn.TIMES, SqlFn.DIVIDE,
+                    SqlFn.INT_DIVIDE, SqlFn.MOD, SqlFn.REM, SqlFn.ABS, SqlFn.ROUND, SqlFn.CEILING, SqlFn.FLOOR, SqlFn.SQRT,
+                    SqlFn.POW, SqlFn.EXP, SqlFn.LN, SqlFn.LOG10, SqlFn.SIGN, SqlFn.CONCAT, SqlFn.LENGTH, SqlFn.UPPER,
+                    SqlFn.LOWER, SqlFn.SUBSTRING, SqlFn.TRIM, SqlFn.REPLACE, SqlFn.STARTS_WITH, SqlFn.ENDS_WITH,
+                    SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
+                    SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
+                    SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
+                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET)),
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
+                    SqlAgg.Fn.MAX)),
+            java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
+                    SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
+                    SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
+                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class),
+            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
+                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE"),
+            java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
+                    "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
+                    "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
+                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
+                    "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
+                    "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
+                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
+            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"),
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
+
+    /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
+     *  its dialect makes it as the kind its database lets no reader see behind. */
+    protected record KeptText(String sql, boolean asksItsReader) {
+    }
+
+    /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
+     *  its own time zone. */
+    private SqlExpr.Call keptCall(SqlExpr.Call c) {
+        keptInstant(c);
+        c.args().forEach(this::keptInstant);
+        return c;
+    }
+
+    private void keptInstant(SqlExpr e) {
+        if (e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ) {
+            throw new DialectCapability("an instant in a view's or a function's text: each session reads it in its own time"
+                    + " zone on " + product() + ", and a form that does not is not built");
+        }
+    }
+
+    /** {@code c} in a text the database keeps: where it turns a date or a time into text, or text into one, as
+     *  this dialect writes that for every session ({@link #keptTextCast}); any other cast as it is. */
+    private SqlWriter keptCast(SqlWriter writer, SqlExpr.Cast c) {
+        keptInstant(c.value());
+        // a value that is no value (NULL) is the same text and the same date in every session
+        if (c.value().type() instanceof com.legend.sql.TypeFact.Bottom) {
+            return runCast(writer, c);
+        }
+        com.legend.sql.SqlType from = c.value().type() instanceof com.legend.sql.TypeFact.Typed t ? t.type() : null;
+        boolean toText = c.target() == com.legend.sql.SqlType.Scalar.VARCHAR;
+        boolean fromText = from == com.legend.sql.SqlType.Scalar.VARCHAR;
+        if (c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || toText && (from == null || writtenBySessions(from))
+                || (fromText || from == null) && writtenBySessions(c.target())) {
+            return keptTextCast(writer, c, from);
+        }
+        return runCast(writer, c);
+    }
+
+    /** Whether a session's settings can say how a value of {@code type} is written as text, or read from it, on some
+     *  database: a date and a time. */
+    private static boolean writtenBySessions(com.legend.sql.SqlType type) {
+        return type == com.legend.sql.SqlType.Scalar.DATE || type == com.legend.sql.SqlType.Scalar.TIMESTAMP
+                || type == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || type == com.legend.sql.SqlType.Scalar.TIME;
+    }
+
+    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds
+     *  none), in a text the database keeps: written so that no session's settings decide it, or refused by name. */
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable com.legend.sql.SqlType from) {
+        throw new DialectCapability("a cast of " + (from == null ? "a value of no known type" : from) + " to " + c.target()
+                + " in a view's or a function's text: how " + product() + " writes or reads it can follow the session that"
+                + " reads the text, and a form that does not is not built");
+    }
+
+    /** A cast as a statement of a run writes it. */
+    protected final SqlWriter runCast(SqlWriter writer, SqlExpr.Cast c) {
+        return judgesAsHeld(c) ? writer.append("(").expr(c.value(), 0).append(")")
+                : c.reason() == SqlExpr.Reason.DATABASE_TEXT ? databaseText(writer, c)
+                : carriesFloatAsText(c) ? exactFloatText(writer, c) : variantAwareCast(writer, c);
+    }
+
+    /** {@code body} as a text the database keeps: each parameter the argument of its name ({@link #argument}), each
+     *  raise its words, a table named with no schema in {@link #keptSchema}. Refused where it would bind a value. */
+    protected final KeptText keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
+            List<com.legend.sql.SqlDdl.Worded> raises) {
+        if (kept != null) {
+            throw new IllegalStateException("a kept text written inside another");
+        }
+        KeptForms forms = KeptForms.of(body);
+        List<String> beyond = forms.beyond(keptForms());
+        if (!beyond.isEmpty()) {
+            throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
+                    + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
+                    + " runs " + (beyond.size() == 1 ? "it" : "them"));
+        }
+        kept = new Kept(parameters, raises);
+        try {
+            RenderedStatement written = renderStatement(body);
+            if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
+                throw new DialectCapability("a view's or a function's text holds every value it reads, and this one would"
+                        + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
+                        + " when it runs");
+            }
+            return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
+        } finally {
+            kept = null;
+        }
+    }
+
+    /** A function's argument where its body reads it: the {@code position}th, from 1. */
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        throw new DialectCapability("a function's argument (" + parameter.name() + "): " + product() + " writes none");
+    }
+
+    /** The schema a kept text names a table in that a statement names in none; null where the database finds a
+     *  text's tables once, as it is kept. */
+    protected @com.legend.base.Nullable String keptSchema() {
+        return null;
+    }
+
     /** {@inheritDoc} This dialect's own {@link #render}, in the single-line mode {@link #inline} writes a subquery
      *  in. */
     @Override
@@ -277,6 +426,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         ps.add(new DateTimeText.Expansion());
         // the judges' canon of a timestamp, lite's spelling (census C5's step C, 2026-11-17)
         ps.add(new DateTimeCanonText.Expansion());
+        ps.add(new JsonDateTime.Expansion(this));
         // (DateTimePrintText, legend-pure's DateTime print form: gone 2026-11-17, census B12 -- the edge composes it)
         // a joined element's text (phase D's D1.3, 2026-11-15): the product's join skips an empty element
         ps.add(new CellTexts.Expansion());
@@ -636,7 +786,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     protected SqlWriter sortKey(SqlWriter writer, SqlSelect.SortKey k) {
-        writer.expr(k.expr(), 0).append(k.ascending() ? "" : " DESC");
+        // a text the database keeps says its direction: a reader's session may sort the other way where none is said
+        writer.expr(k.expr(), 0).append(k.ascending() ? (keptText() ? " ASC" : "") : " DESC");
         if (k.nullOrder() != null) {
             return writer.append(k.nullOrder() == SqlSelect.SortKey.NullOrder.NULLS_FIRST
                     ? " NULLS FIRST" : " NULLS LAST");
@@ -671,7 +822,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "Dual renders as FROM-clause omission — caller bug");
             case SqlSource.Table t -> {
                 // a tabular function is CALLED (upstream: schema.fn())
-                writer.append(tableName(t.name(), t.quoting())).append(t.call() ? "()" : "");
+                String schema = kept == null || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
+                        ? null : keptSchema();
+                writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
+                        .append(t.call() ? "()" : "");
                 if (t.alias() != null) {
                     writer.append(" AS ").append(aliasIdent(t.alias()));
                 }
@@ -1097,7 +1251,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.ArrayLit a -> arrayLit(writer, a.elements());
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
-            case SqlExpr.Call c -> call(writer, raised(c), parentPrec);
+            case SqlExpr.Call c -> call(writer, raised(kept == null ? c : keptCall(c)), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
                 writer.append("EXISTS (");
@@ -1151,10 +1305,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             // a cast to the tagged carrier is the identity: the column holds the tag, an index, and the label says
             // what it indexes (docs/RESULTS_AND_RENDERERS_2026_10_22.md §5a), as a LITERAL label rides on text
             case SqlExpr.Cast c -> c.target() instanceof com.legend.sql.SqlType.Tagged
-                    ? writer.expr(c.value(), parentPrec)
-                    : judgesAsHeld(c) ? writer.append("(").expr(c.value(), 0).append(")")
-                    : c.reason() == SqlExpr.Reason.DATABASE_TEXT ? databaseText(writer, c)
-                    : carriesFloatAsText(c) ? exactFloatText(writer, c) : variantAwareCast(writer, c);
+                    ? writer.expr(c.value(), parentPrec) : kept == null ? runCast(writer, c) : keptCast(writer, c);
             case SqlExpr.FoldCall f -> foldCall(writer, f);
             case SqlExpr.JsonObject j -> jsonObject(writer, j);
             case SqlExpr.JsonArray j -> jsonArray(writer, j);
@@ -1324,6 +1475,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     protected final SqlExpr site(SqlExpr.RaiseText r) {
         if (r.kind() == com.legend.sql.RaiseKind.USER_FAIL) {
             return r.operands().get(0);
+        }
+        if (kept != null) {
+            for (com.legend.sql.SqlDdl.Worded worded : kept.raises()) {
+                if (worded.kind() == r.kind() && worded.operands().equals(r.operands())) {
+                    return new SqlExpr.StringLit(worded.words());
+                }
+            }
+            throw new IllegalStateException("a raise of " + r.kind() + " in a kept text, and nothing words it");
         }
         if (raiseSites == null) {
             throw new IllegalStateException("a raise of " + r.kind() + " written outside a statement's render: no"
@@ -2349,6 +2508,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * answering as its literal does: docs/execution-plan-boundary-2026-10-05/probes/literal-results.txt).
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
+        if (kept != null) {
+            for (int i = 0; i < kept.parameters().size(); i++) {
+                if (kept.parameters().get(i).name().equals(p.name())) {
+                    return writer.append(argument(i + 1, kept.parameters().get(i)));
+                }
+            }
+            throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);
         if (type == null) {
@@ -2421,6 +2588,23 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             return !zonedInstant(c.args().get(1));
         }
         return e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ;
+    }
+
+    /** The digits of a second this database's cast of a text to a date-time keeps: six, but where a dialect says more. */
+    protected int castFractionDigits() {
+        return 6;
+    }
+
+    /** {@code text}, a date's in a JSON document, as this dialect reads it shortest: {@link JsonDateTime} writes it
+     *  several times. */
+    protected SqlExpr dateText(SqlExpr text) {
+        return text;
+    }
+
+    /** Whether this database's cast of a text to a zoned date-time reads a date in a JSON document, one with {@code Z},
+     *  with an offset of a sign and four digits and with none, in UTC, at every digit its plain cast keeps. */
+    protected boolean readsZonedText() {
+        return false;
     }
 
     /** {@code x} as the VARCHAR cast a dialect wrote for a Decimal's or a Number's text until the Lowerer marked it
@@ -2698,7 +2882,33 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + ddlQualified(dt.schema(), dt.table(), dt.quoting()) + ";";
             case com.legend.sql.SqlDdl.CreateSchema cs -> createSchema(cs);
             case com.legend.sql.SqlDdl.DropSchema ds -> dropSchema(ds);
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
+    }
+
+    /** A view's making ({@link com.legend.sql.SqlDdl.CreateView}): refused here, written by a dialect whose database
+     *  lite deploys views on. */
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        throw new DialectCapability("a view kept in the database (" + v.schema() + "." + v.name() + ") is not built on "
+                + product());
+    }
+
+    /** A function's making ({@link com.legend.sql.SqlDdl.CreateFunction}): as {@link #createView}. */
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        throw new DialectCapability("a function kept in the database (" + f.schema() + "." + f.name() + ") is not built"
+                + " on " + product());
+    }
+
+    /** {@code schema.name} of a view or a function, each a store's bare name ({@link #storedName}). */
+    final String keptName(String schema, String name) {
+        return storedName(schema, false) + "." + storedName(name, false);
+    }
+
+    /** {@code names}, each a store's bare name, in brackets. */
+    final String keptNames(List<String> names) {
+        return "(" + names.stream().map(n -> storedName(n, false)).collect(java.util.stream.Collectors.joining(", "))
+                + ")";
     }
 
     /** A schema's drop with what it holds ({@link com.legend.sql.SqlDdl.DropSchema}): the ANSI statement here; a

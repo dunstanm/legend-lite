@@ -37,20 +37,28 @@ final class SnapshotEnvelope {
     // JsonBuilder cardinality rule is the edge's; printed in Java there since census C12c, 2026-12-03,
     // compat.PrintedSides.oneBare)
 
-    /** The null-stripping envelope object (Lowerer.serializeGraph):
+    /** An object of {@code g}'s from its {@code pairs}, a key and its value each. Under a remove option it is
      * one json_object per pair, json_merge_patch-folded — RFC 7386
      * merge REMOVES null-valued keys (removePropertiesWithNullValues);
-     * removeEmptySets maps an ARRAY child's '[]' aggregate to NULL
-     * first so the merge drops it too. */
-    static SqlExpr mergePatchObject(java.util.List<SqlExpr> pairs,
-            java.util.Set<String> arrayProps, boolean removeEmpty) {
+     * removeEmptySets maps an empty list to NULL first so the merge
+     * drops it too: a child's '[]' aggregate, or a leaf the class
+     * declares a list. */
+    static SqlExpr object(com.legend.compiler.spec.typed.TypedSerializeGraph g, java.util.List<SqlExpr> pairs) {
+        if (!g.removeNullKeys() && !g.removeEmptySets()) {
+            return new SqlExpr.JsonObject(pairs);
+        }
+        java.util.Set<String> lists = new java.util.HashSet<>();
+        if (g.removeEmptySets()) {
+            g.leaves().stream().filter(l -> l.fn().functionType().result().multiplicity().isMany())
+                    .forEach(l -> lists.add(l.name()));
+            g.nested().stream().filter(c -> c.node().arrayWrap()).forEach(c -> lists.add(c.property()));
+        }
         java.util.List<SqlExpr> pieces =
                 new java.util.ArrayList<>(pairs.size() / 2);
         for (int i = 0; i < pairs.size(); i += 2) {
             SqlExpr k = pairs.get(i);
             SqlExpr v = pairs.get(i + 1);
-            if (removeEmpty && k instanceof SqlExpr.StringLit sl
-                    && arrayProps.contains(sl.value())) {
+            if (k instanceof SqlExpr.StringLit sl && lists.contains(sl.value())) {
                 v = new SqlExpr.Case(java.util.List.of(
                         new SqlExpr.Case.When(
                                 SqlExpr.Call.of(com.legend.sql.SqlFn.EQUAL,
