@@ -10,6 +10,7 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.database.Databases;
 import com.legend.error.ErrorKind;
+import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.Operand;
@@ -64,7 +65,8 @@ public final class AccessPointPlanner {
         DeployedViews views = dialect.deployedViews();
         BatchLanding landing = dialect.batchLanding();
         if (views == null || landing == null) {
-            throw new NotImplementedException("the deployment " + deployment + " keeps its history on "
+            throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
+                    "the deployment " + deployment + " keeps its history on "
                     + connection.databaseType() + ", where access points are not deployed as views so far");
         }
         // the deployment's own tables are read where their history is, whatever live target it has beside it
@@ -131,7 +133,8 @@ public final class AccessPointPlanner {
         try {
             return work.get();
         } catch (DialectCapability refused) {
-            throw new NotImplementedException(what + " is not deployed on " + database + ": " + refused.getMessage());
+            throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
+                    what + " is not deployed on " + database + ": " + refused.getMessage());
         }
     }
 
@@ -161,7 +164,8 @@ public final class AccessPointPlanner {
         PlanMaker.Read planned = PlanMaker.read(read, deployment, Set.of(), false);
         SqlQuery body = planned.statement();
         if (body == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult rows)) {
-            throw new NotImplementedException("the access point " + path + " is not read by one statement on "
+            throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
+                    "the access point " + path + " is not read by one statement on "
                     + names.database + ", so it is not deployed as a view so far");
         }
         List<OutputCol> outputs = body.outputs();
@@ -194,7 +198,8 @@ public final class AccessPointPlanner {
         boolean one = p.multiplicity() instanceof Multiplicity.Bounded b && Integer.valueOf(1).equals(b.upper());
         SqlType type = !one || !(p.type() instanceof Type.Primitive primitive) ? null : TAKEN.get(primitive);
         if (type == null) {
-            throw new NotImplementedException("the access point " + path + " takes " + p.name() + ": " + p.pureType()
+            throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
+                    "the access point " + path + " takes " + p.name() + ": " + p.pureType()
                     + p.multiplicity().text() + ", and a function's parameter is one value or none of a String,"
                     + " an Integer, a Float, a Boolean, a StrictDate or a DateTime");
         }
@@ -226,7 +231,8 @@ public final class AccessPointPlanner {
             } else if (asWritten && operand instanceof Operand.Bool truth) {
                 values.add(Boolean.toString(truth.value()));
             } else {
-                throw new NotImplementedException("the access point " + path + " can raise " + kind + " over a value"
+                throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
+                        "the access point " + path + " can raise " + kind + " over a value"
                         + " written in its function, which a view's text does not say so far");
             }
         }

@@ -125,11 +125,10 @@ class HistoryPlannerTest {
 
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
-        String only = "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or"
-                + " milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+        String only = "is not one a history target lands so far: CSV or Parquet files (Delta<CSV>, Snapshot<Parquet>),"
+                + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         refused(appended(TRADES).replace("<CSV>", "<JSON>"), "t::File", only);
-        refused(snapshots(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
-        refused(deltas(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        refused(snapshots(TRADES).replace("<CSV>", "<Avro>"), "t::File", only);
         for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
             refused(ingest.replaceFirst("writeMode=\\w+", ""), "t::File", only);
         }
@@ -313,6 +312,37 @@ class HistoryPlannerTest {
 
     private static DataRef file(String name, String digest) {
         return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
+    }
+
+    /** A Parquet file is read by a database whose own reader reads one, the reader its ingest names where there are two. */
+    @Test
+    void aParquetFileLandsWhereItsDatabasesReaderReadsOne() {
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES), deltas(TRADES))) {
+            String parquet = ingest.replace("<CSV>", "<Parquet>");
+            assertEquals(List.of(), problems(parquet, "t::File"));
+            assertEquals(List.of(), problems(parquet, "t::Cloud"));
+            refused(parquet, "t::Server", "is delivered as Parquet files, which a Postgres database's own reader does not"
+                    + " read");
+            refused(parquet, "t::Billed", "is delivered as Parquet files, which lite does not land on a BigQuery project yet");
+        }
+        for (String scanned : List.of("useVectorizedScanner=true", "useVectorizedScanner=false",
+                "replaceInvalidCharacters=false")) {
+            String ingest = appended(TRADES).replace("<CSV>", "<Parquet(" + scanned + ")>");
+            assertEquals(List.of(), problems(ingest, "t::File"), scanned);
+            assertEquals(List.of(), problems(ingest, "t::Cloud"), scanned);
+        }
+        for (String on : List.of("t::File", "t::Cloud")) {
+            refused(appended(TRADES).replace("<CSV>", "<Parquet(replaceInvalidCharacters=true)>"), on,
+                    "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of"
+                            + " them is replaced");
+        }
+        DataRef named = new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1, DataRef.Parquet.PARQUET);
+        for (DataRef file : List.of(named, file("a", "a"))) {
+            ExecutionPlan plan = HistoryPlanner.load(model(appended(TRADES).replace("<CSV>", "<Parquet>"), "t::Trades",
+                    "t::File"), "t::D", "t::Trades", Map.of("TRADES", file), Set.of(), null);
+            assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"parquet\"}"), "the file is read as its ingest"
+                    + " says, whatever its reference calls it");
+        }
     }
 
     private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, String request,

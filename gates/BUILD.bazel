@@ -1272,8 +1272,7 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on Snowflake, and its data products' access points deployed as views there, their
-# cases at once
+# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],

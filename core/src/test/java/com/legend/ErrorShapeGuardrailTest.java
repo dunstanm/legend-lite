@@ -376,22 +376,12 @@ class ErrorShapeGuardrailTest {
         return REFUSALS_WITHOUT_A_FEATURE;
     }
 
-    // 602 -> 603 (2026-12-24, phase 6's step 3, docs/designs/2026-12-23-access-points-as-views.md): the deploy planner's
-    // five refusals (planner/AccessPointPlanner: a database with no views so far, an access point of several statements,
-    // a parameter's type, a raise's value, what a dialect cannot write in a view's text) are of lite's own `deploy`
-    // command, which is no feature of legend-engine's and no row of the catalog, so they have no id to name; the count
-    // was 598 before them. 603 -> 602 (2026-12-24, the same task, at a merge of main, whose own count went to 597)
     // 602 -> 599 (2026-12-24, PR #541, the parity program's corpus of a query's own runtime): the three refusals of an
     // execution environment read otherwise than by name and a written key name theirs, EXECUTION_ENVIRONMENT
     // 599 -> 595 (2026-12-24, the Lakehouse's refusals name a part of the Lakehouse, error.LakehouseFeature: the parity
     // page's amendment of the same day, on the user's word): the four that do, of reads, of reading the past and of
     // materialized views, leave the count, which was 596 and is 592
-    // 595 -> 597 (2026-12-24, at a merge of main into phase 6's step 4, the `refresh` of
-    // docs/designs/2026-12-24-materialized-views-and-availability.md, which is stacked on step 3's branch): step 3's
-    // five (planner/AccessPointPlanner, the note at the top) are on this branch and name no part of the Lakehouse yet,
-    // which is that step's to do (VIEWS_AND_FUNCTIONS); the count is 592 and their five. Step 4's own six refusals name
-    // MATERIALIZED_VIEWS and are not counted
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 597;
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 595;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
             + "(?!\\s*(?:(?:Catalog|Lakehouse)Feature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");

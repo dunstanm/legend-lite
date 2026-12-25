@@ -65,21 +65,13 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         return read(p, strangers(zone), "SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1 ASC NULLS LAST");
     }
 
+    /** {@inheritDoc} What a DuckDB reader has without asking: its machine's time zone and calendar, and the schema it
+     *  works in. */
     @Override
     java.util.Map<String, String> strangers(String zone) {
         java.util.Map<String, String> set = new java.util.LinkedHashMap<>();
         set.put("TimeZone", "'" + zone + "'");
         set.put("Calendar", "'japanese'");
-        set.put("default_null_order", "'nulls_first'");
-        set.put("null_order", "'nulls_first'");
-        set.put("default_order", "'desc'");
-        set.put("integer_division", "true");
-        set.put("ieee_floating_point_ops", "false");
-        set.put("order_by_non_integer_literal", "true");
-        set.put("scalar_subquery_error_on_multiple_rows", "false");
-        set.put("preserve_identifier_case", "false");
-        set.put("disable_timestamptz_casts", "true");
-        set.put("dialect_compatibility_mode", "'spark'");
         set.put("schema", "'elsewhere'");
         set.put("search_path", "'elsewhere'");
         return set;
@@ -96,11 +88,22 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         }
     }
 
-    /** {@inheritDoc} A program sets these for itself by a statement of its own; DuckDB keeps none with the file. */
+    /** {@inheritDoc} The settings by which a reader's own session changes how DuckDB reads or evaluates every text of
+     *  SQL. A DuckDB file keeps no setting, and no account, database or role gives a reader one: only the reader's own
+     *  program sets it, or the startup file of the reader's own shell, for every query it runs, a view's with them.
+     *  DuckDB takes others of the kind that it does not list ({@code error_on_division_by_zero} among them), and the
+     *  same holds of those. */
     @Override
     java.util.Map<String, String> theReadersOwn() {
-        String asked = "the reader has asked DuckDB to read every text of SQL, or to compare every text, another way";
-        return java.util.Map.of("default_collation", asked, "current_dialect", asked, "active_grammar_extensions", asked);
+        String asked = "a statement of the reader's own has DuckDB read or evaluate every text of SQL another way";
+        java.util.Map<String, String> own = new java.util.LinkedHashMap<>();
+        for (String name : List.of("default_collation", "current_dialect", "active_grammar_extensions", "default_order",
+                "default_null_order", "null_order", "integer_division", "ieee_floating_point_ops",
+                "order_by_non_integer_literal", "scalar_subquery_error_on_multiple_rows", "preserve_identifier_case",
+                "disable_timestamptz_casts", "dialect_compatibility_mode")) {
+            own.put(name, asked);
+        }
+        return own;
     }
 
     @Override

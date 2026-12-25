@@ -275,6 +275,19 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return false;
     }
 
+    @Override
+    public @Nullable String noParquet() {
+        return "which lite does not land on a BigQuery project yet";
+    }
+
+    /** {@code file}, which is a CSV one: no other is planned to land here. */
+    private static Delivered.Csv csv(Delivered file) {
+        if (file instanceof Delivered.Csv csv) {
+            return csv;
+        }
+        throw new IllegalStateException("its landing reads no file but a CSV one: " + file);
+    }
+
     /** {@inheritDoc} Any number: its loader is told how many. */
     @Override
     public int mostHeaderLines() {
@@ -448,7 +461,8 @@ final class BigQueryBatchLanding extends LandingInOneText {
         List<SqlDdl.Column> columns = sent.columns();
         text.staged.put(sent.as(), columns);
         String digest = compared == null ? null : md5(compared.of());
-        String values = columns.stream().map(c -> value(c, sent.file()) + " AS " + name(c)).collect(Collectors.joining(", "));
+        Delivered.Csv file = csv(sent.file());
+        String values = columns.stream().map(c -> value(c, file) + " AS " + name(c)).collect(Collectors.joining(", "));
         return (digest != null && digest.contains(DIGITS) ? "CREATE OR REPLACE TEMP FUNCTION " + DIGITS + "(X FLOAT64) RETURNS"
                 + " STRING LANGUAGE js AS " + literal("if (X === null) return null; " + DIGITS_IN_JAVASCRIPT) + "; " : "")
                 + "BEGIN CREATE OR REPLACE TEMP TABLE " + dialect.storedName(sent.as(), false) + " ("
@@ -456,7 +470,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
                         .map(c -> name(c) + " " + dialect.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL"
                                 : "")).collect(Collectors.joining(", "))
                 + ") AS SELECT " + OWN + "v.*" + (digest == null ? "" : ", " + digest)
-                + " FROM (SELECT " + values + " FROM " + named(read(sent)) + (sent.file().layout().named()
+                + " FROM (SELECT " + values + " FROM " + named(read(sent)) + (file.layout().named()
                         ? " WHERE NOT COALESCE(" + header(sent) + ", FALSE)" : "") + ") AS " + OWN + "v; EXCEPTION WHEN ERROR THEN IF STRPOS(@@error.message, CHR(31)) > 0 THEN RAISE;"
                 + " ELSE RAISE USING MESSAGE = CONCAT(" + literal("the file '" + sent.file().name() + "': ")
                 + ", @@error.message); END IF; END; ";
@@ -464,7 +478,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
     /** {@code c}'s value from its text, an empty one none: what its conversion takes that the file should not hold is
      *  refused first. */
-    private String value(SqlDdl.Column c, Delivered file) {
+    private String value(SqlDdl.Column c, Delivered.Csv file) {
         String text = "NULLIF(" + name(c) + ", '')";
         String checked = fromText(c, text, file);
         if (checked != null) {
@@ -488,7 +502,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
     }
 
     /** Its conversion also takes a number written in hexadecimal, and every size of whole number is the same column. */
-    private String whole(SqlDdl.Column c, String text, Delivered file, long least, long most) {
+    private String whole(SqlDdl.Column c, String text, Delivered.Csv file, long least, long most) {
         return either(text + " IS NULL OR " + matches(text, "^ *[+-]?[0-9]+ *$") + " AND SAFE_CAST(" + text
                 + " AS INT64) BETWEEN " + least + " AND " + most, "CAST(" + text + " AS INT64)", c, file,
                 RaiseKind.FILE_NUMBER_NOT_WHOLE);
@@ -496,7 +510,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
     /** It keeps a document's number as a whole number or a double, and reads none it would have to round. What it does
      *  not read it refuses without saying which column it is in. */
-    private String document(SqlDdl.Column c, String text, Delivered file) {
+    private String document(SqlDdl.Column c, String text, Delivered.Csv file) {
         String read = "PARSE_JSON(" + text + ")";
         return either(text + " IS NULL OR SAFE." + read + " IS NOT NULL", read, c, file, RaiseKind.FILE_DOCUMENT_NOT_KEPT);
     }

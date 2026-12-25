@@ -149,19 +149,19 @@ class FixtureWriteCensusTest {
      *  rebuilt with a lock for each ingest): the test that a load waits for its own ingest's alone holds that ingest's
      *  lock in a session of its own, by an UPDATE that changes nothing and is rolled back. 977 -> 975 (2026-12-23,
      *  the parity climb): NullSemanticsTest's table and rows are its model's, loaded by the product's own row load
-     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. 975 -> 982 (2026-12-24, access
-     *  points deployed as views: docs/designs/2026-12-23-access-points-as-views.md): what the readers of a deployed view
-     *  need that no model's data says -- on DuckDB a schema of the reader's own with a table named as the view's
-     *  (DeployedAccessPointsDuckDbTest, 2), on Postgres the readers' roles dropped (DeployedAccessPointsPostgresTest, 1),
-     *  on Snowflake each test's schemas dropped and the suite's session sent its rows' format, a reader's time zone and
-     *  first day of the week, and lite's own again (DeployedAccessPointsSnowflakeTest, 4). 982 -> 985 (2026-12-24, the
-     *  same step, the rule its review asked for, that a view's text leans on nothing a session of lite's sets): the
-     *  stranger who reads every function such a text may hold has every setting another way than lite's, which on
-     *  Snowflake is the suite's one session set so, lite's own put back and its date forms taken off again
-     *  (DeployedAccessPointsSnowflakeTest, 7). 985 -> 990 (2026-12-24, at a merge of main, whose own ceiling went 975 ->
-     *  980 for history loads on BigQuery): each test's own dataset on the account, made and dropped, the one the suite's
-     *  session is in (a SET), and a dataset in another part of the world for the test of where a load runs, none of
-     *  them a row (HistoryLoadsBigQueryTest, 5). */
+     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. 975 -> 980 (2026-12-24, history
+     *  loads on BigQuery): each test's own dataset on the account, made and dropped, the one the suite's session is in
+     *  (a SET), and a dataset in another part of the world for the test of where a load runs, none of them a row
+     *  (HistoryLoadsBigQueryTest, 5). 980 -> 987 (2026-12-24, access points deployed as views:
+     *  docs/designs/2026-12-23-access-points-as-views.md; counted over main's 980 in the merge of 2026-12-25): what the
+     *  readers of a deployed view need that no model's data says -- on DuckDB a schema of the reader's own with a table
+     *  named as the view's (DeployedAccessPointsDuckDbTest, 2), on Postgres the readers' roles dropped
+     *  (DeployedAccessPointsPostgresTest, 1), on Snowflake each test's schemas dropped and the suite's session sent its
+     *  rows' format, a reader's time zone and first day of the week, and lite's own again
+     *  (DeployedAccessPointsSnowflakeTest, 4). 987 -> 990 (2026-12-24, the same step, the rule its review asked for, that
+     *  a view's text leans on nothing a session of lite's sets): the stranger who reads every function such a text may
+     *  hold has every setting another way than lite's, which on Snowflake is the suite's one session set so, lite's own
+     *  put back and its date forms taken off again (DeployedAccessPointsSnowflakeTest, 7). */
     private static final int CEILING = 990;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */

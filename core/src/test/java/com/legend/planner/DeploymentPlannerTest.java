@@ -768,7 +768,8 @@ class DeploymentPlannerTest {
     }
 
     /** A history target's table is the same table through any connection to its database: one that names the same
-     *  file, however its path is written, or the same account and database with a warehouse of the reader's own. */
+     *  file, however its path is written, the same account and database with a warehouse of the reader's own, or the
+     *  same project with a default dataset of the reader's own. */
     @Test
     void anAppendedDatasetsKeyIsNoKeyOnAnyConnectionToAHistoryTargetsDatabase() {
         String lake = "type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test;";
@@ -776,12 +777,15 @@ class DeploymentPlannerTest {
         String cloud = "type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: '%s';"
                 + " region: 'r'; cloudType: 'aws'; }; auth: SnowflakePublic { publicUserName: 'u';"
                 + " privateKeyVaultReference: 'k'; passPhraseVaultReference: 'p'; };";
+        String project = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: '%s'; };"
+                + " auth: GCPApplicationDefaultCredentials;";
         String reader = """
                 ###Runtime
                 Runtime t::OnReader { mappings: [ ]; connections: [ t::DB: [ kept: t::Reader ] ]; }
                 """;
         String[][] kept = {{lake, lake}, {lake, lake.replace("'lake", "'./lake")},
-                {cloud.formatted("w"), cloud.formatted("w")}, {cloud.formatted("w"), cloud.formatted("query_wh")}};
+                {cloud.formatted("w"), cloud.formatted("w")}, {cloud.formatted("w"), cloud.formatted("query_wh")},
+                {project.formatted("lake"), project.formatted("desk")}};
         for (String[] k : kept) {
             com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT
                     + QUERIED.replace(lake, k[0]) + reader

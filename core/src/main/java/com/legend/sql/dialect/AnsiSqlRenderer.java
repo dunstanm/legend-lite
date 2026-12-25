@@ -133,21 +133,45 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return kept != null;
     }
 
-    /** Those of {@link SqlFn#MAY_FOLLOW_A_SESSION} that this dialect writes, in a text its database keeps, the same for
-     *  every session that reads it: by its own form for such a text, or because its one writing leans on nothing a
-     *  session sets. Each is read through a view by a session of other settings on the database itself
-     *  ({@code DeployedAccessPoints}). */
-    protected java.util.Set<SqlFn> keptAsWritten() {
-        return java.util.Set.of();
+    /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
+    protected KeptForms keptForms() {
+        return KeptForms.NONE;
     }
 
-    /** {@code c} in a text the database keeps: refused by name where its answer could follow the session that reads
-     *  the text, or where it holds an instant, which each session reads in its own time zone. */
+    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, texts, the clock, a
+     *  date's parts, its arithmetic and its text, a member of a document, a count, a sum, an average, the least and the
+     *  most. */
+    protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
+                    SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
+                    SqlFn.IS_NOT_NULL, SqlFn.COALESCE, SqlFn.ERROR, SqlFn.PLUS, SqlFn.MINUS, SqlFn.TIMES, SqlFn.DIVIDE,
+                    SqlFn.INT_DIVIDE, SqlFn.MOD, SqlFn.REM, SqlFn.ABS, SqlFn.ROUND, SqlFn.CEILING, SqlFn.FLOOR, SqlFn.SQRT,
+                    SqlFn.POW, SqlFn.EXP, SqlFn.LN, SqlFn.LOG10, SqlFn.SIGN, SqlFn.CONCAT, SqlFn.LENGTH, SqlFn.UPPER,
+                    SqlFn.LOWER, SqlFn.SUBSTRING, SqlFn.TRIM, SqlFn.REPLACE, SqlFn.STARTS_WITH, SqlFn.ENDS_WITH,
+                    SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
+                    SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
+                    SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
+                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET)),
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
+                    SqlAgg.Fn.MAX)),
+            java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
+                    SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
+                    SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
+                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class),
+            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
+                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE"),
+            java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
+                    "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
+                    "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
+                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
+                    "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
+                    "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
+                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
+            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"));
+
+    /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
+     *  its own time zone. */
     private SqlExpr.Call keptCall(SqlExpr.Call c) {
-        if (SqlFn.MAY_FOLLOW_A_SESSION.contains(c.fn()) && !keptAsWritten().contains(c.fn())) {
-            throw new DialectCapability(c.fn() + " in a view's or a function's text: its answer on " + product()
-                    + " can follow the session that reads it, and a form that does not is not built");
-        }
         keptInstant(c);
         c.args().forEach(this::keptInstant);
         return c;
@@ -206,6 +230,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             List<com.legend.sql.SqlDdl.Worded> raises) {
         if (kept != null) {
             throw new IllegalStateException("a kept text written inside another");
+        }
+        List<String> beyond = KeptForms.of(body).beyond(keptForms());
+        if (!beyond.isEmpty()) {
+            throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
+                    + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
+                    + " runs " + (beyond.size() == 1 ? "it" : "them"));
         }
         kept = new Kept(parameters, raises);
         try {

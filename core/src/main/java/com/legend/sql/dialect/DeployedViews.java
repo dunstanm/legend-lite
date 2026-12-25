@@ -60,11 +60,9 @@ public abstract class DeployedViews {
         return description == null || description.strip().isEmpty() ? mark(path) : description.strip() + " " + mark(path);
     }
 
-    /** The functions whose answer can follow a session ({@code SqlFn#MAY_FOLLOW_A_SESSION}) that this database's view
-     *  and function texts hold all the same, written so that no reader's session decides them; any other of them is
-     *  refused by name where a text would hold it. */
-    public final java.util.Set<SqlFn> writtenForAnyReader() {
-        return dialect.keptAsWritten();
+    /** The forms a view's and a function's text may hold here ({@link KeptForms}). */
+    public final KeptForms mayHold() {
+        return dialect.keptForms();
     }
 
     /** {@code name}, a bare one, as the database's catalog holds it. */

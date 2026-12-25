@@ -33,10 +33,65 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** A delivered CSV file: its name, how it is laid out, and how it writes each date and time column, by the column's
-     *  name. */
-    public record Delivered(String name, Layout layout, Map<String, Written> dates) {
+    /** A delivered file, by its name. */
+    public sealed interface Delivered {
+
+        String name();
+
+        /** A CSV file: how it is laid out, and how it writes each date and time column, by the column's name. */
+        record Csv(String name, Layout layout, Map<String, Written> dates) implements Delivered {
+        }
+
+        /** A Parquet file: its columns are its dataset's by their names, in any order, and each holds values of its
+         *  column's own kind. Its ingest may say which of a database's two readers of such files reads it
+         *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
+        record Parquet(String name, @Nullable Boolean vectorized) implements Delivered {
+        }
     }
+
+    /** What a Parquet file's column holds for a dataset's: what a refusal says, and the types of its that are of the
+     *  kind. A file's whole number, floating point number and text are no such values of one another: none is converted
+     *  into another's column. */
+    enum Held {
+        WHOLE("a whole number"),
+        FLOATING("a floating point number"),
+        DECIMAL("a decimal or a whole number"),
+        TRUTH("a boolean"),
+        DAY("a date"),
+        TIME("a date and time"),
+        TEXT("a text");
+
+        final String words;
+
+        Held(String words) {
+            this.words = words;
+        }
+
+        /** What a file's column holds for {@code c}; a document's is the text of one. */
+        static Held of(SqlDdl.Column c) {
+            return switch (c.type()) {
+                case SqlDdl.ColumnType.Sized s -> TEXT;
+                case SqlDdl.ColumnType.Scaled s -> DECIMAL;
+                case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                    case BIGINT, INTEGER, SMALLINT, TINYINT -> WHOLE;
+                    case FLOAT, DOUBLE, REAL -> FLOATING;
+                    case BIT -> TRUTH;
+                    case DATE -> DAY;
+                    case TIMESTAMP -> TIME;
+                    case VARCHAR, JSON -> TEXT;
+                    case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                            throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+                };
+            };
+        }
+    }
+
+    /** What a Parquet file's text in a column of documents is refused for not being. */
+    static final String DOCUMENT = "a JSON document";
+
+    /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
+     *  where its own reader is handed one. */
+    public abstract @Nullable String noParquet();
 
     /** How a CSV file is laid out: what parts its values; what encloses one, or null where none is enclosed; what a value
      *  in quotes writes before a quote and before itself, or null where it writes the quote twice; how many lines at its
@@ -142,7 +197,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** {@code c}'s value from its {@code text} in {@code file}, where the database's own reader would take a text the file
      *  should not hold: a date, a time, and a text longer than its column, which one keeps whole and another cuts. Null for
      *  any other column: its reader converts it, or refuses it. */
-    final @Nullable String fromText(SqlDdl.Column c, String text, Delivered file) {
+    final @Nullable String fromText(SqlDdl.Column c, String text, Delivered.Csv file) {
         return switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> either(text + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
                     RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
@@ -163,7 +218,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** A date's or a time's value where its text is exactly as the file writes one. A database's own conversion takes many
      *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
      *  its own, against the value written back by it. */
-    final String dated(SqlDdl.Column c, String text, Delivered file) {
+    final String dated(SqlDdl.Column c, String text, Delivered.Csv file) {
         boolean day = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.DATE;
         Written written = Objects.requireNonNull(file.dates().get(c.name()));
         String zone = written.zone();
