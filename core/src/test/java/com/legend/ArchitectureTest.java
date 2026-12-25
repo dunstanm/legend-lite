@@ -1148,6 +1148,12 @@ final class ArchitectureTest {
             // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
             "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-25, step 5 of the same page: a load's file as data, one the run is handed, by the same two readers
+            "planner.DeploymentCommand$DatasetFile$Handed#<init>(com.legend.executionplan.DataRef)",
+            "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-25, the same step: or one its database reads where it is, by its address, by the same two readers
+            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String)",
+            "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Deploy#<init>()",

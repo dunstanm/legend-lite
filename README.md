@@ -334,6 +334,19 @@ is not read.
 signs in, what it answers. Snowflake's JDBC driver and BigQuery's are not in the jar: with one, a load is
 `java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.
 
+On Snowflake a file that is in S3 already need not come down to be sent up again: `--address` says where it is, and
+Snowflake reads it there.
+
+```bash
+java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load --model my-model \
+  --deployment trades::OnSnowflake --ingest trades::Trades --request eod-2026-12-22 \
+  --address TRADES=@LANDING/2026-12-22/trades.csv
+```
+
+`LANDING` is a stage over the bucket, which somebody with the rights makes once and grants to whoever loads: no key to the
+bucket is in the model, the plan or legend-lite. A file in a public bucket is named by its own address
+(`s3://bucket/trades.csv`). Such a load needs a `--request`.
+
 **Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
 a view, or a function where it takes parameters, in a schema named for its product.
 

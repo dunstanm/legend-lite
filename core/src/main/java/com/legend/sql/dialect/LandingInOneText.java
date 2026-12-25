@@ -24,10 +24,18 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     }
 
     /** A file in the session, {@code as} the name of all that is made there for it: its header must be its
-     *  {@code columns}' names in their order, and each line has a value for each. */
-    public record Sent(String as, Delivered file, List<SqlDdl.Column> columns) {
+     *  {@code columns}' names in their order, and each line has a value for each. {@code at}: where the database reads
+     *  it by itself, or null where its bytes are sent. */
+    public record Sent(String as, Delivered file, List<SqlDdl.Column> columns, HostOperation.Location.@Nullable Url at) {
         public Sent {
             columns = List.copyOf(columns);
+        }
+
+        /** The database's own checksum of the file found where it is ({@link Act.Found}), wherever the batch's text writes
+         *  it: a name of that text's own. */
+        public SqlExpr.PlanParam checksum() {
+            return new SqlExpr.PlanParam(as + "_checksum", SqlExpr.PlanParam.ValueType.OTHER, true,
+                    new TypeFact.Typed(SqlType.Scalar.VARCHAR, true), null);
         }
     }
 
@@ -36,6 +44,11 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
 
         /** The batch refused where the database has no time zone by one of these names. */
         record Zones(List<String> zones) implements Act {
+        }
+
+        /** The file found where the database reads it by itself, and its {@link Sent#checksum} held from then on; the batch
+         *  refused where there is none. What reads the file after is held to that checksum: the same bytes. */
+        record Found(Sent sent) implements Act {
         }
 
         /** It is refused where the file's header, or a file's own columns, are not its columns. */
@@ -131,8 +144,9 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     public abstract boolean namesItsOwn(String column);
 
     /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
-     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. {@code beside}: the
-     *  other schemas of the tables a refresh names, each made where it is missing. */
+     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to, and what one that is
+     *  where it is read is read with. {@code beside}: the other schemas of the tables a refresh names, each made where
+     *  it is missing. */
     public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
             List<Sent> files);
 

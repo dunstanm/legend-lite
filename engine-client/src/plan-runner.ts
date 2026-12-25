@@ -320,7 +320,9 @@ interface Sql {
 // leaves out and its escape character, and may have no quote; this runner reads no csv format's fields
 // 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
 // statement's sort keys; this runner reads a plan's statements, not its tree
-const PLAN_VERSION = 67;
+// 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be `located`, a
+// file the database reads where it is; this runner's databases read none, so it refuses one by name
+const PLAN_VERSION = 68;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };

@@ -103,6 +103,14 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 : " USE_VECTORIZED_SCANNER = " + (file.vectorized() ? "TRUE" : "FALSE"));
     }
 
+    /** {@inheritDoc} A path on a stage, which somebody with the rights made once and granted, or an address of S3's, of
+     *  which the session reads a public one alone; and a file's, no folder's. */
+    @Override
+    public @Nullable String notRead(String address) {
+        return address.matches("(@|s3://)[^/]+/(.*/)?[^/]+") ? null : "a file is named by its path on a stage"
+                + " (@LANDING/2026-12-22/fills.csv) or by a public address of S3's (s3://bucket/2026-12-22/fills.csv)";
+    }
+
     /** {@inheritDoc} Making a schema moves the session there; one that is there already does not: the session's own
      *  is entered after every other is made. */
     @Override
@@ -115,43 +123,75 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 + "; " + files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
                         "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
                         .orElse("")
-                + files.stream().map(f -> "CREATE TEMPORARY STAGE " + stage(f) + " FILE_FORMAT = " + format(f.file(), 0)
-                        + "; ").collect(Collectors.joining()) + "END");
+                + files.stream().map(this::made).collect(Collectors.joining()) + "END");
     }
 
+    /** What the session makes for {@code sent}, by its name there: the stage its bytes are sent to; or, for a file that is
+     *  read where it is, a stage over its folder where its address names none, and the format its header is asked in, which
+     *  a question of a stage takes by a name alone. */
+    private String made(Sent sent) {
+        HostOperation.Location.Url at = sent.at();
+        if (at == null) {
+            return "CREATE TEMPORARY STAGE " + stage(sent) + " FILE_FORMAT = (" + format(sent, 0) + "); ";
+        }
+        return (onAStage(at) ? "" : "CREATE TEMPORARY STAGE " + stage(sent) + " URL = " + literal(at.url().substring(0,
+                nameAt(at))) + "; ") + (sent.file() instanceof Delivered.Csv csv && csv.layout().named()
+                        ? "CREATE TEMPORARY FILE FORMAT " + stage(sent) + " " + format(sent, 0) + "; " : "");
+    }
+
+    private static boolean onAStage(HostOperation.Location.Url at) {
+        return at.url().startsWith("@");
+    }
+
+    /** Where the file's own name begins in its address. */
+    private static int nameAt(HostOperation.Location.Url at) {
+        return at.url().lastIndexOf('/') + 1;
+    }
+
+    /** {@inheritDoc} A file that is read where it is lies in a stage's folder. */
     @Override
     public String place(Sent file) {
-        return "@" + stage(file);
+        HostOperation.Location.Url at = file.at();
+        return at == null ? "@" + stage(file) : onAStage(at) ? at.url().substring(0, nameAt(at)) : "@" + stage(file) + "/";
     }
 
     private String stage(Sent file) {
         return dialect.storedName(file.as(), false);
     }
 
+    /** The name in its {@link #place} of a file that is read where it is. A path is to the database the start of a name, so
+     *  that {@code trades.csv} is {@code trades.csv_old} too: every read of the file says which it is, by this or by its
+     *  checksum. */
+    private static String name(HostOperation.Location.Url at) {
+        return at.url().substring(nameAt(at));
+    }
+
     /** How the file is written, its first {@code header} lines left out: an empty cell is an empty text, so that a value
      *  its line does not have is told from it, as NULL. */
-    private String format(Delivered file, int header) {
-        if (file instanceof Delivered.Parquet parquet) {
-            return "(" + parquet(parquet) + ")";
+    private String format(Sent sent, int header) {
+        // what lite sends is sent in parts of its own, each deflated
+        String compressed = " COMPRESSION = " + (sent.at() == null ? "DEFLATE" : "AUTO");
+        if (sent.file() instanceof Delivered.Parquet parquet) {
+            return parquet(parquet);
         }
-        if (file instanceof Delivered.Json) {
-            // its lines are sent as a CSV file's are, in parts
-            return "(TYPE = JSON COMPRESSION = DEFLATE)";
+        if (sent.file() instanceof Delivered.Json) {
+            return "TYPE = JSON" + compressed;
         }
-        Delivered.Csv csv = (Delivered.Csv) file;
-        Layout layout = csv.layout();
-        return "(TYPE = CSV COMPRESSION = DEFLATE FIELD_DELIMITER = " + literal(String.valueOf(layout.delimiter()))
+        Layout layout = ((Delivered.Csv) sent.file()).layout();
+        return "TYPE = CSV" + compressed + " FIELD_DELIMITER = " + literal(String.valueOf(layout.delimiter()))
                 + " FIELD_OPTIONALLY_ENCLOSED_BY = " + (layout.quote() == null ? "NONE" : literal(String.valueOf(
                         layout.quote()))) + (layout.escape() == null ? "" : " ESCAPE = " + literal(String.valueOf(
                                 layout.escape()))) + " ESCAPE_UNENCLOSED_FIELD = NONE"
-                + " EMPTY_FIELD_AS_NULL = FALSE NULL_IF = () SKIP_BLANK_LINES = FALSE SKIP_HEADER = " + header + ")";
+                + " EMPTY_FIELD_AS_NULL = FALSE NULL_IF = () SKIP_BLANK_LINES = FALSE SKIP_HEADER = " + header;
     }
 
     /** {@inheritDoc} Whatever in it fails, its one handler undoes the transaction and lets the refusal through. */
     @Override
     public RenderedStatement whole(Batch batch) {
         return dialect.collectingRaises(() -> new RenderedStatement("DECLARE n INTEGER; " + batch.held().stream().map(h ->
-                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
+                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + batch.before().stream().filter(
+                        Act.Found.class::isInstance).map(f -> ((Act.Found) f).sent().checksum().name() + " VARCHAR; ")
+                        .collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
                 + turns(batch.lock()) + "BEGIN TRANSACTION; "
                 + dialect.render(batch.turn()) + " " + batch.held().stream().map(h -> h.as().name() + " := ("
@@ -181,6 +221,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     private String act(Act act) {
         return switch (act) {
             case Act.Zones z -> z.zones().stream().map(this::known).collect(Collectors.joining());
+            case Act.Found f -> found(f.sent());
             case Act.Header h -> header(h.sent());
             case Act.Staged s -> staged(s);
             case Act.Copied c -> copy(c.sent(), named(c.table()), c.sent().columns(), c.beside());
@@ -270,9 +311,25 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         };
     }
 
+    /** The checksum of the one file at {@code sent}'s address, of those whose names begin as its own does: where it is
+     *  there, its name is the shortest of them. */
+    private String found(Sent sent) {
+        String name = name(Objects.requireNonNull(sent.at()));
+        return "LIST " + literal(place(sent) + name) + "; " + sent.checksum().name() + " := (SELECT \"md5\" FROM TABLE("
+                + "RESULT_SCAN(LAST_QUERY_ID())) WHERE ENDSWITH(\"name\", " + literal("/" + name)
+                + ") ORDER BY LENGTH(\"name\") LIMIT 1); SELECT CASE WHEN :" + sent.checksum().name() + " IS NULL THEN "
+                + raise(RaiseKind.FILE_NOT_THERE, sent.file().name()) + " END; ";
+    }
+
+    /** What is true of a line of the file {@link #found} alone. */
+    private static String found(String checksum) {
+        return "METADATA$FILE_CONTENT_KEY = :" + checksum;
+    }
+
     /** A CSV file's first line is its columns' names in their order: one sent in parts has its header in each. A
      *  Parquet file has its dataset's columns by their names, in any order, each of what its column holds. */
     private String header(Sent sent) {
+        HostOperation.Location.Url at = sent.at();
         if (sent.file() instanceof Delivered.Parquet) {
             StringBuilder check = new StringBuilder("SELECT CASE");
             for (SqlDdl.Column c : sent.columns()) {
@@ -282,6 +339,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                         .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, sent.file().name(), c.name(), held.words));
             }
             return check.append(" ELSE NULL END FROM TABLE(INFER_SCHEMA(LOCATION => ").append(literal(place(sent)))
+                    .append(at == null ? "" : ", FILES => (" + literal(name(at)) + ")")
                     .append(", FILE_FORMAT => ").append(literal(PARQUET_NAMED)).append(")); ").toString();
         }
         List<String> names = sent.columns().stream().map(SqlDdl.Column::name).toList();
@@ -289,8 +347,10 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 + literal(names.get(i))).collect(Collectors.joining(" AND ")) + " AND $" + (names.size() + 1)
                 + " IS NULL THEN 1 END) = 1 THEN NULL ELSE " + raise(RaiseKind.FILE_HEADER_DIFFERS, sent.file().name(),
                         String.join(", ", names)) + " END FROM (SELECT " + IntStream.rangeClosed(1, names.size() + 1)
-                                .mapToObj(i -> "$" + i).collect(Collectors.joining(", ")) + " FROM " + place(sent)
-                + " WHERE METADATA$FILE_ROW_NUMBER = 1 LIMIT 1); ";
+                                .mapToObj(i -> "$" + i).collect(Collectors.joining(", ")) + " FROM " + (at == null
+                                        ? place(sent) : literal(place(sent) + name(at)) + " (FILE_FORMAT => " + literal(
+                                                stage(sent)) + ")") + " WHERE METADATA$FILE_ROW_NUMBER = 1"
+                + (at == null ? "" : " AND " + found(sent.checksum().name())) + " LIMIT 1); ";
     }
 
     /** A {@code COPY} runs no function of the session's own, so the digest is worked out where the rows are read. */
@@ -336,9 +396,15 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             into.add(dialect.ddlIdentifier(Objects.requireNonNull(b.outputName()), false));
             values.add(dialect.newWriter().expr(b.expr(), 0).text());
         }
+        HostOperation.Location.Url at = sent.at();
+        if (at != null) {
+            values.set(0, either(found(sent.checksum().name()), values.get(0), columns.get(0), raise(RaiseKind.FILE_REPLACED,
+                    sent.file().name())));
+        }
         return "COPY INTO " + table + " (" + String.join(", ", into) + ") FROM (SELECT " + String.join(", ", values) + " FROM "
-                + place(sent) + ") FILE_FORMAT = " + format(sent.file(), sent.file() instanceof Delivered.Csv csv
-                        ? csv.layout().header() : 0) + " ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
+                + (at == null ? place(sent) + ")" : literal(place(sent)) + ") FILES = (" + literal(name(at)) + ")")
+                + " FILE_FORMAT = (" + format(sent, sent.file() instanceof Delivered.Csv csv ? csv.layout().header() : 0)
+                + ") ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
     }
 
     /** {@code cell}, a Parquet file's value, as {@code c}'s: a text no longer than its column, a whole number within its

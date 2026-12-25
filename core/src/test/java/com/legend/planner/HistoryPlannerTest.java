@@ -8,6 +8,7 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
+import com.legend.planner.DeploymentCommand.DatasetFile;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -275,7 +276,7 @@ class HistoryPlannerTest {
      *  comma, no line at the top that is no row, no header read, no quote. A layout is the same however it is said. */
     @Test
     void aFormatThatSaysNothingOfItsLayoutHasNoHeaderAndNoQuote() {
-        Map<String, DataRef> files = Map.of("TRADES", file("a.csv", "a"));
+        Map<String, DatasetFile> files = Map.of("TRADES", file("a.csv", "a"));
         for (String on : KEEPING) {
             String plain = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES), "t::Trades", on), "t::D", "t::Trades",
                     files, Set.of(), null));
@@ -310,8 +311,16 @@ class HistoryPlannerTest {
         }
     }
 
-    private static DataRef file(String name, String digest) {
-        return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
+    private static DatasetFile file(String name, String digest) {
+        return handed(name, digest, DataRef.Csv.DEFAULT);
+    }
+
+    private static DatasetFile handed(String name, String digest, DataRef.Format format) {
+        return new DatasetFile.Handed(new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, format));
+    }
+
+    private static DatasetFile at(String address, String digest) {
+        return DatasetFile.Located.of(address, digest);
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
@@ -387,8 +396,8 @@ class HistoryPlannerTest {
             refused(json, "t::Billed", "is delivered as JSON files, which lite does not land on a BigQuery database yet");
         }
         ModelContext ctx = model(appended(TRADES).replace("<CSV>", "<JSON>"), "t::Trades", "t::File");
-        refusedLoad(ctx, "t::Trades", Map.of("TRADES", new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1,
-                DataRef.Parquet.PARQUET)), null, "the file a.parquet is Parquet: its ingest's files are JSON ones");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", handed("a.parquet", "a", DataRef.Parquet.PARQUET)), null,
+                "the file a.parquet is Parquet: its ingest's files are JSON ones");
         ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a", "a")), Set.of(), null);
         assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"\\u0001\",\"header\":false}"),
                 "the file's bytes are sent as lines of one value");
@@ -416,8 +425,7 @@ class HistoryPlannerTest {
                     "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of"
                             + " them is replaced");
         }
-        DataRef named = new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1, DataRef.Parquet.PARQUET);
-        for (DataRef file : List.of(named, file("a", "a"))) {
+        for (DatasetFile file : List.of(handed("a.parquet", "a", DataRef.Parquet.PARQUET), file("a", "a"))) {
             ExecutionPlan plan = HistoryPlanner.load(model(appended(TRADES).replace("<CSV>", "<Parquet>"), "t::Trades",
                     "t::File"), "t::D", "t::Trades", Map.of("TRADES", file), Set.of(), null);
             assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"parquet\"}"), "the file is read as its ingest"
@@ -425,12 +433,12 @@ class HistoryPlannerTest {
         }
     }
 
-    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, String request,
+    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DatasetFile> files, String request,
             String words) {
         refusedLoad(ctx, ingest, files, Set.of(), request, words);
     }
 
-    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty,
+    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DatasetFile> files, Set<String> mayBeEmpty,
             String request, String words) {
         String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.load(ctx, "t::D",
                 ingest, files, mayBeEmpty, request)).getMessage());
@@ -440,8 +448,8 @@ class HistoryPlannerTest {
     @Test
     void aLoadTakesAFileForEachDatasetItsDeploymentLands() {
         ModelContext ctx = model(appended(TRADES + " NOTES( ID: Varchar(20)[1] );"), "t::Trades", "t::File");
-        DataRef a = file("a.csv", "a");
-        Map<String, DataRef> both = Map.of("TRADES", a, "NOTES", file("b.csv", "b"));
+        DatasetFile a = file("a.csv", "a");
+        Map<String, DatasetFile> both = Map.of("TRADES", a, "NOTES", file("b.csv", "b"));
         refusedLoad(ctx, "t::Trades", Map.of("TRADES", a), null,
                 "one file for each dataset the deployment t::D lands of it, [TRADES, NOTES], and was given [TRADES]");
         refusedLoad(ctx, "t::Other", both, null, "the deployment t::D lands no dataset of t::Other");
@@ -449,8 +457,8 @@ class HistoryPlannerTest {
                 + " that [NOTE] may be empty");
         refusedLoad(ctx, "t::Trades", both, " ", "a load's request id is 1 to 64 characters");
         refusedLoad(ctx, "t::Trades", both, "x".repeat(65), "a load's request id is 1 to 64 characters");
-        refusedLoad(ctx, "t::Trades", Map.of("TRADES", a, "NOTES", new DataRef(DataRef.Namespace.HOST, "b.parquet",
-                "b".repeat(64), 1, DataRef.Parquet.PARQUET)), null, "the file b.parquet is Parquet");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", a, "NOTES", handed("b.parquet", "b", DataRef.Parquet.PARQUET)), null,
+                "the file b.parquet is Parquet");
         ModelContext live = Compiler.compileModel(CONNECTIONS + "###Lakehouse\nIngest t::Trades Snapshot<CSV>"
                 + " writeMode=BatchMilestoned [ " + TRADES + " ]\nDeployment t::D { deploys: [ t::Trades ];"
                 + " live: t::InMemory keep [ milestoned: current ]; }");
@@ -615,6 +623,85 @@ class HistoryPlannerTest {
         refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"
                 + " load's own statements on a BigQuery database would read for a name of theirs");
         assertEquals(List.of(), problems(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Cloud"));
+    }
+
+    /** A file may be named by its address, which its database then reads by itself: on Snowflake, by a path on a stage or
+     *  a public address of S3's, one file's; where lite checks none of its lines itself; and with an id of the load's own,
+     *  since lite does not see it. */
+    @Test
+    void aFileIsNamedByItsAddressWhereItsDatabaseReadsItItself() {
+        for (Map.Entry<String, String> on : Map.of("t::File", "DuckDB", "t::Server", "Postgres", "t::Billed", "BigQuery")
+                .entrySet()) {
+            refusedLoad(model(appended(TRADES), "t::Trades", on.getKey()), "t::Trades", Map.of("TRADES", at("@LANDING/a.csv",
+                    null)), "eod", "the file of TRADES is at @LANDING/a.csv, and on a " + on.getValue() + " database a load reads"
+                            + " no file by its address yet: it is given the file");
+        }
+        ModelContext ctx = model(appended(TRADES), "t::Trades", "t::Cloud");
+        for (String address : List.of("https://lake.test/a.csv", "s3://bucket", "s3://bucket/", "s3://bucket/day/", "@LANDING",
+                "@LANDING/day/", "a.csv")) {
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(address, null)), "eod", "the file of TRADES is at " + address
+                    + ", and on a Snowflake database a file is named by its path on a stage (@LANDING/2026-12-22/fills.csv) or"
+                    + " by a public address of S3's (s3://bucket/2026-12-22/fills.csv)");
+        }
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), null, "the file of TRADES is at"
+                + " @LANDING/a.csv, which legend-lite does not read itself: the load needs an id of its own (--request), since"
+                + " nothing else tells one delivery from another");
+        for (Map.Entry<String, String> layout : Map.of("quoteCharacter='\"', escapeCharacter='\\\\'",
+                "names an escape character (escapeCharacter)", "headerRowsToSkipCount=2",
+                "leaves out lines at its top (headerRowsToSkipCount)").entrySet()) {
+            refusedLoad(model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud"),
+                    "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), "eod", ", and its format " + layout.getValue()
+                            + ": legend-lite checks the lines of such a file itself, so the load is given the file, not its"
+                            + " address");
+        }
+    }
+
+    /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one
+     *  file of its name and to the bytes its checksum was found for. Its record says that checksum; where its caller says
+     *  the file's SHA-256, its record says that, and the load's id is made of it as of a file the run is handed. */
+    @Test
+    void aFileAtItsAddressIsReadByItsNameAndItsChecksumAlone() {
+        for (String kind : List.of("CSV(parseHeader=true)", "Parquet", "JSON")) {
+            for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
+                for (String place : List.of("@LANDING/a day/", "s3://bucket/a day/")) {
+                    ModelContext ctx = model(ingest.replace("CSV", kind), "t::Trades", "t::Cloud");
+                    ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", at(place + "x's.csv",
+                            null)), Set.of(), "eod");
+                    PlanJson.requireRoundTrip(plan);
+                    List<ExecutionPlan.LoadStep> steps = ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
+                            .getFirst()).steps();
+                    assertEquals(new ExecutionPlan.LoadStep.Located(place + "x's.csv", null, kind.equals("JSON")
+                            ? DataRef.Json.RECORDS : kind.equals("Parquet") ? DataRef.Parquet.PARQUET
+                                    : new DataRef.Csv(',', null, null, true, 0)), steps.getLast());
+                    assertEquals(2, steps.size());
+                    String entering = ((ExecutionPlan.LoadStep.Statement) steps.getFirst()).sql();
+                    boolean onAStage = place.startsWith("@");
+                    assertEquals(!onAStage, entering.contains("CREATE TEMPORARY STAGE \"__LANDED_1\" URL ="
+                            + " 's3://bucket/a day/'; "), entering);
+                    String text = text(plan);
+                    String folder = onAStage ? place : "@\"__LANDED_1\"/";
+                    assertTrue(text.contains("LIST '" + folder + "x''s.csv'; __landed_1_checksum := (SELECT \"md5\" "), text);
+                    assertTrue(text.contains(" FROM '" + folder + "') FILES = ('x''s.csv') FILE_FORMAT = ("), text);
+                    assertTrue(text.contains(") FROM (SELECT CASE WHEN METADATA$FILE_CONTENT_KEY = :__landed_1_checksum THEN "),
+                            text);
+                    assertEquals(kind.startsWith("CSV"), text.contains(" FROM '" + folder + "x''s.csv' (FILE_FORMAT =>"
+                            + " '\"__LANDED_1\"') WHERE METADATA$FILE_ROW_NUMBER = 1 AND METADATA$FILE_CONTENT_KEY ="
+                            + " :__landed_1_checksum LIMIT 1)"), text);
+                    assertEquals(kind.equals("Parquet"), text.contains("INFER_SCHEMA(LOCATION => '" + folder + "', FILES =>"
+                            + " ('x''s.csv'), "), text);
+                    assertTrue(text.contains("'file_checksum', :__landed_1_checksum"), text);
+                    assertFalse(text.contains("file_digest"), text);
+                }
+            }
+        }
+        ModelContext ctx = model(snapshots(TRADES), "t::Trades", "t::Cloud");
+        String known = "a".repeat(64);
+        String pinned = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", known)),
+                Set.of(), null));
+        assertTrue(pinned.contains("'file_digest', '" + known + "'"), pinned);
+        assertFalse(pinned.contains("file_checksum"), pinned);
+        String id = text(load(ctx, "a", Set.of())).replaceAll("(?s).*('[0-9a-f]{64}' AS \"ingest_request_id\").*", "$1");
+        assertTrue(pinned.contains(id), id + " in: " + pinned);
     }
 
     /** The one text that lands a batch where each statement is a trip. */

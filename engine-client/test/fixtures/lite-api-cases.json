@@ -1246,6 +1246,105 @@
       }
     },
     {
+      "name": "a load planned of a file its database reads where it is: named by its address, pinned to no data",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "@LANDING/2026-12-22/trades.csv"
+              }
+            ],
+            "request": "eod-2026-12-22"
+          }
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "format": "legend-lite-plan",
+          "writes": true,
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "load",
+                "cadence": "AT_STEP",
+                "steps": [
+                  {
+                    "_type": "statement"
+                  },
+                  {
+                    "_type": "located",
+                    "address": "@LANDING/2026-12-22/trades.csv",
+                    "digest": null,
+                    "format": {
+                      "_type": "csv",
+                      "delimiter": ",",
+                      "header": false
+                    }
+                  }
+                ]
+              },
+              {
+                "_type": "tdsResult",
+                "shape": "RELATION"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a load planned of a file at its address whose caller has read it: pinned to its SHA-256, which is its id",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "@LANDING/2026-12-22/trades.csv",
+                "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+              }
+            ]
+          }
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "load",
+                "steps": [
+                  {
+                    "_type": "statement"
+                  },
+                  {
+                    "_type": "located",
+                    "address": "@LANDING/2026-12-22/trades.csv",
+                    "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+                  }
+                ]
+              },
+              {
+                "_type": "tdsResult"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "a refresh planned: a load whose rows the database computes, so it names no file",
       "op": "deployment/plan",
       "request": {
@@ -1356,6 +1455,51 @@
                 "digest": "9f"
               }
             ]
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a load of a file at its address, with no id of its own, is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "@LANDING/2026-12-22/trades.csv"
+              }
+            ]
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "an address that carries a token is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "s3://bucket/trades.csv?X-Amz-Signature=x"
+              }
+            ],
+            "request": "eod-2026-12-22"
           }
         }
       },

@@ -11,6 +11,7 @@ import type { DeploymentCommand } from '../requests.ts';
 import { inRun } from '../run-frame.ts';
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
+type Handed = Extract<Load['files'][number], { readonly name: string }>;
 
 /** A file a load delivers, as the page holds it: one a person chose is its name and its bytes. */
 export interface PageFile {
@@ -39,7 +40,7 @@ export interface CommandAnswer extends PlanRows {
 const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
 
 /** A file ready for the run that loads it: its bytes, and the name, size and SHA-256 its plan names it by. */
-export type HeldFile = Load['files'][number] & { readonly bytes: Uint8Array };
+export type HeldFile = Handed & { readonly bytes: Uint8Array };
 
 export async function heldFile(file: PageFile): Promise<HeldFile> {
   return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
