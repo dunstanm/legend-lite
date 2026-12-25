@@ -622,6 +622,15 @@ abstract class HistoryLoads {
         List<String> kept = p.query(read);
         assertEquals(List.of("table_batch_id,day,rows,note,system", "1,2026-12-24,9007199254740993,\"it's $$ \\ \"\"é\"\"\",eod",
                 "2,2026-12-25,,,", "3,,,,"), kept);
+        // each number as it was given, a decimal of as many digits as a document's keeps and one that ends in zeros
+        Project fees = new Project(database(), "t::One", lands, "[ T( ID: BigInt ); ]", classes);
+        for (String fee : List.of("12345678901234.56", "100", "900719925474099000", "-0.000125")) {
+            fees.saying("{\"day\": \"2026-12-24\", \"fee\": " + fee + "}", fee, "ID\n1\n");
+        }
+        assertEquals(List.of("table_batch_id,same", "1,true", "2,true", "3,true", "4,true"), fees.query("|#I{t::One.T|metadata}#"
+                + "->extend(~same: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).fee =="
+                + " $r.ingest_request_id->toOne()->parseDecimal())->select(~[table_batch_id, same])"
+                + "->sort(~table_batch_id->ascending())"));
         List<String> landed = p.everything();
         assertEquals(List.of("T,1,true,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
         assertEquals(List.of("T,2,true,1,1,0,0"), p.saying("{\"day\": \"2026-12-25\"}", "two", "ID\n2\n"));

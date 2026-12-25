@@ -132,7 +132,8 @@ record BatchDocument(String text) {
 
         private IllegalArgumentException no(String at, Json.Node given, String type) {
             return new IllegalArgumentException(refused + at + " is " + Json.toCompact(given) + ", which is no " + type
-                    + (type.equals("StrictDate") ? " (\"2026-12-24\")" : type.equals("DateTime")
+                    + (given instanceof Json.Num && List.of("Float", "Decimal", "Number").contains(type)
+                            ? " a batch's record keeps (it has more digits than a double)" : type.equals("StrictDate") ? " (\"2026-12-24\")" : type.equals("DateTime")
                             ? " (\"2026-12-24T17:30:00\", in UTC)" : ""));
         }
 
@@ -141,14 +142,16 @@ record BatchDocument(String text) {
                     + " attribute is so far");
         }
 
-        /** {@code n} with the digits its value has, or null where no double is near it. */
+        /** {@code n} as the decimal a double says for it, or null where that is another number: a database reads a
+         *  document's number by its double, so one of more digits would be read back as another. */
         private static Json.@Nullable Node number(Json.Num n) {
             if (!Double.isFinite(n.doubleValue())) {
                 return null;
             }
-            BigDecimal value = n.decimalValue() != null ? n.decimalValue() : new BigDecimal(n.token() != null ? n.token()
+            BigDecimal given = n.decimalValue() != null ? n.decimalValue() : new BigDecimal(n.token() != null ? n.token()
                     : Json.toCompact(n));
-            return Json.Num.ofDecimal(value.signum() == 0 ? BigDecimal.ZERO : value.stripTrailingZeros());
+            BigDecimal kept = BigDecimal.valueOf(n.doubleValue()).stripTrailingZeros();
+            return kept.compareTo(given) != 0 ? null : Json.Num.ofDecimal(kept.scale() < 0 ? kept.setScale(0) : kept);
         }
 
         private static Json.@Nullable Node day(String text) {
