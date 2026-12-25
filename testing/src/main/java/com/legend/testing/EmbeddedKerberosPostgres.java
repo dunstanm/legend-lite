@@ -178,7 +178,7 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
     public Map<String, String> atTheirMachine(String person) throws Exception {
         Path tickets = dir.resolve(person + ".tickets");
         Map<String, String> theirs = Map.of("KRB5_CONFIG", dir.resolve("krb5.conf").toString(), "KRB5CCNAME",
-                "FILE:" + tickets);
+                "FILE:" + tickets, "LD_LIBRARY_PATH", libraries().toString());
         Path log = dir.resolve("kinit.log");
         ProcessBuilder b = new ProcessBuilder(Runfile.property("kerberos.postgres.root").toRealPath().getParent()
                 .resolve("bin/kinit").toString(), "-f", person + "@" + REALM).redirectErrorStream(true)
@@ -195,9 +195,25 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
         return theirs;
     }
 
-    /** The system's Kerberos library, as a browser on this machine loads it. */
-    public static Path library() throws Exception {
-        return Runfile.property("kerberos.postgres.root").toRealPath().getParent().resolve("lib/libgssapi_krb5.so.2");
+    /** The one Kerberos library on a person's machine: a folder of the pinned one's files, which their programs search
+     *  first. A program may load Kerberos by other libraries of this machine's too (a browser's desktop ones do), and two
+     *  of it do not go together: the browser then sends no ticket and says nothing. */
+    private Path libraries() throws Exception {
+        Path one = dir.resolve("kerberos");
+        if (!Files.isDirectory(one)) {
+            Files.createDirectory(one);
+            Path pinned = Runfile.property("kerberos.postgres.root").toRealPath().getParent().resolve("lib");
+            for (String library : List.of("libgssapi_krb5.so.2", "libkrb5.so.3", "libk5crypto.so.3", "libkrb5support.so.0",
+                    "libcom_err.so.3", "libkeyutils.so.1", "libcrypto.so.3")) {
+                Files.createSymbolicLink(one.resolve(library), pinned.resolve(library).toRealPath());
+            }
+        }
+        return one;
+    }
+
+    /** The library a browser of theirs signs in by. */
+    public Path library() throws Exception {
+        return libraries().resolve("libgssapi_krb5.so.2");
     }
 
     public int port() {

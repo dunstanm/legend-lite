@@ -144,7 +144,7 @@ class KerberosCallersPostgresTest {
         // this machine is no company's: its name has no dot, its library is the test's, and there is no proxy
         settings.put("network.negotiate-auth.allow-non-fqdn", true);
         settings.put("network.negotiate-auth.using-native-gsslib", false);
-        settings.put("network.negotiate-auth.gsslib", EmbeddedKerberosPostgres.library().toString());
+        settings.put("network.negotiate-auth.gsslib", realm.library().toString());
         settings.put("network.proxy.type", 0);
         settings.put("network.dns.localDomains", "elsewhere.test");
         // lite's own address shown as a page, not in the browser's viewer of JSON, whose pages may ask for nothing
