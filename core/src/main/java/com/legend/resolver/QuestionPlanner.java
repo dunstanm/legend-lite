@@ -1,0 +1,541 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.resolver;
+
+import com.legend.base.Nullable;
+import com.legend.builtin.Comparisons;
+import com.legend.builtin.Pure;
+import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedJoinSlot;
+import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedMap;
+import com.legend.compiler.spec.typed.TypedMilestonedAccess;
+import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedNavigate;
+import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedSubQuery;
+import com.legend.compiler.spec.typed.TypedSubst;
+import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
+import com.legend.model.ClassMapping;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
+import java.util.function.UnaryOperator;
+
+/**
+ * Plans the questions a query asks about other objects ({@link Questions}), each as a query of its own over the rows
+ * its first step leads to from the row it is asked of. The resolver resolves that query as it does any; what it reads
+ * of the row around is left as values to be filled in ({@link TypedSubQuery}).
+ */
+final class QuestionPlanner {
+
+    /** What a row that holds one value of a list is asked for it by. */
+    private static final String VALUE = "$value";
+
+    private final ModelContext ctx;
+    private final ClassSources sources;
+    private final AssociationJoins joins;
+    private final Callees callees;
+    private final IntSupplier fresh;
+    private final BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolved;
+    private final Questions questions;
+    /** The rows each question is over, by the name its extent carries. */
+    private final Map<String, Rows> extents = new HashMap<>();
+    /** The enclosing queries' rows, by the variable each is read by. */
+    private final Map<String, Place> enclosing = new LinkedHashMap<>();
+
+    /** {@code resolved}: a query, resolved in a context. */
+    QuestionPlanner(ModelContext ctx, ClassSources sources, AssociationJoins joins, Callees callees, IntSupplier fresh,
+            BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolved) {
+        this.ctx = ctx;
+        this.sources = sources;
+        this.joins = joins;
+        this.callees = callees;
+        this.fresh = fresh;
+        this.resolved = resolved;
+        this.questions = new Questions(ctx, callees);
+    }
+
+    /** A class's rows, with the dates its navigations are read at. */
+    record Rows(ClassSource of, TemporalFrame dates) {}
+
+    /** {@code chain} with the questions its lambdas ask taken out of them. */
+    TypedSpec taken(TypedSpec chain) {
+        return questions.taken(chain, enclosing.keySet());
+    }
+
+    /** The rows of the question whose objects {@code all} are; null where they are a class's own. */
+    @Nullable Rows extent(TypedGetAll all) {
+        return all.setId() == null ? null : extents.get(all.setId());
+    }
+
+    /** {@code ops} over {@code rows} with every question in their lambdas planned. */
+    List<TypedSpec> planned(List<TypedSpec> ops, ClassSource rows, TemporalFrame dates, StoreResolver.Context context) {
+        return ops.stream().map(op -> planned(op, rows, dates, context)).toList();
+    }
+
+    TypedSpec planned(TypedSpec op, ClassSource rows, TemporalFrame dates, StoreResolver.Context context) {
+        return op.mapChildren(c -> c instanceof TypedLambda l && l.parameters().size() == 1
+                ? planned(l, new Rows(rows, dates), context) : c);
+    }
+
+    /** The projection {@code top} of rows whose object, which {@code last} leads to, may not be there: each value a
+     *  function of it where it is. */
+    TypedSpec whereThere(TypedSpec top, LastStep last) {
+        Leads leads = Objects.requireNonNull(leads(last.from(), last.step(), last.context()));
+        return top.mapChildren(c -> c instanceof TypedLambda l && l.parameters().size() == 1
+                && Type.asClassType(l.functionType().params().get(0).type()) instanceof Type.ClassType of
+                        ? l.mapChildren(b -> isOf(b, l.parameters().get(0)) ? b : questions.whereThere(
+                                isThere(new TypedVariable(l.parameters().get(0), ExprType.one(of)), leads), b)) : c);
+    }
+
+    /** Whether {@code n} is the object {@code var} itself, or a plain read of it: nothing where that is not there. */
+    private static boolean isOf(TypedSpec n, String var) {
+        return Substitution.pathOf(n, var) != null || Type.asClassType(n.info().type()) instanceof Type.ClassType;
+    }
+
+    /** The step that leads to the objects a query's rows end at, and the rows it leaves. */
+    record LastStep(Rows from, TypedSpec step, StoreResolver.Context context) {
+
+        /** The step the read of {@code property} of {@code rows} is. */
+        static LastStep of(ClassSource rows, TemporalFrame dates, String property, StoreResolver.Context context) {
+            ExprType object = ExprType.one(new Type.ClassType(rows.classFqn()));
+            return new LastStep(new Rows(rows, dates),
+                    new TypedPropertyAccess(new TypedVariable("_from", object), property, object), context);
+        }
+    }
+
+    /** An object a query reads: {@code of} is what it is read through, {@code row} names the row its columns are in,
+     *  and {@code there} is true where that row is there; null where it always is. {@code whole}: the row has every
+     *  table it will have joined to it, so nothing is read of the objects it leads to. */
+    private record Place(TypedSpec row, Rows of, @Nullable TypedSpec there, boolean whole) {}
+
+    /** {@code condition} on {@code rows}, and on the row {@code around} their list is read of, with every question it asks
+     *  planned. */
+    TypedLambda planned(TypedLambda condition, ClassSource rows, TemporalFrame dates,
+            @Nullable ClassSource around, TemporalFrame aroundDates) {
+        Map<String, Place> row = new LinkedHashMap<>();
+        if (around != null) {
+            Rows of = new Rows(around, aroundDates);
+            Questions.objectsRead(condition).stream().filter(v -> !enclosing.containsKey(v.name()))
+                    .forEach(v -> row.put(v.name(), new Place(v, of, null, true)));
+        }
+        String each = condition.parameters().get(0);
+        row.put(each, new Place(new TypedVariable(each, ExprType.one(condition.functionType().params().get(0).type())),
+                new Rows(rows, dates), null, true));
+        return (TypedLambda) condition.mapChildren(b -> planned(b, row, rows.context()));
+    }
+
+    /** {@code l}, a function of each of {@code rows}, with every question it asks planned. */
+    private TypedLambda planned(TypedLambda l, Rows rows, StoreResolver.Context context) {
+        String each = l.parameters().get(0);
+        return (TypedLambda) l.mapChildren(b -> planned(b, Map.of(each, new Place(
+                new TypedVariable(each, ExprType.one(l.functionType().params().get(0).type())), rows, null, false)),
+                context));
+    }
+
+    /** {@code row}: what each variable of the query's own row is read through. */
+    private TypedSpec planned(TypedSpec n, Map<String, Place> row, StoreResolver.Context context) {
+        if (n instanceof TypedMap m && Questions.ofEachObject(m)
+                && Questions.hopOf(m.source(), row.keySet()) != null) {
+            Place each = at(m.source(), row, context);
+            if (each != null) {
+                Map<String, Place> joined = new LinkedHashMap<>(row);
+                String param = m.mapper().parameters().get(0);
+                joined.put(param, each);
+                TypedSpec source = planned(m.source(), row, context);
+                TypedSpec value = Substitution.inlineParam(planned(m.mapper().body().get(0), joined, context), param,
+                        source);
+                boolean read = row.keySet().stream().anyMatch(r -> Substitution.pathOf(value, r) != null);
+                return read || each.there() == null || Type.asClassType(value.info().type()) instanceof Type.ClassType
+                        ? value : questions.whereThere(each.there(), value);
+            }
+        }
+        Map<String, Place> seen = new LinkedHashMap<>(row);
+        if (n instanceof TypedLambda l) {
+            l.parameters().forEach(seen::remove);
+        }
+        TypedSpec inside = n.mapChildren(c -> planned(c, seen, context));
+        return inside instanceof TypedSubQuery q ? answered(q, row, context) : inside;
+    }
+
+    /** The object, or the objects, a plain path from the row leads to; null where {@code path} is no such path. */
+    private @Nullable Place at(TypedSpec path, Map<String, Place> row, StoreResolver.Context context) {
+        TypedSpec cur = path;
+        while (cur instanceof TypedNativeCall c && StoreResolver.isClassToOne(c)) {
+            cur = c.args().get(0);
+        }
+        if (cur instanceof TypedVariable v) {
+            return row.get(v.name());
+        }
+        Place from = Questions.isRead(cur) ? at(Questions.readOf(cur), row, context) : null;
+        return from == null ? null : next(from, cur, context);
+    }
+
+    /** What the read {@code step} of the object {@code from} leads to; null where it leads to no object the mapping
+     *  gives rows of its own or keeps in this one. */
+    private @Nullable Place next(Place from, TypedSpec step, StoreResolver.Context context) {
+        Leads leads = leads(from.of(), step, context);
+        if (leads != null) {
+            return new Place(step, leads.to(), isThere(step, leads), from.whole());
+        }
+        ClassSource rows = from.of().of();
+        String real = SyntheticHeads.realHead(Questions.propertyOf(step));
+        return rows.over() == null && Pipelines.unwrapToOne(rows.bindings().getOrDefault(real, step))
+                instanceof TypedNewInstance inPlace
+                ? new Place(from.row(), new Rows(new ClassSource(rows.mappingFqn(), inPlace.classFqn(), rows.setId(),
+                        rows.pipeline(), rows.rowVar(), inPlace.properties(), rows.rowType(), rows.over(),
+                        rows.composedPrefix(), null, rows.merged(), rows.context()), from.of().dates()), from.there(),
+                        from.whole())
+                : null;
+    }
+
+    /** The step of a list that a question about it starts from: the rows it leads to are the question's, and the object
+     *  it is a read of is the row's. */
+    private record Hop(Place from, TypedSpec step, Leads leads) {}
+
+    /** Where a question about {@code list}, of the row {@code of}, starts: at the first step to a list, where the steps
+     *  before it lead to one object each, which the row reads; else at the first that leads to rows of its own. Null
+     *  where none does. */
+    private @Nullable Hop hopOf(TypedSpec list, @Nullable Place row, String of, StoreResolver.Context context) {
+        Hop first = null;
+        Place from = row;
+        for (TypedSpec step : Questions.stepsOf(list, of)) {
+            if (step instanceof TypedNativeCall c && StoreResolver.isClassToOne(c)) {
+                continue;
+            }
+            if (from == null || !Questions.isRead(step)) {
+                break;
+            }
+            Leads leads = leads(from.of(), step, context);
+            if (leads == null) {
+                from = next(from, step, context);
+                continue;
+            }
+            if (first == null || step.info().multiplicity().isMany()) {
+                first = new Hop(from, step, leads);
+            }
+            if (from.whole() || step.info().multiplicity().isMany()) {
+                break;
+            }
+            from = new Place(step, leads.to(), null, false);
+        }
+        return first;
+    }
+
+    /** {@code q} planned as a query of its own over the objects it asks about; as it was asked where they are in the
+     *  row itself. */
+    private TypedSpec answered(TypedSubQuery q, Map<String, Place> row, StoreResolver.Context context) {
+        Questions.Places places = Questions.Places.of(q);
+        TypedSpec over = q.query();
+        for (TypedSpec list : Questions.sources(Questions.listOf((TypedNativeCall) q.query()))) {
+            Hop hop = hopOf(list, row.containsKey(q.of()) ? row.get(q.of()) : enclosing.get(q.of()), q.of(), context);
+            // (an object made of another's values: a question about its objects is still asked of the row)
+            if (hop == null || sources.asMapped(hop.from().of().of()).over() != null) {
+                return q.filled();
+            }
+            Rows extent = extentOf(hop.from(), hop.leads(), places);
+            String id = "$extent:" + fresh.getAsInt();
+            extents.put(id, extent);
+            over = Questions.replaced(over, hop.step(), all(extent.of(), hop.step(), id));
+        }
+        over = questions.asClassQuery(over);
+        Map<String, Place> before = new LinkedHashMap<>(enclosing);
+        enclosing.putAll(row);
+        TypedSpec answered;
+        try {
+            answered = resolved.apply(over, context.ofSources());
+        } finally {
+            enclosing.clear();
+            enclosing.putAll(before);
+        }
+        return places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered), row.keySet(),
+                places)), q.info());
+    }
+
+    /** What {@code hop} reads, the objects or the values, of all of {@code rows}. */
+    private static TypedSpec all(ClassSource rows, TypedSpec hop, String id) {
+        if (!rows.bindings().containsKey(VALUE)) {
+            return new TypedGetAll(rows.classFqn(), List.of(), false, false, hop.info(), id);
+        }
+        Type of = new Type.ClassType(rows.classFqn());
+        TypedVariable each = new TypedVariable("_row", ExprType.one(of));
+        ExprType value = new ExprType(hop.info().type(), Multiplicity.Bounded.ZERO_ONE);
+        return new TypedMap(new TypedGetAll(rows.classFqn(), List.of(), false, false,
+                new ExprType(of, Multiplicity.Bounded.ZERO_MANY), id), new TypedLambda(List.of(each.name()),
+                        List.of(new TypedPropertyAccess(each, VALUE, value)), ExprType.one(new Type.FunctionType(
+                                List.of(new Type.Param(of, Multiplicity.Bounded.ONE)),
+                                new Type.Param(value.type(), value.multiplicity())))), hop.info());
+    }
+
+    /** The condition the rows a step leads to meet, and those rows; {@code mapped} is the condition as the mapping
+     *  joins them, before the tables between are theirs. */
+    private record Leads(TypedLambda on, Rows to, TypedLambda mapped) {}
+
+    private @Nullable Leads leads(Rows from, TypedSpec step, StoreResolver.Context context) {
+        ClassSource rows = from.of();
+        TemporalFrame dates = from.dates();
+        String prop = Questions.propertyOf(step);
+        if (step instanceof TypedMilestonedAccess ma) {
+            dates = dates.withSpecs(Map.of(prop,
+                    new TemporalFrame.TemporalSpec(dates.normalizeContextDates(ma.dates()), ma.sweep())));
+        }
+        String real = SyntheticHeads.realHead(prop);
+        ClassSource own = sources.asMapped(rows);
+        var steps = Pipelines.navSteps(own.pipeline());
+        TypedSpec binding = own.bindings().get(real);
+        String alias = binding == null ? null : InnerDemand.navSlotAlias(binding, own.rowVar(), steps.keySet());
+        ClassSource target;
+        TypedLambda on;
+        if (alias != null && steps.get(alias) instanceof TypedNavigate nav && nav.target() instanceof TypedGetAll to) {
+            target = sources.navTarget(own, to.classFqn(), nav, prop);
+            on = nav.predicate();
+        } else if (binding == null && ctx.findAssociationOf(own.classFqn(), real).isPresent()) {
+            AssociationJoins.AssocJoin aj = joins.associationJoin(dates, own, real, context, true, Set.of());
+            target = aj.target();
+            on = ofItsTables(Objects.requireNonNull(aj.condition()), target, aj.targetSlotPrefixes());
+        } else {
+            return binding == null || !step.info().multiplicity().isMany()
+                    || Type.asClassType(step.info().type()) instanceof Type.ClassType ? null
+                    : valuesOf(own, binding, dates);
+        }
+        TypedSpec pipe = StackBuilder.demandForCondition(
+                dates.temporalTargetPipe(own, target, prop, target.pipeline()), on, 1);
+        Set<String> read = new LinkedHashSet<>();
+        on.body().forEach(b -> Pipelines.collectVarReads(b, on.parameters().get(1), read));
+        Type.requireRelationSchema(pipe.info().type()).columns().forEach(c -> read.remove(c.name()));
+        if (!read.isEmpty()) {
+            throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of '"
+                    + real + "', which are found by what further objects of theirs hold, is not supported yet");
+        }
+        return throughItsTables(new Leads(on, new Rows(over(target, pipe), dates.within(target.classFqn(), prop)), on),
+                Pipelines.joinSlots(own.pipeline()));
+    }
+
+    /** {@code on} with each column of a table joined to {@code target}'s own read of that table: {@code prefixes} are
+     *  what the tables' columns are called by in the row they were joined in. */
+    private static TypedLambda ofItsTables(TypedLambda on, ClassSource target, Map<String, String> prefixes) {
+        if (prefixes.isEmpty()) {
+            return on;
+        }
+        String theirs = on.parameters().get(1);
+        TypedVariable row = new TypedVariable(theirs, ExprType.one(target.rowType()));
+        Map<String, TypedJoinSlot> tables = Pipelines.joinSlots(target.pipeline());
+        return new TypedLambda(on.parameters(), on.body().stream().map(b -> ofItsTables(b, row, prefixes, tables))
+                .toList(), ExprType.one(new Type.FunctionType(List.of(on.functionType().params().get(0),
+                        new Type.Param(target.rowType(), Multiplicity.Bounded.ONE)), on.functionType().result())));
+    }
+
+    private static TypedSpec ofItsTables(TypedSpec n, TypedVariable row, Map<String, String> prefixes,
+            Map<String, TypedJoinSlot> tables) {
+        if (n instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v && v.name().equals(row.name())) {
+            for (var table : tables.entrySet()) {
+                String prefix = prefixes.get(table.getKey());
+                if (prefix != null && pa.property().startsWith(prefix)) {
+                    Type.RelationType of = Type.requireRelationSchema(table.getValue().target().info().type());
+                    String column = pa.property().substring(prefix.length());
+                    if (of.columns().stream().anyMatch(c -> c.name().equals(column))) {
+                        return new TypedPropertyAccess(new TypedPropertyAccess(row, table.getKey(), ExprType.one(of)),
+                                column, pa.info());
+                    }
+                }
+            }
+            return new TypedPropertyAccess(row, pa.property(), pa.info());
+        }
+        return n.mapChildren(c -> ofItsTables(c, row, prefixes, tables));
+    }
+
+    /** The rows the list {@code values} is read of, a value a row, where the mapping of {@code own} reads it through a
+     *  join; null where the row itself holds the list. */
+    private @Nullable Leads valuesOf(ClassSource own, TypedSpec values, TemporalFrame dates) {
+        Map<String, TypedJoinSlot> tables = Pipelines.joinSlots(own.pipeline());
+        for (var table : tables.entrySet()) {
+            if (!Pipelines.referencesAliasOn(values, own.rowVar(), Set.of(table.getKey()))) {
+                continue;
+            }
+            TypedLambda on = table.getValue().condition();
+            TypedSpec rows = dates.stampByOwnBlocks(table.getValue().target(), dates.root(),
+                    "join target");
+            Type.RelationType row = Type.requireRelationSchema(rows.info().type());
+            String mine = on.parameters().get(0);
+            TypedSpec value = Questions.ofRead(TypedSubst.apply(values, Map.of(own.rowVar(),
+                    new TypedVariable(mine, ExprType.one(on.functionType().params().get(0).type())))),
+                    mine, table.getKey(), new TypedVariable("_of", ExprType.one(row)));
+            Leads leads = throughItsTables(new Leads(on, new Rows(new ClassSource(own.mappingFqn(), own.classFqn(), null,
+                    rows, "_of", Map.of(VALUE, value), row, false, own.context()), dates), on), tables);
+            if (Pipelines.referencesAliasOn(Objects.requireNonNull(leads.to().of().bindings().get(VALUE)), mine,
+                    tables.keySet())) {
+                throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about a list of"
+                        + " values of '" + own.classFqn() + "' each worked out from rows of several joins is not"
+                        + " supported yet");
+            }
+            return leads;
+        }
+        return null;
+    }
+
+    /** {@code leads}, each table the mapping reaches the objects through joined to them and not to the row: the
+     *  condition left reads the row's own columns alone. {@code tables}: the row's, the last joined first. */
+    private Leads throughItsTables(Leads leads, Map<String, TypedJoinSlot> tables) {
+        Leads out = leads;
+        for (var table : tables.entrySet()) {
+            String mine = out.on().parameters().get(0);
+            if (out.on().body().stream().anyMatch(b ->
+                    Pipelines.referencesAliasOn(b, mine, Set.of(table.getKey())))) {
+                out = through(out, table.getKey(), table.getValue());
+            }
+        }
+        return out;
+    }
+
+    private Leads through(Leads leads, String alias, TypedJoinSlot table) {
+        String mine = leads.on().parameters().get(0);
+        String theirs = leads.on().parameters().get(1);
+        ClassSource to = leads.to().of();
+        Type.RelationType tableRow = Type.requireRelationSchema(table.target().info().type());
+        String name = "$via" + fresh.getAsInt();
+        List<Type.Column> columns = new ArrayList<>(to.rowType().columns());
+        columns.add(new Type.Column(name, tableRow, Multiplicity.Bounded.ONE));
+        Type.RelationType joined = new Type.RelationType(columns);
+        TypedSpec there = new TypedPropertyAccess(new TypedVariable(theirs, ExprType.one(joined)), name,
+                ExprType.one(tableRow));
+        List<TypedSpec> joins = new ArrayList<>();
+        List<TypedSpec> left = new ArrayList<>();
+        for (TypedSpec b : leads.on().body()) {
+            for (TypedSpec c : Questions.conjuncts(b)) {
+                TypedSpec ofTheTable = Questions.ofRead(c, mine, alias, new TypedVariable("_via",
+                        ExprType.one(tableRow)));
+                if (ofTheTable != c && !Questions.readsVar(ofTheTable, mine)) {
+                    joins.add(ofTheTable);
+                } else {
+                    left.add(Questions.ofRead(c, mine, alias, there));
+                }
+            }
+        }
+        if (joins.isEmpty()) {
+            throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of '"
+                    + to.classFqn() + "', which its mapping joins to the tables between by a condition on several of"
+                    + " them, is not supported yet");
+        }
+        TypedLambda own = table.condition();
+        own.body().forEach(b -> left.add(TypedSubst.apply(b, Map.of(
+                own.parameters().get(0), new TypedVariable(mine, ExprType.one(own.functionType().params().get(0).type())),
+                own.parameters().get(1), there))));
+        TypedSpec pipe = new TypedJoinSlot(to.pipeline(), name, table.target(),
+                pair(theirs, to.rowType(), "_via", tableRow, joins), table.frameName(),
+                new ExprType(Type.relation(joined), to.pipeline().info().multiplicity()));
+        ClassSource widened = over(to, pipe);
+        return new Leads(pair(mine, own.functionType().params().get(0).type(), theirs, joined, left),
+                new Rows(ofValue(widened, v -> Questions.ofRead(v, mine, alias, new TypedPropertyAccess(
+                        new TypedVariable(widened.rowVar(), ExprType.one(joined)), name, ExprType.one(tableRow)))),
+                        leads.to().dates()), leads.mapped());
+    }
+
+    /** The condition of two rows that {@code all} hold. */
+    private TypedLambda pair(String a, Type ofA, String b, Type ofB, List<TypedSpec> all) {
+        var one = Multiplicity.Bounded.ONE;
+        return new TypedLambda(List.of(a, b), List.of(all.stream().reduce((x, y) -> new TypedNativeCall(callees.and(),
+                List.of(x, y), ExprType.one(Type.Primitive.BOOLEAN))).orElseThrow()), ExprType.one(new Type.FunctionType(
+                        List.of(new Type.Param(ofA, one), new Type.Param(ofB, one)),
+                        new Type.Param(Type.Primitive.BOOLEAN, one))));
+    }
+
+    private static ClassSource over(ClassSource target, TypedSpec pipe) {
+        return new ClassSource(target.mappingFqn(), target.classFqn(), target.setId(), pipe, target.rowVar(),
+                target.bindings(), Type.requireRelationSchema(pipe.info().type()), target.over(),
+                target.composedPrefix(), target.castGate(), target.merged(), target.context());
+    }
+
+    /** The objects a step leads to from the one row {@code from} is in, the row's own values its condition reads left
+     *  as places to be filled. */
+    private Rows extentOf(Place from, Leads leads, Questions.Places places) {
+        String mine = leads.on().parameters().get(0);
+        TypedSpec body = leads.on().body().stream().map(b -> readThrough(b, mine, from.row(), places))
+                .reduce((a, b) -> new TypedNativeCall(callees.and(), List.of(a, b),
+                        ExprType.one(Type.Primitive.BOOLEAN))).orElseThrow();
+        ClassSource to = leads.to().of();
+        TypedLambda kept = new TypedLambda(List.of(leads.on().parameters().get(1)), List.of(body),
+                ExprType.one(new Type.FunctionType(
+                        List.of(new Type.Param(to.rowType(), Multiplicity.Bounded.ONE)),
+                        new Type.Param(Type.Primitive.BOOLEAN,
+                                Multiplicity.Bounded.ONE))));
+        return new Rows(ofValue(over(to, new TypedFilter(to.pipeline(), kept, to.pipeline().info(),
+                TypedFilter.Stamp.CORRELATION)), v -> readThrough(v, mine, from.row(), places)), leads.to().dates());
+    }
+
+    /** {@code rows}, the value each holds, where it holds one, as {@code read} has it. */
+    private static ClassSource ofValue(ClassSource rows, UnaryOperator<TypedSpec> read) {
+        TypedSpec value = rows.bindings().get(VALUE);
+        return value == null ? rows : new ClassSource(rows.mappingFqn(), rows.classFqn(), rows.setId(), rows.pipeline(),
+                rows.rowVar(), Map.of(VALUE, read.apply(value)), rows.rowType(), rows.merged(), rows.context());
+    }
+
+    /** {@code n}, a join's condition, each column it reads of the row {@code mine} read of {@code row} instead. */
+    private TypedSpec readThrough(TypedSpec n, String mine, TypedSpec row, Questions.Places places) {
+        List<String> path = n instanceof TypedPropertyAccess ? Substitution.pathOf(n, mine) : null;
+        return path != null
+                ? places.of(new TypedPropertyAccess(row, RowReads.name(path), n.info()))
+                : n.mapChildren(c -> readThrough(c, mine, row, places));
+    }
+
+    /** What is true where {@code object}, which {@code leads} leads to, is there: a column the join compares holds a
+     *  value in every row it joins, and so does a key. */
+    private TypedSpec isThere(TypedSpec object, Leads leads) {
+        String theirs = leads.mapped().parameters().get(1);
+        TypedSpec joined = leads.mapped().body().stream().map(b -> compared(b, theirs, object)).filter(Objects::nonNull)
+                .findFirst().orElse(null);
+        if (joined != null) {
+            return joined;
+        }
+        return leads.to().of().bindings().entrySet().stream()
+                .filter(b -> ClassMapping.isPrimaryKeyBinding(b.getKey())).findFirst()
+                .map(key -> questions.held(new TypedPropertyAccess(object, key.getKey(),
+                        new ExprType(key.getValue().info().type(),
+                                Multiplicity.Bounded.ZERO_ONE))))
+                .orElseThrow(() -> new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a function of '"
+                        + leads.to().of().classFqn() + "', whose table has no primary key and which no column joins,"
+                        + " applied where it may not be there: not supported yet"));
+    }
+
+    /** What is true of the columns of {@code object} the condition {@code n} compares in every row it holds of; null
+     *  where it compares none of them in some. */
+    private @Nullable TypedSpec compared(TypedSpec n, String theirs, TypedSpec object) {
+        if (!(n instanceof TypedNativeCall c)) {
+            return null;
+        }
+        var id = c.callee().id();
+        if (Comparisons.EQUAL.contains(id)) {
+            return c.args().stream().filter(a -> a instanceof TypedPropertyAccess
+                    && Substitution.pathOf(a, theirs) != null).findFirst()
+                    .map(a -> questions.held(new TypedPropertyAccess(object,
+                            RowReads.name(Objects.requireNonNull(Substitution.pathOf(a, theirs))), new ExprType(
+                                    a.info().type(), Multiplicity.Bounded.ZERO_ONE))))
+                    .orElse(null);
+        }
+        List<TypedSpec> each = c.args().stream().map(a -> compared(a, theirs, object)).toList();
+        if (Pure.AT_BOOLEAN_AND.contains(id)) {
+            return each.stream().filter(Objects::nonNull).findFirst().orElse(null);
+        }
+        return Pure.AT_BOOLEAN_OR.contains(id) && each.stream().allMatch(Objects::nonNull)
+                ? each.stream().distinct().reduce((a, b) -> new TypedNativeCall(c.callee(), List.of(a, b), c.info()))
+                        .orElse(null) : null;
+    }
+}

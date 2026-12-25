@@ -50,8 +50,24 @@ final class SyntheticHeads {
      * needs the one 2-arg {@code boolean::and} overload. */
     private final com.legend.compiler.element.ModelContext ctx;
 
-    SyntheticHeads(com.legend.compiler.element.ModelContext ctx) {
+    /** A condition on the objects of a list, its questions planned over the rows that hold them, and over the row
+     *  {@code around} the list is read of where the condition reads that too. */
+    interface Planned {
+        TypedLambda over(TypedLambda condition, ClassSource rows, TemporalFrame dates,
+                @com.legend.base.Nullable ClassSource around, TemporalFrame aroundDates);
+    }
+
+    private final Planned planned;
+
+    /** {@code pred}, which reads {@code around} as well as {@code rows}, its questions planned over both. */
+    TypedLambda planned(TypedLambda pred, ClassSource rows, TemporalFrame dates, ClassSource around,
+            TemporalFrame aroundDates) {
+        return planned.over(pred, rows, dates, around, aroundDates);
+    }
+
+    SyntheticHeads(com.legend.compiler.element.ModelContext ctx, Planned planned) {
         this.ctx = java.util.Objects.requireNonNull(ctx, "ctx");
+        this.planned = planned;
     }
 
     /**
@@ -225,8 +241,10 @@ final class SyntheticHeads {
      * streams join as one union subselect). PLAIN/DATED heads pass
      * through.
      */
-    TypedSpec applyToPipe(String head, TypedSpec pipe,
-            java.util.function.BiFunction<TypedSpec, TypedLambda, TypedSpec> filter) {
+    TypedSpec applyToPipe(String head, TypedSpec pipe, ClassSource rows, TemporalFrame dates,
+            java.util.function.BiFunction<TypedSpec, TypedLambda, TypedSpec> applied) {
+        java.util.function.BiFunction<TypedSpec, TypedLambda, TypedSpec> filter = (p, pred) ->
+                applied.apply(p, planned.over(pred, rows, dates, null, dates));
         Integer k = positional.get(head);
         if (k != null) {
             return positionalRows(pipe, k);
@@ -532,17 +550,6 @@ final class SyntheticHeads {
     }
 
 
-    /** Node-local canonicalizer applied before the lift arms (identity by
-     * default) — the resolver wires the subType-cast rewrite here so a
-     * witness-bearing cast becomes the filtered-nav shape THIS pass
-     * already lifts (per-cast join identity via parkFiltered). */
-    private java.util.function.UnaryOperator<TypedSpec> canon =
-            java.util.function.UnaryOperator.identity();
-
-    void setCanonicalizer(java.util.function.UnaryOperator<TypedSpec> c) {
-        canon = c;
-    }
-
     /** §4AD P2: filter-position conjoin channel. Inside a TypedFilter
      * predicate, a lifted filtered read parks BARE and its β-inlined
      * qualifier predicate joins {@code pending}; the wrapper attaches
@@ -590,9 +597,6 @@ final class SyntheticHeads {
 
     private TypedSpec liftArms(TypedSpec n, boolean enabled,
             @com.legend.base.Nullable FilterCtx fc) {
-        if (enabled) {
-            n = canon.apply(n);
-        }
         // MAP FUSION over a class collection: map(map(xs, t | f), u | $u.leaf)
         // ≡ map(xs, t | f.leaf) — pure's auto-map flattens both spellings
         // (the typer's auto-map of a derived property over a to-many
@@ -609,7 +613,7 @@ final class SyntheticHeads {
         }
         // the instance-filter idiom is a pure rewrite (no head minted), so
         // it canonicalizes wherever it stands — inside mapper bodies too
-        TypedSpec guarded = instanceFilterNavRead(n, canon);
+        TypedSpec guarded = instanceFilterNavRead(n);
         if (guarded != null) {
             return liftFilteredHeads(guarded, enabled, fc);
         }
@@ -978,24 +982,12 @@ final class SyntheticHeads {
      * the hop) — is {@code if(pred[$r], | $r.hops.leaf, | [])}, spelled so
      * every scan demands the hops on the instance and the substitution's
      * plain arms serve the reads. One owner for every hop count. */
-    private static @com.legend.base.Nullable TypedSpec instanceFilterNavRead(TypedSpec n,
-            java.util.function.UnaryOperator<TypedSpec> canon) {
+    private static @com.legend.base.Nullable TypedSpec instanceFilterNavRead(TypedSpec n) {
         List<TypedPropertyAccess> hops = new java.util.ArrayList<>();
         TypedSpec cur = n;
         while (cur instanceof TypedPropertyAccess pa) {
             hops.add(0, pa);
             cur = pa.source();
-        }
-        // the canonicalizer is node-local and top-down: the cast beneath
-        // the innermost hop has not been visited yet — canonicalize that
-        // hop first ($r->subType(@Bicycle).person -> filter($r, witness)
-        // .stc_Bicycle___person) so the filter form is what this arm reads
-        if (hops.size() >= 2 && !(cur instanceof TypedFilter)) {
-            TypedSpec c0 = canon.apply(hops.get(0));
-            if (c0 instanceof TypedPropertyAccess cp && cp.source() instanceof TypedFilter) {
-                hops.set(0, cp);
-                cur = cp.source();
-            }
         }
         if (hops.isEmpty()
                 || !(cur instanceof TypedFilter f)
@@ -1423,6 +1415,9 @@ final class SyntheticHeads {
     private static boolean readsOnly(TypedSpec n, Set<String> allowed) {
         if (n instanceof TypedVariable v
                 && !allowed.contains(v.name())) {
+            return false;
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedSubQuery q && !allowed.contains(q.of())) {
             return false;
         }
         if (n instanceof TypedLambda l) {

@@ -296,6 +296,12 @@ final class FlattenOps {
             return src == null ? null : new com.legend.compiler.spec.typed
                     .TypedDistinct(src, d.columns(), d.info());
         }
+        if (pipe instanceof com.legend.compiler.spec.typed.TypedSlice || pipe instanceof
+                com.legend.compiler.spec.typed.TypedDrop) {
+            TypedSpec below = pipe.children().get(0);
+            TypedSpec src = innerizeOrNull(below, prefix, acc);
+            return src == null ? null : pipe.mapChildren(c -> c == below ? src : c);
+        }
         // a sort spliced below the hop (sortBy(...).visible — group F burn)
         if (pipe instanceof com.legend.compiler.spec.typed.TypedSortBy sb) {
             TypedSpec src = innerizeOrNull(sb.source(), prefix, acc);

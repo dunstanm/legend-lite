@@ -271,7 +271,7 @@ final class AssociationJoins {
         // architecture, #69); the fold re-checks the head and is loud if
         // it cannot compose (applyToPipe passes corr-only heads through
         // unchanged, never silently filtering).
-        tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
+        tPipe0 = synthetics.applyToPipe(head, tPipe0, t, temporal.within(t.classFqn(), head), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, tMat.slotPrefixes(),
                         tSubNavs, pred));
         TypedLambda cond0 = withOuterDatedWindow(temporal, cs, t, head,
@@ -404,7 +404,7 @@ final class AssociationJoins {
                 null, tPipe, tv, bnd, tRow, cs.merged(), cs.context());
         TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
                 temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
-        tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
+        tPipe0 = synthetics.applyToPipe(head, tPipe0, t, temporal.within(t.classFqn(), head), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, Map.of(),
                         Map.of(), pred));
         TypedLambda cond0 = withOuterDatedWindow(temporal, cs, t, head,
@@ -1023,7 +1023,7 @@ final class AssociationJoins {
             if (corrPredDemandsParentNav(corr)) {
                 corrSub = corr;
             } else {
-                oriented = andCorrelatedIntoCondition(oriented, corr, cs,
+                oriented = andCorrelatedIntoCondition(temporal, chainKey, oriented, corr, cs,
                         target, tMat.slotPrefixes());
             }
         }
@@ -1033,7 +1033,7 @@ final class AssociationJoins {
         // milestoned tables filter by the temporal context too (every
         // milestoned table alias filters — the dead wall this replaces)
         tPipe = temporal.applyJoinTemporalFilters(tPipe, target, Map.of());
-        tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
+        tPipe = synthetics.applyToPipe(head, tPipe, target, temporal.within(targetClass, chainKey), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, target, tMat.slotPrefixes(),
                         nestedSubNavs, pred));
         Map<String, Substitution.SubNav> tailSubNavs =
@@ -1534,18 +1534,22 @@ final class AssociationJoins {
         return false;
     }
 
-    TypedLambda andCorrelatedIntoCondition(TypedLambda cond,
-            TypedLambda pred, ClassSource parent, ClassSource target,
+    /** {@code cond}, the join of {@code parent}'s rows to {@code target}'s, which {@code chain} leads to, and
+     *  {@code condition} on both. */
+    TypedLambda andCorrelatedIntoCondition(TemporalFrame temporal, String chain, TypedLambda cond,
+            TypedLambda condition, ClassSource parent, ClassSource target,
             Map<String, String> targetSlotPrefixes) {
-        return andCorrelatedIntoCondition(cond, pred, parent, target,
+        return andCorrelatedIntoCondition(temporal, chain, cond, condition, parent, target,
                 targetSlotPrefixes, Map.of(), Map.of());
     }
 
-    TypedLambda andCorrelatedIntoCondition(TypedLambda cond,
-            TypedLambda pred, ClassSource parent, ClassSource target,
+    TypedLambda andCorrelatedIntoCondition(TemporalFrame temporal, String chain, TypedLambda cond,
+            TypedLambda condition, ClassSource parent, ClassSource target,
             Map<String, String> targetSlotPrefixes,
             Map<String, Substitution.AssocSub> parentAssocs,
             Map<String, Substitution.SubNav> targetSubNavs) {
+        TypedLambda pred = synthetics.planned(condition, target, temporal.within(target.classFqn(), chain), parent,
+                temporal);
         // F2 (audit 21b): the condition's binders are emission-literal
         // names ({s,t} on the navigate route, {srcRow,tgtRow} on the
         // association route). A user variable sharing a name would be

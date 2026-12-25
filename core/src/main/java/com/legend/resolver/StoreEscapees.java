@@ -47,6 +47,12 @@ final class StoreEscapees {
             // nor demands a bound chain here (getAll-76 lane, §6.1)
             return;
         }
+        if (n instanceof com.legend.compiler.spec.typed.TypedSubQuery q) {
+            throw new com.legend.error.NotImplementedException(
+                    com.legend.error.CatalogFeature.FUNCTION_OVER_A_LIST, "store resolution left a question about the objects of '"
+                    + q.of() + "' unplanned — a question asked here is not supported by the resolver yet [at " + path
+                    + "]");
+        }
         if (n instanceof com.legend.compiler.spec.typed.TypedJoinSlot js) {
             throw new com.legend.error.NotImplementedException(
                     "store resolution left join slot '" + js.alias()

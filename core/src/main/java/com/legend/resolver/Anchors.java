@@ -149,6 +149,13 @@ final class Anchors {
         return v;
     }
 
+    /** Whether what {@code m} maps to is an object: a tuple of values is none. */
+    static boolean givesObjects(TypedMap m) {
+        return Type.classFqn(m.mapper().functionType().result().type()) != null
+                && !(m.mapper().body().get(m.mapper().body().size() - 1) instanceof TypedNativeCall c
+                        && com.legend.builtin.Pure.AT_LEGEND_LITE_TUPLE.contains(c.callee().id()));
+    }
+
     /** Whether {@code c} sits in {@code n}'s SOURCE position — the object-
      * spine shapes (the same node kinds {@link #objectSpine} walks). */
     private static boolean navigatesSource(TypedSpec n, TypedSpec c) {
@@ -225,8 +232,7 @@ final class Anchors {
                     spaceOf(pa.source()) == Space.OBJECT;
             // ->map with a CLASS-result mapper stays in object space
             case TypedMap m
-                    when Type.classFqn(m.mapper().functionType().result()
-                            .type()) != null ->
+                    when givesObjects(m) ->
                     spaceOf(m.source()) == Space.OBJECT;
             case TypedFrom fr -> spaceOf(fr.source()) == Space.OBJECT;
             // ->cast(@Sub) in chain position re-types the chain (the

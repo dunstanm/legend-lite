@@ -26,6 +26,7 @@ public enum CatalogFeature {
     PROJECTION("q-projection"),
     QUERY_FILTER("q-query-filter"),
     AGGREGATE_IN_GROUP_BY("q4-aggregate-in-a-groupby"),
+    FUNCTION_OVER_A_LIST("q4-function-over-a-list"),
     SEVERAL_SETS("u2-router-union"),
     MERGE("u4-merge-operation"),
     POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance"),

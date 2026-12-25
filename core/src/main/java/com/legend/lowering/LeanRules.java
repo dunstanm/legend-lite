@@ -37,6 +37,9 @@ final class LeanRules {
                 // rules below read: a definition is non-negative only once its dead check's arm is gone, and the
                 // answer's filter is read where this leaves it.
                 s -> KeyedCounts.fold(s, tableKeys),
+                // The check that a joined row is there left out where the value is NULL without it. Before the rules that
+                // read a value's conditions, which these checks are among.
+                PresenceChecks::lean,
                 // A square root's check left out where its operand is non-negative by its definition below, and a
                 // guard that such a check had kept judged again.
                 NonNegative::roots,

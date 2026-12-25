@@ -435,15 +435,22 @@ public final class Pipelines {
         Set<String> filterSlots = new LinkedHashSet<>();
         Set<String> filterNavs = new LinkedHashSet<>();
         collectFilterDemand(pipeline, all, navs.keySet(), filterSlots, filterNavs);
-        if (!filterSlots.isEmpty()) {
-            Set<String> withFilters = new LinkedHashSet<>(demanded);
-            withFilters.addAll(filterSlots);
-            demanded = closeOverConditions(pipeline, withFilters);
-        }
         if (!filterNavs.isEmpty() && targets != null) {
             Set<String> withFilters = new LinkedHashSet<>(demandedNavs);
             withFilters.addAll(filterNavs);
             demandedNavs = withFilters;
+        }
+        // a step's own condition reads the tables joined before it, and those come with the step
+        for (String alias : demandedNavs) {
+            TypedNavigate step = navs.get(alias);
+            if (step != null) {
+                OccurrenceBundling.demandSiblingSlots(step, all, filterSlots);
+            }
+        }
+        if (!filterSlots.isEmpty()) {
+            Set<String> withFilters = new LinkedHashSet<>(demanded);
+            withFilters.addAll(filterSlots);
+            demanded = closeOverConditions(pipeline, withFilters);
         }
         Map<String, String> prefixes = new LinkedHashMap<>();
         Set<String> stripped = new LinkedHashSet<>();
@@ -706,7 +713,7 @@ public final class Pipelines {
                                     UnaryOperator.identity())).toList(),
                             pred.info());
                 }
-                yield new TypedFilter(src, pred, src.info(), TypedFilter.Stamp.NONE /* union arm predicate */);
+                yield f.rebuilt(src, pred, src.info());
             }
             // UNION pipelines: each concatenate branch materializes
             // INDEPENDENTLY (its projection's own slot reads are its demand)

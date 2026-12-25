@@ -129,6 +129,22 @@ final class Fold {
         return null;
     }
 
+    /** {@code e}, a value reduced from rows read in {@code order}: each list and each joined text in it made in that
+     *  order. */
+    static SqlExpr readInOrder(SqlExpr e, java.util.List<SqlSelect.SortKey> order) {
+        if (order.isEmpty()) {
+            return e;
+        }
+        if (e instanceof com.legend.sql.SqlAgg.Reducer r) {
+            return r.orderBy().isEmpty() && (r.fn() == com.legend.sql.SqlAgg.Fn.STRING_AGG
+                    || r.fn() == com.legend.sql.SqlAgg.Fn.LIST)
+                    ? new com.legend.sql.SqlAgg.Reducer(r.fn(), r.args(), r.distinct(), order.stream().map(k ->
+                            new SqlSelect.SortKey(k.expr(), k.ascending(), k.nullOrder(), null)).toList()) : r;
+        }
+        java.util.List<SqlExpr> read = e.children().stream().map(c -> readInOrder(c, order)).toList();
+        return read.equals(e.children()) ? e : e.withChildren(read);
+    }
+
     private static java.util.List<com.legend.sql.OutputCol> widen(
             java.util.List<com.legend.sql.OutputCol> outs) {
         if (outs == null || outs.isEmpty()) {

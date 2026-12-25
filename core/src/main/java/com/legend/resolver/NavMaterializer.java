@@ -486,7 +486,7 @@ final class NavMaterializer {
             TypedSpec tPipe = temporal.temporalTargetPipe(t, target, subChain,
                     temporal.applyJoinTemporalFilters(mat.pipeline(), target,
                             Map.of()));
-            tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
+            tPipe = synthetics.applyToPipe(head, tPipe, target, temporal.within(targetCls, subChain), (p, pred) ->
                     CorrelatedSubselects.predFilteredPipe(p, target,
                             mat.slotPrefixes(), mat.subNavs(), pred));
             var leftRow = com.legend.compiler.element.type.Type
@@ -671,7 +671,8 @@ final class NavMaterializer {
                 if (pred == null || sm == null || cls == null) {
                     return cond;
                 }
-                return assocs.andCorrelatedIntoCondition(cond, pred, t,
+                return assocs.andCorrelatedIntoCondition(temporal,
+                        chainPrefix == null ? midProp : chainPrefix + "." + midProp, cond, pred, t,
                         sources.navTarget(t, cls, ClassSources.stepOf(t, alias), midProp),
                         sm.slotPrefixes());
             }
@@ -705,7 +706,8 @@ final class NavMaterializer {
             String synthProp = midByAlias.get(alias);
             if (synthProp != null) {
                 final NavMat sm2 = subMat;
-                sub = synthetics.applyToPipe(synthProp, sub,
+                sub = synthetics.applyToPipe(synthProp, sub, subTarget,
+                        temporal.within(cls, chainPrefix == null ? synthProp : chainPrefix + "." + synthProp),
                         (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
                                 pp, subTarget,
                                 sm2.slotPrefixes(), sm2.subNavs(),
@@ -963,7 +965,7 @@ final class NavMaterializer {
                     extraSubTails.getOrDefault(prop, List.of()),
                     subChain, hopCtx, synthetics.allPreds(prop));
             final NavMat xm2 = xMat;
-            TypedSpec xPipe = synthetics.applyToPipe(prop, xMat.pipeline(),
+            TypedSpec xPipe = synthetics.applyToPipe(prop, xMat.pipeline(), xCs, temporal.within(xg.classFqn(), subChain),
                     (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
                             pp, xCs, xm2.slotPrefixes(), xm2.subNavs(),
                             pred));

@@ -2025,6 +2025,7 @@ final class Substitution {
                 }
                 yield c.mapChildren(this::rewrite);
             }
+            case com.legend.compiler.spec.typed.TypedSubQuery q -> q.mapChildren(this::rewrite);
             case TypedCollection c -> c.mapChildren(this::rewrite);
             // ->cast(@T) over an object-space value: the cast rides, the
             // source substitutes (the in([...]) family spells casts over
@@ -2760,6 +2761,17 @@ final class Substitution {
                     f.mapChildren(k -> inlineParam(k, param, source));
             case TypedMap m ->
                     m.mapChildren(k -> inlineParam(k, param, source));
+            case com.legend.compiler.spec.typed.TypedSubQuery q -> {
+                if (!Questions.readsVar(q.query(), param)) {
+                    yield q.mapChildren(k -> inlineParam(k, param, source));
+                }
+                if (!(source instanceof TypedVariable row)) {
+                    throw new IllegalStateException("resolver bug: a question asked of '" + param
+                            + "' was put where another value is before it was planned");
+                }
+                yield new com.legend.compiler.spec.typed.TypedSubQuery(row.name(), inlineParam(q.query(), param, row),
+                        q.holes(), q.reads().stream().map(k -> inlineParam(k, param, row)).toList(), q.info());
+            }
             case com.legend.compiler.spec.typed.TypedSortBy sb ->
                     sb.mapChildren(k -> inlineParam(k, param, source));
             case TypedCString ignored -> n;

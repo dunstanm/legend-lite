@@ -191,6 +191,12 @@ final class TemporalFrame {
         return nf.withSpecs(local);
     }
 
+    /** The frame the navigations of a {@code classFqn} object at the end of {@code chain} are read in. */
+    TemporalFrame within(String classFqn, String chain) {
+        TemporalFrame nested = nestedFrame(classFqn, chain);
+        return nested == null ? this : nested;
+    }
+
     TemporalContext root() {
         return root;
     }
