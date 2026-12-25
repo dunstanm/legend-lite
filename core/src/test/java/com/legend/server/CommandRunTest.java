@@ -114,12 +114,12 @@ class CommandRunTest {
                 Ingest desk::Never autoTrigger=true barrier={latest | $latest->filter(r|$r.is_new)->size() == 2}
                 [ N( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
                 """, ", desk::Never");
-        Answer load = load("a,XLON,1\n");
+        Answer load = load("a,XLON,5\n");
         assertEquals(LoadCommand.LANDED, load.code(), load.err());
         assertTrue(load.out().contains(REFRESHED.replace(",read\r\n", ",read,waits_for\r\n")
                 + ",,,,,,,,\"desk::Trades 1, new\"\r\n"), load.out());
         assertEquals(new Answer(RefreshCommand.REFUSED, "", "ERROR: the views of desk::Never wait, and none is refreshed: their"
-                + " barrier does not hold over desk::Trades 1, new (--ignore-barrier refreshes them all the same)\n"),
+                + " barrier does not hold over the last batches of desk::Trades (--ignore-barrier refreshes them all the same)\n"),
                 refresh("desk::Never"));
         assertEquals(new Answer(RefreshCommand.LANDED, REFRESHED + "N,1,false,1,1,0,0,desk::Trades 1\r\n", ""),
                 refresh("desk::Never", RefreshCommand.IGNORE_BARRIER));

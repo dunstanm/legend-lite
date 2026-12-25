@@ -437,7 +437,8 @@ abstract class HistoryViews {
         String lands = FEED + " batchAttributesType=t::Info";
         String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
         HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", lands, rows),
-                new HistoryLoads.Declared("t::Prices", lands, rows), new HistoryLoads.Declared("t::Fallback", lands, rows),
+                new HistoryLoads.Declared("t::Prices", lands, "datasetGroup=prices " + rows),
+                new HistoryLoads.Declared("t::Fallback", lands, "datasetGroup=fallback " + rows),
                 new HistoryLoads.Declared("t::OneDay", "barrier=" + ONE_DAY, waiting("A", "Trades").replace("; ]", "; ")
                         + waiting("B", "Trades", "Prices").substring(2)),
                 new HistoryLoads.Declared("t::Either", "barrier={latest | $latest->filter(r | $r.ingest_path == 't::Trades'"
@@ -459,7 +460,7 @@ abstract class HistoryViews {
         assertEquals(List.of("t::Fallback,whichhaslandednothing", none, trades), waits(p, "t::Every"));
         String said = HistoryLoads.refused("a refresh by hand", () -> p.refresh("t::OneDay"));
         assertTrue(said.contains("the views of t::OneDay wait, and none is refreshed: their barrier does not hold over"
-                + " t::Trades 1, new, saying {") && said.contains("; t::Prices, which has landed nothing"), said);
+                + " the last batches of t::Trades and t::Prices"), said);
         assertEquals(landed.stream().filter(l -> l.contains("a,1")).toList(), p.everything().stream().filter(l ->
                 l.contains("a,1")).toList(), "nothing landed");
 

@@ -2254,7 +2254,7 @@
               "ingest": "feed::Net"
             }
           },
-          "refused": "their barrier does not hold over feed::Buys 1, new, saying",
+          "refused": "their barrier does not hold over the last batches of feed::Buys and feed::Sells",
           "tables": []
         },
         {

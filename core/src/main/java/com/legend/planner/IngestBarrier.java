@@ -148,20 +148,10 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
                 latest)), condition)), new SqlExpr.BoolLit(false));
     }
 
-    /** The refusal of a refresh where {@code waits}, its views' batches named. */
+    /** The refusal of a refresh where {@code waits}. */
     SqlExpr.Case.When refused(SqlExpr waits) {
-        List<SqlExpr> given = new ArrayList<>();
-        for (String feed : feeds) {
-            if (!given.isEmpty()) {
-                given.add(text("; "));
-            }
-            given.add(new SqlExpr.ScalarSubquery(HistoryPlanner.Batch.select(new SqlSource.Subselect(latest, "l", null),
-                    EqSame.ofThePlansOwn(inner("l", IngestBarriers.INGEST_PATH), text(feed)), List.of(
-                            HistoryPlanner.Batch.value("given", SqlType.Scalar.VARCHAR, said())))));
-        }
         return new SqlExpr.Case.When(waits, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
-                RaiseKind.BARRIER_DOES_NOT_HOLD, List.of(text(ingest), given.size() == 1 ? given.getFirst()
-                        : SqlExpr.Call.of(SqlFn.CONCAT, given.toArray(SqlExpr[]::new))))));
+                RaiseKind.BARRIER_DOES_NOT_HOLD, List.of(text(ingest), text(String.join(" and ", feeds))))));
     }
 
     /** {@code landed}, a refresh's answer, with {@link #WAITS_FOR} after its columns; or, where the refresh {@code waits},

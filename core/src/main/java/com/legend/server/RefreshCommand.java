@@ -63,8 +63,7 @@ final class RefreshCommand {
             A refresh that would compute every view by the same function from the same batches lands nothing, and is
             answered with the batch each view was left at: run it as often as you like.
             An ingest's barrier (barrier={latest | ...}) says over which batches its views are refreshed. Where this refresh
-            would land a batch and the barrier does not hold, it lands nothing, names the batches it was given, and exits
-            with 1.
+            would land a batch and the barrier does not hold, it lands nothing and exits with 1.
             Prints, as CSV, a line for each view: its batch's number, whether it had landed already, the rows its
             function gave, the rows it added, changed and ended, and the batch read of each ingest.
             Then goes on, as legend-lite load does, to the ingests marked autoTrigger=true whose views read these
