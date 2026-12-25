@@ -63,10 +63,11 @@ class KerberosPostgresTest {
                     + " CREATE TABLE policed AS SELECT * FROM deals; ALTER TABLE policed ENABLE ROW LEVEL SECURITY;"
                     + " CREATE POLICY own ON policed USING (owner = current_user);"
                     + " CREATE TABLE kept (owner text, item text);"
+                    + " CREATE VIEW slow AS SELECT p.* FROM pg_sleep(11), deals p WHERE owner = 'alice';"
                     + " CREATE VIEW viewed WITH (security_barrier) AS SELECT * FROM deals WHERE owner = " + reader + ";"
                     + " CREATE FUNCTION theirs() RETURNS SETOF deals LANGUAGE sql SECURITY DEFINER AS $$ SELECT * FROM deals"
                     + " WHERE owner = " + reader + " $$; CREATE VIEW called AS SELECT * FROM theirs();"
-                    + " GRANT SELECT ON deals, policed, viewed, called TO alice, bob;"
+                    + " GRANT SELECT ON deals, policed, viewed, called, slow TO alice, bob;"
                     + " GRANT SELECT, INSERT ON kept TO alice, bob");
         }
         alice = KerberosRealm.signIn("alice");
@@ -117,7 +118,7 @@ class KerberosPostgresTest {
     private static HttpRequest.Builder ask(Served.Carried server, String operation, String connection, String query) {
         Map<String, Object> request = new LinkedHashMap<>();
         StringBuilder tables = new StringBuilder();
-        for (String table : List.of("deals", "policed", "viewed", "called", "kept")) {
+        for (String table : List.of("deals", "policed", "viewed", "called", "kept", "slow")) {
             tables.append(" Table ").append(table).append(" (owner VARCHAR(20), item VARCHAR(20))");
         }
         request.put("model", "###Relational\nDatabase t::DB (" + tables + " )\n###Connection\n"
@@ -208,6 +209,12 @@ class KerberosPostgresTest {
         assertEquals(200, written.statusCode(), written.body());
         noSessionLeft();
         assertItems(send(ask(lite, "run", SERVER, items("kept")), "Authorization", ticket(alice)), "b1");
+    }
+
+    /** The sign-in's reads are bounded at 10 seconds, and a query's are not. */
+    @Test
+    void aQueryMayBeSilentForLongerThanASignIn() throws Exception {
+        assertItems(send(ask(lite, "run", SERVER, items("slow")), "Authorization", ticket(alice)), "a1", "a2");
     }
 
     /** Requests of both at once, on the server's several threads: neither ever gets the other's rows. */
