@@ -1,0 +1,119 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.server;
+
+import com.legend.executionplan.DataRef;
+import com.legend.json.Json;
+import com.legend.planner.DeploymentCommand;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A COMMAND ON A DEPLOYMENT, as {@code deployment/plan} is asked for it: an object of one key, the command's name, over
+ * what the command says ({@link DeploymentCommand}), each object closed. A load's file is said by its name, its size and
+ * the SHA-256 of its bytes, which its caller has: nothing here reads one. How its bytes are laid out is its ingest's to
+ * say, so the request says nothing of it.
+ */
+final class CommandRequest {
+
+    private CommandRequest() {
+    }
+
+    /** The command {@code asked} names, else refused by name, kind {@code request}. */
+    static DeploymentCommand read(Json.Obj asked) {
+        only(asked, "a command", "load", "refresh", "deploy");
+        if (asked.fields().size() != 1) {
+            throw new LiteV1Api.MalformedRequest("a command is one of load, refresh and deploy, and this one names "
+                    + (asked.fields().isEmpty() ? "none" : String.join(" and ", asked.fields().keySet())));
+        }
+        if (asked.has("load")) {
+            return load(object(asked.get("load"), "a load"));
+        }
+        if (asked.has("refresh")) {
+            Json.Obj refresh = object(asked.get("refresh"), "a refresh");
+            only(refresh, "a refresh", "ingest", "mayBeEmpty");
+            return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"));
+        }
+        only(object(asked.get("deploy"), "a deploy"), "a deploy");
+        return new DeploymentCommand.Deploy();
+    }
+
+    private static DeploymentCommand load(Json.Obj load) {
+        only(load, "a load", "ingest", "files", "mayBeEmpty", "request");
+        Map<String, DataRef> files = new LinkedHashMap<>();
+        for (Json.Node each : list(load, "a load", "files")) {
+            Json.Obj file = object(each, "a load's file");
+            only(file, "a load's file", "dataset", "name", "size", "digest");
+            String dataset = text(file, "a load's file", "dataset");
+            if (files.put(dataset, reference(file)) != null) {
+                throw new LiteV1Api.MalformedRequest("a load names two files for " + dataset);
+            }
+        }
+        return new DeploymentCommand.Load(text(load, "a load", "ingest"), files, mayBeEmpty(load, "a load"),
+                load.has("request") ? text(load, "a load", "request") : null);
+    }
+
+    /** {@code file} as a plan names it. Its format is the one that says nothing: its ingest's stands. */
+    private static DataRef reference(Json.Obj file) {
+        String name = text(file, "a load's file", "name");
+        String digest = text(file, "a load's file", "digest");
+        if (!(file.getOr("size", null) instanceof Json.Num size) || !size.isInteger()) {
+            throw new LiteV1Api.MalformedRequest("a load's file names its size, a whole number of bytes: " + name);
+        }
+        try {
+            return new DataRef(DataRef.Namespace.HOST, name, digest, size.longValue(), DataRef.Csv.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    private static Set<String> mayBeEmpty(Json.Obj command, String what) {
+        Set<String> datasets = new LinkedHashSet<>();
+        if (command.has("mayBeEmpty")) {
+            for (Json.Node dataset : list(command, what, "mayBeEmpty")) {
+                if (!(dataset instanceof Json.Str name)) {
+                    throw new LiteV1Api.MalformedRequest(what + "'s mayBeEmpty is not a list of datasets' names");
+                }
+                datasets.add(name.value());
+            }
+        }
+        return datasets;
+    }
+
+    private static Json.Obj object(Json.Node value, String what) {
+        if (value instanceof Json.Obj o) {
+            return o;
+        }
+        throw new LiteV1Api.MalformedRequest(what + " is not a JSON object");
+    }
+
+    private static List<Json.Node> list(Json.Obj o, String what, String key) {
+        if (o.getOr(key, null) instanceof Json.Arr list) {
+            return list.items();
+        }
+        throw new LiteV1Api.MalformedRequest(what + " names no list of " + key);
+    }
+
+    private static String text(Json.Obj o, String what, String key) {
+        if (o.getOr(key, null) instanceof Json.Str text) {
+            return text.value();
+        }
+        throw new LiteV1Api.MalformedRequest(what + " names no " + key + ", a text");
+    }
+
+    /** {@code o}'s keys are among {@code keys}, any other refused by name. */
+    private static void only(Json.Obj o, String what, String... keys) {
+        Set<String> allowed = Set.of(keys);
+        for (String key : o.fields().keySet()) {
+            if (!allowed.contains(key)) {
+                throw new LiteV1Api.MalformedRequest(what + " has no key " + key + " (it holds "
+                        + (keys.length == 0 ? "none" : String.join(", ", keys)) + ")");
+            }
+        }
+    }
+}

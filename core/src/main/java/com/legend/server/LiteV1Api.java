@@ -264,19 +264,44 @@ public final class LiteV1Api {
      * case each, as the server's surface census reads them ({@code PlannerSurfaceTest}).
      */
     public static String operate(String path, String request, Models models, Plans plans) {
+        return switch (asked(path, request, plans)) {
+            case Asked.Answered a -> a.json();
+            case Asked.OnModel m -> models.with(m.text(), m.use());
+        };
+    }
+
+    /** An operation, its request read: answered already, or what it does with the model its request gives as text. */
+    private sealed interface Asked {
+
+        record Answered(String json) implements Asked {
+        }
+
+        record OnModel(String text, java.util.function.Function<com.legend.compiler.element.ModelContext, String> use)
+                implements Asked {
+        }
+    }
+
+    private static Asked onModel(Request in,
+            java.util.function.Function<com.legend.compiler.element.ModelContext, String> use) {
+        return new Asked.OnModel(text(in, "model"), use);
+    }
+
+    /** The operation at {@code path}, its request read. */
+    private static Asked asked(String path, String request, Plans plans) {
         String body = request;
         return switch (path) {
             case "/api/lite/v1/model/check" -> {
                 Request in = read(body, "a model/check request", java.util.Set.of(), "model");
-                yield LiteV1Planning.modelCheck(text(in, "model"));
+                yield new Asked.Answered(LiteV1Planning.modelCheck(text(in, "model")));
             }
             case "/api/lite/v1/model/elements" -> {
                 Request in = read(body, "a model/elements request", java.util.Set.of("kinds"), "model");
-                yield LiteV1Planning.modelElements(text(in, "model"), in.has("kinds") ? texts(in, "kinds") : null);
+                yield new Asked.Answered(LiteV1Planning.modelElements(text(in, "model"), in.has("kinds") ? texts(in,
+                        "kinds") : null));
             }
             case "/api/lite/v1/query/parse" -> {
                 Request in = read(body, "a query/parse request", java.util.Set.of(), "text");
-                yield LiteV1Planning.queryParse(text(in, "text"));
+                yield new Asked.Answered(LiteV1Planning.queryParse(text(in, "text")));
             }
             case "/api/lite/v1/query/print" -> {
                 Request in = read(body, "a query/print request", java.util.Set.of("style"), "query");
@@ -284,33 +309,39 @@ public final class LiteV1Api {
                 // object, then the style, and only then the query read
                 int query = objectAt(in, "query");
                 PureComposer.Style style = LiteV1Planning.printStyle(in.has("style") ? text(in, "style") : "pretty");
-                yield LiteV1Planning.queryPrint(ProtocolReader.lambda(in.body, query, REQUEST), style);
+                yield new Asked.Answered(LiteV1Planning.queryPrint(ProtocolReader.lambda(in.body, query, REQUEST), style));
             }
             case "/api/lite/v1/query/type" -> {
                 Request in = read(body, "a query/type request", java.util.Set.of(), "model", "query");
                 LambdaFunction query = lambda(in, "query");
-                yield models.with(text(in, "model"), ctx -> LiteV1Planning.queryType(ctx, query));
+                yield onModel(in, ctx -> LiteV1Planning.queryType(ctx, query));
             }
             case "/api/lite/v1/query/plan" -> {
                 Request in = read(body, "a query/plan request", java.util.Set.of(), "model", "query", "runtime");
                 LambdaFunction query = lambda(in, "query");
                 String runtime = text(in, "runtime");
-                yield models.with(text(in, "model"), ctx -> LiteV1Planning.queryPlan(ctx, query, runtime, plans));
+                yield onModel(in, ctx -> LiteV1Planning.queryPlan(ctx, query, runtime, plans));
             }
-            case "/api/lite/v1/model/createClass" ->
-                    Json.toCompact(ModelChanges.createClass(requestObject(body, "a model action's request")));
-            case "/api/lite/v1/model/createAssociation" ->
-                    Json.toCompact(ModelChanges.createAssociation(requestObject(body, "a model action's request")));
-            case "/api/lite/v1/model/createDataSpace" ->
-                    Json.toCompact(ModelChanges.createDataSpace(requestObject(body, "a model action's request")));
+            case "/api/lite/v1/deployment/plan" -> {
+                Request in = read(body, "a deployment/plan request", java.util.Set.of(), "model", "deployment", "command");
+                String deployment = text(in, "deployment");
+                com.legend.planner.DeploymentCommand command = CommandRequest.read(object(in, "command"));
+                yield onModel(in, ctx -> LiteV1Planning.deploymentPlan(ctx, deployment, command));
+            }
+            case "/api/lite/v1/model/createClass" -> new Asked.Answered(
+                    Json.toCompact(ModelChanges.createClass(requestObject(body, "a model action's request"))));
+            case "/api/lite/v1/model/createAssociation" -> new Asked.Answered(
+                    Json.toCompact(ModelChanges.createAssociation(requestObject(body, "a model action's request"))));
+            case "/api/lite/v1/model/createDataSpace" -> new Asked.Answered(
+                    Json.toCompact(ModelChanges.createDataSpace(requestObject(body, "a model action's request"))));
             case "/api/lite/v1/ts/item" -> {
                 Request in = read(body, "a ts/item request", java.util.Set.of(), "text");
-                yield tsItemOf(text(in, "text"));
+                yield new Asked.Answered(tsItemOf(text(in, "text")));
             }
             case "/api/lite/v1/ts/statement" -> {
                 Request in = read(body, "a ts/statement request", java.util.Set.of(), "model", "query");
                 LambdaFunction query = lambda(in, "query");
-                yield models.with(text(in, "model"), ctx -> tsStatement(ctx, query));
+                yield onModel(in, ctx -> tsStatement(ctx, query));
             }
             // every other path, in lite's own words (B7, the orchestrator's ruling (3) of 2026-11-17: the product names
             // nothing engine-shaped, not even its paths' prefix; with the edge mounted, the edge serves legend-engine's)

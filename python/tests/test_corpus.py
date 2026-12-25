@@ -46,6 +46,25 @@ class Corpus(unittest.TestCase):
         self.assertGreater(refusals, 0, "the corpus holds refusals too: none came back as one")
         print(f"{len(queries)} answers identical to the JVM, {refusals} of them refusals")
 
+    def test_every_command_on_a_deployment_is_planned_as_the_jvm_plans_it(self):
+        # deployment/plan: each line a request but its model, a load, a refresh, a deploy or a refusal
+        model = Path(os.environ["LEGEND_LITE_CORPUS_COMMANDS_MODEL"]).read_text()
+        commands = [
+            l.split("\t", 1) for l in Path(os.environ["LEGEND_LITE_CORPUS_COMMANDS"]).read_text().split("\n") if l
+        ]
+        jvm = dict(
+            re.findall(
+                r"<<<([^>]+)>>>\n([\s\S]*?)\n<<<END>>>\n",
+                Path(os.environ["LEGEND_LITE_JVM_COMMAND_ANSWERS"]).read_text(),
+            )
+        )
+        self.assertEqual([name for name, _ in commands], list(jvm))
+        self.assertEqual({"OK", "ERR"}, {a.split("\n", 1)[0] for a in jvm.values()})
+        for name, command in commands:
+            with self.subTest(name):
+                request = _json.dumps({"model": model, **_json.loads(command)})
+                self.assertEqual(library().call("lite_deployment_plan", request), jvm[name])
+
     def test_every_answer_over_the_model_held_is_the_jvms(self):
         # a DataCube planner's held plan, as the headless host answers it (lite_query_plan_held over
         # Boundary.queryPlanHeld): the model compiled once, each query planned against it, the same answers

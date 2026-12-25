@@ -1502,6 +1502,11 @@ class JavaEvalLedgerTest {
                             // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
                             // value computed
                             "RefreshCommand.java",
+                            // 2026-12-25, lite's API's deployment/plan
+                            // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): the command
+                            // of its request read, each file by the name, size and digest its caller says -- no file
+                            // opened, no session, no JDBC, no value computed
+                            "CommandRequest.java",
                             // 2026-12-24, the server program's `generate-java` (the Java class generator, PR #482,
                             // docs/designs/2026-12-24-java-classes-from-a-model.md): its command line read, the model
                             // compiled, and the generator's source written under a folder -- it reads the model's

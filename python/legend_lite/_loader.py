@@ -60,6 +60,7 @@ _ARITY = {
     "lite_query_print": 1,
     "lite_query_type": 1,
     "lite_query_plan": 1,
+    "lite_deployment_plan": 1,
     "lite_model_create_class": 1,
     "lite_model_create_association": 1,
     "lite_model_create_data_space": 1,
