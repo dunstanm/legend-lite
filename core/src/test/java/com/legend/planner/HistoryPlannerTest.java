@@ -256,11 +256,19 @@ class HistoryPlannerTest {
                 "t::Trades", "t::File");
         assertEquals(document(ctx, one), document(turned, "{'fee': 0.1, 'rate': 1, 'at': '2026-12-24T17:30',"
                 + " 'day': '2026-12-24'}"));
+        for (String[] number : new String[][] {{"100", "100"}, {"1e2", "100"}, {"0.0", "0"}, {"-2.50", "-2.5"},
+            {"12345678901234.56", "12345678901234.56"}}) {
+            assertEquals("{\"day\":\"2026-12-24\",\"fee\":" + number[1] + "}", document(ctx, "{'day': '2026-12-24', 'fee': "
+                    + number[0] + "}").text());
+        }
         Map<String, String> refused = new LinkedHashMap<>();
         // what a database would not read back
         refused.put("{'day': '+12026-12-24'}", "which is no StrictDate");
         refused.put("{'day': '2026-12-24', 'at': '2026-12-24T17:30:00.123456789'}", "which is no DateTime");
-        refused.put("{'day': '2026-12-24', 'rate': 1e400}", "which is no Float");
+        for (String more : List.of("1e400", "12345678901234567890", "12345678901234567.89", "123456789.123456789")) {
+            refused.put("{'day': '2026-12-24', 'fee': " + more + "}", "which is no Decimal a batch's record keeps (it has"
+                    + " more digits than a double)");
+        }
         refused.put("{}", "it says no day, which a t::Info always has");
         refused.put("{'day': null}", "it says no day, which a t::Info always has");
         refused.put("{'day': '2026-12-24', 'dya': 1}", "t::Info has no property dya (it has day, at, upTo, session,");
