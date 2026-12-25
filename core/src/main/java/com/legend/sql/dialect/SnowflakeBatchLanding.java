@@ -271,7 +271,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     /** A CSV file's first line is its columns' names in their order: one sent in parts has its header in each. A
-     *  Parquet file has its columns by their names, in any order, each of what its column holds. */
+     *  Parquet file has its dataset's columns by their names, in any order, each of what its column holds. */
     private String header(Sent sent) {
         if (sent.file() instanceof Delivered.Parquet) {
             StringBuilder check = new StringBuilder("SELECT CASE");
@@ -281,10 +281,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                         .append(literal(types(held))).append(") THEN 1 END) = 0 THEN ")
                         .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, sent.file().name(), c.name(), held.words));
             }
-            return check.append(" WHEN COUNT(*) <> ").append(sent.columns().size()).append(" THEN ")
-                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, sent.file().name())).append(" ELSE NULL END FROM TABLE("
-                            + "INFER_SCHEMA(LOCATION => ").append(literal(place(sent))).append(", FILE_FORMAT => ")
-                    .append(literal(PARQUET_NAMED)).append(")); ").toString();
+            return check.append(" ELSE NULL END FROM TABLE(INFER_SCHEMA(LOCATION => ").append(literal(place(sent)))
+                    .append(", FILE_FORMAT => ").append(literal(PARQUET_NAMED)).append(")); ").toString();
         }
         List<String> names = sent.columns().stream().map(SqlDdl.Column::name).toList();
         return "SELECT CASE WHEN COUNT(CASE WHEN " + IntStream.range(0, names.size()).mapToObj(i -> "$" + (i + 1) + " = "
