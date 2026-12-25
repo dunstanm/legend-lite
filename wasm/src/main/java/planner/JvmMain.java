@@ -17,8 +17,8 @@ import java.nio.file.Path;
  * TSV line is {@code name<TAB>query}: Pure text, or with {@code json} the lambda's
  * protocol JSON ({@code queryPlanOrError} alone, over {@link Boundary#queryPlan}). Or {@code JvmMain commands
  * <model-file> <commands-tsv> <out-file>}, each line's rest a {@code deployment/plan} request but its model
- * ({@code deploymentPlanOrError}); or {@code JvmMain files <files-tsv> <out-file>}, each line's rest a file's step and,
- * after another tab, the file's text as JSON ({@code fileLinesOrError}). The output is one block per line,
+ * ({@code deploymentPlanOrError}); or {@code JvmMain files <files-tsv> <out-file>}, each line's rest a file's name and
+ * format and, after another tab, the file's text as JSON ({@code fileLinesOrError}). The output is one block per line,
  * {@code <<<name>>>\n<answer>\n<<<END>>>\n}, in the TSV's order.
  *
  * <p>It does not time anything. A build action shares its machine with every
@@ -70,7 +70,7 @@ public final class JvmMain {
                 + request.substring(1)));
     }
 
-    /** {@code fileLinesOrError} of a file's step and its text. */
+    /** {@code fileLinesOrError} of a file's name and format, and its text. */
     static String file(String asked) {
         int tab = asked.indexOf('\t');
         byte[] bytes = com.legend.json.Json.parseObject("{\"text\":" + asked.substring(tab + 1) + "}").getString("text")

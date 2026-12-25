@@ -96,7 +96,7 @@ final class DataLoads {
             // the edge's
             throw DataError.fileTooLarge(e.path(), e.bytes(), e.characters(), e.limitMegabytes(), e);
         }
-        return CsvAsWritten.readBy(database, ref, bytes);
+        return CsvAsWritten.readBy(database, ref.name(), ref.format(), bytes);
     }
 
     private static InputStream opened(DataRef ref, DataStores stores) {

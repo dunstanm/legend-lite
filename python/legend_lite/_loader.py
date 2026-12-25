@@ -38,7 +38,7 @@ _ARITY = {
     "lite_query_type_held": 2,
     "lite_file_load": 1,
     "lite_remote_mount": 1,
-    # a file's lines checked as they are about to be sent: the step of its plan, and the file's path
+    # a file's lines checked as they are about to be sent: its name and format, and its path
     "lite_file_lines": 2,
     # a snapshot's stream and a frame's attach, as plans (the user's ruling of 2026-11-11)
     "lite_snap_stream": 1,

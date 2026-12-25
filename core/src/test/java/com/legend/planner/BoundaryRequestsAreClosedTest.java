@@ -130,11 +130,8 @@ class BoundaryRequestsAreClosedTest {
                         "location", obj("url", "https://example.com/a.parquet"), "format", "parquet",
                         "credentials", obj("name", "s3", "fields", List.of("KEY_ID", "SECRET")))),
                 new Case("fileLines", r -> planner.Boundary.fileLines(r, java.io.InputStream.nullInputStream()), obj(
-                        "databaseType", "DuckDB", "step", obj("_type", "file", "ref", obj("namespace", "HOST", "name",
-                                "people.csv", "digest", "ab".repeat(32), "size", 10, "format", obj("_type", "csv",
-                                        "delimiter", ",", "escape", "\\", "header", true)), "delivery", obj("_type",
-                                                "reads", "statements", List.of("SELECT 1"), "after", List.of()),
-                                "sizeLimitMegabytes", 1))),
+                        "databaseType", "DuckDB", "name", "people.csv", "format", obj("_type", "csv", "delimiter", ",",
+                                "quote", "\"", "escape", "\\", "header", true))),
                 new Case("remoteMount, a bearer URL", planner.Boundary::remoteMount, obj("databaseType", "DuckDB",
                         "location", obj("bearer", "signed", "shown", "https://example.com/a.parquet"),
                         "format", "parquet")),
@@ -227,7 +224,9 @@ class BoundaryRequestsAreClosedTest {
         // the count pins the walk itself: an object dropped from a case would shrink it. 52 -> 56 (2026-12-18, phase 4
         // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each. 56 -> 57
         // (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): its fifth, a model's tables. 57 -> 58
-        // (2026-12-22, PR #430's review: DataCube opened no class its mapping maps in part): a class's mapped properties
-        assertEquals(58, refused, "the objects walked");
+        // (2026-12-22, PR #430's review: DataCube opened no class its mapping maps in part): a class's mapped properties.
+        // 58 -> 60 (2026-12-25, step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a file's lines, and
+        // the format they are in
+        assertEquals(60, refused, "the objects walked");
     }
 }

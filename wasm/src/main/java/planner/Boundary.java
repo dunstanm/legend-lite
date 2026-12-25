@@ -232,21 +232,19 @@ public final class Boundary {
     /**
      * A FILE'S LINES CHECKED, as Java's runner checks them on their way to a database (docs/designs/
      * 2026-12-25-load-and-refresh-from-anywhere.md, step 7), for a runner beside this module: {@code request} is
-     * {@code {"databaseType", "step"}}, the step of its plan that sends the file, and {@code bytes} are the file's, read
-     * only where that database could take a line of it, without an error, for another than it is
+     * {@code {"databaseType", "name", "format"}}, the file's name and its format as its plan says them, and {@code bytes}
+     * are the file's, read only where that database could take a line of it, without an error, for another than it is
      * ({@link com.legend.executionplan.CsvAsWritten}). Nothing is planned here and nothing is answered: the file passes, or
      * it is refused in the words Java's runner has for it.
      */
     public static String fileLines(String request, java.io.InputStream bytes) {
         com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
-        only(in, "a file's lines", "databaseType", "step");
-        if (!(com.legend.executionplan.PlanJson.loadStepOf(in.getObj("step"))
-                instanceof com.legend.executionplan.ExecutionPlan.LoadStep.File file)) {
-            throw new IllegalArgumentException("a file's lines are those of a load's step that sends a file");
-        }
+        only(in, "a file's lines", "databaseType", "name", "format");
+        com.legend.json.Json.Obj format = in.getObj("format");
+        only(format, "a file's format", "_type", "delimiter", "quote", "escape", "header", "skipped");
         java.io.InputStream checked = com.legend.executionplan.CsvAsWritten.readBy(
                 com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.named(in.getString("databaseType"))),
-                file.ref(), bytes);
+                in.getString("name"), com.legend.executionplan.PlanJson.formatOf(format), bytes);
         if (checked != bytes) {
             byte[] passed = new byte[1 << 16];
             try {

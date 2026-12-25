@@ -279,12 +279,12 @@ def _checked(ref: Mapping[str, Any], files: Mapping[str, Path]) -> Iterator[str]
 
 @runs("a deployment's command")
 def run_command(
-    plan: PlanText, database: Database, files: Mapping[str, Path], lines: Callable[[dict[str, Any], str], None]
+    plan: PlanText, database: Database, files: Mapping[str, Path], lines: Callable[[Mapping[str, Any], str], None]
 ) -> list[dict[str, Any]]:
     """A load's, a refresh's or a deploy's plan run on ``database``, a DuckDB session of its own: its steps in order in
     its target's transaction, all of them or none, and its answer's rows once it has committed, each by its columns'
-    names. ``files``: each file its loads read, by its SHA-256. ``lines`` checks one before it is read: given the step that
-    delivers it and its path, it refuses a line the database would take for another. Run again where another writer clashed
+    names. ``files``: each file its loads read, by its SHA-256. ``lines`` checks one before it is read: given it as its
+    plan names it and its path, it refuses a line the database would take for another. Run again where another writer clashed
     with it, as Java's runner does: it was taken back whole, and its answer was told to nobody."""
     steps, target = _command(_plan_of(plan))
     answer: list[dict[str, Any]] = []
@@ -295,7 +295,7 @@ def run_command(
             return
         ref, delivery = part["ref"], part["delivery"]
         with _checked(ref, files) as path:
-            lines(part, path)
+            lines(ref, path)
             try:
                 for sql in all_from_plan(delivery["statements"]):
                     send(database, sql, [path], delivery.get("sites")).fetchall()

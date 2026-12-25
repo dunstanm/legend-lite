@@ -73,7 +73,7 @@ export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: Plan
         },
       }, { files: {
         located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)),
-        lines: (step) => check.fileLines(on.engine.databaseType, step, registered.get((step as { readonly ref: { readonly digest: string } }).ref.digest)!.bytes),
+        lines: (ref) => check.fileLines(on.engine.databaseType, ref, registered.get(ref.digest)!.bytes),
       } }));
       if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
       return { ...answered, kept: IN_THIS_TAB };

@@ -367,7 +367,7 @@ interface StreamStep {
 /** A statement whose `?`s the host binds (PlanJson's `bound`): its effect the database's, or the connection's. */
 interface BoundStep { readonly _type: 'bound'; readonly sql: string; readonly reach: 'DATABASE' | 'CONNECTION'; readonly binds: readonly Bind[] }
 
-interface DataRef {
+export interface DataRef {
   readonly namespace: string; readonly name: string; readonly digest: string; readonly size: number;
   readonly format: { readonly _type: string; readonly escape?: string; readonly skipped?: number };
 }
@@ -516,9 +516,9 @@ async function digestOf(text: string): Promise<{ readonly digest: string; readon
  */
 export interface HostFiles {
   located(ref: { readonly name: string; readonly digest: string; readonly size: number }): Promise<string>;
-  /** The file that a load's `step` sends, refused at a line its database would take for another. A host that has no such
-   *  check is sent no file whose lines databases do not all read alike. */
-  readonly lines?: (step: object) => Promise<void>;
+  /** The file `ref`, refused at a line its database would take for another. A host that has no such check is sent no file
+   *  whose lines databases do not all read alike. */
+  readonly lines?: (ref: DataRef) => Promise<void>;
 }
 
 /** `bytes`' SHA-256, lowercase hex: a host's file's digest, as its plan names it (WebCrypto in every host). */
@@ -655,7 +655,7 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
       if (files === undefined) throw new PlanRefusal(`the file '${ref.name}' is a host's own, and this run was given no host's files`);
       if (delivery._type !== 'reads') throw new PlanRefusal(`a file's delivery is its database's reading of it, not ${delivery._type}`);
       const at = await files.located(ref);
-      await linesCheck(ref, files)?.(step);
+      await linesCheck(ref, files)?.(ref);
       try {
         for (const statement of delivery.statements) {
           try {

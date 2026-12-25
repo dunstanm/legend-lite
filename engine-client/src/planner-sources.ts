@@ -52,9 +52,9 @@ export interface DeploymentSource {
 
 /** What checks the lines of a file a runner is about to send: Java's own routine, in the module (WasmGrammar). */
 export interface FileLinesCheck {
-  /** Refused where a `databaseType` would take a line of `bytes`, without an error, for another than it is; `step`: the
-   *  step of a plan that sends the file. */
-  fileLines(databaseType: string, step: object, bytes: Uint8Array): Promise<void>;
+  /** `file`, its name and its format as a plan says them, refused where a `databaseType` would take a line of its `bytes`,
+   *  without an error, for another than it is. */
+  fileLines(databaseType: string, file: { readonly name: string; readonly format: object }, bytes: Uint8Array): Promise<void>;
 }
 
 /** Where a project's own database's statements come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */

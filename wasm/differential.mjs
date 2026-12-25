@@ -34,7 +34,7 @@ const queries = lines('./corpus/queries.tsv');
 // the commands on a deployment, each a deployment/plan request but its model
 const deploymentModel = readFileSync(here('./corpus/commands.pure'), 'utf8');
 const commands = lines('./corpus/commands.tsv');
-// files whose lines a runner is about to send: each its plan's step and its text, as JSON
+// files whose lines a runner is about to send: each its name and format, and its text, as JSON
 const files = lines('./corpus/files.tsv');
 /** `bytes` as the module reads a file (planner.PageFile), in pieces small enough that a line is cut between two. */
 const pieces = (bytes, at = 0) => ({ next: () => (at >= bytes.length ? null : String.fromCharCode(...bytes.subarray(at, at += 7))) });

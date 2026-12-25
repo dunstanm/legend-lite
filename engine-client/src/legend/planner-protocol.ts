@@ -69,8 +69,8 @@ export type RequestBody =
   | { readonly kind: LiteOperation; readonly request: string }
   // a host's own file read into its database, as a plan (B3): the request's JSON (Boundary.fileLoad)
   | { readonly kind: 'fileLoad'; readonly request: string }
-  // a file's lines checked by the runner that is about to send it (Boundary.fileLines): the step of its plan that does and
-  // the database, and the file's bytes. It plans nothing (plan-guard.ts NOT_PLANNING)
+  // a file's lines checked by the runner that is about to send it (Boundary.fileLines): its name and format as its plan says
+  // them and the database, and the file's bytes. It plans nothing (plan-guard.ts NOT_PLANNING)
   | { readonly kind: 'fileLines'; readonly request: string; readonly bytes: Uint8Array }
   // a remote file mounted, as a plan (B3's Q3): the request's JSON, names and fields only (Boundary.remoteMount)
   | { readonly kind: 'remoteMount'; readonly request: string }

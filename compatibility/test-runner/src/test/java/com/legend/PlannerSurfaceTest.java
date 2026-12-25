@@ -233,10 +233,12 @@ class PlannerSurfaceTest {
                     DATA_REFERENCE, "digest", DATA_REFERENCE, "size", VALUE, "format", OPTION, "into", OBJECT,
                     "table", NAME, "model", MODEL_TEXT, "database", NAME, "schema", NAME)),
             // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a file's lines checked for the
-            // runner that is about to send it -- the plan's own step that sends it, and the file's bytes, which pass or
+            // runner that is about to send it -- its name and format as the plan says them, and its bytes, which pass or
             // refuse the file: nothing is planned of either, and nothing answered
             new Door("fileLines", List.of(p("request", REQUEST), new Param("bytes", java.io.InputStream.class, VALUE)),
-                    new TreeMap<>(fields("databaseType", NAME, "step", PLAN_DATA))),
+                    new TreeMap<>(fields("databaseType", NAME, "name", DATA_REFERENCE, "format", OBJECT, "_type", OPTION,
+                            "delimiter", OPTION, "quote", OPTION, "escape", OPTION, "header", OPTION, "skipped",
+                            OPTION))),
             // a remote file mounted: names and fields only, an address with no token
             door("remoteMount", p("request", REQUEST), fields("databaseType", NAME, "view", NAME, "location", OBJECT,
                     "url", DATA_REFERENCE, "bearer", DATA_REFERENCE, "shown", DATA_REFERENCE, "format", OPTION,
