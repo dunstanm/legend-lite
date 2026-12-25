@@ -270,6 +270,19 @@ def file_lines(database_type: str) -> Callable[[Mapping[str, Any], str], None]:
     return check
 
 
+def file_parts() -> Callable[[Mapping[str, Any], str], tuple[int, list[tuple[int, int, int]]]]:
+    """What cuts a large CSV file for a runner that sends it in parts, given its format as its plan says it and its path: how
+    many bytes of the file's top each part after the first begins with, and each part's first byte, its end, and how many of
+    the file's lines its own come after. By the routine Java's runner cuts one with. Made before a run, and asked inside it."""
+    refusal_kinds()  # a refusal is told by these, which are not asked for inside a run
+
+    def cut(format_: Mapping[str, Any], path: str) -> tuple[int, list[tuple[int, int, int]]]:
+        said = _json.loads(_answer(library().call("lite_file_parts", _json.dumps({"format": format_}), path)))
+        return said["top"], [(start, stop, after) for start, stop, after in said["parts"]]
+
+    return cut
+
+
 def read_plan_data(plan: dict[str, Any]) -> Plan:
     """``query/plan``'s plan (PlanJson) as a Plan: its typed result's statement, its columns each its name and Pure
     type, its payloads, declared parameters and slots (``plan_binding``), the raises its statement can send declared

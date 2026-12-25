@@ -471,8 +471,9 @@ test_suite(
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
         # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
-        # DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
         "//python:deployment_postgres_test",
+        "//python:deployment_snowflake_test",
         "//python:deployment_test",
         # the edge's Python tests, the one target that takes //python:edge (legend-engine's routes on); found in no lane by
         # CI's lane guard on PR #118 (PR #118 fix round, 2026-11-18)
@@ -956,6 +957,8 @@ test_suite(
         "//pct:pct_channel_b_snowflake",
         "//pct:pct_databricks",
         "//pct:pct_snowflake",
+        # the same commands sent to the account from Python: its credentials and its cost
+        "//python:deployment_snowflake_live_test",
         # the stress corpus through legend-engine at the pinned release (2026-10-21, Bazel workplan P3-25 as
         # docs/STRESS_CORPUS_PLAN_2026_10_19.md Phase 0): sharded, hours of CPU; run on a corpus or quarantine change
         # and on a legend-engine bump
@@ -1287,7 +1290,7 @@ test_suite(
 )
 
 # Snowflake's history loads, its data products' access points deployed as views there, and the same commands sent from a
-# page, their cases at once
+# page and from Python, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1296,6 +1299,7 @@ test_suite(
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
         "//engine-client:snowflake_live_test",
+        "//python:deployment_snowflake_live_test",
     ],
 )
 

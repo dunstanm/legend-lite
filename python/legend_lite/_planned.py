@@ -21,9 +21,12 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import warnings
+import zlib
 from collections import OrderedDict
-from collections.abc import Container, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
 
 from ._raised import declare_sites, worded
@@ -403,8 +406,9 @@ class Database:
 
     __slots__ = ("_began", "_con")
 
-    # how a load's file reaches this database (PlanJson's deliveries): it reads the file by its path, or is sent its bytes
-    delivery: ClassVar[str] = "reads"
+    # how a load's file reaches this database (PlanJson's deliveries): it reads the file by its path, or is sent its bytes,
+    # or reads it where it is
+    deliveries: ClassVar[tuple[str, ...]] = ("reads",)
 
     def __init__(self, connection: Any) -> None:
         if isinstance(connection, (Database, Result)):
@@ -464,9 +468,9 @@ class Database:
         _framed("a stream landed")
         self._con.from_arrow(reader).create(table if schema is None else f"{schema}.{table}")
 
-    def copy_in(self, statement: Any, path: str) -> None:
-        """The file at ``path`` sent after ``statement``, a plan's own: a database's on another machine (Postgres)."""
-        raise NotPlanned(f"this database reads the file {path!r} by its path: none of its bytes are sent")
+    def copy_in(self, statement: Any, ref: Mapping[str, Any], path: str) -> None:
+        """The file ``ref``, held at ``path``, sent as ``statement`` says, a plan's own: a database's on another machine."""
+        raise NotPlanned(f"this database reads the file '{ref['name']}' by its path: none of its bytes are sent")
 
     def _send_planned(
         self, sql: PlannedSql, params: Sequence[Any] | None, sites: list[dict[str, Any]] | None = None
@@ -505,7 +509,7 @@ class Postgres(Database):
 
     __slots__ = ()
 
-    delivery: ClassVar[str] = "copies"
+    deliveries: ClassVar[tuple[str, ...]] = ("copies",)
 
     def __init__(self, connection: Any) -> None:
         from psycopg import IsolationLevel
@@ -529,13 +533,98 @@ class Postgres(Database):
         cursor.execute(sql)
         return cursor if cursor.description is not None else _NoRows()
 
-    def copy_in(self, statement: Any, path: str) -> None:
-        """The file at ``path`` sent as it is after ``statement``, a plan's ``COPY ... FROM STDIN``."""
+    def copy_in(self, statement: Any, ref: Mapping[str, Any], path: str) -> None:
+        """The file sent as it is after ``statement``, a plan's ``COPY ... FROM STDIN``."""
         sql = require(statement, "the database")
         _framed("a file sent")
         with open(path, "rb") as file, self._con.cursor() as cursor, cursor.copy(sql) as copy:
             while part := file.read(1 << 16):
                 copy.write(part)
+
+
+class SnowflakeRefused(RuntimeError):
+    """What Snowflake refuses a statement with, in its own words; the connector's error is its cause."""
+
+
+class Snowflake(Database):
+    """A session of a deployment's command on a Snowflake account: a connection of Snowflake's own connector, which its caller
+    opened, as whoever runs the command. The transaction is the plan's own, inside its text, and a file's bytes go to the
+    stage its plan names, a large CSV file in parts, several at a time: a warehouse reads as many files at once as it has
+    processors. ``cut``: where a file is cut, given its format and its path (``compiler.file_parts``)."""
+
+    __slots__ = ("_cut",)
+
+    deliveries: ClassVar[tuple[str, ...]] = ("copies", "located")
+    _AT_ONCE = 8
+
+    def __init__(
+        self, connection: Any, cut: Callable[[Mapping[str, Any], str], tuple[int, list[tuple[int, int, int]]]]
+    ) -> None:
+        super().__init__(connection)
+        self._cut = cut
+
+    def begin(self) -> None:
+        _framed("a transaction begun")
+
+    def commit(self) -> None:
+        _framed("a transaction committed")
+
+    def rollback(self) -> None:
+        _framed("a transaction rolled back")
+
+    def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
+        from snowflake.connector import Error, SnowflakeCursor
+
+        if params:
+            raise NotPlanned("a command's statement on Snowflake takes no value: its plan writes each")
+        cursor = self._con.cursor(SnowflakeCursor)
+        try:
+            cursor.execute(sql)
+        except Error as refused:
+            raise SnowflakeRefused(refused.raw_msg) from refused
+        return cursor
+
+    def copy_in(self, statement: Any, ref: Mapping[str, Any], path: str) -> None:
+        """The file sent to the stage that ``statement`` is, a CSV file compressed as the plan says the stage holds one, any
+        other as it is. Each part is named by the file and by the line it comes after, which Snowflake says of a refused
+        line."""
+        stage = require(statement, "the database")
+        _framed("a file sent")
+        if not hasattr(self._con.cursor(), "upload_stream"):
+            raise ImportError(
+                "a file is sent to Snowflake by its connector's version 5.3 or later:"
+                " pip install 'snowflake-connector-python>=5.3'"
+            )
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", ref["name"])
+        if ref["format"]["_type"] != "csv":
+            with open(path, "rb") as whole:
+                self._con.cursor().upload_stream(whole, f"{stage}/{name}")
+            return
+        top, parts = self._cut(ref["format"], path)
+        with ThreadPoolExecutor(self._AT_ONCE) as threads:
+            sent = []
+            for start, stop, after in parts:
+                to = f"{stage}/{name}-after-line-{after}" if after else f"{stage}/{name}"
+                sent.append(threads.submit(self._send_part, to, path, top if start else 0, start, stop))
+            try:
+                for part in sent:
+                    part.result()
+            except BaseException:
+                threads.shutdown(wait=False, cancel_futures=True)
+                raise
+
+    def _send_part(self, to: str, path: str, top: int, start: int, stop: int) -> None:
+        """The file's first ``top`` bytes and those from ``start`` to ``stop``, compressed, as the stage's file ``to``."""
+        deflate = zlib.compressobj(1)
+        with open(path, "rb") as file, tempfile.SpooledTemporaryFile(1 << 26) as sent:
+            sent.write(deflate.compress(file.read(top)))
+            file.seek(start)
+            while start < stop:
+                read = file.read(min(1 << 20, stop - start))
+                sent.write(deflate.compress(read))
+                start += len(read)
+            sent.write(deflate.flush())
+            self._con.cursor().upload_stream(sent, to)
 
 
 def connect(path: str | None = None) -> Database:

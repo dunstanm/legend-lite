@@ -1,9 +1,8 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.exec;
+package com.legend.executionplan;
 
-import com.legend.executionplan.DataRef;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,6 +42,7 @@ class CsvPartsTest {
                     assertEquals(lines.get((int) part.after() + i), own.get(i), "line " + (i + 1) + " of " + part);
                 }
                 assertTrue(all.getLast().startsWith(header), all.getLast());
+                assertEquals(parts.all().size() == 1 ? 0 : header.getBytes(StandardCharsets.UTF_8).length, parts.top());
                 together.append(together.isEmpty() ? all.getLast() : all.getLast().substring(header.length()));
             }
         }

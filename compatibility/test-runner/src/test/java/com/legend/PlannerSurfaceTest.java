@@ -239,6 +239,11 @@ class PlannerSurfaceTest {
                     new TreeMap<>(fields("databaseType", NAME, "name", DATA_REFERENCE, "format", OBJECT, "_type", OPTION,
                             "delimiter", OPTION, "quote", OPTION, "escape", OPTION, "header", OPTION, "skipped",
                             OPTION))),
+            // 2026-12-25 (the same page's step 9): where a large file is cut, for Python's runner to send its parts -- the
+            // file's format as the plan says it, and the file, by its path: nothing is planned of either
+            new Door("fileParts", List.of(p("request", REQUEST), new Param("file", java.nio.file.Path.class,
+                    DATA_REFERENCE)), new TreeMap<>(fields("format", OBJECT, "_type", OPTION, "delimiter", OPTION, "quote",
+                            OPTION, "escape", OPTION, "header", OPTION, "skipped", OPTION))),
             // a remote file mounted: names and fields only, an address with no token
             door("remoteMount", p("request", REQUEST), fields("databaseType", NAME, "view", NAME, "location", OBJECT,
                     "url", DATA_REFERENCE, "bearer", DATA_REFERENCE, "shown", DATA_REFERENCE, "format", OPTION,
@@ -762,7 +767,7 @@ class PlannerSurfaceTest {
             Map.entry("lite_hold_model_over", "holdModelOver"), // merged main 3a217086a (#81), 2026-11-14: the held model over a library
             Map.entry("lite_file_load", "fileLoad"),
             // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
-            Map.entry("lite_file_lines", "fileLines"),
+            Map.entry("lite_file_lines", "fileLines"), Map.entry("lite_file_parts", "fileParts"), // its step 9
             Map.entry("lite_remote_mount", "remoteMount"), Map.entry("lite_snap_stream", "snapStream"),
             Map.entry("lite_snap_copy", "snapCopy"), Map.entry("lite_output_plan", "outputPlan"),
             Map.entry("lite_synthesize", "synthesize"), Map.entry("lite_frame_load", "frameLoad"),
@@ -2618,7 +2623,9 @@ class PlannerSurfaceTest {
             "lite_release_model", "a held model let go: a finalizer's, at any point",
             // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a runner's own work, which
             // Java's does in its run too (exec.DataLoads, by the same routine): it asks as it delivers the file
-            "lite_file_lines", "a file's lines checked as a runner delivers it: nothing is planned");
+            "lite_file_lines", "a file's lines checked as a runner delivers it: nothing is planned",
+            // 2026-12-25 (the same page's step 9): the same, as Java's runner cuts one in its run (exec.SnowflakeCells)
+            "lite_file_parts", "a large file cut as a runner delivers it: nothing is planned");
 
     /** The native exports Python's own library code calls past {@code Library.call} (its memory's), so never through
      *  the run frame's check. */

@@ -1000,7 +1000,7 @@
   },
   {
    "key": "shard-23",
-   "title": "shard-23: datacube 17, ui 5, checks 2",
+   "title": "shard-23: datacube 17, ui 5, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 350,
@@ -1013,7 +1013,7 @@
    "lanes": {
     "datacube": 17,
     "ui": 5,
-    "checks": 2
+    "checks": 3
    },
    "targets": [
     "//datacube:app_dom_test",
@@ -1036,6 +1036,7 @@
     "//studio:demo_test",
     "//studio:engine_test",
     "//studio:workspace_test",
+    "//tools/ci:heavy_groups_test",
     "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
     "//tools/guards:compile_only_test",
     "//wasm:conformance_test",
@@ -1044,7 +1045,7 @@
   },
   {
    "key": "shard-24",
-   "title": "shard-24: datacube 25, ui 8, checks 2",
+   "title": "shard-24: datacube 25, ui 8, checks 1",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1055,7 +1056,7 @@
    "lanes": {
     "datacube": 25,
     "ui": 8,
-    "checks": 2
+    "checks": 1
    },
    "targets": [
     "//datacube:adhoc_query_test",
@@ -1091,7 +1092,6 @@
     "//studio:rename_test",
     "//studio:run_test",
     "//studio:split_test",
-    "//tools/ci:heavy_groups_test",
     "//tools/deps:query_store_page_closure_test",
     "//wasm:product_module_test"
    ]
@@ -1161,6 +1161,7 @@
     "//duckdb:duckdb_test",
     "//python:bindings_test",
     "//python:deployment_postgres_test",
+    "//python:deployment_snowflake_test",
     "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
@@ -1968,6 +1969,7 @@
    "//duckdb:duckdb_test",
    "//python:bindings_test",
    "//python:deployment_postgres_test",
+   "//python:deployment_snowflake_test",
    "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
