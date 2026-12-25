@@ -63,18 +63,18 @@ final class SnowflakeDeployedViews extends DeployedViews {
     }
 
     /** {@inheritDoc} Snowflake tells code that runs with its owner's rights a user only where the owning role may read
-     *  the session. One text: a secure view that asks, the session's own and gone with it, owned as the ones about to be
-     *  made and in the first one's schema, read and dropped. */
+     *  the session. One text: a secure view that asks, owned as the ones about to be made and in the first one's schema,
+     *  read and dropped, and only then the answer judged, so that a refusal leaves no view behind. */
     @Override
     public List<RenderedStatement> readerTold(List<Made> asking) {
         if (asking.isEmpty()) {
             return List.of();
         }
         String probe = schema(asking.getFirst().schema()) + ".\"LEGEND_LITE$READER\"";
-        return List.of(dialect.collectingRaises(() -> new RenderedStatement("CREATE OR REPLACE SECURE TEMPORARY VIEW " + probe
+        return List.of(dialect.collectingRaises(() -> new RenderedStatement("CREATE OR REPLACE SECURE VIEW " + probe
                 + " AS SELECT " + dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.CURRENT_USER_FN), 0).text() + " AS \"WHO\""
-                + " ->> SELECT CASE WHEN (SELECT \"WHO\" FROM " + probe + ") IS NULL THEN " + untold(asking)
-                + " ELSE NULL END ->> DROP VIEW " + probe, List.of())));
+                + " ->> SELECT \"WHO\" FROM " + probe + " ->> DROP VIEW " + probe + " ->> SELECT CASE WHEN \"WHO\" IS NULL THEN "
+                + untold(asking) + " ELSE NULL END FROM $2", List.of())));
     }
 
     @Override

@@ -140,6 +140,32 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                         + "' ORDER BY 1"));
     }
 
+    /** Where Snowflake tells a view no user, a deploy of access points that ask who reads them stops before any is made
+     *  and names them: the plan's own check, sent with its view answering no user as the one change. */
+    @org.junit.jupiter.api.Test
+    void whereAViewIsToldNoUserNoneIsDeployed() throws Exception {
+        Project p = new Project(database(), ASKING);
+        p.load(TRADES);
+        String plan = com.legend.executionplan.PlanJson.write(com.legend.planner.AccessPointPlanner.deploy(p.ctx, p.deployment()));
+        String asked = "COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),"
+                + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))";
+        int view = plan.indexOf("LEGEND_LITE$READER");
+        int question = plan.indexOf(asked, view);
+        assertTrue(view > 0 && question > view && question - view < 40, "the check's view is the first text that asks");
+        com.legend.executionplan.ExecutionPlan untold = com.legend.executionplan.PlanJson.read(plan.substring(0, question)
+                + "CAST(NULL AS VARCHAR)" + plan.substring(question + asked.length()));
+        String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                ProductRun.run(untold, com.legend.executionplan.DataStores.none(), environment(), new Output.Csv(
+                        new java.io.StringWriter()), UUID.randomUUID(), new com.legend.base.RunControl())).getMessage());
+        assertEquals("the database tells a view no user here, so an access point that asks who reads it would answer"
+                + " nobody's rows (" + p.point("who") + ", " + p.point("who_up_to") + ", " + p.point("mine") + ", "
+                + p.point("mine_up_to") + "): none is deployed", said);
+        String schema = p.database.own().toUpperCase(Locale.ROOT) + "__DESK";
+        assertEquals(List.of(List.of("0", "0")), account().texts("SELECT CAST((SELECT COUNT(*) FROM INFORMATION_SCHEMA.VIEWS"
+                + " WHERE TABLE_SCHEMA = '" + schema + "') AS VARCHAR), CAST((SELECT COUNT(*) FROM"
+                + " INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = '" + schema + "') AS VARCHAR)"));
+    }
+
     @Override
     Map<String, String> strangers(String zone) {
         Map<String, String> set = new java.util.LinkedHashMap<>();
