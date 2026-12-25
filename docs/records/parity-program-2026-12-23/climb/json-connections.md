@@ -35,8 +35,10 @@ test's JSON left nested objects out; it reads them now, but a list of them, whic
   of ten databases rise.
 - `$src.firm->map(f|$f.name)` is refused with a raw message ("The type ... is not supported yet!").
 - An object nested in the JSON is refused as a fetched child and in a query of the class itself.
-- A query of a class no mapping maps answers from the runtime's JSON; legend-engine refuses it.
+- A query of a class no mapping maps answers from the runtime's JSON; legend-engine refuses it (register
+  `unmapped-class-from-runtime-json`).
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
-`aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
-`aRuntimesJsonConnectionIsNoSetOfTheMapping`.
+`aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aClassNoMappingMapsIsReadFromItsRuntime`,
+`aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
+`aRuntimesJsonConnectionIsNoSetOfTheMapping`. `ServiceTestDocumentsTest`: `aMappingsTestMayAskTheSourceClassItself`.

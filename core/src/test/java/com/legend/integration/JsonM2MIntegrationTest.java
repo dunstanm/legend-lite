@@ -373,6 +373,33 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("a class no mapping maps is read from the JSON its runtime gives, and refused where it gives none")
+    void aClassNoMappingMapsIsReadFromItsRuntime() {
+        String model = CLASSES + BASE + """
+                ###Pure
+                Class m::Also { name: String[1]; }
+                ###Mapping
+                Mapping m::Other ( m::Also: Pure { ~src m::RawPerson name: $src.firstName } )
+                """ + """
+                ###Relational
+                Database m::ElementDb ()
+                ###Connection
+                RelationalDatabaseConnection m::ElementConnection
+                { store: m::ElementDb; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::People
+                { class: m::RawPerson; url: 'data:application/json,[{"firstName":"Ann","lastName":"X","age":30}]'; }
+                ###Runtime
+                Runtime m::Element { mappings: [ m::Base ]; connections: [ m::ElementDb: [ env: m::ElementConnection ],
+                  ModelStore: [ json: m::People ] ]; }
+                Runtime m::NoJson { mappings: [ m::Base ]; connections: [ m::ElementDb: [ env: m::ElementConnection ] ]; }
+                """ + runtime("Both", "m::Base, m::Other");
+        assertEquals(List.of(List.of("Ann")), firstNames(model, "m::Element"));
+        assertEquals(List.of(List.of("Both")), firstNames(model, "m::Both"));
+        assertTrue(assertThrows(com.legend.error.MappingResolutionException.class, () -> firstNames(model, "m::NoJson"))
+                .getMessage().contains("has 0 mappings binding class 'm::RawPerson'"));
+    }
+
+    @Test
     @DisplayName("a transform reads through an object nested in the JSON, absent or not")
     void aTransformReadsThroughANestedObject() {
         String model = CLASSES + """

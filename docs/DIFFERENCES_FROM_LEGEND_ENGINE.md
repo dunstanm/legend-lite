@@ -793,6 +793,15 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 58. A class no mapping maps is read from the runtime's JSON (the parity program, 2026-12-24; register `unmapped-class-from-runtime-json`)
+- **You write** a query of a class that no mapping of the runtime maps, and the runtime gives the class's objects in a
+  `JsonModelConnection`.
+- **legend-engine** compiles the model and refuses the query ("Error mapping not found for class ..."; a graph fetch,
+  "Only one return type should be selected during Serialization Class generation").
+- **Lite** answers from that JSON, in every edition. A runtime that gives the class no JSON is refused in lite too.
+- **To write a query both take,** give the mapping a set of the class with the class as its own `~src`.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,
