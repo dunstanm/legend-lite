@@ -221,14 +221,15 @@ public final class HistoryPlanner {
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
-         *  A row it marks may bring its key alone: what another lacks is refused as it is added. */
+         *  A row it marks may bring its key alone, and with it its version where the highest of a key's is taken, which
+         *  a row that has none cannot be told from: what another lacks is refused as it is added. */
         List<SqlDdl.Column> brought() {
             if (!(change instanceof Change.Milestoned m) || m.deletes() == null) {
                 return own();
             }
             String field = m.deletes().deleteField();
             Stream<SqlDdl.Column> its = own().stream().map(c -> new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(),
-                    c.primaryKey(), c.primaryKey()));
+                    c.primaryKey() || c.name().equals(cleaning.version()), c.primaryKey()));
             return (own().stream().anyMatch(c -> c.name().equals(field)) ? its : Stream.concat(its, Stream.of(
                     new SqlDdl.Column(field, true, new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR), false,
                             false)))).toList();
