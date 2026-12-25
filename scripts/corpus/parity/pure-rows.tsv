@@ -768,7 +768,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNaviga
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	unnamed: NotImplementedException: a list of 'meta::pure::mapping::modelToModel::test::alloy::simple::function
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a list of a JSON record's objects used whole
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	unnamed: MappingResolutionException: property 'name' of class 'meta::pure::mapping::modelToModel::test::alloy

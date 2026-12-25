@@ -121,8 +121,8 @@ final class CastPolicy {
                 && PlatformTypes.isVariant(jt)) {
             return value;
         }
-        if (many && c.target() instanceof Type.ClassType objects && !PlatformTypes.isVariant(objects)
-                && c.pure()) {
+        if (many && c.pure() && c.target() instanceof Type.ClassType objects && !PlatformTypes.isVariant(objects)
+                && !PlatformTypes.isAny(objects)) {
             throw VariantShapes.wholeObjects(objects);
         }
         if (many) {
