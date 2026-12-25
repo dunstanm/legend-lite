@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * the record. Read as a list it is the same body written as Pure, {@code rows->map(row | ^Class(...))}, written when
  * it is first read.
  */
-public final class SetBody extends AbstractList<ValueSpecification> implements RandomAccess {
+public final class SetBody extends AbstractList<ValueSpecification> implements RandomAccess, FromNodes {
 
     /**
      * One binding of the instance: a property and the value a row gives it. {@code local}: a property of the mapping,
@@ -98,6 +98,7 @@ public final class SetBody extends AbstractList<ValueSpecification> implements R
 
     /** The node {@code pure} was written from, where the record is written and {@code pure} is a node of its rows or
      *  its values; else null. */
+    @Override
     public @Nullable SetNode origin(ValueSpecification pure) {
         Written w = written;
         return w == null ? null : w.origins().get(pure);

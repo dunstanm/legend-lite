@@ -646,7 +646,7 @@ final class UnionSynthesis {
         // the Car member — engine dispatches inheritance navigation per
         // member pair; testGetAllFilterWithAssociation)
         recordKeyThreadsOf(md, ih.className(), members, model, ledger);
-        return List.of(PureWriter.pure(stackBody(md, ih, members, ledger)));
+        return PureWriter.body(stackBody(md, ih, members, ledger));
     }
 
     /** The primary-key threads fact of an operation's row ({@code

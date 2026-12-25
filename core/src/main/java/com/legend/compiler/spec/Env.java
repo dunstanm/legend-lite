@@ -23,14 +23,14 @@ public final class Env {
     /** The refusals of a relational set's function, as the typer writes each ({@link #withSetFunction}); null in
      *  any other body. */
     private final java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction;
-    /** The record of the relational set whose function is being typed ({@link #withSet}); null in any other body. */
-    private final com.legend.model.@com.legend.base.Nullable SetBody set;
+    /** The nodes the function being typed is held as ({@link #withSet}); null in any other body. */
+    private final com.legend.model.@com.legend.base.Nullable FromNodes set;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
             boolean lenientNew,
             java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction,
-            com.legend.model.@com.legend.base.Nullable SetBody set) {
+            com.legend.model.@com.legend.base.Nullable FromNodes set) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
@@ -188,19 +188,14 @@ public final class Env {
         return setFunction != null;
     }
 
-    /** This scope for the function of the set {@code set} records: a node of the record is typed as the node. */
-    Env withSet(com.legend.model.SetBody set) {
+    /** This scope for the function {@code set} holds as nodes: a node of it is typed as the node. */
+    Env withSet(com.legend.model.FromNodes set) {
         return new Env(vars, exprAliases, lenientNew, setFunction, java.util.Objects.requireNonNull(set, "set"));
     }
 
     /** The set node {@code written} was written from, in the function of a set typed from its record; else null. */
     com.legend.model.@com.legend.base.Nullable SetNode origin(com.legend.protocol.spec.ValueSpecification written) {
         return set == null ? null : set.origin(written);
-    }
-
-    /** The record of the set whose function this scope types; null in any other body. */
-    com.legend.model.@com.legend.base.Nullable SetBody set() {
-        return set;
     }
 
     /** How many properties the typer has refused in this set function's constructor so far. */

@@ -1042,11 +1042,11 @@ public final class MappingNormalizer {
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
         List<ValueSpecification> body = switch (cm) {
-            case ClassMapping.Pure pcm       -> List.of(PureWriter.pure(synthM2M(md, pcm, model)));
+            case ClassMapping.Pure pcm       -> PureWriter.body(synthM2M(md, pcm, model));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
-            case ClassMapping.Union u        -> List.of(PureWriter.pure(UnionSynthesis.synthUnion(md, u, model, ledger)));
+            case ClassMapping.Union u        -> PureWriter.body(UnionSynthesis.synthUnion(md, u, model, ledger));
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
-            case ClassMapping.RelationFunction rf -> List.of(PureWriter.pure(synthRelationFunction(md, rf, model)));
+            case ClassMapping.RelationFunction rf -> PureWriter.body(synthRelationFunction(md, rf, model));
         };
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
@@ -1588,7 +1588,7 @@ public final class MappingNormalizer {
         // RuntimeDefinition's JsonModelConnection. mainTable is null;
         // sourceUrl carries the inline VARIANT subquery source.
         if (rcm.sourceUrl() != null) {
-            return List.of(PureWriter.pure(synthJsonSourceMapping(md, rcm, model)));
+            return PureWriter.body(synthJsonSourceMapping(md, rcm, model));
         }
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);

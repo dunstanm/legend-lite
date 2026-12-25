@@ -152,7 +152,7 @@ public final class SpecCompiler {
         try {
             // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
             cf = fromRecord && fn.body().orElse(null) instanceof com.legend.model.SetBody set
-                    ? checkSet(fn, set, refused) : check(fn, refused, false);
+                    ? checkSet(fn, set, refused) : check(fn, refused, fromRecord);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -423,6 +423,12 @@ public final class SpecCompiler {
             TypedSpec direct = SetTyper.direct(typer, set.rows(), ofSet);
             TypedSpec rows = direct != null ? direct : typeBody(set.written().rows(), ofSet, Expected.infer());
             return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, ofSet))));
+        }
+        if (fromRecord && body instanceof com.legend.model.NodeBody nodes) {
+            Env ofNodes = scope.withSet(nodes);
+            TypedSpec direct = SetTyper.direct(typer, nodes.expression(), ofNodes);
+            return new CompiledFunction(fn, List.of(returning(fn, direct != null ? direct
+                    : typeBody(nodes.written().expression(), ofNodes, Expected.infer()))));
         }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());

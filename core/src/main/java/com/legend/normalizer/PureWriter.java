@@ -49,6 +49,14 @@ final class PureWriter {
         return pure(nodes, null);
     }
 
+    /** A function's body held as {@code node}, and read as {@code node} written as Pure. */
+    static com.legend.model.NodeBody body(SetNode node) {
+        return new com.legend.model.NodeBody(node, () -> {
+            Map<ValueSpecification, SetNode> origins = new IdentityHashMap<>();
+            return new com.legend.model.NodeBody.Written(pure(node, origins), origins);
+        });
+    }
+
     /** A binding's value written as Pure, with what the binding says of it. */
     static KeyExpression key(SetNode.Bound bound) {
         return new KeyExpression(pure(bound.value()), false, bound.isLocal());
