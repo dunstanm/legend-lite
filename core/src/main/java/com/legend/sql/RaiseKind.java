@@ -107,6 +107,9 @@ public enum RaiseKind {
     /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
      *  Operands: the access point, and the name. */
     DEPLOYED_NAME_TAKEN,
+    /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
+     *  access points. */
+    READER_UNKNOWN,
     /** A value a materialized view's function gives that the view's table would not keep as it is: its column's type
      *  would round or cut it. Operands: the view, the column, the column's type. */
     VIEW_VALUE_CHANGED,

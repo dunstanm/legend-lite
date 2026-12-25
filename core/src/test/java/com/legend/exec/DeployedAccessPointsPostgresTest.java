@@ -63,10 +63,16 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
     }
 
     private List<String> read(Project p, String user, String zone, String sql) {
+        return read(p, user, zone, List.of(), sql);
+    }
+
+    /** {@code sql}'s rows, read by {@code user} in a session that has first run {@code first}. */
+    private List<String> read(Project p, String user, String zone, List<String> first, String sql) {
         try (Sessions.Session reader = TestBackends.postgresAt("jdbc:postgresql://127.0.0.1:" + EmbeddedPostgres.shared().port()
                 + "/" + names.get(p.database.body()) + "?user=" + user)) {
             Fixture asked = Fixture.on(reader, DatabaseType.Postgres);
             asked.execute("SET TimeZone = '" + zone + "'");
+            first.forEach(asked::execute);
             return asked.texts(sql).stream().map(r -> String.join(",", r)).toList();
         }
     }
@@ -200,6 +206,45 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
                 + " AS 'SELECT CAST(day AS VARCHAR), daytext FROM " + p.deployed("trades") + " ORDER BY id'");
         assertEquals(List.of("24.12.2026,2026-12-24", "23.12.2026,2026-12-23", "20.12.2026,2026-12-20"), read(p, UTC,
                 "SELECT theirs, lites FROM t_reader()"));
+    }
+
+    /** Each reader reads the rows that are theirs, through the view and through the function, with no right on the
+     *  table: deployed by one user and read by others, so the text holds no user. The user is the role a session acts
+     *  as: one it took with SET ROLE, else the one it signed in as. */
+    @Test
+    void eachReaderReadsTheirOwnRows() throws Exception {
+        String a = "a" + java.util.UUID.randomUUID().toString().substring(0, 7);
+        String b = "b" + java.util.UUID.randomUUID().toString().substring(0, 7);
+        roles.addAll(List.of(a, b));
+        Project p = new Project(database(), ASKING);
+        p.load("ID,VENUE,QTY,DAY,PX,SEEN,OK\n1," + a + ",1,2026-12-24,1,2026-12-24 10:00:00,true\n2," + b
+                + ",2,2026-12-24,1,2026-12-24 10:00:00,true\n3," + a + ",3,2026-12-24,1,2026-12-24 10:00:00,true\n");
+        p.deploy();
+        String upTo = p.deployed("mine_up_to") + "(BIGINT)";
+        p.change("CREATE ROLE " + a + " LOGIN", "CREATE ROLE " + b + " LOGIN", "GRANT USAGE ON SCHEMA t__desk TO " + a + ", "
+                + b, "GRANT SELECT ON " + p.deployed("mine") + " TO " + a + ", " + b, "GRANT EXECUTE ON FUNCTION " + upTo
+                        + " TO " + a + ", " + b, "GRANT " + b + " TO " + a);
+        String view = "SELECT CAST(id AS VARCHAR) FROM " + p.deployed("mine") + " ORDER BY 1";
+        String function = "SELECT CAST(id AS VARCHAR) FROM " + called(p.deployed("mine_up_to"), "2") + " ORDER BY 1";
+        assertEquals(List.of("1", "3"), read(p, a, UTC, view));
+        assertEquals(List.of("1"), read(p, a, UTC, function));
+        assertEquals(List.of("2"), read(p, b, UTC, view));
+        assertEquals(List.of("2"), read(p, b, UTC, function));
+        refused("permission denied for table trade", () -> read(p, a, UTC, "SELECT id FROM public.trade"));
+        // the one who deployed them has no row of that name
+        assertEquals(List.of(), read(p, "postgres", UTC, view));
+        // a role taken, and a session made another user's by one who may
+        assertEquals(List.of("2"), read(p, a, UTC, List.of("SET ROLE " + b), view));
+        assertEquals(List.of("2"), read(p, a, UTC, List.of("SET ROLE " + b), function));
+        refused("permission denied to set role", () -> read(p, b, UTC, List.of("SET ROLE " + a), view));
+        assertEquals(List.of("1", "3"), read(p, "postgres", UTC, List.of("SET SESSION AUTHORIZATION " + a), view));
+        assertEquals(List.of("1"), read(p, "postgres", UTC, List.of("SET SESSION AUTHORIZATION " + a), function));
+        assertEquals(List.of("2"), read(p, "postgres", UTC, List.of("SET SESSION AUTHORIZATION " + a, "SET ROLE " + b), view));
+        assertEquals(List.of("2"), read(p, "postgres", UTC, List.of("SET SESSION AUTHORIZATION " + a, "SET ROLE " + b),
+                function));
+        // the view lets no reader's own function see the rows it hides
+        assertEquals(List.of("{security_barrier=true}"), read(p, UTC, "SELECT CAST(c.reloptions AS VARCHAR) FROM pg_class c"
+                + " JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 't__desk' AND c.relname = 'mine'"));
     }
 
     private static void refused(String words, org.junit.jupiter.api.function.Executable read) {

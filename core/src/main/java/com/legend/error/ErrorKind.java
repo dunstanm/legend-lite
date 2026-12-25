@@ -169,6 +169,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the access point, the name]: lite's own. */
     DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
             + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points]: lite's own. */
+    READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
+            + " answer nobody's rows (%1$s): none is deployed")),
     /** [the view, the column, the column's type]: lite's own. */
     VIEW_VALUE_CHANGED(Form.of(3, "the view %1$s: its function gives a value in the column %2$s that its table, which keeps"
             + " the column as %3$s, would change")),

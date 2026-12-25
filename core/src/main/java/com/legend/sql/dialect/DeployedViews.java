@@ -8,6 +8,7 @@ import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
@@ -65,6 +66,17 @@ public abstract class DeployedViews {
         return dialect.keptForms();
     }
 
+    /** Whether {@code body}, a view's or a function's, asks who reads it. */
+    public final boolean asksItsReader(SqlQuery body) {
+        return KeptForms.of(body).asksItsReader(dialect.keptForms());
+    }
+
+    /** The statements that raise where the database would tell a view no user: each of {@code asking} asks who reads
+     *  it, and would then answer nobody's rows. Their schemas are there by then. None where a view is always told one. */
+    public List<RenderedStatement> readerTold(List<Made> asking) {
+        return List.of();
+    }
+
     /** {@code name}, a bare one, as the database's catalog holds it. */
     public abstract String held(String name);
 
@@ -96,6 +108,13 @@ public abstract class DeployedViews {
     final String taken(Made m) {
         return dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.DEPLOYED_NAME_TAKEN,
                 List.of(new SqlExpr.StringLit(m.path()), new SqlExpr.StringLit(heldName(m))))), 0).text();
+    }
+
+    /** The refusal of {@code asking}, whose reader the database would not tell them. */
+    final String untold(List<Made> asking) {
+        return dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.READER_UNKNOWN,
+                List.of(new SqlExpr.StringLit(asking.stream().map(Made::path).collect(Collectors.joining(", ")))))), 0)
+                .text();
     }
 
     final String heldName(Made m) {
