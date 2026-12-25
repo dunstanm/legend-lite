@@ -1198,9 +1198,10 @@ abstract class HistoryLoads {
         assertEquals(List.of("1,d,1"), any.rows("SELECT id, name, v FROM latest WHERE lake_out_id = 999999999"));
     }
 
-    /** A row marked deleted is one of its key's rows as any other: of a delivery's the highest version is taken, one no
-     *  higher than its key's kept row is left out, and one with no version, which could not be told from the others, is
-     *  refused. Its mark is read without the whitespace its dataset trims off a text. */
+    /** A row marked deleted is one of a delivery's rows as any other: of its key's the highest version is taken, and one
+     *  with no version, which could not be told from the others, is refused. Against the row its key keeps it is not asked
+     *  its version: it ends that row whatever version it has, where any other row no higher is left out. Its mark is read
+     *  without the whitespace its dataset trims off a text. */
     @Test
     void aRowMarkedDeletedHasAVersionAsAnyOther() throws Exception {
         if (!cleans()) {
@@ -1211,13 +1212,14 @@ abstract class HistoryLoads {
                         + " NAME: String, V: BigInt[1] ) pk=[ ID ]", "TakeMaxVersionFieldRecord(versionField='V',"
                                 + " requireIncreasingVersion=true), TrimTrailingWhitespace"), "");
         String header = "ID,NAME,V,GONE\n";
-        assertEquals(List.of("MARKED,1,false,4,4,0,0"), p.load(null, "MARKED", header + "1,a,5,\n2,b,5,\n3,c,5,\n4,d,5,\n"));
+        assertEquals(List.of("MARKED,1,false,5,5,0,0"), p.load(null, "MARKED", header
+                + "1,a,5,\n2,b,5,\n3,c,5,\n4,d,5,\n5,e,5,\n"));
         // key 1 is deleted at a higher version than it is written at; key 2 at a lower one than it is kept at, key 3 at
-        // the same; key 4 is written at a higher version than it is deleted at
-        assertEquals(List.of("MARKED,2,false,6,0,1,1"), p.load(null, "MARKED", header
-                + "1,,9,Y \n1,new,8,\n2,,4,Y\n3,,5,Y\n4,,6,Y\n4,newer,7,\n"));
+        // the same; key 4 is written at a higher version than it is deleted at; key 5 is written at a lower one than kept
+        assertEquals(List.of("MARKED,2,false,7,0,1,3"), p.load(null, "MARKED", header
+                + "1,,9,Y \n1,new,8,\n2,,4,Y\n3,,5,Y\n4,,6,Y\n4,newer,7,\n5,stale,4,\n"));
         String current = "SELECT id, name, v FROM marked WHERE lake_out_id = 999999999 ORDER BY id";
-        assertEquals(List.of("2,b,5", "3,c,5", "4,newer,7"), p.rows(current));
+        assertEquals(List.of("4,newer,7", "5,e,5"), p.rows(current));
         List<String> landed = p.everything();
         // in the database's own words, which name the file and the column
         for (String file : List.of("2,,,Y\n", "2,,,Y\n2,newest,9,\n")) {

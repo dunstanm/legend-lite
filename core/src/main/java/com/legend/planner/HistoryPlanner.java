@@ -652,8 +652,8 @@ public final class HistoryPlanner {
 
         /** {@code l}'s staged rows made of those that arrived: each once where rows the same in every column are one row; of
          *  a key's rows the one of the highest version; and, where a version must increase, none whose key's kept row has
-         *  one as high. Two rows of a key with the same highest version both wait, and are refused as any key twice is. The
-         *  table they wait in is there already ({@link #waiting}). */
+         *  one as high, but a row marked deleted. Two rows of a key with the same highest version both wait, and are refused
+         *  as any key twice is. The table they wait in is there already ({@link #waiting}). */
         final void clean(Landing l) {
             Cleaning cleaning = l.cleaning();
             List<String> names = l.waiting().stream().map(SqlDdl.Column::name).toList();
@@ -671,9 +671,12 @@ public final class HistoryPlanner {
                 SqlExpr taken = EqSame.ofThePlansOwn(staged(HIGHEST), new SqlExpr.IntLit(1));
                 if (cleaning.increasing()) {
                     SqlDdl.Column kept = l.column(version);
-                    taken = and(taken, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(and(among(l, l.key(), open(),
+                    SqlExpr higher = not(new SqlExpr.Exists(select(read(kept(l), "t"), and(and(among(l, l.key(), open(),
                             arrived(l)), same(l.key())), SqlExpr.Call.of(SqlFn.GREATER_EQUAL, SqlExpr.Column.physical("t",
-                                    kept.name(), kept.declaredQuoted()), staged(version))), List.of(one())))));
+                                    kept.name(), kept.declaredQuoted()), staged(version))), List.of(one()))));
+                    // a row marked deleted ends its key's row whatever its version: one sent again with its mark deletes
+                    taken = and(taken, l.change() instanceof Change.Milestoned m && m.deletes() != null
+                            ? or(marked(m.deletes()), higher) : higher);
                 }
                 rows = select(new SqlSource.Subselect(cleaning.alike() ? ranked.withDistinct() : ranked, "s", null), taken,
                         columns);
