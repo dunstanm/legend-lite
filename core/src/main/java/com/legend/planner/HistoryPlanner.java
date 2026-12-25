@@ -136,23 +136,28 @@ public final class HistoryPlanner {
         SqlDialect dialect = Databases.dialect(connection.databaseType());
         boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
         String group = declared.ingest().datasetGroup();
-        BatchLanding.Layout layout = parquet(declared) ? null : WrittenLayout.of(declared);
+        String kind = Objects.requireNonNull(Objects.requireNonNull(declared.ingest().readMode()).formatType());
+        BatchLanding.Layout layout = kind.equals("CSV") ? WrittenLayout.of(declared) : null;
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
                 SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
                 DataRef named = Objects.requireNonNull(files.get(d.name()));
                 Cleaning cleaning = cleaning(d);
-                BatchLanding.Delivered delivered = layout == null
-                        ? new BatchLanding.Delivered.Parquet(named.name(), Objects.requireNonNull(Objects.requireNonNull(
-                                declared.ingest().readMode()).format()).scanned().useVectorizedScanner(), cleaning.trim())
-                        : new BatchLanding.Delivered.Csv(named.name(), layout, WrittenTimes.of(declared, table,
-                                dialect.timestampColumnDigits()), cleaning.trim());
-                DataRef.Format format = layout == null ? DataRef.Parquet.PARQUET : new DataRef.Csv(layout.delimiter(),
-                        layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header());
+                Map<String, BatchLanding.Written> dates = kind.equals("Parquet") ? Map.of() : WrittenTimes.of(declared, table,
+                        dialect.timestampColumnDigits());
+                BatchLanding.Delivered delivered = layout != null
+                        ? new BatchLanding.Delivered.Csv(named.name(), layout, dates, cleaning.trim())
+                        : kind.equals("JSON") ? new BatchLanding.Delivered.Json(named.name(), dates, cleaning.trim())
+                                : new BatchLanding.Delivered.Parquet(named.name(), Objects.requireNonNull(
+                                        declared.ingest().readMode().format()).scanned().useVectorizedScanner(),
+                                        cleaning.trim());
+                DataRef.Format format = layout != null ? new DataRef.Csv(layout.delimiter(), layout.quote(), layout.escape(),
+                        layout.named(), layout.named() ? 0 : layout.header()) : kind.equals("JSON") ? LINES
+                                : DataRef.Parquet.PARQUET;
                 landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
-                        new Source.Delivered(delivered, written(named, format)), change(declared, d, mayBeEmpty.contains(
-                                d.name())), d.storageLayoutClusterColumns(), straight, cleaning));
+                        new Source.Delivered(delivered, written(named, format, kind)), change(declared, d,
+                                mayBeEmpty.contains(d.name())), d.storageLayoutClusterColumns(), straight, cleaning));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
@@ -168,20 +173,25 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
-    /** {@code file}, its bytes read in the {@code format} its ingest says. A reference that calls its file a CSV one is
-     *  whoever names the file's, who has not read the model; one that calls it another kind than its ingest's is refused. */
-    private static DataRef written(DataRef file, DataRef.Format format) {
+    /** How a JSON file's bytes are sent: as lines, each whole, which a file of one value a line is. A JSON text holds
+     *  the character that would part two values only where it is no JSON. */
+    private static final DataRef.Csv LINES = new DataRef.Csv('\u0001', null, null, false, 0);
+
+    /** {@code file}, its bytes read in the {@code format} its ingest says, whose files are of {@code kind}. A reference
+     *  that calls its file a CSV one is whoever names the file's, who has not read the model; one that calls it another
+     *  kind than its ingest's is refused. */
+    private static DataRef written(DataRef file, DataRef.Format format, String kind) {
         if (!(file.format() instanceof DataRef.Csv) && !file.format().equals(format)) {
             throw new IllegalArgumentException("the file " + file.name() + " is " + file.format().getClass().getSimpleName()
-                    + ": its ingest's files are " + (format instanceof DataRef.Csv ? "CSV" : "Parquet") + " ones");
+                    + ": its ingest's files are " + kind + " ones");
         }
         return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), format);
     }
 
-    /** Whether {@code ingest}'s files are Parquet's. */
-    private static boolean parquet(IngestDefinition ingest) {
+    /** Whether {@code ingest}'s files are of {@code kind}. */
+    private static boolean files(IngestDefinition ingest, String kind) {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
-        return read != null && "Parquet".equals(read.formatType());
+        return read != null && kind.equals(read.formatType());
     }
 
     /** How a dataset's delivery is cleaned as it lands, by its preprocessors: whether rows {@code alike} in every column
@@ -794,14 +804,17 @@ public final class HistoryPlanner {
                     + " BatchMilestoned (writeMode=BatchMilestoned)";
         }
         if (!appended && !"batch_milestoned".equals(ingest.writeModeOf(d)) || read == null
-                || !"CSV".equals(read.formatType()) && !parquet(ingest) || ingest.ingest().schedule() != null
-                || !(d.source() instanceof Protocol.PIngestColumns columns)) {
-            return "is not one a history target lands so far: CSV or Parquet files (Delta<CSV>, Snapshot<Parquet>), appended"
-                    + " or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+                || !files(ingest, "CSV") && !files(ingest, "Parquet") && !files(ingest, "JSON")
+                || ingest.ingest().schedule() != null || !(d.source() instanceof Protocol.PIngestColumns columns)) {
+            return "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
+                    + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         }
         String none = landingOn(type).noParquet();
-        if (parquet(ingest) && none != null) {
+        if (files(ingest, "Parquet") && none != null) {
             return "is delivered as Parquet files, " + none;
+        }
+        if (files(ingest, "JSON") && !landingOn(type).readsJson()) {
+            return "is delivered as JSON files, which lite does not land on a " + type + " database yet";
         }
         if (Boolean.TRUE.equals(Objects.requireNonNull(read.format()).scanned().replaceInvalidCharacters())) {
             return "says replaceInvalidCharacters=true: a file with bytes that are no UTF-8 text is refused, and none of them"
@@ -2085,7 +2098,8 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file checked, and its rows read into the session where they wait there. */
         private void read(Landing l) {
-            if (!(l.delivered() instanceof BatchLanding.Delivered.Csv csv) || csv.layout().named()) {
+            if (l.delivered() instanceof BatchLanding.Delivered.Parquet
+                    || l.delivered() instanceof BatchLanding.Delivered.Csv csv && csv.layout().named()) {
                 acts.add(new LandingInOneText.Act.Header(sent(l)));
             }
             if (l.waits()) {

@@ -141,6 +141,10 @@ public enum ErrorKind implements ErrorCode {
             Form.of(3, "the file '%1$s' has no column %2$s that holds %3$s, which the model declares")),
     /** [the file]: lite's own. */
     FILE_ROW_WIDTH_DIFFERS(Form.of(1, "the file '%1$s': one of its rows has more values than its header, or fewer")),
+    /** [the file]: lite's own. */
+    FILE_LINE_NOT_AN_OBJECT(Form.of(1, "the file '%1$s': one of its lines is not one JSON object, or has a name twice")),
+    /** [the file, the column]: lite's own. */
+    FILE_VALUE_MISSING(Form.of(2, "the file '%1$s': one of its lines has no value in its column %2$s, which must have one")),
     /** [the file, the column]: lite's own. */
     FILE_NUMBER_NOT_WHOLE(Form.of(2, "the file '%1$s': a value in its column %2$s is not a whole number the column holds")),
     /** [the file, the column, the format]: lite's own. */
