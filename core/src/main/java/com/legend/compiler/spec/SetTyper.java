@@ -43,8 +43,15 @@ final class SetTyper {
         return switch (node) {
             case SetNode.Read read -> {
                 TypedSpec column = column(t, read, false, env);
-                if (column != null || read.receiver() instanceof SetNode.Row || readsColumnsOf(read)) {
+                if (column != null || readsColumnsOf(read)) {
                     yield column;
+                }
+                if (read.receiver() instanceof SetNode.Row row) {
+                    // a row of no declared columns reads any; a column a declared row lacks is refused
+                    ExprType held = env.lookup(row.name()).orElse(null);
+                    yield held != null && held.type() instanceof Type.RelationType rows
+                            && !TdsSurfaceReads.answers(read.property())
+                            ? t.rowColumn(new TypedVariable(row.name(), held), rows, read.property()) : null;
                 }
                 TypedSpec source = direct(t, read.receiver(), env);
                 yield source == null ? null : t.columnOf(source, read.property());
@@ -63,7 +70,7 @@ final class SetTyper {
             case SetNode.Whole whole -> new TypedCInteger(whole.value(), ExprType.one(Type.Primitive.INTEGER));
             case SetNode.Truth truth -> new TypedCBoolean(truth.value(), ExprType.one(Type.Primitive.BOOLEAN));
             // an expression a person wrote: typed as it is written, where it stands
-            case SetNode.Pure user -> t.synth(user.written(), env);
+            case SetNode.Pure user -> t.typeBody(user.written(), env, Expected.infer());
             case SetNode.Call call -> {
                 // a call of a function of the model keeps the node it was read from, the call's identity
                 TypedSpec typed = call(t, call, env);
@@ -199,6 +206,16 @@ final class SetTyper {
                 Application applied = t.resolveTyped(call.function(), call.referents(),
                         List.of(value, t.typeRef(to.name())));
                 yield applied == null ? null : t.cast(applied, call.function(), null);
+            }
+            case CONCATENATE -> {
+                if (parameters.size() != 2 || Overloads.deferredNode(parameters.get(0))
+                        || Overloads.deferredNode(parameters.get(1))) {
+                    yield null;
+                }
+                TypedSpec left = direct(t, parameters.get(0), env);
+                TypedSpec right = left == null ? null : direct(t, parameters.get(1), env);
+                yield left == null || right == null ? null : ConcatenateChecker.of(t, left, right,
+                        args -> t.checkGenericTyped(call.function(), call.referents(), args));
             }
             case NEW -> parameters.size() == 2 && parameters.get(0) instanceof SetNode.Element
                     && parameters.get(1) instanceof SetNode.Made made ? NewChecker.ofMade(t, made, env) : null;

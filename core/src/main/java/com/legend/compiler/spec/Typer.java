@@ -2424,9 +2424,8 @@ final class Typer {
      *  it names none of the names the typing of a call reads before that rule, whatever it is given.
      *  {@code function} names no form. */
     boolean genericName(String function, List<String> referents) {
-        String simple = function.substring(function.lastIndexOf(':') + 1);
         for (com.legend.builtin.NativeFn.TyperForm form : com.legend.builtin.NativeFn.TyperForm.values()) {
-            if (form.fqn().endsWith("::" + simple)) {
+            if (form.matches(function)) {
                 return false;
             }
         }
@@ -2434,6 +2433,11 @@ final class Typer {
                 && !function.endsWith("toMultiplicity")
                 && !com.legend.compiler.ResolvedNames.names(function, referents,
                         com.legend.compiler.element.type.PlatformTypes.INSTANCE_OF);
+    }
+
+    /** The generic check of a call of {@code function} over arguments typed already ({@link Overloads}). */
+    Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
+        return overloads.checkGenericTyped(function, referents, args);
     }
 
     /** {@link Overloads#applyGenericTyped}. */

@@ -424,14 +424,14 @@ public final class SpecCompiler {
         if (fromRecord && body instanceof com.legend.model.SetBody set) {
             Env ofSet = scope.withSet(set);
             TypedSpec direct = SetTyper.direct(typer, set.rows(), ofSet);
-            TypedSpec rows = direct != null ? direct : statement(set.written().rows(), ofSet);
+            TypedSpec rows = direct != null ? direct : statement(typer.takenUp(set.written().rows()), ofSet);
             return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, ofSet))));
         }
         if (fromRecord && body instanceof com.legend.model.NodeBody nodes) {
             Env ofNodes = scope.withSet(nodes);
             TypedSpec direct = SetTyper.direct(typer, nodes.expression(), ofNodes);
             return new CompiledFunction(fn, List.of(returning(fn, direct != null ? direct
-                    : statement(nodes.written().expression(), ofNodes))));
+                    : statement(typer.takenUp(nodes.written().expression()), ofNodes))));
         }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());

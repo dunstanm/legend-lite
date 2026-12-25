@@ -21,6 +21,13 @@ final class TdsSurfaceReads {
     private TdsSurfaceReads() {
     }
 
+    /** Whether {@code property} is one the surface answers before a row's column of that name is read. */
+    static boolean answers(String property) {
+        return SURFACE.contains(property);
+    }
+
+    private static final java.util.Set<String> SURFACE = java.util.Set.of("rows", "values", "columns", "columnNames");
+
     static @com.legend.base.Nullable TypedSpec read(Typer t, TypedSpec source,
             AppliedProperty ap, Type.RelationType rt2) {
         // TDS surface over relation values (engine TabularDataSet)

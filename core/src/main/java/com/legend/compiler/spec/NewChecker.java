@@ -152,7 +152,7 @@ final class NewChecker {
             com.legend.model.SetBody.Line line = set.lines().get(i);
             int at = i;
             // the line's value typed as the node it is; its Pure is written only where no rule types the node
-            bind(t, classFqn, line.property(), line.local(), () -> set.written().values().get(at).value(),
+            bind(t, classFqn, line.property(), line.local(), () -> t.takenUp(set.written().values().get(at).value()),
                     () -> value(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
@@ -185,8 +185,13 @@ final class NewChecker {
     /** A binding's value typed as the node it is: an expression a person wrote as a record's field is
      *  ({@link Typer#synthRecordField}). Null where a node has no rule yet. */
     private static @com.legend.base.Nullable TypedSpec value(Typer t, com.legend.model.SetNode value, Env env) {
-        return value instanceof com.legend.model.SetNode.Pure user ? t.synthRecordField(user.written(), env)
+        return value instanceof com.legend.model.SetNode.Pure user ? field(t, t.takenUp(user.written()), env)
                 : SetTyper.direct(t, value, env);
+    }
+
+    /** A binding's value written as Pure, typed as a record's field is. */
+    private static TypedSpec field(Typer t, com.legend.protocol.spec.ValueSpecification written, Env env) {
+        return t.synthRecordField(written, env);
     }
 
     /** A binding that is typed, or refused, from its Pure, which its holder does not have. */
@@ -225,7 +230,7 @@ final class NewChecker {
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
             TypedSpec known = read == null ? null : read.get();
-            properties.put(name, known != null ? known : t.synthRecordField(pure(written), env));
+            properties.put(name, known != null ? known : field(t, pure(written), env));
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -376,7 +381,7 @@ final class NewChecker {
             java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
         TypedSpec known = read == null ? null : read.get();
-        TypedSpec value = known != null ? known : t.synthRecordField(pure(written), env);
+        TypedSpec value = known != null ? known : field(t, pure(written), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {

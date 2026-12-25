@@ -720,24 +720,35 @@ final class Overloads {
 
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
             @com.legend.base.Nullable Type expected) {
+        return checkGenericTyped(af.function(), af.propertyCall(), functionCandidates(af), args, expected);
+    }
+
+    /** The generic check of a call a set's node makes of {@code function}, over arguments typed already. */
+    Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
+        return checkGenericTyped(function, false, candidatesOf(function, referents), args, null);
+    }
+
+    /** The generic check of a call of {@code function}, one of {@code candidates}, over arguments typed already:
+     *  the one rule for a call written as Pure and a call a set's node makes. */
+    private Application checkGenericTyped(String function, boolean propertyCall, List<TypedFunction> candidates,
+            List<TypedSpec> args, @com.legend.base.Nullable Type expected) {
         List<ExprType> argTypes = new ArrayList<>(args.size());
         for (TypedSpec arg : args) {
             argTypes.add(arg.info());
         }
-        List<TypedFunction> candidates = functionCandidates(af);
         if (candidates.isEmpty()) {
-            com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), "generic");
-            if (!com.legend.compiler.BareNames.catalogTiered(af.function()).stream()
+            com.legend.builtin.DecisionProbe.unknownFunction(function, propertyCall, "generic");
+            if (!com.legend.compiler.BareNames.catalogTiered(function).stream()
                     .allMatch(tier -> tier.getValue().isEmpty())) {
                 // the name exists at another arity (the record is at the call's): an arity error, as before
-                throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), new TypeInferenceException(
-                        "no overload of '" + af.function() + "' accepts " + args.size() + " argument(s)"));
+                throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args), new TypeInferenceException(
+                        "no overload of '" + function + "' accepts " + args.size() + " argument(s)"));
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args),
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args),
                     new com.legend.error.UnknownFunctionException("unknown function '"
-                    + af.function() + "' — no function of this name in the"
+                    + function + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
                     + " or a misspelling)"));
         }
@@ -748,7 +759,7 @@ final class Overloads {
             throw invariant;   // the program's defect, never an overload's mismatch
         } catch (TypeInferenceException noneAccepts) {
             // no overload the platform carries accepts the arguments: legend-engine's may (UpstreamOverloads)
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), noneAccepts);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args), noneAccepts);
         }
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
         return application(r, args);
@@ -765,13 +776,13 @@ final class Overloads {
     /**
      * The call of the function {@code function} names over {@code args}, typed already, none a function written in
      * place: what {@link #applyGeneric} makes of the same call written as Pure, where that is a native's call and
-     * nothing more. Null where it is anything else (no overload takes the arguments, the function's body is typed
-     * into its call, the call is re-written before it is typed): the call's Pure is typed then.
+     * nothing more, refused as that call is where no overload takes the arguments. Null where it is anything else
+     * (the function's body is typed into its call, the call is re-written before it is typed): the call's Pure is
+     * typed then.
      */
     @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
             List<TypedSpec> args, Env env) {
-        Application a = resolveTyped(function, referents, args);
-        return a == null ? null : applied(function, a, env);
+        return applied(function, checkGenericTyped(function, referents, args), env);
     }
 
     /** The call of {@code function} that {@code a} applies, where it is its function's call and nothing more
@@ -1118,7 +1129,7 @@ final class Overloads {
             for (ValueSpecification arg : raw) {
                 values.add(DeferredArgs.deferredArg(arg) ? null : synth(arg, env));
             }
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(values), refusal);
+            throw UpstreamOverloads.refusalOrGap(ctx, af.function(), upstreamArgs(values), refusal);
         }
 
         TypedSpec[] typed = new TypedSpec[raw.size()];
@@ -1140,7 +1151,7 @@ final class Overloads {
         } catch (com.legend.error.SchemaInvariantException invariant) {
             throw invariant;
         } catch (TypeInferenceException noneAccepts) {
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
+            throw UpstreamOverloads.refusalOrGap(ctx, af.function(), upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
         }
         TypeInferenceException firstFailure = null;
         for (TypedFunction cand : ranked) {
