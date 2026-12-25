@@ -215,6 +215,8 @@ own_corpus.matched:src/test/java/com/legend/edge/PlanEnvelopeOrderH2Test.java	5
 
 own_corpus.matched:src/test/java/com/legend/edge/PlanHandleEditionTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/edge/PlatformPathEditionTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/edge/PrintedRelationsTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/edge/PureMeaningEngineTest.java	6

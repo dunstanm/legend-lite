@@ -411,15 +411,18 @@ public final class SpecCompiler {
         if (viewWall != null) {
             throw viewWall;
         }
-        List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
-                "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
+        if (fn.body().isEmpty()) {
+            throw new TypeInferenceException(
+                    "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)");
+        }
+        List<ValueSpecification> body = typer.bodyOf(fn);
         if (body.isEmpty()) {
             throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
         }
 
         Env scope = scopeOf(fn, refused);
         if (fromRecord && body instanceof com.legend.model.SetBody set) {
-            TypedSpec rows = typeBody(set.rows(), scope, Expected.infer());
+            TypedSpec rows = statement(set.rows(), scope);
             return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
         }
 
@@ -439,7 +442,7 @@ public final class SpecCompiler {
                                 .parameters().get(1));
                 continue;
             }
-            TypedSpec stmt = typeBody(body.get(i), scope, Expected.infer());
+            TypedSpec stmt = statement(body.get(i), scope);
             if (i == last) {
                 returning(fn, stmt);
             }
@@ -995,7 +998,7 @@ public final class SpecCompiler {
         // step 5, 2026-11-25: 100 against a Float column is a valid SQL comparison), so never marked
         java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
-        query = withIslandPrograms(query, islandStatements);
+        query = withIslandPrograms(typer.takenUp(query), islandStatements);
         // A query's PARAMETERS ({minQty: Integer[1]|...}) are in scope at their declared types:
         // the query's value is its BODY's, as legend-engine types it (lambdaReturnType,
         // lambdaRelationType) -- not the lambda's own function type. Undeclared parameters stay loud.
@@ -1044,8 +1047,8 @@ public final class SpecCompiler {
                 ValueSpecification typing = stmt;
                 Env typingScope = scope;
                 TypedSpec typed = islandStatements.contains(stmt)
-                        ? typer.comparing(Typer.Compared.UNREAD, () -> typer.typeBody(typing, typingScope, Expected.infer()))
-                        : typer.typeBody(stmt, scope, Expected.infer());
+                        ? typer.comparing(Typer.Compared.UNREAD, () -> typer.synth(typing, typingScope))
+                        : statement(stmt, scope);
                 body.add(typed);
                 if (typed instanceof TypedLet let) {
                     // same syntax-carrying bind as the function-body fold
@@ -1063,7 +1066,7 @@ public final class SpecCompiler {
             }
             return body;
         }
-        return List.of(typer.typeBody(query, Env.empty(), Expected.infer()));
+        return List.of(statement(query, Env.empty()));
     }
 
     /** {@code query} with each of its statements that is a Cypher statement updating the graph replaced by that
@@ -1121,6 +1124,11 @@ public final class SpecCompiler {
     private static String simpleName(String typeName) {
         int idx = typeName.lastIndexOf("::");
         return idx < 0 ? typeName : typeName.substring(idx + 2);
+    }
+
+    /** A statement of a body already taken up ({@link Typer#bodyOf}, {@link Typer#takenUp}), typed. */
+    private TypedSpec statement(ValueSpecification vs, Env env) {
+        return typer.synth(vs, env);
     }
 
     /**
