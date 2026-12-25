@@ -1616,7 +1616,10 @@ class PlannedSqlTest {
             // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, the desk
             // roadmap's C0, the user's go of that day): the live DuckDB's table made, each batch landed and its retention
             // kept, by an ingest's plans (the planner's ingestPlans answer)
-            Map.entry("engine-client/src/duckdb-live.ts", List.of("runLoad(")),
+            // 2026-12-25 (step 4 (e) of docs/designs/2026-12-24-materialized-views-and-availability.md): a view's
+            // land plan is a plan of writes, the planner's answer among the table's plans (ingestPlans), run on the
+            // writer's connection as a table's loads are
+            Map.entry("engine-client/src/duckdb-live.ts", List.of("runLoad(", "runPlan(")),
             // run: putFile, handed its plan by doors/file-load.ts
             Map.entry("engine-client/src/model-data.ts", List.of("runLoad(")),
             // run: handed its statements by doors/project-data.ts
