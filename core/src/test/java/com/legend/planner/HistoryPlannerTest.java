@@ -646,8 +646,8 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
                     "the deployment t::D lands no dataset of t::Views");
             Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
-            // where a batch is sent as one text no refresh lands a view yet, and its database is named
-            String unlanded = Map.of("t::Cloud", "Snowflake", "t::Billed", "BigQuery").get(on);
+            // where no refresh lands a view yet, its database is named
+            String unlanded = Map.of("t::Billed", "BigQuery").get(on);
             // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
             for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
                 for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
@@ -690,6 +690,43 @@ class HistoryPlannerTest {
         }
     }
 
+    /** Where a batch is one text, its session is in a schema, and a table whose name says none is read there. A refresh
+     *  names other ingests' tables: its session is where such tables are kept, as each one's load is, whenever it names
+     *  one, and in its own ingest's schema where every table it names says its own. */
+    @Test
+    void aRefreshInOneTextReadsATableWithNoSchemaWhereItsLoadKeepsIt() {
+        String views = " [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ] writeMode=BatchMilestoned;"
+                + " EVERY( |#I{t::Trades.TRADES|incoming}#->select(~[ID, QTY]) ) writeMode=AppendOnly; ]";
+        java.util.function.BiFunction<String, String, List<String>> texts = (feed, grouped) -> {
+            ExecutionPlan plan = HistoryPlanner.refresh(model(feed + "\nIngest t::Views" + grouped + views,
+                    "t::Trades, t::Views", "t::Cloud"), "t::D", "t::Views", Set.of());
+            return List.of(PlanJson.write(plan), text(plan));
+        };
+        // the feed's load keeps its tables where a name with no schema is read
+        assertTrue(PlanJson.write(HistoryPlanner.load(model(appended(TRADES), "t::Trades", "t::Cloud"), "t::D", "t::Trades",
+                Map.of("TRADES", file("a.csv", "a")), Set.of(), null)).contains("BEGIN USE SCHEMA \\\"PUBLIC\\\";"));
+        // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
+        // where the feed's tables are, which the text names with no schema
+        List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
+        assertTrue(mixed.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"VIEWS\\\"; USE SCHEMA"
+                + " \\\"PUBLIC\\\"; END"), mixed.getFirst());
+        for (String named : List.of("Create Table if not exists \"TRADES\"(", "Create Table if not exists"
+                + " \"BATCH_LOCK_T__TRADES\"(", "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
+                "Create Table if not exists \"VIEWS\".\"BIG\"(", "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ",
+                "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
+            assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
+        }
+        // each in a group of its own: every table says its schema, and the session is in the views' own
+        List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
+        assertTrue(apart.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"FEED\\\"; CREATE SCHEMA IF NOT EXISTS"
+                + " \\\"VIEWS\\\"; USE SCHEMA \\\"VIEWS\\\"; END"), apart.getFirst());
+        assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
+                apart.getLast());
+        // neither in a group: the session is where both are
+        List<String> bare = texts.apply(appended(TRADES), "");
+        assertTrue(bare.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), bare.getFirst());
+    }
+
     /** A view's table is held to what a dataset's is, when its deployment is checked: a partition its key holds, a
      *  name the database keeps whole, a table of its own. And its function's columns are held to their names when a
      *  refresh is planned. */
@@ -714,7 +751,7 @@ class HistoryPlannerTest {
             assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
                     + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
                             + " writeMode=BatchMilestoned;"), on);
-            if (on.equals("t::File") || on.equals("t::Server")) {
+            if (!on.equals("t::Billed")) {
                 // a column its function names as one its history adds, in other letters
                 assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
                         trades + "\nIngest t::Views [ V( " + rows + "->rename(~QTY, ~Lake_In_Id) ) pk=[ ID ]"

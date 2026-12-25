@@ -266,6 +266,11 @@ abstract class HistoryLoads {
             }
         }
 
+        /** The name the batch records have for {@code table}, one of the default schema. */
+        String recorded(String table) {
+            return database.table(table).toLowerCase(java.util.Locale.ROOT);
+        }
+
         /** The database changed by hand. */
         void change(String sql) {
             try (Sessions.Session session = session(this, true)) {
@@ -324,9 +329,14 @@ abstract class HistoryLoads {
         return sql;
     }
 
-    /** The member {@code name} of {@code column}, which holds an object, as a text. */
-    String member(String column, String name) {
-        return column + " ->> '" + name + "'";
+    /** The member of {@code column}, which holds an object, that {@code names} lead to, each a member of the one
+     *  before, as a text. */
+    String member(String column, String... names) {
+        StringBuilder member = new StringBuilder(column);
+        for (int i = 0; i < names.length; i++) {
+            member.append(i < names.length - 1 ? " -> '" : " ->> '").append(names[i]).append('\'');
+        }
+        return member.toString();
     }
 
     /** {@code text}, a cell as the database writes it, as every other writes it. */
@@ -399,6 +409,16 @@ abstract class HistoryLoads {
 
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
+        return true;
+    }
+
+    /** Whether the database keeps a whole number of any size in a column of whole numbers. */
+    boolean keepsAWholeNumberOfAnySize() {
+        return false;
+    }
+
+    /** Whether the database refuses a second row with a key that a table of its own has. */
+    boolean holdsRowsToAKey() {
         return true;
     }
 
