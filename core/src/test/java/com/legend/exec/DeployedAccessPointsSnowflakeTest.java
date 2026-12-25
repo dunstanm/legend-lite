@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link DeployedAccessPoints} on the Snowflake account whose properties file the run names ({@code SnowflakeBackend}):
@@ -78,8 +79,10 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
+
     @Override
     Sessions.Session session(Project p) {
+        account();
         return TestBackends.of(DatabaseType.Snowflake).openSession();
     }
 
@@ -120,6 +123,47 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                     + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE, JSON_INDENT = 0,"
                     + " STRICT_JSON_OUTPUT = TRUE");
         }
+    }
+
+    /** A view and a function that ask who reads them are secure ones, which show a reader nothing of what is behind
+     *  them, and no other is. */
+    @org.junit.jupiter.api.Test
+    void whatAsksWhoReadsItIsSecure() throws Exception {
+        Project p = new Project(database(), ASKING + ", every: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID]))");
+        p.load(TRADES);
+        p.deploy();
+        String schema = p.database.own().toUpperCase(Locale.ROOT) + "__DESK";
+        assertEquals(List.of(List.of("EVERY", "NO"), List.of("MINE", "YES"), List.of("WHO", "YES")), account().texts(
+                "SELECT TABLE_NAME, IS_SECURE FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_SCHEMA = '" + schema + "' ORDER BY 1"));
+        assertEquals(List.of(List.of("MINE_UP_TO", "YES"), List.of("WHO_UP_TO", "YES")), account().texts(
+                "SELECT FUNCTION_NAME, IS_SECURE FROM INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = '" + schema
+                        + "' ORDER BY 1"));
+    }
+
+    /** Where Snowflake tells a view no user, a deploy of access points that ask who reads them stops before any is made
+     *  and names them: the plan's own check, sent with its view answering no user as the one change. */
+    @org.junit.jupiter.api.Test
+    void whereAViewIsToldNoUserNoneIsDeployed() throws Exception {
+        Project p = new Project(database(), ASKING);
+        p.load(TRADES);
+        String plan = com.legend.executionplan.PlanJson.write(com.legend.planner.AccessPointPlanner.deploy(p.ctx, p.deployment()));
+        String asked = "COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),"
+                + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))";
+        int view = plan.indexOf("LEGEND_LITE$READER");
+        int question = plan.indexOf(asked, view);
+        assertTrue(view > 0 && question > view && question - view < 40, "the check's view is the first text that asks");
+        com.legend.executionplan.ExecutionPlan untold = com.legend.executionplan.PlanJson.read(plan.substring(0, question)
+                + "CAST(NULL AS VARCHAR)" + plan.substring(question + asked.length()));
+        String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                ProductRun.run(untold, com.legend.executionplan.DataStores.none(), environment(), new Output.Csv(
+                        new java.io.StringWriter()), UUID.randomUUID(), new com.legend.base.RunControl())).getMessage());
+        assertEquals("the database tells a view no user here, so an access point that asks who reads it would answer"
+                + " nobody's rows (" + p.point("who") + ", " + p.point("who_up_to") + ", " + p.point("mine") + ", "
+                + p.point("mine_up_to") + "): none is deployed", said);
+        String schema = p.database.own().toUpperCase(Locale.ROOT) + "__DESK";
+        assertEquals(List.of(List.of("0", "0")), account().texts("SELECT CAST((SELECT COUNT(*) FROM INFORMATION_SCHEMA.VIEWS"
+                + " WHERE TABLE_SCHEMA = '" + schema + "') AS VARCHAR), CAST((SELECT COUNT(*) FROM"
+                + " INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = '" + schema + "') AS VARCHAR)"));
     }
 
     @Override

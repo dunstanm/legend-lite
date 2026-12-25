@@ -4,6 +4,7 @@
 package com.legend.lowering;
 
 import com.legend.compiler.element.type.PlatformTypes;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlType;
@@ -440,6 +441,14 @@ final class ListEncodings {
                         SqlExpr.Call.of(SqlFn.IS_NULL, e),
                         new SqlExpr.ArrayLit(List.of(), one.type()))),
                 one, SqlExpr.Reason.CARRIER);
+    }
+
+    /** A branch of an if whose other branch is a list: one value is the list of it, an absent one the empty list. What
+     *  the SQL carries decides, not the stamp: a joined column is stamped many and is one value a row. */
+    static SqlExpr branchAsList(TypedSpec branch, SqlExpr e) {
+        boolean one = !(e instanceof SqlExpr.ArrayLit) && !Equalities.aList(e)
+                && (Stamps.atMostOne(branch) || e.type() instanceof com.legend.sql.TypeFact.Typed);
+        return one ? concatSide(true, e) : e;
     }
 
     /** Clamp a (possibly negative) index to zero — PCT's slice/drop/take edge semantics. */

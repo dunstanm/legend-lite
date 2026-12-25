@@ -140,7 +140,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, texts, the clock, a
      *  date's parts, its arithmetic and its text, a member of a document, a count, a sum, an average, the least and the
-     *  most. */
+     *  most. And the one that answers each reader with their own name: the user who is querying. */
     protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
                     SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
@@ -167,7 +167,13 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"));
+            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"),
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
+
+    /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
+     *  its dialect makes it as the kind its database lets no reader see behind. */
+    protected record KeptText(String sql, boolean asksItsReader) {
+    }
 
     /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
      *  its own time zone. */
@@ -226,12 +232,13 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** {@code body} as a text the database keeps: each parameter the argument of its name ({@link #argument}), each
      *  raise its words, a table named with no schema in {@link #keptSchema}. Refused where it would bind a value. */
-    protected final String keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
+    protected final KeptText keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
             List<com.legend.sql.SqlDdl.Worded> raises) {
         if (kept != null) {
             throw new IllegalStateException("a kept text written inside another");
         }
-        List<String> beyond = KeptForms.of(body).beyond(keptForms());
+        KeptForms forms = KeptForms.of(body);
+        List<String> beyond = forms.beyond(keptForms());
         if (!beyond.isEmpty()) {
             throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
                     + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
@@ -245,7 +252,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                         + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
                         + " when it runs");
             }
-            return written.sql();
+            return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
         } finally {
             kept = null;
         }
