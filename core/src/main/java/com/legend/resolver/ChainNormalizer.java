@@ -255,9 +255,14 @@ public final class ChainNormalizer {
     /** Whether {@code part} of a function over objects joins rows to them: it reads a to-many property, or answers many
      *  values an object. */
     private static boolean joinsRows(TypedSpec part) {
-        return part.anyNode(n -> (n instanceof TypedPropertyAccess
-                || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess) && n.info().multiplicity().isMany())
+        return part.anyNode(ChainNormalizer::readsMany)
                 || part instanceof TypedLambda value && value.body().getLast().info().multiplicity().isMany();
+    }
+
+    /** Whether {@code n} is a read of a to-many property. */
+    static boolean readsMany(TypedSpec n) {
+        return (n instanceof TypedPropertyAccess || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess)
+                && n.info().multiplicity().isMany();
     }
 
     private static boolean cutsByTailOrInit(TypedSpec chain) {

@@ -63,8 +63,9 @@ final class UnqualifyPivotArgs extends SqlRewriter {
             case SqlExpr.JsonArrayAgg ja ->
                     new SqlExpr.JsonArrayAgg(unqualify(ja.value()),
                             ja.orderKeys().stream()
-                                    .map(k -> new SqlExpr.JsonArrayAgg.Key(
-                                            unqualify(k.expr()), k.desc()))
+                                    .map(k -> new SqlSelect.SortKey(
+                                            unqualify(k.expr()), k.ascending(),
+                                            k.nullOrder(), k.outputName()))
                                     .toList());
             case SqlAgg.Reducer r -> new SqlAgg.Reducer(r.fn(),
                     r.args().stream().map(UnqualifyPivotArgs::unqualify).toList(),

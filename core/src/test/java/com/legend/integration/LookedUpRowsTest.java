@@ -68,10 +68,10 @@ class LookedUpRowsTest extends AbstractDatabaseTest {
     @Test
     void anObjectInsideAnotherIsIt() {
         String tree = "#{model::Person{firstName, primaryAddress{city}}}#";
-        assertEquals(List.of("{\"firstName\":\"John\",\"primaryAddress\":{\"city\":\"New York\"}}",
+        assertEquals(List.of("{\"firstName\":\"Bob\",\"primaryAddress\":{\"city\":\"Detroit\"}}",
                 "{\"firstName\":\"Jane\",\"primaryAddress\":{\"city\":\"Chicago\"}}",
-                "{\"firstName\":\"Bob\",\"primaryAddress\":{\"city\":\"Detroit\"}}"),
-                firstCells("|model::Person.all()->graphFetch(" + tree + ")->serialize(" + tree + ")"));
+                "{\"firstName\":\"John\",\"primaryAddress\":{\"city\":\"New York\"}}"),
+                firstCells("|model::Person.all()->sortBy(p|$p.firstName)->graphFetch(" + tree + ")->serialize(" + tree + ")"));
     }
 
     @Test
@@ -84,8 +84,8 @@ class LookedUpRowsTest extends AbstractDatabaseTest {
     @Test
     void aComputedPropertyReadsIt() {
         String tree = "#{model::Person{city(), firstName}}#";
-        assertEquals(List.of("{\"city()\":\"New York\",\"firstName\":\"John\"}", "{\"city()\":\"Chicago\",\"firstName\":\"Jane\"}",
-                "{\"city()\":\"Detroit\",\"firstName\":\"Bob\"}"),
-                firstCells("|model::Person.all()->graphFetch(" + tree + ")->serialize(" + tree + ")"));
+        assertEquals(List.of("{\"city()\":\"Detroit\",\"firstName\":\"Bob\"}", "{\"city()\":\"Chicago\",\"firstName\":\"Jane\"}",
+                "{\"city()\":\"New York\",\"firstName\":\"John\"}"),
+                firstCells("|model::Person.all()->sortBy(p|$p.firstName)->graphFetch(" + tree + ")->serialize(" + tree + ")"));
     }
 }
