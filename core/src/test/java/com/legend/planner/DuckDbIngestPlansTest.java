@@ -225,7 +225,12 @@ class DuckDbIngestPlansTest {
             ]
             Deployment t::D
             {
-              deploys: [ t::Seen, t::Views, t::Late ]; sources: [ t::World: [ t::Topics ] ];
+              deploys: [ t::Seen, t::Views ]; sources: [ t::World: [ t::Topics ] ];
+              live: t::InTab keep [ appended: LastRows(500) ];
+            }
+            Deployment t::WithLate
+            {
+              deploys: [ t::Seen, t::Late ]; sources: [ t::World: [ t::Topics ] ];
               live: t::InTab keep [ appended: LastRows(500) ];
             }
 
@@ -262,8 +267,13 @@ class DuckDbIngestPlansTest {
             """;
 
     private static IngestPlanner.Plans viewPlans(com.legend.compiler.element.ModelContext ctx, String table) {
+        return viewPlans(ctx, table, "t::D");
+    }
+
+    private static IngestPlanner.Plans viewPlans(com.legend.compiler.element.ModelContext ctx, String table,
+            String deployment) {
         return IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(ctx, "t::DB", "default",
-                table), "batch", "t::D");
+                table), "batch", deployment);
     }
 
     /** A view's land plan run on {@code st}, as a host runs a plan of writes: each statement as it is, in one
@@ -348,15 +358,24 @@ class DuckDbIngestPlansTest {
             assertThrows(RuntimeException.class, () -> land(st, places.land()));
             assertEquals(before, rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID"), "the view is as it was");
         }
-        // the batches a view has not read yet are a history target's: a live one keeps none
-        assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(ctx, "LATE")).getMessage().contains(
-                "the view t::Late.LATE reads the batches it has not read yet (|incoming): a live target keeps no batches, so"
-                        + " an incremental view is for a history target"));
+        // the batches a view has not read yet are a history target's: a live one keeps none, and its deployment's
+        // checks, its list of tables and a query that reads the view say what its landing says
+        String late = "the view t::Late.LATE reads the batches it has not read yet (|incoming): a live target keeps no"
+                + " batches, so an incremental view is for a history target";
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(ctx, "LATE", "t::WithLate")).getMessage()
+                .contains(late));
+        assertEquals(List.of("the deployment t::WithLate: " + late), DeploymentPlanner.validate(ctx, "t::WithLate"));
+        DeploymentPlanner.Table listed = DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("LATE"))
+                .findFirst().orElseThrow();
+        assertTrue(listed.on().isEmpty() && String.valueOf(listed.why()).contains(late), listed.toString());
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> com.legend.Compiler.query(ctx,
+                "|#I{t::Late.LATE}#").executionPlan("t::WithLate")).getMessage()).contains("the query reads the materialized"
+                        + " view t::Late.LATE, which its live target cannot land (" + late + ")"));
         // what a function it calls reads is held as its own reads are: a class is no dataset, and the host would not
         // be told which tables to land the view after
         com.legend.compiler.element.ModelContext classed = com.legend.Compiler.compileModel(VIEWS.replace(
                 "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])", "|t::ids()") + CLASSED);
-        assertTrue(assertThrows(RuntimeException.class, () -> viewPlans(classed, "LATE")).getMessage().contains(
+        assertTrue(assertThrows(RuntimeException.class, () -> viewPlans(classed, "LATE", "t::WithLate")).getMessage().contains(
                 "the view t::Late.LATE's function reads a class: a view reads datasets, by #I{...}#"));
         // and a view's plans are asked for with the deployment its function is planned on
         assertTrue(assertThrows(IllegalArgumentException.class, () -> IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB,

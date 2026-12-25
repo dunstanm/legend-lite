@@ -84,7 +84,8 @@ export interface LiveCounts {
   landed: number;
   /** The last emit's time, ms: its bounds and every reader's runs. */
   lastEmitMs: number;
-  /** Why the last emit the timer ran failed, if it did; null since one that did not. */
+  /** Why the last emit the timer ran failed, if it did; else which views are behind, each with why; null where the
+   *  last emit did not fail and every view holds its function's rows. */
   lastFailure: string | null;
 }
 
@@ -129,6 +130,10 @@ export class LiveDuckDb {
   readonly #tables = new Map<string, TableState>();
   /** The declared views, a view after the views it reads. */
   #views: readonly TableState[] = [];
+  /** The views that do not hold their function's rows, each with why: its landing refused, or it reads one that is. */
+  readonly #behind = new Map<string, string>();
+  /** Why the last emit the timer ran failed; null since one that did not. */
+  #emitFailed: string | null = null;
   readonly #readers = new Set<DuckDbLiveReader>();
   #timer: ReturnType<typeof setInterval> | undefined;
   /** Writes one at a time: each a land plan's load on the writer's connection, held for it alone. */
@@ -147,9 +152,9 @@ export class LiveDuckDb {
     this.#snapshot = snapshot;
     if (options.timer !== false) {
       this.#timer = setInterval(() => {
-        this.emit().then(() => { this.counts.lastFailure = null; }, (e: unknown) => {
-          this.counts.lastFailure = e instanceof Error ? e.message : String(e);
-        });
+        this.emit().then(() => { this.#emitFailed = null; }, (e: unknown) => {
+          this.#emitFailed = e instanceof Error ? e.message : String(e);
+        }).then(() => this.#said());
       }, options.emitEveryMs ?? 250);
     }
   }
@@ -200,6 +205,12 @@ export class LiveDuckDb {
       () => this.#readers.delete(reader));
     this.#readers.add(reader);
     return reader;
+  }
+
+  /** The views that do not hold their function's rows now, each with why: one is landed again when what it reads next
+   *  changes, and is here until it lands. */
+  get behind(): ReadonlyMap<string, string> {
+    return this.#behind;
   }
 
   /** Whether any grid is following a result here: none is while no sheet shows one. */
@@ -269,20 +280,44 @@ export class LiveDuckDb {
 
   /** Each view that reads a table of `changed` landed again, and then each that reads one of those, a view after the
    *  views it reads; every view where `changed` is null. Its land plan is a plan of writes: its function's rows put in
-   *  as the whole set, in one transaction, on the writer's connection. */
+   *  as the whole set, in one transaction, on the writer's connection. A view whose landing is refused keeps the rows it
+   *  had and is behind, and so is each view that reads it; the others land. No refusal is thrown: the batch or the trim
+   *  that changed what the views read has landed, and what is behind is said (`behind`, `counts.lastFailure`). */
   async #landViews(changed: readonly string[] | null): Promise<void> {
     const stale = changed === null ? null : new Set(changed);
     for (const view of this.#views) {
-      if (stale !== null && !view.table.plans.reads!.some((t) => stale.has(t))) continue;
-      await inRun('a live view landed', () => this.#writer.exclusive(async (conn: HeldConnection) => {
-        await runPlan(view.table.plans.land, { databaseType: DATABASE, run: (sql, params) => conn.rows(sql, params) },
-          { established: true });
-      }));
+      const name = view.table.name;
+      const reads = view.table.plans.reads!;
+      if (stale !== null && !reads.some((t) => stale.has(t))) continue;
+      const under = reads.find((t) => this.#behind.has(t));
+      if (under !== undefined) {
+        this.#behind.set(name, `it reads ${under}, which is behind`);
+        continue;
+      }
+      try {
+        await inRun('a live view landed', () => this.#writer.exclusive(async (conn: HeldConnection) => {
+          await runPlan(view.table.plans.land, { databaseType: DATABASE, run: (sql, params) => conn.rows(sql, params) },
+            { established: true });
+        }));
+      } catch (e) {
+        this.#behind.set(name, e instanceof Error ? e.message : String(e));
+        // what reads it is behind with it: tried when it next lands
+        stale?.add(name);
+        continue;
+      }
+      this.#behind.delete(name);
       view.version++;
       this.#firstChange ??= performance.now();
       this.counts.landed++;
-      stale?.add(view.table.name);
+      stale?.add(name);
     }
+    this.#said();
+  }
+
+  /** What has failed, said where a page reads it: the timer's last emit, else the views that are behind. */
+  #said(): void {
+    this.counts.lastFailure = this.#emitFailed ?? (this.#behind.size === 0 ? null
+      : [...this.#behind].map(([view, why]) => `the view ${view} is behind: ${why}`).join('; '));
   }
 
   /** A batch landed: `held` makes it the table its land plan attaches it as, and says how many rows it holds. */

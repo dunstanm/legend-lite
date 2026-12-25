@@ -299,13 +299,17 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
-    /** Why a query on {@code deployment} finds no materialized view where it runs, or null where its views are landed
-     *  there: by a refresh on a history target, by a host's loads on a live one. */
-    static @Nullable String viewsUnread(ModelContext ctx, String deployment) {
+    /** Why a query on {@code deployment} does not find the materialized view {@code view} where it runs, or null where
+     *  it is landed there: by a refresh on a history target, by a host's loads on a live one, which lands what the
+     *  view's plans do not refuse. */
+    static @Nullable String viewsUnread(ModelContext ctx, String deployment, DataProducts.Dataset view) {
         Protocol.PDeployment d = ctx.findDeployment(deployment).orElseThrow().deployment();
         if (d.live() != null) {
-            return DeploymentPlanner.landsViewsLive(ctx, deployment) ? null
-                    : "a live target whose tables are made at its start does not land yet";
+            if (!DeploymentPlanner.landsViewsLive(ctx, deployment)) {
+                return "a live target whose tables are made at its start does not land yet";
+            }
+            String unlanded = DeploymentPlanner.unlandedView(ctx, deployment, view);
+            return unlanded == null ? null : "its live target cannot land (" + unlanded + ")";
         }
         ConnectionDefinition.DatabaseType type = ctx.findConnection(Objects.requireNonNull(d.history()).connection())
                 .orElseThrow().databaseType();

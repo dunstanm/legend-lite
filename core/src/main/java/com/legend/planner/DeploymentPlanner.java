@@ -59,7 +59,35 @@ public final class DeploymentPlanner {
 
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
-        return new Check(ctx, find(ctx, deployment)).run();
+        List<String> declared = new Check(ctx, find(ctx, deployment)).run();
+        return declared.isEmpty() ? unlandedViews(ctx, deployment) : declared;
+    }
+
+    /** What the landing of {@code deployment}'s views would refuse of their functions, on a live target lite runs a
+     *  host's loads on: each view's plans asked for, once what the deployment declares holds. It plans queries on the
+     *  deployment, so no check a query's planning makes of its deployment asks it ({@link #landed}). */
+    private static List<String> unlandedViews(ModelContext ctx, String deployment) {
+        List<String> problems = new ArrayList<>();
+        if (landsViewsLive(ctx, deployment)) {
+            for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
+                for (String view : d.viewNames(ctx)) {
+                    String why = unlandedView(ctx, deployment, new DataProducts.Dataset(d.ingest().qualifiedName(), view));
+                    if (why != null) {
+                        problems.add("the deployment " + deployment + ": " + why);
+                    }
+                }
+            }
+        }
+        return problems;
+    }
+
+    /** Why {@code deployment}'s live target, one lite runs a host's loads on, cannot land {@code view}, or null: what
+     *  the view's plans refuse ({@link IngestPlanner#plans}). */
+    static @com.legend.base.Nullable String unlandedView(ModelContext ctx, String deployment, DataProducts.Dataset view) {
+        ConnectionDefinition target = ctx.findConnection(live(find(ctx, deployment).deployment()).connection())
+                .orElseThrow();
+        return IngestPlanner.unlandedView(ctx, deployment, target, ctx.findIngest(view.ingest()).orElseThrow(),
+                view.name());
     }
 
     /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
@@ -135,7 +163,7 @@ public final class DeploymentPlanner {
             d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
             d.viewNames(ctx).forEach(n -> views.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
-        return new Landed(datasets, views, validate(ctx, deployment));
+        return new Landed(datasets, views, new Check(ctx, find(ctx, deployment)).run());
     }
 
     /**
@@ -161,7 +189,12 @@ public final class DeploymentPlanner {
                 + " tables are listed from its index, and this context has none"));
         // each kind collected first: what a deployment loads expands mappings, which adds elements to the index
         Map<String, Landed> deployments = new LinkedHashMap<>();
-        model.deployments().toList().forEach(d -> deployments.put(d.qualifiedName(), landed(ctx, d.qualifiedName())));
+        model.deployments().toList().forEach(d -> {
+            // a page opens no table of a deployment a view of which cannot land: its list says what its checks say
+            Landed l = landed(ctx, d.qualifiedName());
+            deployments.put(d.qualifiedName(), l.problems().isEmpty() ? new Landed(l.datasets(), l.views(),
+                    unlandedViews(ctx, d.qualifiedName())) : l);
+        });
         List<Table> tables = new ArrayList<>();
         model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
                 i.qualifiedName(), d.name(), false, new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(

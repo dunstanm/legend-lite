@@ -317,6 +317,22 @@ public final class IngestPlanner {
                         + " key could be current in two partitions at once (add it to pk)";
     }
 
+    /** Why {@code ingest}'s view {@code name} cannot be landed on {@code target}, the live target of {@code deployment},
+     *  or null: what its plans refuse, by asking for them, so that the deployment's checks, its list of tables and a
+     *  query that reads the view say what its landing would. */
+    static @com.legend.base.Nullable String unlandedView(com.legend.compiler.element.ModelContext ctx, String deployment,
+            com.legend.model.ConnectionDefinition target, com.legend.model.IngestDefinition ingest, String name) {
+        String group = ingest.ingest().datasetGroup();
+        try {
+            plans(com.legend.database.Databases.dialect(target.databaseType()), ConnectionPlans.type(target.databaseType()),
+                    new LoadPlanner.DeclaredTable(ctx, ingest.qualifiedName(), group == null ? "default" : group, name),
+                    "batch", deployment);
+            return null;
+        } catch (IllegalArgumentException | NotImplementedException | com.legend.error.LegendCompileException e) {
+            return e.getMessage();
+        }
+    }
+
     /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
      *  name. */
     private static com.legend.model.IngestDefinition ingestOf(LoadPlanner.DeclaredTable table, String name) {
