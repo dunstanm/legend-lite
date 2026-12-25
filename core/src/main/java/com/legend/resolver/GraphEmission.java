@@ -303,7 +303,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(derived.info().type(),
-                                    derived.info().multiplicity()));
+                                    leafMultiplicity(cs.classFqn(), node, derived)));
                     // the engine serializes qualifier leaves under the
                     // ALIAS when given, else the CALL spelling {"name()"}
                     leaves.add(new TypedFuncCol(node.alias() != null
@@ -418,7 +418,8 @@ final class GraphEmission {
                 // ALREADY in final row terms (the walker re-points parent
                 // reads at the leaf row var) — the rewriteRowReads pass
                 // below must not walk the embedded relation
-                leaves.add(aggLeaf(keyOf(node), navCorr, rowVar, rowType));
+                leaves.add(aggLeaf(keyOf(node), navCorr,
+                        leafMultiplicity(cs.classFqn(), node, navCorr), rowVar, rowType));
                 continue;
             }
             // NAV CHAINS inside a scalar leaf (the M2M chain composition
@@ -458,101 +459,18 @@ final class GraphEmission {
             var fnType = new Type.FunctionType(
                     List.of(new Type.Param(rowType,
                             com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                    new Type.Param(
-                            resultType, body.info().multiplicity()));
+                    new Type.Param(resultType, leafMultiplicity(cs.classFqn(), node, body)));
             leaves.add(new TypedFuncCol(keyOf(node),
                     new TypedLambda(List.of(rowVar), List.of(body),
                             new ExprType(fnType,
                                     com.legend.compiler.element.type.Multiplicity.Bounded.ONE))));
         }
-        // UNION-root row order: the engine serializes members in BRANCH
-        // DECLARATION order (serial union); DuckDB's aggregation is scan-
-        // ordered. The member WITNESS columns (row-type column order =
-        // declaration order) become ORDER keys — TRUE-first per member.
-        List<TypedFuncCol> orderKeys = new ArrayList<>();
-        if (arrayWrap) {
-            for (Type.Column c : rowType.columns()) {
-                if (com.legend.model.ClassMapping
-                        .witnessPrefixOf(c.name()) == null) {
-                    continue;
-                }
-                TypedSpec wread = new TypedPropertyAccess(toRow.apply(null),
-                        c.name(), new ExprType(c.type(), c.multiplicity()));
-                var wFn = new Type.FunctionType(
-                        List.of(new Type.Param(rowType,
-                                com.legend.compiler.element.type
-                                        .Multiplicity.Bounded.ONE)),
-                        new Type.Param(c.type(), c.multiplicity()));
-                orderKeys.add(new TypedFuncCol(c.name(),
-                        new TypedLambda(List.of(rowVar), List.of(wread),
-                                new ExprType(wFn,
-                                        com.legend.compiler.element.type
-                                                .Multiplicity.Bounded.ONE))));
-            }
-            // an EXPLICIT user sort in the pipeline governs row order —
-            // appending PK keys emitted BOTH order specs and the PK one
-            // won, silently discarding the user's sortBy (study #23,
-            // the near-miss the audit named)
-            if (!containsExplicitSort(pipeline)) {
-                orderKeys.addAll(pkOrderKeys(cs, pipeline, rowType, rowVar, toRow));
-            }
-        }
         TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar,
                 leaves, children, arrayWrap, false, cs.classFqn(), info,
-                false, subTypePatches, orderKeys);
+                false, subTypePatches);
         return checks == null ? node : withChecked(node, cs, slotPrefixes, stripped,
                 rowVar, rowType, context, toRow, checks.own(),
                 unwrittenChildren(cs, tree, checks, context, rowVar, rowType, pipeline));
-    }
-
-    /** An explicit {@code sortBy} anywhere in the pipeline (the user's
-     *  order, which the graph contract must preserve). */
-    private static boolean containsExplicitSort(TypedSpec n) {
-        if (n instanceof com.legend.compiler.spec.typed.TypedSortBy) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (containsExplicitSort(c)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** ROW-ORDER determinism keys (engine graph contract: rows serialize
-     * in the driving table's scan order — H2 preserves it, DuckDB's hash
-     * joins do not): the mapped class's PRIMARY-KEY columns, when present
-     * on the row, become TRAILING order keys (witness keys stay first —
-     * union branch order dominates), marked {@code PK_ORDER_PREFIX} so the
-     * lowering treats them ASC and best-effort. */
-    private List<TypedFuncCol> pkOrderKeys(ClassSource cs, TypedSpec pipeline,
-            Type.RelationType rowType, String rowVar,
-            java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow) {
-        List<TypedFuncCol> keys = new ArrayList<>();
-        for (String pk : RelationalRootForm.primaryKeyColumns(
-                cs.classFqn(), pipeline, cs.mappingFqn(), ctx)) {
-            Type.Column col = rowType.columns().stream()
-                    .filter(c -> c.name().equals(pk)
-                            || RelationalRootForm.stripQ(c.name()).equals(pk))
-                    .findFirst().orElse(null);
-            if (col == null) {
-                continue;
-            }
-            TypedSpec pkRead = new TypedPropertyAccess(toRow.apply(null),
-                    col.name(), new ExprType(col.type(), col.multiplicity()));
-            var pkFn = new Type.FunctionType(
-                    List.of(new Type.Param(rowType,
-                            com.legend.compiler.element.type
-                                    .Multiplicity.Bounded.ONE)),
-                    new Type.Param(col.type(), col.multiplicity()));
-            keys.add(new TypedFuncCol(
-                    TypedSerializeGraph.PK_ORDER_PREFIX + col.name(),
-                    new TypedLambda(List.of(rowVar), List.of(pkRead),
-                            new ExprType(pkFn,
-                                    com.legend.compiler.element.type
-                                            .Multiplicity.Bounded.ONE))));
-        }
-        return keys;
     }
 
     private TypedSerializeGraph withChecked(TypedSerializeGraph node,
@@ -574,12 +492,12 @@ final class GraphEmission {
         return new TypedSerializeGraph(node.source(), node.rowVar(),
                 cLeaves, cNested, node.arrayWrap(),
                 node.bareValue(), node.classFqn(), node.info(),
-                node.inlineChild(), node.subTypePatches(), node.orderKeys(),
+                node.inlineChild(), node.subTypePatches(),
                 node.typeKeyName(), node.fqTypePath(),
                 checkedConstraints(own, cs, slotPrefixes, stripped, rowVar,
                         rowType, context, toRow),
                 node.removeNullKeys(), node.removeEmptySets(),
-                node.objectRefPrefix(), node.readThroughExecuteValues());
+                node.objectReference(), node.readThroughExecuteValues());
     }
 
     /** The CHECKED envelope's constraint set, each predicate/message inlined
@@ -717,6 +635,15 @@ final class GraphEmission {
         return rowFnCol(name, body, rowVar, rowType);
     }
 
+    /** How many values {@code node}'s leaf says it has: a list where the class declares one, whatever single value
+     *  its mapping gives, else what {@code body} has. */
+    private com.legend.compiler.element.type.Multiplicity leafMultiplicity(@com.legend.base.Nullable String classFqn,
+            TypedGraphTree node, TypedSpec body) {
+        return classFqn == null ? body.info().multiplicity() : ctx.findProperty(classFqn, node.property())
+                .map(p -> p.multiplicity())
+                .filter(m -> m.isMany()).orElse(body.info().multiplicity());
+    }
+
     private static TypedFuncCol rowFnCol(String name, TypedSpec body,
             String rowVar, Type.RelationType rowType) {
         var fn = new Type.FunctionType(
@@ -733,12 +660,12 @@ final class GraphEmission {
 
     /** A leaf whose body is ALREADY in final row terms (the correlated
      * sub-aggregation emission) — plain lambda wrap, no row-read pass. */
-    private TypedFuncCol aggLeaf(String key, TypedSpec body, String rowVar,
-            Type.RelationType rowType) {
+    private TypedFuncCol aggLeaf(String key, TypedSpec body,
+            com.legend.compiler.element.type.Multiplicity values, String rowVar, Type.RelationType rowType) {
         var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
         var fnT = new Type.FunctionType(
                 List.of(new Type.Param(rowType, one)),
-                new Type.Param(body.info().type(), body.info().multiplicity()));
+                new Type.Param(body.info().type(), values));
         return new TypedFuncCol(key, new TypedLambda(List.of(rowVar),
                 List.of(body), new ExprType(fnT, one)));
     }
@@ -965,10 +892,12 @@ final class GraphEmission {
                                 com.legend.compiler.element.type
                                         .Multiplicity.Bounded.ONE)),
                 colRead.property(), colRead.info()));
+        // one row gives one element of the list, whatever the path to it says of them all
         var fnType = new Type.FunctionType(
                 List.of(new Type.Param(targetRow,
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                new Type.Param(value.info().type(), value.info().multiplicity()));
+                new Type.Param(value.info().type(),
+                        com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE));
         TypedFuncCol leaf = new TypedFuncCol(property,
                 new TypedLambda(List.of(childVar), List.of(value),
                         new ExprType(fnType,
@@ -1995,7 +1924,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(dv.info().type(),
-                                    dv.info().multiplicity()));
+                                    leafMultiplicity(childClass, c, dv)));
                     leaves.add(new TypedFuncCol(c.alias() != null
                             ? c.alias() : callKey(c),
                             new TypedLambda(List.of(cs.rowVar()),
@@ -2116,7 +2045,7 @@ final class GraphEmission {
                     List.of(new Type.Param(rowT,
                             com.legend.compiler.element.type.Multiplicity
                                     .Bounded.ONE)),
-                    new Type.Param(e.info().type(), e.info().multiplicity()));
+                    new Type.Param(e.info().type(), leafMultiplicity(childClass, c, e)));
             leaves.add(new TypedFuncCol(keyOf(c),
                     new TypedLambda(List.of(cs.rowVar()), List.of(e),
                             new ExprType(lFn,
@@ -2514,7 +2443,8 @@ final class GraphEmission {
                 java.util.Optional.of(firstOf(deciding, hr, row, body.withInfo(maybe))), maybe);
     }
 
-    /** {@code value} of the first of {@code rel}'s rows, in the order a fetch answers them: by primary key. */
+    /** {@code value} of one of {@code rel}'s rows, the first by primary key: they have no order of their own, and the
+     *  constraint they decide is to say the same at every run. */
     private TypedSpec firstOf(TypedSpec rel, HeadRel hr, String row, TypedSpec value) {
         var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
         List<com.legend.compiler.spec.typed.TypedSort.TypedSortKey> keys = new ArrayList<>();
@@ -3339,7 +3269,7 @@ final class GraphEmission {
                                     com.legend.compiler.element.type
                                             .Multiplicity.Bounded.ONE)),
                             new Type.Param(dv.info().type(),
-                                    dv.info().multiplicity()));
+                                    leafMultiplicity(node.subTypeFqn(), sub, dv)));
                     patch.add(new TypedFuncCol(sub.alias() != null
                             ? sub.alias() : callKey(sub),
                             new TypedLambda(List.of(rowVar), List.of(dv),
@@ -3361,7 +3291,7 @@ final class GraphEmission {
                     List.of(new Type.Param(rowType,
                             com.legend.compiler.element.type
                                     .Multiplicity.Bounded.ONE)),
-                    new Type.Param(rc.type(), rc.multiplicity()));
+                    new Type.Param(rc.type(), leafMultiplicity(node.subTypeFqn(), sub, read)));
             patch.add(new TypedFuncCol(keyOf(sub),
                     new TypedLambda(List.of(rowVar), List.of(read),
                             new ExprType(pFn,
@@ -3495,12 +3425,12 @@ final class GraphEmission {
         return withTypeKey(g, c, plusCallee, null);
     }
 
-    /** {@code objectRefPrefix} stamps the ROOT node only (children never
-     * carry the ASOR channel). */
+    /** {@code reference} is the ROOT node's only: a child is answered
+     * without one. */
     static TypedSerializeGraph withTypeKey(TypedSerializeGraph g,
             SerializeTypeConfig c,
             com.legend.compiler.element.TypedFunction plusCallee,
-            @com.legend.base.Nullable String objectRefPrefix) {
+            TypedSerializeGraph.@com.legend.base.Nullable ObjectReference reference) {
         List<TypedFuncCol> leaves = c.includeEnumType()
                 ? g.leaves().stream().map(l ->
                         enumPrefixed(l, plusCallee)).toList()
@@ -3526,9 +3456,32 @@ final class GraphEmission {
                                                         plusCallee)))
                                         .toList()))
                         .toList(),
-                g.orderKeys(), c.typeKey(), c.fq(),
+                c.typeKey(), c.fq(),
                 g.checkedConstraints(), c.removeNull(), c.removeEmpty(),
-                objectRefPrefix, g.readThroughExecuteValues());
+                reference, g.readThroughExecuteValues());
+    }
+
+    /** The reference {@code root}'s objects are answered with: the class's
+     * static prefix, and the row's primary key where the row shows it. */
+    static TypedSerializeGraph.ObjectReference objectReference(ModelContext mc, ClassSource cs,
+            TypedSerializeGraph root) {
+        var rowType = Type.requireRelationSchema(root.source().info().type());
+        TypedSpec row = new TypedVariable(root.rowVar(),
+                new ExprType(rowType, com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+        List<TypedFuncCol> key = new ArrayList<>();
+        for (String pk : RelationalRootForm.primaryKeyColumns(cs.classFqn(), root.source(), cs.mappingFqn(), mc)) {
+            rowType.columns().stream()
+                    .filter(c -> c.name().equals(pk) || RelationalRootForm.stripQ(c.name()).equals(pk))
+                    .findFirst()
+                    .ifPresent(c -> key.add(new TypedFuncCol(c.name(), new TypedLambda(List.of(root.rowVar()),
+                            List.of(new TypedPropertyAccess(row, c.name(), new ExprType(c.type(), c.multiplicity()))),
+                            new ExprType(new Type.FunctionType(
+                                    List.of(new Type.Param(rowType,
+                                            com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
+                                    new Type.Param(c.type(), c.multiplicity())),
+                                    com.legend.compiler.element.type.Multiplicity.Bounded.ONE)))));
+        }
+        return new TypedSerializeGraph.ObjectReference(asorPrefix(mc, cs), key);
     }
 
     /** The ASOR objectReference STATIC prefix (engine store-object-
@@ -3536,7 +3489,7 @@ final class GraphEmission {
      * len10-prefixed segments — store kind, the DEFINING (include-aware)
      * mapping, the mangled set id twice, the canonical test-H2
      * connection protocol JSON. The per-row pk segment appends in SQL. */
-    static String asorPrefix(ModelContext mc, ClassSource cs) {
+    private static String asorPrefix(ModelContext mc, ClassSource cs) {
         // F3.4: the protocol lives ONCE in AsorRef; this keeps only the
         // model-derived inputs (defining mapping, set id)
         String defining = definingMapping(mc, cs.mappingFqn(), cs.classFqn());

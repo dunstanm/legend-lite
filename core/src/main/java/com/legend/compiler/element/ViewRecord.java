@@ -192,7 +192,7 @@ public final class ViewRecord {
      * every edition the first query that reads the view). Null when the filter reads no such table.
      *
      * <p>A table is named as legend-engine names the tables of a view's filter: by its {@linkplain #plainName plain
-     * name}, with no schema and no database ({@link #readOnTheRoot}), so a filter on {@code S.T}, or on another
+     * name}, with no schema and no database ({@link #readOnTheTable}), so a filter on {@code S.T}, or on another
      * database's {@code T}, reads the root of a view on {@code T}. The view joins its root and every table a join it
      * navigates reaches, in a column (each name's first mapping, the columns the view's rows carry) or a group-by key
      * ({@link #reached}). Until 2026-12-21 the record compared the tables' definitions and refused such a filter,
@@ -200,30 +200,44 @@ public final class ViewRecord {
      * lite cannot write hides it: until 2026-12-21 the lift decided it after it had written the columns' joins, and a
      * join to a view lite cannot lift yet ended it first (the third audit, S1).
      *
-     * <p>Left to the lift, shapes lite cannot write yet: a filter reached through joins, and one whose condition
-     * navigates a join.
+     * <p>A filter reached through joins reads the table its joins end at, and no other, the root among them ("T not
+     * found in unionBase, root, ...", 4.145.0): legend-engine re-aliases its condition to that table alone.
+     *
+     * <p>Left to the lift, a shape lite cannot write yet: a filter whose condition navigates a join.
      */
     private static @Nullable ModelException tableNotJoined(ModelBuilder model, ModelBuilder.ViewLift owner,
             ViewDefinition view, Relation root, DatabaseDefinition.FilterDefinition filter) {
         FilterMapping mapping = java.util.Objects.requireNonNull(view.filter(),
                 "a filter's definition found for a view that writes no filter");
-        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()) {
+        if (filter.condition().navigatesJoin()) {
             return null;
         }
         String dbFqn = owner.ownerDb();
         Set<String> joined = new HashSet<>();
-        joined.add(plainName(root.spelling()));
-        for (ViewDefinition.ViewColumnMapping column : view.columnMappings()) {
-            reached(model, dbFqn, root, column.expression(), joined);
+        Relation from = root;
+        CompileKind notRead = CompileKind.VIEW_TABLE_NOT_JOINED;
+        if (mapping instanceof FilterMapping.JoinMediated through) {
+            List<@Nullable Relation> reached = reachedBy(model, databaseOf(through.sourceDb(), dbFqn), root,
+                    through.joins());
+            from = reached.isEmpty() ? null : reached.get(reached.size() - 1);
+            notRead = CompileKind.VIEW_FILTER_TABLE_NOT_ITS_JOINS;
+            if (from == null) {
+                return null;
+            }
+        } else {
+            for (ViewDefinition.ViewColumnMapping column : view.columnMappings()) {
+                reached(model, dbFqn, root, column.expression(), joined);
+            }
+            for (RelationalOperation key : view.groupByColumns()) {
+                reached(model, dbFqn, root, key, joined);
+            }
         }
-        for (RelationalOperation key : view.groupByColumns()) {
-            reached(model, dbFqn, root, key, joined);
-        }
+        joined.add(plainName(from.spelling()));
         for (RelationalOperation o : filter.condition().descendants()) {
             if (o instanceof RelationalOperation.ColumnRef read && !joined.contains(plainName(read.table()))) {
-                return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.VIEW_TABLE_NOT_JOINED,
+                return new ModelException(LegendCompileException.Phase.MODEL, notRead,
                         List.of(owner.spelling(), com.legend.compiler.KnowledgeLayer.canonicalTable(read.table()),
-                                root.spelling()), dbFqn);
+                                from.spelling()), dbFqn);
             }
         }
         return null;
@@ -243,9 +257,8 @@ public final class ViewRecord {
         if (op instanceof RelationalOperation.JoinNavigation nav) {
             String navDb = databaseOf(nav.databaseName(), db);
             Relation table = start;
-            for (JoinChainElement hop : nav.chain()) {
-                String hopDb = databaseOf(hop.databaseName(), navDb);
-                table = otherSide(model, hopDb, join(model, hopDb, hop.joinName()), table);
+            for (Relation next : reachedBy(model, navDb, start, nav.chain())) {
+                table = next;
                 if (table != null) {
                     sink.add(plainName(table.spelling()));
                 }
@@ -260,9 +273,23 @@ public final class ViewRecord {
         }
     }
 
+    /** The table each join of {@code chain}, walked from {@code start}, reaches; null for a join of no table. */
+    private static List<@Nullable Relation> reachedBy(ModelBuilder model, String db, @Nullable Relation start,
+            List<JoinChainElement> chain) {
+        List<@Nullable Relation> out = new ArrayList<>();
+        Relation table = start;
+        for (JoinChainElement hop : chain) {
+            String hopDb = databaseOf(hop.databaseName(), db);
+            table = otherSide(model, hopDb, join(model, hopDb, hop.joinName()), table);
+            out.add(table);
+        }
+        return out;
+    }
+
     /**
-     * A view's direct filter as legend-engine reads it: a column whose table's {@linkplain #plainName plain name} is
-     * the root's is read on the root, whatever schema or database it names. legend-engine re-aliases the filter's
+     * A filter as legend-engine reads it: a column whose table's {@linkplain #plainName plain name} is that of the
+     * table the filter is on (a direct filter's root, the end of the joins another goes through) is read on that
+     * table, whatever schema or database it names. legend-engine re-aliases the filter's
      * operation to the root by the root table's name (pureToSQLQuery.pure's applyTypeFilter at the pin, 4.145.0:
      * {@code OldAliasToNewAlias(first=$lastNode.alias.relation->cast(@Table).name, ...)}), and reprocessAliases takes
      * a column whose alias has that name ({@code $o.first == $c.alias.name}); a column's alias is named by its table
@@ -271,9 +298,9 @@ public final class ViewRecord {
      * leaves one. The lift reads the filter through this, so it reads what {@link #tableNotJoined} counts as the root
      * (until 2026-12-21 it read a table by its spelling: the fourth audit of PR #386, M1).
      */
-    public static RelationalOperation readOnTheRoot(RelationalOperation condition, String rootSpelling) {
+    public static RelationalOperation readOnTheTable(RelationalOperation condition, String rootSpelling) {
         if (condition instanceof RelationalOperation.ColumnRef column) {
-            boolean onTheRoot = plainName(column.table()).equals(plainName(rootSpelling));
+            boolean onTheRoot = namesTheTable(column, rootSpelling);
             boolean spelledSo = column.databaseName() == null && column.table().equals(rootSpelling);
             return onTheRoot && !spelledSo ? new RelationalOperation.ColumnRef(null, rootSpelling, column.column())
                     : column;
@@ -281,7 +308,13 @@ public final class ViewRecord {
         if (condition instanceof RelationalOperation.JoinNavigation) {
             return condition;
         }
-        return condition.mapChildren(child -> readOnTheRoot(child, rootSpelling));
+        return condition.mapChildren(child -> readOnTheTable(child, rootSpelling));
+    }
+
+    /** Whether {@code op} is a column of the table {@code spelling} names, by its {@linkplain #plainName plain name}. */
+    public static boolean namesTheTable(RelationalOperation op, String spelling) {
+        return op instanceof RelationalOperation.ColumnRef column
+                && plainName(column.table()).equals(plainName(spelling));
     }
 
     /** A table's plain name, as legend-engine names the table of a view filter's column and the root it is read on:

@@ -75,6 +75,12 @@ public class Snowflake extends AnsiSqlRenderer {
         return "Snowflake";
     }
 
+    /** {@inheritDoc} Nine: its {@code TIMESTAMP_NTZ} is of nine. */
+    @Override
+    protected int castFractionDigits() {
+        return 9;
+    }
+
     /** {@inheritDoc} 9: its {@code TIMESTAMP_NTZ} keeps nanoseconds (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {
@@ -197,16 +203,82 @@ public class Snowflake extends AnsiSqlRenderer {
         return labels == null ? List.of() : labels;
     }
 
+    /** {@inheritDoc} The formats a date and a time of day are read and written by are Snowflake's own defaults, which
+     *  this dialect's statements are written for: an account, a user or a role can have others, by which a date written
+     *  in a statement would be read as another date, and a date's text written otherwise. */
     @Override
     public List<String> sessionSetup() {
         return List.of("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
                 + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE,"
-                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE");
+                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE,"
+                + " DATE_INPUT_FORMAT = 'AUTO', TIME_INPUT_FORMAT = 'AUTO', TIMESTAMP_INPUT_FORMAT = 'AUTO',"
+                + " DATE_OUTPUT_FORMAT = 'YYYY-MM-DD', TIME_OUTPUT_FORMAT = 'HH24:MI:SS'");
     }
 
     @Override
     public BatchLanding batchLanding() {
         return new SnowflakeBatchLanding();
+    }
+
+    @Override
+    public DeployedViews deployedViews() {
+        return new SnowflakeDeployedViews(new Snowflake());
+    }
+
+    @Override
+    protected KeptForms keptForms() {
+        return READ_BY_A_STRANGER;
+    }
+
+
+    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text; a text read as a date is not
+     *  written so far. */
+    @Override
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
+            return writer.append("TO_CHAR(").expr(c.value(), 0).append(", 'YYYY-MM-DD')");
+        }
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.TIMESTAMP) {
+            return runCast(writer, c);
+        }
+        return super.keptTextCast(writer, c, from);
+    }
+
+    /** {@inheritDoc} With the grants of the one before it. One that asks who reads it is a secure one, which shows a
+     *  reader nothing of what is behind it. */
+    @Override
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        KeptText body = keptText(v.body(), List.of(), v.raises());
+        return "CREATE OR REPLACE " + (body.asksItsReader() ? "SECURE " : "") + "VIEW " + keptName(v.schema(), v.name())
+                + " " + keptNames(v.columns()) + " COPY GRANTS COMMENT = " + stringLit(v.comment()) + " AS " + body.sql();
+    }
+
+    /** {@inheritDoc} With the grants of the one before it of the same parameter types. */
+    @Override
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        KeptText kept = keptText(f.body(), f.parameters(), f.raises());
+        String body = kept.sql();
+        if (body.contains("$$")) {
+            throw new DialectCapability("the function " + f.schema() + "." + f.name() + " would hold $$ in its text, which"
+                    + " ends a function's text on Snowflake");
+        }
+        return "CREATE OR REPLACE " + (kept.asksItsReader() ? "SECURE " : "") + "FUNCTION " + keptName(f.schema(), f.name())
+                + "(" + f.parameters().stream().map(p ->
+                storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") COPY GRANTS RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
+                        + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") LANGUAGE SQL COMMENT = " + stringLit(f.comment()) + " AS $$ " + body + " $$";
+    }
+
+    @Override
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        return storedName(parameter.name(), false);
+    }
+
+    /** {@inheritDoc} A view's text is read in the view's own schema. */
+    @Override
+    protected String keptSchema() {
+        return SnowflakeBatchLanding.SCHEMA;
     }
 
     /** {@inheritDoc} The standard spelling. */
@@ -432,6 +504,70 @@ public class Snowflake extends AnsiSqlRenderer {
     // a syntax error, measured), every digit written: Snowflake keeps nanoseconds, as upstream's '…'::timestamp does (the
     // orchestrator's note, 2026-11-09, upstream fidelity: until then the finer digits were cut to a microsecond, and a
     // literal and its parameter answered apart).
+
+    /** {@inheritDoc} In a text the database keeps, the type by its own name and the text with its format: a reader's
+     *  session may map TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
+    @Override
+    protected String timestampLit(String iso) {
+        if (!keptText()) {
+            return super.timestampLit(iso);
+        }
+        if (!plain(iso, "dddd-dd-dd?dd:dd:dd") || (iso.charAt(10) != 'T' && iso.charAt(10) != ' ')) {
+            throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
+                    + " this dialect writes with its format");
+        }
+        return "TO_TIMESTAMP_NTZ(" + stringLit(iso.substring(0, 10) + " " + nineDigits(iso.substring(11))) + ", "
+                + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
+    }
+
+    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a date's text by its own. */
+    @Override
+    protected String dateLit(String iso) {
+        if (!keptText()) {
+            return super.dateLit(iso);
+        }
+        if (!plain(iso, "dddd-dd-dd") || iso.length() != 10) {
+            throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
+                    + " dialect writes with its format");
+        }
+        return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
+    }
+
+    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a time's text by its own. */
+    @Override
+    protected String timeLit(String iso) {
+        if (!keptText()) {
+            return super.timeLit(iso);
+        }
+        if (!plain(iso, "dd:dd:dd")) {
+            throw new DialectCapability("the time " + iso + " in a view's or a function's text: its form is not one this"
+                    + " dialect writes with its format");
+        }
+        return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
+    }
+
+    /** Whether {@code text} begins as {@code shape} says, a {@code d} a digit and a {@code ?} any character, and holds
+     *  after it nothing, or a point and one to nine digits. */
+    private static boolean plain(String text, String shape) {
+        if (text.length() < shape.length()) {
+            return false;
+        }
+        for (int i = 0; i < shape.length(); i++) {
+            char c = shape.charAt(i);
+            if (c == 'd' ? !Character.isDigit(text.charAt(i)) : c != '?' && c != text.charAt(i)) {
+                return false;
+            }
+        }
+        String fraction = text.substring(shape.length());
+        return fraction.isEmpty() || (fraction.length() >= 2 && fraction.length() <= 10 && fraction.charAt(0) == '.'
+                && fraction.chars().skip(1).allMatch(Character::isDigit));
+    }
+
+    /** {@code time} with the digits of its fraction, where it has one, made nine by zeros, which are no digit of it. */
+    private static String nineDigits(String time) {
+        int point = time.indexOf('.');
+        return point < 0 ? time : time + "0".repeat(9 - (time.length() - point - 1));
+    }
 
     /** A Float literal's plain spelling; NaN and the infinities as FLOAT text (a bare {@code NaN} is no literal). */
     @Override
@@ -1544,7 +1680,7 @@ public class Snowflake extends AnsiSqlRenderer {
             // the binary collation (the B2d.3 audit's M4, 2026-11-12): not measured on Snowflake, so refused by name
             case BINARY_COLLATE -> throw new com.legend.sql.DialectCapability("a binary collation (texts ordered by their"
                     + " code points) reached Snowflake, whose binary collation is not measured");
-            case TODAY -> writer.append("current_date");
+            case TODAY -> writer.append(keptText() ? "CAST(SYSDATE() AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DECIMAL_TO_TEXT -> writer.expr(varcharCast(c.args().get(0)), parentPrec);
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
@@ -1555,7 +1691,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, a.get(0));
             // a Float's full-precision text: Snowflake's own casts, never laid out (floatFullText)
             case FLOAT_FULL_TEXT -> floatFullText(writer, a.get(0));
-            case ERF, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case ERF, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());
@@ -1685,10 +1821,12 @@ public class Snowflake extends AnsiSqlRenderer {
             case RANDOM -> writer.append("(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)");
             case FORMAT -> writer.piece(format(a));
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
-            case CURRENT_USER_FN -> writer.append("CURRENT_USER()");
+            // as legend-engine asks for it: the organization's name for one who signed in through it, else the account's
+            case CURRENT_USER_FN -> writer.append("COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),"
+                    + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
-            case NOW -> writer.append("CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds
@@ -1809,8 +1947,9 @@ public class Snowflake extends AnsiSqlRenderer {
         if (a.size() != 6) {
             throw wall(c.fn(), "make_timestamp of " + a.size() + " arguments");
         }
-        return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6)
-                .append(" * 1000000), TIMESTAMP_FROM_PARTS(").list(a.subList(0, 5)).append(", 0))");
+        // in a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to another
+        return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6).append(" * 1000000), "
+                + (keptText() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
     }
 
     /** The {@code STRFTIME} arm of {@link #call}. */
@@ -2512,6 +2651,11 @@ public class Snowflake extends AnsiSqlRenderer {
         DatePart part = part(a.get(0));
         SqlExpr x = a.get(1);
         String unit = unit(part).toLowerCase(java.util.Locale.ROOT);
+        if (part == DatePart.WEEK && keptText()) {
+            // the Monday, whichever day the reader's session begins a week on
+            return w -> w.append("CAST(DATEADD(DAY, 1 - DAYOFWEEKISO(").expr(x, 0).append("), ").expr(x, 0)
+                    .append(") AS DATE)");
+        }
         return switch (part) {
             case YEAR, QUARTER, MONTH, WEEK -> w -> w.append("CAST(DATE_TRUNC('" + unit + "', ").expr(x, 0)
                     .append(") AS DATE)");
@@ -2570,6 +2714,10 @@ public class Snowflake extends AnsiSqlRenderer {
      *  weeks, months, years before 1970); a TIMESTAMP whatever the input. TIME_SLICE has no sub-second unit. */
     private SqlWriter.Piece timeBucket(List<SqlExpr> a) {
         DatePart unit = part(a.get(0));
+        if (unit == DatePart.WEEK && keptText()) {
+            throw new DialectCapability("a time bucket of weeks in a view or a function on Snowflake: TIME_SLICE begins a"
+                    + " week on the day its reader's session says, and no other spelling is built");
+        }
         String slice = switch (unit) {
             case YEAR, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND -> unit(unit);
             case QUARTER, MILLISECOND, MICROSECOND, NANOSECOND, DAY_OF_YEAR, ISO_DAY_OF_WEEK -> throw new DialectCapability("a "
@@ -3186,8 +3334,7 @@ public class Snowflake extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("ARRAY_AGG(").piece(keepNull(j.value())).append(")");
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" WITHIN GROUP (ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.expr(k.expr(), 0)
-                    .append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST")).append(")");
+            writer.append(" WITHIN GROUP (ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey).append(")");
         }
         return writer;
     }

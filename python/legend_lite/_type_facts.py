@@ -163,6 +163,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'SECOND_FRACTION_NOT_KEPT': [
         {'arity': 2, 'emptySlot': -1, 'template': 'the second %1$s has more than %2$s fraction digits, which a date()\'s fractional second keeps: refused, never cut (S181)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'TEXT_FRACTION_NOT_KEPT': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the date \'%1$s\' has more fraction digits than %2$s keeps (%3$s): refused, never cut (S181)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'JUDGED_INSTANT_NOT_HELD': [
         {'arity': 2, 'emptySlot': -1, 'template': 'a date-time an assert compares has more fraction digits than %1$s reads in it (%2$s): refused, never cut (S181)', 'slots': [], 'shape': 'TEMPLATE'},
         {'arity': 3, 'emptySlot': -1, 'template': 'a date-time an assert compares to the nanosecond is outside the days %1$s holds to the nanosecond (%2$s to %3$s): refused (S181)', 'slots': [], 'shape': 'TEMPLATE'},
@@ -217,6 +220,18 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     ],
     'FILE_LANDED_BEFORE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the file for %1$s landed before, and its rows or how it is read have changed since: to land it again, give it an id of its own (--request)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'DEPLOYED_NAME_TAKEN': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the access point %1$s is deployed as %2$s, and a view or a function of that name is there that legend-lite did not deploy for it: it is left as it was', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'READER_UNKNOWN': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the database tells a view no user here, so an access point that asks who reads it would answer nobody\'s rows (%1$s): none is deployed', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'VIEW_KEY_TWICE': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the view %1$s: two of its function\'s rows have the same %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'VIEW_VALUE_CHANGED': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the view %1$s: its function gives a value in the column %2$s that its table, which keeps the column as %3$s, would change', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},

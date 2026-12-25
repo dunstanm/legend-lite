@@ -45,7 +45,6 @@ CAUSES: list[tuple[str, str]] = [
     # the mapping feature tests' (the second: a union of the sets the first refuses)
     (r"'Embedded' for property '.*' is not supported under ~groupBy|groupByUnionTestMapping' and its includes do not bind",
      "an embedded mapping in a ~groupBy set"),
-    (r"^UnfoldableRef: u_serial_ord__", "a graph fetch of a union cut or sorted first"),
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
     (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
@@ -75,6 +74,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"TypedMilestonedAccess", "a milestoned property in a model-to-model transform"),
     (r"uses the whole source instance", "a model-to-model transform that passes on the whole source object"),
     (r"JSON-sourced class '.*' declares no scalar", "a JSON source class with no plain property of its own"),
+    (r"a list of '.*' objects of a JSON document, used whole", "a list of a JSON record's objects used whole"),
     (r"object-space operation TypedGraphFetch", "a graph fetch over objects"),
     (r"serialize config flag", "a serialize option lite does not have"),
     (r"model-to-model binding node Typed\w+ is not substitutable", "a model-to-model transform lite cannot compose yet"),
@@ -105,6 +105,8 @@ def mapping_feature_difference(test: str) -> str | None:
         return "which rows a cut keeps where nothing orders them"
     if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
         return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"
+    if re.search(r"[uU]nionMapping::(drop|slice|sort|take)GraphFetch$", test):
+        return "legend-engine's graph fetch cuts and sorts each set of a union apart (F103)"
     if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
         return "the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does"
     return None

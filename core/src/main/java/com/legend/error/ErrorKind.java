@@ -118,6 +118,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the second, the digits kept]: lite's own (S181), a date()'s fractional second. */
     SECOND_FRACTION_NOT_KEPT(Form.of(2, "the second %1$s has more than %2$s fraction digits, which a date()'s fractional"
             + " second keeps: refused, never cut (S181)")),
+    /** [the text, the database, the digits it keeps]: lite's own (S181), a date in a JSON document. */
+    TEXT_FRACTION_NOT_KEPT(Form.of(3, "the date '%1$s' has more fraction digits than %2$s keeps (%3$s): refused, never"
+            + " cut (S181)")),
     /** [the database, the digits it reads], or [the database, the first day, the last day] it holds to the
      *  nanosecond: lite's own (S181, S399), a date-time an assert compares. */
     JUDGED_INSTANT_NOT_HELD(Form.of(2, "a date-time an assert compares has more fraction digits than %1$s reads in it"
@@ -163,6 +166,17 @@ public enum ErrorKind implements ErrorCode {
     /** [the dataset]: lite's own. */
     FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
             + " it again, give it an id of its own (--request)")),
+    /** [the access point, the name]: lite's own. */
+    DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
+            + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points]: lite's own. */
+    READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
+            + " answer nobody's rows (%1$s): none is deployed")),
+    /** [the view, the key's columns]: lite's own. */
+    VIEW_KEY_TWICE(Form.of(2, "the view %1$s: two of its function's rows have the same %2$s")),
+    /** [the view, the column, the column's type]: lite's own. */
+    VIEW_VALUE_CHANGED(Form.of(3, "the view %1$s: its function gives a value in the column %2$s that its table, which keeps"
+            + " the column as %3$s, would change")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

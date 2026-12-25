@@ -114,6 +114,12 @@ public class BigQuery extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Its {@code TIMESTAMP}'s (measured); its {@code DATETIME}'s takes no zone, {@code Z} neither. */
+    @Override
+    protected boolean readsZonedText() {
+        return true;
+    }
+
     /** {@inheritDoc} 6: its {@code DATETIME} keeps microseconds (a literal of nine digits is refused, measured) (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {
@@ -1703,7 +1709,7 @@ public class BigQuery extends AnsiSqlRenderer {
             case ERROR -> raiseEnvelope(writer, c.args(), "ERROR");
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "STRING");   // its own cast: SqlFn's javadoc
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());
@@ -3227,8 +3233,7 @@ public class BigQuery extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("TO_JSON(IFNULL(ARRAY_AGG(TO_JSON(").expr(j.value(), 0).append(")");
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ",
-                    (w, k) -> w.piece(orderKey(x -> x.expr(k.expr(), 0), !k.desc(), false)));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.piece(aggregateKey(k)));
         }
         return writer.append("), ARRAY<JSON>[]))");
     }
@@ -3304,6 +3309,8 @@ public class BigQuery extends AnsiSqlRenderer {
                     + storedName(cs.schema(), cs.quoted()) + ";";
             case com.legend.sql.SqlDdl.DropSchema ds -> "DROP SCHEMA IF EXISTS " + storedName(ds.schema(), ds.quoted())
                     + " CASCADE;";
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
     }
 

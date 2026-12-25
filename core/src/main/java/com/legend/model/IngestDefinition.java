@@ -246,26 +246,26 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             if (delete != null && read.stream().anyMatch(c -> c.name().equals(delete.deleteField()))) {
                 tellsRows(read, delete.deleteField(), where + "'s delete field '" + delete.deleteField() + "'");
             }
-            List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
-            for (DatabaseDefinition.ColumnDefinition c : read) {
-                columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), keyOf.contains(c.name()),
-                        c.notNull(), c.quoted()));
+            for (int i = 0; i < d.preprocessors().size(); i++) {
+                Protocol.PIngestPreprocessor p = d.preprocessors().get(i);
+                String word = com.legend.protocol.IngestWords.wordOf(p);
+                if (d.preprocessors().subList(0, i).stream().anyMatch(q -> com.legend.protocol.IngestWords.wordOf(q)
+                        .equals(word))) {
+                    throw new IllegalArgumentException(where + " names the preprocessor " + word + " twice");
+                }
+                if (p instanceof Protocol.PIngestTakeMaxVersionFieldRecord highest && highest.versionField() != null) {
+                    orders(read, highest.versionField(), where + "'s version field '" + highest.versionField() + "'");
+                }
             }
             if (milestoned) {
                 for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
-                    if (columns.stream().anyMatch(c -> c.name().equals(lake))) {
+                    if (read.stream().anyMatch(c -> c.name().equals(lake))) {
                         throw new IllegalArgumentException(where + " declares the column '" + lake + "', which its"
                                 + " batch milestoning adds");
                     }
                 }
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                        new RelationalDataType.Varchar(64), false, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
-                        new RelationalDataType.BigInt(), true, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
-                        new RelationalDataType.BigInt(), false, true));
             }
-            made.add(new DatabaseDefinition.TableDefinition(d.name(), columns));
+            made.add(table(d.name(), read, keyOf, milestoned));
         }
         // the model's layout (FromProtocol.toDatabaseDefinition): a schema is recorded only when named -- the dataset
         // group -- and the flat list holds every table, the bare-name lookup's mirror
@@ -273,6 +273,26 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 : List.of(new DatabaseDefinition.SchemaDefinition(ingest.datasetGroup(), made, List.of(), List.of()));
         return new DatabaseDefinition(qualifiedName, List.of(), schemas, made, List.of(), List.of(), List.of(),
                 List.of(), List.of());
+    }
+
+    /** The table of the dataset {@code name}: {@code own}, its own columns, those of {@code key} its key's, then the
+     *  three its batch milestoning adds. A view's is made so where it is landed, of its function's columns. */
+    public static DatabaseDefinition.TableDefinition table(String name, List<DatabaseDefinition.ColumnDefinition> own,
+            List<String> key, boolean milestoned) {
+        List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
+        for (DatabaseDefinition.ColumnDefinition c : own) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), key.contains(c.name()),
+                    c.notNull(), c.quoted()));
+        }
+        if (milestoned) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
+                    new RelationalDataType.Varchar(64), false, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
+                    new RelationalDataType.BigInt(), true, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
+                    new RelationalDataType.BigInt(), false, true));
+        }
+        return new DatabaseDefinition.TableDefinition(name, columns);
     }
 
     private static boolean notNull(String where, TypeExpression.Column c) {
@@ -295,6 +315,47 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         if (column.dataType() instanceof RelationalDataType.SemiStructured
                 || column.dataType() instanceof RelationalDataType.Json) {
             throw new IllegalArgumentException(as + " is a document (Variant), which rows are not told or sorted by");
+        }
+    }
+
+    /** {@code name} is one of {@code columns} that a key's rows are put in order by: one every database orders alike, a
+     *  text being ordered by each its own way, with a value in every row. */
+    private static void orders(List<DatabaseDefinition.ColumnDefinition> columns, String name, String as) {
+        DatabaseDefinition.ColumnDefinition column = columns.stream().filter(c -> c.name().equals(name)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(as + " is not one of its columns"));
+        boolean ordered = switch (column.dataType()) {
+            case RelationalDataType.BigInt t -> true;
+            case RelationalDataType.Integer_ t -> true;
+            case RelationalDataType.SmallInt t -> true;
+            case RelationalDataType.TinyInt t -> true;
+            case RelationalDataType.Decimal t -> true;
+            case RelationalDataType.Numeric t -> true;
+            case RelationalDataType.Timestamp t -> true;
+            case RelationalDataType.Date_ t -> true;
+            case RelationalDataType.Float_ t -> false;
+            case RelationalDataType.Double_ t -> false;
+            case RelationalDataType.Real t -> false;
+            case RelationalDataType.Bit t -> false;
+            case RelationalDataType.Varchar t -> false;
+            case RelationalDataType.Char_ t -> false;
+            case RelationalDataType.Binary t -> false;
+            case RelationalDataType.Varbinary t -> false;
+            case RelationalDataType.Time t -> false;
+            case RelationalDataType.TimestampNs t -> false;
+            case RelationalDataType.Distinct t -> false;
+            case RelationalDataType.Other t -> false;
+            case RelationalDataType.SemiStructured t -> false;
+            case RelationalDataType.Json t -> false;
+            case RelationalDataType.Array t -> false;
+            case RelationalDataType.Object_ t -> false;
+        };
+        if (!ordered) {
+            throw new IllegalArgumentException(as + " is typed " + RelationalDataType.sqlText(column.dataType())
+                    + ": a version is a whole number, a decimal, a date or a time");
+        }
+        if (!column.notNull()) {
+            throw new IllegalArgumentException(as + " may be empty: a row with no version has no place among its key's"
+                    + " (write the column [1])");
         }
     }
 

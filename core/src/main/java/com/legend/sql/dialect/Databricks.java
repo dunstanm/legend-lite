@@ -1131,7 +1131,7 @@ public class Databricks extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             // a Float's full-precision text: Spark's own cast, never re-spelled (its exponent written E)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "STRING");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());
@@ -1925,8 +1925,7 @@ public class Databricks extends AnsiSqlRenderer {
 
     @Override
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
-        List<SortKey> keys = j.orderKeys().stream()
-                .map(k -> new SortKey(w -> w.expr(k.expr(), 0), !k.desc(), false)).toList();
+        List<SortKey> keys = j.orderKeys().stream().map(this::sortKeyOf).toList();
         return writer.append("to_variant_object(").piece(collected(w -> w.piece(toVariant(j.value())), keys))
                 .append(")");
     }

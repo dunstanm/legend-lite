@@ -92,6 +92,24 @@ public final class PlanMaker {
      *  Data fill, and a model whose fill could not be written was refused on every road). */
     public static ExecutionPlan plan(TypedQuery query, @Nullable String given, Set<Feature> features,
             boolean projectDatabase) {
+        return read(query, given, features, projectDatabase).plan();
+    }
+
+    /** A query's plan and, where the plan is one statement that answers a relation's rows, that statement's tree as
+     *  its dialect was handed it: what the planner writes a text from that is no run's statement (a view's,
+     *  {@link AccessPointPlanner}); null for any other plan. */
+    record Read(ExecutionPlan plan, @Nullable SqlQuery statement) {
+    }
+
+    /** {@link #plan}, with its answering statement's tree beside it. */
+    static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase) {
+        return read(query, given, features, projectDatabase, java.util.function.UnaryOperator.identity());
+    }
+
+    /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once every call in it is inlined, is
+     *  {@code afterInlining}'s reading of it ({@link ProductStatements#prepare}). */
+    static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
+            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
         // a comparison across types in the query (B3 step 5, the one equality): a compile error, refused by name before
         // anything else is read -- a compatibility door rewrote upstream's before this (edge.EngineComparisons,
         // edge.PureComparisons)
@@ -118,16 +136,17 @@ public final class PlanMaker {
             }
             Programmed p = programmed(query, runtime, slots, features, NO_TEST_KINDS,
                     probe.readsSystem(), projectDatabase, false);
-            return ExecutionPlan.writing(declarations(declared, query.context()),
-                    new ExecutionPlan.Sequence(products(p.steps())));
+            return new Read(ExecutionPlan.writing(declarations(declared, query.context()),
+                    new ExecutionPlan.Sequence(products(p.steps()))), null);
         }
         // the product's statement road (M2, B11); a value the program wrote is answered as a constant, nothing sent
         // a query's inline execute(...) reads are frames too (D15, M3f): their activities' stamps the statement's own
         ProgramFrames frames = new ProgramFrames();
-        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, null, features, frames);
+        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, features, frames,
+                afterInlining);
         ExecutionPlan.Constant constant = ProductStatements.constant(st);
         if (constant != null) {
-            return ExecutionPlan.reading(declarations(declared, query.context()), constant);
+            return new Read(ExecutionPlan.reading(declarations(declared, query.context()), constant), null);
         }
         // a typed plan answers a graph fetch's objects one per row: the streaming graph root
         Prepared.Planned planned = ProductStatements.planned(st);
@@ -168,8 +187,8 @@ public final class PlanMaker {
             }
             com.legend.executionplan.DatabaseType runsOn = ConnectionPlans.type(decided.target().type());
             ExecutionPlan.Target catalog = SystemCatalog.forQuery(l.ctx(), runsOn);
-            return ExecutionPlan.reading(declarations(declared, l.ctx()), stampedIfRead(typed(l.root(),
-                    EnumValueTables.apply(l.plan()), SystemCatalog.dialect(runsOn, decided.target().sessionSettings()), catalog), st.reads().ownStamp()));
+            return new Read(ExecutionPlan.reading(declarations(declared, l.ctx()), stampedIfRead(typed(l.root(),
+                    EnumValueTables.apply(l.plan()), SystemCatalog.dialect(runsOn, decided.target().sessionSettings()), catalog), st.reads().ownStamp())), null);
         }
         // an enumeration parameter compared with a mapped column: through that place's value table; each data: source
         // read as the target's database takes it, by the statement itself (the JSON pass, 2026-11-11)
@@ -181,14 +200,18 @@ public final class PlanMaker {
                 st.reads().ownStamp());
         if (staged.tables().isEmpty()) {
             if (made.isEmpty()) {
-                return ExecutionPlan.reading(declarations(declared, l.ctx()), answer);
+                // the tree typed() handed the dialect for a relation's rows
+                return new Read(ExecutionPlan.reading(declarations(declared, l.ctx()), answer),
+                        answer instanceof ExecutionPlan.TdsResult rows
+                                && rows.shape() == ExecutionPlan.TdsResult.Shape.RELATION
+                                ? TypedRows.statement(staged.statement()) : null);
             }
             // the kept lets' tables made before the answer that reads them: a session's own, never a change of the
             // database's, and let go at the session's timing, never by a step of the plan (the run-side ruling,
             // 2026-11-16: "dropped at the runtime's timing")
             List<ExecutionPlan.Node> steps = new ArrayList<>(made);
             steps.add(answer);
-            return ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps));
+            return new Read(ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps)), null);
         }
         // the shared relations' tables made ahead of the answer and dropped after it (stagedShared): effects, a
         // session's own tables, never a change of the database's (no transaction is opened for them: ClickHouse's
@@ -207,7 +230,7 @@ public final class PlanMaker {
         }
         // a reading plan (its tables a session's own: it changes no store), run on its answer's session -- the
         // staging's session, the same (ProductRun)
-        return ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps));
+        return new Read(ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps)), null);
     }
 
     /**

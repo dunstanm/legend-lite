@@ -877,6 +877,16 @@ class JavaEvalLedgerTest {
                     // loaded and its rows added, its record; the statements' trees and the files' digests in, no row and no
                     // value: the database numbers, converts, checks, counts and dates everything
                     "HistoryPlanner.java",
+                    // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md, signed by the user that day): a
+                    // deployment's access points as one writing plan -- each one's view or function, its text the
+                    // statement lite's own read of it plans, the names checked and the sentences of its raises from the
+                    // catalog; model text and typed trees in, no row and no value: the database makes, checks and lists
+                    // every one
+                    "AccessPointPlanner.java",
+                    // 2026-12-24 (the same step; the lead's word that day, "build option B, one door for commands"): a
+                    // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
+                    // planner -- names and file digests in, no row and no value
+                    "DeploymentCommand.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
@@ -1474,8 +1484,18 @@ class JavaEvalLedgerTest {
                             "MountProvider.java",
                             // 2026-12-22, the server program's `load` (docs/designs/2026-12-22-lakehouse-end-to-end.md, step
                             // 2): its command line read, each file named by its digest, both handed to Execution.load, and
-                            // the answer printed -- no session, no JDBC, no value computed
+                            // the answer printed -- no session, no JDBC, no value computed (2026-12-24: the door is
+                            // Execution.command, the commands' one, since the deploy command joined it)
                             "LoadCommand.java",
+                            // 2026-12-24, the server program's `deploy` (docs/designs/2026-12-23-access-points-as-views.md):
+                            // its command line read and handed to Execution.command, and the answer printed -- no
+                            // session, no JDBC, no value computed
+                            "DeployCommand.java",
+                            // 2026-12-24, the server program's `refresh`
+                            // (docs/designs/2026-12-24-materialized-views-and-availability.md, step 2): its command line
+                            // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
+                            // value computed
+                            "RefreshCommand.java",
                             // 2026-12-24, the server program's `generate-java` (the Java class generator, PR #482,
                             // docs/designs/2026-12-24-java-classes-from-a-model.md): its command line read, the model
                             // compiled, and the generator's source written under a folder -- it reads the model's

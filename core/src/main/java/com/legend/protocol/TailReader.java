@@ -939,16 +939,33 @@ final class TailReader {
                 + " not read it yet");
     }
 
-    /** What is done to a delivery as it lands, {@code {_type}}. */
+    /** What is done to a delivery as it lands, {@code {_type}}; of the one that takes the highest version,
+     *  {@code {versionField, requireIncreasingVersion}}, each of which may be left out or null. */
     private static Protocol.PIngestPreprocessor ingestPreprocessor(Fields p) {
         String type = p.type();
-        if (!IngestWords.OVERWRITE_ON_SNAPSHOT.equals(type)) {
+        if (type == null || !IngestWords.PREPROCESSORS.contains(type)) {
             throw Fields.refuse("the ingest preprocessor " + type + ": lite does not read it yet");
         }
-        if (p.next() != null) {
-            throw p.unknown();
+        String field = null;
+        boolean increasing = false;
+        for (String k; (k = p.next()) != null; ) {
+            if (!type.equals(IngestWords.TAKE_MAX_VERSION_FIELD_RECORD)) {
+                throw p.unknown();
+            }
+            switch (k) {
+                case "versionField" -> field = p.strOrNull();
+                case "requireIncreasingVersion" -> increasing = said(p) && p.bool();
+                default -> throw p.unknown();
+            }
         }
-        return new Protocol.PIngestOverwriteOnSnapshot();
+        return switch (type) {
+            case IngestWords.OVERWRITE_ON_SNAPSHOT -> new Protocol.PIngestOverwriteOnSnapshot();
+            case IngestWords.FILTER_OUT_EXACT_DUPLICATE_RECORDS -> new Protocol.PIngestFilterOutExactDuplicateRecords();
+            case IngestWords.TAKE_MAX_VERSION_FIELD_RECORD -> new Protocol.PIngestTakeMaxVersionFieldRecord(field, increasing);
+            case IngestWords.TRIM_LEADING_WHITESPACE -> new Protocol.PIngestTrimLeadingWhitespace();
+            case IngestWords.TRIM_TRAILING_WHITESPACE -> new Protocol.PIngestTrimTrailingWhitespace();
+            default -> throw new IllegalStateException("a preprocessor lite reads has no record: " + type);
+        };
     }
 
     /** A dataset's privacy classification, {@code {sensitivity}}: its word. */

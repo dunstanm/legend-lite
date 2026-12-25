@@ -1135,10 +1135,22 @@ final class ArchitectureTest {
             // page)
             "planner.DeploymentPlanner#place(com.legend.compiler.element.ModelContext, java.lang.String)",
             "com.legend.Compiler",
-            // a delivery's files landed on a history target, the `load` command's one planning call; the set names the
-            // datasets whose snapshot may be empty (2026-12-22, step 2 of the same page)
-            "planner.HistoryPlanner#load(com.legend.compiler.element.ModelContext, java.lang.String, java.lang.String, "
-                    + "java.util.Map, java.util.Set, java.lang.String)", "com.legend.Execution",
+            // (planner.HistoryPlanner#load(ModelContext, String, String, Map, Set, String) from com.legend.Execution, the
+            // `load` command's one planning call since 2026-12-22, step 2 of the same page: an entry no longer since
+            // 2026-12-24, step 3 of the same page, docs/designs/2026-12-23-access-points-as-views.md -- the `deploy`
+            // command is the second command on a deployment, so the door plans a command by one entry, which hands a
+            // load to HistoryPlanner and a deploy to AccessPointPlanner inside the planner)
+            "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
+                    + "com.legend.planner.DeploymentCommand)", "com.legend.Execution",
+            // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
+            "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
+            "com.legend.server.LoadCommand",
+            // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
+            "planner.DeploymentCommand$Deploy#<init>()", "com.legend.server.DeployCommand",
+            // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
+            // step 2): a refresh as data, made by the server program's reader of its command line
+            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
+            "com.legend.server.RefreshCommand",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

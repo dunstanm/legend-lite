@@ -28,8 +28,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
 
     @Override
     public String defaultSchema() {
-        return "main";
+        return SCHEMA;
     }
+
+    /** The schema of a table whose name says none. */
+    static final String SCHEMA = "main";
 
     @Override
     public int longestName() {
@@ -41,8 +44,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
         String where = table.temporary() ? "database_name = 'temp'"
                 : "database_name = current_database() AND lower(schema_name) = lower("
                         + (table.schema() == null ? "current_schema()" : literal(table.schema())) + ")";
-        return "SELECT lower(column_name) AS name, data_type AS type, column_index AS place FROM duckdb_columns() WHERE "
-                + where + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
+        return "SELECT lower(column_name) AS name, data_type || CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE"
+                + " k.database_name = c.database_name AND k.schema_name = c.schema_name AND k.table_name = c.table_name AND"
+                + " k.constraint_type = 'PRIMARY KEY' AND list_contains(k.constraint_column_names, c.column_name)) THEN"
+                + " ' key' ELSE '' END AS type, column_index AS place FROM duckdb_columns() c WHERE " + where
+                + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }
 
     @Override
@@ -53,6 +59,16 @@ final class DuckDbBatchLanding extends LandingInSteps {
     @Override
     public @Nullable String noParquet() {
         return null;
+    }
+
+    @Override
+    public boolean cleansADelivery() {
+        return true;
+    }
+
+    @Override
+    String whitespace() {
+        return "E' \\t\\n\\r'";
     }
 
     @Override
@@ -109,7 +125,10 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name())).append(" ELSE NULL END");
         List<String> values = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
-            String value = "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
+            String whole = "CAST(" + name(c) + " AS VARCHAR)";
+            String text = trimmed(c, whole, file);
+            String value = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.VARCHAR ? text
+                    : "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
             if (Held.of(c) == Held.TIME) {
                 String time = "CASE WHEN regexp_full_match(typeof(" + name(c) + "), " + literal(ZONED) + ") THEN CAST("
                         + name(c) + " AS TIMESTAMPTZ) AT TIME ZONE 'UTC' ELSE CAST(" + name(c) + " AS TIMESTAMP) END";
@@ -126,9 +145,9 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 value = either(name(c) + " IS NULL OR " + name(c) + " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'", value,
                         c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a date of the years 1 to 9999");
             } else if (c.type() instanceof SqlDdl.ColumnType.Sized s) {
-                String text = "CAST(" + name(c) + " AS VARCHAR)";
-                value = either(name(c) + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
-                        RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+                // a text trimmed to nothing is no value: it is asked of what is left of it
+                value = either((text.equals(whole) ? name(c) : text) + " IS NULL OR length(" + text + ") <= " + s.size(), text,
+                        c, file, RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
             } else if (c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON) {
                 value = either(name(c) + " IS NULL OR json_valid(CAST(" + name(c) + " AS VARCHAR))", value, c, file,
                         RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, DOCUMENT);
@@ -162,7 +181,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
         List<String> values = new ArrayList<>();
         List<String> types = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
-            String value = fromText(c, name(c), file);
+            String cell = trimmed(c, name(c), file);
+            String value = fromText(c, cell, file);
             String type = "VARCHAR";
             if (value == null && wholeNumber(c)) {
                 // nineteen digits before the point hold every 64-bit number
@@ -171,7 +191,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
                         + " AS " + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
             } else if (value == null) {
                 type = dialect.ddlType(c.type());
-                value = name(c);
+                value = cell;
             }
             values.add(value + " AS " + name(c));
             types.add(literal(c.name()) + ": " + literal(type));
@@ -191,6 +211,17 @@ final class DuckDbBatchLanding extends LandingInSteps {
             case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
                     DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no whole number is of the type " + c.type());
         };
+    }
+
+    @Override
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        return List.of(plain(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                dialect.collectingRaises(() -> {
+                    String typed = typed(staged, rows, view);
+                    return plain("INSERT INTO " + named(staged) + " " + (digest == null ? typed : "SELECT *, "
+                            + md5(digest.of()) + " FROM (" + typed + ")"));
+                }));
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {

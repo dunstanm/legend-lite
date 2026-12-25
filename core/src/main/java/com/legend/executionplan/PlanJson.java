@@ -200,8 +200,11 @@ public final class PlanJson {
      *  66 since 2026-12-24 (the same page's step 2(f), a file read as its ingest's format says): a {@code csv} format
      *  says whether it has a {@code header}, may carry the lines at its top that it leaves out ({@code skipped}) and its
      *  {@code escape}, and may have no {@code quote}; a v65 reader would take every such file for one with a header and
-     *  a double quote. */
-    public static final int VERSION = 66;
+     *  a double quote.
+     *  67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md, signed by the user that day): in the typed SQL tree
+     *  a JSON array's keys are a statement's sort keys ({@code ascending}, {@code nullOrder}), no longer a {@code desc} of
+     *  their own, which a v66 reader would read as no direction. */
+    public static final int VERSION = 67;
 
     private PlanJson() {
     }

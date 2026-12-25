@@ -716,7 +716,7 @@ public final class Pipelines {
                                     prefixes, stripped, classFqn),
                             walk(cc.right(), demanded, demandedNavs, targets,
                                     prefixes, stripped, classFqn),
-                            cc.info());
+                            cc.of(), cc.info());
             // a PROJECT over a slotted member pipeline: the colspec lambdas
             // demand their own slot reads; materialize the source with that
             // demand and rewrite the reads to the prefixed columns
@@ -730,18 +730,7 @@ public final class Pipelines {
                         collectSlotReads(b, rv, slotAliases, ownDemand);
                     }
                 }
-                // FILTERs between the project and the slots demand their
-                // own reads too — the (INNER) mapping-filter subselect and
-                // join-navigating view ~filters filter THROUGH their chain
-                // (project(filter(slotted)) shape; the predicate is the
-                // only consumer of those slots)
-                for (TypedSpec cur = pr.source();
-                        cur instanceof TypedFilter tf; cur = tf.source()) {
-                    String rv = tf.predicate().parameters().get(0);
-                    for (TypedSpec b : tf.predicate().body()) {
-                        collectSlotReads(b, rv, slotAliases, ownDemand);
-                    }
-                }
+                filterDemand(pr.source(), slotAliases, ownDemand);
                 ownDemand = closeOverConditions(pr.source(), ownDemand);
                 Map<String, String> branchPrefixes = new LinkedHashMap<>();
                 Set<String> branchStripped = new LinkedHashSet<>();
@@ -963,9 +952,20 @@ public final class Pipelines {
                 src.info());
     }
 
+    /** FILTERs between a project or a groupBy and the slots demand their own reads too — the (INNER) mapping-filter
+     *  subselect and a view's ~filter filter THROUGH their chain (project(filter(slotted)) shape; the predicate is the
+     *  only consumer of those slots). */
+    private static void filterDemand(TypedSpec source, Set<String> slots, Set<String> demand) {
+        for (TypedSpec cur = source; cur instanceof TypedFilter tf; cur = tf.source()) {
+            for (TypedSpec b : tf.predicate().body()) {
+                collectSlotReads(b, tf.predicate().parameters().get(0), slots, demand);
+            }
+        }
+    }
+
     /**
      * View ~groupBy above slots (AccountPnl): the groupBy's key/agg
-     * lambdas are the only consumers of those slots — demand their own
+     * lambdas and the filters below are the only consumers of those slots — demand their own
      * reads, materialize the source in a branch scope, rewrite the reads
      * to the prefixed columns (mirror of the project-over-slots arm).
      */
@@ -987,6 +987,7 @@ public final class Pipelines {
                         gSlots, gDemand);
             }
         }
+        filterDemand(g.source(), gSlots, gDemand);
         Set<String> gClosed = closeOverConditions(g.source(), gDemand);
         Map<String, String> gPrefixes = new LinkedHashMap<>();
         Set<String> gStripped = new LinkedHashSet<>();

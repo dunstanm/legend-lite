@@ -280,6 +280,15 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return "which lite does not land on a BigQuery project yet";
     }
 
+    @Override
+    public boolean landsViews() {
+        return false;
+    }
+
+    private static IllegalStateException noViews() {
+        return new IllegalStateException("a refresh is not planned for BigQuery, where no view lands");
+    }
+
     /** {@code file}, which is a CSV one: no other is planned to land here. */
     private static Delivered.Csv csv(Delivered file) {
         if (file instanceof Delivered.Csv csv) {
@@ -310,7 +319,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
      *  is made where the connection's dataset is, and no text of several, which runs in the United States whatever it
      *  names. A dataset made after it is made there too. */
     @Override
-    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
+    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
+            List<Sent> files) {
+        if (!beside.isEmpty()) {
+            throw new IllegalStateException("a refresh, which alone reads tables beside its own, does not land on BigQuery");
+        }
         List<String> rest = new ArrayList<>(files.stream().skip(1).map(f -> dialect.render(read(f))).toList());
         if (schema != null) {
             rest.add("CREATE SCHEMA IF NOT EXISTS " + dialect.storedName(schema.schema(), schema.quoted()) + ";");
@@ -384,6 +397,10 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Asked a -> rest.add(a);
                 case Act.Copied c -> rest.add(c);
                 case Act.Changed c -> rest.add(c);
+                case Act.Turns t -> throw noViews();
+                case Act.Held h -> throw noViews();
+                case Act.Waiting w -> throw noViews();
+                case Act.Computed c -> throw noViews();
             }
         }
         missing.add(isMissing(batch.lock()));
@@ -428,6 +445,10 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Own o -> throw new IllegalStateException("a table is made before a batch's transaction");
                 case Act.Kept k -> throw new IllegalStateException("a table is made before a batch's transaction");
                 case Act.Asked a -> throw new IllegalStateException("asked above");
+                case Act.Turns t -> throw noViews();
+                case Act.Held h -> throw noViews();
+                case Act.Waiting w -> throw noViews();
+                case Act.Computed c -> throw noViews();
             });
         }
         return all.append(asking(asked)).toString();
@@ -524,7 +545,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
     }
 
     /** {@inheritDoc} A dataset may be made to hold one table whichever way its name is spelled: the one spelled as this
-     *  is, where there is one. */
+     *  is, where there is one. No key is marked, so a table is held to its columns alone here. */
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
         if (table.temporary()) {

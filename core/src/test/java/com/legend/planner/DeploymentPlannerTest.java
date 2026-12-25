@@ -155,6 +155,10 @@ class DeploymentPlannerTest {
                 .contains("lands no dataset DEAR of t::Seen"));
         assertEquals("no deployment loads it", DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
                 .findFirst().orElseThrow().why());
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, "|#I{t::Seen.DEAR}#")
+                .executionPlan("t::InTabDeployment")).getMessage()).contains("the query reads the materialized view"
+                        + " t::Seen.DEAR, which a live target does not land yet: the deployment t::InTabDeployment does not"
+                        + " load it"));
         List<String> ofViews = DeploymentPlanner.validate(ctx, "t::OfViews");
         assertTrue(ofViews.stream().anyMatch(p -> p.contains("the deployment t::OfViews's ingest t::Views lands views"
                 + " alone, which a live target does not land yet")), ofViews.toString());
@@ -525,6 +529,10 @@ class DeploymentPlannerTest {
                 HEADED.replace(")", ", timeZone='Asia/Tokyo')")) + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        List<String> cleaned = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("pk=[ ID ];",
+                "pk=[ ID ] preprocessors=[ FilterOutExactDuplicateRecords ];") + deployment), "t::OnDeephaven");
+        assertTrue(cleaned.stream().anyMatch(p -> p.contains("t::Drops.POS has its deliveries cleaned (preprocessors=[ ... ]),"
+                + " which a live target does not do yet")), cleaned.toString());
         // a live target's readers read one layout: any other is refused, the one of a format that says nothing among them
         for (String other : List.of("CSV", "CSV(fieldDelimiter='|', parseHeader=true, quoteCharacter='\"')",
                 "CSV(headerRowsToSkipCount=1, quoteCharacter='\"')")) {

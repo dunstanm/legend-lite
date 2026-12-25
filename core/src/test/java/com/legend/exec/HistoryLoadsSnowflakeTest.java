@@ -114,8 +114,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
-    String member(String column, String name) {
-        return column + ":" + name + "::VARCHAR";
+    String member(String column, String... names) {
+        return column + Arrays.stream(names).map(name -> ":\"" + name + "\"").collect(Collectors.joining()) + "::VARCHAR";
     }
 
     /** {@inheritDoc} A time ends in no zeros. */
@@ -146,6 +146,44 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     List<String> last(Project p, String... ingests) {
         return p.rows(Arrays.stream(ingests).map(i -> "SELECT '" + i + "', batch_id FROM batch_lock_" + i.replace("::", "__"))
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
+    }
+
+    /** {@inheritDoc} Its session changes the table's rows in a transaction it leaves open: a change of them waits for
+     *  it. */
+    @Override
+    AutoCloseable holding(Project p, String table) {
+        Fixture held = account();
+        held.execute("BEGIN");
+        held.execute("UPDATE " + p.database.own() + "." + table + " SET lake_out_id = lake_out_id");
+        return () -> held.execute("ROLLBACK");
+    }
+
+    /** The session {@link #waiting} asks on, made when it first asks. */
+    private Fixture asking;
+
+    @Override
+    boolean waiting(Project p) {
+        if (asking == null) {
+            asking = account();
+        }
+        return asking.texts("SHOW LOCKS").stream().anyMatch(lock -> lock.getFirst().contains("." + p.database.own() + ".")
+                && lock.contains("WAITING"));
+    }
+
+    @Override
+    boolean keepsAWholeNumberOfAnySize() {
+        return true;
+    }
+
+    @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
+    /** {@inheritDoc} Not here: the description a load reads says a table's columns, and its key is not read from it. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
     }
 
     /** {@inheritDoc} Fewer: each takes seconds here. */

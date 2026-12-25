@@ -65,5 +65,5 @@ session saw both answers typed and wrote this line, on the user's "Yes do all" t
 
 The first cases put to the user under it, each ruled in its own pull request and not by this sign-off: a `map` over a
 value read through a navigation to many that reaches nothing (#524), put as a bug, so Pure's answer in every edition;
-a built-in called under a platform package that is not its own (#511), put as no bug, so the `engine` edition is to
-accept it (not built yet).
+a built-in called under a platform package that is not its own (#511), put as no bug, so the `engine` edition
+accepts it.

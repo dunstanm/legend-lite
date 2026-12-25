@@ -334,10 +334,9 @@ final class StaticFold {
 
     /** The callee's body as ONE expression (its lets inlined through the shared
      * funnel), or null when it has non-let intermediate statements. */
-    private static @com.legend.base.Nullable ValueSpecification singleBody(
+    private @com.legend.base.Nullable ValueSpecification singleBody(
             com.legend.compiler.element.TypedFunction callee) {
-        LambdaFunction lets = SourceSubst.inlineLets(new LambdaFunction(List.of(),
-                callee.body().orElseThrow()));
+        LambdaFunction lets = SourceSubst.inlineLets(new LambdaFunction(List.of(), typer.bodyOf(callee)));
         return lets == null ? null : lets.body().get(0);
     }
 

@@ -120,17 +120,22 @@ public final class DeploymentPlanner {
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
     }
 
-    /** What a deployment lands, and every reason it cannot ({@link #validate}). */
-    record Landed(java.util.Set<DataProducts.Dataset> datasets, List<String> problems) {
+    /** What a deployment lands, and every reason it cannot ({@link #validate}): the {@code datasets} it is delivered
+     *  or reads from a source, and the materialized {@code views} of the ingests it deploys, which a refresh lands
+     *  where its history is kept ({@link HistoryPlanner#refresh}). */
+    record Landed(java.util.Set<DataProducts.Dataset> datasets, java.util.Set<DataProducts.Dataset> views,
+            List<String> problems) {
     }
 
     /** What {@code deployment} lands. */
     static Landed landed(ModelContext ctx, String deployment) {
         java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
+        java.util.Set<DataProducts.Dataset> views = new java.util.LinkedHashSet<>();
         for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
             d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
+            d.viewNames(ctx).forEach(n -> views.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
-        return new Landed(datasets, validate(ctx, deployment));
+        return new Landed(datasets, views, validate(ctx, deployment));
     }
 
     /**
@@ -349,6 +354,12 @@ public final class DeploymentPlanner {
          *  command lands one, from the datasets it reads. */
         List<String> datasetNames(ModelContext ctx) {
             return ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).map(Protocol.PIngestDataset::name)
+                    .filter(n -> datasets == null || datasets.contains(n)).toList();
+        }
+
+        /** Its materialized views. */
+        List<String> viewNames(ModelContext ctx) {
+            return ingest.ingest().datasets().stream().filter(ctx::isView).map(Protocol.PIngestDataset::name)
                     .filter(n -> datasets == null || datasets.contains(n)).toList();
         }
     }
@@ -658,13 +669,16 @@ public final class DeploymentPlanner {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
                 for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
-                    if (!deployed.datasetNames(ctx).contains(dataset.name())) {
+                    // a view's table is kept as a dataset's is, and told from every other as one is
+                    boolean view = deployed.viewNames(ctx).contains(dataset.name());
+                    if (!view && !deployed.datasetNames(ctx).contains(dataset.name())) {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
-                    String unkept = HistoryPlanner.unkept(ingest, dataset, type);
+                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, type)
+                            : HistoryPlanner.unkept(ingest, dataset, type);
                     if (unkept != null) {
-                        problems.add(where + "'s dataset " + of + " " + unkept);
+                        problems.add(where + (view ? "'s materialized view " : "'s dataset ") + of + " " + unkept);
                     }
                     String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, connection), of);
                     if (other != null) {
@@ -682,6 +696,12 @@ public final class DeploymentPlanner {
         private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
+            for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                if (deployed.datasetNames(ctx).contains(d.name()) && HistoryPlanner.cleaned(d)) {
+                    problems.add(where + "'s dataset " + ingest.qualifiedName() + "." + d.name() + " has its deliveries cleaned"
+                            + " (preprocessors=[ ... ]), which a live target does not do yet");
+                }
+            }
             boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest) || views) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();

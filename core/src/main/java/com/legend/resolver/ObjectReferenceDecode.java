@@ -54,15 +54,16 @@ final class ObjectReferenceDecode {
     private static TypedSpec walk(TypedSpec n, @com.legend.base.Nullable TypedSerializeGraph graph,
             ModelContext ctx, ClassSources sources) {
         if (decodes(n) && n instanceof TypedNativeCall c) {
-            if (graph == null || graph.objectRefPrefix() == null) {
+            var reference = graph == null ? null : graph.objectReference();
+            if (reference == null) {
                 throw new NotImplementedException("decodeObjectReferencesAndGetPkMap"
                         + " needs a serialized frame with an objectReference channel"
                         + " as its reference source");
             }
-            String mapping = AsorRef.prefixMapping(graph.objectRefPrefix());
+            String mapping = AsorRef.prefixMapping(reference.prefix());
             if (mapping == null) {
                 throw new IllegalStateException("objectReference prefix names no mapping: "
-                        + graph.objectRefPrefix());
+                        + reference.prefix());
             }
             var reader = ObjectReferenceArms.liteCallee(com.legend.builtin.Pure.Lite.ASOR_DECODE_PK_MAP,
                     List.of(new TypedParameter("ref", Type.Primitive.STRING, Multiplicity.Bounded.ONE),

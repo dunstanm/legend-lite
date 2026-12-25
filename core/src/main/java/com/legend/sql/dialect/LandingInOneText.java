@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlDml;
 import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlType;
 import com.legend.sql.TypeFact;
@@ -49,7 +50,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Copied(Sent sent, SqlDdl.CreateTable table, List<SqlSelect.Projection> beside) implements Act {
         }
 
-        /** A table of lite's own, made where it is missing. */
+        /** A table of lite's own, made where it is missing, or one of the session's own, made. */
         record Own(SqlDdl.CreateTable table) implements Act {
         }
 
@@ -68,15 +69,40 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         /** The batch refused where the query raises. */
         record Asked(SqlSelect query) implements Act {
         }
+
+        /** Another ingest's table of turns, made with its one row where it is missing. */
+        record Turns(SqlDdl.CreateTable lock) implements Act {
+        }
+
+        /** A whole number read once into {@code as}, a name of the text's own: a refresh reads each batch it holds in
+         *  its turn, and every statement after reads the same one. */
+        record Held(SqlExpr.PlanParam as, SqlSelect read) implements Act {
+        }
+
+        /** A table of the session's own that a view's rows wait in, with its digest's column where they are compared. */
+        record Waiting(SqlDdl.CreateTable staged, @Nullable Digest digest) implements Act {
+        }
+
+        /** {@code view}'s function's {@code rows} put into {@code into}'s {@code columns}, each value as its column keeps
+         *  it and one it would change refused, with the values {@code beside} them; and their digest, where {@code into}
+         *  is where they wait to be compared. */
+        record Computed(String view, SqlQuery rows, SqlDdl.CreateTable into, List<SqlDdl.Column> columns,
+                @Nullable Digest digest, List<SqlSelect.Projection> beside) implements Act {
+            public Computed {
+                columns = List.copyOf(columns);
+                beside = List.copyOf(beside);
+            }
+        }
     }
 
     /** A batch: what it does {@code before} its transaction; its {@code turn}, taken in its ingest's {@code lock}, a table
-     *  of one row that begins at 0; its {@code number}, null where its request has landed; what it asks then, whatever the
-     *  number; what it does where it has one; and the query of its answer. */
-    public record Batch(List<Act> before, SqlDdl.CreateTable lock, SqlDml turn, SqlSelect number, List<Act> asked,
-            List<Act> landed, SqlSelect answer) {
+     *  of one row that begins at 0; what it holds from then on; its {@code number}, null where its request has landed;
+     *  what it asks then, whatever the number; what it does where it has one; and the query of its answer. */
+    public record Batch(List<Act> before, SqlDdl.CreateTable lock, SqlDml turn, List<Act.Held> held, SqlSelect number,
+            List<Act> asked, List<Act> landed, SqlSelect answer) {
         public Batch {
             before = List.copyOf(before);
+            held = List.copyOf(held);
             asked = List.copyOf(asked);
             landed = List.copyOf(landed);
         }
@@ -98,12 +124,17 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
      *  and checked as it is read. Where it does not, every file's rows wait in the session. */
     public abstract boolean readsIntoATable();
 
+    /** Whether a refresh lands an ingest's views there. */
+    public abstract boolean landsViews();
+
     /** Whether a dataset's column named {@code column} would be read for a name of the batch's own. */
     public abstract boolean namesItsOwn(String column);
 
     /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
-     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. */
-    public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files);
+     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to. {@code beside}: the
+     *  other schemas of the tables a refresh names, each made where it is missing. */
+    public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
+            List<Sent> files);
 
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);

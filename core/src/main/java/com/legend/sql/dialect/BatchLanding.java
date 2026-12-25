@@ -33,19 +33,29 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** A delivered file, by its name. */
+    /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
+     *  stands after its last. */
+    public record Trim(boolean leading, boolean trailing) {
+
+        /** Neither. */
+        public static final Trim NONE = new Trim(false, false);
+    }
+
+    /** A delivered file, by its name, and the whitespace its texts are read without. */
     public sealed interface Delivered {
 
         String name();
 
+        Trim trim();
+
         /** A CSV file: how it is laid out, and how it writes each date and time column, by the column's name. */
-        record Csv(String name, Layout layout, Map<String, Written> dates) implements Delivered {
+        record Csv(String name, Layout layout, Map<String, Written> dates, Trim trim) implements Delivered {
         }
 
         /** A Parquet file: its columns are its dataset's by their names, in any order, and each holds values of its
          *  column's own kind. Its ingest may say which of a database's two readers of such files reads it
          *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
-        record Parquet(String name, @Nullable Boolean vectorized) implements Delivered {
+        record Parquet(String name, @Nullable Boolean vectorized, Trim trim) implements Delivered {
         }
     }
 
@@ -93,6 +103,33 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();
 
+    /** Whether a delivery is cleaned as its dataset's preprocessors say where it lands on the database: on none until
+     *  its landing says that it is, so a dataset that asks for it is refused by name there. */
+    public boolean cleansADelivery() {
+        return false;
+    }
+
+    /** A space, a tab, a line feed and a carriage return, as a text of the database's own: what a trimmed text is read
+     *  without at its ends. A landing that cleans a delivery writes it. */
+    String whitespace() {
+        throw new IllegalStateException("a landing that cleans no delivery is asked what it trims off a text: "
+                + getClass().getSimpleName());
+    }
+
+    /** {@code text}, the value of {@code c} in {@code file}, without the whitespace its ingest trims off a text: what is
+     *  left of it empty is no value, as an empty cell is none. A column that holds no text, and a file that is not
+     *  trimmed, has its value as it is. */
+    final String trimmed(SqlDdl.Column c, String text, Delivered file) {
+        Trim trim = file.trim();
+        boolean holdsText = c.type() instanceof SqlDdl.ColumnType.Sized
+                || c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.VARCHAR;
+        if (!holdsText || !trim.leading() && !trim.trailing()) {
+            return text;
+        }
+        String rest = trim.leading() ? "ltrim(" + text + ", " + whitespace() + ")" : text;
+        return "NULLIF(" + (trim.trailing() ? "rtrim(" + rest + ", " + whitespace() + ")" : rest) + ", '')";
+    }
+
     /** How a CSV file is laid out: what parts its values; what encloses one, or null where none is enclosed; what a value
      *  in quotes writes before a quote and before itself, or null where it writes the quote twice; how many lines at its
      *  top are no rows; and whether the one such line must be its columns' names in their order. Each character is ASCII's:
@@ -135,11 +172,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     public abstract int longestName();
 
     /** The query of {@code table}'s columns as the catalog holds them: each one's {@code name}, its {@code type} as
-     *  the database writes it, and its {@code place} from 1. */
+     *  the database writes it, with a mark where the column is of the table's key, and its {@code place} from 1. */
     abstract String columnsOf(SqlDdl.CreateTable table);
 
-    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type: {@code made} is a
-     *  temporary table of the model's own columns. */
+    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name, in type or in being of
+     *  its key: {@code made} is a temporary table of the model's own columns. A table is made once, so one whose key the
+     *  model has since changed is refused as one whose columns it has changed is. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
         String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
         return dialect.collectingRaises(() -> {
@@ -149,7 +187,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             for (int i = 1; i < past; i++) {
                 SqlDdl.Column c = made.columns().get(i - 1);
                 sql.append(" WHEN ").append(i).append(" THEN ").append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(),
-                        dialect.ddlType(c.type())));
+                        dialect.ddlType(c.type()) + (c.primaryKey() ? " in its key" : "")));
             }
             return new RenderedStatement(sql.append(" WHEN ").append(past).append(" THEN ")
                     .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name)).append(" ELSE NULL END FROM (")
@@ -305,6 +343,23 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** {@code value} where {@code holds}, else {@code raise}, typed as {@code c} is. */
     final String either(String holds, String value, SqlDdl.Column c, String raise) {
         return "CASE WHEN " + holds + " THEN " + value + " ELSE " + typed(raise, c) + " END";
+    }
+
+    /** A value of {@code view}'s function's rows, named as {@code c} is, as {@code c} keeps it. One its column would
+     *  change is refused as the view's, as a file's value is that its column does not hold: the column's type is the
+     *  plan's word for what the database computes, which the database may not keep to. A document is kept as it is
+     *  written. */
+    final String keptAs(SqlDdl.Column c, String view) {
+        String type = dialect.ddlType(c.type());
+        String kept = "CAST(" + name(c) + " AS " + type + ")";
+        boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
+        return document ? kept : either(keeps(kept, c), kept, c, raise(RaiseKind.VIEW_VALUE_CHANGED, view, c.name(),
+                type));
+    }
+
+    /** Whether {@code kept}, the value named as {@code c} is as its column's type has it, is that value as it was. */
+    String keeps(String kept, SqlDdl.Column c) {
+        return kept + " IS NOT DISTINCT FROM " + name(c);
     }
 
     /** {@code raise} where a value of {@code c}'s type is wanted. */
