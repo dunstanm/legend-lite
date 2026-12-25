@@ -55,10 +55,10 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
 
 **Who may use Kerberos in the code.** The user, 2026-12-25: "Need to make sure can't leak into compiler in any way".
 Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's `KerberosKey`, which reads it.
-`Caller` is a library of its own that only exec, `Execution` and the server may depend on. The build refuses anything
-else, two tests hold it (`ArchitectureTest`, class by class; `KerberosClosureTest`, over every form the compiler ships
-in), and each is shown to fail on a planted reach. Apache Kerby may be used by one library of test support,
-`//testing:kerberos_postgres`, and is in nothing that ships.
+`Caller` is a library of its own that only exec, `Execution` and the server depend on, by the build's pinned list. Two
+tests hold it: `ArchitectureTest`, class by class, shown to fail on classes planted in the compiler, the planner and the
+browser's API; and `KerberosClosureTest`, over every form the compiler ships in. Apache Kerby may be used by one library
+of test support, `//testing:kerberos_postgres`, and is in nothing that ships.
 
 **What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
 server could use it for anything that caller may do, so whoever took over the server could act as the people calling it
