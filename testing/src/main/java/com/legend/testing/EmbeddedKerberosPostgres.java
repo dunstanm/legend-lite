@@ -6,6 +6,7 @@ package com.legend.testing;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.identity.backend.MemoryIdentityBackend;
 import org.apache.kerby.kerberos.kerb.request.KdcClientRequest;
+import org.apache.kerby.kerberos.kerb.server.KdcConfigKey;
 import org.apache.kerby.kerberos.kerb.server.SimpleKdcServer;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.ad.AuthorizationData;
@@ -87,6 +88,9 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
         kdc.setAllowTcp(true);
         kdc.setKdcTcpPort(kdcPort);
         kdc.getBackendConfig().setString("kdc_identity_backend", Backend.class.getName());
+        // Kerby asks for a proof of the password without naming the kind MIT's kinit gives, and kinit then gives none: it is
+        // not asked for, and only who knows the password can open the ticket
+        kdc.getKdcConfig().setBoolean(KdcConfigKey.PREAUTH_REQUIRED, false);
         kdc.init();
         kdc.start();
         for (String person : List.of("alice", "bob", LATE)) {
@@ -167,6 +171,33 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
                 context.dispose();
             }
         });
+    }
+
+    /** {@code person} signed in as they are at their own machine, by {@code kinit}: the environment any program of theirs
+     *  then runs in. */
+    public Map<String, String> atTheirMachine(String person) throws Exception {
+        Path tickets = dir.resolve(person + ".tickets");
+        Map<String, String> theirs = Map.of("KRB5_CONFIG", dir.resolve("krb5.conf").toString(), "KRB5CCNAME",
+                "FILE:" + tickets);
+        Path log = dir.resolve("kinit.log");
+        ProcessBuilder b = new ProcessBuilder(Runfile.property("kerberos.postgres.root").toRealPath().getParent()
+                .resolve("bin/kinit").toString(), "-f", person + "@" + REALM).redirectErrorStream(true)
+                .redirectOutput(log.toFile());
+        b.environment().putAll(theirs);
+        Process kinit = b.start();
+        try (java.io.OutputStream typed = kinit.getOutputStream()) {
+            typed.write((password(person) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+        if (!kinit.waitFor(30, TimeUnit.SECONDS) || kinit.exitValue() != 0) {
+            kinit.destroyForcibly();
+            throw new IllegalStateException("kinit: " + Files.readString(log));
+        }
+        return theirs;
+    }
+
+    /** The system's Kerberos library, as a browser on this machine loads it. */
+    public static Path library() throws Exception {
+        return Runfile.property("kerberos.postgres.root").toRealPath().getParent().resolve("lib/libgssapi_krb5.so.2");
     }
 
     public int port() {

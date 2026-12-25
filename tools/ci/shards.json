@@ -440,6 +440,7 @@
     "//core:core_tests_integration_sqlite",
     "//core:core_tests_parser",
     "//core:core_tests_resolver",
+    "//core:kerberos_callers_test",
     "//core:kerberos_postgres_test",
     "//core:server_pool_postgres_test",
     "//pct:pct_channel_b_postgres_grammar",
@@ -1122,6 +1123,7 @@
     "//studio:query_builder_test",
     "//studio:rename_test",
     "//studio:workspace_test",
+    "//tools/deps:kerberos_closure_test",
     "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
     "//tools/deps:wasm_planner_closure_test",
     "//tools/guards:compile_only_test"
@@ -1708,6 +1710,7 @@
    "//tools/deps:engine_client_engine_api_alone_test",
    "//tools/deps:engine_client_planner_alone_test",
    "//tools/deps:engine_client_run_alone_test",
+   "//tools/deps:kerberos_closure_test",
    "//tools/deps:pools_list_test",
    "//tools/deps:query_store_page_closure_test",
    "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
@@ -1798,6 +1801,7 @@
    "//core:iq_syntax_cases_test",
    "//core:is_numeric_probe_test",
    "//core:javaclasses_test",
+   "//core:kerberos_callers_test",
    "//core:kerberos_postgres_test",
    "//core:keyed_expansion_conformance_test",
    "//core:lite_api_conformance_test",
@@ -2404,6 +2408,8 @@
   ]
  },
  "unmeasured": [
-  "//core:kerberos_postgres_test"
+  "//core:kerberos_callers_test",
+  "//core:kerberos_postgres_test",
+  "//tools/deps:kerberos_closure_test"
  ]
 }

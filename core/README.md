@@ -181,6 +181,9 @@ core/src/main/java/com/legend/
 │       ├── DuckDb.java
 │       └── Sqlite.java
 │
+├── caller/                            who a run is for: a person's Kerberos ticket (Caller.java), a library of its own
+│                                      that only exec, Execution and the server see (ArchitectureTest)
+│
 ├── exec/                              K. a plan + a session → typed rows to a sink (2026-10-29: the old
 │   ├── PlanRunner.java                      executor, Executor.java, and its materialized result are gone)
 │   ├── Sessions.java + SessionState.java    (the typed session seam: a session made here alone, its state its own,

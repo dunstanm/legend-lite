@@ -19,8 +19,16 @@ PACKAGES = {
     "noarch/tzdata-2026e-h5d301ff_0": "2b7ca858879f183ce2dcc65b300f48a0133d5430550f35b23d80d405a0788dbf",  # LicenseRef-Public-Domain
 }
 
+# Python's own way to Kerberos and to the header a web request carries it in, for the test's Python caller: beside the
+# library they load. Kerberos's package above holds MIT's kinit, by which a test's person signs in
+PYTHON = {
+    "linux-64/python-gssapi-1.12.0-py312h5b8417d_1": "5b59b201a9061ada33f127ce4214752afe25d12f72c73b57f12464f8f0b7f907",  # ISC
+    "noarch/decorator-5.3.2-pyhd8ed1ab_0": "d8d1bd971c125888113839153f95fd93ce9c3771e97f41d254aa498d8d23505e",  # BSD-2-Clause
+    "noarch/requests-gssapi-1.4.0-pyhd8ed1ab_0": "2adb63d27863523535090f39db3144d49a1baac2e8561af739810ec09e4f2c8c",  # ISC
+}
+
 def _kerberos_postgres_impl(rctx):
-    for package, sha256 in PACKAGES.items():
+    for package, sha256 in (PACKAGES | PYTHON).items():
         name = package.split("/")[1]
         rctx.download_and_extract(
             url = "https://conda.anaconda.org/conda-forge/" + package + ".conda",
@@ -28,15 +36,28 @@ def _kerberos_postgres_impl(rctx):
             type = "zip",
             output = "package",
         )
-        rctx.extract("package/pkg-" + name + ".tar.zst", output = "pg")
+        # a Python package for any machine holds site-packages alone, which its installer puts under Python's own
+        pure = package in PYTHON and package.startswith("noarch/")
+        rctx.extract("package/pkg-" + name + ".tar.zst", output = "pg/lib/python3.12" if pure else "pg")
         rctx.delete("package")
     rctx.file("pg/PG_ROOT", "postgres with Kerberos\n")
     rctx.file("BUILD.bazel", """\
+load("@rules_python//python:defs.bzl", "py_library")
+
+py_library(
+    name = "python",
+    testonly = True,
+    srcs = glob(["pg/lib/python3.12/site-packages/**/*.py"]),
+    data = glob(["pg/lib/*.so*", "pg/lib/python3.12/site-packages/**/*.so"]),
+    imports = ["pg/lib/python3.12/site-packages"],
+    visibility = ["//visibility:public"],
+)
+
 filegroup(
     name = "postgres",
     srcs = glob(
         ["pg/bin/**", "pg/lib/**", "pg/share/**"],
-        exclude = ["pg/share/man/**", "pg/share/doc/**", "pg/share/terminfo/**", "**/* *"],
+        exclude = ["pg/share/man/**", "pg/share/doc/**", "pg/share/terminfo/**", "pg/lib/python3.12/**", "**/* *"],
     ),
     visibility = ["//visibility:public"],
 )

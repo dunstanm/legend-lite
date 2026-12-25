@@ -1,5 +1,7 @@
 load("//tools/java:defs.bzl", "legend_java_library")
 load("//tools/guards:defs.bzl", "guards_package")
+load("//tools/platforms:defs.bzl", "compatible_with")
+load("@rules_python//python:defs.bzl", "py_binary")
 
 # the main sources, as files: core's database-name guards read them (the dialect program's Phase 7, 2026-10-18)
 filegroup(
@@ -32,6 +34,20 @@ legend_java_library(
         # EmbeddedPostgres creates pgcrypto through a client connection once the server is up (2026-10-26): the
         # driver is the client, on every JVM that starts the server (the warehouse's live tests have no other)
         "@postgresql//jar",
+    ],
+)
+
+# a person's Python script asking lite's server a question, signed in by Kerberos
+py_binary(
+    name = "kerberos_caller",
+    testonly = True,
+    srcs = ["src/main/python/kerberos_caller.py"],
+    main = "src/main/python/kerberos_caller.py",
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//core:__pkg__"],
+    deps = [
+        "@kerberos_postgres//:python",
+        "@pypi//requests",
     ],
 )
 

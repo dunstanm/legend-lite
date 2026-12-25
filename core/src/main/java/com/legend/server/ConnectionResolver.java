@@ -55,9 +55,9 @@ public final class ConnectionResolver {
      *  anything is opened, and forgotten after the run. */
     public static LiteV1Planning.Runner liteRunner(@com.legend.base.Nullable String admittedSources,
             java.util.function.Supplier<com.legend.base.RunControl> control,
-            java.util.function.Supplier<com.legend.base.@com.legend.base.Nullable Caller> caller) {
+            java.util.function.Supplier<com.legend.caller.@com.legend.base.Nullable Caller> caller) {
         return (query, runtime, values, output) -> {
-            try (com.legend.base.Caller asking = caller.get()) {
+            try (com.legend.caller.Caller asking = caller.get()) {
                 com.legend.Execution.runOnProjectDatabases(query, runtime, admittedSources, values, asking, output,
                         control.get());
             }

@@ -1,8 +1,9 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.base;
+package com.legend.caller;
 
+import com.legend.base.Nullable;
 import org.ietf.jgss.GSSCredential;
 import org.ietf.jgss.GSSException;
 
@@ -32,9 +33,15 @@ public final class Caller implements AutoCloseable {
         return new Caller(principal, ticket, null);
     }
 
-    /** Someone who sent a ticket no session can be opened with, and {@code why}: a run that opens none as them goes on. */
-    public static Caller unproven(String why) {
-        return new Caller("", null, why);
+    /** Someone who sent a ticket no session can be opened with, and {@code why}: a run that opens none as them goes on.
+     *  {@code principal} empty where the ticket does not say who they are. */
+    public static Caller unproven(String principal, String why) {
+        return new Caller(principal, null, why);
+    }
+
+    /** Whether their ticket says who they are. */
+    public boolean known() {
+        return !principal.isEmpty();
     }
 
     /** Why no session can be opened as them, or null where one can. */

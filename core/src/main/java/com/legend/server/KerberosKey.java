@@ -4,7 +4,7 @@
 package com.legend.server;
 
 import com.legend.base.Nullable;
-import com.legend.base.Caller;
+import com.legend.caller.Caller;
 import org.ietf.jgss.GSSContext;
 import org.ietf.jgss.GSSCredential;
 import org.ietf.jgss.GSSException;
@@ -58,7 +58,7 @@ final class KerberosKey {
             byte[] ticket = Base64.getDecoder().decode(authorization.substring(SCHEME.length()).strip());
             return Subject.callAs(server, () -> accepted(ticket, proof));
         } catch (IllegalArgumentException | CompletionException e) {
-            return Caller.unproven("this request's Kerberos ticket is not one this server takes: it is forged, ended, was"
+            return Caller.unproven("", "this request's Kerberos ticket is not one this server takes: it is forged, ended, was"
                     + " sent before or is for another service");
         }
     }
@@ -78,8 +78,8 @@ final class KerberosKey {
             }
             String principal = context.getSrcName().toString();
             return context.getCredDelegState() ? Caller.of(principal, context.getDelegCred())
-                    : Caller.unproven("the ticket of " + principal + " was not handed on: ask for a forwardable one (kinit"
-                            + " -f), let the client hand it on (curl --delegation always), and have the login server trust"
+                    : Caller.unproven(principal, "the ticket of " + principal + " was not handed on: ask for a forwardable one (kinit"
+                            + " -f), let the client hand it on (curl --delegation always, or a browser's list of sites it delegates to), and have the login server trust"
                             + " this server's account to use it");
         } finally {
             context.dispose();

@@ -507,6 +507,12 @@ public final class LiteV1Api {
         public Answer signInAnswer() {
             return new Answer(kind.status(), json(), "application/json", null, Map.of("WWW-Authenticate", "Negotiate"));
         }
+
+        /** {@link #answer} to someone who said who they are, and whose ticket cannot be used: a 403, since a client told to
+         *  sign in would send the same ticket again, or ask its person for a password. */
+        public Answer knownAnswer() {
+            return new Answer(403, json());
+        }
     }
 
     /** A request lite cannot read: not a JSON object, a key it does not read or one it lacks, a value of the wrong kind
@@ -533,7 +539,7 @@ public final class LiteV1Api {
             }
             return switch (e) {
                 case com.legend.error.Busy b -> r.busyAnswer();
-                case com.legend.error.NotSignedIn n -> r.signInAnswer();
+                case com.legend.error.NotSignedIn n -> n.known() ? r.knownAnswer() : r.signInAnswer();
                 default -> r.answer();
             };
         }

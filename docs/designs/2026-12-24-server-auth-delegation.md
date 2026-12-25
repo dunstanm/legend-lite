@@ -35,9 +35,10 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    sign-in.
 2. **The server holds one secret, its own key,** which only checks tickets. Postgres refuses the server signing in with
    it as anyone else. It holds no database password.
-3. **Refused by name, with nothing opened (`401`):** no ticket; one that is forged, ended or for another service; one
-   that was not handed on, saying what to set; a server started with no key. Never run as the server or as `anonymous`.
-   Any other connection behaves as today.
+3. **Refused by name, with nothing opened.** `401`: no ticket; one that is forged, ended or for another service; a
+   server started with no key. `403`: a good ticket that was not handed on, saying what to set (a `401` would ask for
+   the same ticket again, and Firefox hangs on it). Never run as the server or as `anonymous`. Any other connection
+   behaves as today.
 4. **The session is encrypted by Kerberos,** always, so nobody between the two reads the rows or takes it over, and no
    certificate is needed. It asks for Postgres 12 or later, whose `pg_hba.conf` takes such a session (a `host` or
    `hostgssenc` line; one that takes only TLS sessions refuses it).
@@ -51,6 +52,13 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    never tells the browser that such a page may read an answer got with a ticket. So a page that uses tickets is served
    from lite's own address, which the server is told of (`LEGEND_LITE_ALLOWED_ORIGINS`).
 7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
+
+**Who may use Kerberos in the code.** The user, 2026-12-25: "Need to make sure can't leak into compiler in any way".
+Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's `KerberosKey`, which reads it.
+`Caller` is a library of its own that only exec, `Execution` and the server may depend on. The build refuses anything
+else, two tests hold it (`ArchitectureTest`, class by class; `KerberosClosureTest`, over every form the compiler ships
+in), and each is shown to fail on a planted reach. Apache Kerby may be used by one library of test support,
+`//testing:kerberos_postgres`, and is in nothing that ships.
 
 **What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
 server could use it for anything that caller may do, so whoever took over the server could act as the people calling it
@@ -121,11 +129,21 @@ With every pull request, on Linux, Kerby and a real Postgres:
 - the two at the same time, many times over: neither ever gets the other's rows;
 - every refusal of item 3, by name, with nothing opened; a database name and a host that carry a setting; another
   site's page; a request to DuckDB with no header runs as today;
-- after each request no session is left, and no ticket is in a plan, a log line or an error.
+- after each request no session is left, and no ticket is in a plan, a log line or an error;
+- alice and bob, each signed in with `kinit`, get their own rows from a Python script (`requests` with
+  `requests-gssapi`) and from a real browser (Firefox) on a page of lite's own address, which sends the ticket by
+  itself; from both, a ticket not handed on is refused by name; in alice's browser, another site's page opens nothing,
+  and a page of her own machine may not read what her ticket got.
 
 The tests' Postgres is built without Kerberos, so this test has another, from conda-forge, by checksum: 28,840,363
 bytes to download, in no shipped artifact. Its licences are permissive but for two small libraries it loads, which are
-LGPL. Kerby (Apache-2.0) is the tests' alone too. Not tried: a browser or Python as the caller.
+LGPL. Kerby (Apache-2.0) is the tests' alone too, and so are Firefox and its driver (MPL-2.0; 87,373,024 bytes) and the
+Python packages (ISC and BSD; 620,711 bytes).
+
+**Chrome,** 2026-12-25, by hand: headless Chromium signs in as alice and is told her ticket was not handed on. Chrome
+hands one on only where a policy file in a system folder says so (`AuthNegotiateDelegateAllowlist`), which a test in
+CI may not write, and the machine it was tried on forbids Kerberos in Chrome by a policy of its own. So Chrome handing
+a ticket on is not shown.
 
 ## Tier and landing
 

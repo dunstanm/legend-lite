@@ -863,7 +863,7 @@ public final class Sessions {
     /** A session on a connection to the server {@code url} reaches, opened with {@code access} (the connector's
      *  {@link DatabaseConnector#callerAccess}) as {@code caller}, with their ticket, for this session alone. */
     static Session asCaller(Opening.Url url, DatabaseConnector connector, java.util.Properties access,
-            com.legend.base.Caller caller,
+            com.legend.caller.Caller caller,
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);

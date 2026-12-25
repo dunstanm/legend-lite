@@ -250,8 +250,10 @@ class KerberosPostgresTest {
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(EmbeddedKerberosPostgres.signIn("late"))), "ended");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "postgres", true)),
                 "for another service");
-        refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "HTTP", false)),
-                "was not handed on");
+        HttpResponse<String> kept = send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "HTTP", false));
+        assertEquals(403, kept.statusCode(), kept.body());
+        assertTrue(kept.body().contains("alice@LITE.TEST was not handed on"), kept.body());
+        assertFalse(kept.headers().allValues("WWW-Authenticate").contains("Negotiate"), "she is not asked again");
         assertEquals(before, opened());
         String once = ticket(alice);
         assertItems(send(ask(lite, "run", SERVER, ASKED), "Authorization", once), "a1", "a2");

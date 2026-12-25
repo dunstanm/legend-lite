@@ -144,6 +144,10 @@ use_repo(embedded_postgres, "embedded_postgres")
 kerberos_postgres = use_extension("//tools/postgres:kerberos.bzl", "kerberos_postgres")
 use_repo(kerberos_postgres, "kerberos_postgres")
 
+# Firefox, for the same feature's browser caller (tools/browser/firefox.bzl).
+firefox = use_extension("//tools/browser:firefox.bzl", "firefox")
+use_repo(firefox, "firefox_linux64")
+
 # THE MARIADB the MariaDB lanes run on (tools/mariadb/mariadb.bzl): MariaDB's own pinned server tarball, unpacked and
 # trimmed by Bazel -- no Docker -- and the hub @embedded_mariadb (Linux x86_64 only: MariaDB's one bintar platform).
 embedded_mariadb = use_extension("//tools/mariadb:extensions.bzl", "embedded_mariadb")

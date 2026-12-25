@@ -66,7 +66,7 @@ public sealed interface SessionSource
 
     /** The server's project databases ({@link PlanSessions#projectDatabase}): legend-engine's execute's. {@code caller}:
      *  who the run is for, null where nobody signed in. */
-    record ProjectDatabases(com.legend.base.@com.legend.base.Nullable Caller caller) implements SessionSource {
+    record ProjectDatabases(com.legend.caller.@com.legend.base.Nullable Caller caller) implements SessionSource {
     }
 
     /** A new session per use from the host's connection, owned, closed with the plan's use of it. */

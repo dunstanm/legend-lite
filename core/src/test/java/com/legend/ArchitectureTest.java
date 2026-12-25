@@ -549,6 +549,62 @@ final class ArchitectureTest {
     // and its bite: the test runner's own rules, whose subject is the test runner alone -- in test-runner's
     // TestRunnerArchitectureTest since step 9's S6, 2026-11-30, run by //test-runner:guardrails over the test runner's jars)
 
+    /** Java's own Kerberos, its sign-in and Apache Kerby (the tests' login server, no jar of the product's). */
+    private static final String[] KERBEROS = {"org.ietf.jgss..", "javax.security.auth..", "com.sun.security.."};
+
+    /** The classes that name Java's Kerberos: who a run is for, and the server's key that reads them. */
+    private static final java.util.Set<String> KERBEROS_CLASSES = java.util.Set.of("com.legend.caller.Caller",
+            "com.legend.server.KerberosKey");
+
+    /** The classes beside exec's that name who a run is for: the door that hands it on, and the server's three that make
+     *  it. {@code com.legend.server} holds the browser's own API too (//core:lite_v1), so each is named. */
+    private static final java.util.Set<String> CALLER_CLASSES = java.util.Set.of("com.legend.caller.Caller",
+            "com.legend.Execution", "com.legend.server.KerberosKey", "com.legend.server.ConnectionResolver",
+            "com.legend.server.LegendHttpServer");
+
+    private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass> beside(
+            java.util.Set<String> named) {
+        return com.tngtech.archunit.base.DescribedPredicate.describe("is none of " + new java.util.TreeSet<>(named),
+                c -> !named.contains(c.getName().replaceFirst("\\$.*", "")));
+    }
+
+    /** KERBEROS IN TWO CLASSES (docs/designs/2026-12-24-server-auth-delegation.md; the user, 2026-12-25: "Need to make
+     *  sure can't leak into compiler in any way"). */
+    static final com.tngtech.archunit.lang.ArchRule KERBEROS_IN_TWO_CLASSES = noClasses().that(beside(KERBEROS_CLASSES))
+            .should().dependOnClassesThat().resideInAnyPackage(KERBEROS)
+            .as("only Caller and the server's KerberosKey name Java's Kerberos");
+
+    /** WHO A RUN IS FOR reaches exec, {@code Execution} and the server, and nothing that plans. */
+    static final com.tngtech.archunit.lang.ArchRule CALLER_AT_THE_RUN = noClasses().that(beside(CALLER_CLASSES))
+            .and().resideOutsideOfPackage("com.legend.exec..")
+            .should().dependOnClassesThat().resideInAPackage("com.legend.caller..")
+            .as("only exec, Execution and the server's door name who a run is for: nothing that plans does");
+
+    /** APACHE KERBY IS THE TESTS' ALONE: the build gives it to {@code //testing} and no other (tools/deps/jars_table.bzl). */
+    static final com.tngtech.archunit.lang.ArchRule NO_KERBY = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.apache.kerby..")
+            .as("no class of the product names Apache Kerby");
+
+    @Test
+    void kerberosStaysAtTheRun() {
+        KERBEROS_IN_TWO_CLASSES.check(CORE_PROD_CLASSES);
+        CALLER_AT_THE_RUN.check(CORE_PROD_CLASSES);
+        NO_KERBY.check(CORE_PROD_CLASSES);
+    }
+
+    /** Each clause bites a class planted for it alone: in the compiler, in the planner, and in the server's part that the
+     *  browser carries. */
+    @Test
+    void theKerberosRulesBiteAPlantedReach() {
+        for (Class<?> planted : com.legend.compiler.PlantedKerberos.EACH) {
+            bites(KERBEROS_IN_TWO_CLASSES, planted);
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(KERBEROS.length, com.legend.compiler.PlantedKerberos.EACH.size());
+        bites(CALLER_AT_THE_RUN, com.legend.planner.PlantedCaller.class);
+        bites(CALLER_AT_THE_RUN, com.legend.server.PlantedCallerInTheApi.class);
+        bites(NO_KERBY, com.legend.compiler.PlantedKerberos.NamesKerby.class);
+    }
+
     /**
      * <strong>The planner is execution-free at the class level (step C, D73, 2026-10-30).</strong> The build says it
      * ({@code //core:planner} depends on neither {@code :driver} nor {@code :exec}); this rule says it where a reach by

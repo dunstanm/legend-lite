@@ -114,11 +114,11 @@ public final class PlanSessions {
     }
 
     /** {@link #shared()} of a run for {@code caller}, null where nobody signed in. */
-    static Source shared(com.legend.base.@com.legend.base.Nullable Caller caller) {
+    static Source shared(com.legend.caller.@com.legend.base.Nullable Caller caller) {
         return new Shared(caller);
     }
 
-    private record Shared(com.legend.base.@com.legend.base.Nullable Caller caller) implements Source {
+    private record Shared(com.legend.caller.@com.legend.base.Nullable Caller caller) implements Source {
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
             Sessions.Session theirs = asCaller(target, caller);
@@ -137,7 +137,7 @@ public final class PlanSessions {
      *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or no
      *  ticket was handed on, before anything is opened. */
     private static Sessions.@com.legend.base.Nullable Session asCaller(ExecutionPlan.Target target,
-            com.legend.base.@com.legend.base.Nullable Caller caller) {
+            com.legend.caller.@com.legend.base.Nullable Caller caller) {
         if (!(target.database() instanceof ExecutionPlan.Database.Declared d) || !(d.connection().authentication()
                 instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
             return null;
@@ -151,11 +151,11 @@ public final class PlanSessions {
                 + " DelegatedKerberos), and ";
         if (caller == null) {
             throw new com.legend.error.NotSignedIn(opens + "this request carried no Kerberos ticket that was read: send"
-                    + " one (Authorization: Negotiate) to lite's own API, on a server started with --kerberos-keytab");
+                    + " one (Authorization: Negotiate) to lite's own API, on a server started with --kerberos-keytab", false);
         }
         String unproven = caller.unproven();
         if (unproven != null) {
-            throw new com.legend.error.NotSignedIn(opens + unproven);
+            throw new com.legend.error.NotSignedIn(opens + unproven, caller.known());
         }
         refuseFill(target, d, "a database reached by a URL");
         return Sessions.asCaller(server, connector, access, caller, target.settings());
@@ -502,7 +502,7 @@ public final class PlanSessions {
 
     /** {@link #projectDatabase(ExecutionPlan.Target)} of a run for {@code caller}, null where nobody signed in. */
     static Sessions.Session projectDatabase(ExecutionPlan.Target target,
-            com.legend.base.@com.legend.base.Nullable Caller caller) {
+            com.legend.caller.@com.legend.base.Nullable Caller caller) {
         // a plan the server did not plan names no project: refused by name, never an empty database shared by every
         // model (the follow-up audit, 2026-11-09: since the project is the server's road's alone, TypedQuery.projectPlan)
         ExecutionPlan.Project project = switch (target.database()) {
