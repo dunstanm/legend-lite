@@ -44,8 +44,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
         String where = table.temporary() ? "database_name = 'temp'"
                 : "database_name = current_database() AND lower(schema_name) = lower("
                         + (table.schema() == null ? "current_schema()" : literal(table.schema())) + ")";
-        return "SELECT lower(column_name) AS name, data_type AS type, column_index AS place FROM duckdb_columns() WHERE "
-                + where + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
+        return "SELECT lower(column_name) AS name, data_type || CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE"
+                + " k.database_name = c.database_name AND k.schema_name = c.schema_name AND k.table_name = c.table_name AND"
+                + " k.constraint_type = 'PRIMARY KEY' AND list_contains(k.constraint_column_names, c.column_name)) THEN"
+                + " ' key' ELSE '' END AS type, column_index AS place FROM duckdb_columns() c WHERE " + where
+                + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }
 
     @Override
@@ -340,6 +343,17 @@ final class DuckDbBatchLanding extends LandingInSteps {
             case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
                     DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no whole number is of the type " + c.type());
         };
+    }
+
+    @Override
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        return List.of(plain(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                dialect.collectingRaises(() -> {
+                    String typed = typed(staged, rows, view);
+                    return plain("INSERT INTO " + named(staged) + " " + (digest == null ? typed : "SELECT *, "
+                            + md5(digest.of()) + " FROM (" + typed + ")"));
+                }));
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {

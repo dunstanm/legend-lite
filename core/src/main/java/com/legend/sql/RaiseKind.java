@@ -115,6 +115,9 @@ public enum RaiseKind {
     /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
      *  access points. */
     READER_UNKNOWN,
+    /** A value a materialized view's function gives that the view's table would not keep as it is: its column's type
+     *  would round or cut it. Operands: the view, the column, the column's type. */
+    VIEW_VALUE_CHANGED,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

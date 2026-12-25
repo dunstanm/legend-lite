@@ -149,6 +149,18 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
     }
 
+    /** {@inheritDoc} Not yet: a batch is one text here, and a view's has not been written. */
+    @Override
+    boolean landsViews() {
+        return false;
+    }
+
+    /** {@inheritDoc} Not here: the description a load reads says a table's columns, and its key is not read from it. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
+    }
+
     /** {@inheritDoc} Fewer: each takes seconds here. */
     @Override
     int sent(int random) {

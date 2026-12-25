@@ -233,6 +233,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'READER_UNKNOWN': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the database tells a view no user here, so an access point that asks who reads it would answer nobody\'s rows (%1$s): none is deployed', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'VIEW_VALUE_CHANGED': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the view %1$s: its function gives a value in the column %2$s that its table, which keeps the column as %3$s, would change', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},
     ],

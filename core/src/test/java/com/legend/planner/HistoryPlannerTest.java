@@ -315,7 +315,8 @@ class HistoryPlannerTest {
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
-     *  model where it is the model's own, by the target where it is what lite does there. */
+     *  model where it is the model's own, by the target where it is what lite does there. A view is no delivery, and one
+     *  that names a cleaning setting is refused by name. */
     @Test
     void whatACleaningSettingCannotSayIsRefusedByName() {
         String versioned = "TRADES( ID: Varchar(20)[1], QTY: BigInt[1], NOTE: String, PX: Double[1], AT: Timestamp ) pk=[ ID ]";
@@ -352,6 +353,22 @@ class HistoryPlannerTest {
         String twice = String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(versioned
                 + " preprocessors=[ TrimLeadingWhitespace, TrimLeadingWhitespace ];"), "t::Trades", "t::File")).getMessage());
         assertTrue(twice.contains("names the preprocessor TrimLeadingWhitespace twice"), twice);
+        // a view's rows are what its function gives: a refresh cleans none, and says so of any setting but its snapshot's
+        for (String on : KEEPING) {
+            java.util.function.Function<String, ModelContext> view = settings -> model(appended(TRADES)
+                    + "\nIngest t::Views [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] writeMode=BatchMilestoned preprocessors=[ "
+                    + settings + " ]; ]", "t::Trades, t::Views", on);
+            String cleaned = "the deployment t::D's materialized view t::Views.V has its rows cleaned (preprocessors=[ ... ]),"
+                    + " which a refresh does not do yet: a view's rows are what its function gives";
+            for (String setting : List.of("FilterOutExactDuplicateRecords", highest, "TrimLeadingWhitespace",
+                    "OverwriteOnSnapshot, TrimTrailingWhitespace")) {
+                assertEquals(List.of(cleaned), DeploymentPlanner.validate(view.apply(setting), "t::D"), on + " " + setting);
+                // and no refresh of it is planned
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(view.apply(
+                        setting), "t::D", "t::Views", Set.of())).getMessage()).contains(cleaned), on + " " + setting);
+            }
+            assertEquals(List.of(), DeploymentPlanner.validate(view.apply("OverwriteOnSnapshot"), "t::D"), on);
+        }
     }
 
     /** A JSON file lands where lite reads one, whatever the ingest's read mode: a file handed to a load is a file. Its
@@ -601,10 +618,11 @@ class HistoryPlannerTest {
         return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
     }
 
-    /** A materialized view is no delivery: a deployment's checks and a load pass it by, the ingest's other datasets land
-     *  as they did, and a query that reads the view is refused by name, since nothing lands one yet. */
+    /** A materialized view is no delivery: a deployment's checks and a load pass it by, and the ingest's other datasets
+     *  land as they did. A refresh lands it where a batch is sent a statement at a time, and a query reads it there; where
+     *  no refresh lands one yet, both are refused by name. */
     @Test
-    void aViewIsPassedByUntilItsOwnCommandLandsIt() {
+    void aLoadPassesAViewByAndARefreshLandsIt() {
         String views = "Ingest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ]"
                 + " writeMode=BatchMilestoned; EVERY( |#I{t::Trades.TRADES}# ) writeMode=AppendOnly; ]";
         String mixed = "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + TRADES
@@ -624,14 +642,96 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
                     "the deployment t::D lands no dataset of t::Views");
             Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
+            // where a batch is sent as one text no refresh lands a view yet, and its database is named
+            String unlanded = Map.of("t::Cloud", "Snowflake", "t::Billed", "BigQuery").get(on);
             // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
             for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
                 for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
                         + " \"t__Views\": {\"batchId\": 1}}"), "|#I{" + view + "|metadata}#")) {
-                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
-                            .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view " + view
-                                    + ", which no deployment lands yet: the deployment t::D does not load it"), read);
+                    if (unlanded != null) {
+                        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
+                                .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view "
+                                        + view + ", which a refresh does not land on " + unlanded + " yet: the deployment"
+                                        + " t::D does not load it"), read);
+                    } else {
+                        Compiler.query(ctx, read).executionPlan("t::D");
+                    }
                 }
+            }
+            if (unlanded != null) {
+                for (String ingest : List.of("t::Trades", "t::Views")) {
+                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(ctx, "t::D",
+                            ingest, Set.of())).getMessage()).contains("the deployment t::D keeps its history on " + unlanded
+                                    + ", where a refresh does not land views yet"), ingest);
+                }
+            } else {
+                // a plan is its statements and nothing else: the same model plans the same refresh
+                assertEquals(HistoryPlanner.refresh(ctx, "t::D", "t::Trades", Set.of()), HistoryPlanner.refresh(ctx, "t::D",
+                        "t::Trades", Set.of()), on);
+                // a snapshot kept append only is refused for a view as it is for a file
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(ctx,
+                        "t::D", "t::Views", Set.of())).getMessage()).contains("the view t::Views.EVERY gives a snapshot of its"
+                                + " function's rows"), on);
+            }
+            if (unlanded == null) {
+                // a view reads what its deployment lands beside it
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(mixed
+                        + "\n" + views, "t::Views", on), "t::D", "t::Views", Set.of())).getMessage()).contains(
+                                "reads the dataset t::Trades.TRADES: the deployment t::D does not load it"), on);
+            }
+            // a view's rows are its function's, and a file's are a load's
+            assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                    appended(TRADES), "t::Trades", on), "t::D", "t::Trades", Set.of())).getMessage()).contains(
+                            "the deployment t::D lands no materialized view of t::Trades"), on);
+        }
+    }
+
+    /** A view's table is held to what a dataset's is, when its deployment is checked: a partition its key holds, a
+     *  name the database keeps whole, a table of its own. And its function's columns are held to their names when a
+     *  refresh is planned. */
+    @Test
+    void aViewsTableIsHeldAsADatasetsIs() {
+        String trades = appended(TRADES);
+        String rows = "|#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100)";
+        String longName = "V" + "x".repeat(63);
+        for (String on : KEEPING) {
+            java.util.function.Function<String, List<String>> problems = views -> DeploymentPlanner.validate(model(trades
+                    + "\nIngest t::Views [ " + views + " ]", "t::Trades, t::Views", on), "t::D");
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.V is partitioned by [QTY]"
+                    + " (ingestPartitionColumns), which its key [ID] does not hold: a key could be current in two partitions at"
+                    + " once (add it to pk)"), problems.apply("V( " + rows + " ) pk=[ ID ] ingestPartitionColumns=[ QTY ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Views.V and t::Views.v in one table: put one in"
+                    + " a dataset group of its own (datasetGroup=...)"), problems.apply("V( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned; v( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Trades.TRADES and t::Views.trades in one table:"
+                    + " put one in a dataset group of its own (datasetGroup=...)"), problems.apply("trades( " + rows
+                            + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
+                    + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            if (on.equals("t::File") || on.equals("t::Server")) {
+                // a column its function names as one its history adds, in other letters
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->rename(~QTY, ~Lake_In_Id) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that is named Lake_In_Id,"
+                                + " to a database the name of a column its history adds, whatever its letters' case"), on);
+            }
+            List<String> cut = problems.apply(longName + "( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;");
+            if (on.equals("t::Server")) {
+                assertEquals(List.of("the deployment t::D's materialized view t::Views." + longName + " has the name "
+                        + longName + ", of which a Postgres database keeps the first 63 bytes: two such names could be one"
+                        + " there"), cut, on);
+                // a column its function names, held when the refresh is planned
+                String column = "C" + "x".repeat(63);
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->extend(~" + column + ": r | $r.QTY) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that has the name " + column
+                                + ", of which a Postgres database keeps the first 63 bytes"), on);
+            } else {
+                assertEquals(List.of(), cut, on);
             }
         }
     }

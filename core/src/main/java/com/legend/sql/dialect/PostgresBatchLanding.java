@@ -47,6 +47,23 @@ final class PostgresBatchLanding extends LandingInSteps {
         return List.copyOf(all);
     }
 
+    /** {@inheritDoc} Its key is added once it is filled, as a file's is. */
+    @Override
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<RenderedStatement> all = new ArrayList<>(List.of(plain("CREATE TEMPORARY TABLE " + named(staged) + " ("
+                + (digest == null ? columns.stream() : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c ->
+                        name(c) + " " + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"),
+                dialect.collectingRaises(() -> plain("INSERT INTO " + named(staged) + " SELECT v.*" + (digest == null ? ""
+                        : ", " + md5(digest.of())) + " FROM (" + typed(staged, rows, view) + " OFFSET 0) v"))));
+        String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name).collect(Collectors.joining(", "));
+        if (!key.isEmpty()) {
+            all.add(plain("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")"));
+        }
+        return List.copyOf(all);
+    }
+
     private String declared(SqlDdl.Column c) {
         return dialect.ddlIdentifier(c.name(), c.declaredQuoted());
     }
@@ -64,8 +81,9 @@ final class PostgresBatchLanding extends LandingInSteps {
 
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
-        return "SELECT CAST(attname AS TEXT) AS name, format_type(atttypid, atttypmod) AS type, attnum AS place"
-                + " FROM pg_attribute WHERE attrelid = to_regclass(" + literal(named(table))
+        return "SELECT CAST(attname AS TEXT) AS name, format_type(atttypid, atttypmod) || CASE WHEN EXISTS (SELECT 1 FROM"
+                + " pg_index k WHERE k.indrelid = attrelid AND k.indisprimary AND attnum = ANY (k.indkey)) THEN ' key' ELSE ''"
+                + " END AS type, attnum AS place FROM pg_attribute WHERE attrelid = to_regclass(" + literal(named(table))
                 + ") AND attnum > 0 AND NOT attisdropped";
     }
 

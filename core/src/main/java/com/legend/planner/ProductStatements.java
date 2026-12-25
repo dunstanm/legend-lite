@@ -90,7 +90,17 @@ public final class ProductStatements {
     public static Statement prepare(TypedQuery query, List<TypedSpec> statements,
             @Nullable String runtime, @Nullable Integer mark,
             Set<Feature> features, ProgramFrames frames) {
-        return prepared(query, statements, runtime, mark, features, frames, Map.of(), false);
+        return prepared(query, statements, runtime, mark, features, frames, Map.of(), false,
+                java.util.function.UnaryOperator.identity());
+    }
+
+    /** {@link #prepare} for a whole query whose body, once every call in it is inlined, is {@code afterInlining}'s
+     *  reading of it: a materialized view's function, each dataset it reads as of the batch its refresh holds
+     *  ({@link HistoryPlanner#refresh}). */
+    static Statement prepare(TypedQuery query, List<TypedSpec> statements, @Nullable String runtime,
+            Set<Feature> features, ProgramFrames frames,
+            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
+        return prepared(query, statements, runtime, null, features, frames, Map.of(), false, afterInlining);
     }
 
     /** {@link #prepare} for a frame's own query, run under {@code runtimeRenames}: the table renames of the runtime
@@ -100,7 +110,8 @@ public final class ProductStatements {
     public static Statement prepare(TypedQuery query, List<TypedSpec> statements,
             @Nullable String runtime, @Nullable Integer mark,
             Set<Feature> features, ProgramFrames frames, Map<String, String> runtimeRenames) {
-        return prepared(query, statements, runtime, mark, features, frames, runtimeRenames, true);
+        return prepared(query, statements, runtime, mark, features, frames, runtimeRenames, true,
+                java.util.function.UnaryOperator.identity());
     }
 
     // (prepare with frameAnswered, a TEST program's last execute(...) answered as its frame's rows, asked by the
@@ -112,7 +123,7 @@ public final class ProductStatements {
     private static Statement prepared(TypedQuery query, List<TypedSpec> statements,
             @Nullable String runtime, @Nullable Integer mark,
             Set<Feature> features, ProgramFrames frames, Map<String, String> runtimeRenames,
-            boolean frame) {
+            boolean frame, java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
         ModelContext ctx = query.context();
         SpecCompiler specs = query.specs();
         // no dialect: nothing on this road writes a statement (its caller renders in the runtime's dialect), so the
@@ -157,6 +168,7 @@ public final class ProductStatements {
         // a call of a function whose value the core does not compute refused by name, on every door (the step after
         // inlining a program installed went with build 3 of the one-edition program's commit Z, 2026-12-04)
         StepAfterInlining.checked(body);
+        body = new ArrayList<>(afterInlining.apply(body));
         // the stamp on the model's and the mappings' code its audience's own Java runs, read off the body's shape
         com.legend.resolver.StampedCode outside = stampedCode(body, ctx, runtime);
         body = BodyPlanner.resolver(specs, env, outside).resolve(body, runtime);   // Phase H

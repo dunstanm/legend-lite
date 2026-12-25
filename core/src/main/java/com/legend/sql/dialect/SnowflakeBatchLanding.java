@@ -425,7 +425,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                         k.table().table(), NameQuoting.BARE, k.table().columns(), true)).sql() + "; ";
     }
 
-    /** {@inheritDoc} A table it keeps is the one the statement before described. */
+    /** {@inheritDoc} A table it keeps is the one the statement before described. Its key is not read from that
+     *  description, so a table is held to its columns alone here. */
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
         if (!table.temporary()) {

@@ -196,11 +196,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     public abstract int longestName();
 
     /** The query of {@code table}'s columns as the catalog holds them: each one's {@code name}, its {@code type} as
-     *  the database writes it, and its {@code place} from 1. */
+     *  the database writes it, with a mark where the column is of the table's key, and its {@code place} from 1. */
     abstract String columnsOf(SqlDdl.CreateTable table);
 
-    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type: {@code made} is a
-     *  temporary table of the model's own columns. */
+    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name, in type or in being of
+     *  its key: {@code made} is a temporary table of the model's own columns. A table is made once, so one whose key the
+     *  model has since changed is refused as one whose columns it has changed is. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
         String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
         return dialect.collectingRaises(() -> {
@@ -210,7 +211,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             for (int i = 1; i < past; i++) {
                 SqlDdl.Column c = made.columns().get(i - 1);
                 sql.append(" WHEN ").append(i).append(" THEN ").append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(),
-                        dialect.ddlType(c.type())));
+                        dialect.ddlType(c.type()) + (c.primaryKey() ? " in its key" : "")));
             }
             return new RenderedStatement(sql.append(" WHEN ").append(past).append(" THEN ")
                     .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name)).append(" ELSE NULL END FROM (")

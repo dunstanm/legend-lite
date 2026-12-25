@@ -176,6 +176,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the access points]: lite's own. */
     READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
             + " answer nobody's rows (%1$s): none is deployed")),
+    /** [the view, the column, the column's type]: lite's own. */
+    VIEW_VALUE_CHANGED(Form.of(3, "the view %1$s: its function gives a value in the column %2$s that its table, which keeps"
+            + " the column as %3$s, would change")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

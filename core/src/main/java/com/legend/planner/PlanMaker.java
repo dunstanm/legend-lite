@@ -103,6 +103,13 @@ public final class PlanMaker {
 
     /** {@link #plan}, with its answering statement's tree beside it. */
     static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase) {
+        return read(query, given, features, projectDatabase, java.util.function.UnaryOperator.identity());
+    }
+
+    /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once every call in it is inlined, is
+     *  {@code afterInlining}'s reading of it ({@link ProductStatements#prepare}). */
+    static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
+            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
         // a comparison across types in the query (B3 step 5, the one equality): a compile error, refused by name before
         // anything else is read -- a compatibility door rewrote upstream's before this (edge.EngineComparisons,
         // edge.PureComparisons)
@@ -135,7 +142,8 @@ public final class PlanMaker {
         // the product's statement road (M2, B11); a value the program wrote is answered as a constant, nothing sent
         // a query's inline execute(...) reads are frames too (D15, M3f): their activities' stamps the statement's own
         ProgramFrames frames = new ProgramFrames();
-        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, null, features, frames);
+        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, features, frames,
+                afterInlining);
         ExecutionPlan.Constant constant = ProductStatements.constant(st);
         if (constant != null) {
             return new Read(ExecutionPlan.reading(declarations(declared, query.context()), constant), null);

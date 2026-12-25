@@ -524,7 +524,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
     }
 
     /** {@inheritDoc} A dataset may be made to hold one table whichever way its name is spelled: the one spelled as this
-     *  is, where there is one. */
+     *  is, where there is one. No key is marked, so a table is held to its columns alone here. */
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
         if (table.temporary()) {
