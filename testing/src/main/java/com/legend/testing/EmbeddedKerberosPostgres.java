@@ -99,6 +99,7 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
         kdc.createPrincipals("HTTP/localhost", "postgres/localhost");
         kdc.exportPrincipal("HTTP/localhost", dir.resolve("lite.keytab").toFile());
         kdc.exportPrincipal("postgres/localhost", dir.resolve("postgres.keytab").toFile());
+        // a host is the name as it is written: MIT's library otherwise adds this machine's own DNS domain to `localhost`
         Path conf = Files.writeString(dir.resolve("krb5.conf"), """
                 [libdefaults]
                  default_realm = LITE.TEST
@@ -108,6 +109,7 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
                  dns_lookup_realm = false
                  rdns = false
                  dns_canonicalize_hostname = false
+                 qualify_shortname = ""
                 [realms]
                  LITE.TEST = {
                   kdc = localhost:KDC
