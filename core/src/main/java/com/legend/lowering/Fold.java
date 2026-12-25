@@ -1049,8 +1049,9 @@ final class Fold {
     }
 
     /** A funcCol whose body is a SCALAR-STREAM COMBINATION (a
-     * concatenate-rooted many-valued lambda) — the one project shape
-     * that lowers to a LIST slot (CSV_DIFFERENTIAL mechanism 3).
+     * concatenate-rooted many-valued lambda) or a list read out of a JSON
+     * document — the project shapes that lower to a LIST slot
+     * (CSV_DIFFERENTIAL mechanism 3).
      * Association to-many NAVIGATIONS type many too but route through
      * the join machinery and already explode as rows — the first draft
      * keyed on the typed multiplicity alone and broke 28 of them. */
@@ -1060,10 +1061,11 @@ final class Fold {
         Type.FunctionType ft = c.fn().functionType();
         return ft.result().multiplicity().isMany()
                 && Type.schemaView(ft.result().type()) == null
-                && body.get(body.size() - 1)
-                        instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
-                && "meta::pure::functions::collection::concatenate"
-                        .equals(nc.callee().qualifiedName());
+                && (VariantShapes.listOfADocument(body.get(body.size() - 1))
+                        || body.get(body.size() - 1)
+                                instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
+                        && "meta::pure::functions::collection::concatenate"
+                                .equals(nc.callee().qualifiedName()));
     }
 
     /** The column-collect fold over relation rows as the MAP it is
