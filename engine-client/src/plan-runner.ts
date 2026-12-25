@@ -32,7 +32,7 @@ import { familyOf, isBoolean, parameterKind } from './types.ts';
 import { payloadValue } from './plan-params.ts';
 import type { Receipt } from './receipt.ts';
 import { fromPlan, type PlannedSql, type PlanText } from './planned-sql.ts';
-import { declareSites, declareStatementSites, type Site } from './declared-raises.ts';
+import { declareSites, type Site } from './declared-raises.ts';
 import { inRun } from './run-frame.ts';
 import type { ParameterValue, PlanValue } from './requests.ts';
 export type { ParameterValue, PlanValue } from './requests.ts';
@@ -997,7 +997,7 @@ async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> 
   const snapshot = keyed.snapshot !== 'NONE';
   const read = async (): Promise<PlanRows> => {
     if (keyed.keys.slots.length > 0) throw new PlanRefusal("a keys statement binding a value is not run here: a host's plan binds none");
-    const keys = (await session.run(fromPlan(keyed.keys.statement), [])).map((row) => row.slice(0, perKey + 1).map((cell) => {
+    const keys = (await session.run(fromPlan(keyed.keys.statement), [], keyed.keys.sites)).map((row) => row.slice(0, perKey + 1).map((cell) => {
       if (typeof cell !== 'string') throw new PlanRefusal(`a keys row holds ${String(cell)}: the probe writes each key's text and names`);
       return cell;
     }));
@@ -1018,9 +1018,8 @@ async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> 
     const inOrder: Column[] = new Array<Column>(width);
     answered.forEach((c, i) => { inOrder[place[i]!] = c; });
     const body = expandKeyed(keyed.body, keys);
-    // the copies' text raises the body's own sites (its regions copy its tokens): declared for the text sent
-    declareStatementSites(body.statement, (keyed.body as { readonly sites?: readonly Site[] }).sites ?? []);
-    const rows = (await session.run(fromPlan(body.statement), body.params)).map((row) => {
+    // the copies' text raises the body's own sites: its regions copy its tokens
+    const rows = (await session.run(fromPlan(body.statement), body.params, keyed.body.sites)).map((row) => {
       const placed = new Array<unknown>(width);
       row.forEach((cell, i) => { placed[place[i]!] = cell; });
       return placed;
