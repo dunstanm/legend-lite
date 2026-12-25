@@ -86,6 +86,50 @@ Kerby 2.1.2 in the test's process, the pinned driver, Postgres 16.15:
 | alice's request asking to be bob; the server alone with its key, as alice | refused by Postgres |
 | All the server does for a request, not encrypted | 12 ms, 9 of it Postgres's sign-in (medians of 40; an earlier run, 9 to 11 ms) |
 
+## The restricted kind, as Windows companies use it (for the user's word; not signed)
+
+The user, 2026-12-25: "Will we also fix windows?" Nothing of this section is built.
+
+**How it works.** The person signs in to lite with a ticket for lite alone and hands nothing on. lite signs in to the
+company's login server as its own account, shows it that ticket, and asks for one to Postgres in the person's name. The
+login server gives it only for the services on a list it keeps for lite's account. Postgres sees the person, as today:
+views, functions and row policies need no change. A person who does hand their ticket on is served as today.
+
+**What an administrator sets.**
+- On the login server: lite's account may act for people towards `postgres/<the database's host>` (Windows calls it
+  "trust this user for delegation to specified services only", "use Kerberos only").
+- On lite's server: one more setting, `--kerberos-principal HTTP/lite.example.com@EXAMPLE.COM`, the name its key signs
+  in by. Without it the server signs in nowhere and takes only tickets handed on, as today.
+
+**What is refused, with nothing opened.** A database that is not on the list, or a person the company has marked as
+never to be acted for: `403`, naming the person, the service asked for and the list to put it on (the driver says only
+that the connection could not be set up). A server that cannot sign in with its name and key does not start. The session
+is opened with that one person's right and no other, so it can never open as lite's own account.
+
+**The downside.** lite's account now can ask for something. Whoever took over the server could act as anyone who has
+called it, towards the listed services only, for as long as that person's ticket lasts. Today they could act as a caller
+towards everything, but only until that request ends. They could not act as someone who never called.
+
+**Where it goes.** `KerberosKey` and `Caller` stay the only two classes that name Kerberos; the compiler, the planner
+and the plan do not change, and no jar is added.
+
+**Tried by hand, 2026-12-25,** with Java's own Kerberos, the pinned driver and Postgres 16.15; neither person handed a
+ticket on:
+
+| Tried | Got |
+|---|---|
+| alice, then bob, signs in | their own user and only their own rows, by a row policy; the session encrypted |
+| alice asks to be bob, and bob alice | Postgres refuses both |
+| Postgres taken off the list | refused, nothing opened |
+
+**What the test would prove, and what not.** Each line above, on every pull request, through lite's server, beside the
+kind built today. Its login server is MIT's, unmodified, its accounts in OpenLDAP: 2,833,488 bytes of Debian's packages,
+started in 1.4 seconds, used by tests alone. Kerby cannot do this kind, and Heimdal 7.8 checks the person's ticket
+against the server's name. **It is not a real Windows login server:** that is shown only by a trial at a company that has
+one. Licences, read in the packages: MIT's for Kerberos; the OpenLDAP Public License 2.8; for the small libraries they
+load, MIT's (libverto), BSD's by choice (libev) and TCP Wrappers' own, which allows use and copying. Libraries of the
+machine's own that they load (SASL, GnuTLS and others) are still to be pinned or shown to be on CI's machines.
+
 ## Snowflake, next (for the user's word; not signed)
 
 The user, 2026-12-25: "for snowflake I have another crazy idea - can we have a service that "exchanges" a users kerberos
