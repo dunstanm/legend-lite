@@ -643,6 +643,12 @@ class HistoryPlannerTest {
                     + ", and on a Snowflake database a file is named by its path on a stage (@LANDING/2026-12-22/fills.csv) or"
                     + " by a public address of S3's (s3://bucket/2026-12-22/fills.csv)");
         }
+        for (String address : List.of("@%SHELF/a.csv", "@OPS.%SHELF/day/a.csv", "@DB.\"an ops\".%\"a shelf\"/a.csv")) {
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(address, null)), "eod", "the file of TRADES is at " + address
+                    + ", and on a Snowflake database a table's own stage is read into that table alone: a file is named by"
+                    + " its path on a stage (@LANDING/2026-12-22/fills.csv) or by a public address of S3's"
+                    + " (s3://bucket/2026-12-22/fills.csv)");
+        }
         refusedLoad(ctx, "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), null, "the file of TRADES is at"
                 + " @LANDING/a.csv, which legend-lite does not read itself: the load needs an id of its own (--request), since"
                 + " nothing else tells one delivery from another");
@@ -657,8 +663,9 @@ class HistoryPlannerTest {
     }
 
     /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one
-     *  file of its name and to the bytes its checksum was found for. Its record says that checksum; where its caller says
-     *  the file's SHA-256, its record says that, and the load's id is made of it as of a file the run is handed. */
+     *  file of its name, whose checksum is asked for before and once its rows are read. Its record says that checksum; where
+     *  its caller says the file's SHA-256, its record says that, and the load's id is made of it as of a file the run is
+     *  handed. */
     @Test
     void aFileAtItsAddressIsReadByItsNameAndItsChecksumAlone() {
         for (String kind : List.of("CSV(parseHeader=true)", "Parquet", "JSON")) {
@@ -680,10 +687,13 @@ class HistoryPlannerTest {
                             + " 's3://bucket/a day/'; "), entering);
                     String text = text(plan);
                     String folder = onAStage ? place : "@\"__LANDED_1\"/";
-                    assertTrue(text.contains("LIST '" + folder + "x''s.csv'; __landed_1_checksum := (SELECT \"md5\" "), text);
+                    String listed = "LIST '" + folder + "x''s.csv'; ";
+                    String its = "(SELECT \"md5\" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE \"name\" = 'x''s.csv' OR"
+                            + " ENDSWITH(\"name\", '/x''s.csv') ORDER BY LENGTH(\"name\") LIMIT 1)";
+                    assertTrue(text.contains(listed + "__landed_1_checksum := " + its + "; "), text);
                     assertTrue(text.contains(" FROM '" + folder + "') FILES = ('x''s.csv') FILE_FORMAT = ("), text);
-                    assertTrue(text.contains(") FROM (SELECT CASE WHEN METADATA$FILE_CONTENT_KEY = :__landed_1_checksum THEN "),
-                            text);
+                    assertTrue(text.contains(" FORCE = TRUE; " + listed + "SELECT CASE WHEN " + its + " IS DISTINCT FROM"
+                            + " :__landed_1_checksum THEN "), text);
                     assertEquals(kind.startsWith("CSV"), text.contains(" FROM '" + folder + "x''s.csv' (FILE_FORMAT =>"
                             + " '\"__LANDED_1\"') WHERE METADATA$FILE_ROW_NUMBER = 1 AND METADATA$FILE_CONTENT_KEY ="
                             + " :__landed_1_checksum LIMIT 1)"), text);

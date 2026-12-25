@@ -64,10 +64,12 @@ final class LoadCommand {
                                    8601 writes one; a member of any other name is not read
               --address DATASET=ADDRESS  in place of --file, where the file is, which Snowflake then reads by itself: its
                                    path on a stage (@LANDING/2026-12-22/fills.csv), a stage that is made once over a
-                                   private bucket and that this user may read, or a public address of S3's
-                                   (s3://bucket/fills.csv). This program never sees the file: the load needs a --request,
-                                   a format that has an escapeCharacter or skips lines (headerRowsToSkipCount) is
-                                   refused, and what tells the file from another is Snowflake's own checksum of it
+                                   private bucket and that this user may read, looked for in the schema the ingest's
+                                   tables are in unless its name says another (@OPS.LANDING/fills.csv), or a public
+                                   address of S3's (s3://bucket/fills.csv). This program never sees the file: the load
+                                   needs a --request, a format that has an escapeCharacter or skips lines
+                                   (headerRowsToSkipCount) is refused, and what tells the file from another is
+                                   Snowflake's own checksum of it
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same

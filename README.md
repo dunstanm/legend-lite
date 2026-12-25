@@ -344,8 +344,9 @@ java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load 
 ```
 
 `LANDING` is a stage over the bucket, which somebody with the rights makes once and grants to whoever loads: no key to the
-bucket is in the model, the plan or legend-lite. A file in a public bucket is named by its own address
-(`s3://bucket/trades.csv`). Such a load needs a `--request`.
+bucket is in the model, the plan or legend-lite. It is looked for in the schema the ingest's tables are in, unless its name
+says another (`@OPS.LANDING/...`). A file in a public bucket is named by its own address (`s3://bucket/trades.csv`). Such a
+load needs a `--request`.
 
 **Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
 a view, or a function where it takes parameters, in a schema named for its product.

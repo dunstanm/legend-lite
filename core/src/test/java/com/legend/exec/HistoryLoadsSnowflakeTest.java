@@ -9,6 +9,7 @@ import com.legend.base.RunControl;
 import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
+import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
@@ -334,8 +335,12 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
      *  there: its address. */
     private String put(Project p, Path file, String folder) {
         p.change("CREATE STAGE IF NOT EXISTS landing");
-        p.change("PUT 'file://" + file + "' '@landing/" + folder.replace("'", "''") + "' AUTO_COMPRESS = FALSE OVERWRITE = TRUE");
-        return "@LANDING/" + folder + file.getFileName();
+        return put(p, file, "@LANDING/", folder);
+    }
+
+    private String put(Project p, Path file, String stage, String folder) {
+        p.change("PUT 'file://" + file + "' '" + stage + folder.replace("'", "''") + "' AUTO_COMPRESS = FALSE OVERWRITE = TRUE");
+        return stage + folder + file.getFileName();
     }
 
     /** A file named by its path on a stage is read where it is, and it alone: another's name may begin with all of its own. It
@@ -365,6 +370,35 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertTrue(said.contains("the file '@LANDING/day/t.csv': a value in its column N is not a whole number the column holds"),
                 said);
         assertEquals(List.of("a,1", "a,2", "b,1", "b,2", "c,2"), p.rows("SELECT id, lake_in_id FROM t ORDER BY 1, 2"));
+        // at the root of the user's own stage the database lists a file by its name alone
+        String mine = put(p, Files.writeString(dir.resolve(p.database.own() + ".csv"), "ID,N\ne,5\n"), "@~/", "");
+        try {
+            assertEquals(List.of("T,3,false,1,1,0,0"), p.loadAt("mine", "T", mine));
+        } finally {
+            p.change("REMOVE '" + mine + "'");
+        }
+    }
+
+    /** One replaced after it was found and before its rows are read is refused and nothing of it lands, whether the other has
+     *  rows or none: the plan of the load, sent with the replacing as its one change. */
+    @Test
+    void aFileReplacedWhileItIsReadIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(9)[1], N: BigInt ); ]");
+        String first = "ID,N\na,1\n";
+        String at = put(p, Files.writeString(dir.resolve("t.csv"), first), "day/");
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.loadAt("one", "T", at));
+        for (String other : List.of("ID,N\nb,2\n", "ID,N\n")) {
+            put(p, Files.writeString(dir.resolve("t.csv"), other), "other/");
+            Planned load = p.plannedAt("two", "T", put(p, Files.writeString(dir.resolve("t.csv"), first), "day/"));
+            String plan = PlanJson.write(load.plan());
+            int copy = plan.indexOf("COPY INTO ");
+            ExecutionPlan replacing = PlanJson.read(plan.substring(0, copy) + "COPY FILES INTO '@LANDING/day/' FROM"
+                    + " '@LANDING/other/' FILES = ('t.csv'); " + plan.substring(copy));
+            String said = refused(other, () -> new Planned(replacing, Map.of(), load.environment()).run(new RunControl()));
+            assertTrue(said.contains("the file '@LANDING/day/t.csv' was replaced while it was read: load it again"), said);
+        }
+        assertEquals(List.of("a,1"), p.rows("SELECT id, lake_in_id FROM t"));
+        assertEquals(List.of("one"), p.rows("SELECT ingest_request_id FROM batch_metadata"));
     }
 
     /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder
