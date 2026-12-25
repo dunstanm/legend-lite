@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -77,8 +79,12 @@ final class VariantShapes {
     static SqlExpr emptiness(com.legend.compiler.spec.typed.TypedNativeCall n,
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
+        // an object of a JSON source may be given as null, which has no text
+        TypedSpec held = !vc.pure() ? vc.source()
+                : new TypedCast(vc.source(), Type.Primitive.STRING,
+                        new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
         return SqlExpr.Call.of(Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL,
-                scalar.apply(vc.source()));
+                scalar.apply(held));
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
@@ -94,6 +100,15 @@ final class VariantShapes {
             return vc;
         }
         return null;
+    }
+
+    /** {@code value}, the object {@code read} reads out of a JSON document, for a property of it to be read: a required
+     *  one raises where the document has none. The object a program converts itself ({@code to(@C)}) is asked nothing. */
+    static SqlExpr objectOf(TypedSpec read, TypedCast document, SqlExpr value) {
+        return !document.pure() || !Stamps.exactlyOne(read) ? value
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(value, com.legend.sql.JsonKind.OBJECT),
+                        value)), SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), SqlExpr.Reason.RAISE);
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */

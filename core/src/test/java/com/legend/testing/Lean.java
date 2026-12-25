@@ -380,6 +380,25 @@ public final class Lean {
             return out;
         }
 
+        /** A graph fetch's objects, each array in the order of its elements' texts: a list is in no order the query does
+         *  not ask for. */
+        public String jsonInAnyOrder() {
+            return Json.toCompact(sorted(Json.parse(json())));
+        }
+
+        private static Json.Node sorted(Json.Node n) {
+            return switch (n) {
+                case Json.Arr a -> new Json.Arr(a.items().stream().map(Result::sorted)
+                        .sorted(java.util.Comparator.comparing(Json::toCompact)).toList());
+                case Json.Obj o -> {
+                    var fields = new java.util.LinkedHashMap<String, Json.Node>();
+                    o.fields().forEach((name, v) -> fields.put(name, sorted(v)));
+                    yield new Json.Obj(fields);
+                }
+                default -> n;
+            };
+        }
+
         /** A graph fetch's objects as written: the JSON array text. */
         public String json() {
             if (shape != ExecutionPlan.TdsResult.Shape.OBJECTS) {

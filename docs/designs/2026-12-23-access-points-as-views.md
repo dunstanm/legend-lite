@@ -54,13 +54,26 @@ never depends on what is deployed.
    Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
    own queries stay as they are. *Amended 2026-12-24:* `currentUserId()` alone is its reader's (the last section).
 
+   **Amended 2026-12-25, as built.** A view's text holds only the forms that a session with every setting turned
+   another way was shown to read as lite does, and any other is refused by name at `deploy`; the settings are each
+   database's own list of them, on Snowflake the ones it documents. On Postgres and on Snowflake a view follows none
+   of them. On DuckDB a view answers as its reader's own queries do under the settings the reader's own session
+   changed in how DuckDB reads or evaluates SQL: thirteen that DuckDB lists (among them how texts compare, how rows
+   and nulls sort and how whole numbers divide; with `ieee_floating_point_ops` off, `log10` of zero raises where lite
+   answers `-Infinity`) and those it takes without listing (`error_on_division_by_zero`, with which `mod` by zero is
+   no value where lite raises). The user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in
+   lite?" Wherever a query goes through lite the DuckDB session is lite's own, on DuckDB's defaults; the limit is for
+   one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
+   `access-points-as-views` holds the measurements, and its test the thirteen by name.
+
 ## What it will not do
 
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
 - **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
-- **BigQuery and Databricks** get their loads, views and matviews together, after step 4. **Deephaven's** views come
-  with step 4, whose loader makes them.
+- **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
+  nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
+  **Deephaven's** views come with step 4, whose loader makes them.
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
   *Amended 2026-12-24:* a view or a function that asks who reads it is made as the protected kind (the last section).
 

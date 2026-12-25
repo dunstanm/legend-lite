@@ -257,6 +257,9 @@ public final class PeRatchets {
                     + " property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the"
                     + " generator's refusal of that property by name is what the test asserts. The file's other 2"
                     + " elements match",
+            "own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java 392 -> 389 (2026-12-24, a"
+                    + " runtime's JSON read from the runtime): the test of the deleted step, which wrote the JSON into"
+                    + " the mapping, is deleted with its model",
             "own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR"
                     + " #482, the Java class generator's review fixes): its model of defaults is a text whose two"
                     + " negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program."

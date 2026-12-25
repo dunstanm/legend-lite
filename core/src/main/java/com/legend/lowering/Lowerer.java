@@ -65,6 +65,7 @@ import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.spec.typed.TypedWrite;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
@@ -1831,12 +1832,10 @@ public final class Lowerer {
         // no fold pass's resolver (its reads have no isolate-and-retry behind them): the budget refuses nothing
         ColumnResolver own = scopedResolver(base0, g.rowVar(), Fold.Budget.unbounded());
         List<SqlExpr> kv = new ArrayList<>(2 * (g.leaves().size() + g.nested().size()));
-        java.util.Set<String> arrayProps = new java.util.LinkedHashSet<>();
         for (TypedFuncCol leaf : g.leaves()) {
             kv.add(new SqlExpr.StringLit(leaf.name()));
-            kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonDateWrap(
-                    envelopeScalar(leaf, fr[0], "serialize leaf"),
-                    Fold.leafResultType(leaf)), this::nextAlias));
+            kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonLeaf(
+                    envelopeScalar(leaf, fr[0], "serialize leaf"), leaf), this::nextAlias));
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
         for (var child : g.nested()) {
@@ -1851,9 +1850,6 @@ public final class Lowerer {
                 continue;
             }
             kv.add(new SqlExpr.StringLit(child.property()));
-            if (child.node().arrayWrap()) {
-                arrayProps.add(child.property());
-            }
             if (child.node().inlineChild()) {
                 // EMBEDDED child: same-row json object (task #78 H4b)
                 kv.add(inlineWrapped(fr, child.node(), hoists, List.of(child.property())));
@@ -1879,12 +1875,9 @@ public final class Lowerer {
         // removeNull/removeEmpty: per-key json_object singletons folded
         // through json_merge_patch — RFC 7386 merge REMOVES null-valued
         // keys, which IS the engine's removePropertiesWithNullValues;
-        // removeEmptySets maps a child's '[]' aggregate to NULL first.
+        // removeEmptySets maps an empty list to NULL first.
         SqlExpr obj = g.bareValue() ? kv.get(1)
-                : g.removeNullKeys() || g.removeEmptySets()
-                        ? SnapshotEnvelope.mergePatchObject(baseKv,
-                                arrayProps, g.removeEmptySets())
-                        : new SqlExpr.JsonObject(baseKv);
+                : SnapshotEnvelope.object(g, baseKv);
         // ->subType views: DISJOINT members -> ONE CASE over the witnesses;
         // a member's branch serializes fr[0] + subtype fields IN FULL (engine
         // keeps "coordinate":null on member rows); non-members fall through
@@ -1900,9 +1893,7 @@ public final class Lowerer {
                 pkv.addAll(kv);
                 for (TypedFuncCol leaf : p.leaves()) {
                     pkv.add(new SqlExpr.StringLit(leaf.name()));
-                    pkv.add(Fold.jsonDateWrap(
-                            envelopeScalar(leaf, fr[0], "subType patch leaf"),
-                            Fold.leafResultType(leaf)));
+                    pkv.add(Fold.jsonLeaf(envelopeScalar(leaf, fr[0], "subType patch leaf"), leaf));
                 }
                 for (var child : p.children()) {
                     pkv.add(new SqlExpr.StringLit(child.property()));
@@ -2026,8 +2017,7 @@ public final class Lowerer {
             kv.add(new SqlExpr.StringLit(leaf.name()));
             switch (attempt(() -> scalar(LambdaBinding.last(leaf.fn()),
                     (v, name) -> resolveOrThrow(base, name)))) {
-                case Resolution.Resolved r -> kv.add(Fold.jsonDateWrap(
-                        r.expr(), Fold.leafResultType(leaf)));
+                case Resolution.Resolved r -> kv.add(Fold.jsonLeaf(r.expr(), leaf));
                 case Resolution.Unfoldable u -> throw new IllegalStateException(
                         "embedded serialize leaf '" + leaf.name()
                                 + "' references column '" + u.column()
@@ -2050,7 +2040,7 @@ public final class Lowerer {
                 }
             }
         }
-        return new SqlExpr.JsonObject(kv);
+        return SnapshotEnvelope.object(g, kv);
     }
 
     /** aggregate: whole-relation reduction — aggregates only, no GROUP BY clause. */
@@ -4397,17 +4387,22 @@ public final class Lowerer {
             // every hop is a JSON field extraction; only the LEAF materializes
             // (real PCT testToClassAndAccessNestedProperty pins multi-hop).
             case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null -> {
-                ArrayDeque<String> path = new ArrayDeque<>();
+                ArrayDeque<TypedPropertyAccess> path = new ArrayDeque<>();
                 TypedSpec cur = p;
                 while (cur instanceof TypedPropertyAccess pa) {
-                    path.addFirst(pa.property());
+                    path.addFirst(pa);
                     cur = pa.source();
+                    if (cur instanceof TypedPropertyAccess list && list.info().multiplicity().isMany()) {
+                        throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'"
+                                + pa.property() + "' read through the list '" + list.property()
+                                + "' of a JSON document is not supported yet");
+                    }
                 }
                 var vc = (TypedCast) cur;
                 SqlExpr e = scalar(vc.source(), columns);
-                for (String seg : path) {
-                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, e,
-                            new SqlExpr.StringLit(seg));
+                for (TypedPropertyAccess read : path) {
+                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, VariantShapes.objectOf(read.source(), vc, e),
+                            new SqlExpr.StringLit(read.property()));
                 }
                 Type leaf = p.info().type();
                 if (leaf instanceof Type.ClassType lc
@@ -5073,6 +5068,9 @@ public final class Lowerer {
             case com.legend.compiler.spec.typed.TypedMatchRuntime mr ->
                     scalar(MatchFold.fold(mr), columns);
             // SANCTIONED frontier default — see relation() above.
+            case com.legend.compiler.spec.typed.TypedNewInstanceCast c -> throw new NotImplementedException(
+                    CatalogFeature.M2M_NESTED_SET, "a read through the '" + c.classFqn()
+                    + "' that a set of its own maps, inside an expression, is not supported yet");
             default -> throw new NotImplementedException("scalar lowering not yet implemented for "
                     + spec.getClass().getSimpleName());
         };
