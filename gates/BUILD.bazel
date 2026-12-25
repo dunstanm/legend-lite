@@ -102,6 +102,8 @@ test_suite(
         # the planner on java.base alone (P3-19): seconds
         "//core:planner_on_java_base_test",
         "//core:postgres_arm_test",
+        # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
+        "//core:kerberos_postgres_test",
         # what the pricing library says a book of trades is worth, on the embedded Postgres 16
         "//core:pricing_postgres_test",
         # the legend-engine door's test-data route on Postgres (A3, 2026-11-20)

@@ -445,6 +445,8 @@ public final class LiteV1Api {
         /** The kept database the run needs was in another request's use past the server's wait (the serving path's
          *  step 6, D13): nothing ran; a 503 with {@code Retry-After: 1}, so a client asks again after a second. */
         BUSY(503, "busy"),
+        /** The database opens as the person asking, and the request did not show who that is: nothing ran. */
+        SIGN_IN(401, "signIn"),
         /** Anything else: a defect, said as one. */
         INTERNAL(500, "internal");
 
@@ -500,6 +502,11 @@ public final class LiteV1Api {
         public Answer busyAnswer() {
             return new Answer(kind.status(), json(), "application/json", null, Map.of("Retry-After", "1"));
         }
+
+        /** {@link #answer}, telling the client how to say who is asking: with a Kerberos ticket. */
+        public Answer signInAnswer() {
+            return new Answer(kind.status(), json(), "application/json", null, Map.of("WWW-Authenticate", "Negotiate"));
+        }
     }
 
     /** A request lite cannot read: not a JSON object, a key it does not read or one it lacks, a value of the wrong kind
@@ -524,7 +531,11 @@ public final class LiteV1Api {
             if (r.kind() == Kind.INTERNAL) {
                 e.printStackTrace();
             }
-            return e instanceof com.legend.error.Busy ? r.busyAnswer() : r.answer();
+            return switch (e) {
+                case com.legend.error.Busy b -> r.busyAnswer();
+                case com.legend.error.NotSignedIn n -> r.signInAnswer();
+                default -> r.answer();
+            };
         }
     }
 
@@ -540,7 +551,8 @@ public final class LiteV1Api {
      * ({@code data}, its kind in {@code raise}); a run's parameter values ({@code parameters}); a malformed request
      * ({@code request}); a run stopped by its control, by its reason ({@code deadline}, {@code stopping}, {@code gone};
      * the serving path's step 3); a kept database in another request's use past the wait its door named ({@code busy},
-     * step 6: lite's own door names the server's {@code --busy-wait}); anything else a defect ({@code internal}, its
+     * step 6: lite's own door names the server's {@code --busy-wait}); a request that did not show who is asking
+     * ({@code signIn}); anything else a defect ({@code internal}, its
      * class named).
      */
     public static Refusal refusal(Throwable e) {
@@ -559,6 +571,9 @@ public final class LiteV1Api {
         }
         if (e instanceof com.legend.error.MissingParameters || e instanceof com.legend.error.InvalidParameters) {
             return new Refusal(Kind.PARAMETERS, String.valueOf(e.getMessage()), null, null);
+        }
+        if (e instanceof com.legend.error.NotSignedIn) {
+            return new Refusal(Kind.SIGN_IN, String.valueOf(e.getMessage()), null, null);
         }
         if (e instanceof MalformedRequest) {
             return new Refusal(Kind.REQUEST, String.valueOf(e.getMessage()), null, null);

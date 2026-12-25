@@ -786,6 +786,9 @@ legend_java_library(
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+            # a query run as the person who sent it is :kerberos_postgres_test's alone
+            "src/test/java/com/legend/server/KerberosPostgresTest.java",
+            "src/test/java/com/legend/server/KerberosRealm.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
@@ -1922,6 +1925,52 @@ junit_test(
         ":test_backends",
         ":test_cases",
         "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A QUERY RUN IN POSTGRES AS THE PERSON WHO SENT IT, by their own Kerberos ticket
+# (docs/designs/2026-12-24-server-auth-delegation.md): the shipped server's routes and transport, a Kerberos server in
+# the test's process (Apache Kerby) and a Postgres built with Kerberos (tools/postgres/kerberos.bzl), Linux x86-64's
+junit_test(
+    name = "kerberos_postgres_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/KerberosPostgresTest.java",
+        "src/test/java/com/legend/server/KerberosRealm.java",
+        "src/test/java/com/legend/server/Served.java",
+    ],
+    data = [
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = ["-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)"],
+    select = ["--select-class=com.legend.server.KerberosPostgresTest"],
+    runtime_deps = [
+        ":drivers",
+        "@kerb_admin//jar",
+        "@kerb_client//jar",
+        "@kerb_crypto//jar",
+        "@kerb_util//jar",
+        "@kerby_pkix//jar",
+        "@kerby_util//jar",
+        "@kerby_xdr//jar",
+        "@kerby_token_provider//jar",
+    ],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//testing",
+        "@kerb_common//jar",
+        "@kerb_core//jar",
+        "@kerb_identity//jar",
+        "@kerb_server//jar",
+        "@kerb_simplekdc//jar",
+        "@kerby_asn1//jar",
+        "@kerby_config//jar",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],

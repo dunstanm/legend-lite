@@ -30,6 +30,9 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
 1. **The caller's ticket comes with the request,** the standard way (`Authorization: Negotiate`), handed on. The server
    checks it with its own key, opens the database session with the ticket handed on, runs, closes, and keeps nothing.
    Postgres itself decides who it is. The Java runtime's own Kerberos does all of it; no jar is added.
+   The driver opens the session on the thread that holds the ticket, with its own sign-in off and its login timeout
+   (which moves to a thread without the ticket, on Java 25) replaced by a bound of 10 seconds on each read of the
+   sign-in.
 2. **The server holds one secret, its own key,** which only checks tickets. Postgres refuses the server signing in with
    it as anyone else. It holds no database password.
 3. **Refused by name, with nothing opened (`401`):** no ticket; one that is forged, ended or for another service; one
@@ -46,7 +49,7 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    names, but it also names the page that asks (`Origin`), and the server refuses a page it was not told of before it
    reads the ticket. A page it was told of, or one on the caller's own machine, is let through as today, but the server
    never tells the browser that such a page may read an answer got with a ticket. So a page that uses tickets is served
-   from lite's own address.
+   from lite's own address, which the server is told of (`LEGEND_LITE_ALLOWED_ORIGINS`).
 7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
 
 **What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
@@ -113,6 +116,7 @@ With every pull request, on Linux, Kerby and a real Postgres:
 
 - one request as alice and as bob gives each their own rows, through `currentUserId()` in the query, a view, a function
   and a row policy of the database's own; the two plans are the same bytes;
+- the two at the same time, many times over: neither ever gets the other's rows;
 - every refusal of item 3, by name, with nothing opened; a database name and a host that carry a setting; another
   site's page; a request to DuckDB with no header runs as today;
 - after each request no session is left, and no ticket is in a plan, a log line or an error.

@@ -860,6 +860,33 @@ public final class Sessions {
         }
     }
 
+    /** A session on a connection to the server {@code url} reaches, opened with {@code access} (the connector's
+     *  {@link DatabaseConnector#callerAccess}) as {@code caller}, with their ticket, for this session alone. */
+    static Session asCaller(Opening.Url url, DatabaseConnector connector, java.util.Properties access,
+            com.legend.base.Caller caller,
+            com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
+        com.legend.base.RunScope.opening("a session opened");
+        asDeclared(connector, settings);
+        access.setProperty("user", caller.user());
+        try {
+            Connection made = caller.with(() -> connection(url, connector, access));
+            try {
+                // the bound on the sign-in's reads ends with it: the run bounds its own
+                made.setNetworkTimeout(Runnable::run, 0);
+            } catch (SQLException e) {
+                closeAfterFailure(made);
+                throw e;
+            }
+            return openedAt(made, settings);
+        } catch (SQLException e) {
+            throw RaisedErrors.connectionError(e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("a session opened as the caller", e);
+        }
+    }
+
     /** Refuses {@code settings} a target would write on a database its connection declares. */
     private static void asDeclared(DatabaseConnector connector,
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {

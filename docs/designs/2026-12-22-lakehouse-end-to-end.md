@@ -422,6 +422,8 @@ and where lite goes beyond legend-engine's open loader, is the register's `inges
 
 - **History on Deephaven,** topics landing into history, partitions on Deephaven, or Deephaven reading history.
 - **Lite's server signing in to a database:** until its own design, it goes on refusing a connection with a password.
+  (Amended 2026-12-25: a Postgres connection that says `auth: DelegatedKerberos` runs as the person who sent the query,
+  `2026-12-24-server-auth-delegation.md`. One with a password is still refused.)
 - **Business time:** `batch_milestoned_business_temporal`, `asOf` and time-based retention stay refused by name.
 - **Changing a table once it is made:** a table whose columns differ from the model's is refused by name.
 - **Avro files,** and Parquet files on Postgres, which cannot read them.

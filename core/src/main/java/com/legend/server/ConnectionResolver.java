@@ -46,14 +46,16 @@ public final class ConnectionResolver {
      *  ({@link LiteV1Planning.Runner}; the edge program's H7, 2026-11-17), its live sources fenced as the server's
      *  other runner's are. */
     public static LiteV1Planning.Runner liteRunner(@com.legend.base.Nullable String admittedSources) {
-        return liteRunner(admittedSources, com.legend.base.RunControl::new);
+        return liteRunner(admittedSources, com.legend.base.RunControl::new, null);
     }
 
     /** {@link #liteRunner(String)}, each run under the control {@code control} hands it when the run starts (the
-     *  serving path's step 3: the server's request's, {@code Exchange#runControl}, which its transport stops). */
+     *  serving path's step 3: the server's request's, {@code Exchange#runControl}, which its transport stops),
+     *  for {@code caller}, null where nobody signed in. */
     public static LiteV1Planning.Runner liteRunner(@com.legend.base.Nullable String admittedSources,
-            java.util.function.Supplier<com.legend.base.RunControl> control) {
+            java.util.function.Supplier<com.legend.base.RunControl> control,
+            com.legend.base.@com.legend.base.Nullable Caller caller) {
         return (query, runtime, values, output) -> com.legend.Execution.runOnProjectDatabases(query, runtime,
-                admittedSources, values, output, control.get());
+                admittedSources, values, caller, output, control.get());
     }
 }

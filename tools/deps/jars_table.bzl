@@ -129,6 +129,84 @@ JARS = {
         # embedded server (2026-11-11, the user: JSON on every database); a test's runtime dependency, never shipped
         users = ["core", "pct"],
     ),
+    # Apache Kerby, a Kerberos server in a test's own process (docs/designs/2026-12-24-server-auth-delegation.md), its
+    # small closure listed whole (with slf4j_api). Test-only, never shipped. Apache-2.0. Checked against Maven Central's
+    # sha1 on 2026-12-25.
+    "kerb_admin": struct(
+        coordinate = "org.apache.kerby:kerb-admin:2.1.2",
+        sha256 = "e190c812e7846b6413a940f64dead36b7b336ad6c99a19765a6af5e861e7dff7",
+        users = ["core"],
+    ),
+    "kerb_client": struct(
+        coordinate = "org.apache.kerby:kerb-client:2.1.2",
+        sha256 = "5d1f5c38cff9b4094f84e84cf868fe45b578f94c77abd20fe73f857d84c4b8c0",
+        users = ["core"],
+    ),
+    "kerb_common": struct(
+        coordinate = "org.apache.kerby:kerb-common:2.1.2",
+        sha256 = "d3bf1364e7caa508d8d3abdae70259b2ad255b9edf38879e57899307f84e48f0",
+        users = ["core"],
+    ),
+    "kerb_core": struct(
+        coordinate = "org.apache.kerby:kerb-core:2.1.2",
+        sha256 = "7eca4bad352f15e9e0cb28636138ed41a917c640c25dfe178c5bbb3e9114ef9a",
+        users = ["core"],
+    ),
+    "kerb_crypto": struct(
+        coordinate = "org.apache.kerby:kerb-crypto:2.1.2",
+        sha256 = "1acbbf33346c644535e19db9b1f0fd8fa043aab6ee1b73eeb0ad25b5c95dc6c8",
+        users = ["core"],
+    ),
+    "kerb_identity": struct(
+        coordinate = "org.apache.kerby:kerb-identity:2.1.2",
+        sha256 = "ac26c413abaf3657868e4fcd355ef23737b7722f8f2451819cc84fde2342a30e",
+        users = ["core"],
+    ),
+    "kerb_server": struct(
+        coordinate = "org.apache.kerby:kerb-server:2.1.2",
+        sha256 = "9e388fa3246a964ad4ae42ee9d6271fa86040c9f6b60552c01f76de09136148b",
+        users = ["core"],
+    ),
+    "kerb_simplekdc": struct(
+        coordinate = "org.apache.kerby:kerb-simplekdc:2.1.2",
+        sha256 = "82d97d6ecf363afe8bad8b53beb79bf35ca6165127b109993e9edee788a27451",
+        users = ["core"],
+    ),
+    "kerb_util": struct(
+        coordinate = "org.apache.kerby:kerb-util:2.1.2",
+        sha256 = "b8c4ed7f1bac6aadadf0307b49f41e05dca5c61dbe2b1772df37e7225d9f08fe",
+        users = ["core"],
+    ),
+    "kerby_asn1": struct(
+        coordinate = "org.apache.kerby:kerby-asn1:2.1.2",
+        sha256 = "aece8c08d4decff1bcf7cd06c9d43f30ec3bfc01ad8d57428443e9f037e06896",
+        users = ["core"],
+    ),
+    "kerby_config": struct(
+        coordinate = "org.apache.kerby:kerby-config:2.1.2",
+        sha256 = "c46c030b082aa13d2e7ba3c837caf24d015e4fad675bb163c00d72672a5822da",
+        users = ["core"],
+    ),
+    "kerby_pkix": struct(
+        coordinate = "org.apache.kerby:kerby-pkix:2.1.2",
+        sha256 = "cd165285f84a1baef1dca4a21a27ffe88b5ff35d86f83c81e06d45d752ecb844",
+        users = ["core"],
+    ),
+    "kerby_util": struct(
+        coordinate = "org.apache.kerby:kerby-util:2.1.2",
+        sha256 = "05ff4b1c6864b2660e9451a22dd58010c2a29dd1b296c41d0c3a82078db9c4b9",
+        users = ["core"],
+    ),
+    "kerby_xdr": struct(
+        coordinate = "org.apache.kerby:kerby-xdr:2.1.2",
+        sha256 = "9dabb5c0e53ac9e60839a23fa9b15f27c8dd23b36ee305f0a09757141d450be5",
+        users = ["core"],
+    ),
+    "kerby_token_provider": struct(
+        coordinate = "org.apache.kerby:token-provider:2.1.2",
+        sha256 = "97ab492207fbc9aa21ac3bceccdafdbb566ad1456ad6ec2d9f3ab0b39c24d640",
+        users = ["core"],
+    ),
     "sqlite_jdbc": struct(
         # 3.53.1.0 (SQLite 3.53.1), 2026-11-16: 3.47.1.0's SQLite read '1.0e-300' one ulp off (9.999999999999999e-301), so
         # a Float carried as its 17-digit text did not come back exact (the product raise probe's carrier case); SQLite

@@ -38,7 +38,14 @@ final class PostgresConnector implements DatabaseConnector {
     public Sessions.Opening opening(com.legend.executionplan.Connection def) {
         if (def.specification() instanceof ConnectionSpecification.StaticDatasource(String host, int port,
                 String database)) {
-            return new Sessions.Opening.Url("jdbc:postgresql://" + host + ":" + port + "/" + database);
+            // the model's words are the host and the name and nothing more: the driver reads its settings, another role
+            // or another host among them, from the rest of the address
+            if (host.matches(".*[/?#&%\\s].*")) {
+                throw new com.legend.error.NotImplementedException("connection '" + def.qualifiedName() + "' names the"
+                        + " host '" + host + "', which is no host's name");
+            }
+            return new Sessions.Opening.Url("jdbc:postgresql://" + host + ":" + port + "/"
+                    + java.net.URLEncoder.encode(database, java.nio.charset.StandardCharsets.UTF_8));
         }
         return DatabaseConnector.refused(def);
     }
@@ -70,6 +77,20 @@ final class PostgresConnector implements DatabaseConnector {
         signed.setProperty("user", secret.apply(base + names.userNameVaultReference()));
         signed.setProperty("password", secret.apply(base + names.passwordVaultReference()));
         return signed;
+    }
+
+    /** {@inheritDoc} By the ticket on the thread and no other sign-in, the session encrypted by Kerberos. The sign-in is
+     *  bounded by its reads, never by {@code loginTimeout}: the driver keeps that by opening on a thread of its own,
+     *  which has no ticket (Java 25: a thread takes none from the one that made it). */
+    @Override
+    public java.util.Properties callerAccess() {
+        java.util.Properties access = serverAccess();
+        access.remove("loginTimeout");
+        access.setProperty("socketTimeout", String.valueOf(OPENS_WITHIN.toSeconds()));
+        access.setProperty("jaasLogin", "false");
+        access.setProperty("gssEncMode", "require");
+        access.setProperty("requireAuth", "gss");
+        return access;
     }
 
     /** {@inheritDoc} Yes: PostgreSQL's dialect leaves nothing on a session but what its transaction holds (a staged

@@ -73,11 +73,13 @@ public final class Execution {
      *  lite's own execute route, {@code /api/lite/v1/execution/execute} (the edge program's H7; the orchestrator's Q2
      *  ruling of 2026-11-17, "bind at RUN"). The run under {@code control}, which its caller may stop from another
      *  thread (the serving path's step 3, 2026-12-12: the server's request's, {@code Exchange#runControl}; a caller
-     *  that holds no such thread hands a control it keeps no reference to). */
+     *  that holds no such thread hands a control it keeps no reference to), and for {@code caller}, whom a connection
+     *  may be opened as: null where nobody signed in. */
     public static ExecutionPlan runOnProjectDatabases(TypedQuery typed,
             @com.legend.base.Nullable String runtimeFqn, @com.legend.base.Nullable String admittedSources,
-            java.util.Map<String, ?> values, Output output, com.legend.base.RunControl control) throws IOException {
-        return ProductRun.onProjectDatabases(typed.projectPlan(runtimeFqn), admittedSources, values, output,
+            java.util.Map<String, ?> values, com.legend.base.@com.legend.base.Nullable Caller caller, Output output,
+            com.legend.base.RunControl control) throws IOException {
+        return ProductRun.onProjectDatabases(typed.projectPlan(runtimeFqn), admittedSources, values, caller, output,
                 java.util.UUID.randomUUID(), control);
     }
 

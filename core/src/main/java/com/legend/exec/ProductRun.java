@@ -100,15 +100,17 @@ public final class ProductRun {
      *  Output, int, java.util.UUID)}): lite's own execute route (the edge program's H7, 2026-11-17). */
     public static ExecutionPlan onProjectDatabases(ExecutionPlan plan, @com.legend.base.Nullable String admittedSources,
             Map<String, ?> values, Output output, java.util.UUID execution) throws IOException {
-        return onProjectDatabases(plan, admittedSources, values, output, execution, new com.legend.base.RunControl());
+        return onProjectDatabases(plan, admittedSources, values, null, output, execution,
+                new com.legend.base.RunControl());
     }
 
     /** {@link #onProjectDatabases(ExecutionPlan, String, Map, Output, java.util.UUID)}, the run under {@code control}
-     *  (the serving path's step 3: the server's request's, which its transport stops). */
+     *  (the serving path's step 3: the server's request's, which its transport stops), for {@code caller}, whom a
+     *  connection may be opened as: null where nobody signed in. */
     public static ExecutionPlan onProjectDatabases(ExecutionPlan plan, @com.legend.base.Nullable String admittedSources,
-            Map<String, ?> values, Output output, java.util.UUID execution, com.legend.base.RunControl control)
-            throws IOException {
-        return run(plan, PlanSessions.PROJECT_DATABASES, PlanSessions.admitting(PlanSessions.shared(),
+            Map<String, ?> values, com.legend.base.@com.legend.base.Nullable Caller caller, Output output,
+            java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
+        return run(plan, new SessionSource.ProjectDatabases(caller), PlanSessions.admitting(PlanSessions.shared(caller),
                 SourceAdmission.configured(admittedSources).onTheServer()), Establish.DECLARED_SETUP, values, output,
                 com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
     }
