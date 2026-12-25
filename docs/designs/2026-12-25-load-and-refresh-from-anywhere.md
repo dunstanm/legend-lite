@@ -7,7 +7,13 @@ choose a file from computer and then we copy to s3?  Start the whole thing in ne
 
 Their 1: a page's own DuckDB may keep a history, said plainly to end with the tab. Their 2 is Snowflake from a page.
 Their 3: through lite's server, the database's own grants decide who may load. Their 4 is lite's warehouse. Phase 6
-(`docs/designs/2026-12-22-lakehouse-end-to-end.md`). What they said before that, the same day:
+(`docs/designs/2026-12-22-lakehouse-end-to-end.md`).
+
+**Open, for the user's word before step 8 is built, and not signed:** whether lite's server may keep the files people
+choose on their computers in one shared folder. Whoever may load through it can read what others have waiting there. No
+other step rests on it.
+
+What they said before that, the same day:
 
 - "But aren't load and refresh API calls that should be able to be run from anywhere?  Or should they be if not?"
 - "Load and refresh - remember that we have native and wasm versions of compiler so they can be API call there OR if
@@ -139,7 +145,9 @@ holds the digest and the address, and the page checks the lines itself once thos
   a day, and Snowflake may read the folder.
 - **Downside: whoever may load through a stage can read what others sent there,** until it is deleted. In Snowflake the
   right to use a stage is also the right to list it and read its files. So people who may not see one another's files
-  need a folder and a stage each: the address that a link comes with says which, and lite's server knows one.
+  need a folder and a stage each: the address that a link comes with says which, and lite's server knows one. The load
+  that takes a file can delete it as it commits (`PURGE = TRUE`, tried on a stage of Snowflake's own, not on S3), so a
+  file would lie there only between its sending and its load.
 
 ### The server call
 
