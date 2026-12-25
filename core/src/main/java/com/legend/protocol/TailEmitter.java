@@ -334,6 +334,12 @@ final class TailEmitter {
                     b.append(']');
                 }
                 layout(b, format.layout(), format.times());
+                if (format.scanned().replaceInvalidCharacters() != null) {
+                    b.append(",\"replaceInvalidCharacters\":").append(format.scanned().replaceInvalidCharacters());
+                }
+                if (format.scanned().useVectorizedScanner() != null) {
+                    b.append(",\"useVectorizedScanner\":").append(format.scanned().useVectorizedScanner());
+                }
                 b.append('}');
             }
             b.append('}');

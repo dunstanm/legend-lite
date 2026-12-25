@@ -10,8 +10,11 @@ import com.legend.executionplan.PlannedSql;
 import net.snowflake.client.api.connection.SnowflakeConnection;
 import net.snowflake.client.api.connection.UploadStreamConfig;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -46,18 +49,30 @@ public final class SnowflakeCells implements DriverCells {
         private static final int AT_ONCE = 8;
 
         private final Connection c;
-        private volatile @Nullable CsvParts sending;
+        private volatile @Nullable Closeable sending;
 
         Upload(Connection c) {
             this.c = c;
         }
 
-        /** {@inheritDoc} The statement is the stage. */
+        /** {@inheritDoc} The statement is the stage. A file that is no CSV's is not cut, and is sent as it is: it is
+         *  compressed in itself. */
         @Override
         public void send(PlannedSql statement, DataRef file, InputStream bytes) throws SQLException, IOException {
+            if (!(file.format() instanceof DataRef.Csv csv)) {
+                // the driver reads it on a thread that is no run's: from a copy, read whole on this one
+                try (DataLoads.Staged copy = DataLoads.stage(bytes, null);
+                        InputStream whole = Files.newInputStream(Path.of(copy.path()))) {
+                    sending = whole;
+                    RunScope.control().check();
+                    c.unwrap(SnowflakeConnection.class).uploadStream(statement.text(), name(file, new CsvParts.Part(0, 0,
+                            0)), whole, UploadStreamConfig.builder().setCompressData(false).build());
+                }
+                return;
+            }
             // the parts are read on threads that are no run's: from a copy, read whole on this one
             try (DataLoads.Staged copy = DataLoads.stage(bytes, null); CsvParts parts = CsvParts.of(Path.of(copy.path()),
-                    (DataRef.Csv) file.format(), PART); ExecutorService threads = Executors.newFixedThreadPool(AT_ONCE)) {
+                    csv, PART); ExecutorService threads = Executors.newFixedThreadPool(AT_ONCE)) {
                 sending = parts;
                 RunScope.control().check();
                 List<Future<Void>> sent = parts.all().stream().map(p -> threads.submit(() -> send(statement.text(), parts, p,
@@ -106,9 +121,13 @@ public final class SnowflakeCells implements DriverCells {
         /** {@inheritDoc} The driver has no call that ends an upload: its reading ends it. */
         @Override
         public void cancel() {
-            CsvParts parts = sending;
-            if (parts != null) {
-                parts.close();
+            Closeable read = sending;
+            if (read != null) {
+                try {
+                    read.close();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
             }
         }
     }
