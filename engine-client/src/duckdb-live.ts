@@ -7,6 +7,10 @@
 //   key: Proton's versioned_kv, a name's quote; a Snapshot's batch the whole set, replacing what the table held); its
 //   retention kept at the plan's cadence, so a day's tape never outgrows a tab. The engine knows no write mode. Every write marks its table changed: a version, one a write.
 //
+//   MATERIALIZED VIEWS (docs/designs/2026-12-24-materialized-views-and-availability.md): a table whose plans say what it
+//   reads is a view. Nothing is written into it: its land plan puts in its function's rows, the whole set, in one
+//   transaction, run when the tables are made and after each change to a table it reads, a view after the views it reads.
+//
 //   READERS. A grid's reader (live.ts LiveReader) runs its plans on a connection of its own; the results its landed view
 //   read are FOLLOWED, as the Deephaven reader's are (deephaven-engine.ts): those read in the view followed last, or
 //   since. Each result knows the tables its SQL names (read off the SQL: a word that is a declared table's name,
@@ -28,7 +32,7 @@ import type { DuckDbEngine, HeldConnection } from './duckdb.ts';
 import type { MadeColumn } from './made-columns.ts';
 import { sentAsText, type RawTable } from './engine.ts';
 import type { IngestPlans } from './requests.ts';
-import { runLoad, type PlanValue } from './plan-runner.ts';
+import { runLoad, runPlan, type PlanValue } from './plan-runner.ts';
 import { inRun } from './run-frame.ts';
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type { LiveEvent, LiveReader } from './live.ts';
@@ -76,6 +80,8 @@ export interface LiveCounts {
   writes: number;
   rows: number;
   trims: number;
+  /** Times a view's rows were put in again. */
+  landed: number;
   /** The last emit's time, ms: its bounds and every reader's runs. */
   lastEmitMs: number;
   /** Why the last emit the timer ran failed, if it did; null since one that did not. */
@@ -121,6 +127,8 @@ export class LiveDuckDb {
   readonly #writer: DuckDbEngine;
   readonly #snapshot: Snapshot;
   readonly #tables = new Map<string, TableState>();
+  /** The declared views, a view after the views it reads. */
+  #views: readonly TableState[] = [];
   readonly #readers = new Set<DuckDbLiveReader>();
   #timer: ReturnType<typeof setInterval> | undefined;
   /** Writes one at a time: each a land plan's load on the writer's connection, held for it alone. */
@@ -130,7 +138,7 @@ export class LiveDuckDb {
   #firstChange: number | null = null;
   #closed = false;
   readonly counts: LiveCounts = {
-    emits: 0, reruns: 0, unchanged: 0, told: 0, writes: 0, rows: 0, trims: 0, lastEmitMs: 0, lastFailure: null,
+    emits: 0, reruns: 0, unchanged: 0, told: 0, writes: 0, rows: 0, trims: 0, landed: 0, lastEmitMs: 0, lastFailure: null,
   };
 
   private constructor(options: LiveDuckDbOptions, writer: DuckDbEngine, snapshot: Snapshot) {
@@ -151,20 +159,23 @@ export class LiveDuckDb {
     return new LiveDuckDb(options, await connected(options), options.transaction);
   }
 
-  /** The tables written through this engine, each made as its ingest declares it, empty (its make plan). */
+  /** The tables written through this engine, each made as its ingest declares it, empty (its make plan); then each
+   *  view among them landed, so that it holds its function's rows before any batch arrives. */
   async declare(tables: readonly LiveTable[]): Promise<void> {
     for (const table of tables) {
       if (this.#tables.has(table.name)) throw new Error(`the live table ${table.name} is declared already`);
       this.#tables.set(table.name, { table, version: 0, arrived: 0 });
     }
+    this.#views = inOrder([...this.#tables.values()].filter((s) => s.table.plans.reads !== undefined));
     for (const table of tables) await this.#write(() => this.#run(table.plans.make));
+    await this.#write(() => this.#landViews(null));
   }
 
   /** `count` rows of `table` landed by its land plan -- appended, or each key's latest kept, or (a Snapshot) the
    *  whole set replaced, as its ingest says: the batch held under the plan's name while the plan's load runs, never
    *  written into a statement. */
   async write(table: string, count: number, rows: LiveRows): Promise<number> {
-    const state = this.#declared(table);
+    const state = this.#written(table);
     const ipc = arrowIpcStream(count, rows);
     return this.#write(() => this.#land(state, async (conn, as) => {
       await conn.insertArrow(ipc, { table: as }, true);
@@ -177,7 +188,7 @@ export class LiveDuckDb {
    * column by its name. What a job beside the database would publish of what the database holds: a pricing run.
    */
   async fill(table: string, plan: Plan): Promise<number> {
-    const state = this.#declared(table);
+    const state = this.#written(table);
     if ((plan.params ?? []).length > 0) throw new Error(`${table} is not filled from a query that binds values`);
     return this.#write(() => this.#land(state, (conn, as) => conn.answerInto(sentAsText(plan), as)));
   }
@@ -247,6 +258,33 @@ export class LiveDuckDb {
     return state;
   }
 
+  /** A declared table that batches are written into: a view's rows are its function's. */
+  #written(table: string): TableState {
+    const state = this.#declared(table);
+    if (state.table.plans.reads !== undefined) {
+      throw new Error(`${table} is a materialized view: its rows are its function's, put in after each change to what it reads`);
+    }
+    return state;
+  }
+
+  /** Each view that reads a table of `changed` landed again, and then each that reads one of those, a view after the
+   *  views it reads; every view where `changed` is null. Its land plan is a plan of writes: its function's rows put in
+   *  as the whole set, in one transaction, on the writer's connection. */
+  async #landViews(changed: readonly string[] | null): Promise<void> {
+    const stale = changed === null ? null : new Set(changed);
+    for (const view of this.#views) {
+      if (stale !== null && !view.table.plans.reads!.some((t) => stale.has(t))) continue;
+      await inRun('a live view landed', () => this.#writer.exclusive(async (conn: HeldConnection) => {
+        await runPlan(view.table.plans.land, { databaseType: DATABASE, run: (sql, params) => conn.rows(sql, params) },
+          { established: true });
+      }));
+      view.version++;
+      this.#firstChange ??= performance.now();
+      this.counts.landed++;
+      stale?.add(view.table.name);
+    }
+  }
+
   /** A batch landed: `held` makes it the table its land plan attaches it as, and says how many rows it holds. */
   async #land(state: TableState, held: (conn: HeldConnection, as: string) => Promise<number>): Promise<number> {
     let count = 0;
@@ -256,6 +294,7 @@ export class LiveDuckDb {
     });
     state.arrived += count;
     this.#changed(state, count);
+    await this.#landViews([state.table.name]);
     return count;
   }
 
@@ -294,6 +333,7 @@ export class LiveDuckDb {
   /** Each table whose keep's cadence has come round (its plan's `every` rows arrived since it last ran) kept: its
    *  rows past its retention deleted, a change of its own where any were. */
   async #bound(): Promise<void> {
+    const trimmed: string[] = [];
     for (const state of this.#tables.values()) {
       const keep = state.table.plans.keep;
       if (keep === null || state.arrived < keep.every) continue;
@@ -302,9 +342,31 @@ export class LiveDuckDb {
       if (deleted > 0) {
         this.counts.trims++;
         state.version++;
+        trimmed.push(state.table.name);
       }
     }
+    // a trim changes what a view reads, as a batch does
+    if (trimmed.length > 0) await this.#landViews(trimmed);
   }
+}
+
+/** `views`, a view after the views among them that it reads; one that reads itself through others is refused. */
+function inOrder(views: readonly TableState[]): TableState[] {
+  const names = new Set(views.map((v) => v.table.name));
+  const ordered: TableState[] = [];
+  const placed = new Set<string>();
+  while (ordered.length < views.length) {
+    const next = views.filter((v) => !placed.has(v.table.name)
+      && v.table.plans.reads!.every((t) => !names.has(t) || placed.has(t)));
+    if (next.length === 0) {
+      throw new Error(`the views ${views.filter((v) => !placed.has(v.table.name)).map((v) => v.table.name).join(', ')} read each other in a loop`);
+    }
+    for (const view of next) {
+      placed.add(view.table.name);
+      ordered.push(view);
+    }
+  }
+  return ordered;
 }
 
 /** A grid's reader of the live DuckDB: its plans run on its own connection, the results its view read followed. */
