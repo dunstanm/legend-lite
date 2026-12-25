@@ -596,6 +596,8 @@ own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbHostFileLoadTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbSnapCopyTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
