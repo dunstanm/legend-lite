@@ -19,6 +19,11 @@ is asked once of the ingest, where this page had it asked of each view and left 
 steps 3 and 4); (2) a batch's extra data is one document of a class its ingest names, where it was `name=value` pairs of
 text (step 4); (3) a `refresh` by hand has a break glass (step 4); (4) a view's partitions are agreed.
 
+**Amendment signed off:** the user, 2026-12-25: "3 yes great", to this text put to them as its four points (a barrier
+is a yes or no function over each feed's newest batch; an ingest's views land together or not at all; a batch carries
+one document of a class its ingest names, kept in the batch's record; a `refresh` by hand obeys the barrier unless it is
+forced, and a forced one is recorded) and their downsides.
+
 ## The flow
 
 | Step | After it | Built |
@@ -416,8 +421,10 @@ built as recommended unless they say otherwise, as they were told.
   words: step 4). *Where the class is named, recommended and put to them with this text:* on the feed's ingest, in
   upstream's own field `batchAttributesType`, so a document that does not fit is refused as its batch lands. Downsides:
   a register row for what that field means here; a barrier still says which class it reads, feeds being free to name
-  different ones. *Or* only where a barrier reads it: no field on the ingest, and a wrong document is found after its
-  batch has landed, in a record that is never edited.
+  different ones. A mistyped document that fits its class is not corrected once its batch has landed: the delivery given
+  again as a new one (`--request`) lands a batch of its own, which on an append-only feed adds its rows again. *Or*
+  only where a barrier reads it: no field on the ingest, and a wrong document is found after its batch has landed, in a
+  record that is never edited.
 - **Agreed, 2026-12-25: a `refresh` by hand obeys the barrier, and has a break glass** (their words: step 4). Downside:
   a forced batch is a picture its barrier did not allow, and the views and watermarks that read it take it in; its
   record says so.
@@ -437,7 +444,7 @@ built as recommended unless they say otherwise, as they were told.
 This page lands on the user's word. Each pull request is tier 2 with `Design:` this page. **Built now, `refresh`,** in
 order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by; (b)
 `refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental views;
-(d) Snowflake, with `run-cloud`, and BigQuery once its loads have landed; (e) the tab; (f) Deephaven's loader. No pull
+(d) Snowflake, with `run-cloud` (not BigQuery: step 2's table); (e) the tab; (f) Deephaven's loader. No pull
 request lets a triggered view be empty before the user's answer on it. **Then the trigger:** `autoTrigger` read and
 written, and a load that goes on, through the phase's door for commands. **Each on the user's go:** an ingest's barrier,
 with a batch's document and the break glass; then watermarks, after step 2e and the data quality page. New register
