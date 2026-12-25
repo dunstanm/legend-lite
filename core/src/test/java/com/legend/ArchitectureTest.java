@@ -2033,7 +2033,12 @@ final class ArchitectureTest {
     static final java.util.Set<String> EXEC_MAY_REACH = java.util.Set.of("com.legend.exec", "com.legend.base",
             "com.legend.json", "com.legend.cache", "com.legend.diagnostics", "com.legend.error",
             "com.legend.executionplan", "com.legend.result", "com.legend.sql", "com.legend.values",
-            "com.legend.duckdb");
+            "com.legend.duckdb",
+            // 2026-12-25 (docs/designs/2026-12-24-server-auth-delegation.md; the user: "Need to make sure can't leak into
+            // compiler in any way"): who a run is for, a person's Kerberos ticket, whose sessions exec opens -- a library
+            // on base alone, taken out of base because the plan side sees base; it plans nothing, and nothing that plans
+            // may name it (CALLER_AT_THE_RUN)
+            "com.legend.caller");
 
     /* EXEC_PLANNING_REFERENCES, the ratchet of exec's reaches into planning (2026-10-09 to 2026-10-30): sixteen rows at
      * its widest, five after D71 (the judges and the probes out), none after D72 (the seam-and-wall program's B2: the
