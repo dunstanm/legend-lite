@@ -2,7 +2,9 @@
 
 PR #623 lands the serving path's step 5 (#262, its entry `2026-12-14-the-serving-path-s-step-5-every-json-answer-written-as-the-run-produces-it.md`)
 with the two fixes its review of 2026-12-24 asked for. The second is step 7's JSON half (D15), which that entry left to
-a later change.
+a later change. Step 5 was accepted as built, its guard rows and pins as listed, on 2026-12-24
+(https://github.com/neems2/legend-lite/pull/262#issuecomment-8043392418): what that entry and the guards' dated notes
+mark PROPOSED is settled.
 
 ## What changed on top of #262
 
