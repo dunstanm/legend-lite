@@ -127,4 +127,10 @@ public record TypedFunction(
         this.definition = definition;
         this.id = id;
     }
+
+    /** The statements of the body, where it is written as Pure: empty for a function with no body, and for one
+     *  the normalizer built of nodes, which holds no Pure to read. */
+    public Optional<List<ValueSpecification>> statements() {
+        return body.filter(b -> !(b instanceof com.legend.model.FromNodes));
+    }
 }

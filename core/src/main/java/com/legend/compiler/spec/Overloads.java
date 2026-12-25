@@ -637,7 +637,7 @@ final class Overloads {
         // reach its consumer's shape rules)
         List<TypedFunction> cands = arityCands.stream()
                 .filter(c -> requiresNormalization(c)
-                        || (c.body().isPresent()
+                        || (c.statements().isPresent()
                                 && asFunctionType(c.returnType()) instanceof Type.FunctionType rft
                                 && isSchemaErased(rft)))
                 .toList();

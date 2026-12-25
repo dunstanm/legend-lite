@@ -271,7 +271,7 @@ final class StaticFold {
             if (RelationGenerics.of(f)) {
                 return null;
             }
-            if (f.body().isPresent()) {
+            if (f.statements().isPresent()) {
                 bodied.add(f);
             }
         }
