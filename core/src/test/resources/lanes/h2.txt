@@ -115,7 +115,9 @@ GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2
 GraphFetchCheckedIntegrationTest#theFirstElementThatDecidesDoes	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GroupAsAListTest#aReduceReadsItsGroupAsAList	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
 GroupAsAListTest#aWindowIsReadAsAList	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+GroupAsAListTest#atLeastOneValueOfAGroup	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 GroupAsAListTest#besideTheDatabasesOwnAggregates	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
+GroupAsAListTest#theOneValueOfAGroup	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MChainIntegrationTest$FileSource#testArrayFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testArrayGraphFetch	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testArrayProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:

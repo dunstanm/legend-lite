@@ -126,6 +126,34 @@ class GroupAsAListTest {
     }
 
     @Test
+    void theOneValueOfAGroup() {
+        String one = ROWS + "->filter(x|$x.s == 'b')";
+        assertEquals("[[b, 5]]", rows(one + "->groupBy(~[s], ~[r: x|$x.v : y|$y->toOne()])"));
+        assertEquals("[[b, 6]]", rows(one + "->groupBy(~[s], ~[r: x|$x.v : y|$y->toOne() + 1])"));
+        assertEquals("[[b, 5]]", rows("model::Reading.all()->filter(x|$x.site == 'b')"
+                + "->groupBy([x|$x.site], [agg(x|$x.value, y|$y->toOne())], ['s', 'r'])"));
+        assertEquals("[[b, 5, 5]]", rows(one + "->extend(over(~s), ~[r: {p,w,r|$r.v} : y|$y->toOne()])"));
+        assertEquals("[[b, 5]]", rows("model::Reading.all()->filter(x|$x.site == 'b')"
+                + "->project(~[s: x|$x.site, r: x|if($x.site == 'a', |[1, 2], |$x.value)->toOne()])"));
+        String many = "Cannot cast a collection of size <computed> to multiplicity [1]";
+        assertRefused(ROWS + "->filter(x|$x.s == 'd')->groupBy(~[s], ~[r: x|$x.v : y|$y->toOne()])", many);
+        assertRefused(ROWS + "->filter(x|$x.s == 'c')->groupBy(~[s], ~[r: x|$x.v : y|$y->toOne()])", many);
+        assertRefused("model::Reading.all()->filter(x|$x.site == 'a')"
+                + "->project(~[s: x|$x.site, r: x|if($x.site == 'a', |[1, 2], |$x.value)->toOne()])", many);
+    }
+
+    @Test
+    void atLeastOneValueOfAGroup() {
+        assertEquals("[[a, 2], [b, 1], [d, 3]]", rows(ROWS
+                + "->filter(x|$x.s != 'c')->groupBy(~[s], ~[r: x|$x.v : y|$y->toOneMany()->size()])"));
+        for (String none : List.of("$y->toOneMany()->size()", "$y->sort()->toOneMany()->first()",
+                "$y->filter(v|$v > 0)->toOneMany()->size()")) {
+            assertRefused(ROWS + "->groupBy(~[s], ~[r: x|$x.v : y|" + none + "])",
+                    "Cannot cast a collection of size <computed> to multiplicity [1..*]");
+        }
+    }
+
+    @Test
     void aGroupsRowsReadAsAListAreRefused() {
         assertRefused(ROWS + "->groupBy(~[s], ~[r: x|$x : y|$y->filter(z|$z.v > 2)->size()])",
                 "aggregate 'r' reads its group's rows as a list, which is not supported yet: aggregate one of their columns");

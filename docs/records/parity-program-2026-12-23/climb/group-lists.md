@@ -17,8 +17,28 @@ A reduce the database's own aggregates compute stays theirs: reducers over the g
 holds a value, and what is computed of those (`aggregate-under-a-scalar.md`). One place says which (`GroupLists.listed`,
 by `reduces` and `holdsAValue`), and the lowering of those asks the same two.
 
+`$y->toOne()` is the group's one value, and raises Pure's size error over none or several; `$y->toOneMany()` raises it over
+none. `toOne()` of an `if` with a list on one side, or of any list a row holds, is checked the same.
+
+legend-engine 4.145.0 was asked, over rows whose `g` and `v` are a 3, a 1, a nothing, b 5, c nothing, nothing 7, b 5 (`id` 1
+to 7), in that order. `R` is `r::P.all()->project(~[id: x|$x.id, g: x|$x.g, v: x|$x.v])`:
+
+- `R->extend(over(~g, ~id->ascending()), ~[r: {p,w,x|$x.v} : y|$y->toOne()])->select(~[id, r])`. legend-engine: 1 3, 2 1,
+  3 nothing, 4 5, 5 nothing, 6 7, 7 5, each row's own value. Lite raises "Cannot cast a collection of size N to
+  multiplicity [1]".
+- `R->aggregate(~[r: x|$x.v : y|$y->toOne()])`. legend-engine: seven rows, 3, 1, nothing, 5, nothing, 7, 5. Lite raises the
+  same.
+- `R->groupBy(~[g], ~[r: x|$x.v : y|$y->toOne()])`. legend-engine: `Binder Error: column "V" must appear in the GROUP BY
+  clause or must be part of an aggregate function`. Lite raises the same, and gives the value of groups that have one.
+- `R->groupBy(~[g], ~[r: x|$x.v : y|$y->toOneMany()->size()])`. legend-engine: `dyna function [toOneMany] is not registered
+  in meta::relational::functions::sqlQueryToString::DynaFunctionRegistry`. Lite raises "Cannot cast a collection of size N
+  to multiplicity [1..*]" for c, which has no value.
+
+`toOneMany()` of a list a row holds (a JSON source's, a Variant's, an `if`'s) is not checked, as on `main`.
+
 `$y->filter(z|$z > 2)->sum()` over a group none of whose values pass is 0, Pure's sum of nothing; `$y->sum()` over a
-group with no values is the database's, and gives nothing, as before.
+group with no values is the database's, and gives nothing, as before. In a reduce that also reads the group as a list
+(`$y->sum() + $y->sort()->size()`) that `sum()` is the list's, and is 0.
 
 **The answers** are Pure's. legend-engine answers `first`, `last`, the plain reducers and conditions over them, and
 refuses the rest. One answer differs from its: `last()` of a group whose last row holds nothing in the column is the

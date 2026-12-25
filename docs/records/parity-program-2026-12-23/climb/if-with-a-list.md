@@ -1,8 +1,9 @@
 # An if with a list on one side is a list
 
 **What was wrong.** `if($x.id == 1, |'none', |$x.s->split(','))` wrote a `CASE` with a text on one side and a list on the
-other, which the database refuses with its own error. So did every reading of such an `if`: `size()`, `contains`,
-`joinStrings`, `concatenate`. And inside a lambda the `name` of an enumeration's value was read as a field of a struct:
+other, which DuckDB refuses with its own error. So did every reading of such an `if`: `size()`, `contains`,
+`joinStrings`, `concatenate`. H2 and SQLite took it and answered wrongly: `if($x.s == 'A', |[1, 2], |$x.v)->first()` was
+empty on SQLite where the one value was 7, and `toOneMany()->size()` 0 on both. And inside a lambda the `name` of an enumeration's value was read as a field of a struct:
 `[DurationUnit.DAYS]->map(u|$u.name)`.
 
 **What changed.** Where one side is a list, one value on the other is the list of it, and a value that is not there is
