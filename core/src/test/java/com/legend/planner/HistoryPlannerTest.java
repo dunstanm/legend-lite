@@ -520,7 +520,7 @@ class HistoryPlannerTest {
      *  refuse it before it changes a row, then changes each table by one statement, records them by one, and takes its
      *  number last. */
     @Test
-    void aLoadOnDatabricksChangesEachTableByOneStatementAndIsRefusedToWhoeverAsks() {
+    void aLoadThatNothingUndoesChangesEachTableByOneStatementAndIsRefusedToWhoeverAsks() {
         String two = TRADES + " NOTES( ID: Varchar(20)[1], NOTE: String ) pk=[ ID ];";
         Map<String, DatasetFile> files = Map.of("TRADES", at("dbfs:/landing/a.csv", "a".repeat(64)), "NOTES",
                 at("dbfs:/landing/b.csv", "b".repeat(64)));

@@ -14,9 +14,9 @@ import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
+import com.legend.result.Batcher;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
-import com.legend.testbackend.TestBackends;
 import com.legend.testing.Runfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
@@ -44,6 +44,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -189,14 +190,14 @@ abstract class HistoryLoads {
                 delivered.put(ref.digest(), file);
             }
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered,
-                    environment());
+                    environment(), signedIn());
         }
 
         /** The plan of {@code file}, delivered as it is for {@code dataset}. */
         Planned plannedFile(String dataset, Path file) throws IOException {
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, given(this, file, ref)),
-                    Set.of(), null), Map.of(ref.digest(), file), environment());
+                    Set.of(), null), Map.of(ref.digest(), file), environment(), signedIn());
         }
 
         /** What the load {@code request} of the file at {@code address} for {@code dataset}, which its database reads by
@@ -208,7 +209,7 @@ abstract class HistoryLoads {
         /** The plan of {@link #loadAt}. */
         Planned plannedAt(String request, String dataset, String address) throws IOException {
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null)), Set.of(), request), Map.of(), environment());
+                    null)), Set.of(), request), Map.of(), environment(), signedIn());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
@@ -233,7 +234,7 @@ abstract class HistoryLoads {
         /** The plan that lands {@code ingest}'s views; {@code mayBeEmpty}: those that may have no rows. */
         Planned refreshing(String ingest, String... mayBeEmpty) throws IOException {
             return new Planned(HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of(),
-                    environment());
+                    environment(), signedIn());
         }
 
         /** What a refresh of {@code ingest}'s views says it did, a line for each view. */
@@ -323,6 +324,11 @@ abstract class HistoryLoads {
         return new DatasetFile.Handed(ref);
     }
 
+    /** What opens a load a session of its own where no program of lite's signs in to the database; else null. */
+    @com.legend.base.Nullable Supplier<Sessions.Session> signedIn() {
+        return null;
+    }
+
     /** What a load's environment holds. */
     Map<String, String> environment() throws IOException {
         return Map.of();
@@ -388,24 +394,30 @@ abstract class HistoryLoads {
         return random;
     }
 
-    record Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment) {
+    /** A load's plan, and what it runs with. {@code own}: what opens it a session of its own, where no program of lite's
+     *  signs in to the database; else null. */
+    record Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment,
+            @com.legend.base.Nullable Supplier<Sessions.Session> own) {
+
+        Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment) {
+            this(plan, files, environment, null);
+        }
+
         List<String> run(RunControl control) throws IOException {
             return run(control, environment);
         }
 
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
-            if (((ExecutionPlan.Sequence) plan.root()).steps().getFirst() instanceof ExecutionPlan.Load first
-                    && first.target().database() instanceof ExecutionPlan.Database.Declared on
-                    && on.connection().databaseType() == com.legend.executionplan.DatabaseType.Databricks) {
-                // no program of lite's signs in there: on the suite's own session
+            if (own == null) {
+                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+            } else {
                 Output written = new Output.Csv(out);
                 UUID run = UUID.randomUUID();
-                PlanRunner.stream(plan, Map.of(), PlanSessions.of(TestBackends.of(DatabaseType.Databricks).openSession()),
-                        DataStores.files(files), written.writerFor(plan, run), com.legend.result.Batcher.DEFAULT_CAPACITY, run,
-                        control);
-            } else {
-                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+                try (Sessions.Session session = own.get()) {
+                    PlanRunner.stream(plan, Map.of(), PlanSessions.of(session), DataStores.files(files), written.writerFor(plan,
+                            run), Batcher.DEFAULT_CAPACITY, run, control);
+                }
             }
             return out.toString().lines().skip(1).toList();
         }

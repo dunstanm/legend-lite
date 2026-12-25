@@ -10,6 +10,7 @@ import com.legend.sql.SqlDml;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlSource;
 import com.legend.sql.SqlUnion;
 
 import java.util.ArrayList;
@@ -43,38 +44,65 @@ final class DatabricksBatchLanding extends LandingInOneText {
     private static final String MAPPED = ".*[ ,;{}()\\n\\t=].*";
 
     DatabricksBatchLanding() {
-        super(new Databricks() {
-            /** A batch's number is a variable of its text ({@link LandingInOneText#NUMBER}), as a file's checksum is. */
-            @Override
-            protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
-                return writer.append(p.name().startsWith(OWN) ? p.name() : OWN + p.name());
-            }
+        super(new InItsText());
+    }
 
-            /** {@inheritDoc} Whether an ordinary table has a row is asked of its rows as they are: of a constant with a name,
-             *  it is refused there ("Data source v2 are not supported in Unity Catalog"). */
-            @Override
-            protected SqlWriter expr(SqlWriter writer, SqlExpr e, int parentPrec) {
-                return super.expr(writer, e instanceof SqlExpr.Exists any && any.subquery() instanceof SqlSelect s
-                        && s.groupBy().isEmpty() ? new SqlExpr.Exists(new SqlSelect(List.of(), false, s.from(), s.where(),
-                                List.of(), null, null, List.of(), null, null, s.outputs())) : e, parentPrec);
-            }
+    /** The dialect a batch's text is written in. */
+    private static final class InItsText extends Databricks {
 
-            /** {@inheritDoc} The standard spelling, in no order: a table keeps none. */
-            @Override
-            protected SqlWriter insertSelect(SqlDml.InsertSelect is) {
-                return standardInsertSelect(is);
-            }
+        /** {@code alias}, a table's in a statement, as one no column hides: a column of its name would be read for it,
+         *  whatever its case. */
+        private static String own(String alias) {
+            return OWN + alias;
+        }
 
-            @Override
-            protected SqlWriter update(SqlDml.Update u) {
-                return standardUpdate(u);
-            }
+        /** A batch's number is a variable of its text ({@link LandingInOneText#NUMBER}), as a file's checksum is. */
+        @Override
+        protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
+            return writer.append(p.name().startsWith(OWN) ? p.name() : OWN + p.name());
+        }
 
-            @Override
-            protected String ddlTableOptions(SqlDdl.CreateTable ct) {
-                return mapped(ct.columns());
+        @Override
+        protected String columnRef(SqlExpr.Column c) {
+            return c.table() == null ? super.columnRef(c) : aliasIdent(own(c.table())) + "." + columnName(c);
+        }
+
+        @Override
+        protected SqlWriter source(SqlWriter writer, SqlSource src, int depth) {
+            if (src instanceof SqlSource.Table t && t.alias() != null) {
+                return super.source(writer, new SqlSource.Table(t.name(), own(t.alias()), t.outputs(), t.call(),
+                        t.storedTypes(), t.quoting()), depth);
             }
-        });
+            return super.source(writer, src instanceof SqlSource.Subselect sub ? new SqlSource.Subselect(sub.inner(),
+                    own(sub.alias()), sub.frameName()) : src, depth);
+        }
+
+        /** {@inheritDoc} Whether an ordinary table has a row is asked of its rows as they are: of a constant with a name, it
+         *  is refused there ("Data source v2 are not supported in Unity Catalog"). */
+        @Override
+        protected SqlWriter expr(SqlWriter writer, SqlExpr e, int parentPrec) {
+            return super.expr(writer, e instanceof SqlExpr.Exists any && any.subquery() instanceof SqlSelect s
+                    && s.groupBy().isEmpty() ? new SqlExpr.Exists(new SqlSelect(List.of(), false, s.from(), s.where(),
+                            List.of(), null, null, List.of(), null, null, s.outputs())) : e, parentPrec);
+        }
+
+        /** {@inheritDoc} The standard spelling, in no order: a table keeps none. */
+        @Override
+        protected SqlWriter insertSelect(SqlDml.InsertSelect is) {
+            return standardInsertSelect(is.query() instanceof SqlSelect rows ? new SqlDml.InsertSelect(is.schema(),
+                    is.table(), is.quoting(), is.columns(), is.quotedColumns(), rows.withOrderBy(List.of())) : is);
+        }
+
+        @Override
+        protected SqlWriter update(SqlDml.Update u) {
+            return standardUpdate(new SqlDml.Update(u.schema(), u.table(), u.quoting(), own(u.alias()), u.storedTypes(),
+                    u.assignments(), u.where()));
+        }
+
+        @Override
+        protected String ddlTableOptions(SqlDdl.CreateTable ct) {
+            return mapped(ct.columns());
+        }
     }
 
     /** What a table of {@code columns} is made with. */
@@ -222,7 +250,7 @@ final class DatabricksBatchLanding extends LandingInOneText {
         List<String> columns = adds.columns().stream().map(c -> dialect.ddlIdentifier(c, adds.quotedColumns().contains(c)))
                 .toList();
         String ended = dialect.ddlIdentifier(ends.column(), false);
-        String kept = dialect.ddlIdentifier(closes.alias(), false);
+        String kept = dialect.ddlIdentifier(InItsText.own(closes.alias()), false);
         SqlSelect added = ((SqlSelect) adds.query()).withOrderBy(List.of());
         return "MERGE INTO " + named(table) + " AS " + KEPT + " USING (SELECT TRUE AS " + ADDS + ", " + OWN + "r.* FROM ("
                 + dialect.renderInline(added) + ") AS " + OWN + "r UNION ALL SELECT FALSE, " + columns.stream().map(c ->
@@ -403,10 +431,11 @@ final class DatabricksBatchLanding extends LandingInOneText {
                 + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 
-    /** Whether a document that says {@code null} is a NULL it answers now one way, now the other: so its kind is asked. */
+    /** Whether a document that says {@code null} is a NULL, it answers one way of a constant and another of a file's
+     *  value: so that one is told by its text. */
     private String document(SqlDdl.Column c, String text, Delivered.Csv file) {
-        return either(text + " IS NULL OR schema_of_variant(try_parse_json(" + text + ")) IS NOT NULL", "parse_json(" + text + ")", c, file,
-                RaiseKind.FILE_DOCUMENT_NOT_KEPT);
+        return either(text + " IS NULL OR " + matches(text, "^[ \\t\\r\\n]*null[ \\t\\r\\n]*$") + " OR try_parse_json(" + text
+                + ") IS NOT NULL", "parse_json(" + text + ")", c, file, RaiseKind.FILE_DOCUMENT_NOT_KEPT);
     }
 
     /** {@inheritDoc} An ordinary table has no catalog a query asks: a row it has not says each column's name and type, a

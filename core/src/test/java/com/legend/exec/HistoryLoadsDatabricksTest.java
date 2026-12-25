@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,7 +66,13 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         return new Db("type: Databricks;\n" + TestBackends.of(DatabaseType.Databricks).specificationAndAuth() + ";", own);
     }
 
-    /** The suite's session, which its loads run on too. */
+    /** {@inheritDoc} Signed in by the tests. */
+    @Override
+    Supplier<Sessions.Session> signedIn() {
+        return TestBackends.of(DatabaseType.Databricks)::openOwnSession;
+    }
+
+    /** The suite's session. */
     private static Fixture account() {
         return Fixture.on(TestBackends.of(DatabaseType.Databricks).openSession());
     }
@@ -218,7 +225,7 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
     /** {@inheritDoc} Fewer: each takes many seconds here. */
     @Override
     int sent(int random) {
-        return Math.min((random + 3) / 4, 8);
+        return Math.min(random / 5 + 2, 11);
     }
 
     @Override
