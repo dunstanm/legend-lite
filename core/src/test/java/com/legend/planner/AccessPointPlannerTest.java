@@ -352,6 +352,13 @@ class AccessPointPlannerTest {
         }
         assertTrue(Compiler.query(model(SERVER, "p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))"),
                 "|#P{t::Desk.p}#").plan("t::On").sql().contains("current_user AS \"WHO\""));
+        // a database lite lands history on and deploys no view on so far: a part of the Lakehouse that is not built
+        NotImplementedException elsewhere = assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
+                model("type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };"
+                        + " auth: GCPApplicationDefaultCredentials;", POINTS), "t::On"));
+        assertEquals("the deployment t::On keeps its history on BigQuery, where access points are not deployed as views so"
+                + " far", elsewhere.getMessage());
+        assertEquals(com.legend.error.LakehouseFeature.VIEWS_AND_FUNCTIONS, elsewhere.lakehouse());
         String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> AccessPointPlanner.deploy(model(FILE,
                 POINTS, LIVE), "t::On")).getMessage());
         assertTrue(said.contains("the deployment t::On has no history target"), said);

@@ -52,7 +52,8 @@ final class DeployCommand {
             On Postgres and Snowflake a view answers the same whatever its reader's session has set: its time zone, the
             day its weeks begin, how it writes and reads a date, where no value sorts. On DuckDB a view answers as its
             reader's own queries do under settings the reader's own session changed (default_collation, default_order,
-            integer_division and the like): legend-lite's answer is the answer under DuckDB's defaults.
+            integer_division and the like): legend-lite's answer is the answer under DuckDB's defaults. That reader
+            has opened the file with a DuckDB of their own; where a query goes through legend-lite, the session is its own.
             A view holds only what a reader with those settings turned another way has been shown to read as
             legend-lite does: comparisons, arithmetic, texts, the clock, a date's parts, arithmetic and text, a member
             of a document, counts, sums, averages, the least and the most, sorts, limits, inner joins. An access point

@@ -213,6 +213,11 @@ public enum CompileKind implements ErrorCode {
      *  2026-12-20, docs/decisions/check-what-is-asked.md). */
     VIEW_TABLE_NOT_JOINED("The view %1$s reads the table '%2$s' in its filter, which it does not join: its root table"
             + " is '%3$s'", Raised.RUNNING),
+    /** A view whose filter, reached through joins, reads another table than the one they end at: the view, the table,
+     *  that end. Both upstream compilers compile such a view, and every query on it fails in legend-engine 4.145.0
+     *  ("T not found in unionBase, root, ..."). */
+    VIEW_FILTER_TABLE_NOT_ITS_JOINS("The view %1$s reads the table '%2$s' in its filter, whose joins end at the table"
+            + " '%3$s'", Raised.RUNNING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
