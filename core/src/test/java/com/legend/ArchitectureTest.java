@@ -1145,13 +1145,16 @@ final class ArchitectureTest {
             "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
+            // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
             "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
+            // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Deploy#<init>()",
             "com.legend.server.CommandRequest com.legend.server.DeployCommand",
             // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): a refresh as data, made by the server program's reader of its command line
+            // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
