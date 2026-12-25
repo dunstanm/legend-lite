@@ -40,5 +40,6 @@ test's JSON left nested objects out; it reads them now, but a list of them, whic
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
 `aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aClassNoMappingMapsIsReadFromItsRuntime`,
-`aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
+`aTransformReadsThroughANestedObject`, `aRequiredNestedObjectThatIsNotThereRaises`,
+`aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
 `aRuntimesJsonConnectionIsNoSetOfTheMapping`. `ServiceTestDocumentsTest`: `aMappingsTestMayAskTheSourceClassItself`.

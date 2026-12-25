@@ -4397,10 +4397,10 @@ public final class Lowerer {
             // every hop is a JSON field extraction; only the LEAF materializes
             // (real PCT testToClassAndAccessNestedProperty pins multi-hop).
             case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null -> {
-                ArrayDeque<String> path = new ArrayDeque<>();
+                ArrayDeque<TypedPropertyAccess> path = new ArrayDeque<>();
                 TypedSpec cur = p;
                 while (cur instanceof TypedPropertyAccess pa) {
-                    path.addFirst(pa.property());
+                    path.addFirst(pa);
                     cur = pa.source();
                     if (cur instanceof TypedPropertyAccess list && list.info().multiplicity().isMany()) {
                         throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'"
@@ -4410,9 +4410,9 @@ public final class Lowerer {
                 }
                 var vc = (TypedCast) cur;
                 SqlExpr e = scalar(vc.source(), columns);
-                for (String seg : path) {
-                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, e,
-                            new SqlExpr.StringLit(seg));
+                for (TypedPropertyAccess read : path) {
+                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, VariantShapes.objectOf(read.source(), vc, e),
+                            new SqlExpr.StringLit(read.property()));
                 }
                 Type leaf = p.info().type();
                 if (leaf instanceof Type.ClassType lc

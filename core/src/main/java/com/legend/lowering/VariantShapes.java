@@ -96,6 +96,15 @@ final class VariantShapes {
         return null;
     }
 
+    /** {@code value}, the object {@code read} reads out of a JSON document, for a property of it to be read: a required
+     *  one raises where the document has none. The object a program converts itself ({@code to(@C)}) is asked nothing. */
+    static SqlExpr objectOf(TypedSpec read, TypedCast document, SqlExpr value) {
+        return !TypedCast.PURE_CAST.equals(document.function()) || !Stamps.exactlyOne(read) ? value
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(value, com.legend.sql.JsonKind.OBJECT),
+                        value)), SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), SqlExpr.Reason.RAISE);
+    }
+
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */
     static SqlExpr pairToLub(SqlExpr pair, Type own, Type.GenericType lub) {
         String[] names = {"first", "second"};
