@@ -396,6 +396,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Staged s -> rest.add(s);
                 case Act.Asked a -> rest.add(a);
                 case Act.Copied c -> rest.add(c);
+                case Act.Found f -> throw new IllegalStateException("no load reads a file where it is on BigQuery");
                 case Act.Changed c -> rest.add(c);
                 case Act.Turns t -> throw noViews();
                 case Act.Held h -> throw noViews();
@@ -442,6 +443,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Copied c -> throw new IllegalStateException("BigQuery reads no file straight into a table it keeps");
                 case Act.Zones z -> throw new IllegalStateException("a zone is asked for before a batch's transaction");
                 case Act.Header h -> throw new IllegalStateException("a header is asked for before a batch's transaction");
+                case Act.Found f -> throw new IllegalStateException("no load reads a file where it is on BigQuery");
                 case Act.Own o -> throw new IllegalStateException("a table is made before a batch's transaction");
                 case Act.Kept k -> throw new IllegalStateException("a table is made before a batch's transaction");
                 case Act.Asked a -> throw new IllegalStateException("asked above");

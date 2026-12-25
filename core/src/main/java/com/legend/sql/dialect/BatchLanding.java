@@ -128,6 +128,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return false;
     }
 
+    /** Why the database does not read a file at {@code address} by itself in a load, as the end of a sentence that names
+     *  the database; or null where it does. None does until its landing says so. */
+    public @Nullable String notRead(String address) {
+        return "a load reads no file by its address yet: it is given the file";
+    }
+
     /** Whether a delivery is cleaned as its dataset's preprocessors say where it lands on the database: on none until
      *  its landing says that it is, so a dataset that asks for it is refused by name there. */
     public boolean cleansADelivery() {

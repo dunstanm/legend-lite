@@ -11,6 +11,7 @@ import com.legend.json.Json;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -20,9 +21,33 @@ import java.util.Set;
  */
 public sealed interface DeploymentCommand {
 
+    /** A dataset's file of a delivery. */
+    sealed interface DatasetFile {
+
+        /** One the run is handed, named by the SHA-256 of its bytes. */
+        record Handed(DataRef ref) implements DatasetFile {
+        }
+
+        /** One the deployment's database reads by itself, where it is. {@code digest}: the SHA-256 its caller says it has,
+         *  or null where its caller has not read it. */
+        record Located(LoadPlanner.PlainLocation at, @Nullable String digest) implements DatasetFile {
+            public Located {
+                Objects.requireNonNull(at, "at");
+                if (digest != null) {
+                    DataRef.requireDigest(digest);
+                }
+            }
+
+            /** The file at {@code address}, refused where the address carries a token. */
+            public static Located of(String address, @Nullable String digest) {
+                return new Located(new LoadPlanner.PlainLocation(address), digest);
+            }
+        }
+    }
+
     /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them; {@code
      *  attributes}: what the batch says of itself ({@link BatchDocument}), or null. */
-    record Load(String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty, @Nullable String request,
+    record Load(String ingest, Map<String, DatasetFile> files, Set<String> mayBeEmpty, @Nullable String request,
             Json.@Nullable Obj attributes) implements DeploymentCommand {
     }
 

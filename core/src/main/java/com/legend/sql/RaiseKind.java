@@ -98,6 +98,10 @@ public enum RaiseKind {
     FILE_DOCUMENT_NOT_KEPT,
     /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
+    /** A delivery's file named by its address, and none there. Operand: the address. */
+    FILE_NOT_THERE,
+    /** A delivery's file named by its address, whose bytes there changed while it was read. Operand: the address. */
+    FILE_REPLACED,
     /** A time zone an ingest names that the database has not. Operand: the zone. */
     TIME_ZONE_NOT_KNOWN,
     /** A table a load lands in that holds another ingest's rows, or rows of no batch it knows of. Operands: the table, and

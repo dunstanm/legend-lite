@@ -40,7 +40,9 @@ from ._runframe import in_run, runs
 # bytes sent after a statement to a database on another machine; no Python session is one
 # 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
 # statement's sort keys; the statements as before
-PLAN_VERSION = 67
+# 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
+# a file the database reads where it is; no Python session's database reads one, and such a step is refused by name
+PLAN_VERSION = 68
 
 
 class LoadRefused(ValueError):
