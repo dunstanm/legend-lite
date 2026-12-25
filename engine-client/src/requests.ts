@@ -208,4 +208,7 @@ export interface IngestPlans {
   readonly make: PlanText;
   readonly land: PlanText;
   readonly keep: { readonly plan: PlanText; readonly every: number } | null;
+  /** For a materialized view alone: the tables its function reads. Its `land` is a plan of writes (runPlan) that
+   *  attaches no batch and puts in its function's rows, the whole set, run after each change to one of them. */
+  readonly reads?: readonly string[];
 }

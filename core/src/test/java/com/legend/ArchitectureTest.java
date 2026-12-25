@@ -1223,6 +1223,10 @@ final class ArchitectureTest {
             "planner.IngestPlanner$Plans#keepEvery()", "planner.Boundary",
             "planner.IngestPlanner$Plans#land()", "planner.Boundary",
             "planner.IngestPlanner$Plans#make()", "planner.Boundary",
+            // 2026-12-25 (step 4 (e) of docs/designs/2026-12-24-materialized-views-and-availability.md, views on a
+            // live target): what a view's function reads, which `ingestPlans` answers beside its plans, so that a host
+            // lands the view after each change to one of those tables
+            "planner.IngestPlanner$Plans#reads()", "planner.Boundary",
             // the deployment program's `deephaven` door on the boundary (claude/deephaven-3-browser, registered there
             // 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main from phase 4 of
             // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, docs/designs/2026-12-18-deephaven-landing-phase-4.md unit 1):

@@ -71,9 +71,66 @@ Database live::DB
 `;
 
 /** Datasets' landings, asked of the planner as the tab's live market asks them. */
-const ask = (tables: readonly string[], model = MODEL) => planner.ingestPlans({
+const ask = (tables: readonly string[], model = MODEL, deployment?: string) => planner.ingestPlans({
   databaseType: 'DuckDB', model, tables: tables.map((table) => ({ database: 'live::DB', schema: 'default', table })), held: 'batch',
+  ...(deployment === undefined ? {} : { deployment }),
 });
+
+/** A topic's trades, and materialized views of them, deployed on a live target: one appended, one kept by key, one over
+ *  that one (docs/designs/2026-12-24-materialized-views-and-availability.md). */
+const VIEWS = `###Relational
+Database live::Topics
+(
+  Table "tp.trades.v1" (ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(8), QTY BIGINT)
+)
+
+###Lakehouse
+Ingest live::Seen Delta<JSON>
+[
+  TRADES( |#>{live::Topics."tp.trades.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+  BIG( |#I{live::Seen.TRADES}#->filter(r|$r.QTY > 100)->select(~[ID, DESK, QTY]) ) writeMode=AppendOnly;
+]
+Ingest live::Views
+[
+  BY_DESK( |#I{live::Seen.TRADES}#->groupBy(~[DESK], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ DESK ] writeMode=BatchMilestoned;
+  BUSY( |#I{live::Views.BY_DESK}#->filter(r|$r.QTY > 150)->select(~[DESK, QTY]) ) writeMode=AppendOnly;
+]
+Deployment live::D
+{
+  deploys: [ live::Seen, live::Views ]; sources: [ live::World: [ live::Topics ] ];
+  live: live::InTab keep [ appended: LastRows(4) ];
+}
+
+###Relational
+Database live::DB
+(
+  include Ingest live::Seen
+  include Ingest live::Views
+)
+
+###Connection
+RelationalDatabaseConnection live::InTab { store: live::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+RelationalDatabaseConnection live::World { store: live::Topics; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test; }
+`;
+
+/** The same trades under four views: one that keeps a row a desk and so refuses a desk's second trade, one over that
+ *  one, one over that again, and one that reads none of them. */
+const REFUSING = `${VIEWS.slice(0, VIEWS.indexOf('Ingest live::Views'))}Ingest live::Views
+[
+  A_DESK( |#I{live::Seen.TRADES}#->select(~[DESK, QTY]) ) pk=[ DESK ] writeMode=BatchMilestoned;
+  OVER( |#I{live::Views.A_DESK}#->select(~[DESK, QTY]) ) writeMode=AppendOnly;
+  TOP( |#I{live::Views.OVER}#->select(~[DESK]) ) writeMode=AppendOnly;
+]
+${VIEWS.slice(VIEWS.indexOf('Deployment live::D')).replace('LastRows(4)', 'LastRows(2)')}`;
+
+/** `trades`, each its id, desk and quantity. */
+function trades(...rows: [string, string, number][]): [number, LiveRows] {
+  return [rows.length, {
+    ID: { text: rows.map((r) => r[0]), pick: (i) => i },
+    DESK: { text: rows.map((r) => r[1]), pick: (i) => i },
+    QTY: { integers: (i) => rows[i]![2] },
+  }];
+}
 
 /** A live engine of its own, its tables made by their plans and declared: emitted by the test, no timer. `whole`: its
  *  connections read each result in one round trip (duckdb.ts), as the tab's live market's are. */
@@ -364,6 +421,93 @@ describe('the live DuckDB', () => {
     assert.equal(await live.fill('QUOTES', range), 3, 'and the next one lands');
     await assert.rejects(live.fill('QUOTES', { ...range, params: ['AAPL'] }), /QUOTES is not filled from a query that binds values/);
     await assert.rejects(live.fill('NOPE', range), /NOPE is not a live table: declare it first/);
+    await live.close();
+  });
+
+  it('a materialized view holds what its function answers after each change to what it reads, a view after the views it reads; nothing is written into one', async () => {
+    sent.length = 0;
+    const [begin, commit] = await planner.hostOperations('DuckDB', [{ op: 'transaction', step: 'begin' }, { op: 'transaction', step: 'commit' }]);
+    live = await LiveDuckDb.open({ connect: () => new DuckDbEngine(counted()), transaction: { begin: begin ?? [], commit: commit ?? [] }, timer: false });
+    // the views asked for before what they read: the order is the engine's to find
+    const names = ['BUSY', 'BY_DESK', 'BIG', 'TRADES'];
+    const plans = await ask(names, VIEWS, 'live::D');
+    assert.deepEqual(plans.map((p) => p.reads), [['BY_DESK'], ['TRADES'], ['TRADES'], undefined]);
+    await live.declare(names.map((name, i) => ({ name, held: 'batch', plans: plans[i]! })));
+    assert.equal(live.counts.landed, 3, 'each view is landed as the tables are made');
+    const cells = async (sql: string) => (await look(sql)).columns.map((c) => c.values.map((v) => (typeof v === 'bigint' ? Number(v) : v)));
+    const { told } = await following(live, plan('SELECT count(*) AS n FROM BUSY', ['n', 'Integer']));
+
+    await live.write('TRADES', ...trades(['a', 'x', 120], ['b', 'x', 40], ['c', 'y', 90]));
+    assert.deepEqual(await cells('SELECT ID, QTY FROM BIG ORDER BY ID'), [['a'], [120]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BY_DESK ORDER BY DESK'), [['x', 'y'], [160, 90]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BUSY ORDER BY DESK'), [['x'], [160]], 'landed after the view it reads');
+    assert.equal(live.counts.landed, 6);
+    await live.emit();
+    assert.equal(told.length, 1, 'a reader of a view is told when the view changes');
+
+    // one more batch: each view is its function's rows again, a key's row its current one
+    await live.write('TRADES', ...trades(['d', 'y', 200]));
+    assert.deepEqual(await cells('SELECT ID, QTY FROM BIG ORDER BY ID'), [['a', 'd'], [120, 200]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BY_DESK ORDER BY DESK'), [['x', 'y'], [160, 290]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BUSY ORDER BY DESK'), [['x', 'y'], [160, 290]]);
+
+    // the trades kept are the latest four: a trim changes what the views read, as a batch does
+    await live.write('TRADES', ...trades(['e', 'z', 10], ['f', 'z', 20]));
+    await live.emit();
+    assert.deepEqual(await cells('SELECT ID FROM TRADES ORDER BY ID'), [['c', 'd', 'e', 'f']]);
+    assert.deepEqual(await cells('SELECT ID, QTY FROM BIG ORDER BY ID'), [['d'], [200]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BY_DESK ORDER BY DESK'), [['y', 'z'], [290, 30]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM BUSY ORDER BY DESK'), [['y'], [290]]);
+
+    // a view's rows are its function's: no batch is written into one, and none is filled from another query
+    await assert.rejects(live.write('BIG', ...trades(['q', 'x', 500])), /BIG is a materialized view: its rows are its function's/);
+    await assert.rejects(live.fill('BUSY', plan("SELECT 'x' AS DESK, 1 AS QTY", ['DESK', 'String'], ['QTY', 'Integer'])), /BUSY is a materialized view/);
+    await live.close();
+  });
+
+  it('a view whose landing is refused is behind, with the views over it; the others land, and the batch has landed', async () => {
+    assert.ok(REFUSING.includes('A_DESK(') && REFUSING.includes('LastRows(2)') && !REFUSING.includes('BY_DESK'));
+    const [begin, commit] = await planner.hostOperations('DuckDB', [{ op: 'transaction', step: 'begin' }, { op: 'transaction', step: 'commit' }]);
+    live = await LiveDuckDb.open({ connect: () => new DuckDbEngine(counted()), transaction: { begin: begin ?? [], commit: commit ?? [] }, timer: false });
+    // the view that will refuse is landed before the one that reads neither it nor what it gives
+    const names = ['A_DESK', 'OVER', 'TOP', 'BIG', 'TRADES'];
+    const plans = await ask(names, REFUSING, 'live::D');
+    await live.declare(names.map((name, i) => ({ name, held: 'batch', plans: plans[i]! })));
+    const cells = async (sql: string) => (await look(sql)).columns.map((c) => c.values.map((v) => (typeof v === 'bigint' ? Number(v) : v)));
+    const { told } = await following(live, plan('SELECT count(*) AS n FROM BIG', ['n', 'Integer']));
+
+    await live.write('TRADES', ...trades(['a', 'x', 120]));
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM A_DESK'), [['x'], [120]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM OVER'), [['x'], [120]]);
+    assert.equal(live.behind.size, 0);
+    assert.equal(live.counts.lastFailure, null);
+
+    // a desk's second trade: the batch lands and is said to have, the view of a row a desk refuses it and keeps its
+    // rows, the view over that one waits, and the view that reads neither holds its function's rows
+    assert.equal(await live.write('TRADES', ...trades(['b', 'x', 140])), 1);
+    assert.deepEqual(await cells('SELECT ID FROM TRADES ORDER BY ID'), [['a', 'b']]);
+    assert.deepEqual(await cells('SELECT ID, QTY FROM BIG ORDER BY ID'), [['a', 'b'], [120, 140]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM A_DESK'), [['x'], [120]], 'as it was');
+    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER', 'TOP']);
+    assert.equal(live.behind.get('OVER'), 'it reads A_DESK, which is behind');
+    assert.equal(live.behind.get('TOP'), 'it reads OVER, which is behind');
+    assert.match(live.counts.lastFailure ?? '', /^the view A_DESK is behind: .+; the view OVER is behind: it reads A_DESK, which is behind; the view TOP is behind: it reads OVER, which is behind$/s);
+    // an emit goes on: a reader of the view that landed is told, and what is behind is still said
+    await live.emit();
+    assert.equal(told.length, 1);
+    assert.match(live.counts.lastFailure ?? '', /^the view A_DESK is behind/);
+
+    // what it reads changes so that it can land: it lands, the view over it after it, and nothing is behind
+    await live.write('TRADES', ...trades(['c', 'y', 50], ['d', 'z', 60]));
+    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER', 'TOP'], 'two trades of a desk are still kept');
+    await live.emit();
+    assert.deepEqual(await cells('SELECT ID FROM TRADES ORDER BY ID'), [['c', 'd']]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM A_DESK ORDER BY DESK'), [['y', 'z'], [50, 60]]);
+    assert.deepEqual(await cells('SELECT DESK, QTY FROM OVER ORDER BY DESK'), [['y', 'z'], [50, 60]]);
+    assert.deepEqual(await cells('SELECT DESK FROM TOP ORDER BY DESK'), [['y', 'z']]);
+    assert.deepEqual(await cells('SELECT count(*) FROM BIG'), [[0]]);
+    assert.equal(live.behind.size, 0);
+    assert.equal(live.counts.lastFailure, null);
     await live.close();
   });
 

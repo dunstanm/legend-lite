@@ -3,6 +3,8 @@
 
 package com.legend.planner;
 
+import com.legend.error.LakehouseFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.DatabaseDefinition;
 import com.legend.protocol.Protocol;
@@ -41,13 +43,16 @@ public final class IngestPlanner {
     }
 
     /** The three plans of one dataset's landing, and how many rows arrive between two runs of {@code keep} (null with
-     *  it, for a dataset that keeps everything). */
+     *  it, for a dataset that keeps everything). {@code reads}: for a materialized view, the tables its function reads,
+     *  by their names: its {@code land} attaches no batch and puts in its function's rows, which a host runs after each
+     *  change to one of them; null for any other dataset. */
     public record Plans(ExecutionPlan make, ExecutionPlan land, @com.legend.base.Nullable ExecutionPlan keep,
-            @com.legend.base.Nullable Long keepEvery) {
+            @com.legend.base.Nullable Long keepEvery, @com.legend.base.Nullable List<String> reads) {
         public Plans {
             if ((keep == null) != (keepEvery == null)) {
                 throw new IllegalArgumentException("a keep plan runs at a cadence, and a cadence is a keep plan's");
             }
+            reads = reads == null ? null : List.copyOf(reads);
         }
     }
 
@@ -74,6 +79,11 @@ public final class IngestPlanner {
     public static Plans plans(SqlDialect dialect, com.legend.executionplan.DatabaseType type,
             LoadPlanner.DeclaredTable table, String held, @com.legend.base.Nullable String deployment) {
         String name = "default".equals(table.schema()) ? table.table() : table.schema() + "." + table.table();
+        // the model keeps no table for a view: its columns are its function's
+        com.legend.model.IngestDefinition.View view = table.ctx().findIngestView(table.database(), name).orElse(null);
+        if (view != null) {
+            return computed(dialect, type, table, view, deployment);
+        }
         DatabaseDefinition.TableDefinition def = table.ctx().findTableDefinition(table.database(), name)
                 .orElseThrow(() -> new IllegalArgumentException("an ingest's plans: the Database " + table.database()
                         + " declares no table " + table.schema() + "." + table.table()));
@@ -139,6 +149,8 @@ public final class IngestPlanner {
                     + ": an ingest's plans land appended (AppendOnly) or keyed, each key's current version kept"
                     + " (BatchMilestoned)");
         };
+        ExecutionPlan make = ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
+                made.build().steps(), into));
         com.legend.setup.LoadSteps.Builder landed = new com.legend.setup.LoadSteps.Builder();
         List<String> drop = host.statements(new HostOperation.Drop(HostOperation.Kind.TABLE, landing));
         drop.forEach(landed::statement);
@@ -165,12 +177,126 @@ public final class IngestPlanner {
                     trimmed.build().steps(), into));
             every = Math.max(1, rows / 10);
         }
-        return new Plans(
-                ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
-                        made.build().steps(), into)),
-                ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
-                        landed.build().steps(), into)),
-                keep, every);
+        return new Plans(make, ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
+                landed.build().steps(), into)), keep, every, null);
+    }
+
+    /**
+     * The plans of {@code view} on a live target, which keeps no history
+     * (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): its table, of the
+     * columns its function answers, and a land plan that attaches no batch: its function's rows, as the SQL lite writes
+     * for it as a query on {@code deployment}, each value as the table keeps it or the run refused, put in as the whole
+     * set by its write mode, all in the one transaction a plan's writes are.
+     */
+    private static Plans computed(SqlDialect dialect, com.legend.executionplan.DatabaseType type,
+            LoadPlanner.DeclaredTable table, com.legend.model.IngestDefinition.View view,
+            @com.legend.base.Nullable String deployment) {
+        String where = "the view " + view.name();
+        if (deployment == null) {
+            throw new IllegalArgumentException(where + " lands its function's rows over what a deployment lands: an"
+                    + " ingest's plans are asked for it with the deployment");
+        }
+        ExecutionPlan.Target into = Targets.of(new ExecutionPlan.Database.Platform(type, null), dialect);
+        com.legend.sql.dialect.LandingInSteps staging = switch (dialect.batchLanding()) {
+            case com.legend.sql.dialect.LandingInSteps steps -> steps;
+            case com.legend.sql.dialect.LandingInOneText text -> throw unstaged(where, into);
+            case null -> throw unstaged(where, into);
+        };
+        Protocol.PIngestDataset dataset = view.dataset();
+        String mode = view.ingest().writeModeOf(dataset);
+        boolean milestoned = "batch_milestoned".equals(mode);
+        if (!milestoned && !"append_only".equals(mode)) {
+            throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
+                    + ": a view's rows are put in appended (AppendOnly) or keyed (BatchMilestoned)");
+        }
+        String unlanded = unlanded(view.ingest(), dataset, dataset.primaryKey());
+        if (unlanded != null) {
+            throw new IllegalArgumentException(where + " " + unlanded);
+        }
+        List<String> reads = new java.util.ArrayList<>();
+        PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(table.ctx(), view.function()), deployment,
+                java.util.Set.of(), false, inlined -> {
+                    if (inlined.size() != 1) {
+                        throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS,
+                                where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
+                                        + " one expression so far");
+                    }
+                    // what it reads is what the host is told to land it after: datasets, as a refresh holds it to
+                    com.legend.compiler.spec.ViewReads.held(table.ctx(), view, inlined.getFirst());
+                    if (com.legend.compiler.spec.ViewReads.incremental(inlined.getFirst())) {
+                        throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming): a"
+                                + " live target keeps no batches, so an incremental view is for a history target");
+                    }
+                    inlined.getFirst().eachNode(n -> {
+                        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference read
+                                && !reads.contains(read.table())) {
+                            reads.add(read.table());
+                        }
+                    });
+                    return inlined;
+                });
+        com.legend.sql.SqlQuery rows = planned.statement();
+        if (rows == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult answered)) {
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
+                    + "'s function is not read by one statement on " + type + ", so it does not land so far");
+        }
+        HistoryPlanner.keptAgain(where, rows, "the whole set put in again");
+        // its table as a history target would make it, but that each key has one row here: its latest
+        String schema = "default".equals(table.schema()) ? null : table.schema();
+        com.legend.sql.SqlDdl.CreateTable history = HistoryPlanner.viewTable(view, answered.columns(), rows, milestoned,
+                staging, type.toString());
+        com.legend.sql.SqlDdl.CreateTable kept = new com.legend.sql.SqlDdl.CreateTable(schema, history.table(),
+                history.quoting(), history.columns().stream().map(c -> c.name().equals(
+                        com.legend.protocol.IngestWords.LAKE_IN_ID) ? new com.legend.sql.SqlDdl.Column(c.name(),
+                                c.declaredQuoted(), c.type(), c.notNull(), false) : c).toList(), false);
+        List<com.legend.sql.SqlDdl.Column> own = kept.columns().stream().filter(c ->
+                !com.legend.protocol.IngestWords.MILESTONES.contains(c.name())).toList();
+
+        com.legend.setup.LoadSteps.Builder made = new com.legend.setup.LoadSteps.Builder();
+        if (schema != null) {
+            made.statement(dialect.render(new com.legend.sql.SqlDdl.CreateSchema(schema, kept.quoting().schema())));
+        }
+        made.statement(dialect.render(new com.legend.sql.SqlDdl.DropTable(schema, kept.table(), kept.quoting(), true)));
+        made.statement(dialect.render(kept));
+
+        HostOperations host = HostOperations.of(dialect);
+        HostOperation.Name target = HostOperation.Name.declared(table.schema(), table.table());
+        String landing = landingOf(table.table());
+        HostOperation.Source.Relation from = new HostOperation.Source.Relation(HostOperation.Name.of(landing));
+        List<HostOperation.Column> columns = own.stream().map(c -> new HostOperation.Column(c.name(), c.name())).toList();
+        // a view's rows are the whole set each time, or the whole set of the partitions it gives
+        HostOperation.Whole whole = new HostOperation.Whole(dataset.ingestPartitionColumns());
+        List<HostOperation> put = milestoned ? List.of(new HostOperation.Upsert(target, columns, dataset.primaryKey(), from,
+                new HostOperation.Milestones(com.legend.protocol.IngestWords.LAKE_DIGEST,
+                        com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID,
+                        com.legend.protocol.IngestWords.OPEN_BATCH_ID), null, whole))
+                : List.of(new HostOperation.Clear(target, whole, from), new HostOperation.Insert(target, columns, from));
+
+        String answer = landing + "_rows";
+        List<ExecutionPlan.Node> steps = new java.util.ArrayList<>();
+        List<String> drop = host.statements(new HostOperation.Drop(HostOperation.Kind.TABLE, HostOperation.Name.of(landing)));
+        drop.forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.text("a view's landing", s, into), null)));
+        steps.add(new ExecutionPlan.Update(PlanMaker.sql(new com.legend.sql.SqlDml.CreateTempTableAs(answer,
+                com.legend.sql.SqlSelect.starOf(new com.legend.sql.SqlSource.Subselect(rows, "f", null)), own.stream().map(
+                        com.legend.sql.SqlDdl.Column::name).toList(), false), dialect, into), null));
+        staging.staged(temporary(landing, own), null, temporary(answer, own), table.table()).forEach(s ->
+                steps.add(new ExecutionPlan.Effect(PlanMaker.sql(s, dialect, into), null)));
+        steps.add(new ExecutionPlan.Effect(PlanMaker.dropping(dialect, answer, into), null));
+        put.forEach(op -> host.statements(op).forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.text(
+                "a view's landing", s, into), null))));
+        drop.forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.text("a view's landing", s, into), null)));
+        return new Plans(ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
+                made.build().steps(), into)), ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(steps)), null,
+                null, reads);
+    }
+
+    private static NotImplementedException unstaged(String where, ExecutionPlan.Target into) {
+        return new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
+                + " lands on a live target of " + into.database().type() + ", where a view's rows are not landed yet");
+    }
+
+    private static com.legend.sql.SqlDdl.CreateTable temporary(String name, List<com.legend.sql.SqlDdl.Column> columns) {
+        return new com.legend.sql.SqlDdl.CreateTable(null, name, com.legend.sql.NameQuoting.BARE, columns, true);
     }
 
     /** {@code table}, a batch milestoned dataset's, as a landing that keeps each key's latest row alone makes it: keyed
@@ -190,6 +316,22 @@ public final class IngestPlanner {
         return outside.isEmpty() || !"batch_milestoned".equals(ingest.writeModeOf(dataset)) ? null
                 : "is partitioned by " + outside + " (ingestPartitionColumns), which its key " + key + " does not hold: a"
                         + " key could be current in two partitions at once (add it to pk)";
+    }
+
+    /** Why {@code ingest}'s view {@code name} cannot be landed on {@code target}, the live target of {@code deployment},
+     *  or null: what its plans refuse, by asking for them, so that the list of tables and a query that reads the view
+     *  say what its landing would. */
+    static @com.legend.base.Nullable String unlandedView(com.legend.compiler.element.ModelContext ctx, String deployment,
+            com.legend.model.ConnectionDefinition target, com.legend.model.IngestDefinition ingest, String name) {
+        String group = ingest.ingest().datasetGroup();
+        try {
+            plans(com.legend.database.Databases.dialect(target.databaseType()), ConnectionPlans.type(target.databaseType()),
+                    new LoadPlanner.DeclaredTable(ctx, ingest.qualifiedName(), group == null ? "default" : group, name),
+                    "batch", deployment);
+            return null;
+        } catch (IllegalArgumentException | NotImplementedException | com.legend.error.LegendCompileException e) {
+            return e.getMessage();
+        }
     }
 
     /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
