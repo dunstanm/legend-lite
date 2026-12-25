@@ -16,6 +16,11 @@ dependencies = [
     # the frames' tests only: the two dataframe libraries a frame comes from
     "pandas==3.0.6",
     "polars==2.0.0",
+    # a deployment's commands on Postgres (//python:deployment_postgres_test) only: psycopg, and its build that brings its
+    # own libpq. A person brings theirs, and lite ships none: LGPL-3.0-only, a test's dependency, as MariaDB's driver is
+    # (tools/deps/jars_table.bzl)
+    "psycopg==3.3.11",
+    "psycopg-binary==3.3.11",
     # legend_lite's cube in a notebook (legend_lite/notebook.py; the wheel's `notebook` extra): anywidget, and
     # through it ipywidgets and IPython
     "anywidget==0.11.0",
@@ -90,4 +95,5 @@ allowed-unresolved-imports = [
     "legend_lite_engine",
     "marimo.**",
     "pandas",
+    "psycopg.**",
 ]

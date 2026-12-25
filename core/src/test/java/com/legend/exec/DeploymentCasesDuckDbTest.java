@@ -3,183 +3,27 @@
 
 package com.legend.exec;
 
-import com.legend.Compiler;
-import com.legend.TypedQuery;
-import com.legend.base.RunControl;
-import com.legend.executionplan.DataRef;
-import com.legend.executionplan.DataStores;
-import com.legend.executionplan.ExecutionPlan;
-import com.legend.executionplan.PlanJson;
-import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
-import com.legend.result.Output;
-import com.legend.server.CommandRun;
-import com.legend.server.LiteV1Api;
-import com.legend.testbackend.Fixture;
-import com.legend.testing.Runfile;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+/** {@link DeploymentCases} on a DuckDB file. */
+class DeploymentCasesDuckDbTest extends DeploymentCases {
 
-import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-/**
- * THE RUNNERS' SHARED CASES, by Java's runner on a DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md,
- * step 2): each command of engine-client/test/fixtures/deployment-cases.json planned by {@code deployment/plan}, as every
- * host asks for it, its plan read back from its JSON and run, and then what it goes on to ({@link CommandRun}). The page's
- * runner and Python's are held to the same file by their own readers.
- */
-class DeploymentCasesDuckDbTest {
-
-    private static final Json.Config DEEP = new Json.Config(4096);
-
-    @TempDir
-    Path dir;
-
-    private int files;
+    private int databases;
 
     @AfterEach
     void letGo() {
         Sessions.releaseKeptFiles();
     }
 
-    @Test
-    void javasRunnerAnswersEachCase() throws Exception {
-        Json.Obj fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"),
-                StandardCharsets.UTF_8));
-        List<Json.Node> cases = fixture.getArr("cases").items();
-        assertTrue(!cases.isEmpty(), "the file holds cases");
-        List<Executable> each = new ArrayList<>();
-        for (Json.Node one : cases) {
-            each.add(() -> answers(fixture, (Json.Obj) one));
-        }
-        assertAll(each);
+    @Override
+    DatabaseType type() {
+        return DatabaseType.DuckDB;
     }
 
-    /** {@code one}'s steps, in order, on a database of its own. */
-    private void answers(Json.Obj fixture, Json.Obj one) throws IOException {
-        String database = dir.resolve("history" + ++files + ".duckdb").toString().replace('\\', '/');
-        String model = fixture.getString("model").replace("{CONNECTION}",
-                "type: DuckDB; specification: DuckDB { path: '" + database + "'; }; auth: Test;");
-        String deployment = fixture.getString("deployment");
-        for (Json.Node n : one.getArr("steps").items()) {
-            Json.Obj step = (Json.Obj) n;
-            String says = one.getString("name") + " -- " + step.getString("says");
-            if (step.has("refused")) {
-                RuntimeException refused = assertThrows(RuntimeException.class, () -> answer(model, deployment,
-                        step.getObj("command")), says);
-                assertTrue(String.valueOf(refused.getMessage()).contains(step.getString("refused")), says + ": "
-                        + refused.getMessage());
-            } else {
-                Answer answer = answer(model, deployment, step.getObj("command"));
-                assertEquals(rows(step.getArr("answer")), answer.rows(), says);
-                goesOn(model, deployment, answer.next(), step, says);
-            }
-            for (Json.Node t : step.getArr("tables").items()) {
-                Json.Obj table = (Json.Obj) t;
-                assertEquals(rows(table.getArr("rows")), held(model, deployment, table.getString("sql")), says);
-            }
-        }
-    }
-
-    /** What the run of a command's plan answers, each row its cells between commas, and what the plan's answer says it
-     *  goes on to. */
-    private record Answer(List<String> rows, Json.Obj next) {
-    }
-
-    /** The run goes on to {@code next}, each command sent back as it stands, as {@code step} says it does: what each
-     *  answers, or why it failed. */
-    private void goesOn(String model, String deployment, Json.Obj next, Json.Obj step, String says) {
-        Map<String, Object> said = new LinkedHashMap<>();
-        boolean landed = !next.has("refused");
-        if (landed) {
-            landed = CommandRun.goOn(next.getArr("commands").items().stream().map(n -> (Json.Obj) n).map(each ->
-                    new CommandRun.Follower(each.getString("name"), each.getArr("after").items().stream().map(a ->
-                            ((Json.Str) a).value()).toList(), () -> said.put(each.getString("name"), answer(model,
-                                    deployment, each.getObj("command")).rows()))).toList(), said::put);
-        } else {
-            said.put("", next.getString("refused"));
-        }
-        Map<String, Json.Obj> expected = new LinkedHashMap<>();
-        for (Json.Node n : step.has("next") ? step.getArr("next").items() : List.<Json.Node>of()) {
-            Json.Obj each = (Json.Obj) n;
-            expected.put(each.has("name") ? each.getString("name") : "", each);
-        }
-        assertEquals(List.copyOf(expected.keySet()), List.copyOf(said.keySet()), says);
-        expected.forEach((name, each) -> {
-            if (each.has("refused")) {
-                assertTrue(said.get(name) instanceof String why && why.contains(each.getString("refused")), says + ": "
-                        + name + ": " + said.get(name));
-            } else {
-                assertEquals(rows(each.getArr("answer")), said.get(name), says + ": " + name);
-            }
-        });
-        assertEquals(step.has("failed"), !landed, says);
-    }
-
-    private Answer answer(String model, String deployment, Json.Obj command) throws IOException {
-        Map<String, Path> handed = new HashMap<>();
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("model", model);
-        request.put("deployment", deployment);
-        request.put("command", command.has("load") ? Map.of("load", named(command.getObj("load"), handed)) : command);
-        String answered = LiteV1Api.operate("/api/lite/v1/deployment/plan", Json.toCompact(request),
-                LiteV1Api.Models.COMPILED, TypedQuery::projectPlan);
-        Json.Obj planned = (Json.Obj) Json.parse(answered, DEEP);
-        ExecutionPlan plan = PlanJson.read(Json.toCompact(planned.get("plan")), Map.of());
-        StringWriter out = new StringWriter();
-        ProductRun.run(plan, DataStores.files(handed), Map.of(), new Output.Csv(out), UUID.randomUUID(), new RunControl());
-        return new Answer(out.toString().lines().skip(1).toList(), planned.getObj("next"));
-    }
-
-    /** {@code load}, each of its files said by its name, its size and its digest, and {@code handed} by that digest. */
-    private Map<String, Object> named(Json.Obj load, Map<String, Path> handed) throws IOException {
-        Map<String, Object> said = new LinkedHashMap<>(load.fields());
-        List<Object> all = new ArrayList<>();
-        for (Json.Node n : load.getArr("files").items()) {
-            Json.Obj file = (Json.Obj) n;
-            Path in = Files.createDirectory(dir.resolve("delivery" + ++files));
-            DataRef ref = DataStores.reference(Files.write(in.resolve(file.getString("name")), file.has("text")
-                    ? file.getString("text").getBytes(StandardCharsets.UTF_8)
-                    : Base64.getDecoder().decode(file.getString("base64"))), DataRef.Csv.DEFAULT);
-            handed.put(ref.digest(), !file.has("handed") ? in.resolve(ref.name())
-                    : Files.writeString(in.resolve("handed"), file.getString("handed")));
-            all.add(Map.of("dataset", file.getString("dataset"), "name", ref.name(), "size", ref.size(), "digest",
-                    ref.digest()));
-        }
-        said.put("files", all);
-        return said;
-    }
-
-    /** The rows {@code sql} answers on the deployment's database, each its cells between commas. */
-    private static List<String> held(String model, String deployment, String sql) {
-        ExecutionPlan.Target target = ((ExecutionPlan.TdsResult) Compiler.query(Compiler.compileModel(model), "|1 + 1")
-                .executionPlan(deployment).root()).sql().target();
-        try (Sessions.Session session = PlanSessions.shared().open(target)) {
-            return Fixture.on(session, DatabaseType.DuckDB).texts(sql).stream().map(row -> String.join(",", row.stream()
-                    .map(String::valueOf).toList())).toList();
-        }
-    }
-
-    private static List<String> rows(Json.Arr rows) {
-        return rows.items().stream().map(row -> String.join(",", ((Json.Arr) row).items().stream().map(cell ->
-                cell instanceof Json.Str s ? s.value() : Json.toCompact(cell)).toList())).toList();
+    @Override
+    String database() {
+        return "type: DuckDB; specification: DuckDB { path: '" + dir.resolve("history" + ++databases + ".duckdb").toString()
+                .replace('\\', '/') + "'; }; auth: Test;";
     }
 }

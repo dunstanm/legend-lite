@@ -703,6 +703,28 @@ class HistoryPlannerTest {
         assertEquals(List.of(), problems(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Cloud"));
     }
 
+    /** A batch's digests are made of values written as text, so what a load or a refresh runs says how: on Postgres a
+     *  server's, a role's or a database's own settings otherwise say. A query's plan says nothing of it. */
+    @Test
+    void aLoadsAndARefreshsPlanSayHowTheirDatabaseWritesAValueAsText() {
+        ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::Server");
+        for (ExecutionPlan plan : List.of(load(ctx, "a", Set.of()), HistoryPlanner.refresh(ctx, "t::D", "t::Views",
+                Set.of()))) {
+            ExecutionPlan.Node first = ((ExecutionPlan.Sequence) plan.root()).steps().getFirst();
+            ExecutionPlan.Target target = switch (first) {
+                case ExecutionPlan.Load load -> load.target();
+                case ExecutionPlan.Update update -> update.sql().target();
+                case ExecutionPlan.Check check -> check.sql().target();
+                case ExecutionPlan.Effect effect -> effect.sql().target();
+                default -> throw new AssertionError("no first step of a batch's: " + first);
+            };
+            assertEquals(List.of("SET TimeZone='UTC'", "SET DateStyle='ISO'", "SET extra_float_digits=3"), target.session());
+        }
+        assertEquals(List.of("SET TimeZone='UTC'"), ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|#I{t::Trades.TRADES}#")
+                .executionPlan("t::D").root()).sql().target().session());
+    }
+
     /** A file may be named by its address, which its database then reads by itself: on Snowflake, by a path on a stage or
      *  a public address of S3's, one file's; where lite checks none of its lines itself; and with an id of the load's own,
      *  since lite does not see it. */

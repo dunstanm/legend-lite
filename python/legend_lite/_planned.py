@@ -398,13 +398,17 @@ class Database:
     and the few acts that are no statement: a session of its own (``cursor``), a transaction's bounds, a value attached
     by name (``register``, ``unregister``), a planned stream step's own Arrow import (``import_stream``), ``close``.
     Nothing else of DuckDB's is reachable through it, so a module holds no way to send what no plan carries. Made by
-    :func:`connect`, or over a connection a person handed the host (Frames(connection=...): theirs to keep)."""
+    :func:`connect`, or over a connection a person handed the host (Frames(connection=...): theirs to keep). A session on a
+    Postgres server is :class:`Postgres`."""
 
     __slots__ = ("_began", "_con")
 
+    # how a load's file reaches this database (PlanJson's deliveries): it reads the file by its path, or is sent its bytes
+    delivery: ClassVar[str] = "reads"
+
     def __init__(self, connection: Any) -> None:
         if isinstance(connection, (Database, Result)):
-            raise TypeError("a Database holds a duckdb-python connection, not another wrapper")
+            raise TypeError("a Database holds a driver's connection, not another wrapper")
         self._con = connection
         # whether a transaction this Database began is still open (its own begin, not yet committed or rolled back):
         # what a read's end rolls back, and nothing else (the C5 follow-up, 2026-11-15)
@@ -460,6 +464,10 @@ class Database:
         _framed("a stream landed")
         self._con.from_arrow(reader).create(table if schema is None else f"{schema}.{table}")
 
+    def copy_in(self, statement: Any, path: str) -> None:
+        """The file at ``path`` sent after ``statement``, a plan's own: a database's on another machine (Postgres)."""
+        raise NotPlanned(f"this database reads the file {path!r} by its path: none of its bytes are sent")
+
     def _send_planned(
         self, sql: PlannedSql, params: Sequence[Any] | None, sites: list[dict[str, Any]] | None = None
     ) -> Result:
@@ -468,13 +476,66 @@ class Database:
         sql = require(sql, "the database")
         failure: BaseException | None = None
         try:
-            return Result(self._con.execute(sql, list(params)) if params else self._con.execute(sql), sql, sites)
+            return Result(self._run_planned(sql, params), sql, sites)
         except Exception as e:
             # a product raise in the database's words, worded as Java's runner words it (_raised.py; #104's M2(b))
             failure = worded(e, sql, sites)
             if failure is None:
                 raise
         raise failure
+
+    def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
+        return self._con.execute(sql, list(params)) if params else self._con.execute(sql)
+
+
+class _NoRows:
+    """What a statement that answers no rows is read as."""
+
+    description = None
+
+    @staticmethod
+    def fetchall() -> list[tuple[Any, ...]]:
+        return []
+
+
+class Postgres(Database):
+    """A session of a deployment's command on a Postgres server: a psycopg connection its caller opened, as whoever runs
+    the command. Its transaction is the driver's own, begun with the first statement, and a file's bytes follow the
+    statement that takes them."""
+
+    __slots__ = ()
+
+    delivery: ClassVar[str] = "copies"
+
+    def __init__(self, connection: Any) -> None:
+        from psycopg import IsolationLevel
+
+        super().__init__(connection)
+        connection.autocommit = False
+        # a load that waited for another reads what that one left, which a stricter level's one snapshot hides
+        connection.isolation_level = IsolationLevel.READ_COMMITTED
+
+    def begin(self) -> None:
+        # the driver begins one with the next statement
+        _framed("a transaction begun")
+        self._began = True
+
+    def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
+        from psycopg.rows import tuple_row
+
+        if params:
+            raise NotPlanned("a command's statement on Postgres takes no value: its plan writes each")
+        cursor = self._con.cursor(row_factory=tuple_row)
+        cursor.execute(sql)
+        return cursor if cursor.description is not None else _NoRows()
+
+    def copy_in(self, statement: Any, path: str) -> None:
+        """The file at ``path`` sent as it is after ``statement``, a plan's ``COPY ... FROM STDIN``."""
+        sql = require(statement, "the database")
+        _framed("a file sent")
+        with open(path, "rb") as file, self._con.cursor() as cursor, cursor.copy(sql) as copy:
+            while part := file.read(1 << 16):
+                copy.write(part)
 
 
 def connect(path: str | None = None) -> Database:
