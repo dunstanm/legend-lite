@@ -13,6 +13,7 @@ import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.planner.AccessPointPlanner;
+import com.legend.planner.DeploymentCommand;
 import com.legend.planner.HistoryPlanner;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
@@ -277,8 +278,8 @@ abstract class DeployedAccessPoints {
         void load(String ingest, String dataset, String rows) throws IOException {
             Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset, ref),
-                    Set.of(), null), DataStores.files(Map.of(ref.digest(), file)), environment(), new Output.Csv(
+            ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset,
+                    new DeploymentCommand.DatasetFile.Handed(ref)), Set.of(), null), DataStores.files(Map.of(ref.digest(), file)), environment(), new Output.Csv(
                             new StringWriter()), UUID.randomUUID(), new RunControl());
         }
 

@@ -1041,7 +1041,7 @@ describe('a raise, worded', () => {
       statement: string; sites: Site[];
       cases: { name: string; message: string; words?: string; kind?: string; where?: string; refused?: boolean }[] };
     // the sites are the statement's (PlanJson v56): declared first, as a plan read does
-    declareStatementSites(fixture.statement, fixture.sites, 'the fixture');
+    declareStatementSites(fixture.statement, fixture.sites);
     const cases = fixture.cases;
     assert.ok(cases.length > 5);
     for (const c of cases) {
@@ -1075,8 +1075,37 @@ describe('a raise, worded', () => {
     // the envelope a product statement raises, sent as the database's own error() writes it: read through the sites
     // the plans the tab read declared for that text
     const sent = "SELECT error(chr(31) || chr(28) || 'LG#1' || chr(31))";
-    declareStatementSites(sent, [{ n: 1, kind: 'DIVIDE_BY_ZERO' }], 'a test');
+    declareStatementSites(sent, [{ n: 1, kind: 'DIVIDE_BY_ZERO' }]);
     await assert.rejects(() => inRun('a test', () => asTest(engine).run(unplanned(sent), 0)),
       (e: unknown) => e instanceof PlanRaise && e.message === 'Division by zero' && e.kind === 'DIVIDE_BY_ZERO');
+  });
+
+  it("words a raise by its own plan's site, whatever another plan's same text means, on every route a plan is run", async () => {
+    const divides = planned(fn('divide', lit.integer(1), lit.integer(0)));
+    // two plans of one text: the second says the raise is another kind
+    const two = [divides, unplannedPlan(divides.replaceAll('"DIVIDE_BY_ZERO"', '"RANGE_STEP_ZERO"'))];
+    // the same statement as a pivot's keys and as its body
+    const answers = (looseJson(divides).root) as { readonly sql: { readonly statement: string; readonly sites: Site[] } };
+    const keyed = (at: 'keys' | 'body', sites: readonly Site[]): PlanText => {
+      const good = { ...answers.sql, statement: "SELECT 'k', 'v'", sites: [] };
+      const raises = { ...answers.sql, sites };
+      return unplannedPlan(JSON.stringify({ ...looseJson(divides), raises: sites.map((x) => x.kind), root: { _type: 'keyed', keysOf: 'ROWS',
+        keyFields: ['k'], outputs: [{ _type: 'perKey', name: 1, field: 'f0', column: { name: 'v', type: 'Integer' } }], perKeyAt: 0,
+        snapshot: 'NONE', maxColumns: null, keys: at === 'keys' ? raises : good, body: { ...(at === 'body' ? raises : good), regions: [] } } }));
+    };
+    const plans = two.map((plan) => (looseJson(plan).root as typeof answers).sql.sites);
+    const said = ['Division by zero', 'range step must not be 0'];
+    const query = await grammar.queryParse('|1');
+    for (let round = 0; round < 2; round++) {
+      for (const [i, words] of said.entries()) {
+        const worded = (e: unknown): boolean => e instanceof PlanRaise && e.message === words;
+        const tab = new TabEngine({ queryPlan: async () => two[i]! } as unknown as WasmGrammar, asTest(engine), engine.databaseType);
+        await assert.rejects(() => engine.exclusive((held) => runPlan(two[i]!, sessionOn('DuckDB', held))), worded);
+        await assert.rejects(() => tab.queryRun(MODEL, query, 'w::RT'), worded);
+        for (const at of ['keys', 'body'] as const) {
+          await assert.rejects(() => engine.exclusive((held) => runPlan(keyed(at, plans[i]!), sessionOn('DuckDB', held))), worded, at);
+        }
+      }
+    }
   });
 });

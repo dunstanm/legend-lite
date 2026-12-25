@@ -91,7 +91,9 @@ SEND_NAMES = frozenset({"send", "_urlopen", "urlopen"})
 # follow-up's check): _reads.fetched_redacted redacts the statement and its fetch, a run of its own, no helper.
 # 2026-11-15 (C5-P's final round, item 4): _urlopen, the warehouse's one place a request goes out, refusing outside a
 # run itself.
-SENDING_HELPERS = frozenset({"_stream", "_reach", "arrow_chunks", "_urlopen"})
+# 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a plan's transaction
+# (_runs._transaction), its bounds' statements run_write's and run_command's, runs both.
+SENDING_HELPERS = frozenset({"_stream", "_reach", "arrow_chunks", "_urlopen", "_transaction"})
 
 # What a module outside the run side takes from NO module, by name, alias, attribute or star: the one send, an opener
 # of a run, a sending helper (C5-P's audit M2, 2026-11-15: until then read only as taken from _planned and _runframe,
@@ -117,6 +119,9 @@ PLANNER_DOORS = {
         ("engine", "Engine"),
         ("datacube", "show"),
         ("", "datacube"),
+        # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): load, refresh and
+        # deploy, read by name
+        ("", "deployment"),
         ("notebook", "DataCube"),
         ("page", "Page"),
     },
