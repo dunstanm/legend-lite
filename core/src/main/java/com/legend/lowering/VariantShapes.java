@@ -88,12 +88,15 @@ final class VariantShapes {
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
         boolean none = Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY);
-        SqlExpr held = scalar.apply(vc.source());
         if (Stamps.isMany(vc)) {
-            SqlExpr empty = Scalars.noElements(elements(held, vc.info().multiplicity()));
+            SqlExpr empty = Scalars.noElements(elements(scalar.apply(vc.source()), vc.info().multiplicity()));
             return none ? empty : SqlExpr.Call.of(SqlFn.NOT, empty);
         }
-        return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, held);
+        // an object of a JSON source may be given as null, which has no text
+        TypedSpec held = !TypedCast.PURE_CAST.equals(vc.function()) ? vc.source()
+                : new TypedCast(vc.source(), Type.Primitive.STRING,
+                        new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
+        return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, scalar.apply(held));
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
