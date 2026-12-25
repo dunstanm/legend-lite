@@ -18,8 +18,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The {@code ~filter} of a class mapping or a view through joins: an {@code (INNER)} join drops a row it finds no match for, an
- *  {@code (OUTER)} or untyped one keeps it, its columns null for the filter to judge. The answers are legend-engine's. */
+/** The {@code ~filter} of a class mapping or a view through joins: an {@code (INNER)} join drops a row it finds no match
+ *  for, an {@code (OUTER)} or untyped one keeps it, its columns null for the filter to judge. The answers are
+ *  legend-engine's, but where it cannot group (register: grouped-filter-through-an-outer-join). */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class FilterThroughJoinsTest {
 
@@ -207,6 +208,17 @@ class FilterThroughJoinsTest {
                     + "~groupBy (ORDERS.ALLOC) id: ORDERS.ALLOC PRIMARY KEY, alloc: count(ORDERS.ID)"));
             assertEquals("[[1, 10], [2, 20], [3, 30], [5, 50]]", viewRows(filter
                     + "~distinct id: ORDERS.ID PRIMARY KEY, alloc: ORDERS.ALLOC"));
+        }
+    }
+
+    @Test
+    void aClassGroupsTheRowsItsFilterKeeps() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String grouped = MODEL.replace("~filter [store::DB] NoAccount",
+                            "~filter [store::DB] " + type + "@Spare | [store::DB] Late ~groupBy([store::DB] ORDERS.SPARE)")
+                    .replace("id: [store::DB] ORDERS.ID",
+                            "id: [store::DB] ORDERS.SPARE, alloc: [store::DB] sum(ORDERS.ALLOC)");
+            assertEquals("[[2, 10]]", rows(grouped, "id: o | $o.id, alloc: o | $o.alloc"), type);
         }
     }
 
