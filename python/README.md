@@ -26,6 +26,20 @@ One isolate per process. Each thread attaches itself on first use and stays atta
 kilobytes once it has exited), so call from a thread pool rather than a thread per request. Not
 across `os.fork`: start child processes with multiprocessing's `spawn` method.
 
+## Loading a deployment
+
+```python
+ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22")
+ll.refresh(model_text, "trades::OnDuckDb", "trades::Views")  # its materialized views, from what has landed
+ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any tool that speaks SQL reads
+```
+
+Each runs the plan that the server's `load`, `refresh` and `deploy` commands run, all of it or nothing, and answers a
+row for each dataset, view or access point. The file the model names is opened for it and closed after; hand
+`opens=` a function that opens a DuckDB connection to use another. DuckDB only, for now (`pip install
+'legend-lite[datacube]'` brings it), and a file whose format has an escape character or skips lines at its top is
+refused: the server's command loads those.
+
 ## Dataframes as Legend tables
 
 ```python

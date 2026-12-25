@@ -363,6 +363,8 @@ await commandInTab(tab, planner, model, 'trades::OnDuckDb', {
 });
 ```
 
+Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
+
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
 may define the schemas of the tables lite's loader makes there.

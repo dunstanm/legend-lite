@@ -22,7 +22,7 @@ from typing import Any
 from . import _host, compiler
 from ._extra import require_duckdb
 from ._planned import Database, connect
-from ._runs import LoadRefused, command_target, run_command
+from ._runs import LoadRefused, command_connection, run_command
 
 Rows = list[dict[str, Any]]
 
@@ -80,7 +80,7 @@ def _run(
     opens: Callable[[], Any] | None,
 ) -> Rows:
     plan = compiler.command_plan(model, deployment, command)
-    connection = command_target(plan)["database"]["connection"]
+    connection = command_connection(plan)
     if connection["databaseType"] != "DuckDB":
         raise LoadRefused(
             f"a deployment on a {connection['databaseType']} database is not run from Python yet: the server's"

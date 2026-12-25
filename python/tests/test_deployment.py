@@ -20,6 +20,8 @@ from legend_lite import _planned, _runs, compiler
 FIXTURE = json.loads(Path(os.environ["LEGEND_LITE_DEPLOYMENT_CASES"]).read_text(encoding="utf-8"))
 DEPLOYMENT = FIXTURE["deployment"]
 TWO = "ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n"
+# what every database lite opens is opened with
+SETTINGS: dict[str, str | bool | int | float | list[str]] = {**_planned.FIXED_SETTINGS}
 
 
 class OnAFile(unittest.TestCase):
@@ -39,7 +41,7 @@ class OnAFile(unittest.TestCase):
 
     def held(self, sql):
         """What the database holds, asked on a connection of the test's own."""
-        with contextlib.closing(duckdb.connect(self.folder / "history.duckdb", config=_planned.FIXED_SETTINGS)) as c:
+        with contextlib.closing(duckdb.connect(self.folder / "history.duckdb", config=SETTINGS)) as c:
             return [list(row) for row in c.execute(sql).fetchall()]
 
     def delivered(self, name, content):
@@ -117,7 +119,7 @@ class ALoad(OnAFile):
         opened = []
 
         def opens():
-            opened.append(duckdb.connect(self.folder / "own.duckdb", config=_planned.FIXED_SETTINGS))
+            opened.append(duckdb.connect(self.folder / "own.duckdb", config=SETTINGS))
             return opened[-1]
 
         self.assertEqual(self.load(opens=opens)[0]["inserted"], 2)
@@ -155,7 +157,7 @@ class ALoad(OnAFile):
     def test_two_loads_at_once_both_land(self):
         # both add a batch to one ingest: DuckDB refuses the later of the two, and Python runs it again
         self.load()
-        shared = duckdb.connect(self.folder / "history.duckdb", config=_planned.FIXED_SETTINGS)
+        shared = duckdb.connect(self.folder / "history.duckdb", config=SETTINGS)
         self.addCleanup(shared.close)
         start, landed, failed = threading.Barrier(4), [], []
 

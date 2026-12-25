@@ -214,9 +214,10 @@ def _clashed(failure: BaseException) -> bool:
     return type(failure).__name__ == "TransactionException" and words.startswith(_CLASHES)
 
 
-def command_target(plan: PlanText) -> dict[str, Any]:
-    """The one target a command's plan runs on: its database's connection, as the model declares it, among it."""
-    return _command(_plan_of(plan))[1]
+def command_connection(plan: PlanText) -> dict[str, Any]:
+    """The connection a command's plan runs on, as the model declares it: what its caller opens a session by."""
+    first = _plan_of(plan)["root"]["steps"][0]
+    return (first["target"] if first["_type"] == "load" else first["sql"]["target"])["database"]["connection"]
 
 
 def _command(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -272,7 +273,7 @@ def _checked(ref: Mapping[str, Any], files: Mapping[str, Path]) -> Iterator[str]
     digest, size = hashlib.sha256(), 0
     with tempfile.TemporaryDirectory(prefix="legend-load-", ignore_cleanup_errors=True) as folder:
         copy = Path(folder, "delivery")
-        with source.open("rb") as given, copy.open("wb") as out:
+        with open(source, "rb") as given, open(copy, "wb") as out:
             while part := given.read(1 << 20):
                 digest.update(part)
                 size += len(part)
