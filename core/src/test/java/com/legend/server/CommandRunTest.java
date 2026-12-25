@@ -105,6 +105,23 @@ class CommandRunTest {
                 + REFRESHED + "LARGE,1,true,1,1,0,0,desk::Views 1\r\n", ""), refresh("desk::Views"));
     }
 
+    /** One whose view lite refuses before anything runs, its SQL or its typing, fails as any other does: the load is
+     *  landed, and what does not read it is refreshed. */
+    @Test
+    void oneThatIsNotPlannedIsNamedAndTheRestAreRefreshed() throws Exception {
+        String landed = LOADED + "TRADES,1,%s,1,1,0,0\r\n" + REFRESHED + "IDS,1,%s,1,1,0,0,desk::Trades 1\r\n";
+        model(BY_VENUE + "->extend(~TO: v|$v.VENUE->regexpReplace('X', 'Y', $v.QTY > 1))", "", "");
+        assertEquals(new Answer(LoadCommand.REFUSED, landed.replace("%s", "false"), "ERROR: desk::Views is not refreshed:"
+                + " IllegalStateException: regexpReplace replaceAll must be literal\nERROR: desk::Large is not"
+                + " refreshed: it reads the views of desk::Views, not refreshed\n"), load("a,XLON,1\n"));
+        model("select(~[VENUES])", "", "");
+        String unknown = "in call to 'meta::pure::functions::relation::select', argument 2: unknown column 'VENUES' in"
+                + " (ID:String[1], VENUE:String[1], QTY:Integer[1])\n";
+        assertEquals(new Answer(LoadCommand.REFUSED, landed.replace("%s", "true"), "ERROR: desk::Views is not refreshed: "
+                + unknown + "ERROR: desk::Large is not refreshed: in the view 'desk::Views.BY_VENUE': " + unknown),
+                load("a,XLON,1\n"));
+    }
+
     @Test
     void ingestsThatReadEachOtherAreNamedAndTheLoadStays() throws Exception {
         model(BY_VENUE, """

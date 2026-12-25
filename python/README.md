@@ -38,10 +38,10 @@ Each runs the plan that the server's `load`, `refresh` and `deploy` commands run
 row for each dataset, view or access point. A load or a refresh then refreshes the ingests marked `autoTrigger=true`
 whose views read what it landed, each a refresh of its own, and their rows follow. Where one of them fails, what has
 landed stays: `ll.NotRefreshed` is raised once the rest has run, with the rows that landed (`rows`) and why each of the
-others is not refreshed (`failed`). The file the model names is opened for it and closed after; hand
-`opens=` a function that opens a DuckDB connection to use another. DuckDB only, for now (`pip install
-'legend-lite[datacube]'` brings it), and a file whose format has an escape character or skips lines at its top is
-refused: the server's command loads those.
+others is not refreshed (`failed`). The file the model names is opened for each of them and closed after; hand
+`opens=` a function that opens a DuckDB connection of its own each time to use another. DuckDB only, for now
+(`pip install 'legend-lite[datacube]'` brings it), and a file whose format has an escape character or skips lines at its
+top is refused: the server's command loads those.
 
 ## Dataframes as Legend tables
 

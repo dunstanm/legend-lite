@@ -55,8 +55,9 @@ def load(
     dataset: the batch it is, whether it had landed already, how many rows came and how many were added, changed or ended.
 
     ``request`` is the delivery's id: one that has landed lands nothing again, and is refused with other files. It is made
-    of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows. ``opens`` opens the
-    session, a DuckDB connection of its own, closed when the load ends; without it, the file the model names is opened."""
+    of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows. ``opens`` opens a
+    session, a DuckDB connection of its own, for the load and for each refresh that follows it, closed when that ends;
+    without it, the file the model names is opened."""
     held = {dataset: Path(path) for dataset, path in files.items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     asked: dict[str, Any] = {"ingest": ingest, "files": said, "mayBeEmpty": list(may_be_empty)}
