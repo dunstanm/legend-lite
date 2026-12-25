@@ -101,8 +101,6 @@ final class NavExistsMaterial {
             return;
         }
         ClassSource t = sources.navTarget(cs, tg.classFqn(), nav, registerKey);
-        Set<String> tSlots0 = Pipelines.slotAliases(t.pipeline());
-        Set<String> tDemand0 = new LinkedHashSet<>();
         Set<String> innerLeaves = new LinkedHashSet<>();
         if (registerKey.equals(head)) {
             innerLeaves.addAll(InnerDemand.leaves(ops, head));
@@ -123,14 +121,9 @@ final class NavExistsMaterial {
                         liftedPred0.parameters().get(0), innerLeaves);
             }
         }
-        for (String leaf : innerLeaves) {
-            TypedSpec lb = t.bindings().get(leaf);
-            if (lb != null) {
-                CorrelatedSubselects.collectAliasReads(lb, t.rowVar(),
-                        tSlots0, tDemand0);
-            }
-        }
-        tDemand0 = Pipelines.closeOverConditions(t.pipeline(), tDemand0);
+        List<List<String>> reads = InnerDemand.reads(innerLeaves, List.of());
+        Set<String> tDemand0 = JoinDates.tablesOf(temporal, t, registerKey,
+                temporal.behind(registerKey, t.classFqn()), reads).keySet();
         // #69: a CORRELATED pred's TARGET-side reads may hop the
         // target's OWN class-typed navigate steps ($e.address.name over
         // the navigated rows) — demand those steps, let the
@@ -177,9 +170,8 @@ final class NavExistsMaterial {
             }
             tPipe0 = StackBuilder.demandForKeys(tPipe0, tgtReads);
         }
-        TypedSpec tTemporal = temporal.temporalTargetPipe(cs, t,
-                registerKey,
-                temporal.applyJoinTemporalFilters(tPipe0, t, Map.of()));
+        TypedSpec tTemporal = temporal.targetAt(cs, t, registerKey,
+                new Pipelines.Materialized(tPipe0, tMat0.slotPrefixes(), tMat0.stripped()), reads, predNavAliases);
         final ClassSource ft = t;
         // a CORRELATED lifted pred composes into the nav step's own
         // (parent, target) condition — both rows in scope, the same
@@ -192,7 +184,7 @@ final class NavExistsMaterial {
                     parentAssocs, tSubNavs);
         }
         final Map<String, Substitution.SubNav> ftSubNavs = tSubNavs;
-        tTemporal = synthetics.applyToPipe(registerKey, tTemporal, ft, temporal.within(ft.classFqn(), registerKey),
+        tTemporal = synthetics.applyToPipe(registerKey, tTemporal, ft, temporal.nestedFrame(ft.classFqn(), registerKey),
                 (p, pred) -> CorrelatedSubselects.predFilteredPipe(p, ft,
                         tMat0.slotPrefixes(), ftSubNavs,
                         pred));
@@ -219,8 +211,8 @@ final class NavExistsMaterial {
         TypedSpec chainPipe = tMat.pipeline();
         if (corrNav == null && navCond.parameters().size() == 2) {
             CorrelatedSubselects.CompositeChain cc =
-                    corrSubs.compositeChainTarget(
-                            cs, navCond, chainPipe);
+                    corrSubs.compositeChainTarget(cs, navCond, chainPipe, JoinDates.between(temporal, cs, null,
+                            temporal.root(), registerKey, t.classFqn()));
             if (cc != null) {
                 chainPipe = cc.pipeline();
                 navCond = cc.orientedCond();

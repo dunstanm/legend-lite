@@ -3481,6 +3481,11 @@ final class Substitution {
         return r instanceof TypedNewInstance ? null : r;
     }
 
+    /** What {@code cs} maps the property at {@code path} to, an embedded object's among them; null where it maps none. */
+    static @com.legend.base.Nullable TypedSpec bindingAt(ClassSource cs, List<String> path) {
+        return descendLeaf(cs.bindings().get(path.get(0)), path, 1);
+    }
+
     private static @com.legend.base.Nullable TypedSpec descendLeaf(
             @com.legend.base.Nullable TypedSpec cur, List<String> path, int hop) {
         int h = hop;

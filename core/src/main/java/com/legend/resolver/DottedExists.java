@@ -179,14 +179,14 @@ final class DottedExists {
                     }
                     p0 = StackBuilder.demandForKeys(p0, tgtReads);
                 }
-                tPipe = temporal.temporalTargetPipe(parent, t, dotted,
-                        temporal.applyJoinTemporalFilters(p0, t, Map.of()));
+                tPipe = temporal.targetAt(parent, t, dotted,
+                        new Pipelines.Materialized(p0, tm.slotPrefixes(), tm.stripped()), List.of(), Map.of());
                 tPrefixes = tm.slotPrefixes();
                 final TypedSpec tp = tPipe;
                 final var tpx = tPrefixes;
                 final ClassSource tt = t;
                 StoreResolver.requireNoCorrelatedPred(synthetics, leafName, "exists-navigation");
-                tPipe = synthetics.applyToPipe(leafName, tp, tt, temporal.within(tt.classFqn(), dotted), (p, pred) ->
+                tPipe = synthetics.applyToPipe(leafName, tp, tt, temporal.nestedFrame(tt.classFqn(), dotted), (p, pred) ->
                         CorrelatedSubselects.predFilteredPipe(p, tt, tpx, pred));
             } else if (ctx.findAssociationOf(parent.classFqn(), leaf)
                     .isPresent()) {

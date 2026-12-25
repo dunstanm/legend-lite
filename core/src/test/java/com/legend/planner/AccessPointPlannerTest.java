@@ -268,14 +268,16 @@ class AccessPointPlannerTest {
         says(made.apply(FILE, "VIEW t__Desk.mine "), "= current_user");
         says(made.apply(FILE, "MACRO t__Desk.mine_up_to("), "= current_user");
         // Snowflake is asked, before any is made, whether it tells a view a user: a view of the session's own made, read
-        // and dropped, and only then the answer judged
+        // and dropped, and only then the answer judged; all one statement, as a page's one request takes it
         List<String> sent = statements(AccessPointPlanner.deploy(model(ACCOUNT, points), "t::On"));
         String probe = "\"T__DESK\".\"LEGEND_LITE$READER\"";
-        String asked = "CREATE OR REPLACE SECURE TEMPORARY VIEW " + probe + " AS SELECT " + principal + " AS \"WHO\" ->> SELECT \"WHO\""
-                + " FROM " + probe + " ->> DROP VIEW " + probe + " ->> SELECT CASE WHEN \"WHO\" IS NULL THEN ";
+        String asked = "EXECUTE IMMEDIATE $$ CREATE OR REPLACE SECURE TEMPORARY VIEW " + probe + " AS SELECT " + principal
+                + " AS \"WHO\" ->> SELECT \"WHO\" FROM " + probe + " ->> DROP VIEW " + probe
+                + " ->> SELECT CASE WHEN \"WHO\" IS NULL THEN ";
         List<String> probes = sent.stream().filter(s -> s.startsWith(asked)).toList();
         assertEquals(1, probes.size(), sent.toString());
-        assertTrue(probes.getFirst().endsWith(" ELSE NULL END FROM $2"), probes.getFirst());
+        assertTrue(probes.getFirst().endsWith(" ELSE NULL END FROM $2 $$"), probes.getFirst());
+        assertTrue(sent.stream().allMatch(s -> !s.contains("->>") || s.startsWith("EXECUTE IMMEDIATE $$ ")), sent.toString());
         assertTrue(sent.indexOf(probes.getFirst()) < sent.indexOf(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"EVERY\" ")), sent.toString());
         for (String history : List.of(FILE, SERVER)) {
             assertTrue(statements(AccessPointPlanner.deploy(model(history, points), "t::On")).stream().noneMatch(s ->

@@ -307,8 +307,7 @@ final class QuestionPlanner {
         TemporalFrame dates = from.dates();
         String prop = Questions.propertyOf(step);
         if (step instanceof TypedMilestonedAccess ma) {
-            dates = dates.withSpecs(Map.of(prop,
-                    new TemporalFrame.TemporalSpec(dates.normalizeContextDates(ma.dates()), ma.sweep())));
+            dates = dates.withSpecs(Map.of(prop, dates.statedBy(ma)));
         }
         String real = SyntheticHeads.realHead(prop);
         ClassSource own = sources.asMapped(rows);
@@ -338,8 +337,9 @@ final class QuestionPlanner {
             throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of '"
                     + real + "', which are found by what further objects of theirs hold, is not supported yet");
         }
-        return throughItsTables(new Leads(on, new Rows(over(target, pipe), dates.within(target.classFqn(), prop)), on),
-                Pipelines.joinSlots(own.pipeline()));
+        return throughItsTables(new Leads(on, new Rows(over(target, pipe), dates.nestedFrame(target.classFqn(), prop)), on),
+                Pipelines.joinSlots(own.pipeline()),
+                JoinDates.between(dates, own, null, dates.root(), prop, target.classFqn()));
     }
 
     /** {@code on} with each column of a table joined to {@code target}'s own read of that table: {@code prefixes} are
@@ -384,15 +384,15 @@ final class QuestionPlanner {
                 continue;
             }
             TypedLambda on = table.getValue().condition();
-            TypedSpec rows = dates.stampByOwnBlocks(table.getValue().target(), dates.root(),
-                    "join target");
+            UnaryOperator<TypedSpec> dated = t -> dates.stampByOwnBlocks(t, dates.root(), "join target");
+            TypedSpec rows = dated.apply(table.getValue().target());
             Type.RelationType row = Type.requireRelationSchema(rows.info().type());
             String mine = on.parameters().get(0);
             TypedSpec value = Questions.ofRead(TypedSubst.apply(values, Map.of(own.rowVar(),
                     new TypedVariable(mine, ExprType.one(on.functionType().params().get(0).type())))),
                     mine, table.getKey(), new TypedVariable("_of", ExprType.one(row)));
             Leads leads = throughItsTables(new Leads(on, new Rows(new ClassSource(own.mappingFqn(), own.classFqn(), null,
-                    rows, "_of", Map.of(VALUE, value), row, false, own.context()), dates), on), tables);
+                    rows, "_of", Map.of(VALUE, value), row, false, own.context()), dates), on), tables, dated);
             if (Pipelines.referencesAliasOn(Objects.requireNonNull(leads.to().of().bindings().get(VALUE)), mine,
                     tables.keySet())) {
                 throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about a list of"
@@ -405,20 +405,21 @@ final class QuestionPlanner {
     }
 
     /** {@code leads}, each table the mapping reaches the objects through joined to them and not to the row: the
-     *  condition left reads the row's own columns alone. {@code tables}: the row's, the last joined first. */
-    private Leads throughItsTables(Leads leads, Map<String, TypedJoinSlot> tables) {
+     *  condition left reads the row's own columns alone. {@code tables}: the row's, the last joined first;
+     *  {@code dated}: the rows of one that are valid at its date. */
+    private Leads throughItsTables(Leads leads, Map<String, TypedJoinSlot> tables, UnaryOperator<TypedSpec> dated) {
         Leads out = leads;
         for (var table : tables.entrySet()) {
             String mine = out.on().parameters().get(0);
             if (out.on().body().stream().anyMatch(b ->
                     Pipelines.referencesAliasOn(b, mine, Set.of(table.getKey())))) {
-                out = through(out, table.getKey(), table.getValue());
+                out = through(out, table.getKey(), table.getValue(), dated);
             }
         }
         return out;
     }
 
-    private Leads through(Leads leads, String alias, TypedJoinSlot table) {
+    private Leads through(Leads leads, String alias, TypedJoinSlot table, UnaryOperator<TypedSpec> dated) {
         String mine = leads.on().parameters().get(0);
         String theirs = leads.on().parameters().get(1);
         ClassSource to = leads.to().of();
@@ -451,7 +452,7 @@ final class QuestionPlanner {
         own.body().forEach(b -> left.add(TypedSubst.apply(b, Map.of(
                 own.parameters().get(0), new TypedVariable(mine, ExprType.one(own.functionType().params().get(0).type())),
                 own.parameters().get(1), there))));
-        TypedSpec pipe = new TypedJoinSlot(to.pipeline(), name, table.target(),
+        TypedSpec pipe = new TypedJoinSlot(to.pipeline(), name, dated.apply(table.target()),
                 pair(theirs, to.rowType(), "_via", tableRow, joins), table.frameName(),
                 new ExprType(Type.relation(joined), to.pipeline().info().multiplicity()));
         ClassSource widened = over(to, pipe);

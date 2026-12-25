@@ -467,6 +467,19 @@ public final class Compiler {
         return answer(a);
     }
 
+    /** {@code deployment/plan}: the operation's request JSON in, its answer out ({@code Boundary.deploymentPlan}). */
+    @CEntryPoint(name = "lite_deployment_plan")
+    static CCharPointer deploymentPlan(IsolateThread thread, CCharPointer request) {
+        String a;
+        try {
+            String r = text(request);
+            a = Folded.of(() -> Boundary.deploymentPlan(r));
+        } catch (Throwable failure) {
+            a = Folded.failure(failure);
+        }
+        return answer(a);
+    }
+
     /** {@code model/createClass}: the operation's request JSON in, its answer out ({@code Boundary.modelCreateClass}). */
     @CEntryPoint(name = "lite_model_create_class")
     static CCharPointer modelCreateClass(IsolateThread thread, CCharPointer request) {

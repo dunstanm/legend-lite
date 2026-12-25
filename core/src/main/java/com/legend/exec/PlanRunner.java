@@ -674,6 +674,8 @@ public final class PlanRunner {
                     }
                     answered.add(false);
                 }
+                // the statements after it read the file where it is: nothing to send
+                case ExecutionPlan.LoadStep.Located l -> answered.add(false);
                 // a host's statement, bound from its own store (B3's Q3): only a HOST_SESSION load holds one, which exec
                 // never runs; exec holds no host's store
                 case ExecutionPlan.LoadStep.Bound b -> throw new IllegalStateException("the load " + seeds.identity()

@@ -1,0 +1,87 @@
+// THE DOOR TO A DEPLOYMENT'S COMMANDS IN A PAGE (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a load, a
+// refresh or a deploy asked of the planner outside any run, then its plan run on the page's own DuckDB, the files a load
+// delivers from the page's memory. The plan holds all the SQL; this hands it a connection and its files.
+
+import type { DuckDbEngine } from '../duckdb.ts';
+import type { FileSink } from '../model-data.ts';
+import { runPlanRows, sha256Hex, type PlanRows } from '../plan-runner.ts';
+import type { PlanText } from '../planned-sql.ts';
+import type { DeploymentSource } from '../planner-sources.ts';
+import type { DeploymentCommand } from '../requests.ts';
+import { inRun } from '../run-frame.ts';
+
+type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
+type Handed = Extract<Load['files'][number], { readonly name: string }>;
+
+/** A file a load delivers, as the page holds it: one a person chose is its name and its bytes. */
+export interface PageFile {
+  readonly dataset: string;
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
+/** A command as a page gives it: a load's files by their bytes, whose size and SHA-256 are worked out here. */
+export type PageCommand =
+  | { readonly load: Omit<Load, 'files'> & { readonly files: readonly PageFile[] } }
+  | Exclude<DeploymentCommand, { readonly load: unknown }>;
+
+/** A page's own DuckDB (duckdb-tab.ts DuckDbInTab is one): its connection, and where a file's bytes go in. */
+export interface PageDuckDb {
+  readonly engine: Pick<DuckDbEngine, 'databaseType' | 'exclusive'>;
+  readonly data: Pick<FileSink, 'registerFileBuffer' | 'dropFile'>;
+}
+
+/** What a command answers: a row for each dataset, view or access point, and what to say of where it is kept. */
+export interface CommandAnswer extends PlanRows {
+  /** How long the database keeps what the command wrote: shown wherever its answer is. */
+  readonly kept: string;
+}
+
+const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+
+/** A file ready for the run that loads it: its bytes, and the name, size and SHA-256 its plan names it by. */
+export type HeldFile = Handed & { readonly bytes: Uint8Array };
+
+export async function heldFile(file: PageFile): Promise<HeldFile> {
+  return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
+}
+
+/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB: all of it, or none. */
+export async function commandInTab(on: PageDuckDb, planner: DeploymentSource, model: string, deployment: string,
+  command: PageCommand): Promise<CommandAnswer> {
+  if (!('load' in command)) return runInTab(on, await planner.deploymentPlan(model, deployment, command), []);
+  const files = await Promise.all(command.load.files.map(heldFile));
+  const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
+  return runInTab(on, await planner.deploymentPlan(model, deployment, { load: { ...command.load, files: said } }), files);
+}
+
+/** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256. */
+export async function runInTab(on: PageDuckDb, plan: PlanText, files: readonly HeldFile[]): Promise<CommandAnswer> {
+  return inRun("a deployment's command", async () => {
+    // each under a name of this run's own: DuckDB reads a name as a pattern, and two runs may load one file at once
+    const registered = new Map(files.map((f) => [f.digest, { at: `load-${globalThis.crypto.randomUUID()}`, bytes: f.bytes }]));
+    try {
+      // a copy of each: DuckDB takes the buffer it is given
+      for (const { at, bytes } of registered.values()) await on.data.registerFileBuffer(at, bytes.slice());
+      const answered = await on.engine.exclusive((held) => runPlanRows(plan, {
+        databaseType: on.engine.databaseType,
+        run: async (sql, params, sites) => {
+          if (params.length > 0) return held.rows(sql, params, sites);
+          const { columns, rowCount } = await held.table(sql, sites);
+          return Array.from({ length: rowCount }, (_, r) => columns.map((c) => c.values[r]));
+        },
+      }, { files: { located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)) } }));
+      if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
+      return { ...answered, kept: IN_THIS_TAB };
+    } finally {
+      // read or refused, no file is read again; a drop that fails hides neither
+      for (const { at } of registered.values()) await on.data.dropFile?.(at).catch(() => undefined);
+    }
+  });
+}
+
+/** The refusal of a file the plan names by a SHA-256 that no file handed to its run has; `other`, one of its name. */
+function anotherFile(ref: { readonly name: string; readonly digest: string; readonly size: number }, other: HeldFile | undefined): never {
+  throw new Error(`the plan's data '${ref.name}' ${other === undefined ? 'is not among the files this run was given'
+    : `is not the data it was planned against: ${other.size} bytes of digest ${other.digest}, where the plan names ${ref.size} bytes of digest ${ref.digest}`}`);
+}

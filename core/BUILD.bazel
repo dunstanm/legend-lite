@@ -353,6 +353,7 @@ legend_java_library(
         "src/main/java/com/legend/server/LiteV1Api.java",
         # lite's own grammar and typing routes (the HOST stream, 2026-11-17)
         "src/main/java/com/legend/server/LiteV1Planning.java",
+        "src/main/java/com/legend/server/CommandRequest.java",
         "src/main/java/com/legend/server/TsTree.java",
     ],
     # door (C5-J item 1, 2026-11-15): its parses through the parse doors, which ask the run's wall
@@ -778,6 +779,8 @@ legend_java_library(
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistoryViews.java",
+            # the runners' shared cases are :deployment_cases_test's alone: their file in its runfiles
+            "src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java",
             # access points deployed as views are the deployed_access_points targets' alone: one of them reads the
             # embedded Postgres, one a Snowflake account
             "src/test/java/com/legend/exec/DeployedAccessPoints*.java",
@@ -1969,6 +1972,28 @@ _HISTORY_LOADS_DATA = glob(["src/test/resources/lakehouse/parquet/*.parquet"]) +
     # a third delivery is empty: no file
     if number < 3 or side == "expected"
 ]
+
+# THE RUNNERS' SHARED CASES, by Java's runner (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 2): the
+# file the page's runner and Python's are held to by readers of their own.
+junit_test(
+    name = "deployment_cases_test",
+    memory_mb = 512,
+    size = "small",
+    srcs = ["src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java"],
+    data = ["//engine-client:test/fixtures/deployment-cases.json"],
+    jvm_flags = ["-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)"],
+    select = ["--select-class=com.legend.exec.DeploymentCasesDuckDbTest"],
+    runtime_deps = [":drivers"],
+    visibility = ["//gates:__pkg__"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
 
 junit_test(
     name = "history_loads_test",
