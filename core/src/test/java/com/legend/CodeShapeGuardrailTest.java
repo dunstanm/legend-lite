@@ -243,6 +243,9 @@ class CodeShapeGuardrailTest {
             // them, scoped to one answer's stream as the other writers' columns are (PROPOSED, awaiting the owner's
             // word)
             "TypedRowsWriter.columns",
+            // + 2026-12-25 (the serving path's step 7, D15, its JSON half): whether the run has told the rows' end, so a
+            // run that fails closes them only where they are open -- scoped to one answer's stream, as its columns are
+            "TypedRowsWriter.ended",
             // the Arrow writer's encoders, one per column, made when the columns are announced and read per batch
             // (track A, 2026-10-29): the sink protocol's state, as the other writers' columns are
             "ArrowWriter.encoders",
@@ -524,6 +527,9 @@ class CodeShapeGuardrailTest {
             // text writer the server's response handed out, flushed before the body ends (LegendHttpServer.Streamed).
             // One answer each, as the entries above. PROPOSED, awaiting the owner's word
             "LiteV1Planning.writer", "LiteV1Planning.ended", "LegendHttpServer.text",
+            // + 2026-12-25 (the serving path's step 7, D15, its JSON half): whether query/run's JSON receiver wrote the
+            // answer's last brace, after which a failure writes nothing; one answer each, as ShapedArrow's stage is
+            "LiteV1Planning.said",
             // 2026-10-17 (docs/MONGODB_PLAN_2026_10_16.md §5.1): the MongoDb pipeline writer's stage counter -- Stages
             // IS the frame object, one per pipeline level, scoped to one render() as the renderer's cursor is: it
             // puts the comma before every stage but the first

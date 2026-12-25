@@ -15,7 +15,9 @@ import java.util.List;
  * LITE'S TYPED ROWS, {@code query/run}'s JSON answer (lite's API v1 spec section 4), written as the run makes it (the
  * serving path's step 5, the owner's ruling of 2026-12-09 on #165: one streaming mode for every answer): {@code
  * {"shape":...,"columns":[{"name":...,"type":...}],"rows":[[cell,...],...]}}. The frame and the columns go out when the
- * run announces the columns, each batch's rows as the batch arrives, and the closing brackets at the end. Each cell is
+ * run announces the columns, each batch's rows as the batch arrives, the rows' bracket once they have all been told,
+ * and the answer's own brace only once the run has ended ({@link #whole}), so a text without it is no whole answer; a
+ * failed run's answer ends with the field {@code status} in its place ({@link #failed}). Each cell is
  * lite's JSON token ({@link CellText#writePureJson}), but a Decimal: a {@code BigDecimal} cell of a column that is not
  * a Float is a JSON string of its plain digits (the spec's "a Decimal its exact text"; the route spelled it until the
  * serving path's step 5, {@code server.LiteV1Planning.Answered}). A graph fetch's object is a text cell, a JSON string.
@@ -31,6 +33,8 @@ public final class TypedRowsWriter implements ResultSink {
     private final Json.Writer tokens = Json.compactWriter(text);
     /** The columns, once the run announces them. */
     private @com.legend.base.Nullable List<ExecutionPlan.Column> columns;
+    /** Whether the rows' bracket is closed. */
+    private boolean ended;
 
     public TypedRowsWriter(Writer out, ExecutionPlan.TdsResult.Shape shape) {
         this.out = out;
@@ -85,8 +89,23 @@ public final class TypedRowsWriter implements ResultSink {
             throw new IllegalStateException("the run ended without telling its answer's columns");
         }
         tokens.endArray();
+        ended = true;
+        written();
+    }
+
+    /** The run ended: the answer's own brace. */
+    public void whole() throws IOException {
         tokens.endObject();
         written();
+        out.flush();
+    }
+
+    /** The run failed once some of the answer had gone: {@code status}, a JSON object, as the answer's last field. The
+     *  brace after it is never written, so a reader that knows nothing of the field finds no JSON value to take for a
+     *  whole answer. A batch that failed as it was spelled leaves nothing. */
+    public void failed(String status) throws IOException {
+        text.setLength(0);
+        out.write((ended ? "" : "]") + ",\"status\":" + status);
         out.flush();
     }
 

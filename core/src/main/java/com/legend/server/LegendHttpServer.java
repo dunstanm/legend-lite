@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
  */
 public class LegendHttpServer {
 
+    private static final System.Logger REQUESTS = System.getLogger(Transport.REQUESTS);
+
     /** What carries the requests to {@link #handle} ({@link Transport}). */
     private final Transport transport;
     /** The routes, each under its path's prefix: filled where the server is made, read by {@link #handle}. */
@@ -479,11 +481,9 @@ public class LegendHttpServer {
      * client's) and any other in one piece. A streamed answer that failed is answered as its refusal while
      * none of its body has gone, and cut short once some has: the handler throws with its body's stream open, which the
      * transport answers by ending the connection with no end of the body sent ({@link Exchange}; the JDK's server: no
-     * terminal chunk, sun.net.httpserver.ServerImpl.Exchange#run), so no HTTP/1.1 client takes the part for the whole
-     * (the plan's decision 4, accepted by the owner 2026-12-09: "An explicit end-of-answer status on lite's own API
-     * comes later (#171). legend-engine's door keeps the cut, to match its format."). A route that answered
-     * {@link LiteV1Api.Answer#written} with no body opened, or opened one and answered a body of its own, is refused by
-     * name.
+     * terminal chunk, sun.net.httpserver.ServerImpl.Exchange#run), so no HTTP/1.1 client takes the part for the whole.
+     * A route that answered {@link LiteV1Api.Answer#written} with no body opened, or opened one and answered a body of
+     * its own, is refused by name.
      */
     static void respond(Exchange exchange, LiteV1Api.Answer answer, LiteV1Api.Response response)
             throws IOException {
@@ -505,8 +505,13 @@ public class LegendHttpServer {
         } else if (!streamed.committed()) {
             sendWhole(exchange, answer);
         } else {
-            // (no line of the server's own: stderr's prints are frozen until the trace switchboard exists,
-            // ObservabilityGuardrailTest; the JDK's server logs the throw at TRACE)
+            if (response.control().reason() != com.legend.base.RunControl.Reason.GONE) {
+                // the transport's line for this request says 200, the status that went. The error's own words can
+                // quote data, so they are said only where the logger is asked for them
+                REQUESTS.log(System.Logger.Level.WARNING, exchange.method() + " " + exchange.rawPath()
+                        + " cut short: its answer failed (" + answer.status() + ") after its first bytes were sent");
+                REQUESTS.log(System.Logger.Level.DEBUG, answer.json());
+            }
             throw new IOException("the answer failed after its first bytes were sent, cut short (" + answer.status()
                     + "): " + answer.json());
         }

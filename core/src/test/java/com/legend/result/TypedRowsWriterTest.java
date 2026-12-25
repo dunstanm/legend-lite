@@ -42,18 +42,46 @@ class TypedRowsWriterTest {
         StringWriter out = new StringWriter();
         List<Column> columns = List.of(col("ID", "Integer", "BIGINT"), col("S", "String", "VARCHAR"));
         List<Batch> batches = Batch.of(columns, List.of(List.of(1L, "a"), List.of(2L, "b"), List.of(3L, "c")), 2);
-        Batcher b = new Batcher(columns, new TypedRowsWriter(out, Shape.RELATION));
+        TypedRowsWriter writer = new TypedRowsWriter(out, Shape.RELATION);
+        Batcher b = new Batcher(columns, writer);
         b.start();
         String announced = out.toString();
         b.batch(batches.get(0));
         String afterOneBatch = out.toString();
         b.batch(batches.get(1));
         b.end();
+        String told = out.toString();
+        writer.whole();
         String frame = "{\"shape\":\"RELATION\",\"columns\":[{\"name\":\"ID\",\"type\":\"Integer\"},"
                 + "{\"name\":\"S\",\"type\":\"String\"}],\"rows\":[";
         assertEquals(frame, announced, "the frame goes when the columns are announced");
         assertEquals(frame + "[1,\"a\"],[2,\"b\"]", afterOneBatch, "the first batch goes when it is handed on");
+        assertEquals(frame + "[1,\"a\"],[2,\"b\"],[3,\"c\"]]", told, "the last brace waits for the run's end");
         assertEquals(frame + "[1,\"a\"],[2,\"b\"],[3,\"c\"]]}", out.toString());
+    }
+
+    @Test
+    @DisplayName("a failed run's answer ends with its status as its last field and no last brace: its rows closed, a"
+            + " batch that failed as it was spelled left out")
+    void aFailedRunsAnswerEndsWithItsStatus() throws IOException {
+        List<Column> columns = List.of(col("ID", "Integer", "BIGINT"));
+        String rows = "{\"shape\":\"RELATION\",\"columns\":[{\"name\":\"ID\",\"type\":\"Integer\"}],\"rows\":[[1]";
+        for (String when : List.of("between batches", "as a batch was spelled", "after the rows' end")) {
+            StringWriter out = new StringWriter();
+            TypedRowsWriter writer = new TypedRowsWriter(out, Shape.RELATION);
+            Batcher b = new Batcher(columns, writer);
+            b.batch(Batch.of(columns, List.of(List.of(1L)), 1).get(0));
+            switch (when) {
+                case "as a batch was spelled" -> assertThrows(RuntimeException.class, () -> b.batch(
+                        Batch.of(columns, List.of(List.of(2L), List.of(new StringBuilder("no cell"))), 2).get(0)));
+                case "after the rows' end" -> b.end();
+                default -> {
+                    // nothing more is told
+                }
+            }
+            writer.failed("{\"end\":\"failed\"}");
+            assertEquals(rows + "],\"status\":{\"end\":\"failed\"}", out.toString(), when);
+        }
     }
 
     @Test
@@ -149,12 +177,16 @@ class TypedRowsWriterTest {
     private static String written(@com.legend.base.Nullable Tree tree, @com.legend.base.Nullable StringWriter out,
             Shape shape, List<Column> columns, List<List<?>> rows, int capacity) {
         try {
-            Batcher b = new Batcher(columns, tree != null ? tree : new TypedRowsWriter(java.util.Objects.requireNonNull(
-                    out), shape));
+            TypedRowsWriter streamed = tree != null ? null
+                    : new TypedRowsWriter(java.util.Objects.requireNonNull(out), shape);
+            Batcher b = new Batcher(columns, tree != null ? tree : java.util.Objects.requireNonNull(streamed));
             for (Batch batch : Batch.of(columns, rows, capacity)) {
                 b.batch(batch);
             }
             b.end();
+            if (streamed != null) {
+                streamed.whole();
+            }
             return tree != null ? tree.json() : java.util.Objects.requireNonNull(out).toString();
         } catch (RuntimeException | IOException e) {
             return "refused: " + e;

@@ -23,9 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * docs/ARROW_DATA_PATH_PLAN_2026_12_06.md section 4, 2026-12-07), over a real socket: a module mounted on the server
  * writes a body of a size it is asked, and fails where it is asked. A body that ends within the bytes the server holds
  * goes with its length; a longer one goes chunked as it is written; a failure while the body is held is answered as the
- * route's refusal; a failure after the body has started to go cuts it short, with no terminal chunk (the plan's
- * decision 4, accepted by the owner 2026-12-09; legend-engine's door keeps the cut, to match its format; an explicit
- * end-of-answer status on lite's own API comes later, #171). An HTTP/1.0 client's answer is held
+ * route's refusal; a failure after the body has started to go cuts it short, with no terminal chunk. An HTTP/1.0
+ * client's answer is held
  * whole (no chunked body there to cut). And the server answers requests at once, on its pool: two requests meet inside
  * a route.
  *
@@ -320,18 +319,38 @@ final class StreamedResponseTest {
 
     @Test
     @DisplayName("lite's JSON run that fails while its answer is held is answered as its refusal, none of the rows"
-            + " sent; one that fails after its first bytes went is cut short")
+            + " sent; one that fails after its first bytes went ends with its status, failed, and is cut short")
     void aFailedJsonRunIsItsRefusalWhileHeldAndCutAfter() throws IOException {
         Http.Response held = rows(10, true, "HTTP/1.1");
         assertEquals(400, held.status(), held.text());
         assertTrue(held.text().contains("the run failed after 10 rows"), held.text());
         assertNull(held.headers().get(LiteV1Planning.EXECUTION_HEADER.toLowerCase(java.util.Locale.ROOT)),
                 "the streamed answer's headers never went");
-        Http.Response cut = rows(20_000, true, "HTTP/1.1");
-        assertEquals(200, cut.status(), "the status went with the answer's first bytes");
-        assertEquals("chunked", cut.headers().get("transfer-encoding"));
-        assertFalse(cut.complete(), "a cut answer has no terminal chunk");
+        assertEquals(inProcessRows(20_000) + endedFailed(20_000, "the run failed after 20000 rows"),
+                cutShort("/test/rows?rows=20000&fail"));
         assertTrue(rows(10, false, "HTTP/1.1").complete(), "the server goes on serving");
+    }
+
+    /** The body of an answer cut short after its status went: what its client read before the cut. */
+    private static String cutShort(String target) throws IOException {
+        Wire.Answer cut = Wire.send(server.getPort(), "POST", target, "");
+        assertEquals("HTTP/1.1 200 OK", cut.statusLine(), "the status went with the answer's first bytes");
+        assertEquals("chunked, cut", cut.framing(), "a cut answer has no terminal chunk");
+        return new String(cut.body(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** The JSON answer of {@code rows} rows up to the last of them. */
+    private static String inProcessRows(int rows) {
+        String whole = new String(inProcess(rows), java.nio.charset.StandardCharsets.UTF_8);
+        return whole.substring(0, whole.length() - "]}".length());
+    }
+
+    /** What a failed JSON answer ends with after its rows, the brace that would close it left out. */
+    private static String endedFailed(int rows, String why) {
+        return "],\"status\":{\"end\":\"failed\",\"rows\":" + rows + ",\"error\":"
+                + LiteV1Api.answer(() -> {
+                    throw new com.legend.error.NotImplementedException(why);
+                }).json() + "}";
     }
 
     @Test
@@ -403,9 +422,9 @@ final class StreamedResponseTest {
             assertEquals(500, held.status(), version + ": " + held.text());
             assertTrue(held.text().contains("the run ended without telling its answer's rows"), held.text());
         }
-        Http.Response cut = rows(20_000, "&unended", "HTTP/1.1");
-        assertEquals(200, cut.status(), "the status went with the answer's first bytes");
-        assertFalse(cut.complete(), "a cut answer has no terminal chunk");
+        String cut = cutShort("/test/rows?rows=20000&unended");
+        assertTrue(cut.contains("],\"status\":{\"end\":\"failed\",\"rows\":20000,\"error\":{\"kind\":\"internal\""),
+                cut.substring(cut.length() - 300));
         Http.Response held = rows(20_000, "&unended", "HTTP/1.0");
         assertEquals(500, held.status(), "HTTP/1.0, past the held bytes: still its refusal: " + held.text());
     }

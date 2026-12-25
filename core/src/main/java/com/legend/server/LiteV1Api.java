@@ -75,13 +75,11 @@ public final class LiteV1Api {
      * and in JSON since the serving path's step 5, 2026-12-14) opens its response once -- a 200, its media type and
      * headers -- writes its body as the run makes it, and answers {@link Answer#written}. What the client sees is the
      * host's: the server holds the body's first bytes, so a failure before they go is answered as any refusal and a
-     * small body keeps its length; a failure after they go cuts the answer short, with no terminal chunk (the plan's
-     * decision 4, accepted by the owner 2026-12-09: "An explicit end-of-answer status on lite's own API comes later
-     * (#171). legend-engine's door keeps the cut, to match its format."). A host that holds whole answers ({@link
-     * Buffered}) hands the body back whole: a text body (a JSON answer, {@link #openText}: the serving path's step 5,
-     * 2026-12-14) as its text, any other as its bytes. The stream is the host's: a route never closes it. A host's
-     * response is a class of the product's (the server's, {@link Buffered}): one the compatibility edge made would be a
-     * hook (AGENTS.md, the one-seam goal).
+     * small body keeps its length; a failure after they go cuts the answer short, with no terminal chunk. A host that
+     * holds whole answers ({@link Buffered}) hands the body back whole: a text body (a JSON answer, {@link #openText}:
+     * the serving path's step 5, 2026-12-14) as its text, any other as its bytes. The stream is the host's: a route
+     * never closes it. A host's response is a class of the product's (the server's, {@link Buffered}): one the
+     * compatibility edge made would be a hook (AGENTS.md, the one-seam goal).
      */
     public abstract static class Response {
 

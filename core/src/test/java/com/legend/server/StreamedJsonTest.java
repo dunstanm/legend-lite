@@ -200,6 +200,39 @@ final class StreamedJsonTest {
         }
     }
 
+    /** 200,000 rows as objects of a class, each its quotient, a late row's divisor zero: H2 reads a part at a
+     *  time, so the first objects have gone when the row is met. */
+    private static final String LATE = """
+            ###Pure
+            Class late4::Row { id: Integer[1]; r: Float[1]; }
+            ###Relational
+            Database late4::DB ( Table LATE ( ID BIGINT PRIMARY KEY, D BIGINT NOT NULL ) )
+            ###Mapping
+            Mapping late4::M ( *late4::Row: Relational {
+                ~primaryKey ([late4::DB]LATE.ID) ~mainTable [late4::DB]LATE
+                id: [late4::DB]LATE.ID, r: divide([late4::DB]LATE.ID, [late4::DB]LATE.D) } )
+            ###Connection
+            RelationalDatabaseConnection late4::Conn { store: late4::DB; type: H2; specification: LocalH2 {
+                testDataSetupSqls: ['DROP TABLE IF EXISTS LATE', 'CREATE TABLE LATE (ID BIGINT NOT NULL PRIMARY KEY, D BIGINT NOT NULL) AS SELECT X, CASE WHEN X = 150000 THEN 0 ELSE 1 END FROM SYSTEM_RANGE(1, 200000)'];
+            }; auth: DefaultH2; }
+            ###Runtime
+            Runtime late4::RT { mappings: [late4::M]; connections: [ late4::DB: [ db: late4::Conn ] ]; }
+            """;
+
+    @Test
+    @DisplayName("legend-engine's graph fetch in JSON whose database fails after its first objects went is cut with no"
+            + " ending of lite's: its text is no JSON value")
+    void legendEnginesGraphFetchThatFailsLateIsCut() throws IOException {
+        Wire.Answer cut = Wire.send(server.getPort(), "POST", "/api/pure/v1/execution/execute", engineBody(LATE,
+                "|late4::Row.all()->graphFetch(#{late4::Row{id,r}}#)->serialize(#{late4::Row{id,r}}#)"
+                        + "->from(late4::M, late4::RT)"));
+        String text = new String(cut.body(), StandardCharsets.UTF_8);
+        assertEquals("HTTP/1.1 200 OK", cut.statusLine(), text);
+        assertEquals("chunked, cut", cut.framing());
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> Json.parse(text));
+        assertFalse(text.contains("\"end\":\"failed\""), text.substring(text.length() - 200));
+    }
+
     @Test
     @DisplayName("a client whose connection fails as its answer is written ends its run as a client gone, its open"
             + " statements cancelled: every streamed answer of both doors, cut at its first byte, inside it and at its"
@@ -246,9 +279,14 @@ final class StreamedJsonTest {
 
     /** legend-engine's {@code execute} request for {@code query} over the bench's model. */
     private static String engineBody(String query) {
+        return engineBody(model, query);
+    }
+
+    /** legend-engine's {@code execute} request for {@code query} over {@code code}, a model's text. */
+    private static String engineBody(String code, String query) {
         Map<String, Object> text = new LinkedHashMap<>();
         text.put("_type", "text");
-        text.put("code", model);
+        text.put("code", code);
         return "{\"clientVersion\":\"vX_X_X\",\"function\":"
                 + com.legend.edge.PureV1Routes.grammarToJsonLambda(query, false).json() + ",\"model\":"
                 + Json.toCompact(text) + ",\"context\":{\"_type\":\"BaseExecutionContext\"}}";
