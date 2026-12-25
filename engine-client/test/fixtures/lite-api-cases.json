@@ -1259,6 +1259,49 @@
       }
     },
     {
+      "name": "a load whose batch says its business date: the marked ingest that names the same class is named to be sent back with it",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Pure\nClass t::BatchInfo { businessDate: StrictDate[1]; }\n###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly batchAttributesType=t::BatchInfo\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views autoTrigger=true batchAttributesType=t::BatchInfo\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "name": "trades.csv",
+                "size": 1234,
+                "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+              }
+            ],
+            "request": "eod-2026-12-22",
+            "attributes": {
+              "businessDate": "2026-12-24"
+            }
+          }
+        }
+      },
+      "answerIncludes": {
+        "next": {
+          "commands": [
+            {
+              "name": "t::Views",
+              "command": {
+                "refresh": {
+                  "ingest": "t::Views",
+                  "attributes": {
+                    "businessDate": "2026-12-24"
+                  }
+                }
+              },
+              "after": []
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "a refresh planned: a load whose rows the database computes, so it names no file",
       "op": "deployment/plan",
       "request": {

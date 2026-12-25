@@ -1146,7 +1146,10 @@ final class ArchitectureTest {
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
-            "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says of
+            // itself, which a refresh takes too, and which the answer's refreshes carry
+            "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String, "
+                    + "com.legend.json.Json$Obj)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
@@ -1155,7 +1158,7 @@ final class ArchitectureTest {
             // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): a refresh as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
-            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
+            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set, com.legend.json.Json$Obj)",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
             // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what follows
             // a command, read from the model beside its plan, asked by the server program's runner of one and by
@@ -1170,6 +1173,7 @@ final class ArchitectureTest {
             "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
+            "planner.DeploymentCommand$Refresh#attributes()", "com.legend.server.CommandRequest",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

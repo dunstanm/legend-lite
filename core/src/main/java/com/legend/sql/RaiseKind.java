@@ -105,6 +105,9 @@ public enum RaiseKind {
     TABLE_OF_ANOTHER_INGEST,
     /** A load whose request has landed with other files. Operand: the request's id. */
     REQUEST_LANDED_OTHERWISE,
+    /** A load whose request has landed with other batch attributes, or none, or some where it has none. Operand: the
+     *  request's id. */
+    REQUEST_LANDED_WITH_OTHER_ATTRIBUTES,
     /** A snapshot of no rows whose load does not say that it may be. Operand: its dataset. */
     SNAPSHOT_EMPTY,
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.

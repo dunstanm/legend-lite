@@ -90,6 +90,9 @@ public final class HistoryPlanner {
      *  same file says other rows. */
     private static final String FILE_READ = "file_read";
 
+    /** The SHA-256 of what a batch says of itself ({@link BatchDocument}), which its request again must say. */
+    private static final String ATTRIBUTES_DIGEST = "batch_attributes_digest";
+
     /** A view's row of {@link #METADATA} says what its batch was computed from, where a file's says its file and how
      *  it was read: its function, by the SHA-256 of the statement that answers its rows; how its rows are landed, as one
      *  text; and the batch read of each ingest. */
@@ -114,6 +117,13 @@ public final class HistoryPlanner {
      *  Refused by name where the deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DataRef> files,
             Set<String> mayBeEmpty, @Nullable String request) {
+        return load(ctx, deployment, ingest, files, mayBeEmpty, request, null);
+    }
+
+    /** {@link #load(ModelContext, String, String, Map, Set, String)}, its batch saying {@code attributes} of itself ({@link
+     *  BatchDocument}): the same request again with others is refused. */
+    static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DataRef> files,
+            Set<String> mayBeEmpty, @Nullable String request, Json.@Nullable Obj attributes) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
         List<String> datasets = DeploymentPlanner.landed(ctx, deployment).datasets().stream()
                 .filter(d -> d.ingest().equals(ingest)).map(DataProducts.Dataset::name).toList();
@@ -163,7 +173,8 @@ public final class HistoryPlanner {
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 l.file().digest() + " " + l.name()).sorted().toList())).hex();
-        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, WrittenTimes.zones(declared), id, request != null);
+        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, BatchDocument.of(ctx, ingest, attributes, "a load"),
+                WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
         ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
                 dialect);
         Batch batch = switch (landingOn(connection.databaseType())) {
@@ -240,12 +251,20 @@ public final class HistoryPlanner {
      * whose function may give no rows, which is refused of any other.
      */
     public static ExecutionPlan refresh(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty) {
+        return refresh(ctx, deployment, ingest, mayBeEmpty, null);
+    }
+
+    /** {@link #refresh(ModelContext, String, String, Set)}, its batch, where it lands one, saying {@code attributes} of
+     *  itself ({@link BatchDocument}). */
+    static ExecutionPlan refresh(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty,
+            Json.@Nullable Obj attributes) {
         try (var planning = com.legend.base.RunScope.plans("a refresh")) {
-            return refreshed(ctx, deployment, ingest, mayBeEmpty);
+            return refreshed(ctx, deployment, ingest, mayBeEmpty, attributes);
         }
     }
 
-    private static ExecutionPlan refreshed(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty) {
+    private static ExecutionPlan refreshed(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty,
+            Json.@Nullable Obj attributes) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
         List<String> views = DeploymentPlanner.landed(ctx, deployment).views().stream().filter(d -> d.ingest().equals(ingest))
                 .map(DataProducts.Dataset::name).toList();
@@ -300,8 +319,8 @@ public final class HistoryPlanner {
         }
         ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
                 dialect);
-        Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, List.copyOf(reads.held.values()), List.copyOf(
-                reads.read.values()));
+        Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"),
+                List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
         Batch batch = switch (landingOn(connection.databaseType())) {
             case LandingInSteps steps -> new InSteps(refresh, steps, dialect, target);
             case LandingInOneText text -> new InOneText(refresh, text, dialect, target, names);
@@ -906,15 +925,20 @@ public final class HistoryPlanner {
 
         List<Landing> landings();
 
-        /** A delivery: the clocks its files are written by, and the request they come with, the caller's own or not. */
-        record Delivery(String ingest, List<Landing> landings, List<String> zones, String request, boolean callersId)
-                implements Asked {
+        /** What the batch says of itself, or null. */
+        @Nullable BatchDocument document();
+
+        /** A delivery: the clocks its files are written by, the request they come with, the caller's own or not, and whether
+         *  its ingest {@code documents} its batches: the request again is then held to the document it landed with. */
+        record Delivery(String ingest, List<Landing> landings, @Nullable BatchDocument document, List<String> zones,
+                String request, boolean callersId, boolean documents) implements Asked {
         }
 
         /** A refresh of the ingest's views, each after the views it reads. {@code held}: the other ingests they read,
          *  each one's last batch held for the whole refresh. {@code read}: the tables they read beside the views', made
          *  where they are missing as the batches that fill them make them. */
-        record Refresh(String ingest, List<Landing> landings, List<Held> held, List<Kept> read) implements Asked {
+        record Refresh(String ingest, List<Landing> landings, @Nullable BatchDocument document, List<Held> held,
+                List<Kept> read) implements Asked {
         }
     }
 
@@ -1067,7 +1091,8 @@ public final class HistoryPlanner {
         final Stream<SqlExpr.Case.When> misplaced() {
             Stream<SqlExpr.Case.When> anothers = landings.stream().flatMap(this::notItsOwn);
             return switch (asked) {
-                case Asked.Delivery d -> Stream.concat(anothers, Stream.of(landedOtherwise(d)));
+                case Asked.Delivery d -> Stream.concat(Stream.concat(anothers, Stream.of(landedOtherwise(d))),
+                        d.documents() ? Stream.of(saidOtherwise(d)) : Stream.of());
                 case Asked.Refresh r -> anothers;
             };
         }
@@ -1156,6 +1181,14 @@ public final class HistoryPlanner {
             SqlExpr these = landings.stream().map(l -> landed(d, itsFile(l))).reduce(Batch::and).orElseThrow();
             return new SqlExpr.Case.When(and(landed(d, named()), not(these)), SqlExpr.Call.of(SqlFn.ERROR,
                     new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_OTHERWISE, List.of(text(d.request())))));
+        }
+
+        /** This request has landed, and its batch did not say of itself what this delivery says of it. */
+        private SqlExpr.Case.When saidOtherwise(Asked.Delivery d) {
+            SqlExpr said = EqSame.ofThePlansOwn(SqlExpr.Call.of(SqlFn.COALESCE, member("batch_source_info",
+                    ATTRIBUTES_DIGEST), text("")), text(d.document() == null ? "" : d.document().digest()));
+            return new SqlExpr.Case.When(landed(d, and(named(), not(said))), SqlExpr.Call.of(SqlFn.ERROR,
+                    new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_WITH_OTHER_ATTRIBUTES, List.of(text(d.request())))));
         }
 
         /** The row {@code m} of {@link #METADATA} says that {@code l}'s file landed in its table. */
@@ -1432,6 +1465,13 @@ public final class HistoryPlanner {
                         text(v.landed()), text(READ), new SqlExpr.JsonObject(v.reads().stream().flatMap(of -> Stream.of(
                                 text(of), batchRead(of))).toList())));
             }
+            List<SqlExpr> more = new ArrayList<>(List.of(text(INGEST), text(ingest), text(DATASET), text(l.table().table())));
+            BatchDocument document = asked.document();
+            if (document != null) {
+                file.addAll(List.of(text(ATTRIBUTES_DIGEST), text(document.digest())));
+                more.addAll(List.of(text(IngestDefinition.RECORDED_ATTRIBUTES), new SqlExpr.Cast(text(document.text()),
+                        SqlType.Scalar.JSON, SqlExpr.Reason.CARRIER)));
+            }
             // a delivery's request; a refresh has none, what it lands being told by its function and what it read
             SqlExpr request = switch (asked) {
                 case Asked.Delivery d -> text(d.request());
@@ -1446,8 +1486,7 @@ public final class HistoryPlanner {
                     value("table_batch_id", SqlType.Scalar.BIGINT, number()),
                     value("ingest_request_id", SqlType.Scalar.VARCHAR, request),
                     value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(file)),
-                    value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
-                            text(ingest), text(DATASET), text(l.table().table())))),
+                    value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(more)),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(
                             text("incomingRecordCount"), counts.brought(), text("rowsInserted"), counts.inserted(),
                             text("rowsUpdated"), counts.updated(), text("rowsDeleted"), none(), text("rowsTerminated"),

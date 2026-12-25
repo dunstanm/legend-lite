@@ -223,6 +223,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'REQUEST_LANDED_OTHERWISE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other files: another delivery needs an id of its own', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'REQUEST_LANDED_WITH_OTHER_ATTRIBUTES': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other batch attributes, and a batch\'s record is never changed: a delivery that is new needs an id of its own (--request)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'SNAPSHOT_EMPTY': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
     ],

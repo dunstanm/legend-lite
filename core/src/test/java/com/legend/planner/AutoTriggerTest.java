@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.json.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -80,11 +81,11 @@ class AutoTriggerTest {
             views("Undeployed", MARKED, "Feed.D"));
 
     private static DeploymentCommand load(String ingest) {
-        return new DeploymentCommand.Load("t::" + ingest, Map.of(), Set.of(), null);
+        return new DeploymentCommand.Load("t::" + ingest, Map.of(), Set.of(), null, null);
     }
 
     private static DeploymentCommand refresh(String ingest) {
-        return new DeploymentCommand.Refresh("t::" + ingest, Set.of());
+        return new DeploymentCommand.Refresh("t::" + ingest, Set.of(), null);
     }
 
     /** What follows {@code command}, each as its name and what it is after. */
@@ -92,7 +93,7 @@ class AutoTriggerTest {
         DeploymentCommand.Next next = DeploymentCommand.next(ctx, "t::On", command);
         assertNull(next.refused());
         return next.commands().stream().map(f -> {
-            assertEquals(new DeploymentCommand.Refresh(f.name(), Set.of()), f.command());
+            assertEquals(new DeploymentCommand.Refresh(f.name(), Set.of(), null), f.command());
             return f.name().substring(3) + " " + f.after().stream().map(a -> a.substring(3)).toList();
         }).toList();
     }
@@ -143,6 +144,38 @@ class AutoTriggerTest {
         ModelContext again = model("t::One, t::Two, t::Hand", views("One", MARKED, "Feed.D", "Two.V0"),
                 views("Two", MARKED, "Hand.V0"), views("Hand", "", "One.V0"));
         assertEquals(List.of("Two []", "One [Two]"), next(again, refresh("One")));
+    }
+
+    /** What the command's batch says of itself goes with each refresh whose ingest names the same class, whatever is
+     *  between them, and with no other. */
+    @Test
+    void whatABatchSaysOfItselfGoesOnToTheIngestsOfItsClass() {
+        String said = " batchAttributesType=t::Info";
+        ModelContext ctx = Compiler.compileModel("""
+                ###Pure
+                Class t::Info { day: StrictDate[1]; }
+                Class t::Else { day: StrictDate[1]; }
+                ###Lakehouse
+                Ingest t::Feed Delta<CSV> writeMode=AppendOnly%s
+                [ D( ID: BigInt[1], N: BigInt ); ]
+                %s
+                Deployment t::On { deploys: [ t::Feed, t::Same, t::None, t::Other, t::Last ]; history: t::History; }
+                ###Relational
+                Database t::DB ( )
+                ###Connection
+                RelationalDatabaseConnection t::History
+                { store: t::DB; type: DuckDB; specification: DuckDB { path: '/tmp/x.duckdb'; }; auth: Test; }
+                """.formatted(said, views("Same", MARKED + said, "Feed.D") + views("None", MARKED, "Same.V0")
+                        + views("Other", MARKED + " batchAttributesType=t::Else", "Feed.D")
+                        + views("Last", MARKED + said, "None.V0")));
+        Json.Obj day = Json.parseObject("{\"day\": \"2026-12-24\"}");
+        for (DeploymentCommand command : List.of(new DeploymentCommand.Load("t::Feed", Map.of(), Set.of(), null, day),
+                new DeploymentCommand.Refresh("t::Same", Set.of(), day))) {
+            for (DeploymentCommand.Follower f : DeploymentCommand.next(ctx, "t::On", command).commands()) {
+                assertEquals(f.name().equals("t::Same") || f.name().equals("t::Last") ? day : null,
+                        f.command().attributes(), f.name());
+            }
+        }
     }
 
     /** What a view reads is found wherever its function reads it: through a store, an access point and a function. */

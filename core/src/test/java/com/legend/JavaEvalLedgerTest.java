@@ -891,6 +891,11 @@ class JavaEvalLedgerTest {
                     // a load or a refresh goes on to, the marked ingests in the order of what their views read -- model
                     // text in, names out, no row and no value: whether one is behind is its own refresh's to find
                     "AutoTrigger.java",
+                    // 2026-12-25 (the same design's step 4): what a batch says of itself, a document given with the command
+                    // that lands it, held to the class its ingest names before anything is planned -- a command's own words
+                    // in, refused or written out as one text for the statement that records the batch; no row, and nothing
+                    // computed from it: the database reads it
+                    "BatchDocument.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one

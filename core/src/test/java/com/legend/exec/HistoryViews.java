@@ -401,6 +401,29 @@ abstract class HistoryViews {
         assertEquals(List.of("ID,N", "b,2"), p.query("|#I{t::More.W}#->latest()->select(~[ID, N])"));
     }
 
+    /** What a refresh is given to say of its batch is kept in each view's record; one that lands nothing keeps none. */
+    @Test
+    void aRefreshKeepsWhatItSaysOfItsBatch() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Feed", FEED, "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]"),
+                new HistoryLoads.Declared("t::Views", "batchAttributesType=t::Info", "[ V( |#I{t::Feed.T}#->latest()"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")),
+                "###Pure\nClass t::Info { day: StrictDate[1]; }\n");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\n");
+        assertEquals(List.of("V,1,false,1,1,0,0,t::Feed 1"), p.run(dated("2026-12-24")));
+        assertEquals(List.of("V,1,true,1,1,0,0,t::Feed 1"), p.run(dated("2026-12-25")));
+        assertEquals(List.of("table_batch_id,day", "1,2026-12-24"), p.query("|#I{t::Views.V|metadata}#->extend(~day:"
+                + " r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).day)->select(~[table_batch_id, day])"));
+    }
+
+    private static DeploymentCommand dated(String day) {
+        return new DeploymentCommand.Refresh("t::Views", Set.of(), com.legend.json.Json.parseObject("{\"day\": \"" + day
+                + "\"}"));
+    }
+
     /** A load goes on to the marked ingests whose views read it: one whose view gives a key twice leaves nothing and undoes
      *  nothing, what reads its views is passed by, and the rest is refreshed; the next load brings both up. */
     @Test
@@ -433,7 +456,7 @@ abstract class HistoryViews {
         List<String> said = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         DeploymentCommand.Next next = DeploymentCommand.next(p.ctx, "t::Deployed", new DeploymentCommand.Load("t::Feed",
-                Map.of(), Set.of(), null));
+                Map.of(), Set.of(), null, null));
         boolean landed = CommandRun.goOn(next.commands().stream().map(f -> new CommandRun.Follower(f.name(), f.after(),
                 () -> p.refresh(f.command().ingest()).forEach(line -> said.add(f.name() + ": " + line)))).toList(),
                 (name, why) -> {

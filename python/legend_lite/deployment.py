@@ -49,19 +49,24 @@ def load(
     *,
     request: str | None = None,
     may_be_empty: Iterable[str] = (),
+    attributes: Mapping[str, Any] | None = None,
     opens: Callable[[], Any] | None = None,
 ) -> Rows:
     """A delivery of ``ingest`` landed as its next batch: ``files``, each of its datasets' file by its path. A row for each
     dataset: the batch it is, whether it had landed already, how many rows came and how many were added, changed or ended.
 
     ``request`` is the delivery's id: one that has landed lands nothing again, and is refused with other files. It is made
-    of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows. ``opens`` opens the
-    session, a DuckDB connection of its own, closed when the load ends; without it, the file the model names is opened."""
+    of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows.
+    ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say, a document of the class its
+    ingest names (``batchAttributesType``), kept in its record; refused where it does not fit, and where the delivery has
+    landed with another. ``opens`` opens the session, a DuckDB connection of its own, closed when the load ends; without it, the file the model names is opened."""
     held = {dataset: Path(path) for dataset, path in files.items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     asked: dict[str, Any] = {"ingest": ingest, "files": said, "mayBeEmpty": list(may_be_empty)}
     if request is not None:
         asked["request"] = request
+    if attributes is not None:
+        asked["attributes"] = dict(attributes)
     by_digest = {file["digest"]: held[file["dataset"]] for file in said}
     return _run(model, deployment, {"load": asked}, by_digest, opens)
 
@@ -72,11 +77,15 @@ def refresh(
     ingest: str,
     *,
     may_be_empty: Iterable[str] = (),
+    attributes: Mapping[str, Any] | None = None,
     opens: Callable[[], Any] | None = None,
 ) -> Rows:
     """``ingest``'s materialized views worked out from what has landed, their new rows its next batch: a row for each view,
-    as a load answers one for each dataset. Nothing lands where nothing they read has changed."""
-    asked = {"ingest": ingest, "mayBeEmpty": list(may_be_empty)}
+    as a load answers one for each dataset. Nothing lands where nothing they read has changed. ``attributes`` as a
+    load's."""
+    asked: dict[str, Any] = {"ingest": ingest, "mayBeEmpty": list(may_be_empty)}
+    if attributes is not None:
+        asked["attributes"] = dict(attributes)
     return _run(model, deployment, {"refresh": asked}, {}, opens)
 
 

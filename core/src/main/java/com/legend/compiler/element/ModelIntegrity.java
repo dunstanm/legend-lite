@@ -66,6 +66,13 @@ final class ModelIntegrity {
         model.ingestErrors().forEach((fqn, msg) -> withElement(fqn, () -> {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, msg);
         }, wallSink));
+        model.ingests().filter(fresh).forEach(ingest -> withElement(ingest.qualifiedName(), () -> {
+            String attributes = ingest.ingest().batchAttributesType();
+            if (attributes != null && model.findClass(attributes).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", attributes));
+            }
+        }, wallSink));
         model.classes().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
                 () -> checkClass(cd, classifier, functions, model), wallSink));
         checkInheritanceAcyclic(model, classifier, wallSink, fresh);

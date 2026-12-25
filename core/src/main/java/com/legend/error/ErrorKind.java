@@ -166,6 +166,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the request's id]: lite's own. */
     REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
             + " its own")),
+    /** [the request's id]: lite's own. */
+    REQUEST_LANDED_WITH_OTHER_ATTRIBUTES(Form.of(1, "the request %1$s has landed with other batch attributes, and a batch's"
+            + " record is never changed: a delivery that is new needs an id of its own (--request)")),
     /** [the dataset]: lite's own. */
     SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)")),
     /** [the dataset]: lite's own. */

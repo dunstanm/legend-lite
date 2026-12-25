@@ -2073,6 +2073,9 @@ public final class Protocol {
                           /** whether a load or a refresh of what its views read goes on to refresh them; null when
                            *  unwritten, which is no */
                           @com.legend.base.Nullable Boolean autoTrigger,
+                          /** the class of the document a batch may say of itself (its business date); null when it
+                           *  takes none */
+                          @com.legend.base.Nullable String batchAttributesType,
                           List<PIngestDataset> datasets,
                           @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements Element {
@@ -2080,10 +2083,10 @@ public final class Protocol {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
 
-        /** This ingest with {@code datasets} in place of its own (the name resolver's rewrite of their functions). */
-        public PIngest withDatasets(List<PIngestDataset> datasets) {
+        /** This ingest with these in place of its own (the name resolver's rewrite to full paths). */
+        public PIngest withNames(@com.legend.base.Nullable String batchAttributesType, List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
-                    autoTrigger, datasets, sourceInformation);
+                    autoTrigger, batchAttributesType, datasets, sourceInformation);
         }
     }
 

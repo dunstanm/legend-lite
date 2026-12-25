@@ -163,6 +163,10 @@ export interface FileLoadRequest {
   readonly into: { readonly table: string } | { readonly model: string; readonly database: string; readonly schema: string; readonly table: string };
 }
 
+/** What a batch says of itself, its business date say: a document of the class its ingest names (`batchAttributesType`),
+ *  kept in the batch's record. */
+export type BatchAttributes = Readonly<Record<string, unknown>>;
+
 /**
  * A COMMAND ON A DEPLOYMENT, as the planner is asked for its plan (lite's API's deployment/plan): a load of an ingest's
  * files, a refresh of its views, or a deploy of the access points. A file is said by its name, its size and its SHA-256:
@@ -177,9 +181,10 @@ export type DeploymentCommand =
       readonly mayBeEmpty?: readonly string[];
       /** The delivery's id: made of its files' digests where none is said. */
       readonly request?: string;
+      readonly attributes?: BatchAttributes;
     };
   }
-  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[] } }
+  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[]; readonly attributes?: BatchAttributes } }
   | { readonly deploy: Readonly<Record<string, never>> };
 
 /** The planner's answer for a command: its plan, and what its run goes on to once that has landed. */

@@ -279,6 +279,10 @@ final class TailEmitter {
         if (g.autoTrigger() != null) {
             b.append(",\"autoTrigger\":").append(g.autoTrigger());
         }
+        if (g.batchAttributesType() != null) {
+            b.append(",\"batchAttributesType\":");
+            ProtocolEmitter.str(b, g.batchAttributesType());
+        }
         if (g.datasetGroup() != null) {
             b.append(",\"datasetGroup\":");
             ProtocolEmitter.str(b, g.datasetGroup());

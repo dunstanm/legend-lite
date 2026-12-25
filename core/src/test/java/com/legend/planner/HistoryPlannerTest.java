@@ -223,6 +223,62 @@ class HistoryPlannerTest {
         }
     }
 
+    /** What a batch says of itself is held to the class its ingest names, member by member, each refusal by its name; one
+     *  document is one text, however its members are ordered; and an ingest that names no class takes none. */
+    @Test
+    void whatABatchSaysOfItselfIsOfItsIngestsClass() {
+        String classes = """
+                ###Pure
+                Enum t::Session { OPEN, CLOSE }
+                Class t::Source { system: String[1]; }
+                Class t::Info
+                {
+                  day: StrictDate[1]; at: DateTime[0..1]; upTo: Date[0..1]; session: t::Session[0..1]; rows: Integer[0..1];
+                  rate: Float[0..1]; fee: Decimal[0..1]; last: Boolean[0..1]; source: t::Source[0..1]; desks: String[*];
+                  two: Integer[0..2]; time: StrictTime[0..1];
+                }
+                """;
+        ModelContext ctx = model(classes + "###Lakehouse\n" + appended(TRADES).replace(" [", " batchAttributesType=t::Info ["),
+                "t::Trades", "t::File");
+        for (String fits : List.of("{'day': '2026-12-24'}", "{'day': '2026-12-24', 'at': null}",
+                "{'at': '2026-12-24T17:30:00Z', 'day': '2026-12-24', 'upTo': '2026-12-24T17:30', 'session': 'CLOSE', 'rows': 7,"
+                        + " 'rate': 1, 'fee': 0.10, 'last': true, 'source': {'system': 'x'}, 'desks': [], 'two': [1, 2]}")) {
+            assertTrue(document(ctx, fits) != null, fits);
+        }
+        assertEquals("{\"day\":\"2026-12-24\",\"rows\":7}", document(ctx, "{'rows': 7, 'at': null, 'day': '2026-12-24'}").text());
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("{}", "it says no day, which a t::Info always has");
+        refused.put("{'day': null}", "it says no day, which a t::Info always has");
+        refused.put("{'day': '2026-12-24', 'dya': 1}", "t::Info has no property dya (it has day, at, upTo, session,");
+        refused.put("{'day': '24/12/2026'}", "day is \"24/12/2026\", which is no StrictDate (\"2026-12-24\")");
+        refused.put("{'day': '2026-02-30'}", "day is \"2026-02-30\", which is no StrictDate");
+        refused.put("{'day': 20261224}", "day is 20261224, which is no StrictDate");
+        refused.put("{'day': '2026-12-24', 'at': '2026-12-24'}", "at is \"2026-12-24\", which is no DateTime");
+        refused.put("{'day': '2026-12-24', 'session': 'NOON'}", "session is \"NOON\", which is no ");
+        refused.put("{'day': '2026-12-24', 'rows': 1.5}", "rows is 1.5, which is no Integer");
+        refused.put("{'day': '2026-12-24', 'rate': '1'}", "rate is \"1\", which is no Float");
+        refused.put("{'day': '2026-12-24', 'last': 1}", "last is 1, which is no Boolean");
+        refused.put("{'day': '2026-12-24', 'source': 'x'}", "source is \"x\", which is no t::Source");
+        refused.put("{'day': '2026-12-24', 'source': {}}", "it says no source.system, which a t::Source always has");
+        refused.put("{'day': '2026-12-24', 'desks': 'x'}", "desks is \"x\", which is no list of String");
+        refused.put("{'day': '2026-12-24', 'two': [1, 2, 3]}", "two has 3 values, not 0 to 2");
+        refused.put("{'day': '2026-12-24', 'time': '10:00:00'}", "time is of the type StrictTime, which no batch attribute is");
+        refused.forEach((given, words) -> {
+            String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> document(ctx, given), given)
+                    .getMessage());
+            assertTrue(said.startsWith("a load of t::Trades gives batch attributes that are no t::Info: ") && said.contains(
+                    words), said);
+        });
+        assertEquals("a load of t::Trades gives its batch attributes, and the ingest names no class for them"
+                + " (batchAttributesType=...)", assertThrows(IllegalArgumentException.class, () -> document(model(appended(
+                        TRADES), "t::Trades", "t::File"), "{'day': '2026-12-24'}")).getMessage());
+    }
+
+    private static BatchDocument document(ModelContext ctx, String said) {
+        return java.util.Objects.requireNonNull(BatchDocument.of(ctx, "t::Trades", com.legend.json.Json.parseObject(
+                said.replace('\'', '"')), "a load"));
+    }
+
     /** What an ingest says of its files' layout that lite cannot follow, on each database alike, what one database's reader
      *  cannot, and what all can. */
     @Test

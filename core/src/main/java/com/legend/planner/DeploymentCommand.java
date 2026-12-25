@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.json.Json;
 
 import java.util.List;
 import java.util.Map;
@@ -19,25 +20,28 @@ import java.util.Set;
  */
 public sealed interface DeploymentCommand {
 
-    /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them. */
-    record Load(String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty, @Nullable String request)
-            implements DeploymentCommand {
+    /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them; {@code
+     *  attributes}: what the batch says of itself ({@link BatchDocument}), or null. */
+    record Load(String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty, @Nullable String request,
+            Json.@Nullable Obj attributes) implements DeploymentCommand {
     }
 
     /** The deployment's access points deployed as views and functions ({@link AccessPointPlanner#deploy}). */
     record Deploy() implements DeploymentCommand {
     }
 
-    /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them. */
-    record Refresh(String ingest, Set<String> mayBeEmpty) implements DeploymentCommand {
+    /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them;
+     *  {@code attributes} as a load's. */
+    record Refresh(String ingest, Set<String> mayBeEmpty, Json.@Nullable Obj attributes) implements DeploymentCommand {
     }
 
     /** The plan that does {@code command} on {@code deployment}. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
         return switch (command) {
-            case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
+            case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request(),
+                    l.attributes());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
-            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty());
+            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty(), r.attributes());
         };
     }
 
@@ -45,9 +49,9 @@ public sealed interface DeploymentCommand {
      *  {@code autoTrigger=true} whose views read what it lands ({@link AutoTrigger}). */
     static Next next(ModelContext ctx, String deployment, DeploymentCommand command) {
         return switch (command) {
-            case Load l -> AutoTrigger.next(ctx, deployment, l.ingest(), false);
+            case Load l -> AutoTrigger.next(ctx, deployment, l.ingest(), false, l.attributes());
             case Deploy d -> Next.NOTHING;
-            case Refresh r -> AutoTrigger.next(ctx, deployment, r.ingest(), true);
+            case Refresh r -> AutoTrigger.next(ctx, deployment, r.ingest(), true, r.attributes());
         };
     }
 
