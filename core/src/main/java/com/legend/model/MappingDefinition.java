@@ -453,53 +453,38 @@ public record MappingDefinition(
      * every constructor/copy-helper caller is construction-time).
      * Null on non-relational and protocol-sourced bindings.
      *
-     * SEALED AND TOTAL: {@link Table} (physical main source) or
-     * {@link Json} (a JsonModelConnection-backed set &mdash; the source
-     * is a URL). There is NO unknown variant (user ruling 2026-08-30):
+     * TOTAL, there is NO unknown variant (user ruling 2026-08-30):
      * the pre-lift placeholder lives on the phase type
      * ({@link CleanSheetMappingDefinition}); a clean-sheet binding that
      * shares its source through chained user functions derives the
-     * Table the chain bottoms out at (the stamper FOLLOWS the chain at
+     * table the chain bottoms out at (the stamper FOLLOWS the chain at
      * Phase E, cycle-guarded); everything else &mdash; unknown ref
      * target, a root that never reaches a store access &mdash; THROWS,
      * riding the per-element wall sink in tolerant builds.
+     *
+     * @param database              main source's database FQN
+     * @param table                 resolved main table (explicit
+     *                              {@code ~mainTable} or the
+     *                              engine-parity inference &mdash; the
+     *                              SAME call the synthesis makes)
+     * @param aggregationAwareMain  dispatch flag: this set is the
+     *                              AggregationAware main (same species
+     *                              as {@code root})
+     * @param enumColumns           per-column enum-mapping id spellings
+     *                              (serialization metadata; the decode
+     *                              SEMANTICS live in the function body)
      */
-    public sealed interface RelationalSource
-            permits RelationalSource.Table, RelationalSource.Json {
-
-        /**
-         * @param database              main source's database FQN
-         * @param table                 resolved main table (explicit
-         *                              {@code ~mainTable} or the
-         *                              engine-parity inference &mdash; the
-         *                              SAME call the synthesis makes)
-         * @param aggregationAwareMain  dispatch flag: this set is the
-         *                              AggregationAware main (same species
-         *                              as {@code root})
-         * @param enumColumns           per-column enum-mapping id spellings
-         *                              (serialization metadata; the decode
-         *                              SEMANTICS live in the function body)
-         */
-        record Table(
-                String database,
-                String table,
-                boolean aggregationAwareMain,
-                List<EnumColumn> enumColumns) implements RelationalSource {
-            public Table {
-                Objects.requireNonNull(database, "database");
-                Objects.requireNonNull(table, "table");
-                enumColumns = enumColumns == null ? List.of()
-                        : List.copyOf(enumColumns);
-            }
+    public record RelationalSource(
+            String database,
+            String table,
+            boolean aggregationAwareMain,
+            List<EnumColumn> enumColumns) {
+        public RelationalSource {
+            Objects.requireNonNull(database, "database");
+            Objects.requireNonNull(table, "table");
+            enumColumns = enumColumns == null ? List.of()
+                    : List.copyOf(enumColumns);
         }
-
-        /** JsonModelConnection-backed set: the source is a URL. */
-        record Json(String url) implements RelationalSource {
-            public Json {
-                Objects.requireNonNull(url, "url");
-            }
-        }
-
     }
 
     /** A column's declared enum-mapping id ({@code prop: EnumerationMapping

@@ -201,7 +201,8 @@ Probes beside the tests, on both compilers, to see what group I is: a Pure set W
 - The set lite adds for a class a runtime binds through a JSON connection takes the class's default id; where a set
   the model keeps has that id, lite (400): `Duplicated class mappings found with ID 'p_Firm' in mapping 'p::M'`. Three
   models: an included mapping's unnamed set of the class; another class's set named `p_Firm`; a runtime that lists
-  a mapping and its include, binding a class neither maps.
+  a mapping and its include, binding a class neither maps. **All three compile since 2026-12-24:** lite adds no set
+  for a JSON connection; the reader takes the class's data from the runtime.
 - A line of a relational set naming a milestoned class's property by its edge point (`deskAllVersions`, the name
   legend-pure generates for all its versions). Lite (400): `PropertyMapping 'deskAllVersions' references property
   not declared on class 'model::Person'`. Inside an embedded mapping, on an association mapping's line and in an
