@@ -157,6 +157,10 @@ public enum ErrorKind implements ErrorCode {
             + " digits than a double keeps")),
     /** [the file, the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(2, "the file '%1$s': two of its rows have the same %2$s")),
+    /** [the address]: lite's own. */
+    FILE_NOT_THERE(Form.of(1, "there is no file at '%1$s'")),
+    /** [the address]: lite's own. */
+    FILE_REPLACED(Form.of(1, "the file '%1$s' was replaced while it was read: load it again")),
     /** [the zone]: lite's own. */
     TIME_ZONE_NOT_KNOWN(Form.of(1, "the database has no time zone named %1$s")),
     /** [the table], or [the table, where its batches would be recorded]: lite's own. */

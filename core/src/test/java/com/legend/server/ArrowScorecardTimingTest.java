@@ -91,15 +91,11 @@ final class ArrowScorecardTimingTest {
         Http.Response warm = Http.post(server.getPort(), "/api/lite/v1/query/run", body, null);
         assertEquals(200, warm.status(), warm.status() + ": " + warm.text());
 
-        // the first byte's share of one request's time (the median of five)
-        long[] share = new long[5];
+        // one request's time (the median of five)
         long[] http = new long[5];
-        for (int i = 0; i < share.length; i++) {
-            Http.Response r = Http.post(server.getPort(), "/api/lite/v1/query/run", body, null);
-            share[i] = r.firstByteNanos() * 100 / r.lastByteNanos();
-            http[i] = r.lastByteNanos();
+        for (int i = 0; i < http.length; i++) {
+            http[i] = answered(body).lastByteNanos();
         }
-        card.put("arrow.first_byte_x100", ArrowScorecardTest.median(share));
 
         // the reference: the raw JDBC read of the same rows, a getter per cell (the median of five). The server keeps
         // the file open read-only between requests (the serving path's D27), and the driver refuses a connection in
@@ -153,22 +149,35 @@ final class ArrowScorecardTimingTest {
         long whole = ArrowScorecardTest.Bench.allocatedByOthers() - start;
         card.put("arrow.run_ahead_x100", ahead[0] * 100 / whole);
 
-        // the first byte's share of a JSON request's time, beside Arrow's (the serving path's step 5: the same query's
-        // answer in JSON, written as the run makes it), measured as Arrow's after one request to warm the JSON writer
-        String json = ArrowScorecardTest.Bench.request(model, "json");
-        Http.Response warmJson = Http.post(server.getPort(), "/api/lite/v1/query/run", json, null);
-        assertEquals(200, warmJson.status(), warmJson.status() + ": " + warmJson.text());
-        long[] jsonShare = new long[5];
-        for (int i = 0; i < jsonShare.length; i++) {
-            Http.Response r = Http.post(server.getPort(), "/api/lite/v1/query/run", json, null);
-            assertTrue(r.status() == 200 && r.complete(), "a JSON request: " + r.status() + ", whole " + r.complete());
-            jsonShare[i] = r.firstByteNanos() * 100 / r.lastByteNanos();
-        }
-        card.put("json.first_byte_x100", ArrowScorecardTest.median(jsonShare));
+        // how soon each format's first byte comes
+        card.put("arrow.first_byte_to_one_row_x100", firstByteToOneRow("arrow"));
+        card.put("json.first_byte_to_one_row_x100", firstByteToOneRow("json"));
 
         assertEquals(new TreeSet<>(ArrowScorecardTest.TIMED), new TreeSet<>(card.keySet()),
                 "the timing card measures every timing row and no other");
         ArrowScorecardTest.report("arrow-scorecard-timing", card);
+    }
+
+    /** The first byte of every bench row's answer in {@code format}, over the whole time of one row's, times 100. Each is
+     *  the fastest of fifteen, the two asked in turn, so the machine's speed is in both and the rest of the long answer
+     *  in neither. Unsorted, so the database can hand over its first rows at once. */
+    private static long firstByteToOneRow(String format) throws IOException {
+        String every = ArrowScorecardTest.Bench.request(model, format, "");
+        String one = ArrowScorecardTest.Bench.request(model, format, "->filter(r|$r.id == 5)");
+        long first = Long.MAX_VALUE;
+        long whole = Long.MAX_VALUE;
+        for (int i = 0; i < 15; i++) {
+            first = Math.min(first, answered(every).firstByteNanos());
+            whole = Math.min(whole, answered(one).lastByteNanos());
+        }
+        return first * 100 / whole;
+    }
+
+    /** {@code body} asked of {@code query/run} over HTTP, its answer whole. */
+    private static Http.Response answered(String body) throws IOException {
+        Http.Response r = Http.post(server.getPort(), "/api/lite/v1/query/run", body, null);
+        assertTrue(r.status() == 200 && r.complete(), r.status() + ", whole " + r.complete() + ": " + r.text());
+        return r;
     }
 
     /** The raw JDBC read of the bench rows in the query's order, a getter per cell: its time in nanoseconds. */

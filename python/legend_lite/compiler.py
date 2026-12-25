@@ -127,6 +127,7 @@ OPERATIONS = {
     "query/print": "lite_query_print",
     "query/type": "lite_query_type",
     "query/plan": "lite_query_plan",
+    "deployment/plan": "lite_deployment_plan",
     "model/createClass": "lite_model_create_class",
     "model/createAssociation": "lite_model_create_association",
     "model/createDataSpace": "lite_model_create_data_space",
@@ -240,6 +241,19 @@ def plan(model: str, tree: Tree, runtime: str) -> Plan:
     """A relation query planned against ``model`` through ``runtime`` (``query/plan``): lite's plan, which is data -- its
     SQL, its parameters' slots and its columns (``read_plan_data``)."""
     return read_plan_data(operation("query/plan", {"model": model, "query": tree, "runtime": runtime})["plan"])
+
+
+def deployment_plan(model: str, deployment: str, command: dict[str, Any]) -> dict[str, Any]:
+    """The plan that does ``command`` on ``deployment`` (``deployment/plan``), as data: the one the command line runs.
+    ``command`` is ``{"load": {"ingest", "files", "mayBeEmpty"?, "request"?}}``, each file ``{"dataset", "name", "size",
+    "digest"}``, its digest the SHA-256 of its bytes in lowercase hex; ``{"refresh": {"ingest", "mayBeEmpty"?}}``; or
+    ``{"deploy": {}}``."""
+    return operation("deployment/plan", {"model": model, "deployment": deployment, "command": command})["plan"]
+
+
+def command_plan(model: str, deployment: str, command: dict[str, Any]) -> PlanText:
+    """``deployment_plan``'s plan as the hosts' runner takes one (``_runs.run_command``)."""
+    return plan_from_answer(_json.dumps(deployment_plan(model, deployment, command)))
 
 
 def read_plan_data(plan: dict[str, Any]) -> Plan:

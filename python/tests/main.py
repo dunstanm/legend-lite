@@ -14,9 +14,13 @@ assert _runfiles is not None, "run under Bazel: its runfiles hold what this read
 files = _runfiles
 for name in (
     "LEGEND_LITE_LIBRARY",
+    "LEGEND_LITE_CORPUS_COMMANDS",
+    "LEGEND_LITE_CORPUS_COMMANDS_MODEL",
     "LEGEND_LITE_CORPUS_MODEL",
     "LEGEND_LITE_CORPUS_QUERIES",
+    "LEGEND_LITE_DEPLOYMENT_CASES",
     "LEGEND_LITE_JVM_ANSWERS",
+    "LEGEND_LITE_JVM_COMMAND_ANSWERS",
     "LEGEND_LITE_WHEEL",
     "LEGEND_LITE_DEPENDENCY_WHEELS",
     "LEGEND_LITE_SITE",

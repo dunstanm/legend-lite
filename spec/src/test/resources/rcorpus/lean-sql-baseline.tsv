@@ -53,7 +53,7 @@ corpus	DuckDB	meta::relational::tests::advanced::forced::structure	4	3326	92073	
 corpus	DuckDB	meta::relational::tests::advanced::forcedselfjoin	1	1058	23131	4	0	0
 corpus	DuckDB	meta::relational::tests::advanced::resultSourcing	23	70015	241808	5	15735	0
 corpus	DuckDB	meta::relational::tests::advanced::structure	20	13208	367272	42	0	0
-corpus	DuckDB	meta::relational::tests::aggregationAware::testRewrite::objectGroupBy	13	7242	133293	11	237	0
+corpus	DuckDB	meta::relational::tests::aggregationAware::testRewrite::objectGroupBy	13	7311	134309	11	237	0
 corpus	DuckDB	meta::relational::tests::aggregationAware::testRewriteAsNOP::nonAggregationAware	8	1914	44541	0	78	0
 corpus	DuckDB	meta::relational::tests::aggregationAware::testRewriteAsNOP::nonGroupBy	7	1426	35346	0	0	0
 corpus	DuckDB	meta::relational::tests::database	0	0	0	0	0	0
@@ -118,7 +118,7 @@ corpus	DuckDB	meta::relational::tests::mapping::modelJoin::advanced	48	30905	291
 corpus	DuckDB	meta::relational::tests::mapping::modelJoin::milestoning	18	17082	150605	25	722	0
 corpus	DuckDB	meta::relational::tests::mapping::modelJoin::simple	20	8969	85179	8	0	0
 corpus	DuckDB	meta::relational::tests::mapping::modelJoin::union	8	6219	58518	8	949	0
-corpus	DuckDB	meta::relational::tests::mapping::multigrain	5	1801	48640	4	0	0
+corpus	DuckDB	meta::relational::tests::mapping::multigrain	5	1714	43422	4	0	0
 corpus	DuckDB	meta::relational::tests::mapping::propertyfunc::simple	3	929	16660	0	166	0
 corpus	DuckDB	meta::relational::tests::mapping::propertyfunc::withjoin	3	1503	25200	0	338	0
 corpus	DuckDB	meta::relational::tests::mapping::relation	65	15876	360814	70	0	1
@@ -177,7 +177,7 @@ corpus	DuckDB	meta::relational::tests::mergerules	3	584	16685	1	0	0
 corpus	DuckDB	meta::relational::tests::milestoning::applyMilestoningFilters	0	0	0	0	0	1
 corpus	DuckDB	meta::relational::tests::milestoning::bitemporal	19	9046	193052	12	0	0
 corpus	DuckDB	meta::relational::tests::milestoning::bitemporal::propagation	7	2797	64502	1	0	0
-corpus	DuckDB	meta::relational::tests::milestoning::businessdate	88	89440	1361345	87	5293	5
+corpus	DuckDB	meta::relational::tests::milestoning::businessdate	88	89018	1349568	87	5293	5
 corpus	DuckDB	meta::relational::tests::milestoning::contextpropagation	42	19152	478298	21	60	0
 corpus	DuckDB	meta::relational::tests::milestoning::distinct	2	241	6026	1	0	0
 corpus	DuckDB	meta::relational::tests::milestoning::inclusive	12	5381	91663	4	0	0
@@ -366,7 +366,7 @@ corpus	H2	meta::relational::tests::advanced::forced::structure	4	3698	94857	6	0	
 corpus	H2	meta::relational::tests::advanced::forcedselfjoin	1	1194	23914	4	0	0
 corpus	H2	meta::relational::tests::advanced::resultSourcing	23	66152	240330	5	15375	0
 corpus	H2	meta::relational::tests::advanced::structure	20	14750	380534	42	0	0
-corpus	H2	meta::relational::tests::aggregationAware::testRewrite::objectGroupBy	13	7790	140904	11	255	0
+corpus	H2	meta::relational::tests::aggregationAware::testRewrite::objectGroupBy	13	7863	141928	11	255	0
 corpus	H2	meta::relational::tests::aggregationAware::testRewriteAsNOP::nonAggregationAware	8	1962	48713	0	80	0
 corpus	H2	meta::relational::tests::aggregationAware::testRewriteAsNOP::nonGroupBy	7	1464	38987	0	0	0
 corpus	H2	meta::relational::tests::database	0	0	0	0	0	0
@@ -431,7 +431,7 @@ corpus	H2	meta::relational::tests::mapping::modelJoin::advanced	48	32298	317490	
 corpus	H2	meta::relational::tests::mapping::modelJoin::milestoning	18	17343	158897	25	0	0
 corpus	H2	meta::relational::tests::mapping::modelJoin::simple	20	9415	95680	8	0	0
 corpus	H2	meta::relational::tests::mapping::modelJoin::union	8	6467	62913	8	949	0
-corpus	H2	meta::relational::tests::mapping::multigrain	5	1965	51523	4	0	0
+corpus	H2	meta::relational::tests::mapping::multigrain	5	1872	46293	4	0	0
 corpus	H2	meta::relational::tests::mapping::propertyfunc::simple	3	937	18257	0	167	0
 corpus	H2	meta::relational::tests::mapping::propertyfunc::withjoin	3	1544	26876	0	338	0
 corpus	H2	meta::relational::tests::mapping::relation	65	18447	398386	70	0	1
@@ -490,7 +490,7 @@ corpus	H2	meta::relational::tests::mergerules	3	636	18322	1	0	0
 corpus	H2	meta::relational::tests::milestoning::applyMilestoningFilters	0	0	0	0	0	1
 corpus	H2	meta::relational::tests::milestoning::bitemporal	19	9970	204607	12	0	0
 corpus	H2	meta::relational::tests::milestoning::bitemporal::propagation	7	3029	68543	1	0	0
-corpus	H2	meta::relational::tests::milestoning::businessdate	87	93851	1394476	87	4844	6
+corpus	H2	meta::relational::tests::milestoning::businessdate	87	93399	1382639	87	4844	6
 corpus	H2	meta::relational::tests::milestoning::contextpropagation	42	20664	502848	21	0	0
 corpus	H2	meta::relational::tests::milestoning::distinct	2	303	7150	1	0	0
 corpus	H2	meta::relational::tests::milestoning::inclusive	12	5757	98523	4	0	0

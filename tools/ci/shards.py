@@ -14,6 +14,8 @@ lanes' tests (every one in exactly one job).
          holds N of the runner's cores while it runs, so its time counts N times toward its shard's load.
 --shards optional `target<TAB>N` for the tests with a shard_count (repack.sh writes it): a target's time is its
          slowest shard's (Bazel's summary gives that), and its N shards all run in its job.
+--alone  optional: the tests tagged `exclusive`, one a line (repack.sh writes it). Bazel runs them one after another once
+         the job's other tests have ended.
 
 What it decides:
 - A platform's map holds the lanes of its platform's suite (tools/ci/platform_suites.bzl; CI where Bazel judges, PR 5,
@@ -33,7 +35,7 @@ What it decides:
   into their own shards, which run without --config=no-c. Every other shard runs with it (217 s -> 13 s of analysis).
 - The shard count is split between the two pools by their time, at least one shard each, unless --count-c names the
   early C pool's share; inside a pool, longest first onto the shard whose estimated wall is least, a shard's wall being
-  max(its longest target, its sum / PARALLEL).
+  max(its longest target, its sum / PARALLEL), and then its `exclusive` tests' times.
 - A target with no measured time is given UNMEASURED_S, and listed in the map's "unmeasured" so the next repack has it.
 """
 
@@ -181,7 +183,7 @@ def read_cpus(path):
     return cpus
 
 
-def pack(targets, times, n, parallel=PARALLEL, cpus=None, shards=None, needs=None, ready=None):
+def pack(targets, times, n, parallel=PARALLEL, cpus=None, shards=None, needs=None, ready=None, alone=()):
     """Longest first, each target onto the shard where it ends soonest. A late shard starts when the slowest build job
     its tests read is ready (`needs`, `ready`: knob 1, 2026-12-08), so a test that reads a slow job goes where that job
     is waited for already, rather than holding a fast shard back."""
@@ -189,18 +191,19 @@ def pack(targets, times, n, parallel=PARALLEL, cpus=None, shards=None, needs=Non
     shards = shards or {}
     needs = needs or {}
     ready = ready or {}
-    bins = [{"targets": [], "sum": 0.0, "max": 0.0, "start": 0.0} for _ in range(n)]
+    bins = [{"targets": [], "sum": 0.0, "max": 0.0, "alone": 0.0, "start": 0.0} for _ in range(n)]
 
     def wall(b):
-        return b["start"] + max(b["max"], b["sum"] / parallel)
+        return b["start"] + max(b["max"], b["sum"] / parallel) + b["alone"]
 
     for t in sorted(targets, key=lambda t: (-times.get(t, UNMEASURED_S), t)):
         s = times.get(t, UNMEASURED_S)
         w = s * cpus.get(t, 1) * shards.get(t, 1)
+        s, w, by_itself = (0.0, 0.0, w) if t in alone else (s, w, 0.0)
         start = max([ready.get(k, 0.0) for k in needs.get(t, ())] + [0.0])
 
         def after(b):
-            return max(b["start"], start) + max(b["max"], s, (b["sum"] + w) / parallel)
+            return max(b["start"], start) + max(b["max"], s, (b["sum"] + w) / parallel) + b["alone"] + by_itself
 
         # on a tie, the shard whose tests a later start would delay least (an empty shard delays none)
         b = min(bins, key=lambda b: (after(b), (max(b["start"], start) - b["start"]) * len(b["targets"])))
@@ -208,11 +211,12 @@ def pack(targets, times, n, parallel=PARALLEL, cpus=None, shards=None, needs=Non
         b["start"] = max(b["start"], start)
         b["sum"] += w
         b["max"] = max(b["max"], s)
+        b["alone"] += by_itself
     return [(sorted(b["targets"]), wall(b)) for b in bins if b["targets"]]
 
 
 def build(lanes, times, count, cpus=None, split=None, late=None, count_late=0, needs=None, ready=None,
-          parallel=PARALLEL, parallel_c=PARALLEL_C, c_lanes=None, key_prefix="shard", count_c=None):
+          parallel=PARALLEL, parallel_c=PARALLEL_C, c_lanes=None, key_prefix="shard", count_c=None, alone=()):
     """`count` early shards and `count_late` late ones: a LATE test reads a piece of the build stage (`late`, from
     tools/ci/builds.json by repack.sh) and its shard starts after the stage; every other test's shard starts with it.
     `count_c`, when given, is the early C pool's share of `count` (else split by load, as the late stage always is)."""
@@ -253,7 +257,7 @@ def build(lanes, times, count, cpus=None, split=None, late=None, count_late=0, n
             continue
         if n_stage < 1:
             raise ValueError("%s tests and no %s shard (--count%s)" % (stage, stage, "-late" if stage == "late" else ""))
-        load = {k: sum(weight(t) for t in v) / (parallel if k else parallel_c) for k, v in p.items()}
+        load = {k: sum(weight(t) / (1 if t in alone else parallel if k else parallel_c) for t in v) for k, v in p.items()}
         total = sum(load.values()) or 1.0
         n_c = max(1, round(n_stage * load[False] / total)) if p[False] else 0
         # THE EARLY C POOL'S SHARE, WHEN NAMED (CI where Bazel judges, PR 6, 2026-12-11): split by load, 22 early shards
@@ -267,7 +271,7 @@ def build(lanes, times, count, cpus=None, split=None, late=None, count_late=0, n
         n_noc = max(1, n_stage - n_c) if p[True] else 0
         for noc, n in ((True, n_noc), (False, n_c)):
             for targets, est in pack(p[noc], times, n, parallel if noc else parallel_c, cpus, split,
-                                     needs if stage == "late" else None, ready if stage == "late" else None):
+                                     needs if stage == "late" else None, ready if stage == "late" else None, alone):
                 shards.append({"stage": stage, "noc": noc, "targets": targets, "est_s": round(est)})
     shards.sort(key=lambda s: (s["stage"] != "early", -s["est_s"]))
     for i, s in enumerate(shards, 1):
@@ -314,6 +318,7 @@ def main(argv):
     ap.add_argument("--count", type=int, required=True)
     ap.add_argument("--cpus", default="")
     ap.add_argument("--shards", default="")
+    ap.add_argument("--alone", default="")
     ap.add_argument("--late", default="", help="the late tests, one a line (repack.sh: rdeps of tools/ci/builds.json)")
     ap.add_argument("--count-late", type=int, default=0)
     ap.add_argument("--count-c", type=int, default=None, help="the early C pool's share of --count (default: by load)")
@@ -328,6 +333,7 @@ def main(argv):
     ap.add_argument("--key-prefix", default="shard")
     a = ap.parse_args(argv)
     late = set(open(a.late, encoding="utf-8").read().split()) if a.late else set()
+    alone = set(open(a.alone, encoding="utf-8").read().split()) if a.alone else set()
     needs = {}
     if a.needs:
         for line in open(a.needs, encoding="utf-8"):
@@ -341,7 +347,8 @@ def main(argv):
         ready["product"] = float(b.get("product_ready_s", 0))
     json.dump(build(read_lanes(a.lanes), read_times(a.times), a.count, read_cpus(a.cpus), read_cpus(a.shards), late,
                     a.count_late, needs, ready, a.parallel, a.parallel_c,
-                    None if a.c_lanes is None else [l for l in a.c_lanes.split(",") if l], a.key_prefix, a.count_c),
+                    None if a.c_lanes is None else [l for l in a.c_lanes.split(",") if l], a.key_prefix, a.count_c,
+                    alone),
               sys.stdout, indent=1, sort_keys=False)
     sys.stdout.write("\n")
 

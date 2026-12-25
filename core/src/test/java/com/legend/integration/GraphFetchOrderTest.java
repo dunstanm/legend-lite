@@ -5,9 +5,11 @@ package com.legend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.planner.Lowered;
 import com.legend.sql.SqlQuery;
@@ -264,6 +266,35 @@ class GraphFetchOrderTest {
     }
 
     @Test
+    @DisplayName("collections put together are counted by their objects; what lite cannot do with them it refuses by name")
+    void collectionsPutTogetherAreCounted() {
+        String all = "t::Person.all()";
+        String none = "t::Person.all()->filter(p|$p.name == 'x')";
+        assertEquals(8L, value(all + "->concatenate(" + all + ")->size()"));
+        assertEquals(12L, value(all + "->concatenate(" + all + ")->concatenate(" + all + ")->count()"));
+        assertEquals(5L, value("t::Firm.all()->filter(f|$f.name == 'Acme').people->concatenate(" + all + ")->size()"));
+        assertEquals(5L, value(all + "->sortBy(p|$p.name)->take(1)->concatenate(" + all + ")->size()"));
+        assertEquals(0L, value(none + "->concatenate(" + none + ")->size()"));
+        assertEquals(true, value(none + "->concatenate(" + none + ")->isEmpty()"));
+        assertEquals(false, value(none + "->concatenate(" + none + ")->isNotEmpty()"));
+        assertEquals(true, value(none + "->concatenate(" + all + ")->isNotEmpty()"));
+        // a query's own run of them, between the two and the count
+        String run = "->from(t::M, t::RT)";
+        assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->size()"));
+        assertEquals(true, value(none + "->concatenate(" + none + ")" + run + "->isEmpty()"));
+        assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->project(~[n: p|$p.name])->size()"));
+        for (String operation : List.of("take(3)", "drop(1)", "slice(1, 9)", "reverse()", "toOne()")) {
+            String cut = all + "->concatenate(" + all + ")->" + operation + "->size()";
+            assertTrue(assertThrows(NotImplementedException.class, () -> value(cut), cut).getMessage()
+                    .contains("of two lists of objects put together"), cut);
+        }
+    }
+
+    private Object value(String query) {
+        return Lean.run(MODEL, "|" + query, "t::RT", connection).value();
+    }
+
+    @Test
     @DisplayName("objects of two dates put together say each its own")
     void objectsPutTogetherAreEachItsOwnSides() {
         String clerk = "{name:Clerk,businessDate:2020-06-01}";
@@ -292,6 +323,12 @@ class GraphFetchOrderTest {
                 ordered(fetch("t::Firm.all()->sortBy(f|$f.people->size())->distinct()", "t::Firm{name}")));
         String byAnyone = answer(fetch("t::Firm.all()->sortBy(f|$f.people.name->toOne())->distinct()", "t::Firm{name}"));
         assertTrue(List.of("[{name:Acme},{name:Beta}]", "[{name:Beta},{name:Acme}]").contains(byAnyone), byAnyone);
+    }
+
+    @Test
+    @DisplayName("an object reached by a link is itself, whatever it was reached from: three people's two firms are two")
+    void theFirmsOfThreePeopleAreTwo() {
+        assertEquals("[{value:2}]", answer("|t::Person.all()->filter(p|$p.name != 'Kim').firm->removeDuplicates()->size()"));
     }
 
     @Test

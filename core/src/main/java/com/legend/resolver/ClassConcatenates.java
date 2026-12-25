@@ -3,14 +3,9 @@
 package com.legend.resolver;
 
 import com.legend.compiler.spec.typed.TypedConcatenate;
-import com.legend.compiler.spec.typed.TypedFrom;
-import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSerializeGraph;
 import com.legend.compiler.spec.typed.TypedSpec;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.UnaryOperator;
 
 /**
  * Class-collection CONCATENATES ({@code Product.all()->concatenate(
@@ -20,21 +15,6 @@ import java.util.function.UnaryOperator;
  */
 final class ClassConcatenates {
     private ClassConcatenates() {
-    }
-
-    /** A scalar map over an EXECUTED concatenate (the execute() frame
-     * wraps the concatenate: {@code $result.values.name}): each side
-     * keeps the frame, the reads UNION ALL. */
-    static TypedSpec mapOverExecuted(TypedMap m, TypedFrom fr0, TypedNativeCall c,
-            UnaryOperator<TypedSpec> resolve) {
-        List<TypedSpec> lk = new ArrayList<>(fr0.children());
-        lk.set(0, c.args().get(0));
-        List<TypedSpec> rk = new ArrayList<>(fr0.children());
-        rk.set(0, c.args().get(1));
-        return new TypedConcatenate(
-                resolve.apply(new TypedMap(fr0.withChildren(lk), m.mapper(), m.info())),
-                resolve.apply(new TypedMap(fr0.withChildren(rk), m.mapper(), m.info())),
-                TypedConcatenate.Of.COLLECTIONS, m.info());
     }
 
     /** The whole-instance terminal: each side resolved as its own

@@ -102,6 +102,7 @@ _COMPILER_SRCS = glob(
         "legend_lite/page.py",
         # the host's doors over both sides (:host) -- C5-P, 2026-11-15
         "legend_lite/_host.py",
+        "legend_lite/deployment.py",
         "legend_lite/projects.py",
         # the engine's seam for the edge's routes (:legend_lite's), and the edge itself (:edge) -- the edge program's
         # H5 groundwork, 2026-11-17
@@ -124,11 +125,12 @@ py_library(
 )
 
 # THE HOST'S DOORS OVER BOTH SIDES (C5-P, 2026-11-15): a host's named operations (_host.py) and a project's own database
-# (projects.py), each planned by the compiler, then handed to the run side
+# (projects.py), and a deployment's commands (deployment.py), each planned by the compiler, then handed to the run side
 py_library(
     name = "host",
     srcs = [
         "legend_lite/_host.py",
+        "legend_lite/deployment.py",
         "legend_lite/projects.py",
     ],
     imports = ["."],
@@ -300,16 +302,22 @@ py_test(
     data = [
         "//engine-client:test/fixtures/lite-api-cases.json",
         "//native:compiler",
+        "//wasm:corpus/commands.pure",
+        "//wasm:corpus/commands.tsv",
         "//wasm:corpus/model.pure",
         "//wasm:corpus/queries.tsv",
         "//wasm:jvm_answers",
+        "//wasm:jvm_command_answers",
     ],
     env = _ENV | {
         # lite API v1's conformance suite, one file every binding reads (the spec's §5, 2026-11-17)
         "LEGEND_LITE_API_CASES": "$(rlocationpath //engine-client:test/fixtures/lite-api-cases.json)",
+        "LEGEND_LITE_CORPUS_COMMANDS": "$(rlocationpath //wasm:corpus/commands.tsv)",
+        "LEGEND_LITE_CORPUS_COMMANDS_MODEL": "$(rlocationpath //wasm:corpus/commands.pure)",
         "LEGEND_LITE_CORPUS_MODEL": "$(rlocationpath //wasm:corpus/model.pure)",
         "LEGEND_LITE_CORPUS_QUERIES": "$(rlocationpath //wasm:corpus/queries.tsv)",
         "LEGEND_LITE_JVM_ANSWERS": "$(rlocationpath //wasm:jvm_answers)",
+        "LEGEND_LITE_JVM_COMMAND_ANSWERS": "$(rlocationpath //wasm:jvm_command_answers)",
     },
     main = "tests/main.py",
     target_compatible_with = _PLATFORMS,
@@ -347,6 +355,32 @@ py_test(
         ":legend_lite",
         "@pypi//pandas",
         "@pypi//polars",
+        "@pypi//tzdata",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# a load, a refresh and a deploy from Python (legend_lite/deployment.py), held to the runners' shared cases
+py_test(
+    name = "deployment_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/test_deployment.py",
+    ],
+    args = ["test_deployment"],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "//native:compiler",
+    ],
+    env = _ENV | {
+        "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "PYTHONTZPATH": "",
+    },
+    main = "tests/main.py",
+    target_compatible_with = _PLATFORMS,
+    deps = [
+        ":legend_lite",
         "@pypi//tzdata",
         "@rules_python//python/runfiles",
     ],
@@ -1138,6 +1172,7 @@ build_test(
 _PYTHON_TARGETS = [
     ":bindings_test",
     ":compiler",
+    ":deployment_test",
     ":edge",
     ":edge_test",
     ":engine_package",

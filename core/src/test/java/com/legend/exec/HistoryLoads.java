@@ -12,6 +12,7 @@ import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
@@ -178,12 +179,12 @@ abstract class HistoryLoads {
 
         private Planned allowing(String ingest, Set<String> mayBeEmpty, @com.legend.base.Nullable String request,
                 String... delivery) throws IOException {
-            Map<String, DataRef> named = new HashMap<>();
+            Map<String, DatasetFile> named = new HashMap<>();
             Map<String, Path> delivered = new HashMap<>();
             for (int i = 0; i < delivery.length; i += 2) {
                 Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1], encoding);
                 DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-                named.put(delivery[i], ref);
+                named.put(delivery[i], new DatasetFile.Handed(ref));
                 delivered.put(ref.digest(), file);
             }
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered,
@@ -193,8 +194,20 @@ abstract class HistoryLoads {
         /** The plan of {@code file}, delivered as it is for {@code dataset}. */
         Planned plannedFile(String dataset, Path file) throws IOException {
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, ref), Set.of(), null),
-                    Map.of(ref.digest(), file), environment());
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, new DatasetFile.Handed(ref)),
+                    Set.of(), null), Map.of(ref.digest(), file), environment());
+        }
+
+        /** What the load {@code request} of the file at {@code address} for {@code dataset}, which its database reads by
+         *  itself, says it did. */
+        List<String> loadAt(String request, String dataset, String address) throws IOException {
+            return plannedAt(request, dataset, address).run(new RunControl());
+        }
+
+        /** The plan of {@link #loadAt}. */
+        Planned plannedAt(String request, String dataset, String address) throws IOException {
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
+                    null)), Set.of(), request), Map.of(), environment());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
@@ -1081,7 +1094,7 @@ abstract class HistoryLoads {
             + " DAY: StrictDate, OK: Boolean, DOC: Variant ) pk=[ ID ]; ]";
 
     /** A Parquet file of these cases' own, which {@code make.py} beside it writes. */
-    private static Path parquet(String name) {
+    static Path parquet(String name) {
         return Runfile.property("lite.parquet.cases").resolveSibling(name + ".parquet");
     }
 

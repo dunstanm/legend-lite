@@ -82,6 +82,11 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
                 List.of()), Integer.MAX_VALUE)));
     }
 
+    /** The file its database reads at {@code address}, in {@code format}: what the statements after it read. */
+    public static LoadSteps located(String address, @com.legend.base.Nullable String digest, DataRef.Format format) {
+        return of(List.of(new ExecutionPlan.LoadStep.Located(address, digest, format)));
+    }
+
     /**
      * A host's own file (B3, 2026-11-11: an upload, Studio's file put), read by its database's {@code reads} -- each
      * statement's one {@code ?} the file as the host locates it, never written -- with no platform limit on its size:

@@ -298,7 +298,7 @@ export class LiveDuckDb {
       }
       try {
         await inRun('a live view landed', () => this.#writer.exclusive(async (conn: HeldConnection) => {
-          await runPlan(view.table.plans.land, { databaseType: DATABASE, run: (sql, params) => conn.rows(sql, params) },
+          await runPlan(view.table.plans.land, { databaseType: DATABASE, run: conn.rows },
             { established: true });
         }));
       } catch (e) {
