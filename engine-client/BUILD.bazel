@@ -514,6 +514,39 @@ node_test(
     wasm = True,
 )
 
+# a load, a refresh and a deploy on Snowflake from a page (doors/snowflake.ts), each plan sent whole to a stand-in for its
+# SQL API
+node_test(
+    name = "snowflake_commands_test",
+    size = "medium",
+    data = [
+        "test/fixtures/deployment-cases.json",
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/snowflake-commands.test.ts",
+    env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
+    wasm = True,
+)
+
+# the same sent to a Snowflake account, in schemas of the test's own, dropped after it. Manual, in //gates:heavy: a run
+# needs the account and costs money. No tag about the network or the sandbox, which has the network: rules_js copies the
+# test's files under the target's own tags, and the same files copied under others are a conflict
+node_test(
+    name = "snowflake_live_test",
+    size = "large",
+    data = [
+        "test/unplanned.ts",
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/snowflake-live.test.ts",
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    tags = ["manual"],
+    visibility = ["//gates:__pkg__"],
+    wasm = True,
+)
+
 # rows a page makes, as Arrow (arrow-ipc.ts arrowIpcStream: DataCube's demo trades), read back by DuckDB-WASM's own
 # reader
 node_test(
@@ -927,6 +960,7 @@ test_suite(
         ":planned_sql_test",
         ":run_frame_test",
         ":snap_test",
+        ":snowflake_commands_test",
         # two generated sources since 2026-11-15 (lite-raise.ts, #104's raise envelope): one diff test each, their suite
         ":update_generated_tests",
         ":warehouse_corpus_test",
