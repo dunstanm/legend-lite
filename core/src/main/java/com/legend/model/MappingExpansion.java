@@ -106,7 +106,7 @@ public interface MappingExpansion {
         public Program {
             parameters = List.copyOf(parameters);
             derived = List.copyOf(derived);
-            views = java.util.Map.copyOf(views);
+            views = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(views));
             statements = List.copyOf(statements);
         }
 

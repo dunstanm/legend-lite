@@ -268,9 +268,10 @@ final class XStorePureEnds {
     }
 
     /** Whether {@code a} and {@code b}, each read through its own views, are one condition: the same expression
-     *  over the same rows' reads, but for the order of an equality's operands, which is symmetric (the two
-     *  direction lines write one predicate with {@code $this} and {@code $that} exchanged:
-     *  {@code $this.id == $that.firmId} and {@code $this.firmId == $that.id}). */
+     *  over the same rows' reads, but for the order of the operands of an equality, a conjunction or a
+     *  disjunction, which commute (the two direction lines write one predicate with {@code $this} and
+     *  {@code $that} exchanged, {@code $this.id == $that.firmId} and {@code $this.firmId == $that.id}, and may
+     *  order its conjuncts differently). */
     private static boolean sameCondition(ValueSpecification a, Map<String, SetNode.View> viewsA,
             ValueSpecification b, Map<String, SetNode.View> viewsB) {
         if (a instanceof Variable va && b instanceof Variable vb) {
@@ -298,8 +299,7 @@ final class XStorePureEnds {
             if (!fa.function().equals(fb.function()) || pa.size() != pb.size()) {
                 return false;
             }
-            return sameConditions(pa, viewsA, pb, viewsB) || pa.size() == 2
-                    && com.legend.compiler.ResolvedNames.names(fa, Pure.EQUAL__ANY_MANY__ANY_MANY.qualifiedName())
+            return sameConditions(pa, viewsA, pb, viewsB) || pa.size() == 2 && commutes(fa)
                     && sameCondition(pa.get(0), viewsA, pb.get(1), viewsB)
                     && sameCondition(pa.get(1), viewsA, pb.get(0), viewsB);
         }
@@ -310,6 +310,12 @@ final class XStorePureEnds {
             return la.parameters().equals(lb.parameters()) && sameConditions(la.body(), viewsA, lb.body(), viewsB);
         }
         return a.equals(b);
+    }
+
+    private static boolean commutes(AppliedFunction call) {
+        return com.legend.compiler.ResolvedNames.names(call, Pure.EQUAL__ANY_MANY__ANY_MANY.qualifiedName())
+                || com.legend.compiler.ResolvedNames.names(call, Pure.AND__BOOLEAN_1__BOOLEAN_1.qualifiedName())
+                || com.legend.compiler.ResolvedNames.names(call, Pure.OR__BOOLEAN_1__BOOLEAN_1.qualifiedName());
     }
 
     private static boolean sameConditions(List<ValueSpecification> a, Map<String, SetNode.View> viewsA,

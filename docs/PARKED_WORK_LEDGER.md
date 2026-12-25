@@ -23,7 +23,8 @@ anchor goes red, so whoever touches the area must close the row or restate it.
 mapping-normalizer audit burndown (FIXLIST P3-1).
 
 **What we do today.** A cross-store (XStore) association's two ends must resolve to a
-single shared predicate: both directions are canonicalized and compared, and a difference
+single shared predicate: both directions are compared as written, each through the rows its
+variables stand for (the operands of `==`, `&&` and `||` commute), and a difference
 is walled with *"has direction-specific conditions; a single shared predicate is required
 for now"*.
 
@@ -42,8 +43,8 @@ round-trip, and cannot be normalized:
 | `testMappingCrossStore.pure:239-242` | four property mappings over two set pairs; we read set ids from the first only |
 | `executionPlanTestSnowflake.pure:493-499` | a one-ended XStore, which the engine accepts |
 
-The rule is also implemented TWICE verbatim (the column-space and property-space paths),
-and neither copy has a test.
+The rule is implemented once (`XStorePureEnds.agreed`, called by the column-space and the
+property-space path; it was two verbatim copies until 2026-12-25), and it has no test.
 
 **Acceptance (what closes this row).** Per-end predicates carried to the resolver, set ids
 read per property mapping rather than from the first, ONE implementation, and the four
