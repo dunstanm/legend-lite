@@ -103,12 +103,17 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 : " USE_VECTORIZED_SCANNER = " + (file.vectorized() ? "TRUE" : "FALSE"));
     }
 
+    /** The stage each table has of its own, by the name of its table and of that one's schema. */
+    private static final String STAGE_OF_A_TABLE = "@((\"[^\"]*\"|[^\"./]+)\\.)*%.*";
+
     /** {@inheritDoc} A path on a stage, which somebody with the rights made once and granted, or an address of S3's, of
      *  which the session reads a public one alone; and a file's, no folder's. */
     @Override
     public @Nullable String notRead(String address) {
-        return address.matches("(@|s3://)[^/]+/(.*/)?[^/]+") ? null : "a file is named by its path on a stage"
-                + " (@LANDING/2026-12-22/fills.csv) or by a public address of S3's (s3://bucket/2026-12-22/fills.csv)";
+        String named = "a file is named by its path on a stage (@LANDING/2026-12-22/fills.csv) or by a public address of S3's"
+                + " (s3://bucket/2026-12-22/fills.csv)";
+        return address.matches(STAGE_OF_A_TABLE) ? "a table's own stage is read into that table alone: " + named
+                : address.matches("(@|s3://)[^/]+/(.*/)?[^/]+") ? null : named;
     }
 
     /** {@inheritDoc} Making a schema moves the session there; one that is there already does not: the session's own
@@ -311,19 +316,29 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         };
     }
 
-    /** The checksum of the one file at {@code sent}'s address, of those whose names begin as its own does: where it is
-     *  there, its name is the shortest of them. */
-    private String found(Sent sent) {
+    /** The files at {@code sent}'s address listed: it, and any other whose name begins as its own does. */
+    private String listed(Sent sent) {
+        return "LIST " + literal(place(sent) + name(Objects.requireNonNull(sent.at()))) + "; ";
+    }
+
+    /** The checksum of the one file at {@code sent}'s address, of those {@link #listed} just before: where it is there, its
+     *  name is the shortest of them, and has nothing before it where it lies at the root of the user's own stage. */
+    private String itsChecksum(Sent sent) {
         String name = name(Objects.requireNonNull(sent.at()));
-        return "LIST " + literal(place(sent) + name) + "; " + sent.checksum().name() + " := (SELECT \"md5\" FROM TABLE("
-                + "RESULT_SCAN(LAST_QUERY_ID())) WHERE ENDSWITH(\"name\", " + literal("/" + name)
-                + ") ORDER BY LENGTH(\"name\") LIMIT 1); SELECT CASE WHEN :" + sent.checksum().name() + " IS NULL THEN "
+        return "(SELECT \"md5\" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE \"name\" = " + literal(name)
+                + " OR ENDSWITH(\"name\", " + literal("/" + name) + ") ORDER BY LENGTH(\"name\") LIMIT 1)";
+    }
+
+    private String found(Sent sent) {
+        String held = sent.checksum().name();
+        return listed(sent) + held + " := " + itsChecksum(sent) + "; SELECT CASE WHEN :" + held + " IS NULL THEN "
                 + raise(RaiseKind.FILE_NOT_THERE, sent.file().name()) + " END; ";
     }
 
-    /** What is true of a line of the file {@link #found} alone. */
-    private static String found(String checksum) {
-        return "METADATA$FILE_CONTENT_KEY = :" + checksum;
+    /** {@code sent}, its rows read, refused where another file is at its address by now, which may have no rows. */
+    private String stillFound(Sent sent) {
+        return listed(sent) + "SELECT CASE WHEN " + itsChecksum(sent) + " IS DISTINCT FROM :" + sent.checksum().name()
+                + " THEN " + raise(RaiseKind.FILE_REPLACED, sent.file().name()) + " END; ";
     }
 
     /** A CSV file's first line is its columns' names in their order: one sent in parts has its header in each. A
@@ -350,7 +365,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                                 .mapToObj(i -> "$" + i).collect(Collectors.joining(", ")) + " FROM " + (at == null
                                         ? place(sent) : literal(place(sent) + name(at)) + " (FILE_FORMAT => " + literal(
                                                 stage(sent)) + ")") + " WHERE METADATA$FILE_ROW_NUMBER = 1"
-                + (at == null ? "" : " AND " + found(sent.checksum().name())) + " LIMIT 1); ";
+                + (at == null ? "" : " AND METADATA$FILE_CONTENT_KEY = :" + sent.checksum().name()) + " LIMIT 1); ";
     }
 
     /** A {@code COPY} runs no function of the session's own, so the digest is worked out where the rows are read. */
@@ -397,14 +412,10 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             values.add(dialect.newWriter().expr(b.expr(), 0).text());
         }
         HostOperation.Location.Url at = sent.at();
-        if (at != null) {
-            values.set(0, either(found(sent.checksum().name()), values.get(0), columns.get(0), raise(RaiseKind.FILE_REPLACED,
-                    sent.file().name())));
-        }
         return "COPY INTO " + table + " (" + String.join(", ", into) + ") FROM (SELECT " + String.join(", ", values) + " FROM "
                 + (at == null ? place(sent) + ")" : literal(place(sent)) + ") FILES = (" + literal(name(at)) + ")")
                 + " FILE_FORMAT = (" + format(sent, sent.file() instanceof Delivered.Csv csv ? csv.layout().header() : 0)
-                + ") ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
+                + ") ON_ERROR = ABORT_STATEMENT FORCE = TRUE; " + (at == null ? "" : stillFound(sent));
     }
 
     /** {@code cell}, a Parquet file's value, as {@code c}'s: a text no longer than its column, a whole number within its

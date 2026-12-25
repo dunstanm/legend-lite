@@ -201,8 +201,13 @@ abstract class HistoryLoads {
         /** What the load {@code request} of the file at {@code address} for {@code dataset}, which its database reads by
          *  itself, says it did. */
         List<String> loadAt(String request, String dataset, String address) throws IOException {
+            return plannedAt(request, dataset, address).run(new RunControl());
+        }
+
+        /** The plan of {@link #loadAt}. */
+        Planned plannedAt(String request, String dataset, String address) throws IOException {
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null)), Set.of(), request), Map.of(), environment()).run(new RunControl());
+                    null)), Set.of(), request), Map.of(), environment());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */

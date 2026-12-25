@@ -47,7 +47,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         }
 
         /** The file found where the database reads it by itself, and its {@link Sent#checksum} held from then on; the batch
-         *  refused where there is none. What reads the file after is held to that checksum: the same bytes. */
+         *  refused where there is none, and where another is there once its rows are read. */
         record Found(Sent sent) implements Act {
         }
 

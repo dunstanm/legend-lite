@@ -56,8 +56,9 @@ DataRef(namespace, name, digest, size, format)
 
 - **Amended 2026-12-25 (`docs/designs/2026-12-25-load-and-refresh-from-anywhere.md`, signed off by the user that day):**
   a deployment's load may name a file by the address its database reads by itself (§2.3's `Located`). Its digest is what
-  its caller says, or none where nobody here has read it. No runner checks the bytes of one: the plan holds every read
-  of it to the checksum the database finds first, and keeps that in the batch's record.
+  its caller says, or none where nobody here has read it. No runner checks the bytes of one: the plan asks the database
+  for its checksum before and once its rows are read, refuses a file replaced between, and keeps the checksum in the
+  batch's record.
 
 ### 2.2 A load
 
