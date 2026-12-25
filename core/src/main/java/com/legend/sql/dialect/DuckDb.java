@@ -173,6 +173,52 @@ public class DuckDb extends AnsiSqlRenderer {
         return new DuckDbBatchLanding(new DuckDb());
     }
 
+    @Override
+    public DeployedViews deployedViews() {
+        return new DuckDbDeployedViews(new DuckDb());
+    }
+
+    @Override
+    protected KeptForms keptForms() {
+        return READ_BY_A_STRANGER;
+    }
+
+
+    /** {@inheritDoc} No setting of a session's says how a date or a time is written here, or read. */
+    @Override
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c,
+            @com.legend.base.Nullable com.legend.sql.SqlType from) {
+        return c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ ? super.keptTextCast(writer, c, from)
+                : runCast(writer, c);
+    }
+
+    @Override
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
+                + keptText(v.body(), java.util.List.of(), v.raises());
+    }
+
+    /** {@inheritDoc} A table macro. A database file made before DuckDB 1.4 takes no type on a macro's parameter, so each
+     *  is cast where the body reads it ({@link #argument}); a macro declares no columns, so the body's are named again. */
+    @Override
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        return "CREATE OR REPLACE MACRO " + keptName(f.schema(), f.name()) + keptNames(f.parameters().stream().map(
+                com.legend.sql.SqlDdl.Parameter::name).toList()) + " AS TABLE SELECT * FROM (" + keptText(f.body(),
+                        f.parameters(), f.raises()) + ") AS " + delimited("of") + " " + keptNames(f.returns().stream().map(
+                                com.legend.sql.SqlDdl.Returned::name).toList());
+    }
+
+    @Override
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        return "CAST(" + storedName(parameter.name(), false) + " AS " + castTypeName(parameter.type()) + ")";
+    }
+
+    /** {@inheritDoc} A view's text is read in its reader's schema. */
+    @Override
+    protected String keptSchema() {
+        return DuckDbBatchLanding.SCHEMA;
+    }
+
     /** DuckDB's own name for an in-memory database: a connection's path ({@code jdbc:duckdb::memory:}, which
      *  legend-engine's DuckDB opens) and an {@code ATTACH}'s. */
     static final String IN_MEMORY = ":memory:";
@@ -555,7 +601,7 @@ public class DuckDb extends AnsiSqlRenderer {
             // plain (session-local naive) TIMESTAMP, and DuckDB 1.5 refuses
             // implicit TIMESTAMP_NS<->TZ comparison — cast to the engine's
             // type (session TZ is pinned UTC).
-            case NOW -> writer.append("CAST(now() AS TIMESTAMP)");
+            case NOW -> writer.append(keptText() ? "make_timestamp(epoch_us(now()))" : "CAST(now() AS TIMESTAMP)");
             // the functions only DuckDB runs (DuckDbSpellings: the engine-H2 text names them too)
             case BIT_NOT -> DuckDbSpellings.bitNot(writer, a);
             case MAP_EMPTY -> DuckDbSpellings.mapEmpty(writer);
@@ -615,7 +661,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case GUID -> writer.append("CAST(uuid() AS VARCHAR)");
             // the database's random float in [0, 1), once per row
             case RANDOM -> writer.append("random()");
-            case TODAY -> writer.append("current_date");
+            case TODAY -> writer.append(keptText() ? "CAST(make_timestamp(epoch_us(now())) AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
             case CURRENT_USER_FN -> writer.append("current_user");

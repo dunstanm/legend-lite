@@ -173,7 +173,8 @@ final class Typer {
         }
     }
 
-    private com.legend.compiler.spec.typed.TypedLambda readFunction(LambdaFunction fn, String what) {
+    private com.legend.compiler.spec.typed.TypedLambda readFunction(LambdaFunction written, String what) {
+        LambdaFunction fn = (LambdaFunction) takenUp(written);
         Env scope = Env.empty();
         List<String> names = new ArrayList<>();
         List<Type.Param> parameters = new ArrayList<>();
@@ -325,6 +326,30 @@ final class Typer {
             edition = was;
             crossTypes = wasRule;
         }
+    }
+
+    /** The bodies of functions taken up ({@link #bodyOf}), each by the body as its function holds it. */
+    private final java.util.IdentityHashMap<List<ValueSpecification>, List<ValueSpecification>> bodies =
+            new java.util.IdentityHashMap<>();
+
+    /** {@code fn}'s body as its own edition reads its calls ({@link PlatformPaths}): what types or folds a function's body
+     *  takes it from here. A body the normalizer built of nodes is lite's own code, and stands as it is. */
+    List<ValueSpecification> bodyOf(com.legend.compiler.element.TypedFunction fn) {
+        List<ValueSpecification> body = fn.body().orElseThrow();
+        com.legend.compiler.spec.edition.Edition own = editions.of(fn.qualifiedName());
+        return body instanceof com.legend.model.SetBody || body instanceof com.legend.model.NodeBody ? body
+                : bodies.computeIfAbsent(body, b -> b.stream().map(statement -> takenUp(statement, own)).toList());
+    }
+
+    /** {@code code}, of the edition being typed now, as that edition reads its calls ({@link PlatformPaths}): what
+     *  {@link #typeBody} types, asked for itself by a reader of whole code that reads it before it types it. */
+    ValueSpecification takenUp(ValueSpecification code) {
+        return takenUp(code, edition);
+    }
+
+    private ValueSpecification takenUp(ValueSpecification code, com.legend.compiler.spec.edition.Edition of) {
+        return com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(of)
+                ? PlatformPaths.byLastName(code, path -> !functionCandidates(path).isEmpty()) : code;
     }
 
     /** Whose code {@code fn}'s body is, for the comparison setting: a body the query reaches, unless it is the
@@ -681,12 +706,13 @@ final class Typer {
     }
 
     /**
-     * Type-check {@code vs} in {@code env}, under the bidirectional {@code expected}
-     * mode &mdash; the expression-level entry point used by the {@link SpecCompiler}
-     * driver (and, via its delegate, by in-package tests).
+     * Type-check {@code vs}, a WHOLE piece of code, in {@code env}, under the bidirectional {@code expected} mode: its
+     * calls are first read as the edition being typed reads them ({@link #takenUp}). Code comes to the type-checker in
+     * one of two ways: a function's body by {@link #bodyOf}, and any other code (an expression of a mapping's, a
+     * property's default, a test's value) here. {@link #synth} types a node inside code that has come so.
      */
     TypedSpec typeBody(ValueSpecification vs, Env env, Expected expected) {
-        TypedSpec node = synth(vs, env);
+        TypedSpec node = synth(takenUp(vs), env);
         if (expected instanceof Expected.Check check) {
             requireConforms(node.info(), check.expected());
         }

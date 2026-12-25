@@ -304,9 +304,10 @@ final class NewChecker {
                 continue;
             }
             for (Property p : tc.get().properties()) {
-                if (p instanceof Property.Stored s && s.defaultValue() != null
+                if (p instanceof Property.Stored s && s.defaultValue()
+                                instanceof com.legend.protocol.spec.ValueSpecification written
                         && !properties.containsKey(s.name())) {
-                    properties.put(s.name(), t.synth(s.defaultValue(), env));
+                    properties.put(s.name(), t.inEditionOf(cf, () -> t.typeBody(written, env, Expected.infer())));
                 }
             }
             dwalk.addAll(tc.get().superClassFqns());

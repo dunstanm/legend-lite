@@ -353,7 +353,7 @@ Database types planned with it: Postgres.
 | `SHA256` | emulated | `encode(sha256(convert_to(…, 'UTF8')), 'hex')` |  | 1 |
 | `RANDOM` | spelled | `random` |  | 0 |
 | `EXTRACT` | emulated | `extractArm` |  | 24 |
-| `TODAY` | spelled | `current_date` |  | 0 |
+| `TODAY` | emulated | `keptText: CAST((now() AT TIME ZONE 'UTC') AS DATE)current_date` |  | 0 |
 | `NOW` | emulated | `(now() AT TIME ZONE 'UTC')` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | emulated | `make_date(, CAST(… AS INTEGER))` |  | 2 |
@@ -559,8 +559,8 @@ Database types planned with it: Snowflake.
 | `SHA256` | emulated | `SHA2(…, 256)` |  | 1 |
 | `RANDOM` | emulated | `(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)` |  | 0 |
 | `EXTRACT` | emulated | `extract` |  | 24 |
-| `TODAY` | spelled | `current_date` |  | 0 |
-| `NOW` | emulated | `CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
+| `TODAY` | emulated | `keptText: CAST(SYSDATE() AS DATE)current_date` |  | 0 |
+| `NOW` | emulated | `keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `date_from_parts` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -1383,8 +1383,8 @@ Database types planned with it: DuckDB.
 | `SHA256` | spelled | `sha256` |  | 1 |
 | `RANDOM` | spelled | `random` |  | 0 |
 | `EXTRACT` | emulated | `stringLit, datePart, part: date_part(…, …)` |  | 24 |
-| `TODAY` | spelled | `current_date` |  | 0 |
-| `NOW` | emulated | `CAST(now() AS TIMESTAMP)` |  | 0 |
+| `TODAY` | emulated | `keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date` |  | 0 |
+| `NOW` | emulated | `keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `make_date` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |

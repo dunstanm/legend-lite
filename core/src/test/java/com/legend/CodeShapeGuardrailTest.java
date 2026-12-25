@@ -488,6 +488,10 @@ class CodeShapeGuardrailTest {
             // 2026-11-16 (phase D's Phase 2, raises as SITES: the same field, now the statement's numbered raise
             // sites rather than its kinds; no new entry)
             "AnsiSqlRenderer.raiseSites",
+            // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md): what a view's or a function's text is
+            // written with -- its arguments and its raises' words -- set by keptText and cleared when it returns,
+            // raiseSites' lifecycle: one render at a time per dialect
+            "AnsiSqlRenderer.kept",
             // 2026-11-16 (W8 of docs/records/d-plan-2026-11-16.md): the edge's engine receiver's writer, made when it is
             // told the answer before any column (ResultSink.answers) and read after; one answer each
             // (EngineAnswers.execution: gone 2026-12-03, census C35 -- the execution is the answer's, result.Answer)

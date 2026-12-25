@@ -258,6 +258,17 @@ public final class EditionRules {
         };
     }
 
+    /** WHETHER A PATH UNDER ANY PLATFORM PACKAGE NAMES THE PLATFORM'S FUNCTION OF ITS LAST NAME in {@code edition}'s
+     *  code: legend-engine's alone, whose compiler drops a package it registers a function in and matches the name that
+     *  is left ({@code CompileContext.extractMetaFunctionName}). Legend-pure looks a path up as written, and so does
+     *  lite. Register {@code function-package-not-its-own}. */
+    public static boolean aPlatformPathIsItsLastName(Edition edition) {
+        return switch (edition) {
+            case LITE, PURE -> false;
+            case ENGINE -> true;
+        };
+    }
+
     /** Whose rules of a model a compile check of an edition's code holds, beyond the rules both upstream compilers
      *  hold, which the model's build holds on every edition. */
     public enum UpstreamRules {
