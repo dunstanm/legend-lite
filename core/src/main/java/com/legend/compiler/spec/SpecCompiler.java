@@ -973,7 +973,8 @@ public final class SpecCompiler {
     private void checkBarriers(java.util.Map<String, RuntimeException> failures) {
         ctx.index().ifPresent(index -> index.ingests().toList().forEach(ingest -> {
             com.legend.protocol.spec.LambdaFunction barrier = ingest.ingest().barrier();
-            if (barrier != null) {
+            // one of any other number of parameters is refused where the model is made
+            if (barrier != null && barrier.parameters().size() == 1) {
                 refusalOf(ingest.qualifiedName() + ".barrier", failures, true, () -> IngestBarriers.answers(
                         ingest.qualifiedName(), typeQueryBody(
                                 com.legend.protocol.spec.IngestBarrier.typed(barrier))));

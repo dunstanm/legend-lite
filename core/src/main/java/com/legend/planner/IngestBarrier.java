@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.TypedQuery;
+import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.spec.IngestBarriers;
@@ -28,7 +29,6 @@ import com.legend.sql.SqlWith;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import static com.legend.protocol.spec.IngestBarrier.BATCH_ATTRIBUTES;
@@ -42,10 +42,11 @@ import static com.legend.protocol.spec.IngestBarrier.LAST_BATCH_ID;
  * WHAT A REFRESH ASKS BEFORE IT LANDS (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): its
  * ingest's barrier, planned as any query is, over a row for each other ingest its views read. {@code latest} answers
  * those rows, each ingest's newest batch the one the refresh holds; {@code condition}, whether the barrier holds, reads
- * them by {@link #LATEST}. {@code feeds}: those ingests, by name.
+ * them by {@link #LATEST}, or is null where the ingest has none: its refresh waits, in a run, while one of {@code first},
+ * whose views its own read and which may itself wait, has landed nothing. {@code feeds}: those ingests, by name.
  */
-record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier, List<String> feeds, SqlQuery latest,
-        SqlQuery condition) {
+record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier, List<String> feeds, List<Feed> first,
+        SqlQuery latest, @Nullable SqlQuery condition) {
 
     /** The last column of a waiting refresh's answer: a batch its barrier was given. */
     static final String WAITS_FOR = "waits_for";
@@ -61,7 +62,8 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
     /** {@code declared}'s barrier over {@code feeds}. {@code recorded}: the record of the ingest's own batches, in which
      *  its views are named {@code views}. */
     static IngestBarrier of(ModelContext ctx, String deployment, IngestDefinition declared,
-            DeploymentCommand.AtItsBarrier atItsBarrier, List<Feed> feeds, SqlDdl.CreateTable recorded, List<String> views) {
+            DeploymentCommand.AtItsBarrier atItsBarrier, List<Feed> feeds, Set<String> first, SqlDdl.CreateTable recorded,
+            List<String> views) {
         String ingest = declared.qualifiedName();
         if (feeds.isEmpty()) {
             throw new IllegalArgumentException("the barrier of " + ingest + " waits for no ingest: its views read none but"
@@ -69,7 +71,15 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         }
         List<SqlQuery> rows = feeds.stream().map(f -> row(f, recorded, views)).toList();
         SqlQuery latest = rows.size() == 1 ? rows.getFirst() : new SqlUnion(rows, true, rows.getFirst().outputs());
-        LambdaFunction barrier = Objects.requireNonNull(declared.ingest().barrier());
+        LambdaFunction barrier = declared.ingest().barrier();
+        return new IngestBarrier(ingest, atItsBarrier, feeds.stream().map(Feed::ingest).toList(), feeds.stream().filter(f ->
+                first.contains(f.ingest())).toList(), latest, barrier == null ? null : condition(ctx, deployment, ingest,
+                        barrier, latest));
+    }
+
+    /** The statement that answers whether {@code barrier}, {@code ingest}'s, holds, reading {@code latest} by its name. */
+    private static SqlQuery condition(ModelContext ctx, String deployment, String ingest, LambdaFunction barrier,
+            SqlQuery latest) {
         TypedQuery written = Compiler.queryResolved(ctx, com.legend.protocol.spec.IngestBarrier.typed(barrier));
         IngestBarriers.answers(ingest, written.body());
         QueryParameters.Declared given = written.parameters().getFirst();
@@ -87,7 +97,7 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         HistoryPlanner.asksNothingElse(condition, asks -> "the barrier of " + ingest + " " + asks + ": it is asked of the"
                 + " batches alone, and answers the same whenever it is asked of the same ones. A day it waits for is one"
                 + " they say (--attributes)");
-        return new IngestBarrier(ingest, atItsBarrier, feeds.stream().map(Feed::ingest).toList(), latest, condition);
+        return condition;
     }
 
     /** {@code feed}'s newest batch, and the one the ingest's last refresh read. */
@@ -145,10 +155,19 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
                 .reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a, b)).orElseThrow();
     }
 
-    /** The barrier holds. */
-    SqlExpr holds() {
-        return SqlExpr.Call.of(SqlFn.COALESCE, new SqlExpr.ScalarSubquery(SqlWith.prepend(List.of(new SqlWith.Cte(LATEST,
-                latest)), condition)), new SqlExpr.BoolLit(false));
+    /** The refresh need not wait. {@code asked}: a number of the row this is asked beside, which the batches are read by,
+     *  so that nothing is asked where there is no such row, whatever the database works out ahead; or null where the
+     *  statement stands alone. */
+    SqlExpr holds(@Nullable SqlExpr asked) {
+        List<SqlExpr> all = new ArrayList<>(first.stream().map(f -> SqlExpr.Call.of(SqlFn.GREATER, new SqlExpr.ScalarSubquery(
+                f.batch()), new SqlExpr.IntLit(0))).toList());
+        if (condition != null) {
+            SqlQuery given = asked == null ? latest : SqlSelect.starOf(new SqlSource.Subselect(latest, "g", null)).withWhere(
+                    SqlExpr.Call.of(SqlFn.GREATER, asked, new SqlExpr.IntLit(0)));
+            all.add(SqlExpr.Call.of(SqlFn.COALESCE, new SqlExpr.ScalarSubquery(SqlWith.prepend(List.of(new SqlWith.Cte(
+                    LATEST, given)), condition)), new SqlExpr.BoolLit(false)));
+        }
+        return all.stream().reduce(HistoryPlanner.Batch::and).orElseThrow();
     }
 
     /** The refusal of a refresh where {@code waits}. */

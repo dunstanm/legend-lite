@@ -358,18 +358,24 @@ public final class HistoryPlanner {
         }
         ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
                 dialect);
-        IngestBarrier barrier = null;
         boolean ignored = atItsBarrier == DeploymentCommand.AtItsBarrier.IGNORES;
-        if (declared.ingest().barrier() == null) {
-            if (ignored) {
-                throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
-                        + " (--ignore-barrier), and it has none");
-            }
-        } else if (!ignored) {
-            SqlDdl.CreateTable recorded = Batch.metadata(ordered.getFirst().table());
+        if (ignored && declared.ingest().barrier() == null) {
+            throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
+                    + " (--ignore-barrier), and it has none");
+        }
+        // one that a run goes on to waits too while an ingest that may itself wait, whose views it reads, has landed none
+        Set<String> first = new LinkedHashSet<>();
+        if (atItsBarrier == DeploymentCommand.AtItsBarrier.WAITS) {
+            AutoTrigger.Reads read = AutoTrigger.Reads.of(ctx, deployment);
+            first.addAll(read.views().getOrDefault(ingest, Set.of()));
+            first.retainAll(read.mayWait(ctx));
+            first.remove(ingest);
+        }
+        IngestBarrier barrier = null;
+        if (!ignored && (declared.ingest().barrier() != null || !first.isEmpty())) {
             barrier = IngestBarrier.of(ctx, deployment, declared, atItsBarrier, reads.held.values().stream().map(h ->
-                    new IngestBarrier.Feed(h.ingest(), h.metadata(), reads.places.batch(h.ingest()))).toList(), recorded,
-                    ordered.stream().map(Landing::name).toList());
+                    new IngestBarrier.Feed(h.ingest(), h.metadata(), reads.places.batch(h.ingest()))).toList(), first,
+                    Batch.metadata(ordered.getFirst().table()), ordered.stream().map(Landing::name).toList());
         }
         Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"), barrier,
                 ignored, List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
@@ -1818,6 +1824,10 @@ public final class HistoryPlanner {
          *  lock, and held for the whole refresh, whatever lands meanwhile. */
         private static final String HELD = "__read";
 
+        /** The number a refresh would have, in a table of the session's own, where its ingest has a barrier: one row, or
+         *  none where its views are current. */
+        private static final String BEHIND = "__behind";
+
         /** A view's function's rows, in a table of the session's own, before they are staged as its table's types. */
         private static final String ROWS = "__rows";
 
@@ -1910,6 +1920,9 @@ public final class HistoryPlanner {
             if (asked instanceof Asked.Refresh) {
                 drop(HELD);
             }
+            if (barrier() != null) {
+                drop(BEHIND);
+            }
             return steps;
         }
 
@@ -1983,22 +1996,26 @@ public final class HistoryPlanner {
                             List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, none())))));
             refuse(misplaced().toList());
-            SqlExpr lands = not(landedAlready());
             IngestBarrier barrier = barrier();
-            if (barrier != null && barrier.atItsBarrier() == DeploymentCommand.AtItsBarrier.REFUSED) {
-                refuse(List.of(barrier.refused(and(lands, not(barrier.holds())))));
-            } else if (barrier != null) {
-                lands = and(lands, barrier.holds());
+            write(new SqlDml.CreateTempTableAs(barrier == null ? NUMBER : BEHIND, select(read(lock, "l"), and(ofIngest(),
+                    not(landedAlready())), List.of(value("batch_id", SqlType.Scalar.BIGINT, next())))));
+            if (barrier != null) {
+                // asked of the row BEHIND has: where it has none, the views are current, nothing is asked
+                write(new SqlDml.CreateTempTableAs(NUMBER, select(read(temporary(BEHIND, List.of()), "q"), barrier.holds(
+                        column("q", "batch_id")), List.of(value("batch_id", SqlType.Scalar.BIGINT, column("q",
+                                "batch_id"))))));
+                if (barrier.atItsBarrier() == DeploymentCommand.AtItsBarrier.REFUSED) {
+                    refuse(List.of(barrier.refused(waits())));
+                }
             }
-            write(new SqlDml.CreateTempTableAs(NUMBER, select(read(lock, "l"), and(ofIngest(), lands),
-                    List.of(value("batch_id", SqlType.Scalar.BIGINT, next())))));
             write(new SqlDml.Update(lock.schema(), LOCK, lock.quoting(), "l", Map.of(), List.of(new SqlDml.Update.Assignment(
                     "batch_id", false, next())), and(ofIngest(), numbered())));
         }
 
         @Override
         SqlExpr waits() {
-            return and(not(numbered()), not(landedAlready()));
+            return and(not(numbered()), new SqlExpr.Exists(select(read(temporary(BEHIND, List.of()), "q"), null, List.of(
+                    one()))));
         }
 
         private SqlExpr ofIngest() {
@@ -2126,6 +2143,14 @@ public final class HistoryPlanner {
             return of.equals(ingest) ? number() : held(of);
         }
 
+        /** Whether the views are not current, by its name in the text. */
+        private static final SqlExpr.PlanParam BEHIND = InNames.named("b");
+
+        private static SqlSelect zeroOrOne(SqlExpr where) {
+            return select(new SqlSource.Dual(), null, List.of(value("one", SqlType.Scalar.BIGINT, new SqlExpr.Case(List.of(
+                    new SqlExpr.Case.When(where, new SqlExpr.IntLit(1))), none(), SqlExpr.Reason.OPERATOR))));
+        }
+
         /** Whether the refresh waits, by its name in the text: worked out once, in the batch's turn, which it is asked of
          *  after too. */
         private static final SqlExpr.PlanParam WAITS = InNames.named("w");
@@ -2202,10 +2227,9 @@ public final class HistoryPlanner {
                             l.digest())));
                     held.addAll(Objects.requireNonNull(names).read);
                     if (r.barrier() != null) {
-                        held.add(new LandingInOneText.Act.Held(WAITS, select(new SqlSource.Dual(), null, List.of(value("waits",
-                                SqlType.Scalar.BIGINT, new SqlExpr.Case(List.of(new SqlExpr.Case.When(landedAlready(),
-                                        none()), new SqlExpr.Case.When(r.barrier().holds(), none())), new SqlExpr.IntLit(1),
-                                        SqlExpr.Reason.OPERATOR))))));
+                        // whether it is behind first, and the barrier asked only then
+                        held.add(new LandingInOneText.Act.Held(BEHIND, zeroOrOne(not(landedAlready()))));
+                        held.add(new LandingInOneText.Act.Held(WAITS, zeroOrOne(not(r.barrier().holds(null))), BEHIND));
                     }
                     before = gathered();
                     asked = List.of();

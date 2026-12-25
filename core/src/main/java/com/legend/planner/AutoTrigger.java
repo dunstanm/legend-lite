@@ -33,23 +33,16 @@ final class AutoTrigger {
      *  ingest names the class {@code ingest} does for its batch attributes carries the command's {@code attributes}. */
     static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed,
             Json.@Nullable Obj attributes) {
-        Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
-        Map<String, Set<String>> reads = new LinkedHashMap<>();
-        Map<String, Set<String>> readsViews = new LinkedHashMap<>();
+        Reads all = Reads.of(ctx, deployment);
+        Map<String, Set<String>> reads = all.ingests();
+        Map<String, Set<String>> readsViews = all.views();
         Set<String> marked = new LinkedHashSet<>();
-        for (DataProducts.Dataset view : views) {
-            IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
-            if (own.autoTriggers()) {
+        for (DataProducts.Dataset view : DeploymentPlanner.landed(ctx, deployment).views()) {
+            if (ctx.findIngest(view.ingest()).orElseThrow().autoTriggers()) {
                 marked.add(view.ingest());
             }
-            var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
-            for (DataProducts.Dataset read : DataProducts.datasets(ctx, function).datasets()) {
-                reads.computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read.ingest());
-                if (views.contains(read)) {
-                    readsViews.computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read.ingest());
-                }
-            }
         }
+        Set<String> mayWait = all.mayWait(ctx);
         marked.retainAll(reached(reads, ingest));
         if (refreshed && before(ingest, reads, marked).isEmpty()) {
             marked.remove(ingest);
@@ -64,13 +57,46 @@ final class AutoTrigger {
             for (String i : ready) {
                 commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of(),
                         Objects.equals(attributesType(ctx, i), attributesType(ctx, ingest)) ? attributes : null,
-                        ctx.findIngest(i).orElseThrow().ingest().barrier() == null ? DeploymentCommand.AtItsBarrier.REFUSED
-                                : DeploymentCommand.AtItsBarrier.WAITS),
+                        mayWait.contains(i) ? DeploymentCommand.AtItsBarrier.WAITS
+                                : DeploymentCommand.AtItsBarrier.REFUSED),
                         before(i, readsViews, marked)));
             }
             ready.forEach(left::remove);
         }
         return new DeploymentCommand.Next(commands, null);
+    }
+
+    /** What the views of each ingest a deployment lands read: the {@code ingests} of their datasets, and those among them
+     *  whose {@code views} they read. */
+    record Reads(Map<String, Set<String>> ingests, Map<String, Set<String>> views) {
+
+        static Reads of(ModelContext ctx, String deployment) {
+            Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
+            Reads all = new Reads(new LinkedHashMap<>(), new LinkedHashMap<>());
+            for (DataProducts.Dataset view : views) {
+                IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
+                var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
+                for (DataProducts.Dataset read : DataProducts.datasets(ctx, function).datasets()) {
+                    all.ingests().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read.ingest());
+                    if (views.contains(read)) {
+                        all.views().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read.ingest());
+                    }
+                }
+            }
+            return all;
+        }
+
+        /** The ingests a run may leave waiting: each that has a barrier, and each whose views read the views of one. */
+        Set<String> mayWait(ModelContext ctx) {
+            Set<String> waits = new LinkedHashSet<>();
+            int before;
+            do {
+                before = waits.size();
+                ingests.keySet().stream().filter(i -> ctx.findIngest(i).orElseThrow().ingest().barrier() != null
+                        || views.getOrDefault(i, Set.of()).stream().anyMatch(waits::contains)).forEach(waits::add);
+            } while (waits.size() > before);
+            return waits;
+        }
     }
 
     private static @Nullable String attributesType(ModelContext ctx, String ingest) {

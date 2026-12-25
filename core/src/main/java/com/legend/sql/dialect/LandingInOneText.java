@@ -89,7 +89,10 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
 
         /** A whole number read once into {@code as}, a name of the text's own: a refresh reads each batch it holds in
          *  its turn, and every statement after reads the same one. */
-        record Held(SqlExpr.PlanParam as, SqlSelect read) implements Act {
+        record Held(SqlExpr.PlanParam as, SqlSelect read, SqlExpr.@Nullable PlanParam where) implements Act {
+            public Held(SqlExpr.PlanParam as, SqlSelect read) {
+                this(as, read, null);
+            }
         }
 
         /** A table of the session's own that a view's rows wait in, with its digest's column where they are compared. */
