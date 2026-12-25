@@ -386,6 +386,147 @@ abstract class HistoryViews {
         assertEquals(List.of("ID,N", "b,2"), p.query("|#I{t::More.W}#->latest()->select(~[ID, N])"));
     }
 
+    private static final String TICKS = "Delta<" + HistoryLoads.HEADED + "> writeMode=AppendOnly";
+    private static final String NEWEST = "->extend(over(~SYMBOL, [~SEQ->descending()]), ~N:{p,w,r|$p->rowNumber($r)})"
+            + "->filter(r|$r.N == 1)";
+    private static final String OPEN = " WHERE lake_out_id = 999999999 ORDER BY symbol";
+
+    /** An incremental view reads the batches it has not read yet, every one the first time. One kept append only holds
+     *  each incoming row once, with the batch it came in. One kept by key holds the current rows that the same function
+     *  holds as a snapshot of every row, after each refresh, whether one batch came since the last or two; a key no
+     *  batch brought is left as it was, and the same refresh again lands nothing. */
+    @Test
+    void anIncrementalViewLandsTheBatchesItHasNotRead() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Ticks", TICKS, "[ QUOTE( SYMBOL: Varchar(12)[1], SEQ: BigInt[1],"
+                        + " BID: Decimal(18,4)[1] ); ]"),
+                new HistoryLoads.Declared("t::Views", "", "[ LOG( |#I{t::Ticks.QUOTE|incoming}#->select(~[SYMBOL, SEQ, BID,"
+                        + " LAKE_BATCH_ID]) ) writeMode=AppendOnly;"
+                        + " LAST( |#I{t::Ticks.QUOTE|incoming}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
+                        + " writeMode=BatchMilestoned;"
+                        + " LAST_SNAP( |#I{t::Ticks.QUOTE}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
+                        + " writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p)) {
+            return;
+        }
+        String head = "SYMBOL,SEQ,BID\n";
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,1,190.1\nMSFT,1,410\n");
+        assertEquals(List.of("LAST,1,false,2,2,0,0,t::Ticks 1", "LAST_SNAP,1,false,2,2,0,0,t::Ticks 1",
+                "LOG,1,false,2,2,0,0,t::Ticks 1"), p.refresh("t::Views"));
+        // two batches before the next refresh, which reads both and no row of the first
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,2,190.2\n");
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,3,190.4\nNVDA,3,131\n");
+        List<String> second = List.of("LAST,2,false,2,1,1,0,t::Ticks 3", "LAST_SNAP,2,false,3,1,1,0,t::Ticks 3",
+                "LOG,2,false,3,3,0,0,t::Ticks 3");
+        assertEquals(second, p.refresh("t::Views"));
+        assertEquals(second.stream().map(l -> l.replace(",false,", ",true,")).toList(), p.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,190.1000,1,1,999999999", "AAPL,2,190.2000,2,2,999999999",
+                "AAPL,3,190.4000,3,2,999999999", "MSFT,1,410.0000,1,1,999999999", "NVDA,3,131.0000,3,2,999999999"), p.rows(
+                        "SELECT symbol, seq, bid, lake_batch_id, lake_in_id, lake_out_id FROM log ORDER BY symbol, seq"));
+        assertEquals(List.of("AAPL,1,190.1000,1,1", "AAPL,3,190.4000,2,999999999", "MSFT,1,410.0000,1,999999999",
+                "NVDA,3,131.0000,2,999999999"), p.rows("SELECT symbol, seq, bid, lake_in_id, lake_out_id FROM last"
+                        + " ORDER BY symbol, lake_in_id"));
+        assertEquals(List.of("SYMBOL,SEQ,BID,LAKE_BATCH_ID", "AAPL,3,190.4000,3"), p.query("|#I{t::Views.LOG}#"
+                + "->filter(r | $r.SEQ == 3 && $r.SYMBOL == 'AAPL')"));
+        Random random = new Random(20261225);
+        int seq = 3;
+        int loaded = 5;
+        for (int round = 0; round < on.sent(8); round++) {
+            for (int batches = 1 + random.nextInt(2); batches > 0; batches--) {
+                StringBuilder file = new StringBuilder(head);
+                for (int rows = 1 + random.nextInt(4); rows > 0; rows--) {
+                    file.append('S').append(random.nextInt(6)).append(',').append(++seq).append(',').append(
+                            random.nextInt(1000)).append(".5\n");
+                    loaded++;
+                }
+                p.loadOf("t::Ticks", "QUOTE", file.toString());
+            }
+            p.refresh("t::Views");
+            assertEquals(p.rows("SELECT symbol, seq, bid FROM last_snap" + OPEN), p.rows("SELECT symbol, seq, bid FROM last"
+                    + OPEN), "after round " + round);
+            assertEquals(p.rows("SELECT symbol, seq, bid, lake_in_id FROM quote ORDER BY seq"), p.rows("SELECT symbol,"
+                    + " seq, bid, lake_batch_id FROM log ORDER BY seq"), "after round " + round);
+            assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log"));
+        }
+    }
+
+    /** What an incremental view lands beside the rows a batch adds. A row its ingest's delete mark names closes its key
+     *  and adds none. A milestoned dataset's incoming rows are the versions its batches brought, a row a batch left as it
+     *  was not among them, with the dataset's digest and the batch each came in, or as its milestoned rows are. A changed
+     *  function lands what comes next, the rows before staying as they were. And what is asked wrongly of one is refused
+     *  by name. */
+    @Test
+    void whatAnIncrementalViewLandsAndWhatIsRefusedOfOne() throws Exception {
+        HistoryLoads.Db database = on.database();
+        String mark = "Delta<" + HistoryLoads.HEADED + "> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y'])";
+        String kept = " pk=[ SYMBOL ] writeMode=BatchMilestoned;";
+        java.util.function.BiFunction<String, String, HistoryLoads.Project> declared = (last, more) -> on.new Project(
+                database, List.of(new HistoryLoads.Declared("t::Ticks", TICKS, "[ QUOTE( SYMBOL: Varchar(12)[1],"
+                        + " SEQ: BigInt[1], BID: Decimal(18,4)[1], GONE: Varchar(1) ); ]"),
+                        new HistoryLoads.Declared("t::Ref", FEED, "[ R( SYMBOL: Varchar(12)[1], SECTOR: Varchar(8) )"
+                                + " pk=[ SYMBOL ]; ]"),
+                        new HistoryLoads.Declared("t::Views", mark, "[ LAST( |#I{t::Ticks.QUOTE|incoming}#" + last + " )"
+                                + kept + " ]"),
+                        new HistoryLoads.Declared("t::More", "", "[ " + more + " ]")), "");
+        String all = NEWEST + "->select(~[SYMBOL, SEQ, BID, GONE])";
+        String more = "CHANGES( |#I{t::Ref.R|incoming}#->select(~[SYMBOL, SECTOR, LAKE_DIGEST, LAKE_BATCH_ID]) )"
+                + " writeMode=AppendOnly; MILESTONED( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, SECTOR,"
+                + " LAKE_IN_ID])->rename(~LAKE_IN_ID, ~CAME_IN) ) writeMode=AppendOnly;";
+        HistoryLoads.Project p = declared.apply(all, more);
+        if (!lands(p)) {
+            return;
+        }
+        String head = "SYMBOL,SEQ,BID,GONE\n";
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,1,190.1,\nMSFT,1,410,\n");
+        p.loadOf("t::Ref", "R", "SYMBOL,SECTOR\nAAPL,tech\nMSFT,tech\n");
+        assertEquals(List.of("LAST,1,false,2,2,0,0,t::Ticks 1"), p.refresh("t::Views"));
+        assertEquals(List.of("CHANGES,1,false,2,2,0,0,t::Ref 1", "MILESTONED,1,false,2,2,0,0,t::Ref 1"),
+                p.refresh("t::More"));
+        // a row the delete mark names, and a snapshot that changes one row of two
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,2,0,Y\nNVDA,2,131,\n");
+        p.loadOf("t::Ref", "R", "SYMBOL,SECTOR\nAAPL,phones\nMSFT,tech\n");
+        assertEquals(List.of("LAST,2,false,2,1,0,1,t::Ticks 2"), p.refresh("t::Views"));
+        assertEquals(List.of("CHANGES,2,false,1,1,0,0,t::Ref 2", "MILESTONED,2,false,1,1,0,0,t::Ref 2"),
+                p.refresh("t::More"));
+        String last = "SELECT symbol, seq, lake_in_id, lake_out_id FROM last ORDER BY symbol, lake_in_id";
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        assertEquals(List.of("AAPL,tech,1,1", "AAPL,phones,2,2", "MSFT,tech,1,1"), p.rows("SELECT symbol, sector,"
+                + " lake_batch_id, lake_in_id FROM changes ORDER BY symbol, lake_batch_id"));
+        assertEquals(p.rows("SELECT lake_digest FROM r ORDER BY symbol, lake_in_id"), p.rows("SELECT lake_digest FROM"
+                + " changes ORDER BY symbol, lake_batch_id"));
+        assertEquals(List.of("AAPL,tech,1", "AAPL,phones,2", "MSFT,tech,1"), p.rows("SELECT symbol, sector, came_in FROM"
+                + " milestoned ORDER BY symbol, came_in"));
+        assertEquals(List.of("1,1", "2,2"), p.rows("SELECT table_batch_id, " + on.member("batch_source_info -> 'read'",
+                "t::Ticks") + " FROM batch_metadata WHERE table_name = 'last' ORDER BY 1"));
+        // a changed function is behind at once, and lands the batches that come next: none yet, then one
+        HistoryLoads.Project changed = declared.apply("->filter(r | $r.SEQ > 0)" + all, more);
+        assertEquals(List.of("LAST,3,false,0,0,0,0,t::Ticks 2"), changed.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        p.loadOf("t::Ticks", "QUOTE", head + "MSFT,3,411,\n");
+        assertEquals(List.of("LAST,4,false,1,0,1,0,t::Ticks 3"), changed.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,3", "MSFT,3,4,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        // what is asked wrongly
+        RuntimeException query = assertThrows(RuntimeException.class, () -> p.query("|#I{t::Ticks.QUOTE|incoming}#"));
+        assertTrue(String.valueOf(query.getMessage()).contains("that a materialized view has not read yet (|incoming): only"
+                + " a view's function reads them, as a refresh lands the view"), query.getMessage());
+        Map<HistoryLoads.Project, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(declared.apply(NEWEST + "->select(~[SYMBOL, SEQ, BID])", more), "the view t::Views.LAST has no column"
+                + " 'GONE', the field its ingest's delete indicator reads: a view's function gives it among its rows");
+        refused.put(declared.apply(all, "KEPT( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, LAKE_IN_ID]) )"
+                + " writeMode=AppendOnly;"), "the view t::More.KEPT's function gives a column that is named LAKE_IN_ID, to a"
+                        + " database the name of a column its history adds, whatever its letters' case");
+        for (Map.Entry<HistoryLoads.Project, String> wrong : refused.entrySet()) {
+            for (String ingest : List.of("t::Views", "t::More")) {
+                if (wrong.getValue().contains(ingest)) {
+                    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                            () -> wrong.getKey().refresh(ingest), wrong.getValue());
+                    assertTrue(String.valueOf(e.getMessage()).contains(wrong.getValue()), e.getMessage());
+                }
+            }
+        }
+    }
+
     /** What a refresh does not land is refused by name as its plan is made. */
     @Test
     void whatARefreshDoesNotLandIsRefusedByName() throws Exception {

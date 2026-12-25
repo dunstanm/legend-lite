@@ -169,6 +169,16 @@ public final class ProductStatements {
         // inlining a program installed went with build 3 of the one-edition program's commit Z, 2026-12-04)
         StepAfterInlining.checked(body);
         body = new ArrayList<>(afterInlining.apply(body));
+        // which batches a materialized view has not read yet is a refresh's to say, which has said it by now
+        for (TypedSpec statement : body) {
+            statement.eachNode(n -> {
+                if (n instanceof com.legend.compiler.spec.typed.TypedTableReference table && table.incoming()) {
+                    throw new com.legend.error.MappingResolutionException("the query reads the rows of the batches of the"
+                            + " table " + table.table() + " of " + table.store() + " that a materialized view has not read"
+                            + " yet (|incoming): only a view's function reads them, as a refresh lands the view");
+                }
+            });
+        }
         // the stamp on the model's and the mappings' code its audience's own Java runs, read off the body's shape
         com.legend.resolver.StampedCode outside = stampedCode(body, ctx, runtime);
         body = BodyPlanner.resolver(specs, env, outside).resolve(body, runtime);   // Phase H

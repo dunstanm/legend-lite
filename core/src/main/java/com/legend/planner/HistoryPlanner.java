@@ -291,12 +291,14 @@ public final class HistoryPlanner {
             String where = "the view " + view.name();
             Protocol.PIngestDataset d = view.dataset();
             String mode = view.ingest().writeModeOf(d);
-            if (!"batch_milestoned".equals(mode)) {
-                throw new IllegalArgumentException(where + " gives a snapshot of its function's rows, each the whole set: a"
-                        + " snapshot keeps its history in a view declared BatchMilestoned (writeMode=BatchMilestoned)");
-            }
+            boolean milestoned = "batch_milestoned".equals(mode);
             TypedQuery query = Compiler.queryResolved(ctx, view.function());
             Set<String> ingests = new LinkedHashSet<>();
+            // whether its function reads the batches it has not read yet: it then gives a delta, as a Delta file does
+            boolean[] incremental = new boolean[1];
+            SqlDdl.CreateTable recorded = Batch.metadata(Ddl.createTable(IngestDefinition.table(d.name(), List.of(),
+                    d.primaryKey(), milestoned), view.ingest().ingest().datasetGroup()));
+            String name = tableOf(view.ingest(), d, connection);
             // its function's body, every call in it inlined, each dataset it then reads as of the batch held
             PlanMaker.Read planned = PlanMaker.read(query, deployment, Set.of(), false, inlined -> {
                 if (inlined.size() != 1) {
@@ -304,10 +306,21 @@ public final class HistoryPlanner {
                             + inlined.size() + " statements: a refresh lands a view whose function is one expression so"
                             + " far");
                 }
+                incremental[0] = ViewReads.incremental(inlined.getFirst());
+                if (!incremental[0] && !milestoned) {
+                    throw new IllegalArgumentException(where + " gives a snapshot of its function's rows, each the whole"
+                            + " set: a snapshot keeps its history in a view declared BatchMilestoned"
+                            + " (writeMode=BatchMilestoned)");
+                }
+                if (incremental[0] && !milestoned && !"append_only".equals(mode)) {
+                    throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming), which"
+                            + " are added to a view declared AppendOnly or matched by key in one declared"
+                            + " BatchMilestoned: its write mode is " + mode);
+                }
                 TypedSpec asOf = ViewReads.landed(ctx, view, inlined.getFirst(), of -> {
                     ingests.add(of);
                     return InSteps.batchHeld(of.equals(view.ingest().qualifiedName()) ? null : of);
-                });
+                }, of -> Batch.lastRead(recorded, name, of));
                 asOf.eachNode(n -> {
                     if (n instanceof TypedTableReference table) {
                         reading(view, table, after);
@@ -321,14 +334,29 @@ public final class HistoryPlanner {
                         + " by one statement on " + type + ", so a refresh does not land it so far");
             }
             keptAgain(where, rows);
-            SqlDdl.CreateTable table = table(view, answered.columns(), rows);
+            SqlDdl.CreateTable table = table(view, answered.columns(), rows, milestoned);
             boolean overwrite = d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance);
+            Change change;
             // its key and its write mode, which its table was made with, then what a refresh alone reads
-            String landed = Json.toCompact(List.of(d.primaryKey(), mode, d.ingestPartitionColumns(), overwrite));
-            return new Landing(table, tableOf(view.ingest(), d, connection), staged, new Source.View(rows,
-                    Hash.ofUtf8(dialect.renderStatement(rows).sql()).hex(), landed, List.copyOf(ingests)),
-                    new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), overwrite, null,
-                            mayBeEmpty), d.storageLayoutClusterColumns(), true);
+            List<Object> landed = new ArrayList<>(List.of(d.primaryKey(), mode, d.ingestPartitionColumns()));
+            if (!incremental[0]) {
+                landed.add(overwrite);
+                change = new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), overwrite, null,
+                        mayBeEmpty);
+            } else {
+                Protocol.PIngestReadMode read = view.ingest().ingest().readMode();
+                Protocol.PIngestDeleteIndicator deletes = !milestoned || read == null ? null : read.deleteIndicator();
+                if (deletes != null && answered.columns().stream().noneMatch(c -> c.name().equals(deletes.deleteField()))) {
+                    throw new IllegalArgumentException(where + " has no column '" + deletes.deleteField() + "', the field"
+                            + " its ingest's delete indicator reads: a view's function gives it among its rows");
+                }
+                landed.add("incoming");
+                landed.add(deletes == null ? List.of() : List.of(deletes.deleteField(), deletes.deleteValues()));
+                change = milestoned ? new Change.Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, deletes, true)
+                        : new Change.Append();
+            }
+            return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
+                    .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true);
         }
 
         /** {@code rows}, a view's statement, held to what rows computed once and kept can be: whatever its function is
@@ -389,7 +417,8 @@ public final class HistoryPlanner {
 
         /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
          *  its key's, then the columns its batch milestoning adds. */
-        private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows) {
+        private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
+                boolean milestoned) {
             Protocol.PIngestDataset d = view.dataset();
             List<SqlDdl.Column> all = new ArrayList<>();
             Set<String> named = new LinkedHashSet<>();
@@ -398,7 +427,8 @@ public final class HistoryPlanner {
                 // a column's name is held as a dataset's written column's is
                 String cut = cut(c.name(), type);
                 String unkept = cut != null ? cut
-                        : IngestWords.MILESTONES.stream().anyMatch(c.name()::equalsIgnoreCase) ? "is named " + c.name()
+                        : (milestoned ? IngestWords.MILESTONES : IngestWords.BATCHES).stream().anyMatch(
+                                c.name()::equalsIgnoreCase) ? "is named " + c.name()
                                 + ", to a database the name of a column its history adds, whatever its letters' case"
                         : named.add(c.name().toLowerCase(Locale.ROOT)) ? null
                         : "is the name " + c.name() + " twice to a database, whatever its letters' case";
@@ -410,8 +440,8 @@ public final class HistoryPlanner {
                 all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs(view, c.name(),
                         rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
             }
-            SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(), true),
-                    view.ingest().ingest().datasetGroup());
+            SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
+                    milestoned), view.ingest().ingest().datasetGroup());
             all.addAll(added.columns());
             return new SqlDdl.CreateTable(added.schema(), added.table(), added.quoting(), all, false);
         }
@@ -867,6 +897,16 @@ public final class HistoryPlanner {
         }
 
         /** The batch the row {@code m} of {@link #METADATA} says its view read of the ingest {@code of}. */
+        /** The statement that answers the batch of the ingest {@code of} that the view recorded as {@code name} in
+         *  {@code metadata} last read: what its last record names, or 0 where it has none, or none of that ingest. */
+        static SqlSelect lastRead(SqlDdl.CreateTable metadata, String name, String of) {
+            SqlSelect last = select(read(metadata, "m"), is("table_name", name), List.of(value("batch_id",
+                    SqlType.Scalar.BIGINT, recordedRead(of)))).withOrderBy(List.of(SqlSelect.SortKey.desc(column("m",
+                            "table_batch_id")))).withLimit(1L);
+            return select(new SqlSource.Dual(), null, List.of(value("batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(
+                    SqlFn.COALESCE, new SqlExpr.ScalarSubquery(last), none()))));
+        }
+
         private static SqlExpr recordedRead(String of) {
             return new SqlExpr.Cast(SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of(
                     "m", "batch_source_info", SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(READ)), text(of)),

@@ -69,11 +69,12 @@ public final class ViewReads {
      * What a refresh lands of {@code view}: {@code function}, its function's body as typed with every call in it
      * inlined, each dataset it reads as it was at the batch that the statement {@code batch} gives for the dataset's
      * ingest answers ({@link IngestReads#asOf}). Held to what {@link #read} holds a view to; one that reads the record
-     * of a dataset's batches is refused by name for now. What its statement may not ask of the database, the planner
-     * asks of the statement.
+     * of a dataset's batches is refused by name for now. A read of the batches the view has not read yet is of those
+     * after the batch that {@code after}'s statement answers for the dataset's ingest. What its statement may not ask
+     * of the database, the planner asks of the statement.
      */
     public static TypedSpec landed(ModelContext model, IngestDefinition.View view, TypedSpec function,
-            java.util.function.Function<String, SqlQuery> batch) {
+            java.util.function.Function<String, SqlQuery> batch, java.util.function.Function<String, SqlQuery> after) {
         given(model, view, function);
         String where = "the view " + view.name();
         function.eachNode(n -> {
@@ -83,8 +84,17 @@ public final class ViewReads {
                         + " (|metadata), which a refresh does not read as of a batch yet");
             }
         });
-        return IngestReads.asOf(model, function, of -> new TypedPlannedValue(batch.apply(of), ExprType.one(
-                Type.Primitive.INTEGER)));
+        ExprType integer = ExprType.one(Type.Primitive.INTEGER);
+        return IngestReads.asOf(model, function, of -> new TypedPlannedValue(batch.apply(of), integer),
+                of -> new TypedPlannedValue(after.apply(of), integer));
+    }
+
+    /** Whether {@code function}, a view's as typed, reads the batches of a dataset that the view has not read yet
+     *  ({@code |incoming}, {@code |incomingMilestoned}): its rows are then a delta, as a Delta file's are. */
+    public static boolean incremental(TypedSpec function) {
+        boolean[] reads = new boolean[1];
+        function.eachNode(n -> reads[0] |= n instanceof TypedTableReference read && read.incoming());
+        return reads[0];
     }
 
     /** The columns {@code body}, {@code view}'s function as typed, gives: a relation's, known and fixed, its key and
