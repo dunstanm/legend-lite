@@ -34,7 +34,8 @@ final class GroupLists {
     private GroupLists() {
     }
 
-    /** Whether {@code a}'s reduce reads its group as a list: anywhere but in a reducer over the group's own values. */
+    /** Whether {@code a}'s reduce reads its group as a list: in any way the database's own aggregates do not
+     *  ({@link #reduces} over the group's own values, {@link #holdsAValue}). */
     static boolean listed(TypedAggCol a) {
         return listed(a, LambdaBinding.last(a.reduce()));
     }
@@ -45,9 +46,9 @@ final class GroupLists {
         }
         return switch (e) {
             // an ema folds a window's own values and no list: its own check says what else it is given
-            case TypedNativeCall c when Aggregates.reducerOrNull(c.callee()) == SqlAgg.Fn.EMA -> false;
-            case TypedNativeCall c when Aggregates.reducerOrNull(c.callee()) != null ->
-                    c.args().stream().anyMatch(x -> reads(a, x) && !groupsOwnValues(a, x));
+            case TypedNativeCall c when reduces(a, c) -> Aggregates.reducerOrNull(c.callee()) != SqlAgg.Fn.EMA
+                    && (!groupsOwnValues(a, c.args().get(0)) || c.args().stream().skip(1).anyMatch(x -> reads(a, x)));
+            case TypedNativeCall c when holdsAValue(a, c) -> false;
             case TypedNativeCall c -> c.args().stream().anyMatch(x -> listed(a, x));
             case TypedCollection c -> c.elements().stream().anyMatch(x -> listed(a, x));
             case TypedCast c -> listed(a, c.source());
@@ -55,6 +56,29 @@ final class GroupLists {
                     || i.elseBranch().map(PureSql::thunkBody).filter(x -> listed(a, x)).isPresent();
             default -> true;
         };
+    }
+
+    /** Whether {@code call} reduces the group's values: a reducer whose values, its first argument, read the reduce's
+     *  own collection. One over anything else is a scalar (a query parameter's list; a {@code plus} written between
+     *  values, {@code $y->sum() + 1}, whose operands are a list in place and no group). An ema is its window's fold
+     *  wherever it is written: any other value in its values' place is refused by name
+     *  ({@code Lowerer.requireEmaArguments}). */
+    static boolean reduces(TypedAggCol a, TypedNativeCall call) {
+        SqlAgg.Fn fn = Aggregates.reducerOrNull(call.callee());
+        if (fn == null || call.args().isEmpty()) {
+            return false;
+        }
+        return fn == SqlAgg.Fn.EMA || reads(a, call.args().get(0))
+                && !(call.args().get(0) instanceof TypedCollection run
+                        && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
+    }
+
+    /** Whether {@code call} asks if the group holds a value, {@code $y->isEmpty()} or {@code $y->isNotEmpty()}: the
+     *  database counts them. */
+    static boolean holdsAValue(TypedAggCol a, TypedNativeCall call) {
+        return call.args().size() == 1 && isTheGroup(a, call.args().get(0))
+                && (Lowerer.isFamily(call, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY)
+                        || Lowerer.isFamily(call, com.legend.builtin.Pure.AT_COLLECTION_IS_NOT_EMPTY));
     }
 
     /** Whether {@code e} reads {@code a}'s group: one of its reduce's parameters. */

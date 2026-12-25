@@ -2203,7 +2203,7 @@ public final class Lowerer {
         }
         // A SCALAR around reducers (y|$y->average()->round(), y|$y->sum() * 2, a range y|$y->max() - $y->min()): each
         // reducer the aggregate it is, the arithmetic around them the scalar's, as under a condition
-        if (!reduces(a, call)) {
+        if (!GroupLists.reduces(a, call)) {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
@@ -2589,21 +2589,6 @@ public final class Lowerer {
         };
     }
 
-    /** Whether {@code call} reduces the group's values: a reducer whose values, its first argument, read the reduce's
-     *  own collection. One over anything else is a scalar (a query parameter's list; a {@code plus} written between
-     *  values, {@code $y->sum() + 1}, whose operands are a list in place and no group). An ema is its window's fold
-     *  wherever it is written: any other value in its values' place is refused by name
-     *  ({@link #requireEmaArguments}). */
-    private static boolean reduces(TypedAggCol a, TypedNativeCall call) {
-        SqlAgg.Fn fn = Aggregates.reducerOrNull(call.callee());
-        if (fn == null || call.args().isEmpty()) {
-            return false;
-        }
-        return fn == SqlAgg.Fn.EMA || GroupLists.reads(a, call.args().get(0))
-                && !(call.args().get(0) instanceof TypedCollection run
-                        && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
-    }
-
     /** A reduce body of reducers under a condition, a cast or a scalar: each reducer of the reduce's
      *  collection lowers as the aggregate it is (one reducer's agg column, {@link #aggValue}), the condition, its arms,
      *  the casts and the arithmetic around them by the scalar's rule -- one CASE, which {@link Windows#windowize}
@@ -2611,7 +2596,7 @@ public final class Lowerer {
      *  scope). */
     private SqlExpr overReducers(SqlSelect base, TypedAggCol a, TypedSpec e) {
         return switch (e) {
-            case TypedNativeCall c when reduces(a, c) -> aggValue(base,
+            case TypedNativeCall c when GroupLists.reduces(a, c) -> aggValue(base,
                     new TypedAggCol(a.name(), a.map(), new TypedLambda(a.reduce().parameters(), List.of(c), a.reduce().info()),
                             a.order()));
             case TypedIf i -> {
@@ -2622,8 +2607,7 @@ public final class Lowerer {
                         overReducers(base, a, thenB), elseB == null ? new SqlExpr.NullLit() : overReducers(base, a, elseB)));
             }
             // whether a group holds a value: their count
-            case TypedNativeCall c when c.args().size() == 1 && GroupLists.isTheGroup(a, c.args().get(0))
-                    && (isFamily(c, Pure.AT_COLLECTION_IS_EMPTY) || isFamily(c, Pure.AT_COLLECTION_IS_NOT_EMPTY)) -> {
+            case TypedNativeCall c when GroupLists.holdsAValue(a, c) -> {
                 TypedSpec value = aggSelectorBody(a);
                 boolean empty = isFamily(c, Pure.AT_COLLECTION_IS_EMPTY);
                 yield SqlExpr.Call.of(empty ? SqlFn.LESS : SqlFn.GREATER,
