@@ -89,6 +89,12 @@ public final class ViewReads {
                 of -> new TypedPlannedValue(after.apply(of), integer));
     }
 
+    /** {@code function}, {@code view}'s as typed with every call in it inlined, held to what {@link #read} holds a
+     *  view to, where a target that keeps no batches lands it: what the functions it calls read is seen here. */
+    public static void held(ModelContext model, IngestDefinition.View view, TypedSpec function) {
+        given(model, view, function);
+    }
+
     /** Whether {@code function}, a view's as typed, reads the batches of a dataset that the view has not read yet
      *  ({@code |incoming}, {@code |incomingMilestoned}): its rows are then a delta, as a Delta file's are. */
     public static boolean incremental(TypedSpec function) {

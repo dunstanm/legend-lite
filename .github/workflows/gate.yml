@@ -55,7 +55,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: gates-${{ github.workflow }}-${{ github.ref }}
+  # A pull request's group is its number, never its ref: an event on a merged one (a label put on or taken off) carries
+  # the base branch's ref, and would join main's group and cancel main's run.
+  group: gates-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # Only a PR's superseded run is cancelled, so `gates green` on main is never red merely because a newer push cancelled
   # it (revert-on-red would revert a good commit). GitHub keeps one pending run a group, so a push queued behind a
   # running one can be replaced by a newer push's: that commit gets no verdict of its own, the newer one covers it.

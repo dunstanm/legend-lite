@@ -62,6 +62,15 @@ public final class DeploymentPlanner {
         return new Check(ctx, find(ctx, deployment)).run();
     }
 
+    /** Why {@code deployment}'s live target, one lite runs a host's loads on, cannot land {@code view}, or null: what
+     *  the view's plans refuse ({@link IngestPlanner#plans}). */
+    static @com.legend.base.Nullable String unlandedView(ModelContext ctx, String deployment, DataProducts.Dataset view) {
+        ConnectionDefinition target = ctx.findConnection(live(find(ctx, deployment).deployment()).connection())
+                .orElseThrow();
+        return IngestPlanner.unlandedView(ctx, deployment, target, ctx.findIngest(view.ingest()).orElseThrow(),
+                view.name());
+    }
+
     /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
      *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
     public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
@@ -178,7 +187,9 @@ public final class DeploymentPlanner {
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
-                if (!landed.datasets().containsAll(read.datasets())) {
+                // a view is held live where its deployment's live target lands views
+                if (!read.datasets().stream().allMatch(d -> landed.datasets().contains(d) || landed.views().contains(d)
+                        && landsViewsLive(ctx, deployment))) {
                     return;
                 }
                 if (!landed.problems().isEmpty()) {
@@ -194,6 +205,15 @@ public final class DeploymentPlanner {
                 if (target != null && !target.equals(engine)) {
                     why.add("it is served on " + target + ", and the deployment " + deployment + " runs on " + engine);
                     return;
+                }
+                // a view the live target cannot land opens nowhere there, nor does what reads it: its plans say why
+                for (DataProducts.Dataset d : read.datasets()) {
+                    String unlanded = landed.views().contains(d) ? unlandedView(ctx, deployment, d) : null;
+                    if (unlanded != null) {
+                        why.add("the deployment " + deployment + "'s live target cannot land " + (accessPoint
+                                ? "the materialized view " + d + ", which it reads" : "it") + ": " + unlanded);
+                        return;
+                    }
                 }
                 on.add(deployment);
             });
@@ -414,6 +434,14 @@ public final class DeploymentPlanner {
     /** What a live target is: a server whose tables are made at its start (Deephaven's), or a database lite runs a
      *  host's loads on (a tab's own DuckDB). */
     private enum Target { DEEPHAVEN, TAB }
+
+    /** Whether {@code deployment}'s live target lands its ingests' materialized views: a database lite runs a host's
+     *  loads on does, each view's rows put in again after what it reads changes; a server whose tables are made at
+     *  its start does not yet, and a deployment with no live target has none to land them on. */
+    static boolean landsViewsLive(ModelContext ctx, String deployment) {
+        Protocol.PDeploymentTarget live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
+        return live != null && ctx.findConnection(live.connection()).map(c -> targetOf(c) == Target.TAB).orElse(false);
+    }
 
     /** {@code c}'s kind of live target, by its dialect: a server whose tables are made at its start from a deployment's
      *  plan (Deephaven's, a host executes its plans), or a database the platform runs plans on, where lite runs a host's
@@ -703,13 +731,31 @@ public final class DeploymentPlanner {
                 }
             }
             boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
+            // a view's rows are put in by a host's loads, after what it reads changes: where lite runs them
+            boolean viewsLand = target == Target.TAB;
+            if (viewsLand) {
+                for (Protocol.PIngestDataset view : ingest.ingest().datasets().stream().filter(ctx::isView).toList()) {
+                    String unlanded = IngestPlanner.unlanded(ingest, view, view.primaryKey());
+                    if (unlanded != null) {
+                        problems.add(of + "'s materialized view " + view.name() + " " + unlanded);
+                    }
+                    if (HistoryPlanner.cleaned(view)) {
+                        problems.add(of + "'s materialized view " + view.name() + " has its rows cleaned"
+                                + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its"
+                                + " function gives");
+                    }
+                }
+                if (views) {
+                    return;
+                }
+            }
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest) || views) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();
                 problems.add(of + " lands " + (read == null || views ? "views alone" : "by " + read.kind()
                         + (read.format() == null ? "" : "<" + read.format().type() + ">")
                         + (ingest.ingest().schedule() == null ? "" : " on a schedule")) + ", which a live target"
                         + " does not land yet (a topic's records do, Delta<JSON>, and delivered files, Snapshot<CSV>;"
-                        + " pulls and views are later steps)");
+                        + (viewsLand ? " pulls are a later step)" : " pulls and views are later steps)"));
                 return;
             }
             List<Landing> landings;
