@@ -38,6 +38,8 @@ _ARITY = {
     "lite_query_type_held": 2,
     "lite_file_load": 1,
     "lite_remote_mount": 1,
+    # a file's lines checked as they are about to be sent: its name and format, and its path
+    "lite_file_lines": 2,
     # a snapshot's stream and a frame's attach, as plans (the user's ruling of 2026-11-11)
     "lite_snap_stream": 1,
     "lite_snap_copy": 1,
@@ -106,7 +108,8 @@ ENGINE_NOT_PLANNING = frozenset({"lite_saved_queries", "lite_saved_cubes"})
 
 
 # The library's entries that plan nothing: its services (the site's types, the warehouse's binding, the model home's
-# stores) and a held model let go -- which a finalizer may do at any point, a run's included. Every other entry is the
+# stores), a held model let go -- which a finalizer may do at any point, a run's included -- and a file's lines checked,
+# which is a runner's own work, asked for as it delivers the file. Every other entry is the
 # planner's, refused inside a run of its flow (_runframe.py, the witness, 2026-11-13), by Loaded.call itself (C5-P's
 # audit M1, 2026-11-15). _library.py writes the same set (_NOT_PLANNING, which PlannerSurfaceTest reads), held equal
 # to this one when it loads.
@@ -121,6 +124,7 @@ NOT_PLANNING = frozenset(
         "lite_sdlc_handle",
         "lite_depot_handle",
         "lite_release_model",
+        "lite_file_lines",
         "lite_store_queries",
         "lite_store_cubes",
     }

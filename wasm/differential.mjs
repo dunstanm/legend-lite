@@ -34,6 +34,10 @@ const queries = lines('./corpus/queries.tsv');
 // the commands on a deployment, each a deployment/plan request but its model
 const deploymentModel = readFileSync(here('./corpus/commands.pure'), 'utf8');
 const commands = lines('./corpus/commands.tsv');
+// files whose lines a runner is about to send: each its name and format, and its text, as JSON
+const files = lines('./corpus/files.tsv');
+/** `bytes` as the module reads a file (planner.PageFile), in pieces small enough that a line is cut between two. */
+const pieces = (bytes, at = 0) => ({ next: () => (at >= bytes.length ? null : String.fromCharCode(...bytes.subarray(at, at += 7))) });
 
 function parseBlocks(text) {
   const map = new Map();
@@ -43,7 +47,8 @@ function parseBlocks(text) {
   return map;
 }
 const jvm = new Map([...parseBlocks(readFileSync(here('./jvm_answers.txt'), 'utf8')),
-  ...parseBlocks(readFileSync(here('./jvm_command_answers.txt'), 'utf8'))]);
+  ...parseBlocks(readFileSync(here('./jvm_command_answers.txt'), 'utf8')),
+  ...parseBlocks(readFileSync(here('./jvm_file_answers.txt'), 'utf8'))]);
 
 // ---- WASM side ------------------------------------------------------
 // TeaVM's loader wants a FILESYSTEM PATH under Node (a file: URL fails with an
@@ -71,7 +76,8 @@ function parsedThenPlanned(text) {
 
 const wasm = new Map();
 const asked = [...[...queries].map(([n, q]) => [n, () => parsedThenPlanned(q)]),
-  ...[...commands].map(([n, c]) => [n, () => teavm.exports.deploymentPlanOrError(`{"model":${JSON.stringify(deploymentModel)},${c.slice(1)}`)])];
+  ...[...commands].map(([n, c]) => [n, () => teavm.exports.deploymentPlanOrError(`{"model":${JSON.stringify(deploymentModel)},${c.slice(1)}`)]),
+  ...[...files].map(([n, f]) => [n, () => teavm.exports.fileLinesOrError(f.slice(0, f.indexOf('\t')), pieces(new TextEncoder().encode(JSON.parse(f.slice(f.indexOf('\t') + 1)))))])];
 for (const [n, ask] of asked) {
   let v;
   try {

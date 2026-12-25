@@ -87,7 +87,7 @@ def _run(
             " load, refresh and deploy commands run it"
         )
     with contextlib.closing(_session(connection["specification"]["path"], opens)) as database:
-        return run_command(plan, database, files)
+        return run_command(plan, database, files, compiler.file_lines(connection["databaseType"]))
 
 
 def _session(path: str, opens: Callable[[], Any] | None) -> Database:

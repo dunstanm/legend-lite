@@ -85,7 +85,7 @@ public final class BigQueryCells implements DriverCells {
             try {
                 TableDataWriteChannel job = client.writer(JobId.newBuilder().setRandomJob().setLocation(place(client,
                         session)).build(), into);
-                write(CsvAsWritten.lineFeeds(file.name(), csv, bytes), job, file.name());
+                write(bytes, job, file.name());
                 // its bytes all sent, the job begins: one that failed before leaves none
                 job.close();
                 Job load = job.getJob();
