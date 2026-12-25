@@ -2252,13 +2252,20 @@ public final class Protocol {
         }
     }
 
-    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); and of a CSV file
+    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); of a CSV file
      *  ({@code V1_IngestCsvMessageFormat}) how it is laid out, and how it writes its dates and times: every column as
-     *  {@code times} says, but what {@code columnOverrides} says of one. */
+     *  {@code times} says, but what {@code columnOverrides} says of one; and of a Parquet file
+     *  ({@code V1_IngestParquetMessageFormat}) how it is {@code scanned}. */
     public record PIngestFormat(String type, PIngestLayout layout, PIngestTimes times,
-                                List<PIngestColumnOverride> columnOverrides) {
+                                List<PIngestColumnOverride> columnOverrides, PIngestScan scanned) {
         public PIngestFormat {
             columnOverrides = List.copyOf(columnOverrides);
+        }
+
+        /** A CSV format. */
+        public PIngestFormat(String type, PIngestLayout layout, PIngestTimes times,
+                             List<PIngestColumnOverride> columnOverrides) {
+            this(type, layout, times, columnOverrides, PIngestScan.UNSAID);
         }
 
         /** A format that says nothing of its layout. */
@@ -2281,6 +2288,16 @@ public final class Protocol {
             return columnOverrides.stream().filter(o -> o.column().equals(column)).findFirst()
                     .map(o -> o.times().over(times)).orElse(times);
         }
+    }
+
+    /** What a Parquet format says of its reading, each null where it is not said: which of the lakehouse's two readers of
+     *  such a file reads it ({@code useVectorizedScanner}), and whether bytes that are no text are replaced
+     *  ({@code replaceInvalidCharacters}). */
+    public record PIngestScan(@com.legend.base.Nullable Boolean useVectorizedScanner,
+                              @com.legend.base.Nullable Boolean replaceInvalidCharacters) {
+
+        /** One that says nothing. */
+        public static final PIngestScan UNSAID = new PIngestScan(null, null);
     }
 
     /** How a CSV file is laid out, in the spec's own settings and their values as written, each null where it is not

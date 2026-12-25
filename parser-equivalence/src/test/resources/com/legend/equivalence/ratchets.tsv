@@ -403,6 +403,8 @@ own_corpus.matched:src/test/java/com/legend/integration/RelationCellsSortTest.ja
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationMappingWindowSeamTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingCompositionTest.java	41
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingIntegrationTest.java	347
