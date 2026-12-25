@@ -1578,7 +1578,10 @@ public final class StoreResolver {
                 Type.requireRelationSchema(pipeline.info().type());
         Set<String> own = new LinkedHashSet<>();
         for (Type.Column c : cs.rowType().columns()) {
-            own.add(c.name());
+            // the row a linked object was reached from rides beside its own, and is no part of it
+            if (c.name().startsWith(cs.composedPrefix())) {
+                own.add(c.name());
+            }
         }
         List<String> slotPfx = new ArrayList<>();
         for (var sp : m.slotPrefixes().entrySet()) {
