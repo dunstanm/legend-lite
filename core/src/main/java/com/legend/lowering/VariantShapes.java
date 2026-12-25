@@ -14,6 +14,7 @@ import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -109,6 +110,16 @@ final class VariantShapes {
                 : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(value, com.legend.sql.JsonKind.OBJECT),
                         value)), SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
                                 com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), SqlExpr.Reason.RAISE);
+    }
+
+    /** {@code value}, the plain value or list {@code read} reads out of a JSON document's object, as its declared type: a
+     *  date by the document's own reader. A date of an object a program converts itself is the database's cast. */
+    static SqlExpr leafOf(TypedPropertyAccess read, TypedCast document, SqlExpr value) {
+        boolean many = read.info().multiplicity().isMany();
+        boolean date = ListEncodings.isDate(read.info().type()) && TypedCast.PURE_CAST.equals(document.function());
+        SqlType held = PureSql.type(date ? Type.Primitive.STRING : read.info().type());
+        SqlExpr leaf = new SqlExpr.Cast(value, many ? new SqlType.Array(held) : held, SqlExpr.Reason.DECLARED);
+        return date ? ListEncodings.jsonDates(leaf, many) : leaf;
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */

@@ -659,4 +659,42 @@ class JsonM2MIntegrationTest {
             assertRaises("more fraction digits", bounded("0..1", "DateTime", "[{\"v\":\"" + written + "\"}]", THE_VALUE));
         }
     }
+
+    /** The date {@code read} takes out of an object of the document, each {@code DATE} in it {@code written}. */
+    private String nested(String read, String type, String written) {
+        return inherited("""
+                Class m::Deep { d: Date[0..1]; }
+                Class m::In { t: DateTime[0..1]; l: DateTime[*]; deep: m::Deep[0..1]; }
+                Class m::S { id: String[1]; in: m::In[0..1]; }
+                """, "v: " + type + ";", "v: " + read,
+                "[{\"id\":\"a\",\"in\":{\"t\":\"DATE\",\"l\":[\"DATE\",\"DATE\"],\"deep\":{\"d\":\"DATE\"}}}]"
+                        .replace("DATE", written));
+    }
+
+    @Test
+    @DisplayName("a date inside an object of the document is read as one beside it is, at any depth")
+    void testDateInsideAnObjectOfTheDocument() {
+        for (String read : java.util.List.of("$src.in.t", "$src.in.deep.d")) {
+            String utc = nested(read, "Date[0..1]", "2020-01-02T08:04:05");
+            assertTrue(utc.contains("2020-01-02T08:04:05"), utc);
+            assertEquals(utc, nested(read, "Date[0..1]", "2020-01-02T03:04:05-0500"));
+            assertRaises("as a date", raised(() -> nested(read, "Date[0..1]", "2020-01-02T03:04:05-05:00")));
+            assertRaises("more fraction digits", raised(() -> nested(read, "Date[0..1]", "2020-01-02T03:04:05.1234567")));
+        }
+        assertEquals("[{\"v\":null}]", inherited("Class m::In { t: DateTime[0..1]; } Class m::S { id: String[1]; in: m::In[0..1]; }",
+                "v: DateTime[0..1];", "v: $src.in.t", "[{\"id\":\"a\"}]"));
+    }
+
+    @Test
+    @DisplayName("each date of a list inside an object of the document is read in UTC")
+    void testDatesOfAListInsideAnObjectOfTheDocument() {
+        String utc = nested("$src.in.l", "DateTime[*]", "2020-01-02T08:04:05");
+        assertTrue(utc.contains("2020-01-02T08:04:05"), utc);
+        assertEquals(utc, nested("$src.in.l", "DateTime[*]", "2020-01-02T03:04:05-0500"));
+        assertRaises("as a date", raised(() -> nested("$src.in.l", "DateTime[*]", "2020-01-02T03:04:05-05:00")));
+    }
+
+    private static String raised(org.junit.jupiter.api.function.Executable read) {
+        return String.valueOf(assertThrows(RuntimeException.class, read).getMessage());
+    }
 }
