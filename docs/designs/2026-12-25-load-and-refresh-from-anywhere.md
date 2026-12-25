@@ -1,35 +1,32 @@
 # Load and refresh as calls that run from anywhere (2026-12-25)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-25, to this page's four open choices: "Load/refresh / 1 yes / 2 are you sure you can't
+issue copy command to a file on s3? / 3- agreed / 4 yes but then load after too"; then, told that a page can have
+Snowflake copy a file from S3 but cannot send one from the person's computer: "For web page load we should let people
+choose a file from computer and then we copy to s3?  Start the whole thing in new session with opus max please".
 
-Phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`). The user, 2026-12-25, in order:
+Their 1: a page's own DuckDB may keep a history, said plainly to end with the tab. Their 2 is Snowflake from a page.
+Their 3: through lite's server, the database's own grants decide who may load. Their 4 is lite's warehouse. Phase 6
+(`docs/designs/2026-12-22-lakehouse-end-to-end.md`). What they said before that, the same day:
 
-- "But aren't load and refresh API calls that should be able to be run from anywhere? Or should they be if not?"
+- "But aren't load and refresh API calls that should be able to be run from anywhere?  Or should they be if not?"
 - "Load and refresh - remember that we have native and wasm versions of compiler so they can be API call there OR if
   that is not the right place we should have python and JS and java server versions of the same thing?"
-- To the order below, offered with no JavaScript runner for Postgres or Snowflake: "1 Makes sense for load/refresh but
-  we do want JavaScript one for warehouse and for databases like snow that have http and for its own duckdb wasm?"
-
-So the direction is the user's: the compiler call first, the server call after sign-in, then runners in Python and in
-JavaScript, the JavaScript one for a page's own DuckDB, lite's warehouse and a database that speaks HTTP. This page
-records it, says what was read and tried, and lists what is still the user's to say. It builds nothing.
+- "1 Makes sense for load/refresh but we do want JavaScript one for warehouse and for databases like snow that have http
+  and for its own duckdb wasm?"
 
 ## What it gives
 
 Today `load`, `refresh` and `deploy` are words of the server's program: they need Java, the model and the database's
-password on one machine. After this, each is a call:
-
-1. **The compiler answers the plan** for a load, a refresh or a deploy, wherever the compiler runs: on the JVM, in the
-   native library Python loads, in the WebAssembly module a page loads, and at lite's server. The plan is data: SQL, and
-   each file named by its digest.
-2. **Lite's server runs one for a caller,** once it knows who is calling (the sign-in page, not yet signed).
-3. **A runner in Python and one in JavaScript run a plan** as the caller, each held to the Java runner's answers.
+password on one machine. After this each is a call: the compiler answers its plan wherever the compiler runs, and a
+page, Python or lite's server runs the plan as the person who asked.
 
 ```
 POST /api/lite/v1/deployment/plan
 {"model": "...", "deployment": "trades::OnSnowflake",
  "command": {"load": {"ingest": "trades::Trades", "request": "eod-2026-12-22",
-                      "files": [{"dataset": "TRADE", "name": "trades.csv", "size": 1234, "digest": "9f2c..."}]}}}
+   "files": [{"dataset": "TRADE", "name": "trades.csv", "size": 1234, "digest": "9f2c..."},
+             {"dataset": "FILL", "address": "@LANDING/2026-12-22/fills.csv"}]}}}
 → {"plan": { ... }}                           the same bytes from every build
 ```
 
@@ -37,199 +34,154 @@ POST /api/lite/v1/deployment/plan
 
 Read from the code on `main`, 2026-12-25:
 
-- **A command becomes a plan in one place,** `planner.DeploymentCommand.plan`, and only Java's door reaches it
-  (`Execution.command`). The compiler's shared door (`planner.Boundary`, behind `/api/lite/v1/`, the WebAssembly
-  module and the native library) has no such operation, so no other host can plan one.
-- **Only Java's runner runs one.** Python's runner refuses a file step whatever its delivery, and a plan of writes that
-  holds a check. The page's runner takes a file its DuckDB reads itself, and refuses a load inside a sequence and bytes
-  sent to another machine. Neither talks to Postgres or Snowflake. Lite's server has no route that runs one.
-- **The lock, the batch's number, its record and the check that a delivery lands once are all SQL in the plan.** A
-  runner holds none of that. On DuckDB and Postgres the plan has no `BEGIN`: the Java runner puts one transaction
-  round its steps by its driver. On Snowflake the plan is two steps, and the second is one text that holds its own.
-- **What the Java runner does that is no statement of the plan's:** it signs in, to a session of the command's own,
-  which it closes after; finds each file by its digest and refuses one whose size or SHA-256 differs; checks a CSV
-  file's lines (`exec.CsvAsWritten`: on every database where the format has an escape character or skips lines at the
-  top, and on Postgres for lines its reader would take for other rows); hands the bytes to the driver's own call
-  (DuckDB reads a path, Postgres takes them by `COPY`, Snowflake by an upload to a stage, a file over 16 MB cut
-  between two rows and its parts compressed and sent eight at a time); commits or rolls back; gives the answer only
-  after the commit; and on DuckDB sends the plan again when another writer clashed.
-- **A plan counts on that session of its own.** It leaves lite's settings on it, and on Snowflake temporary tables and
-  a stage that nothing drops: the first step of a Snowflake load sent twice in one session is refused, "Object
-  '__LANDED_1' already exists" (tried by this page's review).
-
-| Tried by hand, 2026-12-25 | What it answered |
-|---|---|
-| The shared door given a throwaway operation that plans a command, then removed | builds as all three |
-| A load, a refresh and a deploy on a DuckDB file, Postgres and Snowflake, and one refusal | the same bytes, 10 of 10 |
-
-"All three" are the JVM's build, the WebAssembly module and the native library; each was asked the ten.
+- **A command becomes a plan in one place,** `planner.DeploymentCommand.plan`, and only Java's door reaches it. The
+  compiler's shared door (`LiteV1Api.operate`: the server, the WebAssembly module, the native library) has no such
+  operation.
+- **Only Java's runner runs one.** Python's and the page's each refuse a load inside a sequence of steps.
+- **The lock, the batch's number, its record and the check that a delivery lands once are all SQL in the plan.** What
+  the Java runner does beside the plan's statements is: sign in, to a session of the command's own, and close it; find
+  each file by its digest, and refuse one whose size or SHA-256 differs; check a CSV file's lines (`exec.CsvAsWritten`:
+  where the format has an escape character or skips lines at the top, and every CSV file on Postgres); hand the bytes to
+  the driver; put one transaction round the steps where the plan has none of its own (DuckDB, Postgres); answer only
+  after the commit; and on DuckDB send the plan again where another writer clashed.
 
 ## The rulings it rests on
 
-- **Plan only plans, exec only execs** (G4), and the plan is SQL and data only. A file enters a database through a
-  load, named by its digest (`docs/DATA_IN_THE_PLAN_2026_11_09.md`). A runner sends the plan's statements and may do
-  only what `docs/TENET_CHARTER.md` A3 names beside that. So a runner in another language writes no SQL either.
-- **One road** (G1): every binding of lite's API answers an operation by the same code
-  (`docs/records/lite-api-v1-2026-11-17.md`), and the builds are compared, not kept alike by hand.
-- **It would change two things,** both with step 2 and on the user's word: the phase page's answer 4, "Loading is a
-  command, not a web address. Lite's server does not know who is calling", and the unsigned sign-in page's item 8,
-  that `load`, `deploy` and `refresh` are not delegated.
-- **The grid page's download budget** rises only on the user's word. So does anything new at the server's door (the
-  one-seam goal): step 2 must need nothing there beyond what the sign-in page asks.
+- **Plan only plans, exec only execs** (G4), and the plan is SQL and data only. So a runner in another language writes
+  no SQL either: it sends the plan's statements and does the list above, nothing more.
+- **One road** (G1): every binding of lite's API answers an operation by the same code.
+- **It changes three texts,** each in the pull request that needs it: `docs/DATA_IN_THE_PLAN_2026_11_09.md`, which has a
+  digest name every file; the phase page's answer 4, "Loading is a command, not a web address"; and the sign-in page's
+  item 7, that `load`, `deploy` and `refresh` stay commands.
+- The grid page's download budget and the door's hooks rise only on the user's word.
 
 ## The approach
 
-### Step 1: the compiler call
+### The compiler call
 
-**One operation of lite's API, `deployment/plan`,** beside `query/plan`: `{model, deployment, command}` in, `{plan}`
-out. The command is one of `load` (the ingest, a file for each dataset, the datasets that may be empty, an optional
-request id), `refresh` (the ingest, the datasets that may be empty) and `deploy`. It is the Java door's own command, so
-a plan asked here is the plan the command line runs.
+**One operation, `deployment/plan`,** beside `query/plan`: `{model, deployment, command}` in, `{plan}` out. The command
+is one of `load`, `refresh` and `deploy`, the Java door's own, so a plan asked here is the one the command line runs. It
+is on every host as `query/plan` is. The compiler reads no file: the caller says each one's name, size and SHA-256.
+Downside: a caller reads a file once to hash it, and again to send it.
 
-- **The compiler reads no file.** The caller says each file by its name, its size and the SHA-256 of its bytes, which
-  Python and a page can both work out. How a file is laid out is the ingest's to say, as today.
-- **It is on every host the same way** as `query/plan`: one case on the one road (`LiteV1Api.operate`), one export of
-  the module, one entry of the native library, one function in Python, one route at the server. Planning opens no
-  database, so the route asks nobody to sign in, as `query/plan` asks nobody.
-- **What a caller hands a runner beside the plan:** the files, each found by its digest, and what opens a session
-  on the database as the caller. Nothing else: the model stays with the caller.
-- **The plan's format does not change.** What is refused today is refused the same, by name.
+### A runner
 
-### Step 2: the server call
+It is handed the plan, the files by their digests, and what opens a session as the caller, never a connection in use: a
+Snowflake plan sent twice in one session is refused there ("Object '__LANDED_1' already exists"). The database sees the
+caller, so its grants decide. Downsides: a role that may write a table by hand may load it, and one who may load one
+ingest of a schema can write the record of another.
 
-After the sign-in page lands (`docs/designs/2026-12-24-server-auth-delegation.md`): `deployment/run`, the same
-request, run in the database **as the caller**, answered with the rows the command prints.
-
-- **A file goes up first, by its digest:** the server takes its bytes, refuses them unless they are that digest's, and
-  keeps them until the run that names them ends. A file sent once need not be sent again when a run is tried again.
-- **Who may load which ingest** is for the user (choice 5). The simplest answer is the one a query has: the database's
-  own grants decide, and lite adds no rule. A DuckDB file has no users to grant to, so it is refused there by name.
-
-### Step 3: the runners
-
-**What a runner is.** It sends the plan's statements in order and writes none. Beside that it does what the Java
-runner does that is no statement, the list above, and nothing more. So it runs each command on a session of the
-command's own: it is handed what opens one as the caller, never a connection in use, and closes it after. The database
-sees the caller: the sign-in page's second and third ways. In Python that is a function that opens a connection. A
-page's DuckDB can give a new connection and the warehouse a new session; Snowflake by HTTPS keeps a temporary table or
-stage only inside one request (its documents).
-
-| Runner, on | Refresh and deploy | How a load's file gets there | Open |
-|---|---|---|---|
-| Python, DuckDB | yes | DuckDB reads it by its path | the check of its lines: choice 4 |
-| Python, Postgres | yes | the driver's `COPY`, the bytes as they are | the check of its lines: choice 4 |
-| Python, Snowflake | yes | the connector's upload to the plan's stage | first as one part: choice 4 |
-| A page, its own DuckDB | yes | the page hands DuckDB its bytes, as today | choices 2 and 4 |
-| A page, lite's warehouse | yes, as an owner | no route there takes a file today | choice 6 |
-| A page, Snowflake by HTTPS | yes, not tried | **none: a page cannot send one** | choice 3 |
-
-- **Until the check of a file's lines is there** (choice 4), a runner refuses by name a load whose format has an
-  escape character or skips lines at the top, on every database, and every CSV file on Postgres. The Java runner
-  refuses such a file where a line reads otherwise on two databases; a runner that took it unchecked would land it.
-- **Lite ships no database driver for Python.** The runner takes psycopg 3 connections (LGPL-3.0-only) or those of
-  Snowflake's connector (Apache-2.0), loads neither until it is handed one, and refuses any other by name.
-- **Snowflake's connector uploads a file by a `PUT` statement** (its example page). No runner writes SQL, so the plan
-  would carry that text: a change of the plan's format, which that pull request brings to the lead first.
-- **One transaction** round a plan's steps is the driver's own commit and roll back, as in Java. A page's DuckDB and
-  the warehouse are sent the texts the plan's target carries for it, which only a DuckDB target has. A warehouse
-  session keeps a transaction from one statement to the next, and a reader there may send only `SELECT` (both read
-  from its code, not tried).
-- **The page's runner gains one thing** for its own DuckDB: a load that is a step of a sequence, inside that
-  sequence's transaction.
-
-**Snowflake over HTTPS, tried on the test account** with a key-pair token and a page's `Origin` header, not from a
-page, in a schema of the trial's own, dropped after:
-
-| Tried | What it answered |
+| Runner, on | How a load's file gets there |
 |---|---|
-| A statement by the SQL API | ran in 673 ms; the answer allows the page's origin |
-| `PUT file://... @~` by the SQL API | refused: "Command not supported by SQL API: PUT" |
-| Four statements in one request (a schema, two stages, a table) | ran, 2,061 ms |
-| One request: `BEGIN`, a temporary table, `COPY INTO`, an insert, `COMMIT`, a read | ran, 2,328 ms |
-| The REST API's link for a stage's file, asked for an upload | a link for reading: a `PUT` to it is refused |
-| A page's first question to the store before a `PUT` | refused: no such request from another origin |
+| A page, its own DuckDB | the page hands DuckDB its bytes; the history it keeps is gone when the tab is |
+| Python, DuckDB | DuckDB reads it by its path |
+| A page, Snowflake by HTTPS | by its address; one chosen on the computer is sent to S3 first |
+| Python, Postgres | the driver's `COPY`, the bytes as they are |
+| Python, Snowflake | the connector's upload, or by its address |
+| A page, lite's warehouse | last: a route that takes a file by its digest, as the server's will |
 
-Snowflake's documents say the same of the first two: the SQL API does not support `PUT`, and a temporary table or
-stage lives only inside one request of several statements. Its published description of the stage API gives the
-link's request one field, how long it lasts. So a page can send a refresh, a deploy and a load's last text, and it
-cannot send a file. Whether a refresh's two steps go as one request of several statements was not tried.
+Each refreshes and deploys too. Lite ships no database driver for Python: the runner takes psycopg 3 (LGPL-3.0-only) or
+Snowflake's connector (Apache-2.0) from its caller. A page on Snowflake sends the whole plan as one request, since a
+temporary stage lives in one session.
 
-## What it costs
+**The checks of a file's lines, and the cutting of a large one,** are the Java routines compiled once more into the
+WebAssembly module and the native library, so there is one source. Until then a runner that is not Java refuses by name
+a format with an escape character or skipped lines, and every CSV file on Postgres. Downsides: the builds grow, by how
+much is not measured; a page holds the file once more while it is checked.
 
-Measured on Linux x86-64 with the throwaway operation, against `main` at 9bbbeeec:
+### A file named by its address
 
-| | Before | After | More |
-|---|---|---|---|
-| The WebAssembly module, `classes.wasm` | 10,701,188 bytes | 10,901,610 | 200,422 (1.9%) |
-| The same, gzipped at level 9 | 3,945,087 | 4,028,532 | 83,445 (2.1%) |
-| The native library, `libcompiler.so` | 95,882,648 | 97,783,192 | 1,900,544 (2.0%) |
+**A load may name a file by the address the database itself reads,** a path on a stage or a public `s3://` address, in
+place of one the caller sends. Snowflake's own `COPY` then reads it there. One file a dataset, as today. Every runner
+has it, `load --address FILL=@LANDING/2026-12-22/fills.csv` first. Any other database refuses it by name for now.
 
-- **No guard holds the module's size.** The grid page's download budget counts the page's own script, and step 1 adds
-  nothing to it: a page has no client for the call until a page's runner uses it.
-- **Not measured:** what the page's runner and a Snowflake client add to that script. Each of those pull requests
-  measures it first, and a client for Snowflake is fetched only by a page that reaches Snowflake.
-- A plan here is 7,000 to 54,000 characters. With its model compiled, planning one took 1 to 170 ms across the three
-  builds, timed once.
+- **The right to read is the database's:** somebody with the rights makes a stage over a private bucket once, and grants
+  it. No key is in a model, a plan, a page or lite.
+- **It is lite's own `LoadPlanner.PlainLocation`,** which names a DuckDB mount's file today, and refuses an address with
+  a token in it. No second way.
+- **It is named exactly.** In a `COPY` a path is only the start of a name: `trades.csv` loaded `trades.csv_old` too, and
+  a missing file loaded nothing, with no error. So the plan names the file (`FILES = ('fills.csv')`), and a missing one
+  is an error.
+- **Lite never sees it,** so its load needs an id from the caller, and a format whose lines lite must check is refused.
+- **The same id with other files is refused, as today.** The record holds the address and Snowflake's own checksum of
+  the file (`METADATA$FILE_CONTENT_KEY`), so a corrected file at the same address is not taken for the one that landed.
+  Downside: Snowflake encrypts each sending to a stage of its own with a new key, so there the very same bytes, sent
+  again under the same id, are refused too (not on a stage made with `ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')`).
+- **The plan's format gains one load step,** which says what the statements after it read. A runner sends nothing for
+  it:
+
+```
+{"_type": "located", "address": "@LANDING/2026-12-22/fills.csv", "digest": null, "format": {"_type": "csv", ...}}
+```
+
+  `docs/DATA_IN_THE_PLAN_2026_11_09.md` designed it for later (its 2.4: a location that the database reads itself). With
+  no digest the plan says that it is not pinned to its data: run later, it may read other bytes.
+
+### A file chosen on the person's computer, for Snowflake from a page
+
+The page works out the file's size and SHA-256, asks for a link to send exactly that file, sends the bytes straight to
+S3, and loads by the address it was given. The digest is known, so the load is as today: no id is needed, the record
+holds the digest and the address, and the page checks the lines itself once those checks are in its module.
+
+- **The page is handed the function that gives a link,** as it is handed what opens a session: a file's name, size and
+  digest in; the link, the headers to send with it and the address out. So no AWS is in the page, and a company plugs in
+  its own.
+- **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
+  folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
+- **The bucket's own settings, made once:** it takes files from the page's address, it deletes the folder's files after
+  a day, and Snowflake may read the folder.
+- **What AWS documents, not tried yet:** an upload whose bytes are not those of the SHA-256 sent with it is refused;
+  one sent with `If-None-Match: *` never replaces a file; and a link works until it ends, not once. So the link signs
+  both headers, to take that file and take it once.
+
+### The server call
+
+Once sign-in is on `main`: `deployment/run`, the same request, run in the database as the caller and answered with the
+rows the command prints. A file goes up first, by its digest, and is kept until the run that names it ends. A DuckDB
+file has no users to grant to, so it is refused there by name.
+
+## What was tried, 2026-12-25
+
+| Tried by hand | What it answered |
+|---|---|
+| The call in the three builds: a load, a refresh, a deploy on three databases; a refusal | the same bytes, 10 of 10 |
+| A statement by Snowflake's SQL API, with a page's `Origin` | 673 ms; a page may read the answer |
+| `PUT` of a file by it; the REST API's link for a stage's file | refused; a link for reading only |
+| In one request: a temporary stage on a public `s3://` address, a `COPY` from it, a read | 5 rows, 1,921 ms |
+| `FILES` naming one file of a stage; a missing one; one with a space and a quote in its path | it alone; an error; it |
+
+The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A private
+bucket was not tried. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the
+native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that pull
+request measures it first.
 
 ## What it will not do
 
-- No runner writes SQL, compares rows or decides what a batch holds: that is the plan's.
-- No second way to plan: the command line, the server and every binding ask the one door.
-- No sign-in of lite's own in a runner: the caller's connection is the sign-in.
+- No runner writes SQL, compares rows or decides what a batch holds. No second way to plan. No sign-in of lite's own.
+- No folder or pattern of files, and no address on any database but Snowflake.
 - Nothing for BigQuery or Databricks.
 
 ## The proof
 
-- **Step 1:** cases for the three commands in the fixture that holds the browser's, the server's and Python's API
-  answers alike (`lite-api-cases.json`), and the same commands added to the corpus the builds are compared over
-  (`//wasm:differential_test`, `//python:bindings_test`), which holds only queries today.
-- **Each runner:** shared cases, made before the first runner: a small model, its files, the plans, and what each
-  table holds after each batch. The Java runner passes them first, so there is one answer to hold the others to. No
-  such cases run a whole load through two runners today.
-- **Snowflake:** the same batches as the Java runner's on the test account, with `run-cloud`.
+- **The call:** cases for the three commands among those every binding answers alike (`lite-api-cases.json`).
+- **Each runner:** shared cases, made before the first: a small model, its files, and what each table holds after each
+  batch. The Java runner passes them first, on DuckDB.
+- **Snowflake,** with `run-cloud`: the same batches; a load by address reads a stage the test fills itself. A link's
+  signature is held to AWS's published examples, and a page's sending to a small server of the test's own, until there
+  is a bucket.
 
-## For the user to say, and what is assumed until they do
+## The order of work
 
-1. **One operation, `deployment/plan`, for the three commands,** the caller hashing each file. Downside: a caller
-   must read a file once to hash it before planning, and again to send it.
-2. **Where a page's own DuckDB keeps a history.** It lives in the page's memory, and today a history target must be a
-   database that outlasts its program. Recommended: allow it in a page, said plainly to end with the tab, so a model
-   can be tried whole in a browser. Downside: it looks like a history and is gone on reload. The other way, a file the
-   browser keeps, is not built in lite's page and was not tried.
-3. **Snowflake from a page: refresh and deploy only,** recommended. A load goes by the command, by Python or by the
-   server of step 2. Downside: a page alone cannot load Snowflake. The other way is a delivery named as a file already
-   on a stage, put there by something else: a new kind of delivery, whose bytes lite never sees to check.
-4. **The checks of a file's lines, and the cutting of a large file, for a runner that is not Java.** Recommended: the
-   Java routines compiled once more into the two libraries, as the compiler is, so there is one source; Python hands
-   the library the file's path and a page the bytes it holds. Downsides: the builds grow by an amount not measured;
-   the routines move out of the runner's package into one of their own, so the guards that keep planning and running
-   apart move with a dated note; a page holds the file once more while it is checked. The other way is the routines
-   written again in Python and in TypeScript, each held by shared cases: three copies that can drift, and slow in
-   Python on a large file (an estimate, not timed).
-5. **Through the server, the database's own grants decide who may load.** Downsides: a role that may write a table by
-   hand may load it; and since `batch_metadata` is one table for a schema, a caller who may load one ingest there can
-   write the record of another. The other way is a rule in the model, checked by the server: a second place where
-   rights live, and only as good as the server.
-6. **A file for lite's warehouse.** Recommended: the route of step 2, a file sent by its digest, added to the
-   warehouse too; until then a page there refreshes and deploys. Downside: the warehouse gains a route that takes
-   bytes. The other way is a file already in the folder its owner may read, with DuckDB working out its digest: not
-   tried.
-7. **The two amendments of step 2,** in a pull request of their own with it: answer 4 of the phase page and item 8
-   of the sign-in page.
+Small pull requests, tier 2, each useful alone. A runner that answers otherwise than Java's is a defect, not a row.
 
-## Tier and landing
-
-This page is tier 2 and lands on the user's word. It changes no code. Step 1 adds a row to lite's API's own table and
-no register row: no answer of legend-engine's moves. A runner that answers otherwise than the Java runner is a
-defect, not a row. The work is small pull requests, tier 2, in this order:
-
-1. **`deployment/plan` on the one road.** No runner.
-2. **The runners' shared cases,** passed by the Java runner on DuckDB.
-3. **Python on DuckDB:** load, refresh, deploy; a format that needs the check of its lines refused by name.
-4. **A page on its own DuckDB,** as choice 2 says, with the same refusal.
-5. **The file checks for a runner that is not Java** (choice 4), which ends that refusal, then **Python on
-   Postgres.**
-6. **Python on Snowflake,** with `run-cloud`.
-7. **A page on Snowflake over HTTPS:** refresh and deploy, with `run-cloud`.
-8. **A page on lite's warehouse:** refresh and deploy, then a load as choice 6 says.
-9. **Step 2, the server call,** after sign-in lands, with its two amendments.
+1. `deployment/plan`.
+2. The runners' shared cases, passed by the Java runner on DuckDB.
+3. A page on its own DuckDB: load, refresh, deploy.
+4. Python on DuckDB.
+5. A load by address on Snowflake, the `load` command first.
+6. A page on Snowflake: refresh, deploy, load by address.
+7. The checks of a file's lines, for a page and for Python.
+8. A file chosen on the computer: the link, the sending, the load.
+9. Python on Postgres, then on Snowflake.
+10. Once sign-in is on `main`: the server call, its links, and the two pages it amends.
+11. A page on lite's warehouse: refresh and deploy, then a load.
