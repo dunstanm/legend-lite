@@ -213,6 +213,7 @@ final class ArrowScorecardTest {
     private static final Map<String, Integer> TOLERANCE_PERCENT = Map.of(
             "arrow.alloc_bytes_per_row", 10,
             "arrow.alloc_x100_per_answer_byte", 10,
+            // 2026-12-25: the first byte's new measure, at the 15% of the row it replaces (PINS says why)
             "arrow.first_byte_to_one_row_x100", 15,
             "arrow.run_ahead_x100", 10,
             // + 2026-12-14 (the serving path's step 5): the JSON answer's allocation rows, an allocation count's 10% as
@@ -220,6 +221,7 @@ final class ArrowScorecardTest {
             "json.alloc_bytes_per_row", 10,
             "json.alloc_x100_per_answer_byte", 10,
             // + 2026-12-15 (the serving path's step 5): JSON's first byte, a timed ratio's 15% as Arrow's
+            // 2026-12-25: its new measure, at the same 15%
             "json.first_byte_to_one_row_x100", 15);
 
     private static final int SLACK = 2;
@@ -238,6 +240,7 @@ final class ArrowScorecardTest {
             // ruling of 2026-12-09 on P0's pull request (its item 2: "First byte, run-ahead, speed and concurrency move
             // to a target of their own that the nightly runs, gated on Linux x86_64, and that PR shards don't"; first
             // byte measured 9-11 on Linux x86_64 against its gate of 12); their pins unchanged
+            // 2026-12-25: the first byte's new measure, timed as the row it replaces was
             "arrow.first_byte_to_one_row_x100",
             "arrow.run_ahead_x100",
             // gated on Linux x86_64 alone since 2026-12-07 (a shared runner's clock decides them), by the nightly since
@@ -248,6 +251,7 @@ final class ArrowScorecardTest {
             // + 2026-12-15 (the serving path's step 5): JSON's first byte, measured as Arrow's and with it, gated on
             // Linux x86_64 alone by the nightly; the plan's table of targets holds it there ("a JSON row beside
             // Arrow's", D24)
+            // 2026-12-25: its new measure, timed as the row it replaces was
             "json.first_byte_to_one_row_x100");
 
     /** The relation's rows. A constant, not a switch: a harness property is a switch by another road (the one-edition
