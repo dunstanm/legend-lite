@@ -378,6 +378,18 @@ final class StreamedResponseTest {
     }
 
     @Test
+    @DisplayName("a text body written a character at a time goes out in chunks of the held size, not one each time the"
+            + " encoder's small buffer fills")
+    void aTextBodyGoesOutInLargeChunks() throws IOException {
+        int pieces = 20;
+        Http.Response r = Http.post(server.getPort(), "/test/text?size=" + pieces * LegendHttpServer.Streamed.HELD, "",
+                null);
+        assertTrue(r.complete(), "whole");
+        assertEquals((long) pieces * LegendHttpServer.Streamed.HELD, r.length());
+        assertTrue(r.chunks() <= pieces, "sent in " + r.chunks() + " chunks");
+    }
+
+    @Test
     @DisplayName("lite's JSON run that returns without telling its answer's end is refused by name, in process, over"
             + " HTTP/1.0 and while held over HTTP/1.1, and cut short once its first bytes went, never a whole answer")
     void aJsonRunThatNeverEndsIsRefused() throws IOException {

@@ -602,7 +602,9 @@ public class LegendHttpServer {
 
         @Override
         public java.io.Writer openText(String contentType, java.util.Map<String, String> headers) {
-            java.io.Writer w = new java.io.OutputStreamWriter(open(contentType, headers), StandardCharsets.UTF_8);
+            // each write to the body is a chunk of its own, and the encoder's buffer stays at 512 bytes for small texts
+            java.io.Writer w = new java.io.OutputStreamWriter(
+                    new java.io.BufferedOutputStream(open(contentType, headers), HELD), StandardCharsets.UTF_8);
             text = w;
             return w;
         }
