@@ -32,6 +32,7 @@ AggregateUnderAScalarIntegrationTest#aParameterAsAnArgument	measured 2026-12-24:
 AbsentArgumentIntegrationTest#decodeBase64	measured 2026-12-24: decodeBase64 reached H2, which has no from_base64()
 AbsentArgumentIntegrationTest#shift	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support
 ConvertTimeZoneIntegrationTest#anAbsentTimeOrZone	measured 2026-12-24 (lite's H2 dialect writes no zone shift of a mapped column that may be absent; the query's form answers): Cannot parse "TIMESTAMP WITH TIME ZONE" constant "UTC" [22007-252]
+ListOfOneValueTest#withoutEmptySetsAnEmptyListIsLeftOut	measured 2026-12-25 (no option that leaves a property out runs on H2): a JSON merge reached H2, which has no json_merge_patch()
 ListWithoutEmptyIntegrationTest#emptiness	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#ends	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#flattened	measured 2026-12-24: LIST_GET reached a dialect without a list encoding

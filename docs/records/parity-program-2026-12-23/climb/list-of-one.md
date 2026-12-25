@@ -13,6 +13,10 @@ the mapping gives one value is written as the list of it, without an empty one. 
 written with one element is that list or the empty one. A derived property declared a list (`copy() { $this.names }:
 String[*]`) is written so too.
 
+So is a count of a source's objects (`desks: $src.desks->size()` to an `Integer[*]`). Under `removePropertiesWithEmptySets`
+an empty one is left out, at the root, in a child and in an embedded object, as legend-engine does; one place writes an
+object under that option now (`SnapshotEnvelope.object`). H2 refuses the option by name, as before.
+
 **Not changed.** A table's cell holds the value, as legend-engine's does. A `String[1..*]` property on one column stays
 refused (register `relational-mapping-type-at-compile`).
 

@@ -22,10 +22,12 @@ class ListOfOneValueTest {
     private static final String MODEL = """
             ###Pure
             Class m::Named { names: String[*]; }
-            Class m::Person extends m::Named { id: Integer[1]; ages: Integer[*]; born: StrictDate[*]; pair: String[0..2];
+            Class m::Person extends m::Named { id: Integer[1]; ages: Integer[*]; born: StrictDate[*]; pair: String[0..2]; card: m::Card[0..1];
+              desks: Integer[*];
               copy() { $this.names }: String[*]; }
             Class m::Desk { id: Integer[1]; person: m::Person[0..1]; }
-            Class m::Row { id: Integer[1]; name: String[0..1]; age: Integer[0..1]; born: StrictDate[0..1]; }
+            Class m::Card { names: String[*]; }
+            Class m::Row { desks: m::DeskRow[*]; id: Integer[1]; name: String[0..1]; age: Integer[0..1]; born: StrictDate[0..1]; }
             Class m::DeskRow { id: Integer[1]; row: m::Row[0..1]; }
             ###Relational
             Database m::DB
@@ -41,7 +43,8 @@ class ListOfOneValueTest {
                 {
                     ~mainTable [m::DB] PERSON
                     id: [m::DB] PERSON.ID, names: [m::DB] PERSON.NAME, ages: [m::DB] PERSON.AGE,
-                    born: [m::DB] PERSON.BORN, pair: [m::DB] PERSON.NAME
+                    born: [m::DB] PERSON.BORN, pair: [m::DB] PERSON.NAME,
+                    card ( names: [m::DB] PERSON.NAME )
                 }
                 *m::Desk: Relational { ~mainTable [m::DB] DESK id: [m::DB] DESK.ID, person: [m::DB] @At }
             )
@@ -50,14 +53,16 @@ class ListOfOneValueTest {
                 *m::Row: Relational
                 {
                     ~mainTable [m::DB] PERSON
-                    id: [m::DB] PERSON.ID, name: [m::DB] PERSON.NAME, age: [m::DB] PERSON.AGE, born: [m::DB] PERSON.BORN
+                    id: [m::DB] PERSON.ID, name: [m::DB] PERSON.NAME, age: [m::DB] PERSON.AGE, born: [m::DB] PERSON.BORN,
+                    desks: [m::DB] @At
                 }
                 *m::DeskRow: Relational { ~mainTable [m::DB] DESK id: [m::DB] DESK.ID, row: [m::DB] @At }
             )
             Mapping m::Pure
             (
                 *m::Person: Pure
-                { ~src m::Row id: $src.id, names: $src.name, ages: $src.age, born: $src.born, pair: $src.name }
+                { ~src m::Row id: $src.id, names: $src.name, ages: $src.age, born: $src.born, pair: $src.name,
+                  desks: $src.desks->size() }
                 *m::Desk: Pure { ~src m::DeskRow id: $src.id, person: $src.row }
             )
             ###Connection
@@ -123,6 +128,26 @@ class ListOfOneValueTest {
     }
 
     @Test
+    void aCountOfTheSourcesObjectsIsWrittenAsOneToo() {
+        assertEquals("[{\"id\":1,\"desks\":[1]},{\"id\":2,\"desks\":[1]}]", fetched("m::Person", "id, desks", "m::OfPure"));
+    }
+
+    @Test
+    void withoutEmptySetsAnEmptyListIsLeftOut() {
+        for (String nulls : List.of("false", "true")) {
+            String config = ", meta::pure::graphFetch::execution::alloyConfig(false, false, " + nulls + ", true)";
+            for (String runtime : RUNTIMES) {
+                assertEquals("[{\"id\":1,\"names\":[\"Ann\"]},{\"id\":2}]",
+                        fetched("m::Person", "id, names", config, runtime), runtime);
+                assertEquals("[{\"id\":1,\"person\":{\"id\":1,\"names\":[\"Ann\"]}},{\"id\":2,\"person\":{\"id\":2}},"
+                        + "{\"id\":3}]", fetched("m::Desk", "id, person{id, names}", config, runtime), runtime);
+            }
+            assertEquals("[{\"id\":1,\"card\":{\"names\":[\"Ann\"]}},{\"id\":2,\"card\":{}}]",
+                    fetched("m::Person", "id, card{names}", config, "m::OfRelational"));
+        }
+    }
+
+    @Test
     void aTableHoldsTheValue() {
         for (String runtime : RUNTIMES) {
             assertEquals(List.of(List.of(1L, "Ann"), java.util.Arrays.asList(2L, null)), Lean.run(MODEL,
@@ -132,7 +157,11 @@ class ListOfOneValueTest {
     }
 
     private String fetched(String type, String tree, String runtime) {
-        String of = "(#{" + type + "{" + tree + "}}#)";
-        return Lean.run(MODEL, type + ".all()->graphFetch" + of + "->serialize" + of, runtime, session).jsonInAnyOrder();
+        return fetched(type, tree, "", runtime);
+    }
+
+    private String fetched(String type, String tree, String config, String runtime) {
+        String of = "(#{" + type + "{" + tree + "}}#";
+        return Lean.run(MODEL, type + ".all()->graphFetch" + of + ")->serialize" + of + config + ")", runtime, session).jsonInAnyOrder();
     }
 }

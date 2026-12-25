@@ -418,7 +418,8 @@ final class GraphEmission {
                 // ALREADY in final row terms (the walker re-points parent
                 // reads at the leaf row var) — the rewriteRowReads pass
                 // below must not walk the embedded relation
-                leaves.add(aggLeaf(keyOf(node), navCorr, rowVar, rowType));
+                leaves.add(aggLeaf(keyOf(node), navCorr,
+                        leafMultiplicity(cs.classFqn(), node, navCorr), rowVar, rowType));
                 continue;
             }
             // NAV CHAINS inside a scalar leaf (the M2M chain composition
@@ -741,12 +742,12 @@ final class GraphEmission {
 
     /** A leaf whose body is ALREADY in final row terms (the correlated
      * sub-aggregation emission) — plain lambda wrap, no row-read pass. */
-    private TypedFuncCol aggLeaf(String key, TypedSpec body, String rowVar,
-            Type.RelationType rowType) {
+    private TypedFuncCol aggLeaf(String key, TypedSpec body,
+            com.legend.compiler.element.type.Multiplicity values, String rowVar, Type.RelationType rowType) {
         var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
         var fnT = new Type.FunctionType(
                 List.of(new Type.Param(rowType, one)),
-                new Type.Param(body.info().type(), body.info().multiplicity()));
+                new Type.Param(body.info().type(), values));
         return new TypedFuncCol(key, new TypedLambda(List.of(rowVar),
                 List.of(body), new ExprType(fnT, one)));
     }

@@ -1831,7 +1831,6 @@ public final class Lowerer {
         // no fold pass's resolver (its reads have no isolate-and-retry behind them): the budget refuses nothing
         ColumnResolver own = scopedResolver(base0, g.rowVar(), Fold.Budget.unbounded());
         List<SqlExpr> kv = new ArrayList<>(2 * (g.leaves().size() + g.nested().size()));
-        java.util.Set<String> arrayProps = new java.util.LinkedHashSet<>();
         for (TypedFuncCol leaf : g.leaves()) {
             kv.add(new SqlExpr.StringLit(leaf.name()));
             kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonLeaf(
@@ -1850,9 +1849,6 @@ public final class Lowerer {
                 continue;
             }
             kv.add(new SqlExpr.StringLit(child.property()));
-            if (child.node().arrayWrap()) {
-                arrayProps.add(child.property());
-            }
             if (child.node().inlineChild()) {
                 // EMBEDDED child: same-row json object (task #78 H4b)
                 kv.add(inlineWrapped(fr, child.node(), hoists, List.of(child.property())));
@@ -1878,12 +1874,9 @@ public final class Lowerer {
         // removeNull/removeEmpty: per-key json_object singletons folded
         // through json_merge_patch — RFC 7386 merge REMOVES null-valued
         // keys, which IS the engine's removePropertiesWithNullValues;
-        // removeEmptySets maps a child's '[]' aggregate to NULL first.
+        // removeEmptySets maps an empty list to NULL first.
         SqlExpr obj = g.bareValue() ? kv.get(1)
-                : g.removeNullKeys() || g.removeEmptySets()
-                        ? SnapshotEnvelope.mergePatchObject(baseKv,
-                                arrayProps, g.removeEmptySets())
-                        : new SqlExpr.JsonObject(baseKv);
+                : SnapshotEnvelope.object(g, baseKv);
         // ->subType views: DISJOINT members -> ONE CASE over the witnesses;
         // a member's branch serializes fr[0] + subtype fields IN FULL (engine
         // keeps "coordinate":null on member rows); non-members fall through
@@ -2046,7 +2039,7 @@ public final class Lowerer {
                 }
             }
         }
-        return new SqlExpr.JsonObject(kv);
+        return SnapshotEnvelope.object(g, kv);
     }
 
     /** aggregate: whole-relation reduction — aggregates only, no GROUP BY clause. */
