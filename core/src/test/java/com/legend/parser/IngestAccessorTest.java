@@ -255,13 +255,13 @@ class IngestAccessorTest {
         refused("|#I{m::DB.KEPT}#", "m::DB", "does not declare");
         refused("|#I{m::Feed.NOPE}#", "the ingest m::Feed has no dataset 'NOPE'", "TRADES", "QUOTES");
         // which batches a view has not read is its refresh's to say: a query has no such place in a dataset's batches
+        String plain = "{ #I{m::Feed.QUOTES}#->latest() }";
+        assertTrue(MODEL.contains(plain));
         for (Qualifier q : List.of(Qualifier.INCOMING, Qualifier.INCOMING_MILESTONED)) {
             refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "the rows of the batches of the table QUOTES of m::Feed that a"
                     + " materialized view has not read yet", "only a view's function reads them, as a refresh lands the"
                             + " view");
             // the same read, brought in by the function a class is mapped to
-            String plain = "{ #I{m::Feed.QUOTES}#->latest() }";
-            assertTrue(MODEL.contains(plain));
             String mapped = MODEL.replace(plain, "{ #I{m::Feed.QUOTES|" + q.word() + "}# }");
             RuntimeException e = assertThrows(RuntimeException.class, () -> run(mapped,
                     "|m::Quote.all()->project(~[id: x|$x.id, name: x|$x.name])"), q.word());
@@ -269,6 +269,12 @@ class IngestAccessorTest {
                     + " a materialized view has not read yet (|incoming): only a view's function reads them, as a refresh"
                     + " lands the view"), e.getMessage());
         }
+        // nor is a class mapped to such a read written to: the table a write names keeps the read's mark
+        RuntimeException write = assertThrows(RuntimeException.class, () -> run(MODEL.replace(plain,
+                "{ #I{m::Feed.QUOTES|incoming}# }"), "|#TDS\nk\n1\n#->meta::legend::lite::deleteInstances(m::Quote, ~k)"));
+        assertTrue(String.valueOf(write.getMessage()).contains("the rows of the batches of the table QUOTES of m::Feed that"
+                + " a materialized view has not read yet (|incoming): only a view's function reads them"),
+                write.getMessage());
     }
 
     /** A dataset's milestoned rows are its rows: legend-studio types the two alike, and lite keeps one table a

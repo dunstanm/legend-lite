@@ -163,9 +163,9 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     }
 
     @Override
-    String member(String column, String name) {
-        return "COALESCE(JSON_VALUE(" + column + ", '$." + name + "'), TO_JSON_STRING(JSON_QUERY(" + column + ", '$." + name
-                + "')))";
+    String member(String column, String... names) {
+        String path = "'$." + String.join(".", names) + "'";
+        return "COALESCE(JSON_VALUE(" + column + ", " + path + "), TO_JSON_STRING(JSON_QUERY(" + column + ", " + path + ")))";
     }
 
     /** {@inheritDoc} A time ends in no zeros. */
@@ -196,7 +196,12 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         return false;
     }
 
-    /** {@inheritDoc} Not here: a table's key is not read from what a load asks of its table. */
+        @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
+/** {@inheritDoc} Not here: a table's key is not read from what a load asks of its table. */
     @Override
     boolean holdsATableToItsKey() {
         return false;

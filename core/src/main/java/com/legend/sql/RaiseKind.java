@@ -110,6 +110,9 @@ public enum RaiseKind {
     /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
      *  access points. */
     READER_UNKNOWN,
+    /** A materialized view's function's rows with one key in two of them, where the database holds no table to its key.
+     *  Operands: the view, the key's columns. */
+    VIEW_KEY_TWICE,
     /** A value a materialized view's function gives that the view's table would not keep as it is: its column's type
      *  would round or cut it. Operands: the view, the column, the column's type. */
     VIEW_VALUE_CHANGED,

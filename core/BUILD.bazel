@@ -1972,6 +1972,8 @@ _HISTORY_LOADS_DATA = glob(["src/test/resources/lakehouse/parquet/*.parquet"]) +
 junit_test(
     name = "history_loads_test",
     memory_mb = 768,
+    # two halves, each a program of its own: whole, its cases come near a medium test's 300 s
+    shard_count = 2,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
