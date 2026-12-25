@@ -754,6 +754,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers a group for each value of the joined column.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 60. A grouped class or view whose filter goes through an outer join answers (ruled by the user, 2026-12-25; register `grouped-filter-through-an-outer-join`)
+- **You write** a relational class mapping with `~groupBy`, or a view with one, whose `~filter` goes through an
+  `(OUTER)` join, or one of no written type.
+- **legend-engine** fails every query on it: the database refuses its SQL ("must be in the GROUP BY list"). Under an
+  `(INNER)` join the same mapping answers.
+- **Lite** groups the rows the filter keeps by the main table's column under all three, in every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-24 (F180 in `docs/UPSTREAM_FINDINGS.md`).
+
 ### 54. A checked graph fetch checks the objects an inherited property reaches (the parity program, 2026-12-24; ruled by the user, register `checked-below-inherited-property`)
 - **You write** a checked graph fetch of a class that inherits the property leading to another object: `Clerk extends
   Person`, and `firm` is `Person`'s.
@@ -791,14 +799,6 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   the service, and says what to write instead.
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
-
-### 58. A grouped class or view whose filter goes through an outer join answers (the parity program, 2026-12-25; register `grouped-filter-through-an-outer-join`)
-- **You write** a relational class mapping with `~groupBy`, or a view with one, whose `~filter` goes through an
-  `(OUTER)` join, or one of no written type.
-- **legend-engine** fails every query on it: the database refuses its SQL ("must be in the GROUP BY list"). Under an
-  `(INNER)` join the same mapping answers.
-- **Lite** groups the rows the filter keeps by the main table's column under all three, in every edition.
-- **Measured:** legend-engine 4.145.0, 2026-12-24 (F180 in `docs/UPSTREAM_FINDINGS.md`).
 
 ## Gaps lite has today (not differences by design)
 
