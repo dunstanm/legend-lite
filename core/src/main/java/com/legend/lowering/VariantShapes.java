@@ -111,12 +111,31 @@ final class VariantShapes {
         return null;
     }
 
+    /** Whether {@code spec} reads a list out of a JSON document: a property's own values, or one property of each object
+     *  of a list. */
+    static boolean listOfADocument(TypedSpec spec) {
+        return spec.info().multiplicity().requireBounded("lowering").isMany()
+                && (spec instanceof TypedPropertyAccess && variantCastBase(spec) != null
+                        || spec instanceof com.legend.compiler.spec.typed.TypedNativeCall n
+                                && com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(n.callee().id()));
+    }
+
+    /** A list of a document's objects used as a value, which no read makes yet. */
+    static NotImplementedException wholeObjects(Type.ClassType objects) {
+        return new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of '" + objects.fqn()
+                + "' objects of a JSON document, used whole, is not supported yet");
+    }
+
     /** {@code p} read out of the document its base casts to a class ({@link #variantCastBase}): a field at each
      *  property, the same field of every element where a list is read through, the last one at its own type. */
     static SqlExpr read(TypedPropertyAccess p, Function<TypedSpec, SqlExpr> scalar,
             Function<Type, Optional<List<Type.Column>>> layout, Supplier<String> element) {
         Type leaf = p.info().type();
         if (leaf instanceof Type.ClassType lc && !PlatformTypes.isVariant(lc) && !PlatformTypes.isAny(lc)) {
+            if (Stamps.isMany(p) && variantCastBase(p) instanceof TypedCast vc
+                    && TypedCast.PURE_CAST.equals(vc.function())) {
+                throw wholeObjects(lc);
+            }
             // a class-typed LEAF is the unsupported-column case: real relation runtime's verbatim rejection
             throw new ModelException(LegendCompileException.Phase.LOWER,
                     com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
@@ -128,8 +147,8 @@ final class VariantShapes {
             path.addFirst(step);
             base = step.source();
         }
-        TypedCast vc = (TypedCast) base;
-        SqlExpr value = scalar.apply(vc.source());
+        TypedCast document = (TypedCast) base;
+        SqlExpr value = scalar.apply(document.source());
         SqlExpr list = null;
         String x = "";
         boolean absent = false;
@@ -146,7 +165,7 @@ final class VariantShapes {
                 absent |= !Multiplicity.Bounded.ONE.equals(own);
                 continue;
             }
-            SqlExpr inner = step == p ? ListEncodings.valuesIn(vc.source(), new ExprType(leaf, own), value) : elements(value);
+            SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value) : elements(value);
             list = list == null ? inner : each(list, x, inner, true);
             if (step == p) {
                 return list;

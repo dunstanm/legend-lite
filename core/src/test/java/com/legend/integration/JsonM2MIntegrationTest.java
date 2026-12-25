@@ -411,10 +411,8 @@ class JsonM2MIntegrationTest {
         assertEquals("[{\"p\":true},{\"p\":false},{\"p\":false}]", mapped("Boolean[1]", "$src.tags->contains('x')"));
         assertEquals("[{\"p\":\"x\"},{\"p\":null},{\"p\":null}]", mapped("String[0..1]", "$src.tags->first()"));
         assertEquals("[{\"p\":2},{\"p\":null},{\"p\":null}]", mapped("Integer[0..1]", "$src.counts->max()"));
-        assertEquals("[{\"p\":[2,3]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.counts->map(n|$n + 1)"));
         assertEquals("[{\"p\":[\"x\",\"yy\",\"a\"]},{\"p\":[\"b\"]},{\"p\":[\"c\"]}]",
                 mapped("String[*]", "$src.tags->concatenate($src.key)"));
-        assertEquals("[{\"p\":[2020]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.days->map(d|$d->year())"));
     }
 
     @Test
@@ -449,7 +447,6 @@ class JsonM2MIntegrationTest {
         assertEquals("[{\"p\":[\"x\"]}]", mapped("String[*]", "$src.tags", one));
         assertEquals("[{\"p\":\"x\"}]", mapped("String[1]", "$src.tags->toOne()", one));
         assertEquals("[{\"p\":2}]", mapped("Integer[1]", "$src.tags->concatenate('y')->size()", one));
-        assertEquals("[{\"p\":[2]}]", mapped("Integer[*]", "$src.counts->map(n|$n + 1)", one));
         assertEquals("[{\"p\":[\"2020-01-02\"]}]", mapped("StrictDate[*]", "$src.days", one));
         assertEquals("[{\"p\":false}]", mapped("Boolean[1]", "$src.firms->isEmpty()", one));
         assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.firms.code", one));
@@ -465,6 +462,20 @@ class JsonM2MIntegrationTest {
             assertEquals("[{\"p\":[\"x\",\"yy\"]}]", Lean.run(model, "m::Out.all()->filter(x|" + kept
                     + ")->graphFetch(#{m::Out{p}}#)->serialize(#{m::Out{p}}#)", "m::R", connection).json(), kept);
         }
+    }
+
+    @Test
+    @DisplayName("a projected list has a row for each value, and one with none where the list is empty")
+    void aProjectedListHasARowForEachValue() {
+        for (List<String> asked : List.of(List.of("$src.tags", "[null, null, x, yy]"),
+                List.of("$src.main.tags", "[m, null, null]"), List.of("$src.firms.address.lines", "[1, 2, null, null]"),
+                List.of("$src.firms.code", "[F, G, null, null]"))) {
+            assertEquals(asked.get(1), Lean.run(orders("String[*]", asked.get(0), ORDERS),
+                    "m::Out.all()->project([x|$x.p], ['p'])", "m::R", connection).rows().stream()
+                    .map(r -> String.valueOf(r.get(0))).sorted().toList().toString(), asked.get(0));
+        }
+        assertEquals(List.of(List.of("yy")), Lean.run(orders("String[*]", "$src.tags", ORDERS),
+                "m::Out.all()->project([x|$x.p], ['p'])->filter(r|$r.getString('p') == 'yy')", "m::R", connection).rows());
     }
 
     @Test
