@@ -717,7 +717,7 @@ own_corpus.matched:src/test/java/com/legend/server/EdgeBusyTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	6
+own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java	3
 
@@ -750,6 +750,8 @@ own_corpus.matched:src/test/java/com/legend/server/ServerSessionsTest.java	12
 own_corpus.matched:src/test/java/com/legend/server/SetupAgainTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/server/SilentNetworkPostgresTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/server/StreamedJsonTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/server/TestDataRoutesTest.java	19
 
