@@ -19,3 +19,23 @@ that has an account and one that has none is one row there. Lite's plain left jo
 **How the rows moved.** All 10 are `same`, from refused.
 
 **Tests.** `FilterThroughJoinsTest`: every condition over every typing, its answers legend-engine's own.
+
+## A self join, a view and a group (2026-12-25)
+
+**What was wrong.** A filter through an `(OUTER)` or untyped join of a table to itself tested the main row, not the row
+the join finds, with no error. A view's filter through joins, and a grouped class's, were refused.
+
+**What changed.** The filter reads the table its joins end at before any other. A view's is written as a class
+mapping's is. One of a view that reads another table is the model's error, raised by the first query that reads the
+view (register: views-by-edition). A grouped class or view answers under every join type, where legend-engine's SQL
+fails for an `(OUTER)` or untyped one (F180, register: grouped-filter-through-an-outer-join).
+
+**Measured.** 168 shapes against `main`: 69 refusals answered, 18 answers moved, all of them self joins. 33 of the
+shapes on legend-engine 4.145.0: 23 answer as lite does, 4 are F180, and 6 it fails (below, and the view's error).
+
+**Gaps, each as on `main`.**
+- A class mapping's filter through joins that reads its main table and not the table the joins end at: lite answers,
+  legend-engine fails ("ORDERS not found in unionBase, root, ..."), as it does for a view.
+- A filter through joins whose own condition navigates another join is refused, in an internal sentence ("join chain
+  [Account] was never emitted on this pipeline").
+- A `~distinct` class with an `(INNER)` filter through joins is refused ("has TypedSelect above join slot(s)").
