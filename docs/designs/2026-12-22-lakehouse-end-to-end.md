@@ -406,7 +406,9 @@ ordinary tables, `hive_metastore`'s, which can join no transaction. The user: "Y
   header read and its rows converted into a table of the session's own, and the tables that are missing are made. Then:
   the batch's number is worked out and all that may refuse the batch is asked; each table is changed by one `MERGE`
   (which closes and adds; an appended table by one `INSERT`); one `INSERT` records every dataset; the number is taken
-  last. So a batch that is refused leaves nothing, though nothing undoes it.
+  last. So a batch that is refused leaves no row, though nothing undoes it, but in one case: an incremental's row that
+  brings its key alone and is not marked deleted is refused by its own table's `MERGE`, when the tables of the datasets
+  before it have landed. So has whatever the database itself breaks off between two statements.
 - *The file* is read where it is, by `read_files`, at the address the load is given (`dbfs:/...`). Lite sends it none:
   the tests put theirs there. It is told from another by the SHA-256 of its bytes, which the database works out by
   reading it whole, so a file above 2 GB is not read.

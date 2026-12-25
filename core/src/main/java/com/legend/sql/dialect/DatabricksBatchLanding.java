@@ -431,11 +431,11 @@ final class DatabricksBatchLanding extends LandingInOneText {
                 + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 
-    /** Whether a document that says {@code null} is a NULL, it answers one way of a constant and another of a file's
-     *  value: so that one is told by its text. */
+    /** Its reader of documents refuses a space beside one that is no object and no list. */
     private String document(SqlDdl.Column c, String text, Delivered.Csv file) {
-        return either(text + " IS NULL OR " + matches(text, "^[ \\t\\r\\n]*null[ \\t\\r\\n]*$") + " OR try_parse_json(" + text
-                + ") IS NOT NULL", "parse_json(" + text + ")", c, file, RaiseKind.FILE_DOCUMENT_NOT_KEPT);
+        String document = "btrim(" + text + ", " + literal(" \t\r\n") + ")";
+        return either(text + " IS NULL OR try_parse_json(" + document + ") IS NOT NULL", "parse_json(" + document + ")", c,
+                file, RaiseKind.FILE_DOCUMENT_NOT_KEPT);
     }
 
     /** {@inheritDoc} An ordinary table has no catalog a query asks: a row it has not says each column's name and type, a
