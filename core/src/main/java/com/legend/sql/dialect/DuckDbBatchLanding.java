@@ -113,8 +113,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
         };
     }
 
-    /** What checks the columns of a Parquet {@code file}, by their names and by what each holds, and then the query of
-     *  its rows, each value as {@code staged}'s column holds it. A time's digits past those a column keeps are refused,
+    /** What checks that a Parquet {@code file} has each of {@code staged}'s columns, by its name and by what it holds,
+     *  and has it once, and then the query of those columns' rows, each value as its column holds it. Its reader gives
+     *  the second of two columns of one name another name, and takes names that differ only in their case for one: so
+     *  the columns are asked of the reader, which says what a name reads, and then of the file's own schema, whose
+     *  elements have each its name whole. A time's digits past those a column keeps are refused,
      *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
      *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
@@ -127,8 +130,22 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     .append(" AND regexp_full_match(type, ").append(literal(types(held))).append(")) THEN ")
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
         }
-        check.append(" WHEN (SELECT count(*) FROM f) <> ").append(columns.size()).append(" THEN ")
-                .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name())).append(" ELSE NULL END");
+        check.append(" ELSE NULL END");
+        // the schema's elements come each before what it holds, with how many it holds: a column of the file itself is
+        // one that nothing before it is still waiting for, so the count of those waited for is lower than it ever was
+        StringBuilder own = new StringBuilder("WITH s AS (SELECT name, column_id AS i, coalesce(num_children, 0) - 1 AS d FROM"
+                + " parquet_schema(?) WHERE column_id > 0), p AS (SELECT name, i, coalesce(sum(d) OVER (ORDER BY i ROWS BETWEEN"
+                + " UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS waited FROM s), f AS (SELECT name, count(*) AS n FROM (SELECT"
+                + " name, waited, min(waited) OVER (ORDER BY i ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS least FROM"
+                + " p) WHERE least IS NULL OR waited < least GROUP BY name) SELECT CASE");
+        for (SqlDdl.Column c : columns) {
+            String named = "(SELECT n FROM f WHERE name = " + literal(c.name()) + ")";
+            own.append(" WHEN ").append(named).append(" > 1 THEN ")
+                    .append(raise(RaiseKind.FILE_COLUMN_TWICE, file.name(), c.name()))
+                    .append(" WHEN ").append(named).append(" IS NULL THEN ")
+                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), Held.of(c).words));
+        }
+        own.append(" ELSE NULL END");
         List<String> values = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
             String whole = "CAST(" + name(c) + " AS VARCHAR)";
@@ -160,7 +177,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
             }
             values.add(value + " AS " + name(c));
         }
-        return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
+        return new ArrayList<>(List.of(check.toString(), own.toString(), "SELECT " + String.join(", ", values)
+                + " FROM read_parquet(?)"));
     }
 
     /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */

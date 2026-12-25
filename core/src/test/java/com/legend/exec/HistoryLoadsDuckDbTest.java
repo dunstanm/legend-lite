@@ -110,4 +110,28 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         }
         assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
     }
+
+    /** Its reader of Parquet files takes two columns whose names differ only in their case for one name, and gives the
+     *  second another: a file whose column of the dataset's name comes second has not that column, to it. */
+    @Test
+    void aParquetColumnNamedInAnotherCaseBeforeItsDatasetsHidesIt() throws Exception {
+        String said = refused("a name in another case, first", this::aColumnsNameInAnotherCaseBeforeIt);
+        assertTrue(said.contains("the file 'other-case-before.parquet' has no column ID that holds a text, which the model"
+                + " declares"), said);
+    }
+
+    /** Its reader of Parquet files gives the second of two columns of one name another name. So a file with a column of
+     *  its dataset's name twice is asked of its own names, and refused by its name and the column's; and a dataset's
+     *  column that is in the file only as the reader's name for another is one the file has not. */
+    @Test
+    void aParquetColumnsNameTwiceIsRefused() throws Exception {
+        String said = refused("a name twice", () -> aColumnsNameTwice(database(), 0, "Parquet", "twice"));
+        assertTrue(said.contains("the file 'twice.parquet' has two columns named N"), said);
+        // the second of the two a structure's
+        said = refused("a name twice", () -> aColumnsNameTwice(database(), 1, "Parquet", "twice-nested"));
+        assertTrue(said.contains("the file 'twice-nested.parquet' has two columns named N"), said);
+        said = refused("a name its reader gives", this::aColumnNamedAsAReaderNamesAnother);
+        assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
+                + " declares"), said);
+    }
 }
