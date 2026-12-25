@@ -793,7 +793,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
-### 58. A class no mapping maps is read from the runtime's JSON (the parity program, 2026-12-24; register `unmapped-class-from-runtime-json`)
+### 58. A class no mapping maps is read from the runtime's JSON (ruled by the user, 2026-12-25; register `unmapped-class-from-runtime-json`)
 - **You write** a query of a class that no mapping of the runtime maps, and the runtime gives the class's objects in a
   `JsonModelConnection`.
 - **legend-engine** compiles the model and refuses the query ("Error mapping not found for class ..."; a graph fetch,
