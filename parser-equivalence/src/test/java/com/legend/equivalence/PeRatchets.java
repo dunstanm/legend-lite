@@ -265,6 +265,9 @@ public final class PeRatchets {
                     + " stores, a database that includes the ###Lakehouse ingests its views are in and read, lite's own"
                     + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
                     + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)",
+            "own_corpus.rejected:src/test/java/com/legend/edge/PlatformPathEditionTest.java 0 -> 1 (2026-12-25, PR #599, a"
+                    + " new test file): its function generic over a table's columns, lite's own grammar (legend-engine"
+                    + " refuses a function's type parameters; S112), as LetSharingTest's; its other models match",
             "own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR"
                     + " #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model."
                     + " legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads"

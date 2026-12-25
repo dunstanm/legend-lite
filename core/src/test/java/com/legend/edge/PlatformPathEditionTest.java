@@ -26,31 +26,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *  name, as legend-engine does; lite's and legend-pure's refuse the path, as legend-pure does. */
 class PlatformPathEditionTest {
 
-    /** Platform functions, each with a platform package that is not its own. A call written {@code «name»} below is of
-     *  one of these: under its usual spelling ({@link #usual}), or under that package ({@link #elsewhere}). */
+    /** Platform functions, each with a platform package that is not its own. */
     private static final Map<String, String> OTHERS = Map.of("abs", "string", "ascending", "collection", "descending",
             "string", "over", "collection", "add", "string", "compare", "math", "sum", "string", "map", "math", "if", "math",
             "pair", "math");
 
-    private static String usual(String code) {
-        return code.replaceAll("«(\\w+)»", "$1");
-    }
-
+    /** {@code code} with each of its calls of {@link #OTHERS} under the package that is not the function's own. */
     private static String elsewhere(String code) {
-        return Pattern.compile("«(\\w+)»").matcher(code)
-                .replaceAll(m -> "meta::pure::functions::" + OTHERS.get(m.group(1)) + "::" + m.group(1));
+        return Pattern.compile("\\b(" + String.join("|", OTHERS.keySet()) + ")\\(").matcher(code)
+                .replaceAll(m -> "meta::pure::functions::" + OTHERS.get(m.group(1)) + "::" + m.group(1) + "(");
     }
 
-    /** A call in each kind of body a model holds. */
-    private static final String MODEL = """
+    /** A function generic over a table's columns, lite's own grammar. */
+    private static final String GENERIC = "function t::sizes<Z>(rows: Relation<Z>[1]): Integer[1]"
+            + " { [$rows->size()]->fold({x, y|$y->add($x)}, [0])->size() }";
+
+    /** A call in each other kind of body a model holds. */
+    private static final String BODIES = """
             ###Pure
-            Class t::Lot { size: Integer[1]; worth() { $this.size->«abs»() + 1 }: Integer[1]; }
-            Class t::Bounded [ positive: $this.size->«abs»() == $this.size ] { size: Integer[1]; }
-            function t::bySize(): Integer[*] { [3, 1, 2]->sort({a: Integer[1], b: Integer[1]|$a->«compare»($b)}) }
-            function t::sorted<Z>(rows: Relation<Z>[1], by: ColSpec<(?:?)⊆Z>[1]): Relation<Z>[1] { $rows->sort($by->«ascending»()) }
+            Class t::Lot { size: Integer[1]; worth() { $this.size->abs() + 1 }: Integer[1]; }
+            Class t::Bounded [ positive: $this.size->abs() == $this.size ] { size: Integer[1]; }
+            function t::bySize(): Integer[*] { [3, 1, 2]->sort({a: Integer[1], b: Integer[1]|$a->compare($b)}) }
             ###Mapping
-            Mapping t::Copies ( *t::Lot: Pure { ~src t::Bounded size: $src.size->«abs»() } )
+            Mapping t::Copies ( *t::Lot: Pure { ~src t::Bounded size: $src.size->abs() } )
             """;
+
+    private static final String MODEL = String.join("\n", GENERIC, BODIES);
 
     private static final String ROWS = "#TDS\n g, v\n 1, -3\n 1, 5\n 2, 4\n#";
 
@@ -87,17 +88,17 @@ class PlatformPathEditionTest {
     @Test
     @DisplayName("a call where a checker reads its name before it is typed, and one in each kind of body")
     void whereverItStands() {
-        for (String query : List.of("|" + ROWS + "->sort(~v->«ascending»())", "|" + ROWS + "->sort(~v->«descending»())",
-                "|" + ROWS + "->sort([~g->«descending»(), ~v->«ascending»()])",
-                "|" + ROWS + "->extend(«over»(~g), ~a: {p, w, r|$r.v}: y|$y->«sum»())->sort(~v->ascending())",
-                "|" + ROWS + "->groupBy(~g, ~t: r|$r.v: y|$y->«sum»())->sort(~g->ascending())",
-                "|[1, 2]->fold({x, y|$y->«add»($x)}, [0])",
-                "|[1, 2]->«map»(x|«if»($x == 1, |«pair»($x->«abs»(), 'a'), |«pair»(0, 'b')).first)",
-                "|^t::Lot(size = -3).worth()", "|t::bySize()", "|t::sorted(" + ROWS + ", ~v)", "|^t::Bounded(size = 3).size")) {
-            assertEquals(answer(EdgeDoors.ENGINE, usual(MODEL), usual(query)),
+        for (String query : List.of("|" + ROWS + "->sort(~v->ascending())", "|" + ROWS + "->sort(~v->descending())",
+                "|" + ROWS + "->sort([~g->descending(), ~v->ascending()])",
+                "|" + ROWS + "->extend(over(~g), ~a: {p, w, r|$r.v}: y|$y->sum())->sort(~v->ascending())",
+                "|" + ROWS + "->groupBy(~g, ~t: r|$r.v: y|$y->sum())->sort(~g->ascending())",
+                "|[1, 2]->fold({x, y|$y->add($x)}, [0])",
+                "|[1, 2]->map(x|if($x == 1, |pair($x->abs(), 'a'), |pair(0, 'b')).first)",
+                "|^t::Lot(size = -3).worth()", "|t::bySize()", "|t::sizes(" + ROWS + ")", "|^t::Bounded(size = 3).size")) {
+            assertEquals(answer(EdgeDoors.ENGINE, MODEL, query),
                     answer(EdgeDoors.ENGINE, elsewhere(MODEL), elsewhere(query)), query);
         }
-        assertEquals("[]", failures(usual(MODEL), Edition.ENGINE));
+        assertEquals("[]", failures(MODEL, Edition.ENGINE));
         assertEquals("[]", failures(elsewhere(MODEL), Edition.ENGINE));
     }
 
@@ -109,8 +110,8 @@ class PlatformPathEditionTest {
     @DisplayName("lite's and legend-pure's editions refuse such a call by its path wherever it stands")
     void refusedWhereverItStands() {
         for (Lean.Door door : List.of(Lean.Door.LITE, EdgeDoors.PURE)) {
-            refused(door, elsewhere("|" + ROWS + "->sort(~v->«ascending»())"), "meta::pure::functions::collection::ascending");
-            refused(door, elsewhere("|" + ROWS + "->extend(«over»(~g), ~a: {p, w, r|$r.v}: y|$y->sum())"),
+            refused(door, elsewhere("|" + ROWS + "->sort(~v->ascending())"), "meta::pure::functions::collection::ascending");
+            refused(door, elsewhere("|" + ROWS + "->extend(over(~g), ~a: {p, w, r|$r.v}: y|$y->sum())"),
                     "meta::pure::functions::collection::over");
         }
         for (Edition edition : List.of(Edition.LITE, Edition.PURE)) {
