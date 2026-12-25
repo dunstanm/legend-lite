@@ -30,9 +30,7 @@ test's JSON left nested objects out; it reads them now, but a list of them, whic
 
 **Seen beside it, open.**
 - A list of objects in the JSON, read through or asked whether it is empty. The next change.
-- `$src.firm->isEmpty()` over `{"firm": null}` answers false; legend-engine answers true (an absent `firm` is right).
-  Its fix reads the object's text, which makes every test of a Variant's class conversion longer, so the SQL size pins
-  of ten databases rise.
+- `$src.firm->toOne().name` is refused with the same raw message as the next.
 - `$src.firm->map(f|$f.name)` is refused with a raw message ("The type ... is not supported yet!").
 - An object nested in the JSON is refused as a fetched child and in a query of the class itself.
 - A query of a class no mapping maps answers from the runtime's JSON; legend-engine refuses it (register
@@ -40,5 +38,6 @@ test's JSON left nested objects out; it reads them now, but a list of them, whic
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
 `aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aClassNoMappingMapsIsReadFromItsRuntime`,
-`aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
+`aTransformReadsThroughANestedObject`, `aRequiredNestedObjectThatIsNotThereRaises`,
+`aNestedObjectThatIsNullIsEmpty`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
 `aRuntimesJsonConnectionIsNoSetOfTheMapping`. `ServiceTestDocumentsTest`: `aMappingsTestMayAskTheSourceClassItself`.

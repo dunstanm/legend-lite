@@ -400,22 +400,54 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a transform reads through an object nested in the JSON, required or optional, there or not")
+    @DisplayName("a transform reads through an object nested in the JSON, absent or not")
     void aTransformReadsThroughANestedObject() {
+        assertEquals("[[1, F, S], [2, G, null], [3, null, null]]", lines("0..1", "[{\"id\":1,\"firm\":{\"name\":\"F\","
+                + "\"address\":{\"street\":\"S\"}}},{\"id\":2,\"firm\":{\"name\":\"G\"}},{\"id\":3}]"));
+        assertEquals("[[1, F, S], [2, G, T]]", lines("1", "[{\"id\":1,\"firm\":{\"name\":\"F\",\"address\":{\"street\":\"S\"}}},"
+                + "{\"id\":2,\"firm\":{\"name\":\"G\",\"address\":{\"street\":\"T\"}}}]"));
+    }
+
+    @Test
+    @DisplayName("a required object the JSON does not give, or gives as null, raises where it is read through")
+    void aRequiredNestedObjectThatIsNotThereRaises() {
+        for (String order : List.of("{\"id\":1}", "{\"id\":1,\"firm\":null}", "{\"id\":1,\"firm\":{\"name\":\"F\"}}",
+                "{\"id\":1,\"firm\":{\"name\":\"F\",\"address\":null}}")) {
+            assertRaises("to multiplicity [1]", String.valueOf(assertThrows(RuntimeException.class,
+                    () -> lines("1", "[" + order + "]"), order).getMessage()));
+        }
+    }
+
+    /** Each line's id, its firm's name and that firm's street, the firm and its address each {@code [multiplicity]}. */
+    private String lines(String multiplicity, String orders) {
         String model = CLASSES + """
                 Class m::Address { street: String[1]; }
                 Class m::Firm { name: String[1]; address: m::Address[0..1]; }
-                Class m::Order { id: Integer[1]; seat: m::Firm[1]; firm: m::Firm[0..1]; }
-                Class m::Line { id: Integer[1]; seat: String[1]; firm: String[0..1]; street: String[0..1]; }
+                Class m::Order { id: Integer[1]; firm: m::Firm[0..1]; }
+                Class m::Line { id: Integer[1]; firm: String[0..1]; street: String[0..1]; }
                 ###Mapping
                 Mapping m::Lines ( m::Line: Pure { ~src m::Order
-                  id: $src.id, seat: $src.seat.name, firm: $src.firm.name, street: $src.firm.address.street } )
-                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"seat\":{\"name\":\"A\"},\"firm\":{\"name\":\"F\","
-                + "\"address\":{\"street\":\"S\"}}},{\"id\":2,\"seat\":{\"name\":\"B\"},\"firm\":{\"name\":\"G\"}},"
-                + "{\"id\":3,\"seat\":{\"name\":\"C\"}}]");
-        assertEquals(List.of(java.util.Arrays.asList(1L, "A", "F", "S"), java.util.Arrays.asList(2L, "B", "G", null),
-                java.util.Arrays.asList(3L, "C", null, null)), Lean.run(model, "m::Line.all()->project(~[id: x|$x.id,"
-                + " seat: x|$x.seat, firm: x|$x.firm, street: x|$x.street])", "m::R", connection).rows());
+                  id: $src.id, firm: $src.firm.name, street: $src.firm.address.street } )
+                """.replace("m::Address[0..1]", "m::Address[" + multiplicity + "]")
+                .replace("m::Firm[0..1]", "m::Firm[" + multiplicity + "]") + runtime("R", "m::Lines", "m::Order", orders);
+        return Lean.run(model, "m::Line.all()->project(~[id: x|$x.id, firm: x|$x.firm, street: x|$x.street])", "m::R",
+                connection).rows().toString();
+    }
+
+    @Test
+    @DisplayName("an object nested in the JSON is empty where the record has none and where it is null")
+    void aNestedObjectThatIsNullIsEmpty() {
+        String model = """
+                ###Pure
+                Class m::Firm { name: String[1]; }
+                Class m::Order { id: Integer[1]; firm: m::Firm[0..1]; }
+                Class m::Line { id: Integer[1]; none: Boolean[1]; some: Boolean[1]; }
+                ###Mapping
+                Mapping m::Lines ( m::Line: Pure { ~src m::Order
+                  id: $src.id, none: $src.firm->isEmpty(), some: $src.firm->isNotEmpty() } )
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"firm\":{\"name\":\"F\"}},{\"id\":2,\"firm\":null},{\"id\":3}]");
+        assertEquals(List.of(List.of(1L, false, true), List.of(2L, true, false), List.of(3L, true, false)), Lean.run(model,
+                "m::Line.all()->project(~[id: x|$x.id, none: x|$x.none, some: x|$x.some])", "m::R", connection).rows());
     }
 
     @Test
