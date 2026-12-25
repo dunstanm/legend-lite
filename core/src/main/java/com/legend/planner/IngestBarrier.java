@@ -7,12 +7,7 @@ import com.legend.Compiler;
 import com.legend.TypedQuery;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
-import com.legend.compiler.element.type.PlatformTypes;
-import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.IngestBarriers;
-import com.legend.compiler.spec.typed.TypedFrameRef;
-import com.legend.compiler.spec.typed.TypedLet;
-import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.lowering.EqSame;
@@ -35,6 +30,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+
+import static com.legend.protocol.spec.IngestBarrier.BATCH_ATTRIBUTES;
+import static com.legend.protocol.spec.IngestBarrier.BATCH_ID;
+import static com.legend.protocol.spec.IngestBarrier.COMPLETED;
+import static com.legend.protocol.spec.IngestBarrier.INGEST_PATH;
+import static com.legend.protocol.spec.IngestBarrier.IS_NEW;
+import static com.legend.protocol.spec.IngestBarrier.LAST_BATCH_ID;
 
 /**
  * WHAT A REFRESH ASKS BEFORE IT LANDS (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): its
@@ -68,11 +70,12 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         List<SqlQuery> rows = feeds.stream().map(f -> row(f, recorded, views)).toList();
         SqlQuery latest = rows.size() == 1 ? rows.getFirst() : new SqlUnion(rows, true, rows.getFirst().outputs());
         LambdaFunction barrier = Objects.requireNonNull(declared.ingest().barrier());
-        List<TypedSpec> body = new ArrayList<>(Compiler.queryResolved(ctx, IngestBarriers.typed(barrier)).body());
-        IngestBarriers.answers(ingest, body);
-        ExprType given = ExprType.one(new Type.GenericType(PlatformTypes.RELATION, List.of(IngestBarriers.LATEST)));
-        body.addFirst(new TypedLet(barrier.parameters().getFirst().name(), new TypedFrameRef(LATEST, given, latest), given));
-        TypedQuery query = Compiler.queryResolved(ctx, new LambdaFunction(List.of(), barrier.body())).withBody(body);
+        TypedQuery written = Compiler.queryResolved(ctx, com.legend.protocol.spec.IngestBarrier.typed(barrier));
+        IngestBarriers.answers(ingest, written.body());
+        QueryParameters.Declared given = written.parameters().getFirst();
+        TypedQuery query = Compiler.queryResolved(ctx, com.legend.protocol.spec.IngestBarrier.unbound(barrier)).withBody(
+                IngestBarriers.over(written.body(), given.name(), new ExprType(given.type(), given.multiplicity()), LATEST,
+                        latest));
         SqlQuery condition = PlanMaker.read(query, deployment, Set.of(), false, inlined -> {
             IngestBarriers.reads(ingest, inlined);
             return inlined;
@@ -96,25 +99,25 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         SqlExpr document = SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", "additional_metadata",
                 SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(IngestDefinition.RECORDED_ATTRIBUTES));
         SqlSelect facts = HistoryPlanner.Batch.select(new SqlSource.Dual(), null, List.of(
-                maybe(IngestBarriers.BATCH_ID, SqlType.Scalar.BIGINT, new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                maybe(BATCH_ID, SqlType.Scalar.BIGINT, new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                         SqlExpr.Call.of(SqlFn.GREATER, batch, new SqlExpr.IntLit(0)), batch)), null,
                         SqlExpr.Reason.OPERATOR)),
-                maybe(IngestBarriers.BATCH_ATTRIBUTES, SqlType.Scalar.JSON, one(feed, its, SqlType.Scalar.JSON, document)),
-                maybe(IngestBarriers.COMPLETED, SqlType.Scalar.TIMESTAMP, one(feed, its, SqlType.Scalar.TIMESTAMP,
+                maybe(BATCH_ATTRIBUTES, SqlType.Scalar.JSON, one(feed, its, SqlType.Scalar.JSON, document)),
+                maybe(COMPLETED, SqlType.Scalar.TIMESTAMP, one(feed, its, SqlType.Scalar.TIMESTAMP,
                         HistoryPlanner.Batch.column("m", "batch_end_ts_utc"))),
-                maybe(IngestBarriers.LAST_BATCH_ID, SqlType.Scalar.BIGINT, lastRead(feed.ingest(), recorded, views))));
-        SqlExpr now = inner("b", IngestBarriers.BATCH_ID);
-        SqlExpr last = inner("b", IngestBarriers.LAST_BATCH_ID);
+                maybe(LAST_BATCH_ID, SqlType.Scalar.BIGINT, lastRead(feed.ingest(), recorded, views))));
+        SqlExpr now = inner("b", BATCH_ID);
+        SqlExpr last = inner("b", LAST_BATCH_ID);
         SqlExpr isNew = new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, now),
                 new SqlExpr.BoolLit(false)), new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, last),
                         new SqlExpr.BoolLit(true))), SqlExpr.Call.of(SqlFn.GREATER, now, last), SqlExpr.Reason.OPERATOR);
         return HistoryPlanner.Batch.select(new SqlSource.Subselect(facts, "b", null), null, List.of(
-                HistoryPlanner.Batch.value(IngestBarriers.INGEST_PATH, SqlType.Scalar.VARCHAR, text(feed.ingest())),
-                maybe(IngestBarriers.BATCH_ID, SqlType.Scalar.BIGINT, now),
-                maybe(IngestBarriers.BATCH_ATTRIBUTES, SqlType.Scalar.JSON, inner("b", IngestBarriers.BATCH_ATTRIBUTES)),
-                maybe(IngestBarriers.COMPLETED, SqlType.Scalar.TIMESTAMP, inner("b", IngestBarriers.COMPLETED)),
-                maybe(IngestBarriers.LAST_BATCH_ID, SqlType.Scalar.BIGINT, last),
-                HistoryPlanner.Batch.value(IngestBarriers.IS_NEW, SqlType.Scalar.BOOLEAN, isNew)));
+                HistoryPlanner.Batch.value(INGEST_PATH, SqlType.Scalar.VARCHAR, text(feed.ingest())),
+                maybe(BATCH_ID, SqlType.Scalar.BIGINT, now),
+                maybe(BATCH_ATTRIBUTES, SqlType.Scalar.JSON, inner("b", BATCH_ATTRIBUTES)),
+                maybe(COMPLETED, SqlType.Scalar.TIMESTAMP, inner("b", COMPLETED)),
+                maybe(LAST_BATCH_ID, SqlType.Scalar.BIGINT, last),
+                HistoryPlanner.Batch.value(IS_NEW, SqlType.Scalar.BOOLEAN, isNew)));
     }
 
     /** What a row {@code its} of {@code feed}'s record says, the same in each of the batch's rows. */
@@ -178,14 +181,14 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
 
     /** The row {@code l} of {@link #latest} as one text: {@code md::Ticks 3, new, saying {"businessDate":"2026-12-24"}}. */
     private static SqlExpr said() {
-        SqlExpr path = inner("l", IngestBarriers.INGEST_PATH);
-        SqlExpr attributes = SqlExpr.Column.of("l", IngestBarriers.BATCH_ATTRIBUTES, SqlType.Scalar.JSON, true,
+        SqlExpr path = inner("l", INGEST_PATH);
+        SqlExpr attributes = SqlExpr.Column.of("l", BATCH_ATTRIBUTES, SqlType.Scalar.JSON, true,
                 OutputCol.Origin.DERIVED);
         return new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, inner("l",
-                IngestBarriers.BATCH_ID)), SqlExpr.Call.of(SqlFn.CONCAT, path, text(", which has landed nothing")))),
-                SqlExpr.Call.of(SqlFn.CONCAT, path, text(" "), new SqlExpr.Cast(inner("l", IngestBarriers.BATCH_ID),
+                BATCH_ID)), SqlExpr.Call.of(SqlFn.CONCAT, path, text(", which has landed nothing")))),
+                SqlExpr.Call.of(SqlFn.CONCAT, path, text(" "), new SqlExpr.Cast(inner("l", BATCH_ID),
                         SqlType.Scalar.VARCHAR, SqlExpr.Reason.OPERATOR), new SqlExpr.Case(List.of(new SqlExpr.Case.When(
-                                inner("l", IngestBarriers.IS_NEW), text(", new"))), text(", read already"),
+                                inner("l", IS_NEW), text(", new"))), text(", read already"),
                                 SqlExpr.Reason.OPERATOR), new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(
                                         SqlFn.IS_NULL, attributes), text(""))), SqlExpr.Call.of(SqlFn.CONCAT, text(
                                                 ", saying "), new SqlExpr.Cast(attributes, SqlType.Scalar.VARCHAR,

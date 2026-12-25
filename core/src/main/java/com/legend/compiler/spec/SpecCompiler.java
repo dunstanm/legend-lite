@@ -975,7 +975,8 @@ public final class SpecCompiler {
             com.legend.protocol.spec.LambdaFunction barrier = ingest.ingest().barrier();
             if (barrier != null) {
                 refusalOf(ingest.qualifiedName() + ".barrier", failures, true, () -> IngestBarriers.answers(
-                        ingest.qualifiedName(), typeQueryBody(IngestBarriers.typed(barrier))));
+                        ingest.qualifiedName(), typeQueryBody(
+                                com.legend.protocol.spec.IngestBarrier.typed(barrier))));
             }
         }));
     }

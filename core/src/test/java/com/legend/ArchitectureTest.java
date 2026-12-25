@@ -1180,6 +1180,11 @@ final class ArchitectureTest {
             "planner.DeploymentCommand$Refresh#attributes()", "com.legend.server.CommandRequest",
             // 2026-12-25, the same step's barrier: whether a refresh is refused at one, waits or ignores it
             "planner.DeploymentCommand$Refresh#barrier()", "com.legend.server.CommandRequest",
+            "planner.DeploymentCommand$AtItsBarrier#REFUSED",
+            "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
+            "planner.DeploymentCommand$AtItsBarrier#WAITS", "com.legend.server.CommandRequest",
+            "planner.DeploymentCommand$AtItsBarrier#IGNORES",
+            "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

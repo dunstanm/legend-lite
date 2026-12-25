@@ -886,7 +886,8 @@ class PlannerSurfaceTest {
                     NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE,
                     // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): what a batch says
                     // of itself, values of the class its ingest names
-                    "attributes", VALUE, "dataset", NAME, "name",
+                    // 2026-12-25, the same step: what a refresh does where its ingest's barrier does not hold
+                    "barrier", OPTION, "attributes", VALUE, "dataset", NAME, "name",
                     DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
@@ -1227,7 +1228,12 @@ class PlannerSurfaceTest {
             // a refresh (2026-12-24, step 4 of the same page, docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): the ingest whose views land by name, and the views whose snapshot may be empty by name
             // 2026-12-25: and what its batch says of itself, as a load's
-            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>, Json.Obj)", List.of(NAME, NAME, VALUE)),
+            // 2026-12-25, the same step: and what it does where its ingest's barrier does not hold
+            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>, Json.Obj, DeploymentCommand.AtItsBarrier)",
+                    List.of(NAME, NAME, VALUE, OPTION)),
+            Map.entry("DeploymentCommand.Refresh#barrier()", List.of()),
+            Map.entry("DeploymentCommand.AtItsBarrier#values()", List.of()),
+            Map.entry("DeploymentCommand.AtItsBarrier#valueOf(String)", List.of(OPTION)),
             Map.entry("DeploymentCommand.Refresh#attributes()", List.of()),
             Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
             Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
