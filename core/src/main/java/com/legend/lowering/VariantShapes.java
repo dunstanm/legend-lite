@@ -116,7 +116,7 @@ final class VariantShapes {
      *  date by the document's own reader. A date of an object a program converts itself is the database's cast. */
     static SqlExpr leafOf(TypedPropertyAccess read, TypedCast document, SqlExpr value) {
         boolean many = read.info().multiplicity().isMany();
-        boolean date = ListEncodings.isDate(read.info().type()) && TypedCast.PURE_CAST.equals(document.function());
+        boolean date = ListEncodings.isDate(read.info().type()) && document.pure();
         SqlType held = PureSql.type(date ? Type.Primitive.STRING : read.info().type());
         SqlExpr leaf = new SqlExpr.Cast(value, many ? new SqlType.Array(held) : held, SqlExpr.Reason.DECLARED);
         return date ? ListEncodings.jsonDates(leaf, many) : leaf;
