@@ -61,9 +61,9 @@ final class UpstreamOverloads {
 
     /** The ids of legend-engine's overloads of {@code af}'s function, at its arity, the platform does not carry and
      *  {@code args} fit; empty: none. */
-    static List<String> accepting(ModelContext ctx, AppliedFunction af, List<Arg> args) {
+    static List<String> accepting(ModelContext ctx, String function, List<Arg> args) {
         List<String> out = new ArrayList<>();
-        for (EngineHandlers.Undeclared u : EngineHandlers.undeclaredAt(af.function(), args.size())) {
+        for (EngineHandlers.Undeclared u : EngineHandlers.undeclaredAt(function, args.size())) {
             boolean fits = true;
             for (int i = 0; i < args.size() && fits; i++) {
                 fits = fits(ctx, u.parameters().get(i), args.get(i));
@@ -75,16 +75,16 @@ final class UpstreamOverloads {
         return out;
     }
 
-    /** {@code refusal}, unless legend-engine has an overload of {@code af}'s function the platform does not carry and
+    /** {@code refusal}, unless legend-engine has an overload of {@code function} the platform does not carry and
      *  {@code args} fit: then lite's gap. The gap carries no cause: the compile check reads a chain's innermost
      *  classified cause, and the refusal beneath is the very error this decides is none. */
-    static RuntimeException refusalOrGap(ModelContext ctx, AppliedFunction af, List<Arg> args,
+    static RuntimeException refusalOrGap(ModelContext ctx, String function, List<Arg> args,
             RuntimeException refusal) {
-        List<String> upstream = accepting(ctx, af, args);
+        List<String> upstream = accepting(ctx, function, args);
         if (upstream.isEmpty()) {
             return refusal;
         }
-        return new com.legend.error.NotImplementedException("'" + af.function() + "' with " + args.size()
+        return new com.legend.error.NotImplementedException("'" + function + "' with " + args.size()
                 + " argument(s) is legend-engine's " + String.join(", ", upstream)
                 + ", which the platform does not carry yet");
     }

@@ -1833,7 +1833,7 @@ public class BigQuery extends AnsiSqlRenderer {
 
             // ---- temporal
             case TODAY -> writer.append("CURRENT_DATE()");
-            case NOW -> writer.append(typeOf(c) == SqlType.Scalar.TIMESTAMPTZ ? "CURRENT_TIMESTAMP()"
+            case NOW, CLOCK -> writer.append(typeOf(c) == SqlType.Scalar.TIMESTAMPTZ ? "CURRENT_TIMESTAMP()"
                     : "CURRENT_DATETIME()");
             // an offset or a 'Z' converts to UTC, a naive text reads as UTC (DuckDB's cast)
             case PARSE_DATE -> writer.append("DATETIME(CAST(").expr(a.get(0), 0).append(" AS TIMESTAMP))");

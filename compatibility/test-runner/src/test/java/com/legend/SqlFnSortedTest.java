@@ -80,7 +80,11 @@ class SqlFnSortedTest {
             // by the lowering's named rules for the plain parses (NamedRules, which a door's table names) -- product
             // code alone writes them: PRODUCT, by the user's standing rule of 2026-11-23 (dated here and reported)
             "CAST_FLOAT", "CAST_INT",
-            "CBRT", "CEILING", "CELL_TEXT", "CHR", "COALESCE", "CONCAT", "CONCAT_JOIN",
+            "CBRT", "CEILING", "CELL_TEXT", "CHR",
+            // CLOCK (2026-12-26, bitemporal milestoning's step 1, docs/designs/2026-12-26-bitemporal-milestoning.md): when a
+            // batch is recorded, written by planner.HistoryPlanner -- product code alone writes it: PRODUCT, by the
+            // user's standing rule of 2026-11-23 (dated here and reported)
+            "CLOCK", "COALESCE", "CONCAT", "CONCAT_JOIN",
             "CONCAT_WS", "COS", "COSH", "COT", "CURRENT_USER_FN", "DATETIME_CANON_TEXT", "DATETIME_TO_TEXT",
             "DATE_AT_TIME", "DATE_DIFF", "DATE_TRUNC", "DATE_TRUNC_DAY", "DAYNAME", "DECIMAL_TO_TEXT",
             "DECODE_BASE64", "DEGREES", "DIVIDE", "ENCODE_BASE64", "ENDS_WITH", "EPOCH_MS", "EPOCH_NS",

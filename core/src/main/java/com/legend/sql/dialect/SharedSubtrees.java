@@ -184,7 +184,7 @@ record SharedSubtrees(int minNodes, Set<SqlExpr> read) {
             // a guard's error is the same for the same row (a square root's of a negative number, written in its CASE): a
             // subtree holding one is computed only where a column computes it on every row anyway (#always)
             case SqlExpr.Call c -> switch (c.fn()) {
-                case RANDOM, NOW, TODAY, GUID, CURRENT_USER_FN -> false;
+                case RANDOM, NOW, CLOCK, TODAY, GUID, CURRENT_USER_FN -> false;
                 default -> c.args().stream().allMatch(SharedSubtrees::pure);
             };
             case SqlExpr.Case c -> children(c).stream().allMatch(SharedSubtrees::pure);

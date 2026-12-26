@@ -139,6 +139,11 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
 
     private static final Pattern ITS_OWN_WORDS = Pattern.compile("'[^']*'|\"([^\"]*)\"|\\bVARCHAR\\b");
 
+    @Override
+    boolean datesAClass() {
+        return false;
+    }
+
     /** {@inheritDoc} A name goes between backquotes. */
     @Override
     String asked(String sql) {

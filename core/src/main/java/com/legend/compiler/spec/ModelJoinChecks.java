@@ -4,7 +4,6 @@ import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.MappingExpansion;
-import com.legend.protocol.spec.LambdaFunction;
 
 import java.util.List;
 
@@ -31,12 +30,12 @@ final class ModelJoinChecks {
                 throw new ModelException(LegendCompileException.Phase.MAPPING, unpaired.kind(), unpaired.operands(),
                         mappingFqn);
             }
-            for (LambdaFunction program : typing.programs()) {
+            for (MappingExpansion.Program program : typing.programs()) {
                 // each condition a program of its own (SpecCompiler.program)
                 specs.program(() -> {
                     com.legend.compiler.element.type.ExprType last;
                     try {
-                        List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(program);
+                        List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeProgram(program);
                         last = typed.get(typed.size() - 1).info();
                     } catch (LegendCompileException e) {
                         throw e.element() != null ? e : ModelException.attributed(e, mappingFqn);

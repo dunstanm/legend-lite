@@ -735,7 +735,7 @@ public class H2 extends AnsiSqlRenderer {
             case GUID -> writer.append("CAST(uuid() AS VARCHAR)");
             case RANDOM -> writer.append("RAND()");
             case TODAY -> writer.append("current_date");
-            case NOW -> writer.append("now()");
+            case NOW, CLOCK -> writer.append("now()");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             // a week starts on Monday, Pure's (firstDayOfWeek is mostRecentDayOfWeek(Monday), legend-engine's
             // dateExtension.pure): H2's 'week' starts on the session locale's first day, Sunday under en_US (measured,

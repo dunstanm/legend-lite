@@ -6,6 +6,7 @@ package com.legend.planner;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.error.LakehouseFeature;
 
 import java.util.List;
 import java.util.TreeMap;
@@ -233,6 +234,15 @@ public final class CrossStoreGuard {
         }
         var live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
         for (TypedTableReference t : tables) {
+            if (t.dated() && live == null) {
+                var kept = DeploymentPlanner.history(ctx, deployment);
+                var landing = com.legend.database.Databases.dialect(kept.databaseType()).batchLanding();
+                if (landing == null || !landing.readsAtADate()) {
+                    throw new com.legend.error.NotImplementedException(LakehouseFeature.READING_THE_PAST,
+                            "the query reads " + history(t) + ", which lite does not do on " + kept.databaseType()
+                                    + " yet: read the dataset by a batch there, #I{...}#->forVectorJSON(...)");
+                }
+            }
             if (t.historyOf() != null && live != null) {
                 throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
                         + " history target keeps: a query on the deployment " + deployment + " runs on its live target "
@@ -243,6 +253,9 @@ public final class CrossStoreGuard {
 
     /** What {@code t}, a read of a dataset's history, reads, as a refusal names it. */
     private static String history(TypedTableReference t) {
+        if (t.dated()) {
+            return "the table " + t.historyOf() + " of " + t.store() + " as it was known at a date a class is asked with";
+        }
         return java.util.Objects.requireNonNull(t.historyOf()).equals(t.table())
                 ? "the table " + t.table() + " of " + t.store() + " as it was at a batch"
                 : "the record of the batches of the table " + t.historyOf() + " of " + t.store();
