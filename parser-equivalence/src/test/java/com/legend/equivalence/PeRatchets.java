@@ -314,7 +314,7 @@ public final class PeRatchets {
                     + " them; legend-engine's grammar reads none on a function, so the reference parser refuses the"
                     + " piece. A table's first() written in such a function is what the test asserts. The file's"
                     + " other elements match",
-            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryDates.java 0 -> 8, a new test file (2026-12-26, step 1"
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryDates.java 0 -> 7, a new test file (2026-12-26, step 1"
                     + " of docs/designs/2026-12-26-bitemporal-milestoning.md, signed by the user that day): its model of"
                     + " classes over what an ingest landed is put together from pieces, each a part of an element or lite's"
                     + " own declared ###Lakehouse grammar (#I{...}#, include Ingest), so none is a program the reference"

@@ -61,7 +61,8 @@ abstract class HistoryDates {
                   Join TradePosition(TRADE.POS = POSITION.ID)
                 """;
         String relation = "meta::pure::metamodel::relation::Relation<Any>[1]";
-        return CLASSES + "function t::now(): " + relation + " { #I{t::Feed.POSITION}#->latest() }\n"
+        return "###Runtime\nRuntime t::OfTables { mappings: [ t::OverTables ]; connections: [ t::Plain: [ c: t::History ] ];"
+                + " }\n" + CLASSES + "function t::now(): " + relation + " { #I{t::Feed.POSITION}#->latest() }\n"
                 + "function t::point(): " + relation + " { #P{t::Product.positions}# }\n"
                 + "function t::plain(): " + relation + " { #>{t::Plain." + at + "PLAIN_POSITION}# }\n"
                 + "function t::plainOffered(): " + relation + " { #>{t::Plain." + at
@@ -75,8 +76,7 @@ abstract class HistoryDates {
                 + "###Mapping\nMapping t::OverDatasets\n(\n" + placed(map.replace("[S]@", "[t::Lake]@"), "[t::Lake]" + at)
                         .replace("NOW()", "now()").replace("POINT()", "point()") + ")\n"
                 + "Mapping t::OverTables\n(\n" + placed(map.replace("[S]@", "[t::Plain]@"), "[t::Plain]" + at + "PLAIN_")
-                        .replace("NOW()", "plain()").replace("POINT()", "plainOffered()") + ")\n"
-                + "###Runtime\nRuntime t::OfTables { mappings: [ t::OverTables ]; connections: [ t::Plain: [ c: t::History ] ]; }\n";
+                        .replace("NOW()", "plain()").replace("POINT()", "plainOffered()") + ")\n";
     }
 
     private static String placed(String text, String at) {
