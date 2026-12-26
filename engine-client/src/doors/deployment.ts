@@ -3,12 +3,12 @@
 // delivers from the page's memory; then each command that follows it, the same way. The plan holds all the SQL; this
 // hands it a connection and its files.
 
-import type { DuckDbEngine } from '../duckdb.ts';
 import type { FileSink } from '../model-data.ts';
 import { runPlanRows, sha256Hex, type PlanRows } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
 import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
 import type { DeploymentCommand } from '../requests.ts';
+import type { HeldEngine } from '../project-data.ts';
 import { inRun } from '../run-frame.ts';
 import { commandRun, type RunAnswer } from './command-run.ts';
 
@@ -29,7 +29,7 @@ export type PageCommand =
 
 /** A page's own DuckDB (duckdb-tab.ts DuckDbInTab is one): its connection, and where a file's bytes go in. */
 export interface PageDuckDb {
-  readonly engine: Pick<DuckDbEngine, 'databaseType' | 'exclusive'>;
+  readonly engine: Pick<HeldEngine, 'exclusive'> & { readonly databaseType: string };
   readonly data: Pick<FileSink, 'registerFileBuffer' | 'dropFile'>;
 }
 
@@ -39,7 +39,7 @@ export interface CommandAnswer extends PlanRows {
   readonly kept: string;
 }
 
-const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+export const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
 
 /** A file ready for the run that loads it: its bytes, and the name, size and SHA-256 its plan names it by. */
 export type HeldFile = Handed & { readonly bytes: Uint8Array };

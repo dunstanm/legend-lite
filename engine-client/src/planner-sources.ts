@@ -33,6 +33,11 @@ export interface SynthesizeSource {
   synthesize(request: SynthesizeRequest): Promise<PlanText>;
 }
 
+/** What lists a model's datasets and access points, each with the deployments a page reads it on: DataCube's LitePlanner. */
+export interface TablesSource {
+  tables(model: string): Promise<readonly { readonly of: string; readonly name: string; readonly accessPoint: boolean; readonly on: readonly string[] }[]>;
+}
+
 /** What answers a host's operations: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */
 export interface HostOperationsSource {
   /** Each operation's statements, in order, for a database of `databaseType`. */

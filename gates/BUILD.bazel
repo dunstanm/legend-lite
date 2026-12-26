@@ -578,6 +578,7 @@ test_suite(
         # DataCube's harnesses (//datacube:browser's, its smoke harness and browser guard aside): stress, charts, the
         # class and join builders, cubes, features by section, the flow builder, layout (alone: a wall-clock budget),
         # the page, real data and remote, upload, the planner in the browser
+        "//datacube:browser_history_test",
         "//datacube:run_stress_test",
         "//datacube:verify_charts_test",
         "//datacube:verify_class_test",

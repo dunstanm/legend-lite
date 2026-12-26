@@ -11,13 +11,15 @@ import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import type { RunAnswer } from '../src/doors/command-run.ts';
 import { commandInTab, heldFile, runInTab, type CommandAnswer, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
+import { HistoryDoor } from '../src/doors/history.ts';
 import { openedInTab } from '../src/doors/tab-duckdb.ts';
 import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { TabEngine } from '../src/legend/browser-engine.ts';
-import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
+import { unfold, WasmGrammar } from '../src/legend/wasm-grammar.ts';
+import type { TablesSource } from '../src/planner-sources.ts';
 import { PlanRefusal, runPlanRows } from '../src/plan-runner.ts';
 import { startNodeDuckDb } from './node-database.ts';
-import { loadPlanner } from './planner.ts';
+import { loadPlannerPort } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
 interface CaseFile { readonly dataset: string; readonly name: string; readonly text?: string; readonly base64?: string; readonly handed?: string }
@@ -41,6 +43,7 @@ const on = (connection: string): string => FIXTURE.model.replace('{CONNECTION}',
 const MODEL = on("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");
 
 let planner: WasmGrammar;
+let tables: TablesSource['tables'];
 
 /** A tab's own DuckDB, empty, and the names of the files registered in it now. */
 async function opened(): Promise<{ readonly tab: DuckDbInTab; readonly registered: ReadonlySet<string> }> {
@@ -101,7 +104,9 @@ async function rows(tab: DuckDbInTab, sql: string): Promise<unknown[][]> {
 }
 
 before(async () => {
-  planner = await loadPlanner();
+  const port = await loadPlannerPort();
+  planner = new WasmGrammar(port);
+  tables = async (model) => (JSON.parse(unfold(await port.ask({ kind: 'deephaven', op: 'tables', args: JSON.stringify({ model }) }))) as { tables: Awaited<ReturnType<typeof tables>> }).tables;
 });
 
 describe("the shared cases, by the page's runner", () => {
@@ -177,6 +182,37 @@ describe("a deployment's commands on the page's own DuckDB", () => {
         new PlanRefusal(`the file 'trades.csv': its format ${why}, and this runner does not check such lines: the load command does`));
     }
     assert.deepEqual(await rows(tab, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);
+    assert.deepEqual([...registered], []);
+  });
+});
+
+describe("the histories a page's own DuckDB keeps", () => {
+  const TWIN = `${MODEL}\n###Lakehouse\nDeployment feed::Twin { deploys: [ feed::Trades ]; history: feed::History; }\n`;
+  const trade = (id: string): PageCommand =>
+    ({ load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', bytes: new TextEncoder().encode(`ID,SYMBOL,QTY,PX,AT\n${id},AAPL,10,190.25,\n`) }] } });
+
+  it('each in a database of its own: two deployments of one ingest share no table, nor with the page\'s own', async () => {
+    const { tab, registered } = await opened();
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },
+      { hostOperations: (type, ops) => planner.hostOperations(type, ops), tables });
+    const [one, twin] = await Promise.all([door.of(TWIN, FIXTURE.deployment), door.of(TWIN, 'feed::Twin')]);
+    const read = async (on: 'feed::Twin' | 'feed::Deployed', query: string): Promise<unknown> =>
+      (await new TabEngine(planner, (on === 'feed::Twin' ? twin : one).queries, 'DuckDB').queryRun(TWIN, await planner.queryParse(query), on)).rows;
+    await commandInTab(one.commands, planner, TWIN, FIXTURE.deployment, trade('a'));
+    assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
+    // nothing has landed in the other's, and neither a view nor an access point answers DuckDB's words
+    for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
+      ['feed::Twin', "|#P{feed::desk.trades}#", 'feed::Trades.TRADE']] as const) {
+      await assert.rejects(read(on, query), (e: Error) => {
+        assert.equal(e.message, `${table} holds nothing yet: no load or refresh of ${on} has landed in it. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
+        return true;
+      });
+    }
+    await commandInTab(twin.commands, planner, TWIN, 'feed::Twin', trade('b'));
+    assert.deepEqual(await read('feed::Twin', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['b']]);
+    assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
+    assert.deepEqual(await rows(tab, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main' AND table_catalog = current_database()"), []);
+    assert.equal(await door.of(TWIN, 'feed::Twin'), twin, 'kept: asked again, the same');
     assert.deepEqual([...registered], []);
   });
 });

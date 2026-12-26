@@ -1106,4 +1106,14 @@ class HistoryPlannerTest {
         assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
                 "t::D")).getMessage()).contains("the deployment t::D has no live target"));
     }
+
+    /** A deployment that keeps its history alone on DuckDB is a place a page opens its datasets and its views: a page has
+     *  a DuckDB of its own. */
+    @Test
+    void aPageOpensTheTablesOfAHistoryOnDuckDb() {
+        ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
+                + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+    }
 }

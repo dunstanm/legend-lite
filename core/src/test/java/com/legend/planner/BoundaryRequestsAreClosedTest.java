@@ -125,6 +125,7 @@ class BoundaryRequestsAreClosedTest {
                         obj("op", "schema", "name", "s"),
                         obj("op", "count", "from", obj("relation", obj("name", "t"))),
                         obj("op", "transaction", "step", "begin"),
+                        obj("op", "ownDatabase", "step", "open", "name", "h"),
                         obj("op", "tablesIn", "schema", "main"))),
                 new Case("remoteMount", planner.Boundary::remoteMount, obj("databaseType", "DuckDB",
                         "location", obj("url", "https://example.com/a.parquet"), "format", "parquet",
