@@ -242,6 +242,9 @@ query them if they have grants*. What exists:
   - `range`, `generate_series` and `unnest` need no grant; `query()`/`query_table()` never (they
     read a table named in a string); `sleep_ms`, `pg_sleep`, `nextval`, `currval`, `setseed`,
     `current_setting` and `write_log` never;
+  - what it gives a deployed function is made of values, never a column, but where the function only
+    computes. **Found 2026-12-26:** DuckDB writes what a function is given into the function's own
+    text, so `region_orders(error(t0.owner))` read the owner out of a row the function hides;
   - CTE names are scoped the way DuckDB binds them: a CTE's own body does not see its name, and in
     a recursive CTE only the recursive term does. **Found while testing:** in
     `WITH RECURSIVE secret AS (SELECT * FROM secret UNION …)` DuckDB binds the anchor's `secret`
