@@ -237,7 +237,9 @@ class BoundaryRequestsAreClosedTest {
         // (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): its fifth, a model's tables. 57 -> 58
         // (2026-12-22, PR #430's review: DataCube opened no class its mapping maps in part): a class's mapped properties.
         // 58 -> 60 (2026-12-25, step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a file's lines, and
-        // the format they are in. 60 -> 62 (the same day, its step 9): a file's parts, and its format
-        assertEquals(62, refused, "the objects walked");
+        // the format they are in. 60 -> 62 (the same day, its step 9): a file's parts, and its format.
+        // 62 -> 63 (2026-12-26, a history in a page's own DuckDB): the host operation that makes, uses or drops a database
+        // of its own
+        assertEquals(63, refused, "the objects walked");
     }
 }
