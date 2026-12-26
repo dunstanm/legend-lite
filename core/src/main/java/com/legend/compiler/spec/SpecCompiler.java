@@ -632,31 +632,7 @@ public final class SpecCompiler {
                 refusalOf(md.qualifiedName(), mappingFailures, everyFunction, () -> MappingTestChecks.check(md, this));
             }
         }));
-        // a function's tests' parameter values (legend-engine's; legend-pure has no function test, so every edition):
-        // a written function's, never a mapping's (whose expansion this listing leaves waiting)
-        ctx.index().ifPresent(index -> index.functionsSoFar().forEach(f -> {
-            if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()
-                    && !bootIds.contains(com.legend.model.FunctionId.of(fd))) {
-                refusalOf(com.legend.model.FunctionId.of(fd).qualified(), mappingFailures, everyFunction,
-                        () -> FunctionTestChecks.check(fd, this));
-            }
-        }));
-        // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
-        // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
-        ctx.index().ifPresent(index -> index.services().forEach(sv -> {
-            if (!boot.contains(sv.qualifiedName())) {
-                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction,
-                        () -> ServiceChecks.check(sv, mappings.multiExecutionKeyIsAVariable(), this));
-            }
-        }));
-        // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
-        // has no data element, so every edition holds the rule)
-        ctx.index().ifPresent(index -> index.dataElements().forEach(dd -> {
-            if (!boot.contains(dd.qualifiedName())) {
-                refusalOf(dd.qualifiedName(), mappingFailures, everyFunction,
-                        () -> DataChecks.check(dd, index, this));
-            }
-        }));
+        checkLegendEnginesElements(bootIds, boot, mappings, everyFunction, mappingFailures);
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();
@@ -836,6 +812,46 @@ public final class SpecCompiler {
         }
     }
 
+    /** The part of {@link #checkEveryBody} for the elements legend-engine alone has, whose rules every edition holds,
+     *  legend-pure having none: a function's tests, a service, a data quality rule, a data element. What is refused is
+     *  kept in {@code failures} under the element's name. */
+    private void checkLegendEnginesElements(java.util.Set<com.legend.model.FunctionId> bootIds,
+            com.legend.compiler.NameUniverse boot,
+            com.legend.compiler.spec.edition.EditionRules.MappingChecks mappings, boolean everyFunction,
+            java.util.Map<String, RuntimeException> failures) {
+        ctx.index().ifPresent(index -> {
+            // a function's tests' parameter values: a written function's, never a mapping's (whose expansion this
+            // listing leaves waiting)
+            index.functionsSoFar().forEach(f -> {
+                if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()
+                        && !bootIds.contains(com.legend.model.FunctionId.of(fd))) {
+                    refusalOf(com.legend.model.FunctionId.of(fd).qualified(), failures, everyFunction,
+                            () -> FunctionTestChecks.check(fd, this));
+                }
+            });
+            // a service's rules that type a value: its tests' parameter values, its legacy test's assertions, its post
+            // validations (ServiceChecks)
+            index.services().forEach(sv -> {
+                if (!boot.contains(sv.qualifiedName())) {
+                    refusalOf(sv.qualifiedName(), failures, everyFunction,
+                            () -> ServiceChecks.check(sv, mappings.multiExecutionKeyIsAVariable(), this));
+                }
+            });
+            index.dataQualityRules().forEach(dq -> {
+                if (!boot.contains(dq.qualifiedName())) {
+                    refusalOf(dq.qualifiedName(), failures, everyFunction,
+                            () -> DataQualityChecks.check(dq.rule(), this));
+                }
+            });
+            // a data element's model store instances, typed and of the class written for them
+            index.dataElements().forEach(dd -> {
+                if (!boot.contains(dd.qualifiedName())) {
+                    refusalOf(dd.qualifiedName(), failures, everyFunction, () -> DataChecks.check(dd, index, this));
+                }
+            });
+        });
+    }
+
     /** The store views' part of {@link #checkEveryBody}: what the edition refuses of a view, kept in {@code failures}
      *  under the view's database, legend-pure's rules first. The answer: the views' lifted functions the check does not
      *  type. */
@@ -1010,6 +1026,13 @@ public final class SpecCompiler {
     }
 
     public List<TypedSpec> typeQueryBody(ValueSpecification query) {
+        return typeQueryBody(query, java.util.Map.of());
+    }
+
+    /** {@link #typeQueryBody(ValueSpecification)} of a lambda whose parameters named in {@code given} are of the types it
+     *  gives, whatever they are declared (a data quality rule's row, its relation). */
+    List<TypedSpec> typeQueryBody(ValueSpecification query,
+            java.util.Map<String, com.legend.compiler.element.type.ExprType> given) {
         com.legend.base.RunScope.planning("type a spec");
         // the statements an island program wrote (SQL's, Cypher's): typed by their own language's comparison rule (B3
         // step 5, 2026-11-25: 100 against a Float column is a valid SQL comparison), so never marked
@@ -1020,10 +1043,12 @@ public final class SpecCompiler {
         // the query's value is its BODY's, as legend-engine types it (lambdaReturnType,
         // lambdaRelationType) -- not the lambda's own function type. Undeclared parameters stay loud.
         if (query instanceof com.legend.protocol.spec.LambdaFunction lf
-                && lf.parameters().stream().allMatch(p -> p.type() != null)) {
+                && lf.parameters().stream().allMatch(p -> p.type() != null || given.containsKey(p.name()))) {
             Env scope = Env.empty();
             for (com.legend.protocol.spec.Variable p : lf.parameters()) {
-                scope = scope.with(p.name(), declared(java.util.Objects.requireNonNull(p.type()), p.multiplicity()));
+                com.legend.compiler.element.type.ExprType known = given.get(p.name());
+                scope = scope.with(p.name(), known != null ? known
+                        : declared(java.util.Objects.requireNonNull(p.type()), p.multiplicity()));
             }
             return statements(lf.body(), scope, islandStatements);
         }
