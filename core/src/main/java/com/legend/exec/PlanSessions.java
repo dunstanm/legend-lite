@@ -132,14 +132,20 @@ public final class PlanSessions {
         }
     }
 
-    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}), opened as
-     *  {@code caller} with their ticket, for this use alone: never pooled, so nothing signed in outlives
+    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}, or Snowflake
+     *  whatever its {@code auth} says), opened as
+     *  {@code caller} with their ticket or their token, for this use alone: never pooled, so nothing signed in outlives
      *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or
      *  there is no ticket for it, before anything is opened. */
     private static Sessions.@com.legend.base.Nullable Session asCaller(ExecutionPlan.Target target,
             com.legend.caller.@com.legend.base.Nullable Caller caller) {
-        if (!(target.database() instanceof ExecutionPlan.Database.Declared d) || !(d.connection().authentication()
-                instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
+        if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
+            return null;
+        }
+        if (d.connection().databaseType() == com.legend.executionplan.DatabaseType.Snowflake) {
+            return onSnowflake(target, d, caller == null ? null : caller.snowflake());
+        }
+        if (!(d.connection().authentication() instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
             return null;
         }
         DatabaseConnector connector = Connectors.of(d.connection().databaseType());
@@ -169,6 +175,24 @@ public final class PlanSessions {
             throw new com.legend.error.NotSignedIn(opens + refused, true);
         }
         return Sessions.asCaller(server, connector, access, caller, target.settings());
+    }
+
+    /** Snowflake opened with {@code token}, its caller's own: never by the key its connection names, which is for whoever
+     *  runs a command by hand. */
+    private static Sessions.Session onSnowflake(ExecutionPlan.Target target, ExecutionPlan.Database.Declared d,
+            com.legend.caller.@com.legend.base.Nullable SnowflakeToken token) {
+        String opens = "connection '" + d.connection().qualifiedName() + "' opens as the person asking, and ";
+        if (token == null) {
+            throw new com.legend.error.NotSignedIn(opens + "this request carried no Snowflake token of theirs: send one"
+                    + " (X-Snowflake-Token, and its kind in X-Snowflake-Token-Type) to lite's own API", true);
+        }
+        DatabaseConnector connector = Connectors.of(d.connection().databaseType());
+        java.util.Properties access = connector.tokenAccess(token);
+        if (access == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
+            throw new IllegalStateException("Snowflake is opened at an address, with a token");
+        }
+        refuseFill(target, d, "a database reached by a URL");
+        return Sessions.withToken(server, connector, access, token, opens, target.settings());
     }
 
     /** A session of the plan's own for each target, never shared, opened as {@code signIn} says. */
@@ -234,7 +258,7 @@ public final class PlanSessions {
                 throw new IllegalArgumentException("the server runs a command as the person asking, and "
                         + (target.database() instanceof ExecutionPlan.Database.Declared d ? "connection '"
                                 + d.connection().qualifiedName() + "'" : "this database") + " does not open as them: that"
-                        + " is a Postgres connection with auth: DelegatedKerberos. On any other, run the command as"
+                        + " is a Postgres connection with auth: DelegatedKerberos, or a Snowflake one. On any other, run the command as"
                         + " yourself: the server program's load, refresh and deploy, Python or a page");
             }
             return theirs;

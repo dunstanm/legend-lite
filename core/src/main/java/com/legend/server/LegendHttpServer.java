@@ -797,13 +797,45 @@ public class LegendHttpServer {
         }
     }
 
-    /** Who sent {@code exchange}'s request, by their Kerberos ticket: null where it carries none, or the server has no key to
-     *  read one with. */
+    /** Who sent {@code exchange}'s request, by their Kerberos ticket, and their Snowflake token: null where it carries
+     *  neither. The server reads no ticket without a key to read one with. */
     private static com.legend.caller.@com.legend.base.Nullable Caller asking(
             @com.legend.base.Nullable KerberosKey kerberos, Exchange exchange) {
-        return kerberos == null ? null : kerberos.caller(exchange.header("Authorization"), proof -> exchange.header(
-                "WWW-Authenticate", proof));
+        com.legend.caller.SnowflakeToken snowflake = snowflakeToken(exchange);
+        com.legend.caller.Caller who = kerberos == null ? null : kerberos.caller(exchange.header("Authorization"),
+                proof -> exchange.header("WWW-Authenticate", proof));
+        if (snowflake == null) {
+            return who;
+        }
+        return (who != null ? who : com.legend.caller.Caller.unproven("", NO_TICKET)).with(snowflake);
     }
+
+    private static final String NO_TICKET = "this request carried no Kerberos ticket that was read: send one (Authorization:"
+            + " Negotiate), on a server started with --kerberos-keytab";
+
+    /** The person's own Snowflake token, in a header of its own beside its kind, or null. It is read here, handed to the
+     *  session it opens, and kept, logged and answered nowhere. */
+    private static com.legend.caller.@com.legend.base.Nullable SnowflakeToken snowflakeToken(Exchange exchange) {
+        String token = exchange.header(SNOWFLAKE_TOKEN);
+        String kind = exchange.header(SNOWFLAKE_TOKEN_TYPE);
+        if (token == null && kind == null) {
+            return null;
+        }
+        if (token == null || token.isBlank() || kind == null) {
+            throw new LiteV1Api.MalformedRequest("a Snowflake token is sent in " + SNOWFLAKE_TOKEN + ", and its kind in "
+                    + SNOWFLAKE_TOKEN_TYPE + ": one of them alone is no sign-in");
+        }
+        for (com.legend.caller.SnowflakeToken.Kind each : com.legend.caller.SnowflakeToken.Kind.values()) {
+            if (each.name().equals(kind)) {
+                return new com.legend.caller.SnowflakeToken(each, token.strip());
+            }
+        }
+        throw new LiteV1Api.MalformedRequest(SNOWFLAKE_TOKEN_TYPE + " says which kind of token is sent, OAUTH or"
+                + " PROGRAMMATIC_ACCESS_TOKEN, and the server signs in to Snowflake with no other");
+    }
+
+    private static final String SNOWFLAKE_TOKEN = "X-Snowflake-Token";
+    private static final String SNOWFLAKE_TOKEN_TYPE = "X-Snowflake-Token-Type";
 
     /** {@code POST /api/lite/v1/deployment/run} ({@link CommandRun#answer}). */
     private final class CommandHandler implements RouteHandler {
@@ -825,7 +857,7 @@ public class LegendHttpServer {
                             + exchange.method() + " " + exchange.path());
                 }
                 try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
-                    return CommandRun.answer(body, known(who, "a command is run as the person who asks for it"), sent,
+                    return CommandRun.answer(body, somebody(who, "a command is run as the person who asks for it"), sent,
                             response.control());
                 }
             }), response);
@@ -850,7 +882,7 @@ public class LegendHttpServer {
                         throw new LiteV1Api.MalformedRequest("a load's file is sent by PUT " + FILES + "<the SHA-256 of its"
                                 + " bytes, in lowercase hex>, not " + exchange.method() + " " + exchange.path());
                     }
-                    known(who, "a file is kept for the person who sends it");
+                    somebody(who, "a file is kept for the person who sends it");
                     return "{}";
                 });
                 if (answer.status() == 200 && who != null) {
@@ -863,6 +895,9 @@ public class LegendHttpServer {
                         }
                     }
                 }
+            } catch (LiteV1Api.MalformedRequest e) {
+                // who asks could not be read
+                answer = LiteV1Api.refusal(e).answer();
             }
             respond(exchange, answer, Streamed.of(exchange));
         }
@@ -897,12 +932,17 @@ public class LegendHttpServer {
         }
     }
 
+    /** {@code who}, whose request showed who they are or carried their Snowflake token, which Snowflake judges as it is
+     *  opened; else refused, {@code why} said first. */
+    private static com.legend.caller.Caller somebody(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
+        return who != null && who.snowflake() != null ? who : known(who, why);
+    }
+
     /** {@code who}, whose request showed who they are; else refused, {@code why} said first. */
     private static com.legend.caller.Caller known(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
         if (who == null || !who.known()) {
             throw new com.legend.error.NotSignedIn(why + ", and " + (who == null
-                    ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a server"
-                            + " started with --kerberos-keytab" : who.unproven()), false);
+                    ? NO_TICKET : who.unproven()), false);
         }
         return who;
     }
@@ -942,7 +982,7 @@ public class LegendHttpServer {
         exchange.header("Access-Control-Allow-Origin", origin);
         exchange.header("Vary", "Origin");
         exchange.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        exchange.header("Access-Control-Allow-Headers", "Content-Type");
+        exchange.header("Access-Control-Allow-Headers", "Content-Type, " + SNOWFLAKE_TOKEN + ", " + SNOWFLAKE_TOKEN_TYPE);
     }
 
     /** The request's body as text, each line ended by a line feed (the LSP's and the diagram's routes: lite's own

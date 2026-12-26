@@ -19,8 +19,9 @@ import java.util.concurrent.CompletionException;
 /**
  * WHO A RUN IS FOR: a person's Kerberos name, and the ticket they handed on or the right to ask for one in their name, with
  * which exec opens the sessions of a
- * connection that says {@code auth: DelegatedKerberos}. A value its door makes for one request and closes after it: the
- * ticket is then gone. Its text names neither.
+ * connection that says {@code auth: DelegatedKerberos}; and their Snowflake token, with which it opens those of a Snowflake
+ * connection. A value its door makes for one request and closes after it: the
+ * ticket is then gone. Its text names none of them.
  */
 public final class Caller implements AutoCloseable {
 
@@ -32,14 +33,17 @@ public final class Caller implements AutoCloseable {
     private final @Nullable GSSCredential ticket;
     private final @Nullable String unproven;
     private final @Nullable String failed;
+    private final @Nullable SnowflakeToken snowflake;
     /** What the work done as them runs with: a ticket got for them once serves this caller again. */
     private final Subject subject = new Subject();
 
-    private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven, @Nullable String failed) {
+    private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven, @Nullable String failed,
+            @Nullable SnowflakeToken snowflake) {
         this.principal = principal;
         this.ticket = ticket;
         this.unproven = unproven;
         this.failed = failed;
+        this.snowflake = snowflake;
         if (ticket != null) {
             subject.getPrivateCredentials().add(ticket);
         }
@@ -48,19 +52,46 @@ public final class Caller implements AutoCloseable {
     /** {@code principal}, as Kerberos names them ({@code alice@EXAMPLE.COM}), and {@code ticket}, by which the login server
      *  is asked for one to each service in their name: the one they handed on, or this server's right to act for them. */
     public static Caller of(String principal, GSSCredential ticket) {
-        return new Caller(principal, ticket, null, null);
+        return new Caller(principal, ticket, null, null, null);
     }
 
     /** Someone who sent a ticket no session can be opened with, and {@code why}: a run that opens none as them goes on.
      *  {@code principal} empty where the ticket does not say who they are. */
     public static Caller unproven(String principal, String why) {
-        return new Caller(principal, null, why, null);
+        return new Caller(principal, null, why, null, null);
     }
 
     /** {@code principal}, who sent what they should, where this server cannot act for them, and {@code why}: a run that opens
      *  no session as them goes on, and one that does fails, no fault of theirs. */
     public static Caller failed(String principal, String why) {
-        return new Caller(principal, null, null, why);
+        return new Caller(principal, null, null, why, null);
+    }
+
+    /** This caller, signed in to Snowflake with {@code token} too: in this one's place, and closed for it. */
+    public Caller with(SnowflakeToken token) {
+        return new Caller(principal, ticket, unproven, failed, token);
+    }
+
+    /** Their Snowflake token, or null where they sent none. */
+    public @Nullable SnowflakeToken snowflake() {
+        return snowflake;
+    }
+
+    /** Whose the files are that this caller sends for a load, told from anybody else's: their name, or where no ticket says
+     *  it, whoever holds this token, by a digest it cannot be read from. Null where neither is there. */
+    public @Nullable String sender() {
+        if (known()) {
+            return principal;
+        }
+        return snowflake == null ? null : "snowflake token " + java.util.HexFormat.of().formatHex(sha256(snowflake.token()));
+    }
+
+    private static byte[] sha256(String text) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("every Java has SHA-256", e);
+        }
     }
 
     /** Whether their ticket says who they are. */

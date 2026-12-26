@@ -4,6 +4,7 @@
 package com.legend.exec;
 
 import com.legend.base.Nullable;
+import com.legend.caller.SnowflakeToken;
 import com.legend.executionplan.AuthenticationSpec;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
@@ -57,6 +58,11 @@ final class SnowflakeConnector implements DatabaseConnector {
         StringBuilder url = new StringBuilder("jdbc:snowflake://");
         for (String part : parts) {
             if (part != null) {
+                // who signs in is known to the host it says: each part is a name, and nothing that makes it another site's
+                if (!part.matches("[\\w-]+(\\.[\\w-]+)*")) {
+                    throw new IllegalArgumentException("connection '" + connection + "': '" + part + "' is no part of a"
+                            + " Snowflake account's address");
+                }
                 url.append(part).append('.');
             }
         }
@@ -97,6 +103,15 @@ final class SnowflakeConnector implements DatabaseConnector {
         signed.setProperty("private_key_base64", Base64.getEncoder().encodeToString(pem(secret.apply(
                 names.privateKeyVaultReference())).getBytes(StandardCharsets.US_ASCII)));
         signed.setProperty("private_key_pwd", secret.apply(names.passPhraseVaultReference()));
+        return signed;
+    }
+
+    /** {@inheritDoc} The token says who they are: no user is named beside it, and nobody's word taken for it. */
+    @Override
+    public Properties tokenAccess(SnowflakeToken token) {
+        Properties signed = new Properties();
+        signed.setProperty("authenticator", token.kind().name());
+        signed.setProperty("token", token.token());
         return signed;
     }
 

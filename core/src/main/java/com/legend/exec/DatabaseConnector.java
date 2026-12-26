@@ -243,6 +243,12 @@ public interface DatabaseConnector {
         return null;
     }
 
+    /** The driver's properties a session is opened with as the person whose {@code token} it is, beside {@link
+     *  #serverAccess}'s. Null, by default: this database is signed in to with no such token. */
+    default java.util.@com.legend.base.Nullable Properties tokenAccess(com.legend.caller.SnowflakeToken token) {
+        return null;
+    }
+
     /** The name the server database {@code def} declares has at a company's login server ({@code postgres/its-host}),
      *  where a session is opened with {@link #callerAccess}. */
     default String callerService(com.legend.executionplan.Connection def) {
