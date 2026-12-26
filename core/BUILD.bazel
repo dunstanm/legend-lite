@@ -1085,6 +1085,13 @@ _CORE_TEST_PACKAGES = [
 # `large` (900 s); the other packages stay `medium`.
 _CORE_TEST_MEMORY_MB = 512
 
+# The root package's tests import every class of com.legend for their ArchUnit rules, so their heap grows with the
+# code. Measured 2026-12-26: on main the run's live peak was 510 MB of its 512, and pull request 601 merged with main
+# died of "Java heap space" in ArchUnit's import, on CI and on a desk alike. With room the live peak is 480 to 514 MB
+# (at 1024 MB and at 768 MB; 264 MB when the rule above was set). By the same rule (the live peak plus half again,
+# rounded up to 256 MB): 1024 MB.
+_CORE_ROOT_TEST_MEMORY_MB = 1024
+
 # the packages whose run outgrew `medium`'s 300 s on CI's slowest runner (above). 2026-11-24: testplan too -- item 3's
 # AssertBarTest (118 -> 385 bodies, each on DuckDB, H2 and SQLite under every judge; 82 s of the package's 83 s on a
 # Linux desk) timed out on CI's Windows runner at f9e74256 (core_tests_testplan, 301.3 s), the integration package's
@@ -1172,7 +1179,7 @@ junit_test(
 # the root package's own classes: com.legend, less every package above
 junit_test(
     name = "core_tests_root",
-    memory_mb = _CORE_TEST_MEMORY_MB,
+    memory_mb = _CORE_ROOT_TEST_MEMORY_MB,
     size = "medium",
     select = ["--select-package=com.legend"] + ["--exclude-package=com.legend." + p for p in _CORE_TEST_PACKAGES],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
