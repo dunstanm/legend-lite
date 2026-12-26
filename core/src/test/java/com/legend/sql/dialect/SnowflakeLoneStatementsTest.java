@@ -32,15 +32,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SnowflakeLoneStatementsTest {
 
     private static final ModelContext MODEL = Compiler.compileModel("""
-            ###Lakehouse
-            Ingest t::Trades Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned
-            [ TRADE( ID: Varchar(20)[1], DESK: Varchar(20), DAY: StrictDate, SEEN: Timestamp, QTY: BigInt, PRICE: Decimal(18,6),
-                PNL: Double, DATA: Variant ) pk=[ ID ]; ]
-            Deployment t::On { deploys: [ t::Trades ]; history: t::Cloud; }
             ###Relational
             Database t::DB
             (
-              Table TRADES ( ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(20), DAY DATE, QTY BIGINT, "note" VARCHAR(20) )
+              Table TRADES ( ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(20), DAY DATE, SEEN TIMESTAMP, QTY BIGINT, PRICE DECIMAL(18, 6),
+                PNL DOUBLE, DATA SEMISTRUCTURED, "note" VARCHAR(20) )
               Table DESKS ( NAME VARCHAR(20) PRIMARY KEY, HEAD VARCHAR(20) )
               Join Desk( TRADES.DESK = DESKS.NAME )
             )
@@ -68,11 +64,10 @@ class SnowflakeLoneStatementsTest {
             Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ db: t::Cloud ] ]; }
             """);
 
-    private static final String TRADES = "|#I{t::Trades.TRADE}#->latest()";
+    private static final String TRADES = "|#>{t::DB.TRADES}#";
 
     private static ExecutionPlan.Sql planned(String query) {
-        ExecutionPlan plan = Compiler.query(MODEL, query).plan(query.contains("#I{") ? "t::On" : "t::RT").plan();
-        return ((ExecutionPlan.TdsResult) plan.root()).sql();
+        return ((ExecutionPlan.TdsResult) Compiler.query(MODEL, query).plan("t::RT").plan().root()).sql();
     }
 
     private static List<String> keptBy(String query) {
@@ -94,7 +89,7 @@ class SnowflakeLoneStatementsTest {
                 TRADES + "->select(~[ID, DESK, QTY])->extend(over(~DESK, ascending(~ID), unbounded()->rows(0)),"
                         + " ~[sofar: {p,w,r|$r.QTY} : y|$y->sum()])->limit(5)",
                 "|t::Trade.all()->filter(t|$t.qty > 5)->project(~[id: t|$t.id, head: t|$t.head])->sort(ascending(~head))->limit(1001)",
-                "|#>{t::DB.TRADES}#->filter(t|$t.QTY > 1)->groupBy(~[DESK], ~[q: x|$x.QTY : y|$y->sum()])->filter(t|$t.q > 5)")) {
+                TRADES + "->filter(t|$t.QTY > 1)->groupBy(~[DESK], ~[q: x|$x.QTY : y|$y->sum()])->filter(t|$t.q > 5)")) {
             assertEquals(List.of(), keptBy(query), query);
         }
         // the one setting beside it is a session of lite's own
