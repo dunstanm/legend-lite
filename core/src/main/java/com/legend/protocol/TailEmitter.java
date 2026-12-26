@@ -276,6 +276,9 @@ final class TailEmitter {
      */
     static void ingest(StringBuilder b, Protocol.PIngest g) {
         b.append("{\"_type\":\"ingestDefinition\"");
+        if (g.autoTrigger() != null) {
+            b.append(",\"autoTrigger\":").append(g.autoTrigger());
+        }
         if (g.datasetGroup() != null) {
             b.append(",\"datasetGroup\":");
             ProtocolEmitter.str(b, g.datasetGroup());

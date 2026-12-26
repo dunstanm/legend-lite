@@ -2126,7 +2126,7 @@ junit_test(
         "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
-    ],
+    ] + (["--add-opens=java.base/java.nio=ALL-UNNAMED"] if database == "Databricks" else []),
     select = [
         "--select-class=com.legend.exec.HistoryLoads%sTest" % database,
         its,
@@ -2154,6 +2154,7 @@ junit_test(
     # Its cases have a shard each: two in a shard made the job's longest (346 s)
     ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 42),
     ("Snowflake", [], 30, 40),
+    ("Databricks", [], 30, 40),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),

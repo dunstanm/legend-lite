@@ -8,6 +8,7 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -56,12 +57,41 @@ public sealed interface DeploymentCommand {
     record Refresh(String ingest, Set<String> mayBeEmpty) implements DeploymentCommand {
     }
 
-    /** The plan that does {@code command} on {@code deployment}. */
+    /** The plan that does {@code command} on {@code deployment}, refused with every reason it cannot be landed. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
+        DeploymentPlanner.landable(ctx, deployment);
         return switch (command) {
             case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
             case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty());
         };
+    }
+
+    /** What a run goes on to once {@code command} has landed on {@code deployment}: the refreshes of the ingests marked
+     *  {@code autoTrigger=true} whose views read what it lands ({@link AutoTrigger}). */
+    static Next next(ModelContext ctx, String deployment, DeploymentCommand command) {
+        return switch (command) {
+            case Load l -> AutoTrigger.next(ctx, deployment, l.ingest(), false);
+            case Deploy d -> Next.NOTHING;
+            case Refresh r -> AutoTrigger.next(ctx, deployment, r.ingest(), true);
+        };
+    }
+
+    /** What a run goes on to: {@code commands}, each in its turn; or, where they have no order, {@code refused}, why it
+     *  goes on to none and ends as failed, what it landed staying landed. */
+    record Next(List<Follower> commands, @Nullable String refused) {
+        static final Next NOTHING = new Next(List.of(), null);
+
+        public Next {
+            commands = List.copyOf(commands);
+        }
+    }
+
+    /** A command a run goes on to: {@code name} is what its failure is said of, and {@code after} names those before it
+     *  whose views it reads, so that it is passed by where one of them failed or was passed by itself. */
+    record Follower(String name, Refresh command, List<String> after) {
+        public Follower {
+            after = List.copyOf(after);
+        }
     }
 }

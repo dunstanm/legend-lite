@@ -12,7 +12,8 @@ import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
 import type { PureModelContext } from './wire.ts';
 import type {
-  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
+  RemoteMountRequest,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from '../requests.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../planned-sql.ts';
@@ -74,7 +75,7 @@ export function unfold(answer: string): string {
   throw new LiteRefusal({ kind: 'internal', message: `the planner answered in no form it has: ${JSON.stringify(answer.slice(0, 120))}` });
 }
 
-/** The plan an operation answers beside nothing else (`{plan}`), its JSON text. */
+/** The plan an operation answers (`{plan}`), its JSON text. */
 function planOf(answer: string): PlanText {
   return planFromAnswer(JSON.stringify((JSON.parse(answer) as { readonly plan: unknown }).plan));
 }
@@ -141,9 +142,10 @@ export class WasmGrammar {
     });
   }
 
-  /** `deployment/plan`: the plan of a load, a refresh or a deploy on `deployment`, its JSON text. */
-  async deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlanText> {
-    return planOf(await this.operate('deploymentPlan', { model, deployment, command }));
+  /** `deployment/plan`: the plan of a load, a refresh or a deploy on `deployment`, its JSON text, and what follows it. */
+  async deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand> {
+    const answer = await this.operate('deploymentPlan', { model, deployment, command });
+    return { plan: planOf(answer), next: (JSON.parse(answer) as Pick<PlannedCommand, 'next'>).next };
   }
 
   /** The lines of a file that a runner is about to send, checked (planner-sources.ts FileLinesCheck). */

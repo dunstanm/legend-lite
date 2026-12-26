@@ -89,7 +89,7 @@ describe("a page's commands on Snowflake", () => {
     assert.deepEqual(asked.map((a) => `${a.method} ${a.url}`), [`POST ${at}?async=true`, `GET ${at}/whole`, `GET ${at}/whole`, `GET ${at}/whole`, `GET ${at}/last`]);
     assert.deepEqual(asked.map((a) => [a.headers.Authorization, a.headers['X-Snowflake-Authorization-Token-Type']]), [1, 2, 3, 4, 5].map((n) => [`Bearer token-${n}`, 'OAUTH']));
     // every statement of the plan, in its order, and nothing else; the names as Snowflake reads them where they are written
-    const plan = JSON.parse(await planner.deploymentPlan(MODEL, FIXTURE.deployment, AT)) as { root: { steps: { steps?: { _type: string; sql?: string }[]; sql?: { statement: string; target: { session: string[] } } }[] } };
+    const plan = JSON.parse((await planner.deploymentPlan(MODEL, FIXTURE.deployment, AT)).plan) as { root: { steps: { steps?: { _type: string; sql?: string }[]; sql?: { statement: string; target: { session: string[] } } }[] } };
     const [load, answers] = plan.root.steps;
     assert.deepEqual(load!.steps!.map((s) => s._type), ['statement', 'located']);
     const { statement, ...where } = asked[0]!.body!;
@@ -103,6 +103,45 @@ describe("a page's commands on Snowflake", () => {
       assert.deepEqual((await commandOnSnowflake(snowflake, planner, MODEL, FIXTURE.deployment, command)).rows, []);
       assert.match(asked[0]!.body!.statement, 'refresh' in command ? /BY_SYMBOL/ : /CREATE OR REPLACE VIEW/);
     }
+  });
+
+  it('go on to what follows them, each a request of its own, until one is stopped', async () => {
+    const moved: DeploymentCommand = { load: { ingest: 'feed::Moves', request: 'moves-1', files: [{ dataset: 'MOVE', address: '@LANDING/moves.csv' }] } };
+    // each request answers its number, but for those `ends` says
+    const following = (ends: Readonly<Record<number, () => Response>>): { readonly on: PageSnowflake; readonly sent: string[] } => {
+      const sent: string[] = [];
+      return { sent, on: {
+        signIn: async () => ({ token: 't', kind: 'OAUTH' }),
+        fetch: async (input, init) => {
+          const [, whole, last] = /\/statements\/(?:whole(\d+)|last(\d+))/.exec(String(input)) ?? [];
+          if (whole !== undefined) return ends[Number(whole)]?.() ?? new Response(JSON.stringify({ statementHandles: [`last${whole}`] }));
+          if (last !== undefined) return new Response(JSON.stringify({ data: [[`of ${last}`]] }));
+          sent.push((JSON.parse(String(init!.body)) as { readonly statement: string }).statement);
+          return new Response(JSON.stringify({ statementHandle: `whole${sent.length}` }), { status: 202 });
+        },
+      } };
+    };
+    const went = async (on: PageSnowflake, signal?: AbortSignal): Promise<unknown> => {
+      const { rows, next } = await commandOnSnowflake(on, planner, MODEL, FIXTURE.deployment, moved, signal);
+      return [rows[0]![0], ...next.map((n) => [n.name, 'answer' in n ? n.answer.rows[0]![0] : n.failed])];
+    };
+    const { on: snowflake, sent } = following({ 3: () => new Response(JSON.stringify({ message: 'LOW is locked' }), { status: 422 }) });
+    assert.deepEqual(await went(snowflake), ['of 1', ['feed::Moves', 'of 2'], ['feed::Low', 'LOW is locked'], ['feed::Busy', 'of 4'],
+      ['feed::Calls', 'it reads the views of feed::Low, not refreshed']]);
+    const plan = async (command: DeploymentCommand): Promise<string> => (await planner.deploymentPlan(MODEL, FIXTURE.deployment, command)).plan;
+    for (const [i, ingest] of ['feed::Moves', 'feed::Low', 'feed::Busy'].entries()) {
+      const { root } = JSON.parse(await plan({ refresh: { ingest } })) as { readonly root: { readonly steps: readonly { readonly sql: { readonly statement: string } }[] } };
+      assert.ok(sent[i + 1]!.endsWith(root.steps.at(-1)!.sql.statement), `${ingest}'s own plan is sent`);
+    }
+    const stop = new AbortController();
+    const { on: stopped, sent: before } = following({ 2: () => {
+      if (stop.signal.aborted) return new Response(JSON.stringify({ code: '000604', message: 'SQL execution canceled' }), { status: 422 });
+      stop.abort(new Error('the person stopped it'));
+      return new Response('{}', { status: 202 });
+    } });
+    assert.deepEqual(await went(stopped, stop.signal), ['of 1', ['feed::Moves', 'the person stopped it'], ['feed::Low', 'it reads the views of feed::Moves, not refreshed'],
+      ['feed::Busy', 'the person stopped it'], ['feed::Calls', 'it reads the views of feed::Low, not refreshed']]);
+    assert.equal(before.length, 2, 'nothing is sent after the stop');
   });
 
   it("say a refusal in lite's words by the plan's own meaning, and any other failure in Snowflake's", async () => {
@@ -119,7 +158,7 @@ describe("a page's commands on Snowflake", () => {
     const two = MODEL.replace('feed::desk ]; history', 'feed::desk, feed::Risk ]; history').replace('###Relational', `DataProduct feed::Risk
 { title: 'Risk' accessPoints: [ tables ('Its tables') [ quotes ('Every quote'): LH(|#I{feed::Quotes.QUOTE}#) ] ] }
 ###Relational`);
-    const plan = JSON.parse(await planner.deploymentPlan(two, FIXTURE.deployment, { deploy: {} })) as { root: { steps: { _type: string; sql: { statement: string; target: { session: string[] } } }[] } };
+    const plan = JSON.parse((await planner.deploymentPlan(two, FIXTURE.deployment, { deploy: {} })).plan) as { root: { steps: { _type: string; sql: { statement: string; target: { session: string[] } } }[] } };
     let line = 1 + plan.root.steps[0]!.sql.target.session.reduce((lines, s) => lines + s.split('\n').length + 1, 0);
     const said: string[] = [];
     for (const step of plan.root.steps) {
