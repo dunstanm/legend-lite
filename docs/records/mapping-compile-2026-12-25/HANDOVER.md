@@ -124,6 +124,10 @@ else is new):
   enumeration mapping that does not exist, on a line read through a Binding, was an internal error; it is a model
   error now.
 - The projects model and the probe of relational sets: nothing.
+- From 628 on, a table's direct filter that reads a view's column reads it through the joins the view takes, and only
+  where the column is one row's own value. A view with a filter of its own, a column that aggregates at any depth, and
+  a column of a grouped view that is none of its keys are refused by name at the query; `main` answers them from single
+  rows. legend-engine's SQL for such a filter names a view nothing joins, so it has no answer to follow.
 
 Then, before a push (`--jobs=3 --local_test_jobs=2` on four cores):
 
@@ -137,10 +141,13 @@ bazel test //core:core_tests_normalizer //core:core_tests_compiler //core:core_t
 `//core:update_generated_{0..5}_test` where a native or a generated file was.
 
 Chromium: build `//wasm:planner_dir` (lite's door) and `//wasm:engine_planner_dir` (legend-engine's) at each commit,
-keep the folders, and run `scripts/chrome-paired.mjs` on the two, 31 pairs, in both orders: whichever runs first
-reads 3 to 5 in 100 faster.
-Legend-engine's door refuses the trading model where it parses it (its `###Lakehouse` section), so that pair has no
-number. Nothing else may run during a timing; `bazel shutdown` first.
+keep the folders, and run `scripts/pair.sh` on the two: it says each difference with its error, about 1 in 100 at four
+launches. A compile of a large model fills the browser's young heap about five times, so a launch in which the collector
+always falls at the same points of a compile reads some hundredths too fast or too slow; the script moves them about.
+The JVM: `scripts/OneCheck.java`, one build a process, six rounds and more. Two builds in one JVM disturb each other:
+the one loaded first read 10 to 30 in 100 slower in half the runs, whichever it was.
+Legend-engine's door is timed on the model as JSON (`scripts/EngineJson.java` writes it), lite's on its text. Nothing
+else may run during a timing; `bazel shutdown` first.
 
 **Guards this work has met,** each of which moves only with a dated note naming the task:
 `ArchitectureTest.theExpansionRaisesNoModelError` (its list of methods that make a model error),
@@ -157,6 +164,17 @@ number. Nothing else may run during a timing; `bazel shutdown` first.
 - **Reading an included set from its own mapping's record.** Wrong, above.
 - **A fallback lookup where a resolution is missing.** The design forbids it. A missing resolution is a bug, raised as
   one.
+
+## Faults of `main`'s, found and left
+
+- A set over a view reads a column that works over an aggregate as a row's: under a `~groupBy`, `plus(max(T.X), 1)` is
+  `ANY_VALUE(T.X + 1)` and `joinStrings(T.X, ',')` one row's text; without one, `max(T.X)` gives a row for each row of
+  the table. Item 1.16 rebuilds that read and should answer them, or refuse them by name
+  (`GroupBySynthesis.aggregates` says which columns).
+- Refused or wrong at the query, each with a rare shape: a model's ordinary function called in a relational line;
+  `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
+  in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a
+  join to that view, where the column joins further.
 
 ## Not this work's
 

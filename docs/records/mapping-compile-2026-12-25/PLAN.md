@@ -11,9 +11,9 @@ The places that need the user's word are marked **your word**.
 ## Where we are (2026-12-26)
 
 **Counts: 17 done, 3 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
-Pull request 601 is on `main` (`76640d2e`). Pull request 628 is green and reviewed. Pull request 633 is green and
-waits on one thing: with it, legend-engine's door in the browser is 4 to 5% slower on the projects model (the
-benchmark below), which rule 4 does not allow. Pull request 662 holds the rest of part 1, partly built.
+Pull request 601 is on `main` (`76640d2e`). Pull requests 628 and 633 are timed by themselves, each level with `main`
+or faster in every case (below); 633's slowdown is found and gone. 628 has passed its reviews. Pull request 662 holds
+the rest of part 1, partly built, and takes 633's newest commits next.
 
 **Part 1: 14 of its 17 items are done.** What is left of it, in order:
 
@@ -43,8 +43,10 @@ before part 1 lands.
    timed against the commit before it, at lite's door and at legend-engine's door, on the JVM. At the end of each
    part, before it lands, the same is timed against `main` on the JVM and in Chromium, where the compiler runs as
    WebAssembly. Runs are paired and in both orders. A result slower than what it is paired with in both orders stops
-   the work and goes to the user. Each timing is a row of the numbers table at the bottom. One cell stays empty:
-   legend-engine's door in the browser refuses the trading model's text, on `main` too.
+   the work and goes to the user. Each timing is a row of the numbers table at the bottom.
+   **Each pull request is timed by itself before its merge is asked for** (the user, 2026-12-26: "Do we need to look at
+   628 and 633 from performance standpoint before we even think of merging?"): both models, both doors, both hosts, and
+   the made-up model with many inheritance sets, each case level with what it lands on or faster.
 5. Every report to the user leads with this page's counts: done, in progress, not started, waiting on the user.
 
 Status words: **done** (hash), **in progress**, **not started**, **your word** (cannot start without it).
@@ -180,9 +182,9 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | # | Item | Status |
 |---|---|---|
 | 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
-| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **in progress**: the review found two faults and two smaller points, fixed by one rewrite of the set typer (`5237bea4`: every line of a mapping is typed or refused, and 16,900 one-line mappings are accepted and refused as on `main`); `main` merged (`67cc8dfe`); it waits on CI and the second look |
-| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **in progress**: CI green (`b78d61d3`); the review of its own commits found one fault (two joins of one name in two databases were one) and two smaller points, fixed (`2e82c7e3`); then it waits on 601. Corrected 2026-12-26: its CI was not red on 4.1's guard alone. The same test target also failed the count of catches that return a value (34 on 628, 35 on 633, 33 pinned); CI names the target, not the test, so the scoreboard's red hid it until the target was run whole on each branch. Each site keeps a failure the load step met beside what it found and raises it where it is read; the count is recorded on each branch with its dated note. Run whole again: on 601, 628, 633 and the fourth branch the target fails the scoreboard's two tests and nothing else |
-| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633, a draft, holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4; the review of its own commits passed, with one point to fix, a slow load where many mappings include many inheritance sets (100 by 100: 93 ms before, 942 after), fixed (`d2c8cd93`). The rest of 1.15, then 1.16 and 1.17, are a fourth pull request stacked on it, so that what is done can land without waiting for them (the user, 2026-12-26: "Let's try to wrap up phase one and get it to main"): it holds step 4's Relation half, and steps 5 and 6 in part, so far. `main` merged into all four branches twice on 2026-12-26 (clean, the focused tests green) |
+| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` (2026-12-26), after five reviews |
+| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **in progress**: `main` merged; reviewed five times, the last a pass (`a0d5e95e`) whose one small point is fixed (`4878ea86`); timed by itself, level with `main` or faster in every case. It waits on CI and on the user's go |
+| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. After 628 lands: a merge of `main` and a review of its whole diff. Pull request 662, stacked on it, holds the Relation half of step 4, step 6 and part of step 5, and takes the rest of part 1 |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 
@@ -223,8 +225,8 @@ How they were taken: a round is a fresh process or browser tab for every cell, o
 builds' order turned each round; seven rounds on JSON, three on text. A round is 60 compiles on the JVM, the last 30
 counted, and 21 in Chromium, the last 15. The clock runs around the call into the compiler alone, at the same door on
 both hosts (`compilation/compile`; `planner.Boundary.modelCheck`); legend-engine reads the JSON with its server's
-mapper and compiles it, as its route does. 628 alone is level with `main` in Chromium on the projects model, on JSON
-(+0.1%, the middle of six rounds beside `main`) and on text (+0.5%); with 633 the same six rounds say +5.0%.
+mapper and compiles it, as its route does. The last column's slowdown was real, though less than it reads here, and
+is fixed: the next section.
 
 One model for every compiler. Projects: this repository's `projects/` as one file, 3.2 MB, as it is. Trading: the 2.4 MB
 stress model with the twenty tables its `###Lakehouse` section makes written out as plain tables, and the forty test
@@ -232,6 +234,43 @@ suites whose data is not in the file blanked (`scripts/plain-trading.py`): legen
 without an error, and lite answers it as it answers the original (five errors at lite's door, none at legend-engine's;
 the oldest build has eight at lite's). The JSON is legend-engine's own: its parser's elements by its server's mapper,
 without source information, 9.6 MB and 7.9 MB. `scripts/bench.sh` runs the text, `scripts/bench-json.sh` the JSON.
+
+### Each pull request by itself (2026-12-26)
+
+628 (`e662871a`) and 633 on top of it (`cfea14bb`) against the `main` both were built on (`34f8806f`). Every case is
+level or faster. In Chromium the two builds take turns in one page (`scripts/pair.sh`, four launches; the standard
+error over them in brackets); on the JVM a process a build, the middle of six rounds, of twelve on the projects model
+as JSON:
+
+| Model | Door | Host | `main`, ms | 628 | 628 and 633 |
+|---|---|---|---|---|---|
+| Projects | legend-engine's, JSON | Chromium | 293 | -2.7% (0.4) | level: -1.1% (0.7) |
+| Trading | legend-engine's, JSON | Chromium | 287 | -2.3% (0.5) | -4.7% (0.6) |
+| Projects | lite's, text | Chromium | 550 | +0.7% (1.1) | -5.8% (1.1) |
+| Trading | lite's, text | Chromium | 618 | +0.6% (0.6) | -11.3% (0.5) |
+| Projects | legend-engine's, JSON | JVM | 115 | +0.8% | -1.1% |
+| Trading | legend-engine's, JSON | JVM | 119 | -0.4% | -4.3% |
+| Projects | lite's, text | JVM | 211 | +0.5% | -8.5% |
+| Trading | lite's, text | JVM | 228 | -3.3% | -13.1% |
+
+Launches differ by about 2% whatever the builds, so less than that is level. What came after the two commits timed is a
+rule on filters over views and one frame's fields: 633's head (`113612c0`) reads the same as `cfea14bb` on both models
+as JSON in Chromium (-0.5% and -0.1%).
+
+A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
+door: 628 level, 633 32 ms to 24.
+
+**What 633's slowdown was.** As first pushed (`37ca487d`) it read 5% slower on the projects model at legend-engine's
+door in Chromium, a tab a build; the turns say 1.7% (0.9). On the made-up model it was 17% slower. Three causes:
+
+- Every line of every set was walked with two new hash sets that only an Inline line uses, on `main` too: now none.
+- A resolved set kept objects that said nothing: one a hop, empty collections, places for blocks in sets with none.
+  What is kept lives as long as the model, and the collector copies it.
+- An inheritance set's few subclasses were put in the model's order by a pass over every class of the model and of the
+  platform. `main` makes that pass once a set; 633's load made it again for each mapping that routes to such a set. An
+  element's place in the model is now kept where it is registered, one array in place of a linked set of numbers.
+
+### The benchmark's other rows
 
 The same door on text, for the record (three rounds): the projects model 143, 126 and 127 ms on the JVM, 358, 315 and
 328 in Chromium; the trading model 154, 129, 129 and 391, 316, 315. legend-engine takes 1,752 and 2,074 ms there,
