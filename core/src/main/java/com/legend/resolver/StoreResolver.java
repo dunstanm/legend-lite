@@ -3035,6 +3035,9 @@ public final class StoreResolver {
         }
 
         QuestionPlanner.Rows extent = questions.extent(g);
+        FlattenOps.sortAboveCuts(extent == null ? List.of(ops) : java.util.stream.Stream.concat(
+                java.util.stream.Stream.of(ops), flatSegs.stream()).toList(), top, extent != null,
+                extent == null ? FlattenOps.tellsOrder(top) : !questions.isInAnyOrder(g));
         if (extent == null && g.milestoning().isEmpty() && !g.versionSweep()
                 && temporal.temporalStrategy(g.classFqn()) != null) {
             // engine: .all() on a temporal class REQUIRES a date argument —

@@ -456,6 +456,57 @@ final class FlattenOps {
         return -1;
     }
 
+    /** States the sorts beneath each cut again above it, where the order of what it leaves is read: a cut is made in a
+     *  table of its own, which orders nothing outside it. {@code segments} are what is done to the objects after a
+     *  query's last step, then what is before each step, all topmost first; {@code told}, whether {@code top} tells or
+     *  shows the order of the first's; {@code asked}, whether they are a question's, whose rows are in no order but one
+     *  its SQL states, where a query's own lose theirs only to what is joined to them. */
+    static void sortAboveCuts(List<List<TypedSpec>> segments, TypedSpec top, boolean asked, boolean told) {
+        boolean read = told;
+        for (List<TypedSpec> ops : segments) {
+            List<TypedSpec> stated = new java.util.ArrayList<>();
+            int above = 0;   // where what is done to the objects a cut leaves starts
+            for (int i = 0; i < ops.size(); i++) {
+                TypedSpec op = ops.get(i);
+                if (cuts(op)) {
+                    TypedSpec shown = above == 0 && ops == segments.get(0) ? top : null;
+                    boolean lost = asked ? above == 0 || i > above : joins(ops.subList(above, i), shown);
+                    if (read && lost && !leavesOne(op)) {
+                        ops.subList(i, ops.size()).stream()
+                                .filter(com.legend.compiler.spec.typed.TypedSortBy.class::isInstance)
+                                .forEach(stated::add);
+                    }
+                    above = i + 1;
+                    read = true;   // which objects this cut leaves
+                }
+                stated.add(op);
+            }
+            ops.clear();
+            ops.addAll(stated);
+        }
+    }
+
+    /** Whether the rows {@code top} answers are in the order of the objects it is given, or it reads a group of them in
+     *  that order: all but a plain reduction (a sum, a count) does. */
+    static boolean tellsOrder(TypedSpec top) {
+        return !(top instanceof com.legend.compiler.spec.typed.TypedGroupBy groups) || groups.aggs().stream()
+                .anyMatch(a -> a.reduce().anyNode(n -> n instanceof com.legend.compiler.spec.typed.TypedNativeCall c
+                        && (!com.legend.compiler.element.Reducers.isReducer(c.callee())
+                        || com.legend.builtin.Pure.AT_STRING_JOIN_STRINGS.contains(c.callee().id()))));
+    }
+
+    /** Whether {@code ops}, or a table's columns {@code top}, join more to the row of the object each is given: a list,
+     *  or what a question answers. */
+    private static boolean joins(List<TypedSpec> ops, @com.legend.base.Nullable TypedSpec top) {
+        return readLists(ops, top) || ofTheirOwn(ops, top).stream().anyMatch(n ->
+                n.anyNode(com.legend.compiler.spec.typed.TypedSubQuery.class::isInstance));
+    }
+
+    private static boolean leavesOne(TypedSpec op) {
+        return op instanceof TypedLimit l && l.count() instanceof com.legend.compiler.spec.typed.TypedCInteger n
+                && n.value().longValue() <= 1;
+    }
+
     /** Whether {@code op} keeps some of the objects by their place. */
     static boolean cuts(TypedSpec op) {
         return op instanceof TypedLimit || op instanceof TypedDrop || op instanceof TypedSlice;

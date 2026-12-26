@@ -61,6 +61,8 @@ final class QuestionPlanner {
     private final Questions questions;
     /** The rows each question is over, by the name its extent carries. */
     private final Map<String, Rows> extents = new HashMap<>();
+    /** Those of a question with one answer whatever their order. */
+    private final Set<String> inAnyOrder = new LinkedHashSet<>();
     /** The enclosing queries' rows, by the variable each is read by. */
     private final Map<String, Place> enclosing = new LinkedHashMap<>();
     /** The names of the places in the questions around the one being planned. */
@@ -92,6 +94,11 @@ final class QuestionPlanner {
     /** The rows of the question whose objects {@code all} are; null where they are a class's own. */
     @Nullable Rows extent(TypedGetAll all) {
         return all.setId() == null ? null : extents.get(all.setId());
+    }
+
+    /** Whether the question whose objects {@code all} are has one answer whatever their order. */
+    boolean isInAnyOrder(TypedGetAll all) {
+        return inAnyOrder.contains(Objects.requireNonNull(all.setId()));
     }
 
     /** {@code ops} over {@code rows} with every question in their lambdas planned. */
@@ -276,6 +283,9 @@ final class QuestionPlanner {
             Rows extent = extentOf(hop.from(), hop.leads(), places);
             String id = "$extent:" + fresh.getAsInt();
             extents.put(id, extent);
+            if (Questions.inAnyOrder((TypedNativeCall) q.query())) {
+                inAnyOrder.add(id);
+            }
             over = Questions.replaced(over, hop.step(), all(extent.of(), hop.step(), id));
         }
         over = questions.asClassQuery(over);

@@ -33,8 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Queries whose answers were worked out from the rows by Pure's rules, apart from any run. Each file of
  * {@code worked-answers/} holds models ({@code @@model <name>}), the rows of their tables ({@code @@seed <name>}: a
  * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}) each with its
- * answer ({@code @@a}): its rows, a line each, sorted as text. A sum and a join of no values are no value, as
- * legend-engine's SQL answers them.
+ * answer ({@code @@a}): its rows, a line each, sorted as text, or as they come ({@code @@a in order}). A sum and a join
+ * of no values are no value, as legend-engine's SQL answers them.
  *
  * <p>A lane's floor names a query by its place in {@link #FILES}' order ({@code answers[#N]}), so a new query goes at
  * the end of the last file, or in a new file after it.
@@ -45,7 +45,8 @@ class WorkedAnswersTest {
     private static final List<String> FILES = List.of("other-objects", "inside-a-list", "list-functions",
             "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts");
 
-    private record Asked(String file, String model, String name, String runtime, String query, String answer) {
+    private record Asked(String file, String model, String name, String runtime, String query, String answer,
+            boolean inOrder) {
         @Override
         public String toString() {
             return file + ": " + model + "/" + name;
@@ -93,7 +94,7 @@ class WorkedAnswersTest {
                         text = body.toString().trim();
                     }
                     case "a" -> asked.add(new Asked(file, Objects.requireNonNull(query)[1], query[2], query[3], text,
-                            body.toString().trim()));
+                            body.toString().trim(), head.length > 1));
                     default -> throw new IllegalStateException(file + ": @@" + head[0]);
                 }
             }
@@ -163,8 +164,9 @@ class WorkedAnswersTest {
         String model = read(a.file()).models().get(a.model());
         String said;
         try {
-            said = Lean.run(model, a.query(), a.runtime(), sessionOf(a)).rows().stream().map(Object::toString).sorted()
-                    .collect(Collectors.joining("\n"));
+            Stream<String> rows = Lean.run(model, a.query(), a.runtime(), sessionOf(a)).rows().stream()
+                    .map(Object::toString);
+            said = (a.inOrder() ? rows : rows.sorted()).collect(Collectors.joining("\n"));
         } catch (com.legend.error.DataError raised) {
             said = "!! DataError: " + String.valueOf(raised.getMessage()).replaceAll("\\s+", " ");
         } catch (RuntimeException refused) {

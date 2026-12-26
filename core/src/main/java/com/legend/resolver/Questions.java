@@ -292,7 +292,7 @@ final class Questions {
     }
 
     /** Whether {@code question} has one answer whatever the order of its list. */
-    private static boolean inAnyOrder(TypedNativeCall question) {
+    static boolean inAnyOrder(TypedNativeCall question) {
         var id = question.callee().id();
         return isExistence(id) || Pure.AT_COLLECTION_FOR_ALL.contains(id) || Pure.AT_COLLECTION_IS_EMPTY.contains(id)
                 || CorrelatedSubselects.isCountFamily(question);
@@ -625,21 +625,34 @@ final class Questions {
         return planned.mapChildren(c -> closed(c, row, places));
     }
 
-    /** {@code planned}, the rows a join widens kept above it and not below: a condition that reads the row a question is
-     *  asked of is then the question's own, where every database reads that row. */
+    /** {@code planned}, the rows a join widens kept, and sorted, above it and not below: a condition that reads the row a
+     *  question is asked of is then the question's own, where every database reads that row, and so is the order. */
     static TypedSpec keptAbove(TypedSpec planned) {
         TypedSpec n = planned.mapChildren(Questions::keptAbove);
-        if (!(n instanceof TypedJoin j) || !(j.left() instanceof TypedFilter kept) || !keepsEachLeftRow(j)) {
+        if (!(n instanceof TypedJoin j) || !keepsEachLeftRow(j)) {
             return n;
         }
-        TypedVariable row = new TypedVariable(kept.predicate().parameters().get(0),
+        return switch (j.left()) {
+            case TypedFilter kept -> kept.rebuilt(keptAbove(joined(j, kept.source())), ofTheRows(kept.predicate(), j),
+                    j.info());
+            case TypedSortBy sorted -> new TypedSortBy(keptAbove(joined(j, sorted.source())), ofTheRows(sorted.key(), j),
+                    sorted.ascending(), sorted.keyAlias(), j.info());
+            default -> n;
+        };
+    }
+
+    private static TypedJoin joined(TypedJoin j, TypedSpec left) {
+        return new TypedJoin(left, j.right(), j.kind(), j.condition(), j.prefix(), j.frameName(), j.info(),
+                j.userCondition());
+    }
+
+    /** {@code l}, a function of a row of the left side of {@code j}, of a row of {@code j}. */
+    private static TypedLambda ofTheRows(TypedLambda l, TypedJoin j) {
+        TypedVariable row = new TypedVariable(l.parameters().get(0),
                 ExprType.one(Type.requireRelationSchema(j.info().type())));
-        TypedSpec joined = keptAbove(new TypedJoin(kept.source(), j.right(), j.kind(), j.condition(), j.prefix(),
-                j.frameName(), j.info(), j.userCondition()));
-        return kept.rebuilt(joined, new TypedLambda(List.of(row.name()), kept.predicate().body().stream()
-                .map(b -> TypedSubst.apply(b, Map.of(row.name(), row))).toList(), ExprType.one(new Type.FunctionType(
-                        List.of(new Type.Param(row.info().type(), Multiplicity.Bounded.ONE)),
-                        kept.predicate().functionType().result()))), j.info());
+        return new TypedLambda(List.of(row.name()), l.body().stream().map(b -> TypedSubst.apply(b, Map.of(row.name(), row)))
+                .toList(), ExprType.one(new Type.FunctionType(List.of(new Type.Param(row.info().type(),
+                        Multiplicity.Bounded.ONE)), l.functionType().result())));
     }
 
     /** Whether a row of the left side of {@code j} is in it, once or more, or is left out for want of a row to join. */

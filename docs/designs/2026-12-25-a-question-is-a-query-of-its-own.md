@@ -65,7 +65,8 @@ date stated on the way to it, else its owner's, else the query's. The stated dat
 
 **Cuts.** `take`, `limit`, `drop`, `slice`, `first` and `at` count objects at their dates. So a cut stands above its
 class's dates and beneath every join but those that it, its sort or a filter before it reads:
-`P.all()->sortBy(x|$x.id)->take(1).tags` is every tag of the first person (`main` gives one of them).
+`P.all()->sortBy(x|$x.id)->take(1).tags` is every tag of the first person (`main` gives one of them). SQL keeps the order of
+such a cut only inside its own table, so where something is joined to what it leaves, its sorts are stated again above it.
 
 One piece of lite's own had to say what it meant. `#Cypher{...}#` asked "is there a node" of a row's whole list of
 relationships, and relied on being answered row by row; it now asks it of the row's own node (`CypherToPure`). Its
@@ -191,7 +192,7 @@ three more queries, and its SQL is 637 longer. Of lite's own queries two groups 
 
 ## The proof and its guards
 
-`WorkedAnswersTest`: 1,056 queries whose answers are worked out from the rows by Pure's rules, apart from any
+`WorkedAnswersTest`: 1,070 queries whose answers are worked out from the rows by Pure's rules, apart from any
 run, on DuckDB, H2 and SQLite. `StoreEscapees` refuses a question left unplanned. The stress corpus and legend-engine's
 own tests judge that nothing is lost.
 

@@ -5377,12 +5377,12 @@ public final class Lowerer {
     }
 
     /**
-     * An EXISTS subquery projects the constant {@code 1} — its columns are
-     * never read, and {@code SELECT 1} is the reference engines' lean shape
-     * ({@code buildExistsPredicate}).
+     * An EXISTS subquery projects the constant {@code 1}, in no order — its
+     * columns and their order are never read, and {@code SELECT 1} is the
+     * reference engines' lean shape ({@code buildExistsPredicate}).
      */
     static SqlSelect select1(SqlSelect s) {
-        return s.withProjections(List.of(new SqlSelect.Projection(
+        return s.withOrderBy(List.of()).withProjections(List.of(new SqlSelect.Projection(
                 new SqlExpr.IntLit(1), null, null)));
     }
 
