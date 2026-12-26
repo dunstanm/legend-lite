@@ -564,7 +564,9 @@ final class ArchitectureTest {
             // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): who a command's database is
             // opened as, the two that run a command, and the files a person sent for one
             "com.legend.caller.SignIn", "com.legend.server.CommandRun", "com.legend.server.DeployCommand",
-            "com.legend.server.SentFiles");
+            "com.legend.server.SentFiles",
+            // 2026-12-26, the same step: the folder each person's files go to, decided from who they are
+            "com.legend.server.UploadLinks");
 
     private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass> beside(
             java.util.Set<String> named) {

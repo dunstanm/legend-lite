@@ -148,8 +148,18 @@ holds the digest and the address, and the page checks the lines itself, before i
   one file). Downside: it stays until the bucket's own settings delete it where Snowflake may not delete there, where the
   load is stopped, and where it never begins: another of its files is not taken, the person is signed in no longer, or
   they may not use the schema.
-- **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
-  folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
+- **Lite's server gives links too** (`POST /api/lite/v1/deployment/link`: a file's name, its size and its SHA-256), to a
+  caller it knows by their Kerberos ticket and to nobody else; and to nobody at all unless it was started with
+  `--uploads FILE`. FILE says the bucket, its region, the folder in it, the address a database reads that folder at (Snowflake
+  alone reads there today), and a key.
+- **The key needs one right:** to put files into that folder (`s3:PutObject` on `arn:aws:s3:::<bucket>/<folder>/*`). FILE is the
+  server's own secret, for its own user alone to read. No answer, log line or refusal holds any of the secret; a link names the
+  key it was signed with, as each such link does. FILE is read anew for each link, so another key can take that one's place.
+- **Such a link takes one file, once, within five minutes.** The file's size is signed too. The server says where the file
+  goes: the caller's own folder, in it one for this link alone, and there the file's name, each odd character of it by its
+  code. Whoever holds a link can send by it, so it is in no plan, no log line and no error. What no load takes away, the
+  bucket deletes after a day. Downside: a browser says who a person is to the page's own address alone, so the page and the
+  server have to share one.
 - **The bucket's own settings, made once:** it takes files, with a link's headers, from the page's address, and lets the
   page read `x-amz-checksum-sha256` of its answer; it deletes the folder's files after a day; and Snowflake may read the
   folder and delete in it.
@@ -175,7 +185,7 @@ curl --negotiate -u : --delegation always -d @load.json https://lite.example.com
   when the run ends. One that no run takes is gone after an hour, and all are when the server stops; one that is killed
   leaves them in its temporary folder, where its own user alone may read them. Downside: a load that fails is sent its
   files again.
-- **The server does nothing as itself.** Whoever does not show who they are is refused before anything is read. A
+- **The server does nothing as itself.** Whoever does not show who they are is refused before their request is looked at. A
   connection that does not open as the caller is refused by name: a DuckDB file, which has no users to grant to, and one
   that names a password. So is a view that reads a file of the server's machine (`sourceUrl('file:...')`), in the same
   words whether the file is there or not.
@@ -203,9 +213,10 @@ The `COPY` was in a transaction, with a batch's number beside each row and the f
 private bucket was not tried. On 2026-12-26, on a stage of Snowflake's own, a load took its file away where it landed,
 where it had landed before and where it was refused, and left the files whose names begin or end as its own does. The same
 day a page in a real browser sent chosen files to a private bucket of S3's, and Snowflake loaded them from there and took each
-away (`//datacube:file_chosen_on_s3`, by hand: 13 of 13 checks). The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to
-the native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that
-pull request measures it first.
+away (`//datacube:file_chosen_on_s3`, by hand: 13 of 13 checks, by links of the trial's own; and then 15 of 15, by the links
+lite's server gives, with a key that may only put files, the file's size signed). The call adds 200,422 bytes to the
+WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the native library (2.0%), on Linux x86-64. It adds nothing to the
+grid page until a page's runner uses it, and that pull request measures it first.
 
 ## What a person is granted
 

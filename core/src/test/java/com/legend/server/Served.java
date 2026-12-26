@@ -34,7 +34,7 @@ final class Served {
         return new LegendHttpServer(origins, queryStore, sources, mount,
                 JettyTransport.MAKER.at(new Transport.Listen(bind, port, Transport.Listen.DEFAULT_STALL,
                         Transport.Listen.DEFAULT_KEEP_ALIVE, Transport.Limits.named(null, null, null, null, null))),
-                LegendHttpServer.BUSY_WAIT, null, null);
+                LegendHttpServer.BUSY_WAIT, null, null, null);
     }
 
     /** A server and the transport that carries it: for a test that reads the transport's own counts. */
@@ -81,6 +81,14 @@ final class Served {
     static Carried on(LegendHttpServer.Mount mount, String sources, Duration stall, Duration keepAlive,
             Transport.Limits limits, Duration busyWait, @com.legend.base.Nullable String keytab,
             @com.legend.base.Nullable String principal) throws IOException {
+        return on(mount, sources, stall, keepAlive, limits, busyWait, keytab, principal, null);
+    }
+
+    /** {@link #on(LegendHttpServer.Mount, String, Duration, Duration, Transport.Limits, Duration, String, String)} that gives
+     *  the links {@code uploads} says ({@code --uploads}). */
+    static Carried on(LegendHttpServer.Mount mount, String sources, Duration stall, Duration keepAlive,
+            Transport.Limits limits, Duration busyWait, @com.legend.base.Nullable String keytab,
+            @com.legend.base.Nullable String principal, @com.legend.base.Nullable String uploads) throws IOException {
         JettyTransport[] made = new JettyTransport[1];
         Transport.Binder binder = JettyTransport.MAKER
                 .at(new Transport.Listen(InetAddress.getLoopbackAddress(), 0, stall, keepAlive, limits));
@@ -88,7 +96,7 @@ final class Served {
                 sources, mount, (routes, runs, always) -> {
                     made[0] = (JettyTransport) binder.bind(routes, runs, always);
                     return made[0];
-                }, busyWait, keytab, principal);
+                }, busyWait, keytab, principal, uploads);
         return new Carried(server, made[0]);
     }
 }

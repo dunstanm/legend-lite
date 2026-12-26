@@ -95,7 +95,8 @@ tests' own AWS account. It was made by hand on 2026-12-26, with the user's yes:
   `ExposeHeaders`);
 - it has no bucket policy, and no user, role or Snowflake integration was made for it.
 
-One command sends files through it the whole way, by hand alone (`datacube/test/file-chosen/on-s3.mjs` says what it needs):
+One command sends files through it the whole way, by the links lite's server gives, by hand alone
+(`datacube/test/file-chosen/on-s3.mjs` says what it needs):
 `bazel run //datacube:file_chosen_on_s3 -- lakehouse-load-tests-06ddba82aa us-east-2`. Nothing else uses the bucket and nothing in
 it is kept, so whoever wants to be rid of it deletes it once it is empty: `aws s3api delete-bucket --bucket
 lakehouse-load-tests-06ddba82aa --region us-east-2`.
