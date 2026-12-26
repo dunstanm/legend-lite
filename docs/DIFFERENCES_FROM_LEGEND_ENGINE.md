@@ -867,6 +867,30 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **The same in both:** the two lists asked for as they are (`...->concatenate(...).name` in a column).
 - **Measured:** one of legend-engine's own tests, `testSimpleExists`, listed in the row.
 
+### 73. An object that its own mapping's filter leaves out is not there, and its owner stays (ruled by the user, 2026-12-25; register `object-left-out-by-its-own-filter`)
+- **You write** a class mapped in Pure that hands an object to a set with a `~filter` of its own, and read it in a query:
+  `Person.all()->project([p|$p.name, p|$p.boss.name], ['name', 'boss'])`, where the set of `boss` keeps only some people.
+- **legend-engine** leaves out of a projection the people whose boss the filter leaves out. In a graph fetch it keeps
+  them, with no boss.
+- **Lite** keeps them in both, with no boss, in every edition.
+- **What to do:** to leave those people out, ask for it: `->filter(p|$p.boss->isNotEmpty())`.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
+### 74. A computed line of a Pure mapping, of an object that is not there, is nothing (the user's rule for legend-engine's bugs, 2026-12-24; register `value-of-an-absent-object`)
+- **You write** a class mapped in Pure with a line that computes, `tag: $src.name + '!'`, and read it through a property
+  that some objects do not have: `$t.own.tag`.
+- **legend-engine** works the line out on empty columns: `!` for an object with no `own`, and a group named `!` in a
+  `groupBy`. A line that only passes a value on (`tag: $src.name`) it answers empty.
+- **Lite** answers nothing for both, as Pure does, in every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
+### 75. A property of an object that a Pure mapping's line builds answers (the user's rule for legend-engine's bugs, 2026-12-24; register `built-object-read`)
+- **You write** a line that builds an object, `made: ^Part(name = $src.id->toString())`, and project a property of it:
+  `Call.all()->project([c|$c.made.name], ['made'])`.
+- **legend-engine** fails while it plans the query, and a graph fetch of `made` fails while it runs.
+- **Lite** answers the projection with the value the line gives, in every edition. The graph fetch is refused by name.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,

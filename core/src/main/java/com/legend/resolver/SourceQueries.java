@@ -1,0 +1,889 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.resolver;
+
+import com.legend.builtin.Pure;
+import com.legend.compiler.element.MilestoningStrategy;
+import com.legend.compiler.element.Temporal;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedAggCol;
+import com.legend.compiler.spec.typed.TypedCollection;
+import com.legend.compiler.spec.typed.TypedDistinct;
+import com.legend.compiler.spec.typed.TypedDrop;
+import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedFrom;
+import com.legend.compiler.spec.typed.TypedFuncCol;
+import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedGroupBy;
+import com.legend.compiler.spec.typed.TypedIf;
+import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedLimit;
+import com.legend.compiler.spec.typed.TypedMap;
+import com.legend.compiler.spec.typed.TypedMilestonedAccess;
+import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedNewInstanceCast;
+import com.legend.compiler.spec.typed.TypedProject;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedRefusal;
+import com.legend.compiler.spec.typed.TypedSlice;
+import com.legend.compiler.spec.typed.TypedSortBy;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedSubst;
+import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.compiler.spec.typed.VarUse;
+import com.legend.error.CatalogFeature;
+import com.legend.error.MappingResolutionException;
+import com.legend.error.NotImplementedException;
+import com.legend.model.FunctionId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
+
+/** A query over a class mapped in Pure, written as the same query over the class it maps from: each read of a
+ *  property is the set's own line for it, over the source. It only writes: whether an object is there, how many rows a
+ *  join gives and what a function of a list answers are the planner's, of this query as of any ({@link Questions}). */
+final class SourceQueries {
+
+    /** What this cannot write over the source: a refusal, once a class mapped in Pure is known to be read. */
+    private static final class Cannot extends RuntimeException {
+        private final CatalogFeature feature;
+        private final String what;
+
+        Cannot(String what) {
+            this(CatalogFeature.M2M_TRANSFORM, what);
+        }
+
+        Cannot(CatalogFeature feature, String what) {
+            super(what, null, false, false);
+            this.feature = feature;
+            this.what = what;
+        }
+    }
+
+    /** What is read as it was, each until its own step of the design
+     *  (docs/designs/2026-12-24-model-to-model-whole.md, "Tier and landing"): a union with a set mapped in Pure, an
+     *  association between two sets, a source a JSON text gives, and a dated class made of one that keeps no dates. */
+    private static final class NotHere extends RuntimeException {
+        NotHere() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** What some code over a mapped class comes to over its source. */
+    sealed interface Val permits Plain, Mapped {}
+
+    /** A value as it is, or objects of the source's own. */
+    record Plain(TypedSpec n) implements Val {}
+
+    /** Objects of the class a set maps from, each seen through the set. {@code at}: the dates they are read at, which
+     *  a dated property of theirs is read at where it names none. */
+    record Mapped(TypedSpec base, ClassSources.PureSet set, List<TypedSpec> at) implements Val {
+        /** {@code other} objects, seen as these are. */
+        Mapped seen(TypedSpec other) {
+            return new Mapped(other, set, at);
+        }
+    }
+
+    /** What the variables of some code stand for. Where no query wrote the code ({@code ofAMapping}) its lambdas'
+     *  parameters are named afresh, so that none is read as a variable of the query around it; {@code ofTheSource}, a
+     *  class it reads is the source's own. */
+    record Env(Map<String, Val> vars, boolean ofAMapping, boolean ofTheSource) {
+        static final Env QUERY = new Env(Map.of(), false, false);
+        /** A set's own extent. */
+        static final Env SOURCE = new Env(Map.of(), true, true);
+        /** The code of a mapping over the source's objects, which are given it. */
+        static final Env MAPPING = new Env(Map.of(), true, false);
+
+        Env with(String name, Val value) {
+            Map<String, Val> all = new HashMap<>(vars);
+            all.put(name, value);
+            return new Env(all, ofAMapping, ofTheSource);
+        }
+
+        Val of(TypedVariable v) {
+            return vars.getOrDefault(v.name(), new Plain(v));
+        }
+    }
+
+    record Written(TypedSpec query, StoreResolver.Context context) {}
+
+    private final ClassSources sources;
+    private final AssociationJoins joins;
+    private final IntSupplier fresh;
+    private final BiFunction<StoreResolver.Context, String, String> dispatch;
+    private final StoreResolver.Context context;
+    /** What the classes the sets map from are read in. */
+    private final StoreResolver.Context sourceContext;
+    /** The mappings of the sets read so far. */
+    private final Set<String> mappings = new java.util.LinkedHashSet<>();
+    /** The variables the query calls its own. */
+    private final Set<String> named = new java.util.LinkedHashSet<>();
+    /** What the sets' own filters ask, as they are written here. */
+    private final Set<TypedLambda> ofSets = new java.util.LinkedHashSet<>();
+    /** The reads that lead to objects of another set of the mapping. */
+    private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    private SourceQueries(TypedSpec query, ClassSources sources, AssociationJoins joins, IntSupplier fresh,
+            BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
+            StoreResolver.Context sourceContext) {
+        Questions.Places.variables(query, named);
+        this.context = context;
+        this.joins = joins;
+        this.dispatch = dispatch;
+        this.sources = sources;
+        this.fresh = fresh;
+        this.sourceContext = sourceContext;
+    }
+
+    /** {@code n}, a query that ends in rows or in values, over the source of the set its root class is mapped by; null
+     *  where that is no set mapped in Pure, or one read as it was. */
+    static @com.legend.base.Nullable Written of(TypedSpec n, ClassSources sources, AssociationJoins joins,
+            IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
+            StoreResolver.Context context) {
+        TypedGetAll root = root(n);
+        if (root == null || context.isNone() || QuestionPlanner.holds(root)) {
+            return null;
+        }
+        String mapping = mappingOf(root, dispatch, context);
+        ClassSources.PureSet set = mapping == null ? null : sources.pureSet(mapping, root.classFqn(), root.setId());
+        StoreResolver.Context in = set == null ? null : sources.contextOf(set, context);
+        if (in == null) {
+            return null;
+        }
+        try {
+            SourceQueries queries = new SourceQueries(n, sources, joins, fresh, dispatch, context, in);
+            Val over = queries.eval(n, Env.QUERY);
+            TypedSpec step = queries.stepOf(n);
+            if (step != null) {
+                throw new Cannot(CatalogFeature.M2M_NESTED_SET, "the objects that '" + Questions.propertyOf(step)
+                        + "' leads to as its rows");
+            }
+            return over instanceof Plain p ? new Written(p.n(), in) : null;
+        } catch (NotHere asItWas) {
+            return null;
+        } catch (Cannot why) {
+            throw new NotImplementedException(why.feature, "a query over a class mapped in Pure, '" + root.classFqn()
+                    + "', reads " + why.what + ", which is not supported yet");
+        }
+    }
+
+    /** The step by which the query {@code n} comes to ask of the objects of another set than its root's, as
+     *  {@code people} in {@code Firm.all().people->filter(...)}; null where none does. A path to a value is read of the
+     *  objects it starts from, but for what leads to the last list of it, where those are cut. */
+    private @com.legend.base.Nullable TypedSpec stepOf(TypedSpec n) {
+        TypedSpec from = n.children().get(0);
+        if (n instanceof TypedPropertyAccess) {
+            TypedSpec start = from;
+            while (Questions.isRead(start)) {
+                start = Questions.readOf(start);
+            }
+            boolean cut = FlattenOps.rowCountOpBelow(start);
+            while (from != start && !(cut && from.info().multiplicity().isMany())) {
+                from = Questions.readOf(from);
+            }
+        }
+        return stepAmong(from);
+    }
+
+    private @com.legend.base.Nullable TypedSpec stepAmong(@com.legend.base.Nullable TypedSpec objects) {
+        TypedSpec cur = objects;
+        while (cur != null && !toAnother.contains(cur)) {
+            TypedSpec each = cur instanceof TypedMap m ? stepAmong(m.mapper().body().get(0)) : null;
+            if (each != null) {
+                return each;
+            }
+            cur = cur instanceof TypedFrom f ? f.source() : Questions.stepFrom(cur);
+        }
+        return cur;
+    }
+
+    /** {@code to}, which {@code read} gives of the {@code property} of {@code of}. */
+    private Val led(TypedSpec read, Val of, String property, Val to) {
+        TypedSpec line = of instanceof Mapped m ? m.set().ctor().properties().get(property) : null;
+        if (to instanceof Mapped || line != null && Pipelines.unwrapToOne(line) instanceof TypedNewInstanceCast) {
+            toAnother.add(read);
+        }
+        return to;
+    }
+
+    private static NotImplementedException refused(ClassSources.PureSet set, String property, Cannot why) {
+        return new NotImplementedException(why.feature, "property '" + property + "' of '" + set.classFqn()
+                + "' is not supported: its transform in '" + set.mappingFqn() + "' reads " + why.what);
+    }
+
+    /** {@code e}, the line of {@code property}; null where it only passes on a property its source's own set leaves
+     *  out, and is as unmapped. One that computes with such a property is refused. */
+    private @com.legend.base.Nullable TypedSpec mapped(ClassSources.PureSet set, String property,
+            @com.legend.base.Nullable TypedSpec e) {
+        String out = e == null ? null : sources.leftOut(set, e, sourceContext);
+        if (out == null) {
+            return e;
+        }
+        if (e instanceof TypedPropertyAccess) {
+            return null;
+        }
+        throw refused(set, property, new Cannot("'$" + set.srcVar() + "." + out + "', a property of source class '"
+                + set.from().fqn() + "' its own mapping leaves out"));
+    }
+
+    private static @com.legend.base.Nullable TypedGetAll root(TypedSpec n) {
+        TypedSpec cur = n;
+        while (true) {
+            if (cur instanceof TypedGetAll g) {
+                return g;
+            }
+            if (cur.children().isEmpty()) {
+                return null;
+            }
+            cur = cur.children().get(0);
+        }
+    }
+
+    // ---- values ----------------------------------------------------------
+
+    private static TypedSpec base(Val v) {
+        return v instanceof Mapped m ? m.base() : ((Plain) v).n();
+    }
+
+    private TypedSpec plain(TypedSpec n, Env env) {
+        Val v = eval(n, env);
+        if (v instanceof Mapped m) {
+            throw new Cannot("a whole object of " + m.set().classFqn() + " in " + n.getClass().getSimpleName());
+        }
+        return base(v);
+    }
+
+    private Val eval(TypedSpec n, Env env) {
+        return switch (n) {
+            case TypedVariable v -> env.of(v);
+            case TypedGetAll g -> env.ofTheSource() ? new Plain(g)
+                    : extent((TypedGetAll) g.mapChildren(k -> plain(k, env)));
+            case TypedFrom f when Type.asClassType(f.info().type()) instanceof Type.ClassType -> eval(f.source(), env);
+            case TypedFrom f -> throw new Cannot("a from() inside");
+            case TypedFilter f -> {
+                Val s = eval(f.source(), env);
+                yield over(s, b -> new TypedFilter(b, lambda(s instanceof Mapped && !env.ofAMapping()
+                        ? sources.placed(f.predicate()) : f.predicate(), s, b, env), some(b), f.stamp()));
+            }
+            case TypedSortBy sb -> {
+                Val s = eval(sb.source(), env);
+                yield over(s, b -> new TypedSortBy(b, lambda(sb.key(), s, b, env), sb.ascending(), sb.keyAlias(),
+                        b.info()));
+            }
+            case TypedLimit l -> over(eval(l.source(), env), b -> new TypedLimit(b, l.count(), at(b, l.info())));
+            case TypedDrop d -> over(eval(d.source(), env), b -> new TypedDrop(b, d.count(), at(b, d.info())));
+            case TypedSlice s -> over(eval(s.source(), env), b -> new TypedSlice(b, s.start(), s.stop(),
+                    at(b, s.info()), s.function()));
+            case TypedDistinct d -> over(eval(d.source(), env), b -> new TypedDistinct(b, d.columns(), at(b, d.info())));
+            case TypedMap m -> map(eval(m.source(), env), m, env);
+            case TypedProject p -> {
+                Val s = eval(p.source(), env);
+                TypedSpec base = base(s);
+                yield new Plain(new TypedProject(base, p.columns().stream().map(c -> new TypedFuncCol(c.name(),
+                        lambda(c.fn(), s, base, env), c.documentation())).toList(), p.info()));
+            }
+            case TypedGroupBy g -> {
+                Val s = eval(g.source(), env);
+                TypedSpec base = base(s);
+                List<TypedGroupBy.GroupKey> keys = g.keys().stream().map(k -> new TypedGroupBy.GroupKey(k.column(),
+                        k.fn().map(fn -> lambda(fn, s, base, env)))).toList();
+                List<TypedAggCol> aggs = g.aggs().stream().map(a -> new TypedAggCol(a.name(),
+                        lambda(a.map(), s, base, env, true), a.reduce(), a.order().stream().map(o ->
+                        new TypedAggCol.AggOrder(lambda(o.key(), s, base, env), o.ascending(), o.nullOrder())).toList()))
+                        .toList();
+                yield new Plain(new TypedGroupBy(base, keys, aggs, g.info()));
+            }
+            case TypedPropertyAccess pa -> {
+                Val of = eval(pa.source(), env);
+                yield led(pa, of, pa.property(), read(of, pa));
+            }
+            case TypedMilestonedAccess ma -> {
+                List<TypedSpec> dates = ma.dates().stream().map(d -> plain(d, env)).toList();
+                Val of = eval(ma.source(), env);
+                yield led(ma, of, ma.property(), read(of, ma, dates));
+            }
+            case TypedNewInstanceCast c when c.source() instanceof TypedNewInstance made ->
+                    new Plain(c.withChildren(List.of(made.mapChildren(k -> plain(k, env)))));
+            case TypedNewInstanceCast c -> throw new Cannot("a cast outside a transform");
+            case TypedRefusal r -> throw r.atUse();
+            case TypedIf i -> choice(i, env);
+            case TypedNativeCall c -> call(c, env);
+            case TypedLambda l -> new Plain(inner(l, env));
+            default -> new Plain(n.mapChildren(k -> plain(k, env)));
+        };
+    }
+
+    /** {@code info}, a property's, read of {@code source}: it may lack what its source may, and be as many. */
+    static ExprType through(TypedSpec source, ExprType info) {
+        if (!(source.info().multiplicity() instanceof Multiplicity.Bounded s)
+                || !(info.multiplicity() instanceof Multiplicity.Bounded p) || s.isToOne() && s.lower() > 0) {
+            return info;
+        }
+        return new ExprType(info.type(), s.isToOne() && p.isToOne() ? Multiplicity.Bounded.ZERO_ONE
+                : Multiplicity.Bounded.ZERO_MANY);
+    }
+
+    private static ExprType at(TypedSpec base, ExprType info) {
+        return new ExprType(base.info().type(), info.multiplicity());
+    }
+
+    /** The type of some of {@code objects}, or of none. */
+    private static ExprType some(TypedSpec objects) {
+        return new ExprType(objects.info().type(), toOne(objects) ? Multiplicity.Bounded.ZERO_ONE
+                : Multiplicity.Bounded.ZERO_MANY);
+    }
+
+    /** {@code v} of other objects of its own: what {@code f} makes of those it has. */
+    private static Val over(Val v, java.util.function.UnaryOperator<TypedSpec> f) {
+        return v instanceof Mapped m ? m.seen(f.apply(m.base())) : new Plain(f.apply(base(v)));
+    }
+
+    private Val map(Val of, TypedMap m, Env env) {
+        TypedLambda l = m.mapper();
+        if (l.parameters().size() != 1 || l.body().size() != 1) {
+            throw new Cannot("a mapper of several statements");
+        }
+        String p = l.parameters().get(0);
+        return each(base(of), name(p, of, env), v -> eval(l.body().get(0),
+                env.with(p, of instanceof Mapped s ? s.seen(v) : new Plain(v))));
+    }
+
+    /** What a lambda's parameter {@code p}, one of {@code of} where it is given objects, is called: as the query calls
+     *  it, unless a date some object here is read at reads another variable of that name. */
+    private String name(String p, @com.legend.base.Nullable Val of, Env env) {
+        return env.ofAMapping() || env.vars().containsKey(p) || of != null && datedBy(of, p)
+                || env.vars().values().stream().anyMatch(v -> datedBy(v, p)) ? unused() : p;
+    }
+
+    private String unused() {
+        String name = "_s" + fresh.getAsInt();
+        return named.contains(name) ? unused() : name;
+    }
+
+    private static boolean datedBy(Val v, String name) {
+        return v instanceof Mapped m && m.at().stream().anyMatch(d -> VarUse.reads(d, name));
+    }
+
+    /** What {@code value} gives of each of {@code objects}, one of them called {@code each}. */
+    private Val each(TypedSpec objects, String each, java.util.function.Function<TypedVariable, Val> value) {
+        TypedVariable v = new TypedVariable(each, ExprType.one(objects.info().type()));
+        return over(value.apply(v), n -> {
+            TypedSpec path = Type.asClassType(n.info().type()) instanceof Type.ClassType ? walkedOn(n, each, objects) : null;
+            return path != null ? path : new TypedMap(objects, over(v, n), of(objects, n.info()));
+        });
+    }
+
+    /** {@code to}, which only walks on from the object {@code each}, as the path it is from {@code objects}:
+     *  {@code $x.boss->map(b|$b.next)} is {@code $x.boss.next}. Null where it does more. */
+    private @com.legend.base.Nullable TypedSpec walkedOn(TypedSpec to, String each, TypedSpec objects) {
+        if (to instanceof TypedVariable v) {
+            return v.name().equals(each) ? objects : null;
+        }
+        if (!Questions.isRead(to) && !(to instanceof TypedFilter)) {
+            return null;
+        }
+        List<TypedSpec> parts = new ArrayList<>(to.children());
+        TypedSpec from = walkedOn(parts.get(0), each, objects);
+        if (from == null || !toOne(objects) && parts.stream().skip(1).anyMatch(p -> VarUse.reads(p, each))) {
+            return null;
+        }
+        parts.replaceAll(p -> TypedSubst.apply(p, Map.of(each, objects)));
+        parts.set(0, from);
+        return to.withChildren(parts).withInfo(to instanceof TypedFilter ? some(from) : of(from, to.info()));
+    }
+
+    /** {@code info}, a property's, read of {@code objects} ({@link #through}): no list, where they are one object of the
+     *  row's that its set's own filter may leave out, or what is read behind it. */
+    private ExprType of(TypedSpec objects, ExprType info) {
+        if (info.multiplicity().isMany() && toOne(objects)
+                && isLeftOut(objects, f -> toOne(f.source()) && isPath(f.source()))) {
+            throw new Cannot("a list of an object that its set's filter may leave out");
+        }
+        return through(objects, info);
+    }
+
+    /** Whether {@code objects} are what {@code such} a filter of a set's own leaves, or are read behind that. */
+    private boolean isLeftOut(TypedSpec objects, java.util.function.Predicate<TypedFilter> such) {
+        return objects instanceof TypedFilter f && ofSets.contains(f.predicate()) && such.test(f)
+                || !objects.children().isEmpty() && isLeftOut(objects.children().get(0), such);
+    }
+
+    /** {@code l}, of one of {@code of}, over one of {@code base}, the source's objects those are now. */
+    private TypedLambda lambda(TypedLambda l, Val of, TypedSpec base, Env env) {
+        return lambda(l, of, base, env, false);
+    }
+
+    /** {@code whole}: it may give the object itself. */
+    private TypedLambda lambda(TypedLambda l, Val of, TypedSpec base, Env env, boolean whole) {
+        if (l.parameters().size() != 1) {
+            throw new Cannot("a lambda of " + l.parameters().size() + " parameters");
+        }
+        String p = l.parameters().get(0);
+        TypedVariable v = new TypedVariable(name(p, of, env), ExprType.one(base.info().type()));
+        Env in = env.with(p, of instanceof Mapped m ? m.seen(v) : new Plain(v));
+        List<TypedSpec> body = new ArrayList<>();
+        for (TypedSpec b : l.body()) {
+            Val value = eval(b, in);
+            if (value instanceof Mapped m && !(whole && m.base() == v)) {
+                throw new Cannot("a whole object of " + m.set().classFqn() + " from a lambda");
+            }
+            body.add(base(value));
+        }
+        return new TypedLambda(List.of(v.name()), body, ExprType.one(new Type.FunctionType(
+                List.of(new Type.Param(v.info().type(), Multiplicity.Bounded.ONE)),
+                new Type.Param(body.get(body.size() - 1).info().type(), l.functionType().result().multiplicity()))),
+                l.quoted());
+    }
+
+    /** {@code l}, whose parameters are given it by no objects of a chain here. */
+    private TypedLambda inner(TypedLambda l, Env env) {
+        Env in = env;
+        List<String> params = new ArrayList<>();
+        for (int i = 0; i < l.parameters().size(); i++) {
+            var p = l.functionType().params().get(i);
+            TypedVariable v = new TypedVariable(name(l.parameters().get(i), null, env),
+                    new ExprType(p.type(), p.multiplicity()));
+            params.add(v.name());
+            in = in.with(l.parameters().get(i), new Plain(v));
+        }
+        Env body = in;
+        return new TypedLambda(params, l.body().stream().map(b -> plain(b, body)).toList(), l.info(), l.quoted());
+    }
+
+    private Val choice(TypedIf i, Env env) {
+        List<Val> branches = new ArrayList<>(List.of(eval(LiteralFolds.unthunk(i.thenBranch()), env)));
+        i.elseBranch().ifPresent(b -> branches.add(eval(LiteralFolds.unthunk(b), env)));
+        if (branches.stream().anyMatch(Mapped.class::isInstance)) {
+            throw new Cannot("an object chosen by an if");
+        }
+        return new Plain(new TypedIf(plain(i.condition(), env), rethunk(i.thenBranch(), base(branches.get(0))),
+                i.elseBranch().map(b -> rethunk(b, base(branches.get(1)))), i.info()));
+    }
+
+    private static TypedSpec rethunk(TypedSpec was, TypedSpec now) {
+        return was instanceof TypedLambda l && l.parameters().isEmpty()
+                ? new TypedLambda(List.of(), List.of(now), l.info(), l.quoted()) : now;
+    }
+
+    /** The natives that hand on the objects they are given: some of them, or all in another order. */
+    private static final Set<FunctionId> KEEPS = ids(Pure.AT_COLLECTION_FIRST, Pure.AT_COLLECTION_HEAD,
+            Pure.AT_COLLECTION_LAST, Pure.AT_COLLECTION_AT, Pure.AT_MULTIPLICITY_TO_ONE,
+            Pure.AT_MULTIPLICITY_TO_ONE_MANY, Pure.AT_COLLECTION_TAKE, Pure.AT_COLLECTION_DROP,
+            Pure.AT_COLLECTION_SLICE, Pure.AT_COLLECTION_LIMIT, Pure.AT_COLLECTION_INIT, Pure.AT_COLLECTION_TAIL,
+            Pure.AT_COLLECTION_REVERSE, Pure.AT_COLLECTION_REMOVE_DUPLICATES, Pure.AT_COLLECTION_DISTINCT,
+            Pure.AT_COLLECTION_SORT, Pure.AT_COLLECTION_SORT_BY);
+    /** The natives that answer one value of the objects they are given. */
+    private static final Set<FunctionId> SUMS = ids(Pure.AT_COLLECTION_SIZE, Pure.AT_COLLECTION_COUNT,
+            Pure.AT_COLLECTION_IS_EMPTY, Pure.AT_COLLECTION_IS_NOT_EMPTY, Pure.AT_COLLECTION_EXISTS,
+            Pure.AT_COLLECTION_FOR_ALL);
+
+    @SafeVarargs
+    private static Set<FunctionId> ids(List<FunctionId>... natives) {
+        Set<FunctionId> out = new java.util.LinkedHashSet<>();
+        for (List<FunctionId> n : natives) {
+            out.addAll(n);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    private Val call(TypedNativeCall c, Env env) {
+        if (c.args().isEmpty()) {
+            return new Plain(c);
+        }
+        Val head = eval(c.args().get(0), env);
+        FunctionId id = c.callee().id();
+        if (Pure.AT_COLLECTION_CONCATENATE.contains(id) && c.args().size() == 2) {
+            Val next = eval(c.args().get(1), env);
+            if (!(head instanceof Plain && next instanceof Plain)) {
+                return together(head, next, c);
+            }
+            return new Plain(c.withChildren(List.of(base(head), base(next))));
+        }
+        if (!(head instanceof Mapped m)) {
+            List<TypedSpec> args = new ArrayList<>(List.of(base(head)));
+            c.args().stream().skip(1).forEach(a -> args.add(plain(a, env)));
+            return new Plain(c.withChildren(args));
+        }
+        String name = c.callee().qualifiedName();
+        if (Pure.AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY.contains(id) && c.args().size() == 2
+                && c.args().get(1) instanceof com.legend.compiler.spec.typed.TypedCString local) {
+            return read(m, local.value());
+        }
+        boolean keeps = KEEPS.contains(id) || Pure.isToOneCall(name);
+        if (!keeps && !SUMS.contains(id)) {
+            throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);
+        }
+        if (!keeps && isLeftOut(m.base(), f -> f.source() instanceof TypedVariable)) {
+            throw new Cannot("whether the row's own object is there, or how many are, where its set's filter may leave it"
+                    + " out");
+        }
+        List<TypedSpec> args = new ArrayList<>(List.of(m.base()));
+        c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l ? lambda(l, m, m.base(), env)
+                : plain(a, env)));
+        TypedSpec out = c.withChildren(args);
+        return keeps ? m.seen(out.withInfo(at(m.base(), c.info()))) : new Plain(out);
+    }
+
+    /** {@code c}, two lists of objects joined together, one of them at least of a set's. */
+    private Val together(Val a, Val b, TypedNativeCall c) {
+        if (a instanceof Mapped m && b instanceof Mapped o && m.set().equals(o.set()) && m.at().equals(o.at())) {
+            return m.seen(c.withChildren(List.of(m.base(), o.base())).withInfo(at(m.base(), c.info())));
+        }
+        if (a instanceof Plain p && empty(p.n())) {
+            return b;
+        }
+        if (b instanceof Plain p && empty(p.n())) {
+            return a;
+        }
+        throw new Cannot("objects of two sources joined into one list");
+    }
+
+    // ---- what is read ------------------------------------------------------
+
+    private Val read(Val of, TypedPropertyAccess pa) {
+        if (of instanceof Mapped m) {
+            if (com.legend.model.ClassMapping.isPrimaryKeyBinding(pa.property())) {
+                return new Plain(new TypedPropertyAccess(m.base(), pa.property(), pa.info()));
+            }
+            TypedSpec date = ownDate(m, pa.property(), pa.info());
+            return date != null ? new Plain(date) : read(m, pa.property());
+        }
+        TypedSpec objects = base(of);
+        if (empty(objects)) {   // a property of nothing is nothing
+            return new Plain(new TypedCollection(List.of(), new ExprType(pa.info().type(), Multiplicity.Bounded.ZERO_ONE)));
+        }
+        requireOfTheSource(objects, pa.property());
+        return new Plain(new TypedPropertyAccess(objects, pa.property(), of(objects, pa.info())));
+    }
+
+    private Val read(Val of, TypedMilestonedAccess ma, List<TypedSpec> dates) {
+        if (of instanceof Mapped m) {
+            return m.set().ctor().properties().containsKey(ma.property())
+                    ? at(m, ma.property(), dates, ma.sweep(), false) : unmapped(m.set(), ma.property());
+        }
+        requireOfTheSource(base(of), ma.property());
+        return new Plain(new TypedMilestonedAccess(base(of), ma.property(), dates, ma.sweep(), of(base(of), ma.info())));
+    }
+
+    /** That {@code property} of {@code objects}, the source's own, is the source's: no association a mapping of
+     *  the objects made of it has. */
+    private void requireOfTheSource(TypedSpec objects, String property) {
+        if (Type.asClassType(objects.info().type()) instanceof Type.ClassType c && !context.isNone()
+                && sources.ctx().findAssociationOf(c.fqn(), property)
+                        .filter(a -> mappings.stream().anyMatch(m -> joins.linksByProperties(m, a))).isPresent()) {
+            throw new NotHere();
+        }
+    }
+
+    private Val read(Mapped m, String property) {
+        TypedSpec e = m.set().ctor().properties().get(property);
+        List<TypedSpec> passed = passed(m.set(), m.at(), property);
+        if (e == null) {
+            return unmapped(m.set(), property);
+        }
+        if (!passed.isEmpty() && passesOnADatedProperty(m.set(), e)) {
+            return at(m, property, passed, false, datesOf(m.set().from().fqn()) == datesOf(m.set().classFqn()));
+        }
+        if (mapped(m.set(), property, e) == null) {
+            throw noBinding(m.set(), property, ": its line passes on a property that its source's own mapping"
+                    + " leaves out");
+        }
+        try {
+            return read(m, e);
+        } catch (Cannot why) {
+            throw refused(m.set(), property, why);
+        }
+    }
+
+    /** What the line {@code e} of their set gives of the objects {@code m}: read off them as they are where it is a
+     *  path from its object, else worked out of each. */
+    private Val read(Mapped m, TypedSpec e) {
+        if (!(m.base() instanceof TypedVariable) && !path(e, m.set().srcVar())) {
+            return each(m.base(), unused(), v -> line(e, m.set(), v));
+        }
+        return line(e, m.set(), m.base());
+    }
+
+    /** {@code e}, a line of {@code set}, of the source's {@code object}: objects it gives another set are seen through
+     *  that. */
+    private Val line(TypedSpec e, ClassSources.PureSet set, TypedSpec object) {
+        Env env = Env.MAPPING.with(set.srcVar(), new Plain(object));
+        if (!(Pipelines.unwrapToOne(e) instanceof TypedNewInstanceCast cast)
+                || cast.source() instanceof TypedNewInstance) {
+            return eval(e, env);
+        }
+        TypedSpec values = plain(cast.source(), env);
+        return given(values, cast, set.mappingFqn(), Pipelines.unwrapToOne(values) instanceof TypedMilestonedAccess ma
+                && !ma.sweep() ? ma.dates() : List.of());
+    }
+
+    /** {@code values}, the source's read at the dates {@code at}, given to the set that maps {@code cast}'s class: seen
+     *  through it. */
+    private Val given(TypedSpec values, TypedNewInstanceCast cast, String mapping, List<TypedSpec> at) {
+        ClassSources.PureSet to = sources.pureSet(mapping, cast.classFqn(), cast.targetSetId());
+        Type.ClassType of = Type.asClassType(values.info().type()) instanceof Type.ClassType c ? c : null;
+        if (to == null) {
+            if (sources.unionWithPure(mapping, cast.classFqn())) {
+                throw new NotHere();
+            }
+            if (of != null && sources.ctx().isSubtype(of.fqn(), cast.classFqn())) {
+                return new Plain(values);   // the source's own objects, passed on as they are
+            }
+            throw new Cannot(CatalogFeature.M2M_NESTED_SET, "a target set that is not mapped in Pure: "
+                    + cast.classFqn());
+        }
+        if (of != null && !sources.ctx().isSubtype(of.fqn(), to.from().fqn())) {
+            throw new Cannot("a value of " + of.fqn() + " for a set from " + to.from().fqn());
+        }
+        return new Mapped(kept(values, to.extent()), to, at);
+    }
+
+    /** {@code values} that the filters of {@code extent}, a set's own, keep. */
+    private TypedSpec kept(TypedSpec values, TypedSpec extent) {
+        if (extent instanceof TypedGetAll) {
+            return values;
+        }
+        if (!(extent instanceof TypedFilter f)) {
+            throw new Cannot("a target set over " + extent.getClass().getSimpleName());
+        }
+        TypedSpec of = kept(values, f.source());
+        TypedLambda keeps = lambda(f.predicate(), new Plain(of), of, Env.MAPPING);
+        ofSets.add(keeps);
+        return new TypedFilter(of, keeps, some(of), f.stamp());
+    }
+
+    // ---- the mapping -----------------------------------------------------
+
+    /** The mapping {@code g} reads its class by; null where no one mapping is the class's here, which whatever reads
+     *  it there says. */
+    private static @com.legend.base.Nullable String mappingOf(TypedGetAll g,
+            BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context) {
+        try {
+            return dispatch.apply(context, g.classFqn());
+        } catch (MappingResolutionException unmapped) {
+            return null;
+        }
+    }
+
+    private Val extent(TypedGetAll g) {
+        if (QuestionPlanner.holds(g)) {
+            return new Plain(g);
+        }
+        String mapping = mappingOf(g, dispatch, context);
+        if (mapping == null) {
+            return new Plain(g);
+        }
+        ClassSources.PureSet set = sources.pureSet(mapping, g.classFqn(), g.setId());
+        if (set == null) {
+            if (sources.unionWithPure(mapping, g.classFqn())) {
+                throw new NotHere();
+            }
+            return new Plain(g);
+        }
+        StoreResolver.Context in = sources.contextOf(set, context);
+        if (in == null) {
+            throw new NotHere();
+        }
+        if (!in.equals(sourceContext)) {
+            throw new Cannot("two contexts");
+        }
+        TypedSpec extent = set.extent();
+        mappings.add(mapping);
+        boolean datedClass = datesOf(g.classFqn()) != null;
+        if (!g.milestoning().isEmpty() || g.versionSweep() || g.forEachDate()) {
+            extent = dated(extent, g);
+        } else if (!datedClass) {
+            extent = everyVersion(extent);
+        }
+        return new Mapped(plain(extent, Env.SOURCE), set, datedClass && !g.versionSweep() && !g.forEachDate()
+                ? g.milestoning() : List.of());
+    }
+
+    /** {@code extent}, the source's, read by a class that keeps no dates: every version of a source that does. */
+    private TypedSpec everyVersion(TypedSpec extent) {
+        return switch (extent) {
+            case TypedGetAll s when s.milestoning().isEmpty() && !s.versionSweep() && !s.forEachDate()
+                    && datesOf(s.classFqn()) != null ->
+                    new TypedGetAll(s.classFqn(), List.of(), true, false, s.info(), s.setId());
+            case TypedFilter f -> new TypedFilter(everyVersion(f.source()), f.predicate(), f.info(), f.stamp());
+            default -> extent;
+        };
+    }
+
+    /** {@code extent}, the source's, read at the dates {@code g} reads the class at; a source that keeps no dates
+     *  has the one version, whatever the date. */
+    private TypedSpec dated(TypedSpec extent, TypedGetAll g) {
+        return switch (extent) {
+            case TypedGetAll s -> {
+                var kept = datesOf(s.classFqn());
+                if (kept == null) {
+                    yield s;
+                }
+                if (kept != datesOf(g.classFqn())) {
+                    throw new Cannot("a source that keeps other dates than its class");
+                }
+                yield new TypedGetAll(s.classFqn(), g.milestoning(), g.versionSweep(), g.forEachDate(), s.info(),
+                        s.setId());
+            }
+            case TypedFilter f -> new TypedFilter(dated(f.source(), g), f.predicate(), f.info(), f.stamp());
+            default -> throw new Cannot("a dated extent over " + extent.getClass().getSimpleName());
+        };
+    }
+
+    /** The dated {@code property} of the objects {@code m}, a dated property of the source passed on, at {@code dates},
+     *  written over the source already, or for every version. {@code handedDown}: the source's objects, read at these
+     *  dates themselves, hand them on. */
+    private Val at(Mapped m, String property, List<TypedSpec> dates, boolean sweep, boolean handedDown) {
+        ClassSources.PureSet set = m.set();
+        TypedSpec e = set.ctor().properties().get(property);
+        if (e instanceof TypedRefusal r) {
+            throw r.atUse();
+        }
+        if (!(e instanceof TypedNewInstanceCast cast)) {
+            throw new Cannot("a dated read of a property that is not the source's own, passed on");
+        }
+        TypedSpec from = cast.source();
+        boolean versions = from instanceof TypedMilestonedAccess ma && ma.sweep() && ma.dates().isEmpty();
+        TypedSpec of = from instanceof TypedPropertyAccess pa ? pa.source()
+                : versions ? ((TypedMilestonedAccess) from).source() : from;
+        if (of == from || !(of instanceof TypedVariable v) || !v.name().equals(set.srcVar())) {
+            throw new Cannot("a dated read of a property that is not the source's own, passed on");
+        }
+        Type.ClassType source = (Type.ClassType) java.util.Objects.requireNonNull(Type.asClassType(from.info().type()));
+        if (datesOf(source.fqn()) == null) {
+            throw new NotHere();
+        }
+        String named = from instanceof TypedPropertyAccess pa ? pa.property() : ((TypedMilestonedAccess) from).property();
+        requireOfTheSource(m.base(), named);
+        java.util.function.Function<TypedSpec, Val> read = objects -> {
+            ExprType info = of(objects, from.info());
+            return given(handedDown ? new TypedPropertyAccess(objects, named, info)
+                    : new TypedMilestonedAccess(objects, named, dates, sweep, info), cast, set.mappingFqn(),
+                    sweep ? List.of() : dates);
+        };
+        return isPath(m.base()) ? read.apply(m.base()) : each(m.base(), unused(), read::apply);
+    }
+
+    /** Whether {@code objects} are a variable's, or what properties lead to from one. */
+    private static boolean isPath(TypedSpec objects) {
+        TypedSpec of = Pipelines.unwrapToOne(objects);
+        return of instanceof TypedVariable || Questions.isRead(of) && isPath(Questions.readOf(of));
+    }
+
+    /** A property {@code set} gives no line is nothing, where it may be: one its class requires is refused. */
+    private Val unmapped(ClassSources.PureSet set, String property) {
+        if (sources.ctx().findAssociationOf(set.classFqn(), property).isPresent()) {
+            throw new NotHere();
+        }
+        var p = sources.ctx().findProperty(set.classFqn(), property).orElse(null);
+        if (p == null) {
+            throw new MappingResolutionException("property '" + property + "' of class '" + set.classFqn()
+                    + "' is not mapped in mapping '" + set.mappingFqn() + "'", set.classFqn());
+        }
+        if (p.multiplicity() instanceof Multiplicity.Bounded b && b.lower() > 0) {
+            throw noBinding(set, property, ": its class requires it, and its set gives it no line");
+        }
+        return new Plain(new TypedCollection(List.of(), new ExprType(p.type(), Multiplicity.Bounded.ZERO_ONE)));
+    }
+
+    private static MappingResolutionException noBinding(ClassSources.PureSet set, String property, String why) {
+        return new MappingResolutionException("property '" + property + "' of class '" + set.classFqn()
+                + "' has no binding in mapping '" + set.mappingFqn() + "'" + why, set.classFqn());
+    }
+
+    /** The dates a dated property of the objects {@code set} makes, read at {@code at}, is read at where it names
+     *  none: theirs, where its class keeps the same dates. */
+    private List<TypedSpec> passed(ClassSources.PureSet set, List<TypedSpec> at, String property) {
+        if (at.isEmpty()) {
+            return List.of();
+        }
+        var p = sources.ctx().findProperty(set.classFqn(), property).orElse(null);
+        if (p == null || !(Type.asClassType(p.type()) instanceof Type.ClassType c)) {
+            return List.of();
+        }
+        var target = datesOf(c.fqn());
+        var own = datesOf(set.classFqn());
+        if (target == null || own == null) {
+            return List.of();
+        }
+        if (target == own) {
+            return at;
+        }
+        if (own == MilestoningStrategy.BITEMPORAL && at.size() == 2) {
+            return List.of(at.get(target == MilestoningStrategy.PROCESSING ? 0 : 1));
+        }
+        return List.of();
+    }
+
+    /** Whether {@code e} passes on a dated property of the source, every version of it or as the source reads it. */
+    private static boolean passesOnADatedProperty(ClassSources.PureSet set, @com.legend.base.Nullable TypedSpec e) {
+        if (!(e instanceof TypedNewInstanceCast cast)) {
+            return false;
+        }
+        TypedSpec from = cast.source();
+        TypedSpec of = from instanceof TypedPropertyAccess pa ? pa.source()
+                : from instanceof TypedMilestonedAccess ma && ma.sweep() && ma.dates().isEmpty() ? ma.source() : null;
+        return of instanceof TypedVariable v && v.name().equals(set.srcVar());
+    }
+
+    /** Which dates the objects of a class keep; null where none. */
+    private @com.legend.base.Nullable MilestoningStrategy datesOf(String classFqn) {
+        return Temporal.strategyOf(sources.ctx(), classFqn);
+    }
+
+    private static boolean generatedDate(String property) {
+        return property.equals("businessDate") || property.equals("processingDate");
+    }
+
+    /** The date {@code property}, one a dated class has of itself, is for the objects {@code m}; null where it is
+     *  not such a property of theirs. */
+    private @com.legend.base.Nullable TypedSpec ownDate(Mapped m, String property, ExprType info) {
+        var own = datesOf(m.set().classFqn());
+        if (!generatedDate(property) || own == null || m.set().ctor().properties().containsKey(property)) {
+            return null;
+        }
+        if (datesOf(m.set().from().fqn()) == own) {
+            return new TypedPropertyAccess(m.base(), property, through(m.base(), info));
+        }
+        if (m.at().isEmpty()) {
+            return null;
+        }
+        boolean processing = property.equals("processingDate");
+        return m.at().size() == 2 ? m.at().get(processing ? 0 : 1)
+                : processing == (own == MilestoningStrategy.PROCESSING) ? m.at().get(0)
+                : null;
+    }
+
+    // ---- what an expression is ---------------------------------------------
+
+    private static TypedLambda over(TypedVariable v, TypedSpec body) {
+        return new TypedLambda(List.of(v.name()), List.of(body), ExprType.one(new Type.FunctionType(
+                List.of(new Type.Param(v.info().type(), v.info().multiplicity())),
+                new Type.Param(body.info().type(), body.info().multiplicity()))));
+    }
+
+    static boolean toOne(TypedSpec n) {
+        return n.info().multiplicity() instanceof Multiplicity.Bounded b && b.isToOne();
+    }
+
+    private static boolean empty(TypedSpec n) {
+        return n instanceof TypedCollection c && c.elements().isEmpty()
+                || n instanceof com.legend.compiler.spec.typed.TypedCast cast && empty(cast.source());
+    }
+
+    /** Whether {@code e} is properties read one of another from {@code object}. */
+    private static boolean path(TypedSpec e, String object) {
+        TypedSpec n = Pipelines.unwrapToOne(e);
+        return n instanceof TypedVariable v && v.name().equals(object)
+                || n instanceof TypedPropertyAccess pa && path(pa.source(), object)
+                || n instanceof TypedNewInstanceCast c && path(c.source(), object);
+    }
+}

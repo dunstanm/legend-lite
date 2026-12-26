@@ -578,7 +578,7 @@ mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChai
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterAssociationIsEmptyTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterAssociationTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterGraphFetch	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterPropertyFromSuperTypeTDS	same	refused	an embedded property read through a model-to-model mapping
+mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::firstTDS	same	same	

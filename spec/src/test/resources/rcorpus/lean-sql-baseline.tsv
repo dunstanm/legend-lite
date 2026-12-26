@@ -245,7 +245,7 @@ corpus	DuckDB	meta::relational::tests::query::filter::greaterThan	2	714	12206	1	
 corpus	DuckDB	meta::relational::tests::query::filter::greaterThanEqual	2	724	13103	1	0	0
 corpus	DuckDB	meta::relational::tests::query::filter::in	18	4620	93086	3	0	0
 corpus	DuckDB	meta::relational::tests::query::filter::in::tempTable	8	6215	69756	6	0	0
-corpus	DuckDB	meta::relational::tests::query::filter::isempty	6	2690	66710	7	64	1
+corpus	DuckDB	meta::relational::tests::query::filter::isempty	6	2584	64796	7	0	1
 corpus	DuckDB	meta::relational::tests::query::filter::isolation	3	1361	33718	3	0	0
 corpus	DuckDB	meta::relational::tests::query::filter::lessThan	2	1108	19439	2	0	0
 corpus	DuckDB	meta::relational::tests::query::filter::lessThanEqual	2	724	13097	1	0	0
@@ -558,7 +558,7 @@ corpus	H2	meta::relational::tests::query::filter::greaterThan	2	819	13383	1	0	0
 corpus	H2	meta::relational::tests::query::filter::greaterThanEqual	2	831	14284	1	0	0
 corpus	H2	meta::relational::tests::query::filter::in	18	4954	102908	3	0	0
 corpus	H2	meta::relational::tests::query::filter::in::tempTable	8	6329	74070	6	0	0
-corpus	H2	meta::relational::tests::query::filter::isempty	6	2974	70332	7	80	1
+corpus	H2	meta::relational::tests::query::filter::isempty	6	2848	68378	7	0	1
 corpus	H2	meta::relational::tests::query::filter::isolation	3	1479	35481	3	0	0
 corpus	H2	meta::relational::tests::query::filter::lessThan	2	1318	20751	2	0	0
 corpus	H2	meta::relational::tests::query::filter::lessThanEqual	2	831	14278	1	0	0
