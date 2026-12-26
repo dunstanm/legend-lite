@@ -2,6 +2,7 @@ package com.legend.protocol;
 
 import com.legend.json.Json;
 import com.legend.json.JsonCursor;
+import com.legend.parser.PmcdParser;
 import com.legend.protocol.Protocol.PClass;
 import com.legend.protocol.Protocol.PFunction;
 import com.legend.protocol.Protocol.PProperty;
@@ -15,6 +16,7 @@ import com.legend.protocol.TypeExpression.Generic;
 import com.legend.protocol.TypeExpression.NameRef;
 import com.legend.protocol.TypeExpression.RelationType;
 import com.legend.protocol.TypeExpression.TypedParameter;
+import com.legend.protocol.spec.CInteger;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -61,8 +63,10 @@ class ProtocolEmitterTest {
                         .replaceAll(".*\"name\":(\".*?[^\\\\]\"),\"original.*", "$1"));
     }
 
-    /** Lite's own {@code functionType} wire shape (LITE-DESIGN-function-types-generics): emit, read, and print round-trip
-     *  for simple, zero-arg, and relation-to-relation function-typed parameters, and malformed shapes are refused. */
+    /** Lite's own {@code functionType} wire shape (LITE-DESIGN-function-types-generics;
+     *  docs/designs/2026-12-26-a-wire-shape-for-function-types.md): six shapes -- one parameter, none, two, a relation
+     *  to a relation, a function that takes and gives functions, a function-typed parameter of many -- each emitted,
+     *  read and printed as records, and each from text as a function's parameter and as its return type. */
     @Test
     void functionTypeRoundTripsThroughEmitterReaderAndComposer() {
         Multiplicity one = Multiplicity.Concrete.PURE_ONE;
@@ -75,47 +79,62 @@ class ProtocolEmitterTest {
                 new Column("I", new NameRef("Integer"), one),
                 new Column("SUM", new NameRef("Float"), one)))));
 
+        TypeExpression predicate = new Generic("Function", List.of(new FunctionType(List.of(intOne), boolOne)));
         List<TypeExpression> cases = List.of(
-                new Generic("Function", List.of(new FunctionType(List.of(intOne), boolOne))),
+                predicate,
                 new Generic("Function", List.of(new FunctionType(List.of(), intOne))),
                 new Generic("Function", List.of(new FunctionType(
                         List.of(intOne, new TypedParameter(new NameRef("String"), Multiplicity.Concrete.ZERO_MANY)),
                         new TypedParameter(new NameRef("Float"), Multiplicity.Concrete.ZERO_ONE)))),
                 new Generic("Function", List.of(new FunctionType(
                         List.of(new TypedParameter(relIn, one)),
-                        new TypedParameter(relOut, one)))));
+                        new TypedParameter(relOut, one)))),
+                new Generic("Function", List.of(new FunctionType(
+                        List.of(new TypedParameter(predicate, one)),
+                        new TypedParameter(new Generic("Function", List.of(new FunctionType(List.of(), intOne))),
+                                Multiplicity.Concrete.ZERO_MANY)))),
+                new Generic("Function", List.of(new FunctionType(
+                        List.of(new TypedParameter(predicate, Multiplicity.Concrete.ZERO_MANY)), boolOne))));
         List<String> printed = List.of(
                 "Function<{Integer[1]->Boolean[1]}>",
                 "Function<{->Integer[1]}>",
                 "Function<{Integer[1], String[*]->Float[0..1]}>",
-                "Function<{Relation<(K:Integer[1], V:Float[1])>[1]->Relation<(I:Integer[1], SUM:Float[1])>[1]}>");
+                "Function<{Relation<(K:Integer[1], V:Float[1])>[1]->Relation<(I:Integer[1], SUM:Float[1])>[1]}>",
+                "Function<{Function<{Integer[1]->Boolean[1]}>[1]->Function<{->Integer[1]}>[*]}>",
+                "Function<{Function<{Integer[1]->Boolean[1]}>[*]->Boolean[1]}>");
+        assertEquals(cases.size(), printed.size());
 
         for (int i = 0; i < cases.size(); i++) {
             TypeExpression t = cases.get(i);
             StringBuilder buf = new StringBuilder();
             ProtocolEmitter.genericType(buf, t);
             String json = ProtocolEmitter.finish(buf);
-            TypeExpression readBack = ProtocolReader.genericType(JsonCursor.of(json, new Json.Config(1024)));
+            TypeExpression readBack = ProtocolReader.genericType(JsonCursor.of(json, DEEP));
             assertEquals(t, readBack, json);
             assertEquals(printed.get(i), PureComposer.genericType(t));
             assertEquals(printed.get(i), PureComposer.genericType(readBack));
 
-            // THE WHOLE ROUND TRIP, FROM TEXT: a function that takes the type, its text the composer's own print of the record.
-            // At lite's grammar the text parsed to protocol JSON, printed and parsed again is the same JSON, and the
-            // print is stable; at legend-engine's grammar the printed text is refused, as the written one is
-            String text = ModelComposer.element(new PFunction("my", "f", List.of(), List.of(),
-                    List.of(new ParameterDefinition("f", t, one, null)), new NameRef("Integer"), one,
-                    List.of(new com.legend.protocol.spec.CInteger(1L, null)), List.of(), List.of(), List.of(), List.of(), List.of(), null));
-            java.util.function.UnaryOperator<String> lite = s -> com.legend.parser.PmcdParser.parseDocument(s, false,
-                    com.legend.parser.GrammarLevel.LEGEND_LITE);
-            String parsed = lite.apply(text);
-            assertTrue(parsed.contains("\"_type\":\"functionType\""), parsed);
-            String again = ModelComposer.model((Json.Obj) Json.parse(parsed, new Json.Config(1024)));
-            assertTrue(again.contains(printed.get(i)), again);
-            assertEquals(parsed, lite.apply(again), again);
-            assertEquals(again, ModelComposer.model((Json.Obj) Json.parse(lite.apply(again), new Json.Config(1024))));
-            Exception refused = assertThrows(Exception.class, () -> com.legend.parser.PmcdParser.parseDocument(again));
-            assertTrue(refused.getMessage().contains("is not supported yet"), refused.getMessage());
+            // THE WHOLE ROUND TRIP, FROM TEXT, the type as a function's parameter and as what it returns: the text is
+            // the composer's own print of the record. At lite's grammar the text parsed to protocol JSON, printed and
+            // parsed again is the same JSON, and the print is stable; at legend-engine's grammar the printed text is
+            // refused, as the written one is
+            List<PFunction> functions = List.of(
+                    new PFunction("my", "f", List.of(), List.of(), List.of(new ParameterDefinition("f", t, one, null)),
+                            new NameRef("Integer"), one, List.of(new CInteger(1L, null)),
+                            List.of(), List.of(), List.of(), List.of(), List.of(), null),
+                    new PFunction("my", "g", List.of(), List.of(), List.of(), t, Multiplicity.Concrete.ZERO_MANY,
+                            List.of(new CInteger(1L, null)), List.of(), List.of(), List.of(), List.of(), List.of(), null));
+            for (PFunction function : functions) {
+                String text = ModelComposer.element(function);
+                String parsed = lite(text);
+                assertTrue(parsed.contains("\"_type\":\"functionType\""), parsed);
+                String again = ModelComposer.model((Json.Obj) Json.parse(parsed, DEEP));
+                assertTrue(again.contains(printed.get(i)), again);
+                assertEquals(parsed, lite(again), again);
+                assertEquals(again, ModelComposer.model((Json.Obj) Json.parse(lite(again), DEEP)));
+                Exception refused = assertThrows(Exception.class, () -> PmcdParser.parseDocument(again));
+                assertTrue(refused.getMessage().contains("is not supported yet"), refused.getMessage());
+            }
         }
 
         // a full PFunction with a Function<{Relation<...>->Relation<...>}> parameter emits cleanly (model/elements path)
@@ -130,16 +149,37 @@ class ProtocolEmitterTest {
         // malformed functionType payloads are refused by name
         String missingReturn = "{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"functionType\","
                 + "\"parameters\":[]},\"typeArguments\":[],\"typeVariableValues\":[]}";
-        assertThrows(Exception.class, () -> ProtocolReader.genericType(JsonCursor.of(missingReturn, new Json.Config(1024))));
+        assertRefused("has no 'returnGenericType'", missingReturn);
+        assertRefused("has no 'parameters'", missingReturn.replace("\"parameters\":[]", "\"returnGenericType\":" + INTEGER
+                + ",\"returnMultiplicity\":{\"lowerBound\":1,\"upperBound\":1}"));
+        assertRefused("has a field no reader rule takes: 'name'", missingReturn.replace("\"parameters\":[]",
+                "\"parameters\":[{\"genericType\":" + INTEGER
+                        + ",\"multiplicity\":{\"lowerBound\":1,\"upperBound\":1},\"name\":\"x\"}]"));
+        assertRefused("has a field no reader rule takes: 'typeParameters'",
+                missingReturn.replace("\"parameters\":[]", "\"typeParameters\":[]"));
         String withTypeArgs = "{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"functionType\","
-                + "\"parameters\":[],\"returnGenericType\":{\"multiplicityArguments\":[],"
-                + "\"rawType\":{\"_type\":\"packageableType\",\"fullPath\":\"Integer\"},"
-                + "\"typeArguments\":[],\"typeVariableValues\":[]},"
+                + "\"parameters\":[],\"returnGenericType\":" + INTEGER + ","
                 + "\"returnMultiplicity\":{\"lowerBound\":1,\"upperBound\":1}},"
-                + "\"typeArguments\":[{\"multiplicityArguments\":[],"
-                + "\"rawType\":{\"_type\":\"packageableType\",\"fullPath\":\"Integer\"},"
-                + "\"typeArguments\":[],\"typeVariableValues\":[]}],"
+                + "\"typeArguments\":[" + INTEGER + "],"
                 + "\"typeVariableValues\":[]}";
-        assertThrows(Exception.class, () -> ProtocolReader.genericType(JsonCursor.of(withTypeArgs, new Json.Config(1024))));
+        assertRefused("a function type with type, multiplicity or value arguments", withTypeArgs);
+    }
+
+    private static final Json.Config DEEP = new Json.Config(1024);
+
+    private static final String INTEGER = "{\"multiplicityArguments\":[],"
+            + "\"rawType\":{\"_type\":\"packageableType\",\"fullPath\":\"Integer\"},"
+            + "\"typeArguments\":[],\"typeVariableValues\":[]}";
+
+    /** A model's text as its protocol JSON at lite's own grammar, no span in it: the product's parse door. */
+    private static String lite(String text) {
+        return com.legend.door.Parse.documentJson(text, false);
+    }
+
+    /** The reader refuses a generic type's JSON, saying {@code why}. */
+    private static void assertRefused(String why, String genericTypeJson) {
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> ProtocolReader.genericType(JsonCursor.of(genericTypeJson, DEEP)));
+        assertTrue(refused.getMessage().contains(why), refused.getMessage());
     }
 }

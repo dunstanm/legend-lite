@@ -404,6 +404,36 @@ class PureV1ApiTest {
     }
 
     /**
+     * A function type's JSON is lite's own (docs/designs/2026-12-26-a-wire-shape-for-function-types.md): lite's model
+     * route writes it, legend-engine's grammar route refuses the text in legend-engine's words, and legend-engine's
+     * print route, given lite's JSON, reads and prints it today (the design's question 2: the one line to flip).
+     * The text is the composer's own print of the record.
+     */
+    @Test
+    void aFunctionType_litesModelRouteWritesIt_legendEnginesGrammarRefusesIt() {
+        var one = com.legend.protocol.Multiplicity.Concrete.PURE_ONE;
+        var integer = new com.legend.protocol.TypeExpression.NameRef("Integer");
+        var takesAFunction = new com.legend.protocol.TypeExpression.Generic("Function", List.of(
+                new com.legend.protocol.TypeExpression.FunctionType(
+                        List.of(new com.legend.protocol.TypeExpression.TypedParameter(integer, one)),
+                        new com.legend.protocol.TypeExpression.TypedParameter(integer, one))));
+        String text = com.legend.protocol.ModelComposer.element(new com.legend.protocol.Protocol.PFunction("my", "f",
+                List.of(), List.of(), List.of(new com.legend.protocol.ParameterDefinition("f", takesAFunction, one, null)),
+                integer, one, List.of(new com.legend.protocol.spec.CInteger(1L, null)),
+                List.of(), List.of(), List.of(), List.of(), List.of(), null));
+        LiteV1Api.Answer read = lite("model/elements", Json.toCompact(Map.of("model", text)));
+        assertEquals(200, read.status(), read.json());
+        assertTrue(read.json().contains("\"_type\":\"functionType\""), read.json());
+        LiteV1Api.Answer refused = com.legend.edge.PureV1Routes.grammarToJsonModel(text, false);
+        assertEquals(400, refused.status(), refused.json());
+        assertTrue(refused.json().contains("is not supported yet"), refused.json());
+        LiteV1Api.Answer printed = com.legend.edge.PureV1Routes.jsonToGrammarModel(
+                com.legend.door.Parse.documentJson(text, true), null);
+        assertEquals(200, printed.status(), printed.json());
+        assertTrue(printed.json().contains("Function<{Integer[1]->Integer[1]}>[1]"), printed.json());
+    }
+
+    /**
      * lite's own model route reads lite's own Pure where E2 refuses it (docs/ONE_CONNECTION_DESK_2026_10_28.md D1,
      * 2026-10-28; since main's lite API v1, 2026-11-17, lite's route is {@code model/elements}): a model holding a
      * Kafka connection, and one holding a Deephaven connection, read whole, the engine's text read as E2 reads it,
