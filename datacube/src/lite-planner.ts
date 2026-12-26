@@ -694,22 +694,22 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
     return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
   }
 
-  /** Such an operation's answer, read; `args` name the model it asks of. */
-  async asked<T>(op: string, args: Readonly<Record<string, unknown>> & { readonly model: string }): Promise<T> {
-    return JSON.parse(decode(await this.deephaven(op, args), args.model)) as T;
-  }
-
   /** This planner's module as a port of the planner protocol: what engine-client's own client of it asks (wasm-grammar.ts). */
   readonly port: PlannerPort = { ask: (request) => this.#call(request) };
 
   /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
   async tables(model: string): Promise<readonly ProjectTable[]> {
-    return (await this.asked<{ tables: readonly ProjectTable[] }>('tables', { model })).tables;
+    return (await this.landed(model)).tables;
+  }
+
+  /** Those tables, and the deployments among theirs a page reads from a history, each with the database it is in. */
+  async landed(model: string): Promise<{ readonly tables: readonly ProjectTable[]; readonly histories: Readonly<Record<string, string>> }> {
+    return JSON.parse(decode(await this.deephaven('tables', { model }), model)) as Awaited<ReturnType<LitePlanner['landed']>>;
   }
 
   /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */
   async mapped(model: string, mapping: string, runtime: string, objects: Lambda): Promise<readonly string[]> {
-    return (await this.asked<{ properties: string[] }>('mapped', { model, mapping, runtime, lambda: toJson(objects) })).properties;
+    return (JSON.parse(decode(await this.deephaven('mapped', { model, mapping, runtime, lambda: toJson(objects) }), model)) as { properties: string[] }).properties;
   }
 
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */

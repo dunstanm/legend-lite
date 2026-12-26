@@ -3,6 +3,7 @@
 // So a query that asks who is querying is refused here: the answer would be that login. Fetched when a model whose rows are
 // reached so is first read.
 
+import { unfold } from '../../engine-client/src/legend/wasm-grammar.ts';
 import type { CatalogObject, LiveWarehouse, WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
 import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { GridRows } from './app/services.ts';
@@ -36,7 +37,7 @@ export class WarehouseGrids {
     const planner = this.#module.withModel(overLibrary ? withLibrary(model, overLibrary.library) : model, runtime, how);
     const asksWho = async (query: Lambda): Promise<boolean> => {
       const { model: text, runtime: on, lambda } = await planner.pullRequest(query);
-      return (await planner.asked<{ asks: boolean }>('asksWho', { model: text, runtime: on, lambda })).asks;
+      return (JSON.parse(unfold(await planner.deephaven('asksWho', { model: text, runtime: on, lambda }))) as { asks: boolean }).asks;
     };
     const asked = {
       plan: async (query: Lambda, signal?: AbortSignal) => {

@@ -129,8 +129,8 @@ export class RuntimeEngines {
   #road(by: 'server' | 'warehouse'): Promise<ServerGrids | WarehouseGrids> {
     let code = this.#roads.get(by);
     if (code === undefined) {
-      code = by === 'server' ? lazily(() => import('./server-grids.ts')).then((m) => new m.ServerGrids(this.#o.module, this.#o.roads.legendLite))
-        : lazily(() => import('./warehouse-grids.ts')).then((m) => new m.WarehouseGrids(this.#o.module, this.#o.warehouse));
+      code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server'
+        ? new m.ServerGrids(this.#o.module, this.#o.roads.legendLite) : new m.WarehouseGrids(this.#o.module, this.#o.warehouse)));
       this.#roads.set(by, code);
       code.catch(() => { this.#roads.delete(by); });
     }
