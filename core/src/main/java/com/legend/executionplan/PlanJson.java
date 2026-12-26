@@ -209,8 +209,10 @@ public final class PlanJson {
      *  {@code format}, and its {@code digest}, null where nobody here has read it. A v67 reader does not know it.
      *  69 since 2026-12-26 (register S389's one exception): what a statement raises of the kind {@code SNAPSHOT_TOO_SMALL}
      *  has two whole numbers behind its site's token ({@code LG#<n>,<count>,<count>}), its site's last two operands, which a
-     *  v68 reader would take for a user's own message. */
-    public static final int VERSION = 69;
+     *  v68 reader would take for a user's own message.
+     *  70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement that a session set up by nothing
+     *  answers the same says so ({@code alone}: the settings that a request gives beside it). */
+    public static final int VERSION = 70;
 
     private PlanJson() {
     }
@@ -345,6 +347,9 @@ public final class PlanJson {
 
     /** The field of a load holding its bundle inline (L6c). */
     private static final String CONTENT = "content";
+
+    /** The field of a statement that goes alone, holding what a request gives beside it. */
+    private static final String ALONE = "alone";
 
     /**
      * A PLAN AND ITS BUNDLE as they travel (L6c, 2026-11-10, decision 1 and the design's 2.1 {@code bundle}): the plan's
@@ -808,6 +813,10 @@ public final class PlanJson {
         if (s.request() != null) {
             // the statement as its database reads it (v63): what a session of that database sends in the text's place
             o.put("request", requestJson(s.request()));
+        }
+        if (s.alone() != null) {
+            // what a request gives beside it, where it goes alone (v70)
+            o.put(ALONE, new LinkedHashMap<String, Object>(s.alone()));
         }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
@@ -1524,7 +1533,14 @@ public final class PlanJson {
         return new Sql(o.getString("statement"), slots, readTarget(o.getObj("target")),
                 tree == null ? null : MirJson.readQuery((Json.Obj) tree), regions, o.getStringOr("stamp", null),
                 contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
-                o.has("request") ? readRequest(o.getObj("request")) : null);
+                o.has("request") ? readRequest(o.getObj("request")) : null,
+                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null);
+    }
+
+    private static Map<String, String> readAlone(Json.Obj beside) {
+        Map<String, String> settings = new LinkedHashMap<>();
+        beside.fields().forEach((name, value) -> settings.put(name, ((Json.Str) value).value()));
+        return settings;
     }
 
     /** THE SITES OF {@code statement}, one of {@code plan}'s statements, as JSON (v56): what a host that runs that text

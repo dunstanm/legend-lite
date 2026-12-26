@@ -38,6 +38,19 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
     /** No form: a dialect whose database keeps no text of lite's. */
     static final KeptForms NONE = new KeptForms(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 
+    /** These and more of them. */
+    KeptForms and(Set<SqlAgg.Fn> moreAggregates, Set<Class<? extends SqlExpr>> moreKinds, Set<String> moreCasts,
+            Set<String> moreShapes) {
+        return new KeptForms(functions, both(aggregates, moreAggregates), both(kinds, moreKinds), both(casts, moreCasts),
+                units, both(shapes, moreShapes), ofItsReader);
+    }
+
+    private static <T> Set<T> both(Set<? extends T> some, Set<? extends T> more) {
+        Set<T> out = new LinkedHashSet<>(some);
+        out.addAll(more);
+        return Collections.unmodifiableSet(out);
+    }
+
     /** What {@code body} holds. */
     public static KeptForms of(SqlQuery body) {
         Set<SqlFn> functions = EnumSet.noneOf(SqlFn.class);
@@ -142,7 +155,7 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
         return fact instanceof TypeFact.Typed typed ? named(typed.type()) : fact.getClass().getSimpleName();
     }
 
-    private static String named(SqlType type) {
+    static String named(SqlType type) {
         return type instanceof SqlType.Scalar scalar ? scalar.name() : type.getClass().getSimpleName();
     }
 }

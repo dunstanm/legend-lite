@@ -68,7 +68,7 @@ class SnowflakeExchangeTest {
             asked.getRequestBody().readAllBytes();
             String path = asked.getRequestURI().getPath();
             String said = "OPTIONS".equals(asked.getRequestMethod()) ? "" : path.endsWith("/statements")
-                    ? "{\"statementHandle\":\"whole\"}" : path.endsWith("/whole") ? "{\"statementHandles\":[\"last\"],\"data\":[]}"
+                    ? "{\"statementHandles\":[\"last\"],\"data\":[]}"
                     : "{\"resultSetMetaData\":{\"partitionInfo\":[{}],\"rowType\":[" + described("text", "fixed", "boolean",
                             "fixed", "fixed", "fixed", "fixed") + "]},"
                             + "\"data\":[[\"TRADE\",\"1\",\"false\",\"3\",\"3\",\"0\",\"0\"]]}";

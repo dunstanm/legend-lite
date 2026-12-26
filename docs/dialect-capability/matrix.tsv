@@ -608,9 +608,9 @@ Snowflake	Snowflake	call	SHA1	spelled	sha1		1
 Snowflake	Snowflake	call	SHA256	emulated	SHA2(…, 256)		1
 Snowflake	Snowflake	call	RANDOM	emulated	(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)		0
 Snowflake	Snowflake	call	EXTRACT	emulated	extract		24
-Snowflake	Snowflake	call	TODAY	emulated	keptText: CAST(SYSDATE() AS DATE)current_date		0
-Snowflake	Snowflake	call	NOW	emulated	keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
-Snowflake	Snowflake	call	CLOCK	emulated	keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
+Snowflake	Snowflake	call	TODAY	emulated	anySession: CAST(SYSDATE() AS DATE)current_date		0
+Snowflake	Snowflake	call	NOW	emulated	anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
+Snowflake	Snowflake	call	CLOCK	emulated	anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
 Snowflake	Snowflake	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Snowflake	Snowflake	call	MAKE_DATE	spelled	date_from_parts		2
 Snowflake	Snowflake	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10

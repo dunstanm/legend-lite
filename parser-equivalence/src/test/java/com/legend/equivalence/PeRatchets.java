@@ -331,7 +331,11 @@ public final class PeRatchets {
                     + " of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user 2026-12-25): its"
                     + " model of a materialized view that reads a file, a ###Lakehouse ingest and a Deployment, lite's own"
                     + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
-                    + " LITE-DESIGN-lakehouse)");
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java 0 -> 1 (2026-12-26,"
+                    + " step 1 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its model of"
+                    + " classes over the tables a test loads on the account, plain Legend, whose package, schema and"
+                    + " connection are each a %s the test fills, which the reference parser cannot read");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
