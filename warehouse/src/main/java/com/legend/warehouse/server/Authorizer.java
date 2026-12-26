@@ -61,10 +61,15 @@ final class Authorizer {
      * {@code format_type} a type's name ({@code duckdb_types}) and {@code get_block_size} a database's block size,
      * so whether it is attached ({@code pragma_database_size}). DuckDB 1.5.5 had all four, admitted until #405's
      * audit 4 (2026-12-20); ReaderFunctionsTest fails on any macro of DuckDB's that reads a relation and is not here.
+     *
+     * <p>And two that tell what DuckDB knows beyond the reader's rows: {@code stats} a column's smallest and largest
+     * value over the whole table behind a view, and {@code json_serialize_plan} the plan of a query given as text,
+     * which names the columns of any table and shows whether a condition on them can hold.
      */
     static final Set<String> DENIED_FUNCTIONS = Set.of(
             "sleep_ms", "pg_sleep", "nextval", "currval", "setval", "setseed", "current_setting", "write_log",
-            "index_key", "pg_get_viewdef", "pg_get_constraintdef", "format_type", "get_block_size");
+            "index_key", "pg_get_viewdef", "pg_get_constraintdef", "format_type", "get_block_size", "stats",
+            "json_serialize_plan");
     /**
      * The kinds (a {@code "type"} outside an expression) a reader's SELECT may contain: query nodes,
      * table references, modifiers, sort directions and type details. Anything else is denied.

@@ -39,7 +39,9 @@ import org.junit.jupiter.api.Test;
  * but what that statement was granted. One that sets state (a sequence, the random seed, the log), waits, or reads a
  * setting, a table or an index by a name in its arguments is in {@link Authorizer#DENIED_FUNCTIONS}; so is a macro of
  * DuckDB's whose body calls one of those or reads a relation, which the reader's check never sees (it sees the
- * macro's name). The last two are read here from DuckDB's own parse of each macro, so a new one fails here.
+ * macro's name). The last two are read here from DuckDB's own parse of each macro, so a new one fails here; and every
+ * function a reader may call is called here, over rows and a table the reader may not read, so one that tells of them
+ * fails here too.
  */
 class ReaderFunctionsTest {
 
@@ -55,7 +57,6 @@ class ReaderFunctionsTest {
             Map.entry("current_transaction_id", "the reader's own transaction's number"),
             Map.entry("current_connection_id", "the reader's own connection's number"),
             Map.entry("error", "raises the reader's own message"),
-            Map.entry("stats", "what DuckDB knows of an expression of the reader's own statement"),
             Map.entry("vector_type", "how DuckDB holds a value of the reader's own statement"),
             // the warehouse's own, registered on its database (AuthenticatedUser): never folded, so DuckDB calls it
             // a side effect
@@ -151,6 +152,86 @@ class ReaderFunctionsTest {
         assertEquals(Set.of("duckdb_views"), macros.get("pg_get_viewdef").reads(), "pg_get_viewdef's body, read");
         assertEquals(Map.of(), reading, "DuckDB's own scalar macros reading a relation the reader's grants never see"
                 + " (the check sees a macro's name): deny each in Authorizer.DENIED_FUNCTIONS");
+    }
+
+    /**
+     * Every function the check lets a reader call, called: with a column of a view that holds the reader's rows alone,
+     * and with the name of a table and the text of a query the reader may not read. None answers, or raises, anything
+     * of the hidden rows or of the hidden table's columns. A function is known here by what it does, not by its name.
+     */
+    @Test
+    void noFunctionTellsAReaderOfARowOrATableTheyMayNotRead() throws Exception {
+        try (Database system = Database.open(null); Database own = Database.open(null);
+                Conn owner = own.connect(Statements.SERVER); Conn carol = own.connect("carol")) {
+            for (String sql : List.of(
+                    "CREATE SCHEMA desk",
+                    "CREATE TABLE hidden AS SELECT CASE i % 2 WHEN 0 THEN 'carol' ELSE 'XSECRETX' END AS TRADER,"
+                            + " CASE i % 2 WHEN 0 THEN i ELSE 8675309000000 + i END AS QTY, i AS HIDDENCOL"
+                            + " FROM range(100) r(i)",
+                    "CREATE VIEW desk.mine AS SELECT TRADER, QTY FROM hidden"
+                            + " WHERE TRADER = system.main.authenticated_user()")) {
+                owner.execute(sql).close();
+            }
+            Grants grants = new Grants(system);
+            grants.grantSelect(new Grants.Grant("memory", "desk", "", "carol"));
+            Authorizer authorizer = new Authorizer(grants, Authorizer.builtins(owner));
+            Map<String, String> told = new TreeMap<>();
+            int answered = 0;
+            for (List<Json.Node> f : rows("SELECT function_name, max(least(len(parameters), 3)),"
+                    + " bool_or(len(parameters) > 3 OR varargs IS NOT NULL) FROM duckdb_functions() WHERE internal"
+                    + " AND function_type IN ('scalar', 'macro', 'aggregate') GROUP BY function_name")) {
+                String name = text(f.get(0));
+                int most = Integer.parseInt(text(f.get(1)));
+                if (!name.matches("[a-z_0-9]+") || !readerMay(authorizer, carol, name)) continue;
+                // one with optional parameters, or any number of them, takes fewer than DuckDB lists
+                for (int n = ((Json.Bool) f.get(2)).value() ? 1 : most; n <= most; n++) {
+                    for (String arguments : arguments(n)) {
+                        String sql = "SELECT CAST(" + name + "(" + arguments + ") AS VARCHAR) FROM desk.mine AS x LIMIT 2";
+                        String answer;
+                        try (Result r = carol.execute(sql)) {
+                            answer = Collect.json(r, 2).toString();
+                            answered++;
+                        } catch (Exception e) {
+                            answer = String.valueOf(e.getMessage());
+                        }
+                        if (answer.contains("XSECRETX") || answer.contains("86753090000")
+                                || answer.contains("HIDDENCOL") && !sql.contains("HIDDENCOL")) {
+                            told.putIfAbsent(name, sql + " -> " + answer);
+                        }
+                    }
+                }
+            }
+            assertTrue(answered > 2000, "calls that answered: " + answered);
+            assertEquals(Map.of(), told, "functions that tell a reader of rows or tables they may not read: deny each in"
+                    + " Authorizer.DENIED_FUNCTIONS");
+        }
+    }
+
+    /** Whether the check lets a reader call {@code name}. */
+    private static boolean readerMay(Authorizer authorizer, Conn reader, String name) throws Exception {
+        try {
+            authorizer.check(reader, "SELECT " + name + "(1)", "memory", "carol");
+            return true;
+        } catch (Authorizer.Denied e) {
+            return false;
+        }
+    }
+
+    /** {@code n} arguments, each way: the reader's own columns, a hidden table's name, the text of a query of it. */
+    private static List<String> arguments(int n) {
+        if (n == 0) return List.of("");
+        List<String> out = new ArrayList<>();
+        for (String first : List.of("x.TRADER", "x.QTY", "[x.TRADER]", "'hidden'", "'SELECT * FROM hidden'")) {
+            if (n == 1) out.add(first);
+            else for (String rest : List.of("x.TRADER", "1", "true", "'HIDDENCOL'")) {
+                out.add(first + (", " + rest).repeat(n - 1));
+            }
+        }
+        return out;
+    }
+
+    private static String text(Json.Node n) {
+        return n instanceof Json.Str s ? s.value() : String.valueOf(n);
     }
 
     /**

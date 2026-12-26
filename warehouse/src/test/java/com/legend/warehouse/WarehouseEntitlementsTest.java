@@ -152,6 +152,12 @@ class WarehouseEntitlementsTest {
                 "SELECT pg_get_constraintdef(0)",
                 "SELECT format_type(0, 0)",
                 "SELECT get_block_size('memory')",
+                // a column's smallest and largest value over the whole table; a plan, of a query named in a string
+                "SELECT stats(amount) FROM my_orders",
+                "SELECT amount.stats() FROM my_orders",
+                "SELECT system.main.stats(amount) FROM my_orders",
+                "SELECT json_serialize_plan('SELECT * FROM secret')",
+                "SELECT json_serialize_plan('SELECT s FROM secret WHERE length(s) > 5', optimize := true)",
                 "GRANT SELECT ON secret TO carol",
                 "CREATE ROLE mine",
                 "GRANT analysts TO dave",
