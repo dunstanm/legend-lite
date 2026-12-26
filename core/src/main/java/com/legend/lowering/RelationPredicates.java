@@ -316,7 +316,11 @@ final class RelationPredicates {
             // Class-arm L4441) — never a serialized graph or list carrier.
             boolean isNot = Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_NOT_EMPTY);
             return (lw, call) -> {
-                SqlExpr ex = new SqlExpr.Exists(lw.relation(call.args().get(0)));
+                SqlSelect rows = lw.relation(call.args().get(0));
+                // (a star reads no more than a literal, a distinct's rows are its columns', and an aggregate without
+                // keys is one row whatever it reads)
+                SqlExpr ex = new SqlExpr.Exists(rows.projections().isEmpty() || rows.distinct()
+                        || Fold.aggregatesWithoutKeys(rows) ? rows : Lowerer.select1(rows));
                 return isNot ? ex : SqlExpr.Call.of(SqlFn.NOT, ex);
             };
         }

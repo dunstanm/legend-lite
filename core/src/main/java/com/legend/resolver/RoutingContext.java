@@ -116,6 +116,8 @@ final class RoutingContext {
             } else if (cur instanceof com.legend.compiler.spec.typed
                     .TypedPropertyAccess n) {
                 cur = n.source();
+            } else if (cur instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess n) {
+                cur = n.source();
             } else if (cur instanceof TypedNativeCall n
                     && !n.args().isEmpty()) {
                 cur = n.args().get(0);
