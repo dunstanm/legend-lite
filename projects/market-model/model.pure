@@ -216,17 +216,27 @@ function market_model::solver::parts(at: Relation<(SB:Integer[1], SK:Integer[1],
     ->project(~[B: e|$e.B, I: e|$e.I, F: e|$e.F, PAYS: e|$e.C0->toOne() + ($e.C1->toOne() * $e.Q), ON_QUOTE: e|$e.C1->toOne(), D: e|exp($e.LOG)])
 }
 
-// One step of every block not yet done: each point moves by the inverse kept (FIT_INVERSE) times what its block's
-// equations are out by. The inverse is the one the fit before left, not this round's, so this is a chord step and not
-// Newton's own; mixed with the step before (Anderson's, one back), it converges a little slower than Newton and needs no
-// inverse a round. A block is DONE (1) when its largest step is within `tol` AND no equation of it was out before it by
-// more than `within`, AS A RATE: what the equation is out by over what it moves with its quote, which is how far the
-// quoted swap's own rate is from its quote, whatever its notional or currency. A small step off a stale inverse is not an
-// answer. -1 where a step is no number; -2 where the block has not an equation for each of its points.
-function market_model::solver::step(st: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1], model: String[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+// Each block's equations at these zero rates: what each equation is out by (SUM) and what it moves by per unit of its quote (A).
+function market_model::solver::residuals(at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1], model: String[1]): Relation<(B:Integer[1], I:Integer[1], SUM:Float[1], A:Float[1])>[1]
 {
-  let out = market_model::solver::parts($st->project(~[SB: r|$r.B, SK: r|$r.K, SV: r|$r.V]), $model)
-    ->groupBy(~[B, I], ~[SUM: r|$r.PAYS * $r.D : y|$y->plus(), A: r|$r.ON_QUOTE * $r.D : y|$y->plus()]);
+  market_model::solver::parts($at, $model)
+    ->groupBy(~[B, I], ~[SUM: r|$r.PAYS * $r.D : y|$y->plus(), A: r|$r.ON_QUOTE * $r.D : y|$y->plus()])
+}
+
+// One step of every block not yet done, over a caller-supplied residual function (B, I, SUM, A). Only the residual is
+// passed in; the kept inverse (MM_FIT_INVERSE) and the Jacobian functions remain table-backed, and A scales the residual
+// as a rate. Each point moves by MM_FIT_INVERSE times what its block's equations are out by (SUM). The inverse is the
+// one the fit before left, not this round's, so this is a chord step and not Newton's own; mixed with the step before
+// (Anderson's, one back), it converges a little slower than Newton and needs no inverse a round. A block is DONE (1)
+// when its largest step is within `tol` AND no equation of it was out before it by more than `within`, AS A RATE: what
+// the equation is out by over what it moves with its quote (A), which is how far the quoted swap's own rate is from its
+// quote, whatever its notional or currency. A small step off a stale inverse is not an answer. -1 where a step is no
+// number; -2 where the block has not an equation for each of its points.
+function market_model::solver::stepWith(st: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1],
+    evaluate: Function<{Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1]->Relation<(B:Integer[1], I:Integer[1], SUM:Float[1], A:Float[1])>[1]}>[1],
+    model: String[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  let out = $evaluate->eval($st->project(~[SB: r|$r.B, SK: r|$r.K, SV: r|$r.V]));
   let move = $out
     ->join(#>{market_model::Store.MM_FIT_INVERSE}#->filter(m|$m.MODEL_ID == $model)->project(~[HB: h|$h.B, HK: h|$h.K, HI: h|$h.I, H: h|$h.H]), JoinKind.INNER, {f, h|($f.B == $h.HB) && ($f.I == $h.HI)})
     ->groupBy(~[HB, HK], ~P: r|0.0 - ($r.H * $r.SUM) : y|$y->plus());
@@ -256,6 +266,12 @@ function market_model::solver::step(st: Relation<(B:Integer[1], K:Integer[1], V:
       OUT: r|$r.OUTB->toOne()]);
 }
 
+// One step of every block not yet done, over MM_FIT_PART's equations.
+function market_model::solver::step(st: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1], model: String[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  market_model::solver::stepWith($st, {at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1] | market_model::solver::residuals($at, $model)}, $model, $tol, $within)
+}
+
 // Where a fit of these markets starts: their knots as they stand.
 function market_model::solver::started(markets: String[*], model: String[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
 {
@@ -274,25 +290,43 @@ function market_model::solver::answered(ended: Relation<(B:Integer[1], K:Integer
       DONE: r|if($r.HB->isEmpty() || ($r.LAST->toOne() == 0), |-2, |if($r.HMAX->toOne() == 0.0, |-2, |$r.DONE)), STEP: r|$r.STEP, RESIDUAL: r|$r.OUT]);
 }
 
+// THE FIT over a caller-supplied residual function, from `start`, inside one recursion. Only the residual is passed in;
+// MM_FIT_INVERSE is still read from the store. A block that has not converged after `cap` rounds is answered as it then
+// is, not DONE: it is for the caller to refuse it.
+function market_model::solver::fittedWith(start: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1],
+    evaluate: Function<{Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1]->Relation<(B:Integer[1], I:Integer[1], SUM:Float[1], A:Float[1])>[1]}>[1],
+    model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]
+{
+  let walked = meta::legend::lite::recurse($start, st|market_model::solver::stepWith($st->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $evaluate, $model, $tol, $within));
+  market_model::solver::answered($walked, $model, $cap);
+}
+
 // THE FIT of these markets' curves, from their knots as they stand: each point's zero rate, the rounds its block took, and
 // whether it converged. A block that has not after `cap` rounds is answered as it then is, not DONE: it is for the caller to
 // refuse it.
 function market_model::solver::fitted(markets: String[*], model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]
 {
-  let walked = meta::legend::lite::recurse(market_model::solver::started($markets, $model), st|market_model::solver::step($st->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $model, $tol, $within));
-  market_model::solver::answered($walked, $model, $cap);
+  market_model::solver::fittedWith(market_model::solver::started($markets, $model), {at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1] | market_model::solver::residuals($at, $model)}, $model, $cap, $tol, $within);
 }
 
-// THE SAME FIT WITH NO RECURSION, a round a statement: the state is kept in a table (FIT_STATE) between them. A step stops
-// answering a block once it is done or at its cap, so `cap` of these rounds are the recursion's rounds exactly: the same
-// steps, of the same blocks, in the same order. For a database whose recursion takes no sums or windows.
-function market_model::solver::round(model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+// THE SAME FIT WITH NO RECURSION, a round a statement, over a caller-supplied residual function: the state is kept in a
+// table (MM_FIT_STATE) between them. A step stops answering a block once it is done or at its cap, so `cap` of these
+// rounds are the recursion's rounds exactly: the same steps, of the same blocks, in the same order. For a database
+// whose recursion takes no sums or windows.
+function market_model::solver::roundWith(evaluate: Function<{Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1]->Relation<(B:Integer[1], I:Integer[1], SUM:Float[1], A:Float[1])>[1]}>[1],
+    model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
 {
   let state = #>{market_model::Store.MM_FIT_STATE}#->filter(m|$m.MODEL_ID == $model)->select(~[B, K, V, VP, PP, IT, DONE, STEP, OUT]);
-  let stepped = market_model::solver::step($state->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $model, $tol, $within);
+  let stepped = market_model::solver::stepWith($state->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $evaluate, $model, $tol, $within);
   // a block the step did not answer (done, at its cap, or with no equation) stays as it is: the table is made whole
   $stepped->concatenate($state->join($stepped->select(~[B, K])->rename(~B, ~XB)->rename(~K, ~XK), JoinKind.LEFT, {s, x|($s.B == $x.XB) && ($s.K == $x.XK)})
     ->filter(s|$s.XB->isEmpty())->select(~[B, K, V, VP, PP, IT, DONE, STEP, OUT]));
+}
+
+// THE SAME FIT WITH NO RECURSION, a round a statement, over MM_FIT_PART's equations.
+function market_model::solver::round(model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  market_model::solver::roundWith({at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1] | market_model::solver::residuals($at, $model)}, $model, $cap, $tol, $within)
 }
 
 function market_model::solver::fittedByRounds(model: String[1], cap: Integer[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]

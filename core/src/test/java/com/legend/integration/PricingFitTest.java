@@ -339,6 +339,48 @@ class PricingFitTest {
         }
     }
 
+    /**
+     * Checks that a concrete-typed residual function passes through {@code stepWith}, {@code roundWith} (DuckDB and Postgres),
+     * and {@code fittedWith} ({@code recurse}, DuckDB) with no {@code MM_FIT_PART}/{@code WEIGHT}/{@code TERM} rows, and that
+     * {@code door.Parse} emits the {@code functionType} wire shape for the project. Only the residual is passed; the diagonal
+     * approximate inverse is seeded directly in {@code MM_FIT_INVERSE} (with contraction factors 0.25 and 0.0 at the roots).
+     */
+    @Test
+    void theGenericSolverTakesACustomResidualFunctionAndSurvivesTheProtocol() throws Exception {
+        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
+        String fullModel = model(LaneFloor.backend(), "");
+        assertTrue(com.legend.door.Parse.documentJson(fullModel, false).contains("\"_type\":\"functionType\""),
+                "documentJson must emit lite's functionType shape");
+        assertTrue(com.legend.door.Parse.elementsJson(fullModel, null).contains("\"_type\":\"functionType\""),
+                "elementsJson must emit lite's functionType shape");
+
+        String customResidual = "{at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1] | "
+                + "$at->project(~[B: r|$r.SB, I: r|$r.SK, SUM: r|exp($r.SV) - if($r.SK == 1, |1.5, |2.0), A: r|1.0])}";
+        try (Desk desk = new Desk(fitted(s -> s))) {
+            desk.run("#TDS\nB:Integer, K:Integer, I:Integer, H:Float\n1,1,1,0.5\n1,2,2,0.5\n#"
+                    + "->extend(~MODEL_ID: r|'" + MODEL + "')->write(#>{market_model::Store.MM_FIT_INVERSE}#)");
+            String start = "#TDS\nB:Integer, K:Integer, V:Float, VP:Float, PP:Float, IT:Integer, DONE:Integer, STEP:Float, OUT:Float\n"
+                    + "1,1,0.2,0.2,0.0,0,0,0.0,0.0\n1,2,0.5,0.5,0.0,0,0,0.0,0.0\n#";
+            desk.run(start + "->extend(~MODEL_ID: r|'" + MODEL + "')->write(#>{market_model::Store.MM_FIT_STATE}#)");
+            for (int round = 0; round < 20; round++) {
+                desk.run("market_model::solver::roundWith(" + customResidual + ", '" + MODEL + "', 20, 1.0e-12, 1.0e-10)"
+                        + "->extend(~MODEL_ID: r|'" + MODEL + "')->merge(#>{market_model::Store.MM_FIT_STATE}#, ~[MODEL_ID, B, K])");
+            }
+            desk.fill("market_model::Store.MM_FIT_RESULT", "market_model::solver::fittedByRounds('" + MODEL + "', 20)");
+            assertEquals(List.of("1"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"));
+            Map<String, Double> roots = desk.numbers("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[K, VALUE])");
+            assertEquals(Math.log(1.5), roots.get("1"), 1e-10);
+            assertEquals(Math.log(2.0), roots.get("2"), 1e-10);
+
+            if (LaneFloor.backend().name().equals("duckdb")) {
+                Map<String, Double> recursed = desk.numbers("market_model::solver::fittedWith(" + start + ", " + customResidual
+                        + ", '" + MODEL + "', 20, 1.0e-12, 1.0e-10)->select(~[K, VALUE])");
+                assertEquals(roots.get("1"), recursed.get("1"), 1e-12);
+                assertEquals(roots.get("2"), recursed.get("2"), 1e-12);
+            }
+        }
+    }
+
     /** {@code pricing/sizes.tsv} pins the characters of the fit's statements on each database, and they only go down. */
     @Test
     void itsSqlOnlyGetsShorter() throws Exception {
