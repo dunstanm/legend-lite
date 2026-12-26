@@ -40,8 +40,6 @@
 # own_corpus.rejected:src/test/java/com/legend/server/CommandRunTest.java 0 -> 1, a new test file (2026-12-25, the same step): its one model, a template whose view's function, further ingests and database file are each a %s the test fills; the same declared grammar
 # own_corpus.rejected:src/test/java/com/legend/planner/AutoTriggerTest.java 1 -> 2 (2026-12-25, a batch's document, step 4 of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user 2026-12-25): a second model, a template as the first, whose ingests name the class of what a batch says of itself; lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 # own_corpus.rejected:src/test/java/com/legend/parser/LakehouseIngestTest.java 2 -> 3 (2026-12-25, the same step): a model whose ingest names that class by its bare name, the name a %s the test fills; the same declared grammar
-# own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 2 -> 3 and RefreshCommandTest.java 0 -> 1 (2026-12-26, the same step): a model each, whose ingest names that class and whose Deployment lands it, for the commands' --attributes; the same declared grammar
-# own_corpus.rejected:src/test/java/com/legend/server/RefreshCommandTest.java 1 -> 2 (2026-12-26, an ingest's barrier, the same step): a model whose ingest has one, for refresh --ignore-barrier; the same declared grammar
 # own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22, the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 # own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command, whose model is several files): a class no parser reads, for the test that its refusal names the file it is in
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes each of legend-engine's semi-structured tests as a Pure function round the test's own names and data, so the pieces in its text are no program alone; the parser reads each whole when it runs
@@ -743,6 +741,8 @@ own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/server/LiteV1PlanningTest.java	13
 
+own_corpus.matched:src/test/java/com/legend/server/LoadCommandTest.java	1
+
 own_corpus.matched:src/test/java/com/legend/server/ModelChangesRequestsAreClosedTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/ModelChangesTest.java	5
@@ -1185,7 +1185,7 @@ own_corpus.rejected:src/test/java/com/legend/server/CreateClassServiceTest.java	
 
 own_corpus.rejected:src/test/java/com/legend/server/CreateClassTest.java	1
 
-own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java	3
+own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/ModelTextInjectionFuzzTest.java	2
 
@@ -1196,8 +1196,6 @@ own_corpus.rejected:src/test/java/com/legend/server/PostgresArmTest.java	2
 own_corpus.rejected:src/test/java/com/legend/server/PureLspServerTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/PureV1ApiTest.java	2
-
-own_corpus.rejected:src/test/java/com/legend/server/RefreshCommandTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/server/ServerSourceFenceTest.java	1
 

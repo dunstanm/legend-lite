@@ -125,10 +125,8 @@ class RefreshCommandTest {
     /** What the batch says of itself is the command's {@code --attributes}, held to the class the views' ingest names. */
     @Test
     void aRefreshSaysWhatItsBatchIs() throws Exception {
+        file("model/info.pure", "Class desk::Info { day: StrictDate[1]; }");
         file("model/noted.pure", """
-                ###Pure
-                Class desk::Info { day: StrictDate[1]; }
-
                 ###Lakehouse
                 Ingest desk::Noted batchAttributesType=desk::Info
                 [ SEEN( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
