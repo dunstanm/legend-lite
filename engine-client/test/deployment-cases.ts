@@ -10,6 +10,7 @@ import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import type { RunAnswer } from '../src/doors/command-run.ts';
 import { heldFile, type HeldFile, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
 import type { PlanRows } from '../src/plan-runner.ts';
+import type { CommandRows } from '../src/doors/runs.ts';
 import type { PlanText } from '../src/planned-sql.ts';
 import type { DeploymentSource } from '../src/planner-sources.ts';
 
@@ -47,7 +48,7 @@ export const TWO = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n';
 /** An empty database of a case's own, reached by one of the page's doors. */
 export interface Place {
   /** A command given to the door whole. */
-  command(deployment: string, command: PageCommand): Promise<RunAnswer<PlanRows>>;
+  command(deployment: string, command: PageCommand): Promise<RunAnswer<CommandRows>>;
   /** A command's plan, and the files its run is handed. */
   run(plan: PlanText, files: readonly HeldFile[]): Promise<PlanRows>;
   rows(sql: string): Promise<readonly (readonly unknown[])[]>;
@@ -59,7 +60,7 @@ const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
   (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
 
 /** What a step's command answers, given to the door as a page gives it. */
-async function answer(at: Place, planner: DeploymentSource, deployment: string, command: Step['command']): Promise<RunAnswer<PlanRows>> {
+async function answer(at: Place, planner: DeploymentSource, deployment: string, command: Step['command']): Promise<RunAnswer<CommandRows>> {
   if (!('load' in command)) return at.command(deployment, command);
   const { files, ...asked } = command.load;
   const file = (f: CaseFile, text = f.text): PageFile => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, text) });
@@ -71,7 +72,7 @@ async function answer(at: Place, planner: DeploymentSource, deployment: string, 
 }
 
 /** What the run went on to is what the step says: what each answered, or words its failure holds. */
-function wentOn(went: RunAnswer<PlanRows>['next'], step: Step): void {
+function wentOn(went: RunAnswer<CommandRows>['next'], step: Step): void {
   assert.deepEqual(went.map((n) => n.name), (step.next ?? []).map((n) => n.name), step.says);
   for (const [i, n] of went.entries()) {
     const says = step.next![i]!;

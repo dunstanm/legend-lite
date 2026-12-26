@@ -30,7 +30,11 @@ public final class ResolvedNames {
     /** Whether the call is written with a full name, which is its own one referent: what a read asked of every
      *  call the typer types tests, so that it reads the name in place and makes no list of it. */
     public static boolean full(AppliedFunction af) {
-        return af.function().contains("::");
+        return full(af.function());
+    }
+
+    public static boolean full(String function) {
+        return function.contains("::");
     }
 
     /** Whether the call names a declared native among its referents — not a form with no signature, a user
@@ -56,30 +60,39 @@ public final class ResolvedNames {
         return referents(af).contains(fqn);
     }
 
+    /** {@link #names(AppliedFunction, String)} of a call known by its names alone. */
+    public static boolean names(String function, List<String> referents, String fqn) {
+        return full(function) ? function.equals(fqn) : referents.contains(fqn);
+    }
+
     /** The language form a call IS (build rebuild Phase 3): the form owning a full name the call resolves to (its
      *  referents: the exact FQN, or a bare name's — beside a referent no form owns, the argument types decide:
      *  ReceiverOwnedFunctions). A full name no form owns is read as written (the lite desugar's exact spellings); a bare
      *  name with no referent at all, by its spelling — the form's own syntax; a bare name whose referents no form owns
      *  is no form, whatever its spelling. */
     public static java.util.Optional<com.legend.platform.CoreFn> form(AppliedFunction af) {
-        if (full(af)) {
+        return form(af.function(), af.referents());
+    }
+
+    /** {@link #form(AppliedFunction)} of a call known by its names alone. */
+    public static java.util.Optional<com.legend.platform.CoreFn> form(String function, List<String> referents) {
+        if (full(function)) {
             // a full name is its own one referent
-            java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(af.function());
+            java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(function);
             if (owner.isPresent()) {
                 return owner;
             }
         } else {
-            List<String> refs = af.referents();
-            for (String fqn : refs) {
+            for (String fqn : referents) {
                 java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(fqn);
                 if (owner.isPresent()) {
                     return owner;
                 }
             }
-            if (!refs.isEmpty() && !refs.contains(af.function())) {
+            if (!referents.isEmpty() && !referents.contains(function)) {
                 return java.util.Optional.empty();
             }
         }
-        return com.legend.platform.CoreFn.of(af.function());
+        return com.legend.platform.CoreFn.of(function);
     }
 }

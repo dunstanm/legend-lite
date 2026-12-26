@@ -375,7 +375,7 @@ gone when the tab is closed or reloaded:
 
 ```ts
 const file = input.files[0];
-await commandInTab(tab, planner, model, 'trades::OnDuckDb', {
+await runsInTab(tab, tab.engine, planner).deploymentRun(model, 'trades::OnDuckDb', {
   load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
 });
 ```

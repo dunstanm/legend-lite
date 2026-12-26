@@ -199,10 +199,10 @@ class CodeShapeGuardrailTest {
             // carry a second render of its chain, computed on the first
             // read and kept — set once, never reassigned after
             "LazyRows.computed",
-            // a LAZY value (2026-12-24, the mapping compile's step 2, docs/designs/2026-12-23-mapping-compile.md): a
-            // set's record read as its function's body written as Pure writes that Pure on the first read and keeps
-            // it -- set once, under the record's own lock, never reassigned after; LazyRows.computed's shape
-            "SetBody.written",
+            // 2026-12-25 (the mapping compile's step 2, PR #601): how many times an expansion wrote to its ledger,
+            // one ledger an expansion. Read before and after one set is expanded: a set whose expansion wrote
+            // nothing is kept for the sets that extend it, which are built from it and so write nothing either
+            "MappingLedger.written",
             // a session's write mark (2026-10-29, the result boundary program's track B, B1b): set when a writing
             // statement is about to run on the session, cleared when its seeds are re-established; the same
             // lifecycle as the session's connection (SessionState lives in a weak map keyed by it). The body
@@ -490,8 +490,10 @@ class CodeShapeGuardrailTest {
             "AnsiSqlRenderer.raiseSites",
             // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md): what a view's or a function's text is
             // written with -- its arguments and its raises' words -- set by keptText and cleared when it returns,
-            // raiseSites' lifecycle: one render at a time per dialect
-            "AnsiSqlRenderer.kept",
+            // raiseSites' lifecycle: one render at a time per dialect; renamed 2026-12-26
+            // (docs/designs/2026-12-26-query-from-anywhere.md: the same field, now set too, and holding none of these,
+            // while a statement that goes to Snowflake alone is written, by renderAlone; no new entry)
+            "AnsiSqlRenderer.stranger",
             // 2026-11-16 (W8 of docs/records/d-plan-2026-11-16.md): the edge's engine receiver's writer, made when it is
             // told the answer before any column (ResultSink.answers) and read after; one answer each
             // (EngineAnswers.execution: gone 2026-12-03, census C35 -- the execution is the answer's, result.Answer)

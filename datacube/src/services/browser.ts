@@ -143,7 +143,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
         // first saved query a page opens by name, never with the grid's start
         projects: () => (projectKeeper ??= lazily(() => import('../../../engine-client/src/doors/project-data.ts')).then(({ ProjectDoor: Keeper }) =>
           new Keeper(inTab, o.planner.projects))),
-        commands: engines.commands,
+        runs: engines.runs,
         engine: o.duckdb.engine,
         live: engines.live,
       },
@@ -177,7 +177,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
 function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>, roads: Roads, warehouse: PageWarehouses): {
   elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
-  commands: LocalEngine['commands'];
+  runs: LocalEngine['runs'];
   readonly live: { serve(source: LiveSource): void };
 } {
   let latest: { readonly model: string; readonly reads: Map<string, Promise<unknown[]>> } | undefined;
@@ -213,7 +213,7 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
       const on = known.get(of)?.rows(of, runtime, how);
       return on?.runner ? on : { planner: o.planner.models.another(model, runtime, how), engine: on?.engine ?? o.duckdb.engine };
     },
-    commands: async (model, deployment) => known.get(model)?.commands(model, deployment),
+    runs: async (model, deployment) => known.get(model)?.runs(model, deployment),
     live: {
       serve: (source) => {
         for (const on of source.on) {
