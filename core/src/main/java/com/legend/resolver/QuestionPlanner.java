@@ -12,6 +12,8 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedGraphFetch;
+import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedMap;
@@ -20,6 +22,8 @@ import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSerialize;
+import com.legend.compiler.spec.typed.TypedSerializeGraph;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedSubQuery;
 import com.legend.compiler.spec.typed.TypedSubst;
@@ -279,7 +283,7 @@ final class QuestionPlanner {
     private TypedSpec answered(TypedSubQuery q, Map<String, Place> row, StoreResolver.Context context) {
         Questions.Places places = Questions.Places.of(q, placesAround);
         TypedSpec over = q.query();
-        List<TypedSpec> lists = Questions.sources(Questions.listOf((TypedNativeCall) over));
+        List<TypedSpec> lists = Questions.sources(Questions.listOf(over));
         if (lists.size() > 1 && Type.asClassType(lists.get(0).info().type()) instanceof Type.ClassType) {
             throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of"
                     + " several lists joined into one, told apart, sorted or cut together, is not supported yet");
@@ -288,12 +292,13 @@ final class QuestionPlanner {
             Hop hop = hopOf(list, row.containsKey(q.of()) ? row.get(q.of()) : enclosing.get(q.of()), q.of(), context);
             // (an object made of another's values: a question about its objects is still asked of the row)
             if (hop == null || sources.asMapped(hop.from().of().of()).over() != null) {
-                return onTheRow.apply(q.filled(), context);
+                return q.filled() instanceof TypedSerialize graph ? held(graph, q.of(), row, context)
+                        : onTheRow.apply(q.filled(), context);
             }
             Rows extent = extentOf(hop.from(), hop.leads(), places);
             String id = EXTENT + fresh.getAsInt();
             extents.put(id, extent);
-            if (Questions.inAnyOrder((TypedNativeCall) q.query())) {
+            if (q.query() instanceof TypedNativeCall c && Questions.inAnyOrder(c)) {
                 inAnyOrder.add(id);
             }
             over = Questions.replaced(over, hop.step(), all(extent.of(), hop.step(), id));
@@ -312,8 +317,73 @@ final class QuestionPlanner {
             placesAround.clear();
             placesAround.addAll(placesBefore);
         }
+        if (answered instanceof TypedSerializeGraph graph && !q.info().multiplicity().isMany()) {
+            answered = graph.ofOne();
+        }
         return places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered), row.keySet(),
                 places)), q.info());
+    }
+
+    /** {@code graph}, of what the row {@code of} holds itself: an object's nodes are the row's own, each read through
+     *  the object, and a list of values is the row's. */
+    private TypedSpec held(TypedSerialize graph, String of, Map<String, Place> row, StoreResolver.Context context) {
+        if (!(graph.source() instanceof TypedGraphFetch fetch)) {
+            return graph.withChildren(List.of(onTheRow.apply(graph.source(), context)));
+        }
+        Place own = row.get(of);
+        Place object = at(fetch.source(), row, context);
+        if (own == null || object == null || object.row() != own.row()) {
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a graph child whose objects its owner's own"
+                    + " record holds is not supported yet");
+        }
+        TypedVariable v = (TypedVariable) own.row();
+        UnaryOperator<TypedLambda> planned = f -> planned((TypedLambda) onTheRow.apply(
+                questions.ofEach(f, enclosing.keySet()), context), own.of(), context);
+        GraphValues values = new GraphValues(fetch.tree().stream().map(t -> through(t, fetch.source(), v)).toList(),
+                fetch.rules() == null ? null : fetch.rules().stream().map(r -> through(r, fetch.source(), v)).toList())
+                .with(planned);
+        return new TypedSerialize(new TypedGraphFetch(v, values.tree(), v.info(), false, fetch.as(), values.rules()),
+                values.tree(), Optional.empty(), graph.info());
+    }
+
+    /** {@code node} of the tree of {@code object}, as a node of the object {@code v} it is read of. */
+    private TypedGraphTree through(TypedGraphTree node, TypedSpec object, TypedVariable v) {
+        TypedLambda f = node.value();
+        if (f != null) {
+            boolean own = GraphEmission.ownObject(f);
+            return node.holding(own ? of(v, v) : through(f, object, v),
+                    own ? node.children().stream().map(t -> through(t, object, v)).toList() : node.children(),
+                    !own || node.rules() == null ? node.rules()
+                            : node.rules().stream().map(r -> through(r, object, v)).toList());
+        }
+        String property = node.property();
+        var declared = ctx.findProperty(((Type.ClassType) Objects.requireNonNull(Type.asClassType(object.info().type())))
+                .fqn(), property).orElseThrow();
+        ExprType info = new ExprType(declared.type(), node.sweep() ? Multiplicity.Bounded.ZERO_MANY
+                : declared.multiplicity());
+        TypedSpec read = node.args().isEmpty() && !node.sweep() ? new TypedPropertyAccess(object, property, info)
+                : new TypedMilestonedAccess(object, property, node.args(), node.sweep(), info);
+        boolean objects = Type.asClassType(info.type()) instanceof Type.ClassType;
+        return TypedGraphTree.of(node.alias() != null ? node.alias() : property, of(v, !objects ? read
+                : new TypedSerialize(new TypedGraphFetch(read, node.children(), info), node.children(),
+                        Optional.empty(), new ExprType(Type.Primitive.STRING, info.multiplicity()))), null, List.of());
+    }
+
+    private static TypedGraphTree.Rule through(TypedGraphTree.Rule r, TypedSpec object, TypedVariable v) {
+        TypedLambda message = r.message();
+        return new TypedGraphTree.Rule(r.id(), r.externalId(), r.level(), r.definer(), through(r.predicate(), object, v),
+                message == null ? null : through(message, object, v));
+    }
+
+    private static TypedLambda through(TypedLambda f, TypedSpec object, TypedVariable v) {
+        return of(v, Substitution.inlineParam(f.body().get(0), f.parameters().get(0), object));
+    }
+
+    /** The function of {@code v} that {@code body} is. */
+    private static TypedLambda of(TypedVariable v, TypedSpec body) {
+        return new TypedLambda(List.of(v.name()), List.of(body), ExprType.one(new Type.FunctionType(
+                List.of(new Type.Param(v.info().type(), v.info().multiplicity())),
+                new Type.Param(body.info().type(), body.info().multiplicity()))));
     }
 
     /** What {@code hop} reads, the objects or the values, of all of {@code rows}. */

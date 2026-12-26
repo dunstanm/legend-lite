@@ -28,6 +28,7 @@ import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedMilestonedAccess;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSerialize;
 import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -141,12 +142,14 @@ final class Questions {
             if (c == source) {
                 return taken(c, enclosing);
             }
-            if (!(c instanceof TypedLambda written) || written.parameters().size() != 1 || !ofOneObject(written)) {
-                return c;
-            }
-            TypedLambda l = apart(written, enclosing);
-            return l.mapChildren(b -> of(ofTheOne(b), Set.of(l.parameters().get(0)), enclosing));
+            return c instanceof TypedLambda f && f.parameters().size() == 1 && ofOneObject(f) ? ofEach(f, enclosing) : c;
         });
+    }
+
+    /** {@code written}, a function of one object, with each question it asks taken out. */
+    TypedLambda ofEach(TypedLambda written, Set<String> enclosing) {
+        TypedLambda l = apart(written, enclosing);
+        return (TypedLambda) l.mapChildren(b -> of(ofTheOne(b), Set.of(l.parameters().get(0)), enclosing));
     }
 
     /** {@code n}, each function it maps over one object that is there applied to it: a list it leads to is then read as
@@ -250,9 +253,11 @@ final class Questions {
             if (ofEach != null) {
                 return of(ofEach, row, enclosing);
             }
-            Set<String> hops = rowsOf(listOf(c), union(row, enclosing));
-            if (hops.size() == 1 && !onTheRow(c, row)) {
-                return asked(c, hops.iterator().next(), row, enclosing);
+        }
+        if (asks(n)) {
+            Set<String> hops = rowsOf(listOf(n), union(row, enclosing));
+            if (hops.size() == 1 && !onTheRow(n, row)) {
+                return asked(n, hops.iterator().next(), row, enclosing);
             }
         }
         if (n instanceof TypedMap m && ofEachObject(m) && hopOf(m.source(), row) != null) {
@@ -296,13 +301,14 @@ final class Questions {
                 ExprType.one(Type.Primitive.BOOLEAN));
     }
 
-    /** Whether {@code c} answers a question about the whole of a list: it takes a list and gives one value. */
-    static boolean asks(TypedNativeCall c) {
-        return listAt(c) >= 0;
+    /** Whether {@code n} answers a question about the whole of a list: a call that takes a list and gives one value, or
+     *  the graph of a list's objects. */
+    static boolean asks(TypedSpec n) {
+        return n instanceof TypedSerialize || n instanceof TypedNativeCall c && listAt(c) >= 0;
     }
 
-    static TypedSpec listOf(TypedNativeCall c) {
-        return c.args().get(listAt(c));
+    static TypedSpec listOf(TypedSpec question) {
+        return question instanceof TypedNativeCall c ? c.args().get(listAt(c)) : StoreResolver.serializedChain(question);
     }
 
     /** Which argument of {@code c} is the list it asks about; -1 where it asks nothing. Whether a value of a list equals
@@ -499,7 +505,7 @@ final class Questions {
 
     /** Whether the row, joined to what the list of {@code q} leads to, answers it: one asked of the value at the end of
      *  a plain to-one path. */
-    private static boolean onTheRow(TypedNativeCall q, Set<String> rows) {
+    private static boolean onTheRow(TypedSpec q, Set<String> rows) {
         TypedSpec list = listOf(q);
         return !(Type.asClassType(list.info().type()) instanceof Type.ClassType)
                 && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
@@ -563,11 +569,12 @@ final class Questions {
     }
 
     /** The question {@code q} about the objects {@code of} leads to, the row's own values it reads taken out. */
-    private TypedSpec asked(TypedNativeCall q, String of, Set<String> row, Set<String> enclosing) {
+    private TypedSpec asked(TypedSpec q, String of, Set<String> row, Set<String> enclosing) {
         Places places = Places.in(q, placesAround);
         TypedSpec list = listOf(q);
-        TypedSpec open = q.mapChildren(c -> c == list ? openedList(withinEach(c), row, places)
-                : opened(c, row, Set.of(), places));
+        TypedSpec open = q instanceof TypedSerialize ? replaced(q, list, openedList(withinEach(list), row, places))
+                : q.mapChildren(c -> c == list ? openedList(withinEach(c), row, places)
+                        : opened(c, row, Set.of(), places));
         TypedSubQuery asked = places.question(of, open, q.info());
         return asked.mapChildren(r -> of(r, row, enclosing));
     }
@@ -768,6 +775,11 @@ final class Questions {
         }
         return Pipelines.isClassDistinct(c) ? new TypedDistinct(rows, List.of(), rows.info())
                 : c.args().size() == 1 && Pure.AT_COLLECTION_SORT.contains(c.callee().id()) ? rows : null;
+    }
+
+    /** The rows {@code values} are, one each, in their order; null where they are no rows. */
+    static @Nullable TypedSpec inOrder(TypedSpec values) {
+        return rowsOf(values) instanceof TypedSpec rows ? inTheirOrder(rows, values) : null;
     }
 
     /** {@code rows}, those of {@code values}, in the order of their values where those are sorted. */

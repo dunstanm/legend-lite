@@ -29,6 +29,7 @@ import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRefusal;
+import com.legend.compiler.spec.typed.TypedSerialize;
 import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -53,7 +54,7 @@ import java.util.function.IntSupplier;
 final class SourceQueries {
 
     /** What this cannot write over the source: a refusal, once a class mapped in Pure is known to be read. */
-    private static final class Cannot extends RuntimeException {
+    static final class Cannot extends RuntimeException {
         private final CatalogFeature feature;
         private final String what;
 
@@ -130,6 +131,7 @@ final class SourceQueries {
     private final Set<TypedLambda> ofSets = new java.util.LinkedHashSet<>();
     /** The reads that lead to objects of another set of the mapping. */
     private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final SourceTrees trees;
 
     private SourceQueries(TypedSpec query, ClassSources sources, AssociationJoins joins, IntSupplier fresh,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
@@ -141,6 +143,7 @@ final class SourceQueries {
         this.sources = sources;
         this.fresh = fresh;
         this.sourceContext = sourceContext;
+        this.trees = new SourceTrees(this, sources);
     }
 
     /** {@code n}, a query that ends in rows or in values, over the source of the set its root class is mapped by; null
@@ -179,7 +182,7 @@ final class SourceQueries {
      *  {@code people} in {@code Firm.all().people->filter(...)}; null where none does. A path to a value is read of the
      *  objects it starts from, but for what leads to the last list of it, where those are cut. */
     private @com.legend.base.Nullable TypedSpec stepOf(TypedSpec n) {
-        TypedSpec from = n.children().get(0);
+        TypedSpec from = n instanceof TypedSerialize ? StoreResolver.serializedChain(n) : n.children().get(0);
         if (n instanceof TypedPropertyAccess) {
             TypedSpec start = from;
             while (Questions.isRead(start)) {
@@ -221,7 +224,7 @@ final class SourceQueries {
 
     /** {@code e}, the line of {@code property}; null where it only passes on a property its source's own set leaves
      *  out, and is as unmapped. One that computes with such a property is refused. */
-    private @com.legend.base.Nullable TypedSpec mapped(ClassSources.PureSet set, String property,
+    @com.legend.base.Nullable TypedSpec mapped(ClassSources.PureSet set, String property,
             @com.legend.base.Nullable TypedSpec e) {
         String out = e == null ? null : sources.leftOut(set, e, sourceContext);
         if (out == null) {
@@ -249,11 +252,11 @@ final class SourceQueries {
 
     // ---- values ----------------------------------------------------------
 
-    private static TypedSpec base(Val v) {
+    static TypedSpec base(Val v) {
         return v instanceof Mapped m ? m.base() : ((Plain) v).n();
     }
 
-    private TypedSpec plain(TypedSpec n, Env env) {
+    TypedSpec plain(TypedSpec n, Env env) {
         Val v = eval(n, env);
         if (v instanceof Mapped m) {
             throw new Cannot("a whole object of " + m.set().classFqn() + " in " + n.getClass().getSimpleName());
@@ -261,7 +264,7 @@ final class SourceQueries {
         return base(v);
     }
 
-    private Val eval(TypedSpec n, Env env) {
+    Val eval(TypedSpec n, Env env) {
         return switch (n) {
             case TypedVariable v -> env.of(v);
             case TypedGetAll g -> env.ofTheSource() ? new Plain(g)
@@ -301,6 +304,7 @@ final class SourceQueries {
                         .toList();
                 yield new Plain(new TypedGroupBy(base, keys, aggs, g.info()));
             }
+            case TypedSerialize s -> new Plain(trees.serialize(s, env));
             case TypedPropertyAccess pa -> {
                 Val of = eval(pa.source(), env);
                 yield led(pa, of, pa.property(), read(of, pa));
@@ -363,7 +367,8 @@ final class SourceQueries {
                 || env.vars().values().stream().anyMatch(v -> datedBy(v, p)) ? unused() : p;
     }
 
-    private String unused() {
+    /** A name for a variable that neither the query nor anything written here uses. */
+    String unused() {
         String name = "_s" + fresh.getAsInt();
         return named.contains(name) ? unused() : name;
     }
@@ -576,14 +581,19 @@ final class SourceQueries {
     /** That {@code property} of {@code objects}, the source's own, is the source's: no association a mapping of
      *  the objects made of it has. */
     private void requireOfTheSource(TypedSpec objects, String property) {
-        if (Type.asClassType(objects.info().type()) instanceof Type.ClassType c && !context.isNone()
-                && sources.ctx().findAssociationOf(c.fqn(), property)
-                        .filter(a -> mappings.stream().anyMatch(m -> joins.linksByProperties(m, a))).isPresent()) {
+        if (Type.asClassType(objects.info().type()) instanceof Type.ClassType c) {
+            requireOfTheSource(c.fqn(), property);
+        }
+    }
+
+    void requireOfTheSource(String classFqn, String property) {
+        if (sources.ctx().findAssociationOf(classFqn, property)
+                .filter(a -> mappings.stream().anyMatch(m -> joins.linksByProperties(m, a))).isPresent()) {
             throw new NotHere();
         }
     }
 
-    private Val read(Mapped m, String property) {
+    Val read(Mapped m, String property) {
         TypedSpec e = m.set().ctor().properties().get(property);
         List<TypedSpec> passed = passed(m.set(), m.at(), property);
         if (e == null) {
@@ -741,7 +751,7 @@ final class SourceQueries {
     /** The dated {@code property} of the objects {@code m}, a dated property of the source passed on, at {@code dates},
      *  written over the source already, or for every version. {@code handedDown}: the source's objects, read at these
      *  dates themselves, hand them on. */
-    private Val at(Mapped m, String property, List<TypedSpec> dates, boolean sweep, boolean handedDown) {
+    Val at(Mapped m, String property, List<TypedSpec> dates, boolean sweep, boolean handedDown) {
         ClassSources.PureSet set = m.set();
         TypedSpec e = set.ctor().properties().get(property);
         if (e instanceof TypedRefusal r) {
@@ -779,7 +789,7 @@ final class SourceQueries {
     }
 
     /** A property {@code set} gives no line is nothing, where it may be: one its class requires is refused. */
-    private Val unmapped(ClassSources.PureSet set, String property) {
+    Val unmapped(ClassSources.PureSet set, String property) {
         if (sources.ctx().findAssociationOf(set.classFqn(), property).isPresent()) {
             throw new NotHere();
         }
@@ -801,7 +811,7 @@ final class SourceQueries {
 
     /** The dates a dated property of the objects {@code set} makes, read at {@code at}, is read at where it names
      *  none: theirs, where its class keeps the same dates. */
-    private List<TypedSpec> passed(ClassSources.PureSet set, List<TypedSpec> at, String property) {
+    List<TypedSpec> passed(ClassSources.PureSet set, List<TypedSpec> at, String property) {
         if (at.isEmpty()) {
             return List.of();
         }
@@ -835,7 +845,7 @@ final class SourceQueries {
     }
 
     /** Which dates the objects of a class keep; null where none. */
-    private @com.legend.base.Nullable MilestoningStrategy datesOf(String classFqn) {
+    @com.legend.base.Nullable MilestoningStrategy datesOf(String classFqn) {
         return Temporal.strategyOf(sources.ctx(), classFqn);
     }
 
@@ -845,7 +855,7 @@ final class SourceQueries {
 
     /** The date {@code property}, one a dated class has of itself, is for the objects {@code m}; null where it is
      *  not such a property of theirs. */
-    private @com.legend.base.Nullable TypedSpec ownDate(Mapped m, String property, ExprType info) {
+    @com.legend.base.Nullable TypedSpec ownDate(Mapped m, String property, ExprType info) {
         var own = datesOf(m.set().classFqn());
         if (!generatedDate(property) || own == null || m.set().ctor().properties().containsKey(property)) {
             return null;
@@ -874,7 +884,7 @@ final class SourceQueries {
         return n.info().multiplicity() instanceof Multiplicity.Bounded b && b.isToOne();
     }
 
-    private static boolean empty(TypedSpec n) {
+    static boolean empty(TypedSpec n) {
         return n instanceof TypedCollection c && c.elements().isEmpty()
                 || n instanceof com.legend.compiler.spec.typed.TypedCast cast && empty(cast.source());
     }

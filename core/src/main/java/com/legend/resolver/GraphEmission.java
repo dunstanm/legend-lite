@@ -82,6 +82,15 @@ final class GraphEmission {
         this.checked = checked;
     }
 
+    /** How a node's objects are written where the resolver wrote their tree: the class they are written as, null for
+     *  their rows' own, and the rules that check them, null for none. */
+    record Written(@com.legend.base.Nullable String classFqn,
+            @com.legend.base.Nullable List<TypedGraphTree.Rule> rules) {
+        static @com.legend.base.Nullable Written of(TypedGraphTree node) {
+            return node.valueClass() == null && node.rules() == null ? null
+                    : new Written(node.valueClass(), node.rules());
+        }
+    }
 
     /**
      * The implicit-serialize tree for a BARE class root: one leaf per
@@ -214,17 +223,9 @@ final class GraphEmission {
     TypedSerializeGraph buildGraphNode(ClassSource cs, TypedSpec pipeline,
             Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
-            ExprType info) {
-        return buildGraphNode(cs, pipeline, slotPrefixes, stripped, rowVar,
-                tree, context, arrayWrap, info, false);
-    }
-
-    TypedSerializeGraph buildGraphNode(ClassSource cs, TypedSpec pipeline,
-            Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
-            List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
-            ExprType info, boolean checked) {
-        return checking(checked ? CheckedObject.root() : null).buildGraphNode0(cs, pipeline, slotPrefixes, stripped,
-                rowVar, tree, context, arrayWrap, info);
+            ExprType info, boolean checked, @com.legend.base.Nullable Written written) {
+        return checking(checked && written == null ? CheckedObject.root() : null).buildGraphNode0(cs, pipeline,
+                slotPrefixes, stripped, rowVar, tree, context, arrayWrap, info, written);
     }
 
     /** THE DEMAND SEAM for a graph node's row (F-O, 2026-09-16): an
@@ -237,6 +238,12 @@ final class GraphEmission {
     private TypedSpec demandAssociationParentKeys(ClassSource cs, TypedSpec pipeline,
             List<TypedGraphTree> tree) {
         for (TypedGraphTree node : tree) {
+            if (node.value() != null) {
+                if (ownObject(node.value())) {
+                    pipeline = demandAssociationParentKeys(cs, pipeline, node.children());
+                }
+                continue;
+            }
             if (node.subTypeFqn() == null
                     && !cs.bindings().containsKey(node.property())
                     && ctx.findAssociationOf(cs.classFqn(), node.property()).isPresent()) {
@@ -256,14 +263,24 @@ final class GraphEmission {
         }
     }
 
+    /** Whether {@code value} is its own object: a node written under a key over the same row. */
+    static boolean ownObject(TypedLambda value) {
+        return value.body().get(0) instanceof TypedVariable v && v.name().equals(value.parameters().get(0));
+    }
+
+    private static TypedSerializeGraph.Child answered(TypedGraphTree node, TypedSerializeGraph.Child child) {
+        return node.defectsOnly() ? new TypedSerializeGraph.Child(child.property(), child.node(), true) : child;
+    }
+
     private TypedSerializeGraph buildGraphNode0(ClassSource cs, TypedSpec pipeline,
             Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
-            ExprType info) {
+            ExprType info, @com.legend.base.Nullable Written written) {
         requireNotMerged(cs);
-        CheckedObject.Checks checks = checked == null ? null
-                : checked.checks(cs, tree, ctx, this::constraintBodies);
+        CheckedObject.Checks checks = checked == null || written != null ? null
+                : checked.checks(cs, tree, ctx, sources::constraintBodies);
         pipeline = demandAssociationParentKeys(cs, pipeline, checks == null ? tree : withReads(tree, checks.read()));
+        final TypedSpec row = pipeline;
         var rowType = Type.requireRelationSchema(pipeline.info().type());
         java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow = v -> new TypedVariable(
                 rowVar, new ExprType(rowType,
@@ -272,6 +289,19 @@ final class GraphEmission {
         List<TypedSerializeGraph.Child> children = new ArrayList<>();
         List<TypedSerializeGraph.SubTypePatch> subTypePatches = new ArrayList<>();
         for (TypedGraphTree node : tree) {
+            if (node.value() != null) {
+                if (ownObject(node.value())) {
+                    TypedSerializeGraph in = buildGraphNode0(cs, row, slotPrefixes, stripped, rowVar, node.children(),
+                            context, false, ExprType.one(rowType), Written.of(node));
+                    children.add(answered(node, new TypedSerializeGraph.Child(node.property(),
+                            new TypedSerializeGraph(in.source(), in.rowVar(), in.leaves(), in.nested(), false, false,
+                                    in.classFqn(), in.info(), true, in.subTypePatches(), null, false,
+                                    in.checkedConstraints(), false, false, null, false))));
+                } else {
+                    held(node, leaves, children);
+                }
+                continue;
+            }
             // ->subType(@X){...}: the subtype VIEW — extracted builder
             if (node.subTypeFqn() != null) {
                 subTypePatches.add(subTypePatch(cs, node, context, rowVar,
@@ -284,8 +314,8 @@ final class GraphEmission {
                                     .isPresent())
                     || isDerivedClassProp(cs, node)
                     || isPlainClassProp(cs, node)) {
-                children.add(of(cs.classFqn(), node, childChecked(cs.classFqn(), node, checks))
-                        .graphChild(cs, node, context, rowVar, rowType, pipeline));
+                children.add(answered(node, of(cs.classFqn(), node, childChecked(cs.classFqn(), node, checks))
+                        .graphChild(cs, node, context, rowVar, rowType, pipeline)));
                 continue;
             }
             TypedSpec binding = cs.bindings().get(node.property());
@@ -465,12 +495,41 @@ final class GraphEmission {
                             new ExprType(fnType,
                                     com.legend.compiler.element.type.Multiplicity.Bounded.ONE))));
         }
-        TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar,
-                leaves, children, arrayWrap, false, cs.classFqn(), info,
-                false, subTypePatches);
+        TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar, leaves, children, arrayWrap, false,
+                written != null && written.classFqn() != null ? written.classFqn() : cs.classFqn(), info, false,
+                subTypePatches);
+        if (written != null && written.rules() != null) {
+            return ruled(node, written.rules());
+        }
         return checks == null ? node : withChecked(node, cs, slotPrefixes, stripped,
                 rowVar, rowType, context, toRow, checks.own(),
                 unwrittenChildren(cs, tree, checks, context, rowVar, rowType, pipeline));
+    }
+
+    /** A node that holds its line's value: a value of the row, or the graph of the objects it leads to. */
+    private void held(TypedGraphTree node, List<TypedFuncCol> leaves, List<TypedSerializeGraph.Child> children) {
+        TypedLambda value = java.util.Objects.requireNonNull(node.value());
+        if (value.body().get(0) instanceof TypedSerializeGraph graph) {
+            children.add(answered(node, new TypedSerializeGraph.Child(node.property(), graph)));
+        } else {
+            leaves.add(new TypedFuncCol(node.property(), value));
+        }
+    }
+
+    /** {@code node}, its objects checked by the rules the resolver wrote over their rows. */
+    private TypedSerializeGraph ruled(TypedSerializeGraph node, List<TypedGraphTree.Rule> rules) {
+        List<TypedSerializeGraph.CheckedConstraint> by = new ArrayList<>();
+        for (TypedGraphTree.Rule r : rules) {
+            TypedLambda message = r.message();
+            by.add(new TypedSerializeGraph.CheckedConstraint(r.id(), r.externalId(),
+                    new TypedFuncCol("constraint$" + r.id(), r.predicate()),
+                    message == null ? null : new TypedFuncCol("constraintMsg$" + r.id(), message),
+                    r.level(), r.definer()));
+        }
+        return new TypedSerializeGraph(node.source(), node.rowVar(), node.leaves(), node.nested(),
+                node.arrayWrap(), node.bareValue(), node.classFqn(), node.info(), node.inlineChild(),
+                node.subTypePatches(), node.typeKeyName(), node.fqTypePath(), by, node.removeNullKeys(),
+                node.removeEmptySets(), node.objectReference(), node.readThroughExecuteValues());
     }
 
     private TypedSerializeGraph withChecked(TypedSerializeGraph node,
@@ -542,15 +601,6 @@ final class GraphEmission {
         return new GraphEmission(ctx, sources, assocMaterial, frame, dispatch, freshVar, object);
     }
 
-    /** A constraint's function and its message's. */
-    private List<com.legend.compiler.spec.CompiledFunction> constraintBodies(
-            com.legend.compiler.element.TypedConstraint constraint) {
-        List<com.legend.compiler.spec.CompiledFunction> out = new ArrayList<>();
-        out.add(sources.compileConstraintFn(constraint.predicateFqn()));
-        constraint.messageFqn().ifPresent(m -> out.add(sources.compileConstraintFn(m)));
-        return out;
-    }
-
     /** {@code tree} with a leaf for each property {@code reads} has and it does not. */
     private static List<TypedGraphTree> withReads(List<TypedGraphTree> tree, ConstraintReads reads) {
         List<TypedGraphTree> out = new ArrayList<>(tree);
@@ -578,7 +628,7 @@ final class GraphEmission {
         }
         ConstraintReads reads = checked.added().copy();
         CheckedObject.declared(classFqn, ctx)
-                .forEach(c -> reads.add(ConstraintReads.of(constraintBodies(c.constraint()))));
+                .forEach(c -> reads.add(ConstraintReads.of(sources.constraintBodies(c.constraint()))));
         return withReads(node.children(), reads);
     }
 
@@ -1346,7 +1396,7 @@ final class GraphEmission {
         childStripped.removeAll(slotPrefixes.keySet());
         TypedSerializeGraph child = at(inside, checked).buildGraphNode0(target, childRel,
                 slotPrefixes, childStripped, childVar,
-                node.children(), context, toMany, childInfo);
+                node.children(), context, toMany, childInfo, Written.of(node));
         return new TypedSerializeGraph.Child(
                 childKey(node, target.classFqn()), child);
     }
@@ -1930,7 +1980,7 @@ final class GraphEmission {
                         .Bounded pb
                 && Integer.valueOf(1).equals(pb.upper()));
         TypedSerializeGraph nodeG = new TypedSerializeGraph(parentPipeline,
-                cs.rowVar(), leaves, nested, many, false, childClass,
+                cs.rowVar(), leaves, nested, many, false, node.valueClass() != null ? node.valueClass() : childClass,
                 rowInfo, true);
         return new TypedSerializeGraph.Child(
                 childKey(node, childClass), nodeG);
@@ -3013,7 +3063,7 @@ final class GraphEmission {
      *  style). A literal argument at the precision it was written, as Pure keeps it; legend-engine's door re-spells the
      *  key in its own text (edge.Presenter#engineKeys). A Float, a Decimal or any other non-literal argument needs an alias
      *  (loud). */
-    private String callKey(TypedGraphTree node) {
+    static String callKey(TypedGraphTree node) {
         StringBuilder k = new StringBuilder(node.property()).append('(');
         for (int i = 0; i < node.args().size(); i++) {
             if (i > 0) {
