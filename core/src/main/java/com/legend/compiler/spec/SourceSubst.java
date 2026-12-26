@@ -287,14 +287,14 @@ public final class SourceSubst {
      * once, and only for a binder that can. */
     private static final class Binder {
         private final Call call;
-        private final Map<String, ValueSpecification> scope;
+        private final java.util.Set<String> scope;
         private final Map<String, String> renamed;
         private final java.util.Collection<String> taken;
         private final java.util.function.Supplier<java.util.Set<String>> readsOf;
         private final java.util.function.Supplier<java.util.Set<String>> insideOf;
         private java.util.@com.legend.base.Nullable Set<String> reads;
 
-        Binder(Call call, Map<String, ValueSpecification> scope, Map<String, String> renamed,
+        Binder(Call call, java.util.Set<String> scope, Map<String, String> renamed,
                 java.util.Collection<String> taken,
                 java.util.function.Supplier<java.util.Set<String>> readsOf,
                 java.util.function.Supplier<java.util.Set<String>> insideOf) {
@@ -319,7 +319,7 @@ public final class SourceSubst {
                 reads = read;
             }
             boolean captures = false;
-            for (String entry : scope.keySet()) {
+            for (String entry : scope) {
                 captures |= read.contains(entry) && call.freeOf(entry).contains(b);
             }
             for (Map.Entry<String, String> e : renamed.entrySet()) {
@@ -343,7 +343,7 @@ public final class SourceSubst {
 
     /** A lambda-body let as a binder over the statements after it. */
     private static ValueSpecification bindLet(ValueSpecification st, String name, Call call,
-            Map<String, ValueSpecification> scope, Map<String, String> renamed,
+            java.util.Set<String> scope, Map<String, String> renamed,
             java.util.Collection<String> taken, java.util.List<ValueSpecification> rest) {
         String bound = new Binder(call, scope, renamed, taken, () -> {
             java.util.Set<String> reads = freeVarsOfBody(rest);
@@ -459,7 +459,7 @@ public final class SourceSubst {
         if (env.isEmpty() && folder == null) {
             return v;
         }
-        return subst(v, env, Map.of(), new Call(env, folder));
+        return subst(v, env.keySet(), Map.of(), new Call(env, folder));
     }
 
     /**
@@ -472,52 +472,54 @@ public final class SourceSubst {
         if (stands.values().stream().allMatch(names -> java.util.Collections.disjoint(names, binders))) {
             return v;
         }
-        Map<String, ValueSpecification> entries = new LinkedHashMap<>();
-        stands.keySet().forEach(name -> entries.put(name, new Variable(name)));
-        return subst(v, entries, Map.of(), new Call(entries, stands));
+        return subst(v, stands.keySet(), Map.of(), new Call(stands));
     }
 
-    /** One {@link #substitute} call: the entries it started with and the
-     * names their values mention free, read ONCE and only when the walk
-     * first meets a binder (most substitutions pass no binder that any
-     * value mentions, and then no value is ever read). */
+    /** One {@link #substitute} or {@link #apart} call: the entries it
+     * started with and the names what each stands for mentions free, read
+     * ONCE and only when the walk first meets a binder (most
+     * substitutions pass no binder that any value mentions, and then no
+     * value is ever read). */
     private static final class Call {
-        private final Map<String, ValueSpecification> entries;
+        private final java.util.Set<String> entries;
+        /** What each entry's variable is replaced by; none where the variables are read where they stand. */
+        private final Map<String, ValueSpecification> values;
+        private final boolean replaces;
         private final @com.legend.base.Nullable PostFold folder;
         private final Map<String, java.util.Set<String>> free;
-        /** Whether each entry's variable stays, only standing for something ({@link SourceSubst#apart}). */
-        private final boolean stays;
         private java.util.@com.legend.base.Nullable Set<String> mentioned;
 
-        Call(Map<String, ValueSpecification> entries, @com.legend.base.Nullable PostFold folder) {
-            this.entries = entries;
+        Call(Map<String, ValueSpecification> values, @com.legend.base.Nullable PostFold folder) {
+            this.entries = values.keySet();
+            this.values = values;
+            this.replaces = true;
             this.folder = folder;
             this.free = new java.util.HashMap<>();
-            this.stays = false;
         }
 
-        /** {@code stands}: by entry, the names its variable stands for. */
-        Call(Map<String, ValueSpecification> entries, Map<String, java.util.Set<String>> stands) {
-            this.entries = entries;
+        /** {@code stands}: by entry, the names what its variable stands for mentions. */
+        Call(Map<String, java.util.Set<String>> stands) {
+            this.entries = stands.keySet();
+            this.values = Map.of();
+            this.replaces = false;
             this.folder = null;
             this.free = new java.util.HashMap<>(stands);
-            this.stays = true;
         }
 
-        /** The free variables of one entry's value. */
+        /** The free variables of what one entry stands for. */
         java.util.Set<String> freeOf(String entry) {
             return free.computeIfAbsent(entry, e -> {
-                ValueSpecification value = entries.get(e);
+                ValueSpecification value = values.get(e);
                 return value == null ? java.util.Set.of() : freeVars(value);
             });
         }
 
-        /** Every name some value mentions free. */
+        /** Every name some entry mentions free. */
         java.util.Set<String> mentioned() {
             java.util.Set<String> m = mentioned;
             if (m == null) {
                 m = new java.util.LinkedHashSet<>();
-                for (String e : entries.keySet()) {
+                for (String e : entries) {
                     m.addAll(freeOf(e));
                 }
                 mentioned = m;
@@ -529,7 +531,7 @@ public final class SourceSubst {
     /** {@code renames}: the binders renamed above this position (a read
      * of one keeps its own position and takes the new name). */
     private static ValueSpecification subst(ValueSpecification v,
-            Map<String, ValueSpecification> env, Map<String, String> renames, Call call) {
+            java.util.Set<String> env, Map<String, String> renames, Call call) {
         PostFold folder = call.folder;
         if (env.isEmpty() && renames.isEmpty() && folder == null) {
             return v;
@@ -537,7 +539,8 @@ public final class SourceSubst {
         ValueSpecification r = switch (v) {
             case Variable var -> {
                 String to = renames.get(var.name());
-                yield to != null ? var.renamed(to) : call.stays ? var : env.getOrDefault(var.name(), var);
+                yield to != null ? var.renamed(to)
+                        : env.contains(var.name()) ? call.values.getOrDefault(var.name(), var) : var;
             }
             case AppliedFunction af -> af.withParameters(
                     af.parameters().stream()
@@ -546,9 +549,9 @@ public final class SourceSubst {
             // the owner class (older JSON's written detail) rides through; the position does not, as before, but
             // where nothing is replaced
             case AppliedProperty ap -> new AppliedProperty(subst(ap.receiver(), env, renames, call), ap.property(),
-                    call.stays ? ap.pos() : null, ap.ownerClass());
+                    call.replaces ? null : ap.pos(), ap.ownerClass());
             case LambdaFunction lf -> {
-                Map<String, ValueSpecification> inner = new LinkedHashMap<>(env);
+                java.util.Set<String> inner = new java.util.LinkedHashSet<>(env);
                 Map<String, String> renamed = new LinkedHashMap<>(renames);
                 lf.parameters().forEach(p -> {
                     inner.remove(p.name());
