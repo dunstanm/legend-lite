@@ -1480,6 +1480,15 @@ const EXAMPLE_BUDGET = 4_000;
 const WIDGET_BUDGET = 465_200;
 const LOADER_BUDGET = 10_000;
 
+/** What a size may be over its budget where it is not measured on Linux x86-64, as every pull request's is: the same files
+ *  gzip to a few bytes more with another platform's zlib.
+ *  2026-12-26, the night's run 51949494111 on main 17851ab6e8: the notebook cube's module is 465,200 on Linux x86-64, its
+ *  whole budget, and 465,206 on Windows, 465,211 on Linux arm64 and 465,217 on macOS. */
+const ELSEWHERE = process.platform === 'linux' && process.arch === 'x64' ? 0 : 50;
+
+/** Whether a gzipped `size` keeps to `budget`. */
+const within = (size: number, budget: number): boolean => size <= budget + ELSEWHERE;
+
 describe('the page loads ECharts only when a chart draws', () => {
   it('esbuild\'s record names every file the bundle wrote, the chunks beside it and no other', () => {
     assert.deepEqual(chunksOf().sort(), readdirSync(CHUNKS).map((f) => join(CHUNKS, f)).sort());
@@ -1525,7 +1534,7 @@ describe('the page loads ECharts only when a chart draws', () => {
       && fetched.has(f));
     assert.ok(chart.length >= 1, 'the chart\'s chunks are found');
     const size = chart.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= CHART_BUDGET, `a first chart fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${CHART_BUDGET.toLocaleString()}`);
+    assert.ok(within(size, CHART_BUDGET), `a first chart fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${CHART_BUDGET.toLocaleString()}`);
   });
 
   it(`a first timeseries tile fetches at most ${TIMESERIES_BUDGET.toLocaleString()} bytes more than the startup and a first chart, gzipped`, () => {
@@ -1551,7 +1560,7 @@ describe('the page loads ECharts only when a chart draws', () => {
     const own = [...fetched].filter((f) => !at.has(f) && !chart.has(f));
     assert.ok(own.length >= 2, 'the timeseries chunks are found');
     const size = own.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= TIMESERIES_BUDGET, `a first timeseries fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${TIMESERIES_BUDGET.toLocaleString()}`);
+    assert.ok(within(size, TIMESERIES_BUDGET), `a first timeseries fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${TIMESERIES_BUDGET.toLocaleString()}`);
   });
 
   it(`batch 3's kinds are chunks of their own, fetched with the first of them: at most ${KINDS_BUDGET.toLocaleString()} bytes more`, () => {
@@ -1566,7 +1575,7 @@ describe('the page loads ECharts only when a chart draws', () => {
         `${f} holds ECharts code a first chart does not fetch, and is fetched by something other than the kinds or the maps`);
     }
     const size = [...kinds, ...shared].reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= KINDS_BUDGET, `batch 3's kinds fetch ${size.toLocaleString()} bytes gzipped, over their budget of ${KINDS_BUDGET.toLocaleString()}`);
+    assert.ok(within(size, KINDS_BUDGET), `batch 3's kinds fetch ${size.toLocaleString()} bytes gzipped, over their budget of ${KINDS_BUDGET.toLocaleString()}`);
   });
 
   it(`ECharts' SVG painter is chunks of its own, fetched with a picture as SVG alone: at most ${SVG_BUDGET.toLocaleString()} bytes`, () => {
@@ -1577,7 +1586,7 @@ describe('the page loads ECharts only when a chart draws', () => {
       for (const f of out.statics) assert.ok(!isSvgPainter(f) || isSvgPainter(importer), `${importer} fetches ${f}, the SVG painter, with itself`);
     }
     const size = painter.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= SVG_BUDGET, `the SVG painter fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${SVG_BUDGET.toLocaleString()}`);
+    assert.ok(within(size, SVG_BUDGET), `the SVG painter fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${SVG_BUDGET.toLocaleString()}`);
   });
 
   it(`batch 5's maps are chunks of their own, fetched with the first of them: at most ${MAPS_BUDGET.toLocaleString()} bytes more`, () => {
@@ -1587,7 +1596,7 @@ describe('the page loads ECharts only when a chart draws', () => {
     // the shapes come with the drawing alone: in no chunk a first chart or batch 3's kinds fetch
     assert.deepEqual(chunksOf().filter((f) => holds(f, 'src/maps/world-110m.ts')).map((f) => isMaps(f)), [true]);
     const size = maps.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= MAPS_BUDGET, `batch 5's maps fetch ${size.toLocaleString()} bytes gzipped, over their budget of ${MAPS_BUDGET.toLocaleString()}`);
+    assert.ok(within(size, MAPS_BUDGET), `batch 5's maps fetch ${size.toLocaleString()} bytes gzipped, over their budget of ${MAPS_BUDGET.toLocaleString()}`);
   });
 
   it(`the options form, a feed's cards and an example page are chunks of their own, each within its budget`, () => {
@@ -1601,8 +1610,8 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.ok(sized('src/ui/chart-feed.ts') > 0, 'a feed\'s cards are a chunk of the bundle');
     const form = sized('src/ui/chart-form.ts');
     const example = sized('src/examples/charts-dashboard.ts');
-    assert.ok(form > 0 && form <= FORM_BUDGET, `the options form is ${form.toLocaleString()} bytes gzipped (budget ${FORM_BUDGET.toLocaleString()})`);
-    assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
+    assert.ok(form > 0 && within(form, FORM_BUDGET), `the options form is ${form.toLocaleString()} bytes gzipped (budget ${FORM_BUDGET.toLocaleString()})`);
+    assert.ok(example > 0 && within(example, EXAMPLE_BUDGET), `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
   });
 
   it(`the desks' offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, no desk's world with it`, () => {
@@ -1618,12 +1627,12 @@ describe('the page loads ECharts only when a chart draws', () => {
       assert.ok(chunksOf().some((f) => holds(f, module)), `${module} is in a chunk of the bundle`);
     }
     const size = fetched.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desks' offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
+    assert.ok(size > 0 && within(size, DESK_OFFER_BUDGET), `the desks' offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
   });
 
   it(`a grid-only page downloads at most ${BUDGET.toLocaleString()} bytes of script, gzipped`, () => {
     const size = startup().reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= BUDGET, `the grid's script is ${size.toLocaleString()} bytes gzipped, over its budget of ${BUDGET.toLocaleString()}`);
+    assert.ok(within(size, BUDGET), `the grid's script is ${size.toLocaleString()} bytes gzipped, over its budget of ${BUDGET.toLocaleString()}`);
   });
 
   it(`the engine page downloads at most ${ENGINE_BUDGET.toLocaleString()} bytes of script, gzipped, and no ECharts`, () => {
@@ -1634,7 +1643,7 @@ describe('the page loads ECharts only when a chart draws', () => {
     // the Pure library's text a chunk of its own, fetched with the first query that calls it (2026-10-27)
     for (const f of files) assert.ok(!holds(f, 'src/pure-library-text.ts', outputs), `${f} carries the Pure library's text`);
     const size = files.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size <= ENGINE_BUDGET,
+    assert.ok(within(size, ENGINE_BUDGET),
       `the engine page's script is ${size.toLocaleString()} bytes gzipped, over its budget of ${ENGINE_BUDGET.toLocaleString()}`);
   });
 });
@@ -1700,7 +1709,7 @@ describe('a notebook\'s cube is one module and its lazy chunks, fetched over the
     // 2a) the module is the app, whose examples and Remote section say in words what DuckDB does with a file
     assert.ok(!/duckdb-wasm|duckdb-(?:browser|base|threads|eh|mvp|coi)\b|AsyncDuckDB/i.test(text), 'the notebook cube runs nothing in the page: no DuckDB-WASM');
     const size = atStart().reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) + gzipSync(readFileSync(styles)).length;
-    assert.ok(size <= WIDGET_BUDGET,
+    assert.ok(within(size, WIDGET_BUDGET),
       `a notebook cube's module is ${size.toLocaleString()} bytes gzipped, over its budget of ${WIDGET_BUDGET.toLocaleString()}`);
   });
 

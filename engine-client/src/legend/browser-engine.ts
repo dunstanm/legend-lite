@@ -12,6 +12,7 @@ import { inRun } from '../run-frame.ts';
 import { runPlanRows } from '../plan-runner.ts';
 import type { ParameterValue } from '../requests.ts';
 import { LiteRefusal, type LiteError } from '../lite-error.ts';
+import type { QuerySource } from '../planner-sources.ts';
 import type { QueryColumn } from '../relation-type.ts';
 // a run's parameter value, as an app hands it to lite's engine (the apps reach the run side through the doors alone)
 export type { ParameterValue } from '../requests.ts';
@@ -116,20 +117,24 @@ export class TabEngine implements LiteEngine {
   queryType(model: string, query: Lambda): Promise<readonly QueryColumn[]> { return this.#planner.queryType(model, query); }
   queryPlan(model: string, query: Lambda, runtime: string): Promise<string> { return this.#planner.queryPlan(model, query, runtime); }
 
-  async queryRun(model: string, query: Lambda, runtime: string, params: Readonly<Record<string, ParameterValue>> = {},
-    signal?: AbortSignal): Promise<LiteAnswer> {
-    // planned outside the run (a run plans nothing: run-frame.ts), then run inside one
-    const plan = await this.#planner.queryPlan(model, query, runtime);
-    const { shape } = stated(plan);
-    const engine = this.#engine;
-    const answered = await inRun('a query', () => runPlanRows(plan, {
-      databaseType: this.#databaseType,
-      // each statement on the engine, its values bound in order, its rows as its decoder read them
-      run: async (statement, values, sites) => rowsOf(await engine.run(statement, 0, signal, values, sites)),
-    }, { parameters: params }));
-    // each column its name and its Pure type, as the server's answer states it (result.TypedRowsWriter)
-    return { shape, columns: (answered?.columns ?? []).map((c) => ({ name: c.name, type: c.type })), rows: answered?.rows ?? [] };
+  queryRun(model: string, query: Lambda, runtime: string, params?: Readonly<Record<string, ParameterValue>>, signal?: AbortSignal): Promise<LiteAnswer> {
+    return queryRunOn(this.#engine, this.#databaseType, this.#planner, model, query, runtime, params, signal);
   }
+}
+
+/** `query/run` on `engine`, a `databaseType`: `query` of `model` planned by `planner`, then its plan run there. */
+export async function queryRunOn(engine: Pick<QueryEngine, 'run'>, databaseType: string, planner: QuerySource, model: string, query: Lambda,
+  runtime: string, params: Readonly<Record<string, ParameterValue>> = {}, signal?: AbortSignal): Promise<LiteAnswer> {
+  // planned outside the run (a run plans nothing: run-frame.ts), then run inside one
+  const plan = await planner.queryPlan(model, query, runtime);
+  const { shape } = stated(plan);
+  const answered = await inRun('a query', () => runPlanRows(plan, {
+    databaseType,
+    // each statement on the engine, its values bound in order, its rows as its decoder read them
+    run: async (statement, values, sites) => rowsOf(await engine.run(statement, 0, signal, values, sites)),
+  }, { parameters: params }));
+  // each column its name and its Pure type, as the server's answer states it (result.TypedRowsWriter)
+  return { shape, columns: (answered?.columns ?? []).map((c) => ({ name: c.name, type: c.type })), rows: answered?.rows ?? [] };
 }
 
 /** A raw result's rows, each its cells in its columns' order. */
