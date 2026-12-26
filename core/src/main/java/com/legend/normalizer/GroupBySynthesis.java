@@ -4,6 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
+import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
@@ -216,14 +217,39 @@ final class GroupBySynthesis {
      * {@code stdDev}, neither an engine dynafunction).
      */
     static boolean isGroupReducer(RelationalOperation.FunctionCall fc) {
-        if (fc.args().size() != 1) {
+        return fc.args().size() == 1 && DynaFn.of(fc.name()).filter(GroupBySynthesis::takesACollection).isPresent();
+    }
+
+    /** What the engine writes over one row's values, though the Pure function of the name takes a collection. */
+    private static final Set<DynaFn> OF_ONE_ROW = Set.of(DynaFn.AND, DynaFn.CAST, DynaFn.CONTAINS, DynaFn.EQUAL,
+            DynaFn.EXISTS, DynaFn.GREATEST, DynaFn.HASH_CODE, DynaFn.IS_EMPTY, DynaFn.IS_NOT_EMPTY, DynaFn.LEAST,
+            DynaFn.MINUS, DynaFn.OR, DynaFn.PLUS, DynaFn.TIMES, DynaFn.TO_ONE, DynaFn.TO_VARIANT);
+
+    /**
+     * Whether {@code op} holds, at any depth, a call the database reduces rows by ({@code sum(T.X)},
+     * {@code joinStrings(T.X, ',')}): its value is then no one row's, in a view with a {@code ~groupBy} or without.
+     */
+    static boolean aggregates(RelationalOperation op) {
+        for (RelationalOperation part : op.descendants()) {
+            if (part instanceof RelationalOperation.FunctionCall call
+                    && DynaFn.of(call.name()).filter(fn -> reducesRows(fn, call.args().size())).isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code max} of one value is the group's, of two the greater of a row's. */
+    private static boolean reducesRows(DynaFn fn, int values) {
+        return takesACollection(fn) && !OF_ONE_ROW.contains(fn)
+                && !(values > 1 && (fn == DynaFn.MAX || fn == DynaFn.MIN));
+    }
+
+    private static boolean takesACollection(DynaFn fn) {
+        if (fn.resolution() != DynaFn.Resolution.PURE) {
             return false;
         }
-        java.util.Optional<com.legend.builtin.DynaFn> d = com.legend.builtin.DynaFn.of(fc.name());
-        if (d.isEmpty() || d.get().resolution() != com.legend.builtin.DynaFn.Resolution.PURE) {
-            return false;
-        }
-        for (String fqn : d.get().fqns()) {
+        for (String fqn : fn.fqns()) {
             for (var native_ : Pure.nativeFunctionsAt(fqn)) {
                 if (!native_.parameters().isEmpty()
                         && isCollection(native_.parameters().get(0).multiplicity())) {
