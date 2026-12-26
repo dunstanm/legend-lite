@@ -735,4 +735,26 @@ abstract class HistoryBusinessDates {
         String day = "#->asOf(%" + day(5) + ")->sort([~ID->ascending()])->select(~[ID, QTY])";
         assertEquals(p.query("|#I{t::Feed.POSITION}" + day), p.query("|#I{t::Views.ONE}" + day));
     }
+
+    /** A view that names the start alone goes on with what it reads as ended, since nothing its rows say tells of the end;
+     *  one that names both dates ends it. */
+    @Test
+    void aViewOfStartsAloneDoesNotKnowOfAnEnd() throws Exception {
+        String rows = "|#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE: x|$x.LAKE_FROM, UNTIL: x|$x.LAKE_THRU,"
+                + " QTY: x|$x.QTY])";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator("
+                        + "deleteField='GONE', deleteValues=['Y'])" + MODE, POSITION),
+                new Declared("t::Views", MODE.strip(), "[ STARTS( " + rows + "->select(~[ID, SINCE, QTY]) ) pk=[ ID ]"
+                        + " businessTemporalField=SINCE; BOTH( " + rows + " ) pk=[ ID ] temporalPassThrough=TemporalPassThrough("
+                        + "lakeFrom='SINCE', lakeThru='UNTIL')" + MODE + "; ]")), "");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-01,100,N\n");
+        p.refresh("t::Views");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,,Y\n");
+        p.refresh("t::Views");
+        List<String> ended = List.of("a,100,2026-11-01,2026-11-05");
+        assertEquals(ended, known(p));
+        assertEquals(ended, days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views.BOTH"))));
+        assertEquals(List.of("a,100,2026-11-01,on"), days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views.STARTS"))));
+    }
 }
