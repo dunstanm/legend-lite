@@ -175,9 +175,25 @@ class EdgeOnlyDataTest {
             // of its own; a Java session is set up once and passes it by.
             Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#alone: by none",
                     "RULED (2026-12-26, step 1 of docs/designs/2026-12-26-query-from-anywhere.md; the user, 2026-12-26: \"do the fast version without the settings\"): a statement that goes alone, read by a page's sender; no Java host sends a request that is a session of its own"),
-            // the user's pending proposal A
-            Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#tree: by none",
-                    "RULED_PENDING (2026-11-18): the user's proposal A -- drop the unread MIR tree from run plans (G11)"),
+            // A STATEMENT'S VALUES BY NAME (2026-12-26, plan JSON v72, the same page and day, its last piece): the second text
+            // of a statement that takes values, which the planner puts into a plan that a host asks for (planner.HostPlans).
+            // Its readers are the page's sender, TypeScript (engine-client/src/plan-runner.ts oneRequest), and Python's
+            // (python/legend_lite/_params.py Given).
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Named#regions: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Named#statement: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Named#values: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Named$Value$Keys#cell: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Named$Value$Parameter#name: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#named: by none",
+                    "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            // (Sql#tree's row, the user's pending proposal A, to drop the unread MIR tree from a run's written plan: gone
+            // 2026-12-26, for the planner reads the tree -- that second text is rendered from it. The proposal is of the
+            // written plan, which that does not touch.)
             // found 2026-11-18 on train 19's trial (the host train's v57, the GUARD stream): a precise decimal column's
             // digits, written into every plan with one and read by no one -- no Java reader, no TS or Python host reads the
             // "decimal" key; kept keyed as self-describing plan data by the orchestrator's ruling, its size growth before the

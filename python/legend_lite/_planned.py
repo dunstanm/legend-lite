@@ -282,21 +282,29 @@ def _written_for_keys(body: str, regions: tuple[dict, ...], text: str) -> bool:
     values, never written: the text depends on how many keys there are alone."""
     n = 0
     while True:
-        written = _keyed_text(body, regions, n)
+        written = keyed_text(body, regions, n)
         if written is not None and written == text:
             return True
-        if n > 0 and (written is None or len(written) > len(text) or written == _keyed_text(body, regions, n - 1)):
+        if n > 0 and (written is None or len(written) > len(text) or written == keyed_text(body, regions, n - 1)):
             return False
         if n > len(text):
             return False
         n += 1
 
 
-def _keyed_text(body: str, regions: tuple[dict, ...], n: int) -> str | None:
+def keyed_text(body: str, regions: Sequence[dict], n: int) -> str | None:
+    """``body`` written for ``n`` keys, as the plan's one allowed edit at run has it (the charter's A3(a)): the text outside
+    its ``regions`` as it is, each region once a key; None where it has no form without a key and there is none."""
+    # a plan counts a text's places as Java has them, two for a character that Python has as one
+    raw = None if body.isascii() else body.encode("utf-16-le")
+
+    def cut(start: int, end: int) -> str:
+        return body[start:end] if raw is None else raw[2 * start : 2 * end].decode("utf-16-le")
+
     out = []
     at = 0
     for r in regions:
-        out.append(body[at : r["start"]])
+        out.append(cut(at, r["start"]))
         if n == 0:
             if r.get("empty") is None:
                 return None
@@ -308,11 +316,11 @@ def _keyed_text(body: str, regions: tuple[dict, ...], n: int) -> str | None:
                     out.append(r["separator"])
                 cursor = r["start"]
                 for counter in r["counters"]:
-                    out.append(body[cursor:counter] + str(k))
+                    out.append(cut(cursor, counter) + str(k))
                     cursor = counter
-                out.append(body[cursor : r["end"]])
+                out.append(cut(cursor, r["end"]))
         at = r["end"]
-    out.append(body[at:])
+    out.append(cut(at, len(body) if raw is None else len(raw) // 2))
     return "".join(out)
 
 
@@ -410,6 +418,9 @@ class Database:
     # or reads it where it is
     deliveries: ClassVar[tuple[str, ...]] = ("reads",)
 
+    # whether its driver is handed each value of a statement once, by its number, and not one for every ``?``
+    numbered: ClassVar[bool] = False
+
     def __init__(self, connection: Any) -> None:
         if isinstance(connection, (Database, Result)):
             raise TypeError("a Database holds a driver's connection, not another wrapper")
@@ -447,6 +458,13 @@ class Database:
             self._con.rollback()
         finally:
             self._began = False
+
+    def snapshot(self, asked: str) -> None:
+        """What this session reads from here on, read as of one moment, where a plan has ``asked`` for that and as it says; to
+        its end, which gives it up."""
+        if asked != "TRANSACTION":
+            raise NotPlanned(f"a DuckDB session reads as of one moment in a transaction, and the plan asks for {asked}")
+        self.begin()
 
     def close(self) -> None:
         self._con.close()
@@ -510,6 +528,7 @@ class Postgres(Database):
     __slots__ = ()
 
     deliveries: ClassVar[tuple[str, ...]] = ("copies",)
+    numbered: ClassVar[bool] = True
 
     def __init__(self, connection: Any) -> None:
         from psycopg import IsolationLevel
@@ -524,17 +543,31 @@ class Postgres(Database):
         _framed("a transaction begun")
         self._began = True
 
+    def snapshot(self, asked: str) -> None:
+        from psycopg import IsolationLevel
+
+        if asked != "REPEATABLE_READ":
+            raise NotPlanned(f"a Postgres session reads as of one moment at REPEATABLE READ, and the plan asks for {asked}")
+        self._con.isolation_level = IsolationLevel.REPEATABLE_READ
+
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
         from psycopg.rows import tuple_row
         from psycopg.types.string import TextLoader
 
         if params:
-            raise NotPlanned("a statement on Postgres takes no value from Python: its plan writes each")
-        cursor = self._con.cursor(row_factory=tuple_row)
+            try:
+                from psycopg import RawCursor
+            except ImportError as e:
+                raise ImportError(
+                    "a value is handed to Postgres by psycopg's version 3.2 or later: pip install 'psycopg>=3.2'"
+                ) from e
+            cursor = RawCursor(self._con, row_factory=tuple_row)
+        else:
+            cursor = self._con.cursor(row_factory=tuple_row)
         # a document is its text, as on every other database, whatever the connection makes of one
         for document in ("json", "jsonb"):
             cursor.adapters.register_loader(document, TextLoader)
-        cursor.execute(sql)
+        cursor.execute(sql, params or None)
         return cursor if cursor.description is not None else _NoRows()
 
     def copy_in(self, statement: Any, ref: Mapping[str, Any], path: str) -> None:
@@ -576,15 +609,25 @@ class Snowflake(Database):
     def rollback(self) -> None:
         _framed("a transaction rolled back")
 
+    def snapshot(self, asked: str) -> None:
+        if asked != "NONE":
+            raise NotPlanned(f"two queries on Snowflake read as of no one moment, and the plan asks for {asked}")
+
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
         from snowflake.connector import Error
         from snowflake.connector.cursor import SnowflakeCursor  # where every version of it has the name
 
         if params:
-            raise NotPlanned("a statement on Snowflake takes no value from Python: its plan writes each")
+            if not hasattr(type(self._con), "paramstyle"):
+                raise ImportError(
+                    "a value is handed to Snowflake by its connector's version 5 or later:"
+                    " pip install 'snowflake-connector-python>=5'"
+                )
+            # each handed over beside the statement, and not written into it
+            self._con.paramstyle = "qmark"
         cursor = self._con.cursor(SnowflakeCursor)
         try:
-            cursor.execute(sql)
+            cursor.execute(sql, params or None)
         except Error as refused:
             raise SnowflakeRefused(refused.raw_msg) from refused
         return cursor

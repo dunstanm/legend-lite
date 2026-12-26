@@ -14,10 +14,10 @@ import { LiteServer } from '../src/doors/lite-server.ts';
 import { runsOnSnowflake, type FileLink, type PageSnowflake, type SignInAsked, type SnowflakeCommand } from '../src/doors/snowflake.ts';
 import { RAISE } from '../src/generated/lite-raise.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import { PlanRefusal } from '../src/plan-runner.ts';
-import type { DeploymentCommand } from '../src/requests.ts';
+import { ParameterRefusal, PlanRefusal } from '../src/plan-runner.ts';
+import type { DeploymentCommand, ParameterValue } from '../src/requests.ts';
 import { loadPlanner } from './planner.ts';
-import { cases, holds, modelOn, runtime } from './typed-answers.ts';
+import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 
 const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as { readonly model: string; readonly deployment: string };
 const on = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
@@ -93,7 +93,8 @@ const among = (own: string, line = 5): string => 'JavaScript execution error: Un
 
 describe("a page's query on Snowflake", () => {
   const VALUES = modelOn(snowflake(ACCOUNT));
-  const query = async (on: PageSnowflake, text: string, signal?: AbortSignal) => runsOnSnowflake(on, planner).queryRun(VALUES, await planner.queryParse(text), runtime, {}, signal);
+  const query = async (on: PageSnowflake, text: string, signal?: AbortSignal, values: Readonly<Record<string, ParameterValue>> = {}) =>
+    runsOnSnowflake(on, planner).queryRun(VALUES, await planner.queryParse(text), runtime, values, signal);
   // the rows of a table there, a statement that asks nothing of its session
   const TRADES = "|#I{feed::Trades.TRADE}#->select(~[ID, QTY])";
   const trades = async (on: PageSnowflake, text = TRADES, signal?: AbortSignal) => runsOnSnowflake(on, planner).queryRun(MODEL, await planner.queryParse(text), FIXTURE.deployment, {}, signal);
@@ -101,8 +102,8 @@ describe("a page's query on Snowflake", () => {
 
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
-      const { snowflake } = its;
-      holds(its, await query((snowflake === null ? inTurn() : inTurn(TAKEN, DONE, [200, { data: snowflake.data, resultSetMetaData: { rowType: snowflake.rowType, partitionInfo: [{}] } }])).on, its.query));
+      const said = (its.snowflake ?? []).map(({ rowType, data }) => [200, { data, resultSetMetaData: { rowType, partitionInfo: [{}] } }] as const);
+      holds(its, await query(inTurn(...said).on, its.query, undefined, given(its)));
     });
   }
 
@@ -258,11 +259,42 @@ describe("a page's query on Snowflake", () => {
     await assert.rejects(trades(gives(none, inTurn([202, { statementHandle: 'one' }], REFUSED).on)), { message: 'how the query ended is not known (not signed in)' });
   });
 
-  it('is refused by name, before anybody is signed in, where it takes a value or only the data names its columns', async () => {
+  it('hands its values over beside one statement, which the plan names each in once, and a pivot its keys as one of them', async () => {
+    const PIVOT = '{least: Integer[1]|#TDS\n  k:String, g:String, v:Integer\n  x, a, 1\n#->filter(r|$r.v >= $least)->pivot(~[k], ~[total: x|$x.v + $least : y|$y->sum()])}';
+    const { root } = JSON.parse(await planner.queryPlan(VALUES, await planner.queryParse(PIVOT), runtime)) as { root: Record<'keys' | 'body', { statement: string; named: { statement: string; values: object[]; regions?: { start: number; end: number; counters: number[] }[] } }> };
+    const keys = [['it\'s "x"', 'it\'s "x"__|__total'], ['y\\', 'y\\__|__total']];
+    const answers = inTurn([200, { data: keys, resultSetMetaData: described('text', 'text') }], [200, { data: [['a', '2', '3']], resultSetMetaData: described('text', 'fixed', 'fixed') }]);
+    const sent: { readonly statement: string; readonly bindings: object; readonly parameters: object }[] = [];
+    const heard: PageSnowflake = { ...answers.on, fetch: (to, init) => {
+      sent.push(JSON.parse(String(init!.body)) as (typeof sent)[number]);
+      return answers.on.fetch!(to, init);
+    } };
+    const answered = await query(heard, PIVOT, undefined, { least: 1n });
+    assert.deepEqual(answered, { shape: 'RELATION', columns: [['g', 'String'], ['it\'s "x"__|__total', 'Integer'], ['y\\__|__total', 'Integer']].map(([name, type]) => ({ name, type })), rows: [['a', 2, 3]] });
+    const text = (value: string) => ({ type: 'TEXT', value });
+    assert.deepEqual(sent.map(({ bindings, parameters }) => [bindings, parameters]), [
+      [{ 1: text('1') }, { MULTI_STATEMENT_COUNT: '0' }],
+      [{ 1: text('1'), 2: text(JSON.stringify(keys.map(([key]) => key))) }, { MULTI_STATEMENT_COUNT: '0' }],
+    ]);
+    // the plan's own texts: the body's written once a key, whose place in the list it reads
+    const { statement, values, regions } = root.body.named;
+    const [each] = regions!;
+    const copy = (k: number): string => [...each!.counters, each!.end].map((to, i) => statement.slice([each!.start, ...each!.counters][i], to)).join(String(k));
+    assert.deepEqual(values, [{ _type: 'parameter', name: 'least' }, { _type: 'keys', cell: 0 }]);
+    assert.deepEqual(sent.map((s) => s.statement), [root.keys.named.statement, `${statement.slice(0, each!.start)}, ${copy(0)}, ${copy(1)}${statement.slice(each!.end)}`]);
+    // what fails in it is said without the words of the procedure that ran it
+    const failed = inTurn([422, { code: '100038', message: `Uncaught exception of type 'STATEMENT_ERROR' on line 4 at position 24 : Numeric value 'x' is not recognized` }]);
+    await assert.rejects(query(failed.on, '{n: Integer[1]|$n + 1}', undefined, { n: 1 }), { message: "Numeric value 'x' is not recognized" });
+  });
+
+  it('is refused by name, before anybody is signed in, for a value it lacks, one it does not take, one whose type is not said, and rows of its own', async () => {
     const nobody: PageSnowflake = { signIn: () => assert.fail('no token is asked for'), fetch: () => assert.fail('nothing is sent') };
-    const refused = (text: string, message: string): Promise<void> => assert.rejects(query(nobody, text), (e: unknown) => e instanceof PlanRefusal && e.message === message);
-    await refused('{n: Integer[1], s: String[1]|$n + $s->length()}', "the query takes 'n', 's', and a plan sent whole binds no value: write each into the query");
-    await refused('|#TDS\n  g:String, v:Integer\n  a, 1\n#->pivot(~[g], ~[total: x|$x.v : y|$y->sum()])', 'a pivot whose columns only the data names is not sent whole: name its columns in the query');
+    await assert.rejects(query(nobody, '{n: Integer[1], s: String[1]|$n + $s->length()}', undefined, { s: 1 }), (e: unknown) => e instanceof ParameterRefusal
+      && e.message === `no value for the parameter(s) n:Integer[1]; values their parameters do not take: [parameter 's' (String[1]): given 1 (number): a String is a string]`);
+    await assert.rejects(query(nobody, '{x: Number[1]|$x * 2}', undefined, { x: 1.5 }), (e: unknown) => e instanceof PlanRefusal
+      && e.message === 'Snowflake takes no Number from a page, whose own type it cannot tell: declare it an Integer, a Decimal or a Float');
+    await assert.rejects(query(nobody, `|sourceUrl('data:application/json,[{"ID": 1}]')->extend(~[ID: r|cast(get($r.data, 'ID'), @Integer)])->select(~[ID])`), (e: unknown) => e instanceof PlanRefusal
+      && e.message === 'rows that the query itself holds are not handed over to Snowflake from here');
     // a value that the plan holds itself is asked of nobody
     assert.deepEqual(await query(nobody, '|true'), { shape: 'VALUE', columns: [{ name: 'value', type: 'Boolean' }], rows: [[true]] });
   });

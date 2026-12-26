@@ -22,9 +22,12 @@ import java.util.Objects;
  *               the text
  * @param alone what it is sent beside where it goes alone ({@code SqlDialect.renderAlone}): each setting its request
  *               gives, by name; null where it does not
+ * @param named the same rendered again with each value it takes named once ({@code SqlDialect.renderNamed}); null where that
+ *               was not asked, or it takes none or one that has no name there
  */
 public record RenderedStatement(String sql, List<Bind> binds, List<Region> regions,
-        List<com.legend.sql.dialect.RaiseSite> sites, @com.legend.base.Nullable Map<String, String> alone) {
+        List<com.legend.sql.dialect.RaiseSite> sites, @com.legend.base.Nullable Map<String, String> alone,
+        @com.legend.base.Nullable Named named) {
 
     public RenderedStatement {
         Objects.requireNonNull(sql, "sql");
@@ -47,10 +50,10 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
         }
     }
 
-    /** A statement that does not go alone. */
+    /** A statement that does not go alone, sent with its {@code ?}s. */
     public RenderedStatement(String sql, List<Bind> binds, List<Region> regions,
             List<com.legend.sql.dialect.RaiseSite> sites) {
-        this(sql, binds, regions, sites, null);
+        this(sql, binds, regions, sites, null, null);
     }
 
     /** A statement as a writer wrote it: the sites are added by the render that returns it
@@ -71,12 +74,47 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
             throw new IllegalStateException("a statement's raise sites are numbered by its one render, and this one"
                     + " already holds " + sites.size());
         }
-        return new RenderedStatement(sql, binds, regions, sites.isEmpty() ? written : sites, alone);
+        return new RenderedStatement(sql, binds, regions, sites.isEmpty() ? written : sites, alone, named);
     }
 
     /** This statement, going alone {@code beside} those settings. */
     RenderedStatement alone(Map<String, String> beside) {
-        return new RenderedStatement(sql, binds, regions, sites, beside);
+        return new RenderedStatement(sql, binds, regions, sites, beside, named);
+    }
+
+    /** This statement, {@code by} name too. */
+    RenderedStatement named(@com.legend.base.Nullable Named by) {
+        return new RenderedStatement(sql, binds, regions, sites, alone, by);
+    }
+
+    /**
+     * THE STATEMENT WITH EACH VALUE NAMED ONCE, for what takes one so where Java's driver takes one for every {@code ?}:
+     * Python's Postgres driver, by its number, and a request of Snowflake's, by its place in a call. Its per-key regions
+     * bind nothing: every key's text is one value, of which each copy reads its own.
+     *
+     * @param values in the order they are numbered, or handed over
+     */
+    public record Named(String sql, List<Value> values, List<Region> regions) {
+        public Named {
+            Objects.requireNonNull(sql, "sql");
+            values = List.copyOf(values);
+            regions = List.copyOf(regions);
+            Region.check(sql.length(), List.of(), regions, b -> false);
+        }
+
+        /** One of the values. */
+        public sealed interface Value permits Value.Parameter, Value.Keys {
+            /** A declared parameter's: one, or its whole list. */
+            record Parameter(String name) implements Value {
+                public Parameter {
+                    Objects.requireNonNull(name, "name");
+                }
+            }
+
+            /** The text in one {@code cell} of every key's row, in the keys' order, as one list. */
+            record Keys(int cell) implements Value {
+            }
+        }
     }
 
     /**
@@ -154,10 +192,17 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
 
         /** One value, as the caller's checked value is; an absent one a null of {@code nullType} (a
          *  {@code java.sql.JDBCType}'s name). {@code asText}: set where the placeholder is a date or date-time cast to the
-         *  declared type's SQL type, which takes the value as its text (D1, P4). */
-        record One(String nullType, @com.legend.base.Nullable AsText asText) implements Binding {
+         *  declared type's SQL type, which takes the value as its text (D1, P4). {@code declared}: the parameter's kind
+         *  where each database types it by that ({@link com.legend.sql.SqlExpr.PlanParam}), else null. */
+        record One(String nullType, @com.legend.base.Nullable AsText asText,
+                com.legend.sql.@com.legend.base.Nullable DeclaredKind declared) implements Binding {
             public One {
                 Objects.requireNonNull(nullType, "nullType");
+            }
+
+            /** A value whose {@code nullType} is its type. */
+            public One(String nullType, @com.legend.base.Nullable AsText asText) {
+                this(nullType, asText, null);
             }
         }
 

@@ -93,6 +93,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return collectingRaises(() -> query(newWriter(), written(query), 0).statement());
     }
 
+    /** {@code query}'s statement, and rendered once more with each of its values as {@code naming} names it; without that
+     *  where it takes none, or one that {@code naming} cannot name. */
+    protected final RenderedStatement named(SqlQuery query, NamedValues.Naming naming) {
+        RenderedStatement statement = renderStatement(query);
+        NamedValues names = NamedValues.of(statement.binds(), naming);
+        return names == null ? statement : statement.named(collectingSites(
+                () -> names.statement(newWriter(names), w -> query(w, written(query), 0)), (named, sites) -> named));
+    }
+
     /** {@code query}'s statement; where it {@code goes} alone, as this dialect's passes leave it, written for a stranger's
      *  session and sent {@code beside} those settings of its request. */
     protected final RenderedStatement alone(SqlQuery query, java.util.function.Predicate<SqlQuery> goes,
@@ -666,7 +675,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
         if (SqlSource.SourceUrl.namesByDigest(u.url())) {
             throw new IllegalStateException("a payload named by its digest reached a render (" + u.url() + "): a"
-                    + " plan's typed tree is carried, never rendered again; its statement was written at planning");
+                    + " plan's typed tree that names one is carried, never rendered again; its statement was written at planning");
         }
         return writer.bind(new RenderedStatement.Bind("", new RenderedStatement.Binding.Payload(
                 u.url().substring(comma + 1))));
@@ -2675,14 +2684,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * (docs/EXECUTION_PLAN_BOUNDARY_2026_10_05.md §9, step 2's landing 2).
      */
     protected static RenderedStatement.Bind scalarBind(SqlExpr.PlanParam p) {
-        return new RenderedStatement.Bind(p.name(), new RenderedStatement.Binding.One(nullType(p), null));
+        return new RenderedStatement.Bind(p.name(), new RenderedStatement.Binding.One(nullType(p), null, p.declared()));
     }
 
     /** {@link #scalarBind} of a date or date-time bound as its text ({@code asText}). */
     protected static RenderedStatement.Bind textBind(SqlExpr.PlanParam p, RenderedStatement.AsText asText) {
         RenderedStatement.Bind one = scalarBind(p);
         return new RenderedStatement.Bind(one.parameter(), new RenderedStatement.Binding.One(
-                ((RenderedStatement.Binding.One) one.binding()).nullType(), asText));
+                ((RenderedStatement.Binding.One) one.binding()).nullType(), asText, p.declared()));
     }
 
     /** The JDBC type an absent value of {@code p} is bound as: its type's; for a parameter of a declared kind, that
@@ -2775,8 +2784,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** A writer for this dialect: its {@link SqlWriter#expr} writes a sub-expression in this dialect's spelling. */
     protected final SqlWriter newWriter() {
+        return newWriter(null);
+    }
+
+    private SqlWriter newWriter(@com.legend.base.Nullable NamedValues names) {
         com.legend.base.RunScope.planning("render a statement");
-        return new SqlWriter(this::expr);
+        return new SqlWriter(this::expr, names);
     }
 
     /**

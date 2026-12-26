@@ -1,5 +1,5 @@
 {
- "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked.",
+ "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked. `params`: the values it is handed, each by its parameter's name with its type and its text; `tab`, in what words the page's own DuckDB refuses a case that it cannot do.",
  "model": "###Relational\nDatabase values::DB ( )\n###Connection\nRelationalDatabaseConnection values::On { store: values::DB; {CONNECTION} }\n###Mapping\nMapping values::None ( )\n###Runtime\nRuntime values::RT { mappings: [ values::None ]; connections: [ values::DB: [ db: values::On ] ]; }\n",
  "runtime": "values::RT",
  "cases": [
@@ -12,13 +12,13 @@
     ["1", "42", "0.1", "a, b", "true", "2019-03-27", "2021-01-28T22:09:37", "12.50"],
     ["2", null, null, null, null, null, null, null]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "whole", "type": "fixed", "scale": 0}, {"name": "float", "type": "real", "scale": null}, {"name": "text", "type": "text", "scale": null}, {"name": "yes", "type": "boolean", "scale": null}, {"name": "day", "type": "date", "scale": null}, {"name": "at", "type": "timestamp_ntz", "scale": 9}, {"name": "decimal", "type": "fixed", "scale": 2}],
     "data": [
      ["1", "42", "0.10000000000000001", "a, b", "true", "17982", "1611871777.000000000", "12.50"],
      ["2", null, null, null, null, null, null, null]
     ]
-   }
+   }]
   },
   {
    "name": "the values that are easily lost",
@@ -28,12 +28,12 @@
    "rows": [
     ["1", "9007199254740993", "9223372036854775807", "-9223372036854775807", "12345678901234567.890100", "-0.000001", "3.0", "0.3333333333333333", "1.5e-10", "1.0e300", "NaN", "Infinity", "-Infinity", "it's \\ é 漢 😀 \n\t \"q\"", "", "false", "0045-03-15", "9999-12-31", "1969-12-31T23:59:59.999999", "0001-01-01T00:00:00.000001", "10:09:37.123456", "00:00:00"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "past", "type": "fixed", "scale": 0}, {"name": "most", "type": "fixed", "scale": 0}, {"name": "least", "type": "fixed", "scale": 0}, {"name": "digits", "type": "fixed", "scale": 6}, {"name": "below", "type": "fixed", "scale": 6}, {"name": "whole", "type": "real", "scale": null}, {"name": "third", "type": "real", "scale": null}, {"name": "tiny", "type": "real", "scale": null}, {"name": "vast", "type": "real", "scale": null}, {"name": "nan", "type": "real", "scale": null}, {"name": "up", "type": "real", "scale": null}, {"name": "down", "type": "real", "scale": null}, {"name": "text", "type": "text", "scale": null}, {"name": "empty", "type": "text", "scale": null}, {"name": "no", "type": "boolean", "scale": null}, {"name": "old", "type": "date", "scale": null}, {"name": "last", "type": "date", "scale": null}, {"name": "before", "type": "timestamp_ntz", "scale": 9}, {"name": "long", "type": "timestamp_ntz", "scale": 9}, {"name": "time", "type": "time", "scale": 9}, {"name": "midnight", "type": "time", "scale": 9}],
     "data": [
      ["1", "9007199254740993", "9223372036854775807", "-9223372036854775807", "12345678901234567.890100", "-0.000001", "3", "0.33333333333333331", "1.5e-10", "1.0000000000000001e+300", "NaN", "inf", "-inf", "it's \\ é 漢 😀 \n\t \"q\"", "", "false", "-703018", "2932896", "-0.000001000", "-62135596799.999999000", "36577.123456000", "0.000000000"]
     ]
-   }
+   }]
   },
   {
    "name": "documents, their numbers and nulls as they are",
@@ -45,14 +45,14 @@
     ["2", "null"],
     ["3", "[]"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "document", "type": "variant", "scale": null}],
     "data": [
      ["1", "{\"a\":[1.5,null,\"x y\"],\"b\":1,\"n\":9007199254740993}"],
      ["2", "null"],
      ["3", "[]"]
     ]
-   }
+   }]
   },
   {
    "name": "whole numbers summed stay whole",
@@ -62,12 +62,12 @@
    "rows": [
     ["9007199254740997", "3"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "total", "type": "fixed", "scale": 0}, {"name": "rows", "type": "fixed", "scale": 0}],
     "data": [
      ["9007199254740997", "3"]
     ]
-   }
+   }]
   },
   {
    "name": "averages of all their digits",
@@ -77,12 +77,12 @@
    "rows": [
     ["2.3333333333333335", "0.3333333333333333", "2.6666666666666665"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "whole", "type": "real", "scale": null}, {"name": "large", "type": "real", "scale": null}, {"name": "cents", "type": "real", "scale": null}],
     "data": [
      ["2.3333333333333335", "0.33333333333333331", "2.6666666666666665"]
     ]
-   }
+   }]
   },
   {
    "name": "averages of the rows so far",
@@ -94,14 +94,25 @@
     ["2", "1.5", "1.875"],
     ["3", "2.3333333333333335", "2.6666666666666665"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "ofWhole", "type": "real", "scale": null}, {"name": "ofCents", "type": "real", "scale": null}],
     "data": [
      ["1", "1", "1.25"],
      ["2", "1.5", "1.875"],
      ["3", "2.3333333333333335", "2.6666666666666665"]
     ]
-   }
+   }]
+  },
+  {
+   "name": "no rows",
+   "query": "|#TDS\n  g:String, v:Integer\n  a, 1\n#->filter(r|$r.v > 1)",
+   "shape": "RELATION",
+   "columns": [["g", "String"], ["v", "Integer"]],
+   "rows": [],
+   "snowflake": [{
+    "rowType": [{"name": "g", "type": "text", "scale": null}, {"name": "v", "type": "fixed", "scale": 0}],
+    "data": []
+   }]
   },
   {
    "name": "a value alone",
@@ -111,12 +122,12 @@
    "rows": [
     ["9007199254740993"]
    ],
-   "snowflake": {
+   "snowflake": [{
     "rowType": [{"name": "value", "type": "fixed", "scale": 0}],
     "data": [
      ["9007199254740993"]
     ]
-   }
+   }]
   },
   {
    "name": "a text that the plan holds itself",
@@ -137,6 +148,79 @@
     ["true"]
    ],
    "snowflake": null
+  },
+  {
+   "name": "what it is handed, each type, and one with no value",
+   "query": "{n: Integer[1], none: Integer[0..1], s: String[1], d: Decimal[1], f: Float[1], b: Boolean[1], day: StrictDate[1], at: DateTime[1]|#TDS\n  id:Integer\n  1\n#->extend(~[n: r|$n, more: r|$r.id + $n, none: r|$none, s: r|$s, said: r|$s + '?', d: r|$d, f: r|$f, twice: r|$f * 2.0, b: r|$b, day: r|$day, at: r|$at, later: r|$at > %2021-01-28T00:00:00])->filter(r|($r.day == $day) && ($r.s == $s))}",
+   "params": {"n": ["Integer", "4503599627370497"], "none": ["Integer", null], "s": ["String", "it's a ? of $1, :V0 and \\ in é 😀"], "d": ["Decimal", "-0.100000000000000001"], "f": ["Float", "0.30000000000000004"], "b": ["Boolean", "true"], "day": ["StrictDate", "2026-12-10"], "at": ["DateTime", "2021-01-28T22:09:37.123456"]},
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["n", "Integer"], ["more", "Integer"], ["none", "Integer"], ["s", "String"], ["said", "String"], ["d", "Decimal"], ["f", "Float"], ["twice", "Float"], ["b", "Boolean"], ["day", "StrictDate"], ["at", "DateTime"], ["later", "Boolean"]],
+   "rows": [
+    ["1", "4503599627370497", "4503599627370498", null, "it's a ? of $1, :V0 and \\ in é 😀", "it's a ? of $1, :V0 and \\ in é 😀?", "-0.100000000000000001", "0.30000000000000004", "0.6000000000000001", "true", "2026-12-10", "2021-01-28T22:09:37.123456", "true"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "n", "type": "fixed", "scale": 0}, {"name": "more", "type": "fixed", "scale": 0}, {"name": "none", "type": "fixed", "scale": 0}, {"name": "s", "type": "text", "scale": null}, {"name": "said", "type": "text", "scale": null}, {"name": "d", "type": "fixed", "scale": 18}, {"name": "f", "type": "real", "scale": null}, {"name": "twice", "type": "real", "scale": null}, {"name": "b", "type": "boolean", "scale": null}, {"name": "day", "type": "date", "scale": null}, {"name": "at", "type": "timestamp_ntz", "scale": 9}, {"name": "later", "type": "boolean", "scale": null}],
+    "data": [
+     ["1", "4503599627370497", "4503599627370498", null, "it's a ? of $1, :V0 and \\ in é 😀", "it's a ? of $1, :V0 and \\ in é 😀?", "-0.100000000000000001", "0.30000000000000004", "0.60000000000000009", "1", "20797", "1611871777.123456000", "1"]
+    ]
+   }]
+  },
+  {
+   "name": "a pivot whose columns only the data names, by days and with values",
+   "query": "{least: Integer[1], more: Integer[1]|#TDS\n  g:String, day:StrictDate, v:Integer\n  a, 2026-12-10, 1\n  a, 2026-12-11, 2\n  b, 2026-12-10, 3\n  b, 2026-12-12, 4\n  c, 2026-12-13, 0\n#->rename(~g, ~'g 😀')->filter(r|$r.v >= $least)->pivot(~[day], ~[total: x|$x.v + $more : y|$y->sum(), rows: x|$x.v : y|$y->count()])->sort(~'g 😀'->ascending())}",
+   "params": {"least": ["Integer", "1"], "more": ["Integer", "100"]},
+   "shape": "RELATION",
+   "columns": [["g 😀", "String"], ["2026-12-10__|__total", "Integer"], ["2026-12-10__|__rows", "Integer"], ["2026-12-11__|__total", "Integer"], ["2026-12-11__|__rows", "Integer"], ["2026-12-12__|__total", "Integer"], ["2026-12-12__|__rows", "Integer"]],
+   "rows": [
+    ["a", "101", "1", "102", "1", null, "0"],
+    ["b", "103", "1", null, "0", "104", "1"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "_pct_t", "type": "text", "scale": null}, {"name": "_pct_n0", "type": "text", "scale": null}, {"name": "_pct_n1", "type": "text", "scale": null}],
+    "data": [
+     ["2026-12-10", "2026-12-10__|__total", "2026-12-10__|__rows"],
+     ["2026-12-11", "2026-12-11__|__total", "2026-12-11__|__rows"],
+     ["2026-12-12", "2026-12-12__|__total", "2026-12-12__|__rows"]
+    ]
+   }, {
+    "rowType": [{"name": "g 😀", "type": "text", "scale": null}, {"name": "_pk0__u0", "type": "fixed", "scale": 0}, {"name": "_pk0__u1", "type": "fixed", "scale": 0}, {"name": "_pk1__u0", "type": "fixed", "scale": 0}, {"name": "_pk1__u1", "type": "fixed", "scale": 0}, {"name": "_pk2__u0", "type": "fixed", "scale": 0}, {"name": "_pk2__u1", "type": "fixed", "scale": 0}],
+    "data": [
+     ["a", "101", "1", "102", "1", null, "0"],
+     ["b", "103", "1", null, "0", "104", "1"]
+    ]
+   }]
+  },
+  {
+   "name": "a pivot that finds no key, with a value",
+   "query": "{least: Integer[1]|#TDS\n  g:String, k:String, v:Integer\n  a, x, 1\n#->filter(r|$r.v > $least)->pivot(~[k], ~[total: x|$x.v : y|$y->sum()])}",
+   "params": {"least": ["Integer", "1"]},
+   "shape": "RELATION",
+   "columns": [["g", "String"]],
+   "rows": [],
+   "snowflake": [{
+    "rowType": [{"name": "_pct_t", "type": "text", "scale": null}, {"name": "_pct_n0", "type": "text", "scale": null}],
+    "data": []
+   }, {
+    "rowType": [{"name": "g", "type": "text", "scale": null}],
+    "data": []
+   }]
+  },
+  {
+   "name": "a whole number past 2^53 that it is handed",
+   "query": "{n: Integer[1]|$n + 1}",
+   "params": {"n": ["Integer", "9007199254740993"]},
+   "shape": "VALUE",
+   "columns": [["value", "Integer"]],
+   "rows": [
+    ["9007199254740994"]
+   ],
+   "tab": "the tab's DuckDB binds a value through JSON, which holds no whole number past 2^53 exactly: 9007199254740993 is not bound (a legend-lite server binds it exactly)",
+   "snowflake": [{
+    "rowType": [{"name": "value", "type": "fixed", "scale": 0}],
+    "data": [
+     ["9007199254740994"]
+    ]
+   }]
   }
  ]
 }

@@ -49,11 +49,13 @@ class TheValues(unittest.TestCase):
 
     def said(self, connection, opens=None, **road):
         """Each case's rows as they were answered and as they should be, written alike: a type beside each value (a
-        decimal's digits and a NaN are in its text), and a document by what it holds."""
+        decimal's digits and a NaN are in its text), and a document by what it holds. What a case is handed is what Python
+        has for each type."""
         for case in TYPED["cases"]:
             with self.subTest(case["name"]):
+                params = {name: value(*typed) for name, typed in case.get("params", {}).items()}
                 rows = ll.run_query(
-                    TYPED["model"].replace("{CONNECTION}", connection), case["query"], RUNTIME, opens=opens, **road
+                    TYPED["model"].replace("{CONNECTION}", connection), case["query"], RUNTIME, params, opens=opens, **road
                 )
                 names, types = zip(*case["columns"], strict=True)
                 self.assertEqual([list(row) for row in rows], [list(names)] * len(case["rows"]))
@@ -63,6 +65,36 @@ class TheValues(unittest.TestCase):
                             self.assertEqual(json.loads(answered), json.loads(text))
                         else:
                             self.assertEqual(repr(answered), repr(value(column_type, text)))
+
+    def compared(self, connection, makes, opens=None):
+        """What a query is handed, beside a table that ``makes`` makes: a decimal by all its digits, where a text would be
+        read by those of the column; a list as one value; and a number as the kind it is."""
+        model = TABLE.replace("{CONNECTION}", connection).replace(
+            "S VARCHAR(20)", "S VARCHAR(20), P DECIMAL(18,4), MADE TIMESTAMP"
+        )
+        makes(
+            "CREATE TABLE T (ID BIGINT PRIMARY KEY, S VARCHAR(20), P DECIMAL(18,4), MADE TIMESTAMP); INSERT INTO T VALUES"
+            " (1, 'a', 1.0001, '2026-12-26 10:00:00.5'), (2, 'b?', 1.0002, NULL), (3, NULL, NULL, NULL)"
+        )
+
+        def ids(query, **params):
+            asked = f"{query}->select(~ID)->sort(~ID->ascending())}}"
+            return [r["ID"] for r in ll.run_query(model, asked, "t::RT", params, opens=opens)]
+
+        above = "{d: Decimal[1]|#>{t::DB.T}#->filter(r|$r.P->toOne() > $d)"
+        self.assertEqual([ids(above, d=d) for d in (Decimal("1.00005"), "1.00005", "1.0001")], [[1, 2], [1, 2], [2]])
+        among = (
+            "{l: Integer[*], s: String[*], t: DateTime[*]|#>{t::DB.T}#->filter(r|$r.ID->in($l)"
+            " || $r.S->toOne()->in($s) || $r.MADE->toOne()->in($t))"
+        )
+        at = datetime.datetime.fromisoformat("2026-12-26T11:00:00.5+01:00")
+        given = [([1], ["b?"], None), ([], [], []), ([3], None, [at])]
+        self.assertEqual([ids(among, l=n, s=s, t=t) for n, s, t in given], [[1, 2], [], [1, 3]])
+        finer = r"^the list parameter 't' holds 2026-12-26T10:00:00\.123456700, which has more fraction digits than"
+        with self.assertRaisesRegex(ValueError, finer):
+            ids(among, t=["2026-12-26T10:00:00.1234567"])
+        past = "{x: Number[1]|#>{t::DB.T}#->filter(r|$r.ID > $x)"
+        self.assertEqual([ids(past, x=x) for x in (1, Decimal("1.5"), 2.5, "2.0")], [[2, 3], [2, 3], [3], [3]])
 
 
 class OnDuckDb(TheValues):
@@ -79,6 +111,13 @@ class OnDuckDb(TheValues):
 
     def test_each_value_is_the_one_every_runner_answers(self):
         self.said("type: DuckDB; specification: DuckDB { }; auth: Test;", None)
+
+    def test_what_a_query_is_handed_is_compared_as_it_is(self):
+        def makes(statements):
+            with duckdb.connect(self.path, config={**_planned.FIXED_SETTINGS}) as c:
+                c.execute(statements)
+
+        self.compared(self.connection, makes)
 
     def test_the_models_file_is_opened_to_be_read_alone_or_the_callers_own_connection(self):
         model = TABLE.replace("{CONNECTION}", self.connection)
@@ -103,14 +142,22 @@ class OnDuckDb(TheValues):
             ll.run_query(model, query, "t::RT", opens=duckdb.connect)
 
     def test_what_is_not_run_is_refused_by_name(self):
-        def refused(query, words, connection=self.connection):
+        def refused(query, words, connection=self.connection, **params):
             with self.assertRaisesRegex(ValueError, words):
                 ll.run_query(
-                    TABLE.replace("{CONNECTION}", connection), query, "t::RT", opens=lambda: self.fail("opened")
+                    TABLE.replace("{CONNECTION}", connection), query, "t::RT", params, opens=lambda: self.fail("opened")
                 )
 
-        refused("{n: Integer[1], s: String[1]|$n + $s->length()}", "^the query takes 'n', 's', and this binds no value")
-        refused("|#>{t::DB.T}#->pivot(~[S], ~[n: x|$x.ID : y|$y->sum()])", "a pivot whose columns only the data names")
+        many = "{n: Integer[1], s: String[1], d: Decimal[1], day: StrictDate[1]|$n + $s->length()}"
+        refused(
+            many,
+            r"^no value for the parameter\(s\) n:Integer\[1\], day:StrictDate\[1\]; values their parameters do not take:"
+            r" \[parameter 's' \(String\[1\]\): given 1\.5 \(Decimal\): a String is a string; parameter 'd' \(Decimal\[1\]\):"
+            r" given 2026-12-10 \(date\): a Decimal is its plain digits as text\]$",
+            s=Decimal("1.5"),
+            d=datetime.date(2026, 12, 10),
+        )
+        refused("{day: StrictDate[1]|$day}", r"parameter 'day' \(StrictDate\[1\]\): there is no 2026-02-30", day="2026-02-30")
         bigquery = (
             "specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; }; auth: GCPApplicationDefaultCredentials;"
         )
