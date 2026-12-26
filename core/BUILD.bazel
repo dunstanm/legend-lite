@@ -805,6 +805,10 @@ legend_java_library(
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
             "src/test/java/com/legend/server/KerberosPostgresTest.java",
             "src/test/java/com/legend/server/KerberosRestrictedPostgresTest.java",
+            # and a page signed in to Snowflake by such a ticket :snowflake_exchange_test's
+            "src/test/java/com/legend/server/SnowflakeExchangeLiveTest.java",
+            "src/test/java/com/legend/server/SnowflakeExchangeTest.java",
+            "src/test/java/com/legend/server/TicketToSnowflake.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
@@ -1975,6 +1979,7 @@ junit_test(
     deps = [
         ":core",
         ":jetty_transport",
+        "//testing:kerberos",
         "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
@@ -2007,9 +2012,97 @@ junit_test(
     deps = [
         ":core",
         ":jetty_transport",
+        "//testing:kerberos",
         "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A PAGE SIGNED IN TO SNOWFLAKE BY ITS PERSON'S KERBEROS TICKET, through a token service of the tests' own
+# (docs/designs/2026-12-24-server-auth-delegation.md, "Snowflake"), in Firefox: on every pull request with a stand-in for
+# Snowflake, and on the real account by hand and with the label run-cloud (a run needs the account and costs money)
+_SNOWFLAKE_EXCHANGE_DATA = [
+    "//engine-client:snowflake_exchange_page",
+    "@firefox_linux64//:firefox",
+    "@firefox_linux64//:firefox/firefox",
+    "@firefox_linux64//:geckodriver/bin/geckodriver",
+    "@kerberos_postgres//:pg/PG_ROOT",
+    "@kerberos_postgres//:postgres",
+]
+
+_SNOWFLAKE_EXCHANGE_FLAGS = [
+    "-Dfirefox=$(rlocationpath @firefox_linux64//:firefox/firefox)",
+    "-Dgeckodriver=$(rlocationpath @firefox_linux64//:geckodriver/bin/geckodriver)",
+    "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+    "-Dsnowflake.page=$(rlocationpath //engine-client:snowflake_exchange_page)",
+]
+
+junit_test(
+    name = "snowflake_exchange_test",
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/Firefox.java",
+        "src/test/java/com/legend/server/Served.java",
+        "src/test/java/com/legend/server/SnowflakeExchangeTest.java",
+        "src/test/java/com/legend/server/TicketToSnowflake.java",
+    ],
+    select = ["--select-class=com.legend.server.SnowflakeExchangeTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//base",
+        "//json",
+        "//testing",
+        "//testing:kerberos",
+        "//testing:snowflake_exchange",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    data = _SNOWFLAKE_EXCHANGE_DATA,
+    jvm_flags = _SNOWFLAKE_EXCHANGE_FLAGS,
+    memory_mb = 768,
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//gates:__pkg__"],
+)
+
+junit_test(
+    name = "snowflake_exchange_live_test",
+    size = "large",
+    srcs = [
+        "src/test/java/com/legend/server/Firefox.java",
+        "src/test/java/com/legend/server/Served.java",
+        "src/test/java/com/legend/server/SnowflakeExchangeLiveTest.java",
+        "src/test/java/com/legend/server/TicketToSnowflake.java",
+    ],
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    select = ["--select-class=com.legend.server.SnowflakeExchangeLiveTest"],
+    runtime_deps = [
+        ":drivers",
+        "@snowflake_jdbc//jar",
+    ],
+    tags = [
+        "manual",
+        "no-remote-exec",
+        "no-sandbox",
+        "requires-network",
+    ],
+    deps = [
+        ":core",
+        ":jetty_transport",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "//testing:kerberos",
+        "//testing:snowflake_exchange",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    data = _SNOWFLAKE_EXCHANGE_DATA,
+    # Snowflake's Arrow result format reads direct buffers, which JDK 17+ opens only on request
+    jvm_flags = _SNOWFLAKE_EXCHANGE_FLAGS + ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
+    memory_mb = 768,
+    target_compatible_with = compatible_with(["linux_x86_64"]),
     visibility = ["//gates:__pkg__"],
 )
 
@@ -2046,6 +2139,7 @@ junit_test(
         ":jetty_transport",
         "//json",
         "//testing",
+        "//testing:kerberos",
         "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
