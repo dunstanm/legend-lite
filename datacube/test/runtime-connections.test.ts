@@ -8,6 +8,8 @@ import { describe, it } from 'node:test';
 
 import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
 import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
+import type { Roads } from '../src/app/services.ts';
+import { roadTo, whereRuns } from '../src/roads.ts';
 import { RuntimeEngines } from '../src/runtime-engines.ts';
 
 const connection = (name: string, value: unknown): unknown => ({ _type: 'connection', package: 'p', name, connectionValue: value });
@@ -24,6 +26,8 @@ const runtime = (name: string, bindings: readonly (readonly [string, string])[])
     })),
   },
 });
+
+const road = (o: Partial<Roads>): Roads => ({ legendLite: '', warehouse: '', by: {}, ...o });
 
 const elements = [
   connection('Duck', relational('DuckDB', { _type: 'duckDB' })),
@@ -116,13 +120,14 @@ describe('what a deployment runs on', () => {
     assert.equal(why('p::Lost'), 'the deployment p::Lost runs live on p::Gone, which the model does not declare');
   });
 
-  it("the tab's DuckDB, where its history alone is on one: an engine of its own, the same for every grid; on another database, refused by name", async () => {
+  it("the tab's DuckDB, where its history alone is on one: an engine of its own, the same for every grid; on a database no page reaches, refused by name", async () => {
     const asked: string[] = [];
     const at = new RuntimeEngines({
       module: undefined as never, vault: {}, served: new Map(), deephaven: () => Promise.reject(new Error('no server here')),
+      roads: road({}), server: () => Promise.reject(new Error('no server here')),
       histories: () => Promise.resolve({ of: (model: string, on: string) => { asked.push(`${model} ${on}`); return Promise.reject(new Error('asked')); } } as unknown as HistoryDoor),
     });
-    const model = [connection('Duck', relational('DuckDB', { _type: 'duckDB' })), connection('Server', relational('Postgres', { _type: 'static' })),
+    const model = [connection('Duck', relational('DuckDB', { _type: 'duckDB' })), connection('Server', relational('BigQuery', { _type: 'bigQuery' })),
       deployment('Kept', undefined, 'p::Duck'), deployment('Other', undefined, 'p::Duck'), deployment('OnServer', undefined, 'p::Server')];
     const engines = await at.read(model);
     const kept = engines('model', 'p::Kept');
@@ -132,7 +137,7 @@ describe('what a deployment runs on', () => {
     assert.equal((await at.read(model))('model', 'p::Kept')?.engine, kept.engine);
     assert.notEqual(engines('model', 'p::Other')?.engine, kept.engine);
     assert.throws(() => engines('model', 'p::OnServer'),
-      /^Error: the deployment p::OnServer has no live tables to read, and its history is on Postgres: a page reads one on DuckDB$/);
+      /^Error: the deployment p::OnServer has no live tables to read, and its history is on BigQuery: a page reads one on DuckDB or Postgres$/);
   });
 
   it("in the tab, the source that loads it; one nothing loads is refused, never read as the project's own rows", async () => {
@@ -140,6 +145,7 @@ describe('what a deployment runs on', () => {
     const engines = await new RuntimeEngines({
       module: undefined as never, vault: {}, served: new Map(source.on.map((on) => [on, source])),
       deephaven: () => Promise.reject(new Error('no server here')), histories: () => Promise.reject(new Error('no history here')),
+      roads: road({}), server: () => Promise.reject(new Error('no server here')),
     }).read([connection('Duck', relational('DuckDB', { _type: 'duckDB' })), runtime('InTab', [['s::DB', 'p::Duck']]),
       runtime('Project', [['s::DB', 'p::Duck']]), deployment('Loaded', 'p::Duck'), deployment('Alone', 'p::Duck')]);
     assert.ok(engines('model', 'p::InTab')?.live, 'a runtime the source serves');
@@ -147,5 +153,38 @@ describe('what a deployment runs on', () => {
     assert.equal(engines('model', 'p::Project'), undefined, 'a runtime no source serves: the page plans and runs it');
     assert.throws(() => engines('model', 'p::Alone'), /^Error: the deployment p::Alone lands its tables in this tab, and nothing here loads them$/);
     assert.throws(() => engines('model', 'p::Nope'), /declares no runtime or deployment p::Nope/);
+  });
+});
+
+describe('the road to a database outside the page', () => {
+  const lite = 'http://lite.example';
+  const warehouse = 'http://warehouse.example';
+  const why = (o: Partial<Roads>): string => roadTo('Postgres', road(o)).why ?? 'it is reached';
+
+  it('is the one config.json says, else the only one it names; never picked, and never another in its place', () => {
+    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite })), { url: lite });
+    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite, warehouse, by: { Postgres: 'server' } })), { url: lite });
+    assert.match(why({}), /^Postgres is not reached from this page: it goes through lite's server, and config\.json names none \(legendLite\)$/);
+    assert.match(why({ warehouse, by: { Postgres: 'server' } }), /config\.json names none \(legendLite\)$/);
+    assert.match(why({ legendLite: lite, warehouse }), /names both .* do not say which one to go by$/);
+    assert.match(why({ warehouse }), /no project's yet; it needs lite's server/);
+    assert.match(why({ legendLite: lite, by: { Postgres: 'warehouse' } }), /no project's yet; it needs lite's server/);
+    assert.match(why({ legendLite: lite, by: { Postgres: 'Server' } }), /roads say 'Server', and it goes by 'server' or by 'warehouse'$/);
+  });
+
+  const model = [connection('Server', relational('Postgres', { _type: 'static' })), connection('Duck', relational('DuckDB', { _type: 'duckDB' })),
+    deployment('OnServer', undefined, 'p::Server'), deployment('Kept', undefined, 'p::Duck'), runtime('Asks', [['s::DB', 'p::Server']]),
+    runtime('Here', [['s::DB', 'p::Duck']]), runtime('Both', [['s::DB', 'p::Server'], ['s::Other', 'p::Duck']])];
+
+  it('is said where a person chooses, or why there is none', () => {
+    const runs = whereRuns(model, road({ legendLite: lite }));
+    assert.deepEqual(['p::OnServer', 'p::Kept', 'p::Asks', 'p::Here'].map(runs),
+      [{ on: "Postgres, through lite's server" }, { on: 'DuckDB' }, { on: "Postgres, through lite's server" }, {}]);
+    assert.match(whereRuns(model, road({}))('p::OnServer').why ?? '', /^Postgres is not reached from this page/);
+  });
+
+  it('refuses a runtime that binds one beside another database', () => {
+    const both = runtimesOf(model).get('p::Both');
+    assert.ok(both instanceof Error && /binds a Postgres database beside another: s::DB on Postgres, s::Other on DuckDB/.test(both.message));
   });
 });
