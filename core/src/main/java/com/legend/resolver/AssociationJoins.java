@@ -264,7 +264,7 @@ final class AssociationJoins {
         // architecture, #69); the fold re-checks the head and is loud if
         // it cannot compose (applyToPipe passes corr-only heads through
         // unchanged, never silently filtering).
-        tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
+        tPipe0 = synthetics.applyToPipe(head, tPipe0, t, temporal.nestedFrame(t.classFqn(), head), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, tMat.slotPrefixes(),
                         tSubNavs, pred));
         TypedLambda cond0 = withOuterDatedWindow(temporal, cs, t, head,
@@ -397,7 +397,7 @@ final class AssociationJoins {
                 null, tPipe, tv, bnd, tRow, cs.merged(), cs.context());
         TypedSpec tPipe0 = temporal.targetAt(cs, t, head, new Pipelines.Materialized(tPipe, Map.of(), Set.of()),
                 List.of(), Map.of());
-        tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
+        tPipe0 = synthetics.applyToPipe(head, tPipe0, t, temporal.nestedFrame(t.classFqn(), head), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, Map.of(),
                         Map.of(), pred));
         TypedLambda cond0 = withOuterDatedWindow(temporal, cs, t, head,
@@ -566,6 +566,21 @@ final class AssociationJoins {
             return new AssocJoin(prefix, target, targetPipeline, targetRow,
                     cond, targetSlotPrefixes, targetSubNavs, corrSubPred,
                     null, rowDropping);
+        }
+
+        /** The target's values as its joined rows hold them: one kept in a table of its own, by that table's columns. */
+        Map<String, TypedSpec> values() {
+            Map<String, String> tables = new java.util.LinkedHashMap<>(targetSlotPrefixes);
+            tables.keySet().removeAll(Pipelines.navSteps(target.pipeline()).keySet());
+            if (tables.isEmpty()) {
+                return target.bindings();
+            }
+            Map<String, TypedSpec> values = new java.util.LinkedHashMap<>();
+            target.bindings().forEach((property, value) -> values.put(property,
+                    Pipelines.unwrapToOne(value) instanceof com.legend.compiler.spec.typed.TypedNewInstance ? value
+                            : Pipelines.rewriteRowReads(value, target.rowVar(), tables, Set.of(),
+                                    java.util.function.UnaryOperator.identity())));
+            return values;
         }
 
         AssocJoin withTargetPipeline(TypedSpec pipe) {
@@ -1026,13 +1041,13 @@ final class AssociationJoins {
             if (corrPredDemandsParentNav(corr)) {
                 corrSub = corr;
             } else {
-                oriented = andCorrelatedIntoCondition(oriented, corr, cs,
+                oriented = andCorrelatedIntoCondition(temporal, chainKey, oriented, corr, cs,
                         target, tMat.slotPrefixes());
             }
         }
         TypedSpec tPipe = widenForConditionKeys(oriented, tMat.pipeline(),
                 head, cs);
-        tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
+        tPipe = synthetics.applyToPipe(head, tPipe, target, temporal.nestedFrame(targetClass, chainKey), (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, target, tMat.slotPrefixes(),
                         nestedSubNavs, pred));
         Map<String, Substitution.SubNav> tailSubNavs =
@@ -1543,18 +1558,22 @@ final class AssociationJoins {
         return false;
     }
 
-    TypedLambda andCorrelatedIntoCondition(TypedLambda cond,
-            TypedLambda pred, ClassSource parent, ClassSource target,
+    /** {@code cond}, the join of {@code parent}'s rows to {@code target}'s, which {@code chain} leads to, and
+     *  {@code condition} on both. */
+    TypedLambda andCorrelatedIntoCondition(TemporalFrame temporal, String chain, TypedLambda cond,
+            TypedLambda condition, ClassSource parent, ClassSource target,
             Map<String, String> targetSlotPrefixes) {
-        return andCorrelatedIntoCondition(cond, pred, parent, target,
+        return andCorrelatedIntoCondition(temporal, chain, cond, condition, parent, target,
                 targetSlotPrefixes, Map.of(), Map.of());
     }
 
-    TypedLambda andCorrelatedIntoCondition(TypedLambda cond,
-            TypedLambda pred, ClassSource parent, ClassSource target,
+    TypedLambda andCorrelatedIntoCondition(TemporalFrame temporal, String chain, TypedLambda cond,
+            TypedLambda condition, ClassSource parent, ClassSource target,
             Map<String, String> targetSlotPrefixes,
             Map<String, Substitution.AssocSub> parentAssocs,
             Map<String, Substitution.SubNav> targetSubNavs) {
+        TypedLambda pred = synthetics.planned(condition, target, temporal.nestedFrame(target.classFqn(), chain), parent,
+                temporal);
         // F2 (audit 21b): the condition's binders are emission-literal
         // names ({s,t} on the navigate route, {srcRow,tgtRow} on the
         // association route). A user variable sharing a name would be
@@ -1824,7 +1843,7 @@ final class AssociationJoins {
             // the nested join's own sub-tree (deeper tails) composes under
             // this end's prefix — relative to THIS target's row
             subNavs.put(ne.getKey(), new Substitution.SubNav(pfx,
-                    aj2.target().rowVar(), aj2.target().bindings(),
+                    aj2.target().rowVar(), aj2.values(),
                     NavMaterializer.composeSubNavPrefixes(pfx, aj2.targetSubNavs())));
             Type.RelationType curRow = Type.requireRelationSchema(basePipe.info().type());
             java.util.List<Type.Column> wcols =
