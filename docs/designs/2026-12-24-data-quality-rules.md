@@ -1,6 +1,7 @@
 # Data quality rules, checked when the model is compiled and run as ordinary queries (2026-12-24)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-26: "For data quality we should just do whatever we think is actually correct and most
+useful for users"
 
 Step 7 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`). What was decided, 1 to 6, is at the end.
 
