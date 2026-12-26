@@ -24,37 +24,43 @@ import java.util.concurrent.CompletionException;
  */
 public final class Caller implements AutoCloseable {
 
-    /** How Java writes the login server's answer that this account may not act for this person at this service: Kerberos's
-     *  KDC_ERR_BADOPTION, by its number. */
+    /** How Java writes the login server's answer that it will not give this account a ticket for this person at this
+     *  service: Kerberos's KDC_ERR_BADOPTION, by its number. */
     private static final String MAY_NOT = "(13)";
 
     private final String principal;
     private final @Nullable GSSCredential ticket;
     private final @Nullable String unproven;
-    private final boolean asked;
+    private final @Nullable String failed;
+    /** What the work done as them runs with: a ticket got for them once serves this caller again. */
+    private final Subject subject = new Subject();
 
-    private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven, boolean asked) {
+    private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven, @Nullable String failed) {
         this.principal = principal;
         this.ticket = ticket;
         this.unproven = unproven;
-        this.asked = asked;
+        this.failed = failed;
+        if (ticket != null) {
+            subject.getPrivateCredentials().add(ticket);
+        }
     }
 
-    /** {@code principal}, as Kerberos names them ({@code alice@EXAMPLE.COM}), who handed {@code ticket} on. */
+    /** {@code principal}, as Kerberos names them ({@code alice@EXAMPLE.COM}), and {@code ticket}, by which the login server
+     *  is asked for one to each service in their name: the one they handed on, or this server's right to act for them. */
     public static Caller of(String principal, GSSCredential ticket) {
-        return new Caller(principal, ticket, null, false);
-    }
-
-    /** {@code principal}, for whom {@code right} asks the login server for a ticket to each service: it may say no
-     *  ({@link #refusedAt}). */
-    public static Caller askedFor(String principal, GSSCredential right) {
-        return new Caller(principal, right, null, true);
+        return new Caller(principal, ticket, null, null);
     }
 
     /** Someone who sent a ticket no session can be opened with, and {@code why}: a run that opens none as them goes on.
      *  {@code principal} empty where the ticket does not say who they are. */
     public static Caller unproven(String principal, String why) {
-        return new Caller(principal, null, why, false);
+        return new Caller(principal, null, why, null);
+    }
+
+    /** {@code principal}, who sent what they should, where this server cannot act for them, and {@code why}: a run that opens
+     *  no session as them goes on, and one that does fails, no fault of theirs. */
+    public static Caller failed(String principal, String why) {
+        return new Caller(principal, null, null, why);
     }
 
     /** Whether their ticket says who they are. */
@@ -67,12 +73,13 @@ public final class Caller implements AutoCloseable {
         return unproven;
     }
 
-    /** Why no session can be opened as them at {@code service} ({@code postgres/db.example.com}), as the login server says
-     *  when asked for a ticket to it in their name; null where one can, and where they handed their own on.
-     *  @throws IOException where it gave none for another reason, in its words: it is down, or knows no such service */
+    /** Why the login server lets nobody open a session as them at {@code service} ({@code postgres/db.example.com}), in its
+     *  words and with what to look at; null where it gives the ticket.
+     *  @throws IOException where there is none for a reason that is not theirs, in its words: the login server is down,
+     *      or knows no such service */
     public @Nullable String refusedAt(String service) throws IOException {
-        if (!asked) {
-            return null;
+        if (failed != null) {
+            throw new IOException(failed);
         }
         try {
             return with(() -> {
@@ -90,14 +97,15 @@ public final class Caller implements AutoCloseable {
             if (!(e.getCause() instanceof GSSException)) {
                 throw e;
             }
-            String none = "the company's login server gave this server no ticket to " + service + " in the name of "
-                    + principal + ": ";
-            String said = String.valueOf(e.getCause().getMessage());
-            if (!said.contains(MAY_NOT)) {
-                throw new IOException(none + said, e.getCause());
+            String words = String.valueOf(e.getCause().getMessage());
+            String said = "the company's login server gave this server no ticket to " + service + " in the name of "
+                    + principal + ": " + words;
+            if (!words.contains(MAY_NOT)) {
+                throw new IOException(said, e.getCause());
             }
-            return none + "have an administrator put " + service + " on the list of services this server's account may act for"
-                    + " people towards; it gives none for a person marked as never to be acted for";
+            return said + ". Either " + service + " is not on the list of services this server's account may act for people"
+                    + " towards, which an administrator sets, or the ticket of " + principal + " is not forwardable: ask for"
+                    + " one that is (kinit -f), which a person marked as never to be acted for does not get";
         }
     }
 
@@ -110,8 +118,7 @@ public final class Caller implements AutoCloseable {
     /** {@code work} done on this thread with their ticket, and no other: never the process's own. A
      *  thread {@code work} starts has none. Its failure is the {@link CompletionException}'s cause. */
     public <T> T with(Callable<T> work) {
-        Subject subject = new Subject();
-        subject.getPrivateCredentials().add(java.util.Objects.requireNonNull(ticket, "no ticket was handed on"));
+        java.util.Objects.requireNonNull(ticket, "no ticket to act by");
         return Subject.callAs(subject, work);
     }
 

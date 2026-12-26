@@ -32,7 +32,7 @@ import java.util.function.Consumer;
  * the account it is of ({@code --kerberos-principal}) the server also signs in to the company's login server, which then
  * lets it act for a person who handed nothing on, towards the services it lists for that account (constrained delegation).
  */
-final class KerberosKey {
+final class KerberosKey implements AutoCloseable {
 
     private static final String SCHEME = "Negotiate ";
 
@@ -75,17 +75,22 @@ final class KerberosKey {
         if (authorization == null || !authorization.regionMatches(true, 0, SCHEME, 0, SCHEME.length())) {
             return null;
         }
+        Account.SignedIn own = account == null ? null : account.has.get();
+        String signedOut = own == null ? null : own.signedOut();
+        Subject as = own == null || signedOut != null ? server : own.subject();
         try {
             byte[] ticket = Base64.getDecoder().decode(authorization.substring(SCHEME.length()).strip());
-            Subject signedIn = account == null ? null : account.signedIn();
-            return Subject.callAs(signedIn == null ? server : signedIn, () -> accepted(ticket, proof));
+            return Subject.callAs(as, () -> accepted(ticket, proof, signedOut));
         } catch (IllegalArgumentException | CompletionException e) {
+            Throwable said = e instanceof CompletionException && e.getCause() != null ? e.getCause() : e;
             return Caller.unproven("", "this request's Kerberos ticket is not one this server takes: it is forged, ended, was"
-                    + " sent before or is for another service");
+                    + " sent before or is for another service, or this server's key or clock is not right for it ("
+                    + said.getMessage() + ")");
         }
     }
 
-    private Caller accepted(byte[] ticket, Consumer<String> proof) throws GSSException {
+    /** {@code signedOut}: why this server's account is not signed in, where it has one that is not. */
+    private static Caller accepted(byte[] ticket, Consumer<String> proof, @Nullable String signedOut) throws GSSException {
         GSSManager kerberos = GSSManager.getInstance();
         GSSCredential key = kerberos.createCredential(null, GSSCredential.INDEFINITE_LIFETIME,
                 new Oid("1.3.6.1.5.5.2"), GSSCredential.ACCEPT_ONLY);
@@ -100,65 +105,90 @@ final class KerberosKey {
             }
             String principal = context.getSrcName().toString();
             if (context.getCredDelegState()) {
-                return account == null ? Caller.of(principal, context.getDelegCred())
-                        : Caller.askedFor(principal, context.getDelegCred());
+                return Caller.of(principal, context.getDelegCred());
             }
-            return Caller.unproven(principal, "the ticket of " + principal + " was not handed on: ask for a forwardable one (kinit"
-                            + " -f), let the client hand it on (curl --delegation always, or a browser's list of sites it delegates to), and have the login server trust"
-                            + " this server's account to use it"
-                            + (account == null ? "" : "; and this server's own account is not signed in to ask for one"));
+            if (signedOut != null) {
+                return Caller.failed(principal, "this server's own account is not signed in to the company's login server, to"
+                        + " ask for a ticket in the name of " + principal + ": " + signedOut);
+            }
+            return Caller.unproven(principal, "the ticket of " + principal + " was not handed on: ask for a forwardable one"
+                    + " (kinit -f), let the client hand it on (curl --delegation always, or a browser's list of sites it"
+                    + " delegates to), and have the login server trust this server's account to use it");
         } finally {
             context.dispose();
         }
     }
 
-    /** THE SERVER'S OWN ACCOUNT, signed in to the company's login server. One request signs it in again when half its
-     *  ticket's life is over, the others going on with the one it has; after that life each does so for itself, so none
-     *  waits on another. */
+    /** The account is kept signed in no longer. */
+    @Override
+    public void close() {
+        if (account != null) {
+            account.keeper.interrupt();
+        }
+    }
+
+    /** THE SERVER'S OWN ACCOUNT, kept signed in to the company's login server by a thread of its own, so that no request
+     *  waits on that server for it: signed in again when half its ticket's life is over, and where that fails tried again
+     *  within a minute. */
     private static final class Account {
 
-        private static final long AGAIN_AFTER_A_FAILURE = 60_000;
+        private static final long MINUTE = 60_000;
 
-        /** Signed in until {@code ends}, and to be signed in again from {@code again}, both in epoch milliseconds. */
-        private record Held(Subject subject, long ends, long again) {
+        /** Signed in until {@code ends}, in epoch milliseconds, with a ticket that lived {@code life}; {@code failed}: why it
+         *  was not signed in again since. */
+        private record SignedIn(Subject subject, long ends, long life, @Nullable String failed) {
+
+            /** Why the account is not signed in, or null where it is. */
+            @Nullable String signedOut() {
+                return System.currentTimeMillis() < ends ? null : failed == null ? "its ticket has ended" : failed;
+            }
         }
 
         private final Path keytab;
         private final String principal;
-        private final AtomicReference<Held> held = new AtomicReference<>();
+        private final AtomicReference<SignedIn> has = new AtomicReference<>();
+        private final Thread keeper;
 
         Account(Path keytab, String principal) throws LoginException {
             this.keytab = keytab;
             this.principal = principal;
-            held.set(signedInNow());
+            SignedIn first = signIn();
+            has.set(first);
+            keeper = new Thread(() -> keep(first), "legend-kerberos-account");
+            keeper.setDaemon(true);
+            keeper.start();
         }
 
-        /** The account with a ticket that holds, or null where the login server gives it none any more. */
-        @Nullable Subject signedIn() {
-            long now = System.currentTimeMillis();
-            Held has = held.get();
-            if (now >= has.ends() || now >= has.again() && held.compareAndSet(has,
-                    new Held(has.subject(), has.ends(), now + AGAIN_AFTER_A_FAILURE))) {
-                try {
-                    has = signedInNow();
-                    held.set(has);
-                } catch (LoginException e) {
-                    System.getLogger(Transport.REQUESTS).log(System.Logger.Level.ERROR, "--kerberos-principal " + principal
-                            + " is not signed in again: " + e.getMessage());
+        private void keep(SignedIn first) {
+            SignedIn last = first;
+            long due = System.currentTimeMillis() + last.life() / 2;
+            try {
+                while (true) {
+                    long wait = due - System.currentTimeMillis();
+                    if (wait > 0) {
+                        // a minute at most: a machine that slept wakes to a clock that did not
+                        Thread.sleep(Math.min(wait, MINUTE));
+                        continue;
+                    }
+                    long next;
+                    try {
+                        last = signIn();
+                        next = last.life() / 2;
+                    } catch (LoginException e) {
+                        last = new SignedIn(last.subject(), last.ends(), last.life(), String.valueOf(e.getMessage()));
+                        next = Math.min(MINUTE, last.life() / 2);
+                        System.getLogger(Transport.REQUESTS).log(System.Logger.Level.ERROR, "--kerberos-principal "
+                                + principal + " is not signed in again: " + e.getMessage());
+                    }
+                    has.set(last);
+                    due = System.currentTimeMillis() + Math.max(next, 1000);
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
-            return now < has.ends() ? has.subject() : null;
         }
 
-        private Held signedInNow() throws LoginException {
-            Subject subject = signIn();
-            long now = System.currentTimeMillis();
-            long ends = subject.getPrivateCredentials(KerberosTicket.class).stream()
-                    .mapToLong(t -> t.getEndTime().getTime()).min().orElse(now);
-            return new Held(subject, ends, now + (ends - now) / 2);
-        }
-
-        private Subject signIn() throws LoginException {
+        private SignedIn signIn() throws LoginException {
             LoginContext login = new LoginContext("lite", new Subject(), null, new Configuration() {
                 @Override
                 public AppConfigurationEntry[] getAppConfigurationEntry(String name) {
@@ -170,7 +200,11 @@ final class KerberosKey {
                 }
             });
             login.login();
-            return login.getSubject();
+            Subject subject = login.getSubject();
+            long now = System.currentTimeMillis();
+            long ends = subject.getPrivateCredentials(KerberosTicket.class).stream()
+                    .mapToLong(t -> t.getEndTime().getTime()).min().orElse(now);
+            return new SignedIn(subject, ends, ends - now, null);
         }
     }
 }

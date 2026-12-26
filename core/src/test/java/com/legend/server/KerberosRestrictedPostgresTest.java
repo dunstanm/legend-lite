@@ -128,7 +128,10 @@ class KerberosRestrictedPostgresTest {
         assertEquals("signIn", ((Json.Obj) Json.parse(answer.body())).getString("kind"), answer.body());
         assertTrue(answer.body().contains("no ticket to " + service + " in the name of " + person + "@LITE.TEST"),
                 answer.body());
-        assertTrue(answer.body().contains("on the list of services"), answer.body());
+        // the login server's own words, and each thing they may mean: it says no more than its own number for them all
+        for (String words : List.of("(13)", "is not on the list of services", "kinit -f")) {
+            assertTrue(answer.body().contains(words), answer.body());
+        }
         assertFalse(answer.headers().allValues("WWW-Authenticate").contains("Negotiate"), "they are not asked again");
     }
 
@@ -166,36 +169,45 @@ class KerberosRestrictedPostgresTest {
         assertItems(send(ask(lite, "localhost", ticket(bob))), "b1");
     }
 
-    /** The same Postgres by a name that is not listed, and a person nobody may act for. */
+    /** The same Postgres by a name that is not listed, a person nobody may act for, and one whose ticket is not
+     *  forwardable. */
     @Test
     void whatTheLoginServerDoesNotListIsRefusedAndNothingIsOpened() throws Exception {
         long before = opened();
         refused(send(ask(lite, "127.0.0.1", ticket(alice))), "alice", "postgres/127.0.0.1");
         refused(send(ask(lite, "localhost", ticket(EmbeddedKerberosPostgres.signIn("carol")))), "carol",
                 "postgres/localhost");
+        refused(send(ask(lite, "localhost", ticket(realm.signInNotForwardable("alice")))), "alice", "postgres/localhost");
         assertEquals(before, opened());
     }
 
-    /** Its silence is said as that, never as its refusal, for a ticket handed on too; and lite goes on once it is back. */
+    private static void down(HttpResponse<String> answer, String words) {
+        assertEquals(500, answer.statusCode(), answer.body());
+        assertTrue(answer.body().contains("Connection refused") && answer.body().contains(words), answer.body());
+        assertFalse(answer.body().contains("on the list") || answer.body().contains("kinit"), answer.body());
+    }
+
+    /** It is said as that and never as a refusal, or as anything the person should do, while lite's account is signed in
+     *  and after; and lite's account signs in by itself once it is back. */
     @Test
     void aLoginServerThatIsDownIsNamed() throws Exception {
         List<String> tickets = List.of(ticket(alice), EmbeddedKerberosPostgres.ticket(alice, "HTTP", true), ticket(alice));
         long before = opened();
         realm.withNoLoginServer(() -> {
-            for (String ticket : tickets.subList(0, 2)) {
-                HttpResponse<String> answer = send(ask(lite, "localhost", ticket));
-                assertEquals(500, answer.statusCode(), answer.body());
-                assertTrue(answer.body().contains("Connection refused"), answer.body());
-                assertFalse(answer.body().contains("on the list"), answer.body());
-            }
+            down(send(ask(lite, "localhost", tickets.get(0))), "alice@LITE.TEST");
+            down(send(ask(lite, "localhost", tickets.get(1))), "no ticket to postgres/localhost in the name of alice@LITE.TEST");
             Thread.sleep(11_000);
-            HttpResponse<String> later = send(ask(lite, "localhost", tickets.get(2)));
-            assertEquals(403, later.statusCode(), later.body());
-            assertTrue(later.body().contains("this server's own account is not signed in"), later.body());
+            down(send(ask(lite, "localhost", tickets.get(2))), "this server's own account is not signed in");
             return null;
         });
         assertEquals(before, opened());
-        assertItems(send(ask(lite, "localhost", ticket(alice))), "a1", "a2");
+        long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        HttpResponse<String> back;
+        do {
+            Thread.sleep(200);
+            back = send(ask(lite, "localhost", ticket(alice)));
+        } while (back.statusCode() != 200 && System.nanoTime() < end);
+        assertItems(back, "a1", "a2");
     }
 
     /** A ticket handed on needs no list, and a host the login server does not know is on none. */

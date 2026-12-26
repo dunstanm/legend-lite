@@ -167,13 +167,25 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
 
     /** {@code person} signed in to the company, once a day. */
     public static Subject signIn(String person) throws Exception {
+        return signIn(person, Map.of("principal", person + "@" + REALM, "refreshKrb5Config", "true"));
+    }
+
+    /** {@code person} signed in by kinit with a ticket that is not forwardable, which it gives where nothing asks for one
+     *  that is. */
+    public Subject signInNotForwardable(String person) throws Exception {
+        String tickets = kinit(person, "-F").get("KRB5CCNAME").substring("FILE:".length());
+        return signIn(person, Map.of("principal", person + "@" + REALM, "useTicketCache", "true", "ticketCache", tickets,
+                "doNotPrompt", "true"));
+    }
+
+    private static Subject signIn(String person, Map<String, String> how) throws Exception {
         Configuration kerberos = new Configuration() {
             @Override
             public AppConfigurationEntry[] getAppConfigurationEntry(String name) {
                 return new AppConfigurationEntry[] {new AppConfigurationEntry(
                         "com.sun.security.auth.module.Krb5LoginModule",
                         AppConfigurationEntry.LoginModuleControlFlag.REQUIRED,
-                        Map.of("principal", person + "@" + REALM, "refreshKrb5Config", "true"))};
+                        how)};
             }
         };
         LoginContext login = new LoginContext("person", new Subject(), asked -> {
@@ -206,12 +218,16 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
     /** {@code person} signed in as they are at their own machine, by {@code kinit}: the environment any program of theirs
      *  then runs in. */
     public Map<String, String> atTheirMachine(String person) throws Exception {
-        Path tickets = dir.resolve(person + ".tickets");
+        return kinit(person, "-f");
+    }
+
+    private Map<String, String> kinit(String person, String forwardable) throws Exception {
+        Path tickets = dir.resolve(person + forwardable + ".tickets");
         Map<String, String> theirs = Map.of("KRB5_CONFIG", dir.resolve("krb5.conf").toString(), "KRB5CCNAME",
                 "FILE:" + tickets, "LD_LIBRARY_PATH", libraries().toString());
         Path log = dir.resolve("kinit.log");
         ProcessBuilder b = new ProcessBuilder(Runfile.property("kerberos.postgres.root").toRealPath().getParent()
-                .resolve("bin/kinit").toString(), "-f", person + "@" + REALM).redirectErrorStream(true)
+                .resolve("bin/kinit").toString(), forwardable, person + "@" + REALM).redirectErrorStream(true)
                 .redirectOutput(log.toFile());
         b.environment().putAll(theirs);
         Process kinit = b.start();

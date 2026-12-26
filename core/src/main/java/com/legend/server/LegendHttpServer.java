@@ -1015,6 +1015,9 @@ public class LegendHttpServer {
     /** Stopped: its connections closed, its handlers interrupted and waited for ({@link Transport#stop}). */
     public void stop() {
         transport.stop();
+        if (kerberos != null) {
+            kerberos.close();
+        }
     }
 
     public int getPort() {

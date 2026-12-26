@@ -39,10 +39,10 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    sign-in.
 2. **The server holds one secret, its own key,** which only checks tickets. Postgres refuses the server signing in with
    it as anyone else. It holds no database password.
-3. **Refused by name, with nothing opened.** `401`: no ticket; one that is forged, ended or for another service; a
-   server started with no key. `403`: a good ticket that was not handed on, saying what to set (a `401` would ask for
-   the same ticket again, and Firefox hangs on it). Never run as the server or as `anonymous`. Any other connection
-   behaves as today.
+3. **Refused by name, with nothing opened.** `401`: no ticket; one that is forged, ended or for another service, or that
+   the server's key or clock is not right for, in Java's own words too; a server started with no key. `403`: a good
+   ticket that was not handed on, saying what to set (a `401` would ask for the same ticket again, and Firefox hangs on
+   it). Never run as the server or as `anonymous`. Any other connection behaves as today.
 4. **The session is encrypted by Kerberos,** always, so nobody between the two reads the rows or takes it over, and no
    certificate is needed. It asks for Postgres 12 or later, whose `pg_hba.conf` takes such a session (a `host` or
    `hostgssenc` line; one that takes only TLS sessions refuses it).
@@ -107,16 +107,22 @@ views, functions and row policies need no change. A person who does hand their t
 - On lite's server: one more setting, `--kerberos-principal HTTP/lite.example.com@EXAMPLE.COM`, the name its key signs
   in by. Without it the server signs in nowhere and takes only tickets handed on, as today.
 
-**What is refused, with nothing opened.** A database that is not on the list, or a person the company has marked as
-never to be acted for: `403`, naming the person, the service asked for and the list to put it on. The driver says only
-that the connection could not be set up, so the server asks for the ticket itself before the database is reached: 24.1 ms
-a request in all, and 24.3 for a ticket handed on (medians of 40). A login server that is down, or knows no such database,
-is not a refusal: the run fails as a connection that could not be opened (`500`), in its words. One that takes the
-call and never answers holds a request of either kind for 91 seconds (tried by hand, 2026-12-26), which then fails so:
+**What is refused, with nothing opened.** A database that is not on the list, a person the company has marked as never to
+be acted for, and a ticket that is not forwardable (`kinit -f` asks for one that is): `403`, in the login server's own
+words and naming all three, since it gives them one number. The driver says only that the connection could not be set up,
+so the server asks for the ticket itself before the database is reached, for a ticket handed on too: about 1 ms of a
+request's 20 (medians of 100, the two kinds within 1.1 ms of each other).
+
+**What fails, and is not the person's to put right.** A login server that is down or knows no such database, and lite's
+account no longer signed in: the run fails as a connection that could not be opened (`500`), in the login server's words.
+One that takes the call and never answers holds a request of either kind for 91 seconds (tried by hand, 2026-12-26):
 Java asks three times and waits 30 seconds each, unless the company's `krb5.conf` says less (`kdc_timeout`,
-`max_retries`). A server that cannot sign in with its
-name and key does not start; a running one signs in again when half its ticket's life is over. The session
-is opened with that one person's right and no other, so it can never open as lite's own account.
+`max_retries`).
+
+**lite's account is kept signed in by a thread of its own,** so no request waits for that, and one that opens nothing as
+its sender never asks the login server anything: again when half its ticket's life is over, and within a minute where
+that failed, which the server's log says. A server that cannot sign in with its name and key does not start. A session is
+opened with that one person's right and no other, so it can never open as lite's own account.
 
 **The downside.** lite's account now can ask for something. Whoever took over the server could act as anyone who has
 called it, towards the listed services only, for as long as that person's ticket lasts. Today they could act as a caller
@@ -136,10 +142,11 @@ ticket on:
 
 **What the test proves, and what not.** `//core:kerberos_restricted_test`, on every pull request, through lite's
 server: alice and bob, in turn and forty at once, each get only their own rows and hand nothing on; the session is never
-lite's own account's; the same Postgres by a name that is not listed, and a person marked as never to be acted for, are
-refused with nothing opened; the account signs in again after its ticket of 10 seconds has ended; a ticket handed on is
-served as before; without the setting nothing is asked for. That one cannot ask to be the other is Postgres's own answer,
-tried by hand above: lite's server only ever asks for the name on the ticket.
+lite's own account's; the same Postgres by a name that is not listed, a person marked as never to be acted for, and a
+ticket that is not forwardable, are refused with nothing opened; a login server that is down, before and after the
+account's ticket of 10 seconds has ended, is named as that and never as a refusal, and lite goes on by itself once it is
+back; a ticket handed on is served as before; without the setting nothing is asked for. That one cannot ask to be the
+other is Postgres's own answer, tried by hand above: lite's server only ever asks for the name on the ticket.
 
 Its login server is MIT's, unmodified, its accounts in OpenLDAP: Debian 12's packages with every library they load but
 the C library's own, each by checksum, 9,195,592 bytes, used by tests alone (`tools/postgres/mit_kerberos.bzl`, with each

@@ -132,6 +132,11 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/exec/SystemDatabase.java", row("the process's catalog, registered: a"
                 + " map read and written, the session made lazily and opened outside it, in the catalog's turn"
                 + " (exec.Wait)", "synchronized"));
+        // 2026-12-26, the Kerberos page's restricted kind (docs/designs/2026-12-24-server-auth-delegation.md): the server's
+        // own account is kept signed in off every request's path.
+        r.put("core/src/main/java/com/legend/server/KerberosKey.java", row("the server's own thread that keeps its account"
+                + " signed in, idling a minute at most between looks; no request waits on it, and the server's stop ends"
+                + " it", "Thread.sleep"));
         // A KNOWN WAIT WITH NO BOUND, named: an IDE's message waits for the one before it, and a message can compile.
         // It is the language server's door, no query's run. No phase of the plan moves it yet: it is a follow-up
         // named to the user with this PR, to give it a turn of exec.Wait or to say on its own page why not.
