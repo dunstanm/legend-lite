@@ -82,6 +82,10 @@ class TheSharedCases(OnAFile):
     # how a command is told to open its session: the file its model names, unless said
     opens = None
 
+    def road(self):
+        """Where a command is run: on a session of its own here."""
+        return {"opens": self.opens}
+
     def fresh(self):
         """The database emptied for a case of its own."""
         (self.folder / "history.duckdb").unlink(missing_ok=True)
@@ -95,13 +99,13 @@ class TheSharedCases(OnAFile):
         model = self.model()
         kind, asked = next(iter(command.items()))
         if kind == "deploy":
-            rows = ll.deploy(model, deployment, opens=self.opens)
+            rows = ll.deploy(model, deployment, **self.road())
         elif kind == "refresh":
             rows = ll.refresh(
                 model,
                 deployment,
                 asked["ingest"],
-                opens=self.opens,
+                **self.road(),
                 may_be_empty=asked.get("mayBeEmpty", []),
                 attributes=asked.get("attributes"),
                 ignore_barrier=asked.get("barrier") == "ignore",
@@ -117,7 +121,7 @@ class TheSharedCases(OnAFile):
             rows = (
                 self.handed(model, deployment, asked, files, handed)
                 if handed
-                else ll.load(model, deployment, asked["ingest"], files, opens=self.opens, **more)
+                else ll.load(model, deployment, asked["ingest"], files, **self.road(), **more)
             )
         return [list(row.values()) for row in rows]
 

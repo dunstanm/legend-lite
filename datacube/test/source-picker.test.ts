@@ -331,6 +331,16 @@ describe('the picker\'s sections over a project', () => {
     assert.equal(await made, 'g:b:1 p::Tab byDesk Rates');
   });
 
+  it('where no place opens, each says why in the list, beside what no place loads', async () => {
+    const made = chosen(async () => ({ ...shelf, places: [{ id: 'p::Tab', title: 'p::Tab', why: 'Postgres is not reached from this page' }] }));
+    await settle();
+    await select(0, 'g:a:1');
+    assert.equal($('.dc-picker-list .dc-picker-note').textContent, 'p::Tab: Postgres is not reached from this page');
+    assert.deepEqual(offered(), ['-p::Feed::NEWS']);
+    $<HTMLButtonElement>('.dc-picker-close').click();
+    assert.equal(await made, undefined);
+  });
+
   it('a project that cannot be read says so, and another can be chosen', async () => {
     const made = chosen(async (project) => { if (project === 'g:a:1') throw new Error('it does not compile'); return shelf; });
     await settle();
@@ -354,13 +364,15 @@ describe('the picker\'s sections over a project', () => {
 
   it('a query\'s deployment, of those that load its table; a section left before its code came paints nothing', async () => {
     const made = pickSource<string>(doc, {
-      purpose: 'open', sections: { tables: async () => (p) => deploymentSection(p, 'the dataset TRADES of p::Feed', ['p::Tab', 'p::Server']) },
+      purpose: 'open', sections: { tables: async () => (p) => deploymentSection(p, 'the dataset TRADES of p::Feed', [{ id: 'p::Tab', on: 'DuckDB' }, { id: 'p::Server', on: "Postgres, through lite's server" }, { id: 'p::Far', why: 'no road' }]) },
     });
     await settle();
+    assert.deepEqual([...doc.querySelectorAll<HTMLButtonElement>('[data-deployment]')].map((b) => [b.textContent, b.disabled]),
+      [['p::Tab (DuckDB)', false], ["p::Server (Postgres, through lite's server)", false], ['p::Far (no road)', true]]);
     $<HTMLButtonElement>('[data-deployment="p::Server"]').click();
     assert.equal(await made, 'p::Server');
     const left = pickSource<string>(doc, {
-      purpose: 'open', sections: { files: files(async () => 'f'), tables: async () => (p) => deploymentSection(p, 'x', ['p::Tab']) },
+      purpose: 'open', sections: { files: files(async () => 'f'), tables: async () => (p) => deploymentSection(p, 'x', [{ id: 'p::Tab' }]) },
     });
     $<HTMLButtonElement>('[data-section="tables"]').click();
     $<HTMLButtonElement>('[data-section="files"]').click();

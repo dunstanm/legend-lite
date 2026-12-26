@@ -2,12 +2,14 @@
 // deployment's tables, each opened as the query a saved query keeps -- printed, read back (saved-queries.ts) and planned
 // where it says it runs.
 
+import { deploymentAsks } from '../src/app/deployment-asks.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { lambda } from '../../pure-protocol/src/index.ts';
 import type { Query } from '../../query-store/src/wire.ts';
 import { deploymentFor, modelShelf, tableShelf, type Offer, type Shelf } from '../src/project-sources.ts';
+import { deploymentPick } from '../src/app/project-picks.ts';
 import type { LitePlanner } from '../src/lite-planner.ts';
 import type { ModelOptions } from '../src/planner.ts';
 import { savedQueryOpened, savedQueryRead, type DeploymentOf } from '../src/saved-queries.ts';
@@ -246,5 +248,33 @@ describe('the deployment a query over a table runs on', () => {
     await assert.rejects(deploymentFor({ ...orders, of: 't::News', name: 'THE NEWS' }, all, choose),
       /the dataset THE NEWS of t::News cannot be read: no deployment loads it/);
     await assert.rejects(deploymentFor({ ...orders, name: 'GONE' }, all, choose), /its project has no dataset GONE of t::Feed/);
+  });
+
+  it('is not asked for where one alone opens on this page, and says why where none does', async () => {
+    const on = (name: string, connection: string, databaseType: string): unknown[] => [
+      { _type: 'connection', package: 'p', name: connection, connectionValue: { _type: 'RelationalDatabaseConnection', databaseType,
+        datasourceSpecification: { _type: 'static' }, authenticationStrategy: { _type: 'test' } } },
+      { _type: 'lakehouseDeployment', package: 'p', name, history: { connection: `p::${connection}` } }];
+    const read = (elements: unknown[], names: string[]) => ({
+      parse: () => Promise.reject(new Error('unasked')), tsItem: () => Promise.reject(new Error('unasked')), elements: async () => elements,
+      roads: { legendLite: '', warehouse: '', by: {} },
+      project: { mapped: async () => [], tables: async () => [{ of: 't::Feed', name: 'ORDERS', accessPoint: false, view: false, on: names, why: null }] },
+    });
+    const asks = () => assert.fail('a window was opened') as never;
+    const [dev, prod, more] = [on('Dev', 'Duck', 'DuckDB'), on('Prod', 'Pg', 'Postgres'), on('More', 'Pg2', 'Postgres')];
+    assert.equal(await deploymentPick(asks, 'q', orders, read([...dev, ...prod], ['p::Dev', 'p::Prod']), 'm'), 'p::Dev');
+    await assert.rejects(deploymentPick(asks, 'q', orders, read([...prod, ...more], ['p::Prod', 'p::More']), 'm'),
+      /ORDERS of t::Feed cannot be read: p::Prod: Postgres is not reached .*; p::More: Postgres is not reached/);
+  });
+});
+
+describe('a command given to a deployment', () => {
+  it('that failed says so by whether it landed nothing or may have, where the grids are read again', async () => {
+    for (const [thrown, lines, again] of [[new Error('permission denied'), 'Nothing landed: permission denied', 0],
+      [Object.assign(new Error('How it ended is not known.'), { kind: 'OUTCOME_UNKNOWN' }), 'How it ended is not known.', 1]] as const) {
+      let read = 0;
+      const said = await deploymentAsks('t::D', [], [], { run: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
+      assert.deepEqual([said.lines.map((l) => l.text), read, said.refused ?? false], [[lines], again, again === 0]);
+    }
   });
 });
