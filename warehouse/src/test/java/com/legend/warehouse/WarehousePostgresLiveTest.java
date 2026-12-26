@@ -153,7 +153,7 @@ class WarehousePostgresLiveTest {
         assertFailedOn("main", alice, "GRANT USAGE ON CATALOG main TO dave", ErrorCode.BAD_REQUEST, "no attached catalog main");
         assertFailedOn("main", alice, "GRANT USAGE ON CATALOG pg TO nobody", ErrorCode.BAD_REQUEST, "no user or role nobody");
         // sessions are DuckDB's
-        HttpResult session = sendTo(server, API.openSession("pg", carol));
+        HttpResult session = sendTo(server, API.openSession("pg", null, carol));
         assertEquals(400, session.status(), session.body());
         // the objects are the attached database's, without Postgres' own schemas; a reader needs USAGE
         HttpResult objects = sendTo(server, API.objects("pg", alice));

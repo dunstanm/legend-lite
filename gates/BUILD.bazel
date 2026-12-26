@@ -97,6 +97,10 @@ test_suite(
         "//core:is_numeric_probe_test",
         # the Java class generator: every option compiled, the classes run, the corpus's classes (PR #482)
         "//core:javaclasses_test",
+        # the same from a Python script and a real browser, on Linux x86-64
+        "//core:kerberos_callers_test",
+        # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
+        "//core:kerberos_postgres_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
@@ -267,6 +271,8 @@ test_suite(
         "//tools/deps:duckdb_closure_test",
         # the product's tests reach no edge (F's census lines A5 and A6, 2026-11-17)
         "//tools/deps:edge_separation_closure_test",
+        # Kerberos reaches no form of the compiler, and Apache Kerby nothing shipped
+        "//tools/deps:kerberos_closure_test",
         # each TypeScript run and planner layer typechecked alone (C5-T, 2026-11-15: the rule that replaces the run wall)
         "//tools/deps:layers_alone",
         "//tools/deps:pools_list_test",
@@ -471,8 +477,9 @@ test_suite(
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
         # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
-        # DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
         "//python:deployment_postgres_test",
+        "//python:deployment_snowflake_test",
         "//python:deployment_test",
         # the edge's Python tests, the one target that takes //python:edge (legend-engine's routes on); found in no lane by
         # CI's lane guard on PR #118 (PR #118 fix round, 2026-11-18)
@@ -958,6 +965,8 @@ test_suite(
         "//pct:pct_channel_b_snowflake",
         "//pct:pct_databricks",
         "//pct:pct_snowflake",
+        # the same commands sent to the account from Python: its credentials and its cost
+        "//python:deployment_snowflake_live_test",
         # the stress corpus through legend-engine at the pinned release (2026-10-21, Bazel workplan P3-25 as
         # docs/STRESS_CORPUS_PLAN_2026_10_19.md Phase 0): sharded, hours of CPU; run on a corpus or quarantine change
         # and on a legend-engine bump
@@ -1303,7 +1312,7 @@ test_suite(
 )
 
 # Snowflake's history loads, its data products' access points deployed as views there, and the same commands sent from a
-# page, their cases at once
+# page and from Python, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1312,6 +1321,7 @@ test_suite(
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
         "//engine-client:snowflake_live_test",
+        "//python:deployment_snowflake_live_test",
     ],
 )
 

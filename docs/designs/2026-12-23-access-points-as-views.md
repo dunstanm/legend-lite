@@ -66,6 +66,22 @@ never depends on what is deployed.
    one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
    `access-points-as-views` holds the measurements, and its test the thirteen by name.
 
+## On Deephaven
+
+*Added 2026-12-25, as built; this page had said that they "come with step 4, whose loader makes them".* There is no
+`deploy` there: the deployment's plan lists the access points after its materialized views, and lite's loader makes each
+as it makes a view, at every start, and the server keeps it current.
+
+- **Its name** is `trades__Desk__positions` for `trades::Desk.positions`, written as the model writes it: a server has one
+  namespace of tables, and no schemas. Any client of the server opens it by that name; lite's own reads never use it.
+- **One that takes parameters is not made,** since a table there takes none, nor one that names another target, nor one
+  the server's own refusals leave out (a function lite does not write there, `currentUserId()` among them: whoever signs
+  in to such a server reads all of it). The server's log names each at every start, and why.
+- **One that fails as it is made,** or that reads a materialized view that did, is named in the log and passed by, as a
+  view is.
+- **Downside:** each is kept current all the time, whether or not anybody has it open. An access point given another
+  target (`LH(DuckDB, |...)`) is left out.
+
 ## What it will not do
 
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
@@ -73,7 +89,6 @@ never depends on what is deployed.
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
 - **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
   nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
-  **Deephaven's** views come with step 4, whose loader makes them.
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
   *Amended 2026-12-24:* a view or a function that asks who reads it is made as the protected kind (the last section).
 
@@ -157,4 +172,5 @@ python build in on client side / Server needs to do auth delegation as the origi
    as the text then asks.
 8. **Not yet.** Through lite's own server every caller is still lite's database user, until the server signs in as its
    caller, which is a design of its own. Until then each reader's own rows are for readers of the deployed views and
-   functions.
+   functions. (Amended 2026-12-25: on Postgres it now does, for a connection that says `auth: DelegatedKerberos`:
+   `2026-12-24-server-auth-delegation.md`.)

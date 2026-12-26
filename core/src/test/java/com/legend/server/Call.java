@@ -65,7 +65,7 @@ final class Call implements Exchange {
     static LegendHttpServer server(java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
             LegendHttpServer.Mount mount) throws IOException {
         return new LegendHttpServer(LegendHttpServer.Origins.LOOPBACK, queryStore, sources, mount, NO_SOCKET,
-                LegendHttpServer.BUSY_WAIT);
+                LegendHttpServer.BUSY_WAIT, null);
     }
 
     /** Lite's own server with no socket: no module, no store, no file: source read. */

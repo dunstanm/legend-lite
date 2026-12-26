@@ -80,15 +80,16 @@ public final class Database implements AutoCloseable {
     /**
      * Closes the database off from the machine, for good (measured on 1.5.5: nothing turns it back on
      * while the database runs): files and URLs, ATTACH, COPY, INSTALL and LOAD are refused, except
-     * files under {@code importDir} (an owner loads data from there), when given. Settings stay open:
+     * files under {@code folders} (an owner loads data from there). Settings stay open:
      * an owner's session sets its TimeZone; a reader can only send a SELECT.
      */
-    public void lockDown(@Nullable Path importDir) throws DuckException {
+    public void lockDown(Path... folders) throws DuckException {
         Conn c = new Conn(this, rawConnect());
         try {
             // the allowed directories first: they cannot change once external access is off
-            if (importDir != null) {
-                c.exec("SET allowed_directories = [" + literal(importDir.toAbsolutePath().toString()) + "]");
+            if (folders.length > 0) {
+                c.exec("SET allowed_directories = [" + java.util.Arrays.stream(folders).map(f ->
+                        literal(f.toAbsolutePath().toString())).collect(java.util.stream.Collectors.joining(", ")) + "]");
             }
             c.exec("SET enable_external_access = false");
         } finally {

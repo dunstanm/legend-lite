@@ -5,7 +5,7 @@
 
 import type { DuckDbEngine } from '../duckdb.ts';
 import type { FileSink } from '../model-data.ts';
-import { runPlanRows, sha256Hex, type PlanRows } from '../plan-runner.ts';
+import { runPlanRows, sha256Hex, type HostFiles, type PlanRows } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
 import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
 import type { DeploymentCommand } from '../requests.ts';
@@ -48,15 +48,31 @@ export async function heldFile(file: PageFile): Promise<HeldFile> {
   return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
- *  what follows it, each command the same way. */
-export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: PageCommand): Promise<RunAnswer<CommandAnswer>> {
+/** `command` on `deployment` of `model`, planned by `planner` and run by `run`, which is handed the files it loads; then what
+ *  follows it, each command the same way. */
+export async function pageCommandRun<A extends PlanRows>(planner: DeploymentSource, model: string, deployment: string, command: PageCommand,
+  run: (plan: PlanText, files: readonly HeldFile[]) => Promise<A>): Promise<RunAnswer<A>> {
   const files = 'load' in command ? await Promise.all(command.load.files.map(heldFile)) : [];
   const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
   return commandRun(planner, model, deployment, 'load' in command ? { load: { ...command.load, files: said } } : command,
     // what follows a load is no load: it is handed no file
-    (plan, its) => runInTab(on, planner, plan, 'load' in its ? files : []));
+    (plan, its) => run(plan, 'load' in its ? files : []));
+}
+
+/** `files` as a run finds the ones its plan names, by their SHA-256: where its database reads each (`at`), its lines checked
+ *  by `check`. */
+export function filesOf(files: readonly HeldFile[], at: ReadonlyMap<string, string>, check: FileLinesCheck, databaseType: string): HostFiles {
+  return {
+    located: async (ref) => at.get(ref.digest) ?? anotherFile(ref, files.find((f) => f.name === ref.name)),
+    lines: (ref) => check.fileLines(databaseType, ref, files.find((f) => f.digest === ref.digest)!.bytes),
+  };
+}
+
+/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
+ *  what follows it, each command the same way. */
+export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
+  command: PageCommand): Promise<RunAnswer<CommandAnswer>> {
+  return pageCommandRun(planner, model, deployment, command, (plan, files) => runInTab(on, planner, plan, files));
 }
 
 /** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256, its lines checked
@@ -64,10 +80,10 @@ export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & F
 export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: PlanText, files: readonly HeldFile[]): Promise<CommandAnswer> {
   return inRun("a deployment's command", async () => {
     // each under a name of this run's own: DuckDB reads a name as a pattern, and two runs may load one file at once
-    const registered = new Map(files.map((f) => [f.digest, { at: `load-${globalThis.crypto.randomUUID()}`, bytes: f.bytes }]));
+    const registered = new Map(files.map((f) => [f.digest, `load-${globalThis.crypto.randomUUID()}`]));
     try {
       // a copy of each: DuckDB takes the buffer it is given
-      for (const { at, bytes } of registered.values()) await on.data.registerFileBuffer(at, bytes.slice());
+      for (const [digest, at] of registered) await on.data.registerFileBuffer(at, files.find((f) => f.digest === digest)!.bytes.slice());
       const answered = await on.engine.exclusive((held) => runPlanRows(plan, {
         databaseType: on.engine.databaseType,
         run: async (sql, params, sites) => {
@@ -75,15 +91,12 @@ export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: Plan
           const { columns, rowCount } = await held.table(sql, sites);
           return Array.from({ length: rowCount }, (_, r) => columns.map((c) => c.values[r]));
         },
-      }, { files: {
-        located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)),
-        lines: (ref) => check.fileLines(on.engine.databaseType, ref, registered.get(ref.digest)!.bytes),
-      } }));
+      }, { files: filesOf(files, registered, check, on.engine.databaseType) }));
       if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
       return { ...answered, kept: IN_THIS_TAB };
     } finally {
       // read or refused, no file is read again; a drop that fails hides neither
-      for (const { at } of registered.values()) await on.data.dropFile?.(at).catch(() => undefined);
+      for (const at of registered.values()) await on.data.dropFile?.(at).catch(() => undefined);
     }
   });
 }

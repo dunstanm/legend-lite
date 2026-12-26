@@ -273,8 +273,8 @@ legend_java_library(
     # says it at the class level; tools/deps/core-layers.txt pins this list.
     # //duckdb: DuckDB read through its C library, the binding's sessions (the serving path's step 8, D16, 2026-12-14):
     # a runtime library of the product's own, reaching //base alone, never a planning one
-    deps = ["//base", "//duckdb", "//json", ":cache", ":diagnostics", ":error", ":execution_plan", ":result", ":sql",
-            ":values",
+    deps = ["//base", "//duckdb", "//json", ":cache", ":caller", ":diagnostics", ":error", ":execution_plan", ":result",
+            ":sql", ":values",
             # the pool exec keeps things in (docs/designs/2026-12-20-commons-pool.md)
             "@commons_pool2//jar"],
 )
@@ -325,13 +325,23 @@ legend_java_library(
 # planning and running in one package; that package is deleted.
 # THE PRODUCT'S DOOR: a query planned by its one planning entry (TypedQuery.executionPlan) and run by exec's product
 # run (ProductRun). It carries none of the test's machinery: the server depends on it alone.
+# WHO A RUN IS FOR (docs/designs/2026-12-24-server-auth-delegation.md): a person's Kerberos ticket, the only library beside
+# the server's that names Java's Kerberos. Exec opens a session with it, the server makes it, Execution hands it on; the
+# plan side cannot see it (_PLAN_SIDE_TARGETS), and ArchitectureTest names the classes that may
+legend_java_library(
+    name = "caller",
+    srcs = glob(["src/main/java/com/legend/caller/*.java"]),
+    visibility = ["//visibility:private"],
+    deps = ["//base"],
+)
+
 legend_java_library(
     name = "execution",
     srcs = [
         "src/main/java/com/legend/Execution.java",
         "src/main/java/com/legend/package-info.java",
     ],
-    deps = ["//base", ":compiler", ":database", ":exec", ":execution_plan", ":planner", ":platform", ":result"],
+    deps = ["//base", ":caller", ":compiler", ":database", ":exec", ":execution_plan", ":planner", ":platform", ":result"],
 )
 # (THE TEST BODY'S DOOR, :test_execution, and THE TEST-PLANNING LIBRARY, :testplan: //test-runner's since step 9's S5,
 # 2026-11-30)
@@ -375,7 +385,7 @@ legend_java_library(
     ),
     # 2026-11-09 (the full audit): no runtime library -- the server hands pure/v1 the product door and names no exec
     # class; :cache, :lowering and :setup were unused
-    deps = ["//base", "//json", ":compiler", ":compiler_element_type", ":database", ":error", ":execution", ":execution_plan", ":javaclasses", ":model", ":parser", ":plan", ":planner", ":protocol", ":lite_v1", ":result", ":saved_queries", ":sql_dialect"],
+    deps = ["//base", "//json", ":caller", ":compiler", ":compiler_element_type", ":database", ":error", ":execution", ":execution_plan", ":javaclasses", ":model", ":parser", ":plan", ":planner", ":protocol", ":lite_v1", ":result", ":saved_queries", ":sql_dialect"],
 )
 
 # THE CORE'S LIBRARIES (step 9's S1, 2026-11-30, docs/records/step-9-PLAN-2026-11-28.md): the product, and no test
@@ -386,7 +396,7 @@ _CORE_TARGETS = [
     ":javaclasses",
     ":builtin", ":platform", ":compiler_element_type", ":sql_dialect", ":database", ":compiler", ":normalizer",
     ":lineage", ":validation", ":lowering", ":plan", ":resolver", ":setup", ":exec", ":testdatagen",
-    ":execution_plan", ":result", ":planner", ":lite_v1", ":saved_queries", ":execution",
+    ":execution_plan", ":result", ":planner", ":lite_v1", ":saved_queries", ":caller", ":execution",
     ":ide",
     ":server_lib", ":deephaven_wire",
 ]
@@ -790,6 +800,10 @@ legend_java_library(
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+            # a query run as the person who sent it is :kerberos_postgres_test's alone
+            "src/test/java/com/legend/server/Firefox.java",
+            "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
+            "src/test/java/com/legend/server/KerberosPostgresTest.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
@@ -1085,6 +1099,13 @@ _CORE_TEST_PACKAGES = [
 # `large` (900 s); the other packages stay `medium`.
 _CORE_TEST_MEMORY_MB = 512
 
+# The root package's tests import every class of com.legend for their ArchUnit rules, so their heap grows with the
+# code. Measured 2026-12-26: on main the run's live peak was 510 MB of its 512, and pull request 601 merged with main
+# died of "Java heap space" in ArchUnit's import, on CI and on a desk alike. With room the live peak is 480 to 514 MB
+# (at 1024 MB and at 768 MB; 264 MB when the rule above was set). By the same rule (the live peak plus half again,
+# rounded up to 256 MB): 1024 MB.
+_CORE_ROOT_TEST_MEMORY_MB = 1024
+
 # the packages whose run outgrew `medium`'s 300 s on CI's slowest runner (above). 2026-11-24: testplan too -- item 3's
 # AssertBarTest (118 -> 385 bodies, each on DuckDB, H2 and SQLite under every judge; 82 s of the package's 83 s on a
 # Linux desk) timed out on CI's Windows runner at f9e74256 (core_tests_testplan, 301.3 s), the integration package's
@@ -1172,8 +1193,7 @@ junit_test(
 # the root package's own classes: com.legend, less every package above
 junit_test(
     name = "core_tests_root",
-    # the architecture tests import every class: a live heap peak of 373 MB, which the rule above gives 768
-    memory_mb = 768,
+    memory_mb = _CORE_ROOT_TEST_MEMORY_MB,
     size = "medium",
     select = ["--select-package=com.legend"] + ["--exclude-package=com.legend." + p for p in _CORE_TEST_PACKAGES],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
@@ -1927,6 +1947,73 @@ junit_test(
         ":test_backends",
         ":test_cases",
         "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A QUERY RUN IN POSTGRES AS THE PERSON WHO SENT IT, by their own Kerberos ticket
+# (docs/designs/2026-12-24-server-auth-delegation.md): the shipped server's routes and transport, a Kerberos server in
+# the test's process (Apache Kerby) and a Postgres built with Kerberos (tools/postgres/kerberos.bzl), Linux x86-64's
+junit_test(
+    name = "kerberos_postgres_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/KerberosPostgresTest.java",
+        "src/test/java/com/legend/server/Served.java",
+    ],
+    data = [
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = ["-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)"],
+    select = ["--select-class=com.legend.server.KerberosPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//testing:kerberos_postgres",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# THE PROGRAMS PEOPLE CALL LITE FROM, signed in by Kerberos: a Python script and a real browser (Firefox: tools/browser/firefox.bzl
+# says why not the pinned Chromium), on the same Kerberos server and Postgres
+junit_test(
+    name = "kerberos_callers_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/Firefox.java",
+        "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
+        "src/test/java/com/legend/server/Served.java",
+    ],
+    data = [
+        "//testing:kerberos_caller",
+        "@firefox_linux64//:firefox",
+        "@firefox_linux64//:firefox/firefox",
+        "@firefox_linux64//:geckodriver/bin/geckodriver",
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dfirefox=$(rlocationpath @firefox_linux64//:firefox/firefox)",
+        "-Dgeckodriver=$(rlocationpath @firefox_linux64//:geckodriver/bin/geckodriver)",
+        "-Dkerberos.caller=$(rlocationpath //testing:kerberos_caller)",
+        "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+    ],
+    select = ["--select-class=com.legend.server.KerberosCallersPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//json",
+        "//testing",
+        "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],

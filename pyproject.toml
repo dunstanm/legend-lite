@@ -21,6 +21,9 @@ dependencies = [
     # (tools/deps/jars_table.bzl)
     "psycopg==3.3.11",
     "psycopg-binary==3.3.11",
+    # the same commands on Snowflake (//python:deployment_snowflake_test, and _live_test on an account) only: Snowflake's own
+    # connector, Apache-2.0, a person's own too
+    "snowflake-connector-python==5.4.0",
     # legend_lite's cube in a notebook (legend_lite/notebook.py; the wheel's `notebook` extra): anywidget, and
     # through it ipywidgets and IPython
     "anywidget==0.11.0",
@@ -96,4 +99,5 @@ allowed-unresolved-imports = [
     "marimo.**",
     "pandas",
     "psycopg.**",
+    "snowflake.**",
 ]
