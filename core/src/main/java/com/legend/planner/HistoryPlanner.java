@@ -1012,8 +1012,7 @@ public final class HistoryPlanner {
         }
         if (ingest.keepsBusinessDates(d)) {
             if (!landingOn(type).keepsBusinessDates()) {
-                return "keeps business dates, which lite does not land on a " + type + " database"
-                        + (type == ConnectionDefinition.DatabaseType.BigQuery ? "" : " yet");
+                return "keeps business dates, which lite does not land on a " + type + " database";
             }
             if (!read.kind().equals("Delta")) {
                 return "keeps business dates and is read from a " + read.kind() + ", which lite does not land yet: its changes"
@@ -2115,8 +2114,8 @@ public final class HistoryPlanner {
             }
             makeWhereMissing(lock);
             makeWhereMissing(metadata);
-            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline().said()).filter(Objects::nonNull).distinct()
-                    .forEach(this::makeWhereMissing);
+            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline().said()).filter(Objects::nonNull).findFirst()
+                    .ifPresent(this::makeWhereMissing);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
             }
@@ -2279,7 +2278,7 @@ public final class HistoryPlanner {
 
         /** {@code temporary}, just filled, told to the database where it does not count such a table's rows by itself. */
         private void settle(String temporary) {
-            landing.filled(temporary(temporary, List.of())).forEach(s -> effect("a table's counting", s));
+            landing.counted(temporary(temporary, List.of())).forEach(s -> effect("a table's counting", s));
         }
 
         @Override

@@ -537,19 +537,6 @@ abstract class HistoryLoads {
         }
     }
 
-    @Nested
-    @Tag("milestoned")
-    class BusinessDates extends HistoryBusinessDates {
-        BusinessDates() {
-            super(HistoryLoads.this);
-        }
-    }
-
-    /** Whether a dataset that keeps business dates lands on this database. */
-    boolean keepsBusinessDates() {
-        return Databases.dialect(type()).batchLanding().keepsBusinessDates();
-    }
-
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
         return true;

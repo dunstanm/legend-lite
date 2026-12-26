@@ -208,7 +208,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         Protocol.PIngestOwner owner = null;
         String datasetGroup = null;
         String writeMode = null;
-        BusinessTime time = new BusinessTime();
+        Protocol.PIngestBusinessTime time = null;
         Boolean autoTrigger = null;
         com.legend.protocol.spec.LambdaFunction barrier = null;
         String batchAttributesType = null;
@@ -221,7 +221,8 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 case "owner" -> owner = parseOwner(c);
                 case "datasetGroup" -> datasetGroup = c.parseIdentifier();
                 case "writeMode" -> writeMode = parseWriteMode(c);
-                case "businessTemporalField", "temporalPassThrough", "coalesceTimelineMode" -> time.read(key, c);
+                case "businessTemporalField", "temporalPassThrough", "coalesceTimelineMode" ->
+                    time = businessTime(time, key, c);
                 case "deleteIndicator" -> deleteIndicator = parseDeleteIndicator(c);
                 case "schedule" -> schedule = parseSchedule(c);
                 case "autoTrigger" -> autoTrigger = SectionParse.booleanValue(c);
@@ -233,7 +234,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                         + " barrier, batchAttributesType)");
             }
         }
-        if (time.said() != null && !com.legend.protocol.IngestWords.BUSINESS_TEMPORAL.equals(writeMode)) {
+        if (time != null && !com.legend.protocol.IngestWords.BUSINESS_TEMPORAL.equals(writeMode)) {
             throw c.error("the ingest '" + h.name() + "' says the dates its rows hold for, which only"
                     + " writeMode=BatchMilestonedBusinessTemporal keeps");
         }
@@ -262,7 +263,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             throw c.error("the ingest '" + h.name() + "' declares no dataset");
         }
         return new Protocol.PIngest(h.pkg(), h.name(), h.dec().stereotypes(), h.dec().taggedValues(), readMode,
-                schedule, owner, datasetGroup, writeMode, time.said(), autoTrigger, barrier, batchAttributesType, datasets,
+                schedule, owner, datasetGroup, writeMode, time, autoTrigger, barrier, batchAttributesType, datasets,
                 c.spanOf(h.declStart(), c.pos() - 1));
     }
 
@@ -502,30 +503,24 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         return new Protocol.PIngestOwner(production, prodParallel);
     }
 
-    /** What is written of the dates a row holds for, beside its write mode. */
-    private static final class BusinessTime {
-        private @com.legend.base.Nullable String field;
-        private Protocol.@com.legend.base.Nullable PIngestPassThrough passThrough;
-        private @com.legend.base.Nullable String coalesce;
-
-        void read(String key, TokenStreamCursor c) {
-            switch (key) {
-                case "businessTemporalField" -> field = c.parseIdentifier();
-                case "temporalPassThrough" -> passThrough = parsePassThrough(c);
-                default -> {
-                    coalesce = c.parseIdentifier();
-                    if (!com.legend.protocol.IngestWords.COALESCE_MODES.contains(coalesce)) {
-                        throw c.error("unknown coalesceTimelineMode '" + coalesce + "' ("
-                                + String.join(", ", com.legend.protocol.IngestWords.COALESCE_MODES) + ")");
-                    }
+    /** What is written of the dates a row holds for, beside its write mode: {@code before}, and the field {@code key}. */
+    private static Protocol.PIngestBusinessTime businessTime(Protocol.@com.legend.base.Nullable PIngestBusinessTime before,
+            String key, TokenStreamCursor c) {
+        Protocol.PIngestBusinessTime all = before != null ? before : new Protocol.PIngestBusinessTime(null, null, null);
+        return switch (key) {
+            case "businessTemporalField" ->
+                new Protocol.PIngestBusinessTime(c.parseIdentifier(), all.passThrough(), all.coalesceTimelineMode());
+            case "temporalPassThrough" ->
+                new Protocol.PIngestBusinessTime(all.field(), parsePassThrough(c), all.coalesceTimelineMode());
+            default -> {
+                String mode = c.parseIdentifier();
+                if (!com.legend.protocol.IngestWords.COALESCE_MODES.contains(mode)) {
+                    throw c.error("unknown coalesceTimelineMode '" + mode + "' ("
+                            + String.join(", ", com.legend.protocol.IngestWords.COALESCE_MODES) + ")");
                 }
+                yield new Protocol.PIngestBusinessTime(all.field(), all.passThrough(), mode);
             }
-        }
-
-        Protocol.@com.legend.base.Nullable PIngestBusinessTime said() {
-            return field == null && passThrough == null && coalesce == null ? null
-                    : new Protocol.PIngestBusinessTime(field, passThrough, coalesce);
-        }
+        };
     }
 
     /** {@code TemporalPassThrough(lakeFrom='VALID_FROM', lakeThru='VALID_THRU', infinityDate=%9999-12-31)}. */
@@ -626,7 +621,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         }
         List<String> pk = List.of();
         String writeMode = null;
-        BusinessTime time = new BusinessTime();
+        Protocol.PIngestBusinessTime time = null;
         Protocol.PIngestRetention retention = null;
         String privacy = null;
         List<String> ingestPartitions = List.of();
@@ -641,7 +636,8 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             switch (key) {
                 case "pk" -> pk = columnList(c);
                 case "writeMode" -> writeMode = parseWriteMode(c);
-                case "businessTemporalField", "temporalPassThrough", "coalesceTimelineMode" -> time.read(key, c);
+                case "businessTemporalField", "temporalPassThrough", "coalesceTimelineMode" ->
+                    time = businessTime(time, key, c);
                 case "retention" -> retention = parseRetention(c);
                 case "privacyClassification" -> privacy = c.parseIdentifier();
                 case "ingestPartitionColumns" -> ingestPartitions = columnList(c);
@@ -655,13 +651,13 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             }
         }
         c.expect(TokenType.SEMI_COLON);
-        if ((time.passThrough != null || time.coalesce != null)
+        if (time != null && (time.passThrough() != null || time.coalesceTimelineMode() != null)
                 && !com.legend.protocol.IngestWords.BUSINESS_TEMPORAL.equals(writeMode)) {
             throw c.error("the dataset '" + name + "' says how the dates its rows hold for are kept"
                     + " (temporalPassThrough, coalesceTimelineMode), which is said beside its own"
                     + " writeMode=BatchMilestonedBusinessTemporal");
         }
-        return new Protocol.PIngestDataset(name, pk, source, writeMode, time.said(), retention, privacy, ingestPartitions,
+        return new Protocol.PIngestDataset(name, pk, source, writeMode, time, retention, privacy, ingestPartitions,
                 storagePartitions, storageClusters, preprocessors, c.spanOf(start, c.pos() - 1));
     }
 

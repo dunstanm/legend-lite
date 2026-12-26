@@ -41,7 +41,7 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
 
     /** What is sent once {@code temporary}, a table of the session's own, is filled, before a batch reads it beside the
      *  rows a table keeps. None where the database knows how many rows it has. */
-    public List<String> filled(SqlDdl.CreateTable temporary) {
+    public List<String> counted(SqlDdl.CreateTable temporary) {
         return List.of();
     }
 

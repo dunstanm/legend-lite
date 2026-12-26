@@ -41,7 +41,8 @@ final class PostgresBatchLanding extends LandingInSteps {
         List<String> all = new ArrayList<>(List.of(dialect.render(made)));
         if (open != null) {
             SqlDdl.Column until = open.until();
-            all.add("CREATE INDEX ON " + named(made) + " (" + Stream.concat(Stream.ofNullable(until), open.key().stream())
+            all.add("CREATE INDEX ON " + named(made) + " ("
+                    + Stream.concat(until == null ? Stream.<SqlDdl.Column>empty() : Stream.of(until), open.key().stream())
                     .map(this::declared).collect(Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = "
                     + open.never());
             if (until != null) {
@@ -56,7 +57,7 @@ final class PostgresBatchLanding extends LandingInSteps {
 
     /** {@inheritDoc} It guesses how many rows a new table of the session's own has until it is told to count them. */
     @Override
-    public List<String> filled(SqlDdl.CreateTable temporary) {
+    public List<String> counted(SqlDdl.CreateTable temporary) {
         return List.of("ANALYZE " + named(temporary));
     }
 

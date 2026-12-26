@@ -213,7 +213,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
                 inner("n", "kept_from")));
         SqlSelect left = select(cte("news", "n"), and(before, first), row("n", "k", "kept_digest", inner("n", "kept_from"),
                 inner("n", "at"), new SqlExpr.IntLit(1), new SqlExpr.IntLit(1)));
-        return new SqlWith(List.of(news), SqlUnion.ofBranches(List.of(told, left), true));
+        return SqlWith.prepend(List.of(news), SqlUnion.ofBranches(List.of(told, left), true));
     }
 
     /** Each of the file's rows with its date, the file's next and the one before of its key, beside the kept row that
@@ -344,7 +344,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
                 EqSame.ofThePlansOwn(inner("n", "was_until"), inner("n", "until")))));
         SqlExpr stays = new SqlExpr.Case(List.of(new SqlExpr.Case.When(asItWas, new SqlExpr.IntLit(1))), new SqlExpr.IntLit(0),
                 SqlExpr.Reason.OPERATOR);
-        return new SqlWith(all, select(timeline, and(not(is(stays)), or(isRow, was)), row("n", "c", "digest", inner("n", "at"),
+        return SqlWith.prepend(all, select(timeline, and(not(is(stays)), or(isRow, was)), row("n", "c", "digest", inner("n", "at"),
                 inner("n", "until"), flag(isRow), flag(was))));
     }
 

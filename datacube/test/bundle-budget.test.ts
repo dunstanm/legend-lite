@@ -641,8 +641,12 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  leave too few of a table's rows is refused, one kind more, and the page reads the two counts that raise alone sends,
  *  register S389; the user's word of 2026-12-19, above). Measured on Linux x86-64: 454,693 alone, 454,787 with a
  *  deployment's commands in the source picker; the rest is room for Linux arm64's 13 more and for the kinds the program's
- *  other steps add. */
-const BUDGET = 455_000;
+ *  other steps add.
+ *  455,000 -> 455,300 (2026-12-26, docs/designs/2026-12-26-bitemporal-milestoning.md, step 2: the raise table says why
+ *  a file whose dates end before they start, or overlap for one key, is refused: two kinds more, and nothing else of
+ *  the page's). Measured 455,046 on Linux x86-64; the rest is room for Linux arm64's 13 more and for the kinds the
+ *  design's other steps add. */
+const BUDGET = 455_300;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static

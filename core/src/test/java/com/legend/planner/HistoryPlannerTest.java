@@ -140,8 +140,8 @@ class HistoryPlannerTest {
             refused(dated.replace("Delta", "Snapshot"), on, "is read from a Snapshot, which lite does not land yet");
             refused(dated.replace("Delta", "TemporalSnapshot"), on, "is read from a TemporalSnapshot, which lite does not land");
         }
-        refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database yet");
-        refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database yet");
+        refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database");
+        refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
         assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
         String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";

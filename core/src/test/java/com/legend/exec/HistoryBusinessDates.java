@@ -4,7 +4,6 @@
 package com.legend.exec;
 
 import com.legend.exec.HistoryLoads.Declared;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -19,7 +18,6 @@ import static com.legend.exec.HistoryLoads.HEADED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** DATASETS WHOSE ROWS SAY THE DATES THEY HOLD FOR, landed and asked (docs/designs/2026-12-26-bitemporal-milestoning.md). */
 abstract class HistoryBusinessDates {
@@ -28,11 +26,6 @@ abstract class HistoryBusinessDates {
 
     HistoryBusinessDates(HistoryLoads on) {
         this.on = on;
-    }
-
-    @BeforeEach
-    void landsThem() {
-        assumeTrue(on.keepsBusinessDates(), "refused by name there: LakehouseIngestTest and HistoryPlannerTest");
     }
 
     private static final String MODE = " writeMode=BatchMilestonedBusinessTemporal";
