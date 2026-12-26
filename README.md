@@ -387,8 +387,24 @@ await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, pla
 });
 ```
 
-Either then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the server's
-command does, and answers in `next` what each of them did or why it failed.
+Snowflake takes no file from a page, so one that a person chose on their computer goes to S3 first, by a link that your own
+service gives the page:
+
+```ts
+// {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it:
+// a new address each time, since a load takes away the file at its own
+const link = async (file) => (await fetch('/upload-link', { method: 'POST', body: JSON.stringify(file) })).json();
+await commandOnSnowflake({ signIn, link }, planner, model, 'trades::OnSnowflake', {
+  load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
+});
+```
+
+The headers hold the file's SHA-256 (`x-amz-checksum-sha256`), so that S3 takes that file alone. Somebody sets the bucket up
+once: it takes files with such headers from your page's address, and lets the page read that one of the answer; Snowflake may
+read the folder and delete in it, since a load takes its file away as it ends; and what is left there is deleted after a day.
+
+Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
+server's command does, and answers in `next` what each of them did or why it failed.
 
 Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
 

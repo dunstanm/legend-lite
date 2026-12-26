@@ -18,8 +18,8 @@ import java.util.Set;
  * A COMMAND ON A DEPLOYMENT, as {@code deployment/plan} is asked for it: an object of one key, the command's name, over
  * what the command says ({@link DeploymentCommand}), each object closed. A load's file is said by its name, its size and
  * the SHA-256 of its bytes, which its caller has: nothing here reads one; or by its address, where the deployment's
- * database reads it by itself, with its SHA-256 where its caller has read it. How its bytes are laid out is its ingest's
- * to say, so the request says nothing of it.
+ * database reads it by itself, with its SHA-256 where its caller has read it, and whether its caller sent it there for
+ * this load alone. How its bytes are laid out is its ingest's to say, so the request says nothing of it.
  */
 final class CommandRequest {
 
@@ -78,10 +78,14 @@ final class CommandRequest {
     }
 
     private static DeploymentCommand.DatasetFile located(Json.Obj file) {
-        only(file, "a load's file at its address", "dataset", "address", "digest");
+        only(file, "a load's file at its address", "dataset", "address", "digest", "sent");
+        if (file.has("sent") && !(file.get("sent") instanceof Json.Bool)) {
+            throw new LiteV1Api.MalformedRequest("a load's file says whether it was sent for this load alone by true or false");
+        }
         try {
             return DeploymentCommand.DatasetFile.Located.of(text(file, "a load's file", "address"), file.has("digest")
-                    ? text(file, "a load's file", "digest") : null);
+                    ? text(file, "a load's file", "digest") : null, file.getOr("sent", null) instanceof Json.Bool sent
+                            && sent.value());
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }

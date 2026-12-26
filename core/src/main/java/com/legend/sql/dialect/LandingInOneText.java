@@ -25,8 +25,10 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
 
     /** A file in the session, {@code as} the name of all that is made there for it: its header must be its
      *  {@code columns}' names in their order, and each line has a value for each. {@code at}: where the database reads
-     *  it by itself, or null where its bytes are sent. */
-    public record Sent(String as, Delivered file, List<SqlDdl.Column> columns, HostOperation.Location.@Nullable Url at) {
+     *  it by itself, or null where its bytes are sent. {@code own}: whether it was put there for this batch alone, whose
+     *  text takes it away as it ends, however it does. */
+    public record Sent(String as, Delivered file, List<SqlDdl.Column> columns, HostOperation.Location.@Nullable Url at,
+            boolean own) {
         public Sent {
             columns = List.copyOf(columns);
         }

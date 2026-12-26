@@ -1,46 +1,30 @@
 // A PAGE'S COMMANDS ON A SNOWFLAKE ACCOUNT (doors/snowflake.ts), by the account whose properties file the run names, as
-// //core:history_loads_snowflake_test has it: a load of a file on a stage, the same again, a refresh, a deploy, and what is
-// refused, each sent by the page's own door over HTTPS. Everything is made in two schemas of the test's own, dropped after.
+// //core:history_loads_snowflake_test has it: a load of a file on a stage, the same again, a refresh, a deploy, a load of a
+// file the person chose, and what is refused, each sent by the page's own door over HTTPS. Everything is made in two schemas
+// of the test's own, dropped after.
 // By hand and with the label run-cloud: a run needs the account and costs money.
 
 import assert from 'node:assert/strict';
-import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 
 import { commandOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
+import { asked as askedAs, connection, signedIn } from './snowflake-account.ts';
 import { unplannedPlan } from './unplanned.ts';
-
-// a Java properties file, which writes a colon or an equals sign after a backslash
-const said = new Map(readFileSync(process.env.LEGENDLITE_PCT_CLOUD_PROPERTIES!, 'utf8').split('\n').filter((l) => !l.startsWith('#') && l.includes('='))
-  .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim().replace(/\\(.)/g, '$1')] as const));
-const property = (name: string): string => said.get(name) ?? assert.fail(`the account's properties say no ${name}`);
-const [, account, region, cloudType, role] = /\/\/([^.]+)\.([^.]+)\.([^.]+)\.snowflakecomputing\.com\/.*[?&]role=([^&]+)/.exec(property('snowflake.url'))
-  ?? assert.fail("the account's address says its region, its cloud and a role");
-
-/** The person signed in: the test's user, by a token its own key signs. */
-function signedIn(): PageSnowflake {
-  const key = createPrivateKey({ key: readFileSync(property('snowflake.property.private_key_file')), passphrase: property('snowflake.property.private_key_file_pwd') });
-  const print = createHash('sha256').update(createPublicKey(key).export({ type: 'spki', format: 'der' })).digest('base64');
-  const user = `${account!.toUpperCase()}.${property('snowflake.property.user').toUpperCase()}`;
-  const now = Math.floor(Date.now() / 1000);
-  const text = [{ alg: 'RS256', typ: 'JWT' }, { iss: `${user}.SHA256:${print}`, sub: user, iat: now, exp: now + 1800 }]
-    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
-  const token = `${text}.${sign('RSA-SHA256', Buffer.from(text), key).toString('base64url')}`;
-  return { signIn: async () => ({ token, kind: 'KEYPAIR_JWT' }) };
-}
 
 const OWN = `lite_page_${randomUUID().slice(0, 8)}`;
 const MODEL = `###Lakehouse
 Ingest ${OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly datasetGroup=${OWN}
 [ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
+Ingest ${OWN}::Notes Delta<CSV(parseHeader=true, quoteCharacter='"', escapeCharacter='\\\\')> writeMode=BatchMilestoned datasetGroup=${OWN}
+[ NOTE( ID: Varchar(20)[1], SAID: Varchar(12) ) pk=[ ID ]; ]
 Ingest ${OWN}::Views datasetGroup=${OWN}
 [ BY_SYMBOL( |#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]
 Ingest ${OWN}::Follows datasetGroup=${OWN} autoTrigger=true
 [ LARGE( |#I{${OWN}::Trades.TRADE}#->filter(t|$t.QTY > 1)->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
-Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Views, ${OWN}::Follows, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
+Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Notes, ${OWN}::Views, ${OWN}::Follows, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
 ###DataProduct
 DataProduct ${OWN}::Desk
 {
@@ -58,30 +42,21 @@ DataProduct ${OWN}::Risk
 ###Relational
 Database ${OWN}::DB ( )
 ###Connection
-RelationalDatabaseConnection ${OWN}::Cloud
-{
-  store: ${OWN}::DB; type: Snowflake;
-  specification: Snowflake { name: '${property('snowflake.database')}'; account: '${account}'; warehouse: '${property('snowflake.warehouse')}'; region: '${region}'; cloudType: '${cloudType}'; role: '${role}'; };
-  auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
-}
-`;
+${connection(`${OWN}::Cloud`, `${OWN}::DB`)}`;
 
 let on: PageSnowflake;
 let planner: WasmGrammar;
 
-/** A statement of the test's own: its rows. */
-async function asked(statement: string): Promise<(string | null)[][]> {
-  const { token, kind } = await on.signIn();
-  const answer = await fetch(`https://${account}.${region}.${cloudType}.snowflakecomputing.com/api/v2/statements`, { method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ statement, database: property('snowflake.database').toUpperCase(), warehouse: property('snowflake.warehouse').toUpperCase(), role: role!.toUpperCase() }) });
-  const { data, message } = await answer.json() as { data?: (string | null)[][]; message?: string };
-  assert.equal(answer.status, 200, String(message));
-  return data ?? [];
-}
+const asked = (statement: string): Promise<(string | null)[][]> => askedAs(on, statement);
 
 const file = (path: string, rows: string): Promise<unknown> => asked(`COPY INTO '@${OWN}.LANDING/${path}' FROM (SELECT column1 AS ID, column2 AS SYMBOL, column3 AS QTY FROM VALUES ${rows})`
   + ` FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_OPTIONALLY_ENCLOSED_BY = '"') SINGLE = TRUE HEADER = TRUE`);
+
+/** `text` as it is, on a stage of the test's own. */
+const written = (path: string, text: string): Promise<unknown> => asked(`COPY INTO '@${OWN}.${path}' FROM (SELECT $$${text}$$) SINGLE = TRUE`
+  + ' FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE_UNENCLOSED_FIELD = NONE)');
+/** What a store answers that kept `text`. */
+const kept = (text: string): Response => new Response('', { headers: { 'x-amz-checksum-sha256': createHash('sha256').update(text).digest('base64') } });
 
 describe("a page's commands on a Snowflake account", () => {
   before(async () => {
@@ -92,6 +67,7 @@ describe("a page's commands on a Snowflake account", () => {
     await Promise.all([file('day/trades.csv', "('a', 'AAPL', 10), ('b', 'MSFT', 5), ('c', 'AAPL', 1)"), file('day/trades.csv_old', "('z', 'IBM', 9)")]);
   });
   after(async () => {
+    await asked(`DROP DATABASE ROLE IF EXISTS ${OWN}_OWNER`);
     for (const [, name] of await asked(`SHOW TERSE SCHEMAS LIKE '${OWN}%'`)) await asked(`DROP SCHEMA "${name}"`);
   });
 
@@ -110,7 +86,7 @@ describe("a page's commands on a Snowflake account", () => {
     await assert.rejects(command('@LANDING/day/trades.csv_old', 'eod'), { message: 'the request eod has landed with other files: another delivery needs an id of its own' });
     await assert.rejects(command('@LANDING/day/gone.csv', 'gone'), { message: "there is no file at '@LANDING/day/gone.csv'" });
     // stopped while it runs, it lands nothing: the load's plan, with a wait before its rows are read as its one change
-    const slow = { deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => {
+    const slow = { fileLines: planner.fileLines.bind(planner), deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => {
       const planned = await planner.deploymentPlan(...asked);
       return { ...planned, plan: unplannedPlan(planned.plan.replace('COPY INTO', 'CALL SYSTEM$WAIT(60); COPY INTO')) };
     } };
@@ -129,5 +105,45 @@ describe("a page's commands on a Snowflake account", () => {
       [`${OWN}::Desk.held`, `${OWN.toUpperCase()}__DESK.HELD`, 'function'], [`${OWN}::Risk.trades`, `${OWN.toUpperCase()}__RISK.TRADES`, 'view']]);
     assert.deepEqual(await asked(`SELECT SYMBOL, QTY FROM ${OWN}__DESK.SYMBOLS ORDER BY 1`), [['AAPL', '11'], ['MSFT', '5']]);
     assert.deepEqual(await asked(`SELECT QTY FROM TABLE(${OWN}__DESK.HELD('AAPL'))`), [['11']]);
+  });
+
+  it('land a file the person chose, sent to where Snowflake reads it, and leave nothing of it there', async () => {
+    // the store is the stage itself: what the page sends by its link is written there as it is
+    const page: PageSnowflake = { ...on, link: async ({ name }) => ({ link: `https://store.test/${name}`, headers: {}, address: `@LANDING/lite/${name}` }), fetch: async (to, init) => {
+      const name = /^https:\/\/store\.test\/(.*)$/.exec(String(to))?.[1];
+      if (name === undefined) return fetch(to, init);
+      const text = new TextDecoder().decode(init!.body as Uint8Array<ArrayBuffer>);
+      await written(`LANDING/lite/${name}`, text);
+      return kept(text);
+    } };
+    const load = (text: string) => commandOnSnowflake(page, planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name: 'notes (1).csv', bytes: new TextEncoder().encode(text) }] } });
+    const there = async (): Promise<unknown[]> => (await asked(`LIST '@${OWN}.LANDING/lite'`)).map(([name]) => name);
+    const others = ['landing/lite/my notes (1).csv', 'landing/lite/notes (1).csv_old'];
+    await Promise.all(others.map((name) => file(name.slice('landing/'.length), "('z', 'IBM', 9)")));
+    assert.deepEqual((await load('ID,SAID\na,"say \\"hi\\""\nb,\n')).rows, [['NOTE', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual(await asked(`SELECT ID, SAID FROM ${OWN}.NOTE ORDER BY 1`), [['a', 'say "hi"'], ['b', null]]);
+    assert.deepEqual(await there(), others, 'landed, it is gone, and no file that is called nearly as it is');
+    assert.deepEqual((await load('ID,SAID\na,"say \\"hi\\""\nb,\n')).rows, [['NOTE', 1, true, 2, 2, 0, 0]]);
+    assert.deepEqual(await there(), others, 'landed before, it is gone');
+    await assert.rejects(load('ID,SAID\nc,longer than twelve\n'), /too long .*\n {2}File 'lite\/notes \(1\)\.csv', line 2/);
+    assert.deepEqual(await there(), others, 'refused, it is gone');
+  });
+
+  it('leave a sent file where Snowflake may not delete it: what landed stands, and a refusal is in its own words', async () => {
+    const [text, longer] = ['ID,SAID\nk,kept\n', 'ID,SAID\nl,longer than twelve\n'];
+    await asked(`CREATE STAGE ${OWN}.KEPT`);
+    await written('KEPT/kept.csv', text);
+    await written('KEPT/longer.csv', longer);
+    // the stage is another role's until that one is dropped, and this one may read it and no more
+    const role = (await asked('SELECT CURRENT_ROLE()'))[0]![0];
+    for (const statement of [`CREATE DATABASE ROLE ${OWN}_OWNER`, `GRANT DATABASE ROLE ${OWN}_OWNER TO ROLE ${role}`, `GRANT OWNERSHIP ON STAGE ${OWN}.KEPT TO DATABASE ROLE ${OWN}_OWNER`,
+      `GRANT READ ON STAGE ${OWN}.KEPT TO ROLE ${role}`, `REVOKE DATABASE ROLE ${OWN}_OWNER FROM ROLE ${role}`]) await asked(statement);
+    const load = (name: string, body: string) => commandOnSnowflake({ ...on, link: async () => ({ link: 'https://store.test/', headers: {}, address: `@KEPT/${name}` }),
+      fetch: async (to, init) => (String(to) === 'https://store.test/' ? kept(body) : fetch(to, init)) },
+    planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name, bytes: new TextEncoder().encode(body) }] } });
+    const landed = (await load('kept.csv', text)).rows[0]!;
+    assert.deepEqual([landed[0], landed[2], landed[3]], ['NOTE', false, 1]);
+    await assert.rejects(load('longer.csv', longer), /too long .*\n {2}File 'longer\.csv', line 2/);
+    assert.deepEqual((await asked(`LIST '@${OWN}.KEPT'`)).map(([name]) => name), ['kept/kept.csv', 'kept/longer.csv']);
   });
 });

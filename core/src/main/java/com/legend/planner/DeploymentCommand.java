@@ -28,18 +28,21 @@ public sealed interface DeploymentCommand {
         }
 
         /** One the deployment's database reads by itself, where it is. {@code digest}: the SHA-256 its caller says it has,
-         *  or null where its caller has not read it. */
-        record Located(LoadPlanner.PlainLocation at, @Nullable String digest) implements DatasetFile {
+         *  or null where its caller has not read it. {@code sent}: whether its caller sent it there for this load alone,
+         *  having checked its lines as a runner that sends one does: the load takes it away as it ends. */
+        record Located(LoadPlanner.PlainLocation at, @Nullable String digest, boolean sent) implements DatasetFile {
             public Located {
                 Objects.requireNonNull(at, "at");
                 if (digest != null) {
                     DataRef.requireDigest(digest);
+                } else if (sent) {
+                    throw new IllegalArgumentException("a file sent for one load names its digest: " + at.url());
                 }
             }
 
             /** The file at {@code address}, refused where the address carries a token. */
-            public static Located of(String address, @Nullable String digest) {
-                return new Located(new LoadPlanner.PlainLocation(address), digest);
+            public static Located of(String address, @Nullable String digest, boolean sent) {
+                return new Located(new LoadPlanner.PlainLocation(address), digest, sent);
             }
         }
     }
