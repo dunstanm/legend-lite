@@ -151,6 +151,16 @@ abstract class DeployedAccessPoints {
         return column;
     }
 
+    /** Whether this database takes a constant alone as how many rows a window goes back or forward. */
+    boolean offsetsAreConstants() {
+        return false;
+    }
+
+    /** Whether a comparison that groups are made by can be read again beside them, in lite's own query as in a view's. */
+    boolean readsAComparedKeyAgain() {
+        return true;
+    }
+
     /** Whether a deploy that breaks leaves nothing. */
     boolean whole() {
         return true;
@@ -438,8 +448,7 @@ abstract class DeployedAccessPoints {
 
     /** A function's argument is read where a group and a window take one: in a group's key and in what is made of the key, as
      *  the text between joined names, as how many tiles, which row back or forward and which row of all, and as the places
-     *  of a rounding. A row back or forward is a constant on Snowflake, refused there by name; and Snowflake refuses a
-     *  comparison as a key that is read again, in lite's own query too. */
+     *  of a rounding. Where a row back or forward must be a constant, it is refused by name. */
     @Test
     void aFunctionsArgumentIsReadInAKeyAndAsAWindowsOffset() throws Exception {
         String key = "->extend(~[K: x|$x.ID > $n])->groupBy(~[K], ~[T: x|$x.QTY : y|$y->sum()])";
@@ -454,7 +463,7 @@ abstract class DeployedAccessPoints {
                 "kept", key + "->filter(x|$x.K->toOne())->select(~[T])");
         Map<String, String> offsets = Map.of("back", window + "A: {p,w,r|$p->lag($r, $n).ID}])->select(~[ID, A])", "forward",
                 window + "A: {p,w,r|$p->lead($r, $n).ID}])->select(~[ID, A])");
-        if (type() == DatabaseType.Snowflake) {
+        if (offsetsAreConstants()) {
             for (String query : offsets.values()) {
                 Project refused = new Project(database(), "p: LH(n: Integer[1]|" + FILL + query + ")");
                 String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, refused::deploy).getMessage());
@@ -462,6 +471,8 @@ abstract class DeployedAccessPoints {
             }
         } else {
             points.putAll(offsets);
+        }
+        if (readsAComparedKeyAgain()) {
             points.putAll(compared);
         }
         Project p = new Project(database(), String.join(", ", points.entrySet().stream().map(e -> e.getKey()

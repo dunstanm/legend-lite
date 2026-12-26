@@ -64,6 +64,16 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
+    @Override
+    boolean offsetsAreConstants() {
+        return true;
+    }
+
+    @Override
+    boolean readsAComparedKeyAgain() {
+        return false;
+    }
+
     /** The suite's session. Its rows come as JSON, which the driver reads in any Java. */
     private static Fixture account() {
         Fixture account = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
