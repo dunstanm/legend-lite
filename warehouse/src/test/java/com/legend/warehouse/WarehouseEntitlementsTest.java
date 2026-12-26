@@ -61,6 +61,16 @@ class WarehouseEntitlementsTest {
                 INSERT INTO secret VALUES ('the secret');
                 CREATE MACRO by_region(r) AS TABLE SELECT id, amount FROM sales.orders WHERE region = r;
                 CREATE MACRO double_it(x) AS x * 2;
+                CREATE MACRO half_it(x) AS x / 2;
+                CREATE TABLE sales.members (region VARCHAR, person VARCHAR);
+                INSERT INTO sales.members VALUES ('east', 'carol'), ('west', 'dave');
+                CREATE MACRO region_orders(least) AS TABLE SELECT t0.id, t0.amount FROM sales.orders AS t0
+                  WHERE EXISTS (SELECT 1 FROM sales.members AS t1 WHERE t1.region = t0.region
+                    AND t1.person = system.main.authenticated_user() AND t0.amount >= CAST(least AS INTEGER));
+                CREATE MACRO region_total(least) AS (SELECT sum(t0.amount) FROM sales.orders AS t0
+                  WHERE EXISTS (SELECT 1 FROM sales.members AS t1 WHERE t1.region = t0.region
+                    AND t1.person = system.main.authenticated_user() AND t0.amount >= CAST(least AS INTEGER)));
+                CREATE MACRO total_and_one(least) AS main.region_total(least) + 1;
                 CREATE VIEW my_orders AS
                   SELECT id, amount FROM sales.orders WHERE owner = system.main.authenticated_user();
                 CREATE SCHEMA pub;
@@ -71,6 +81,9 @@ class WarehouseEntitlementsTest {
         ok(alice, "GRANT analysts TO carol");
         ok(alice, "GRANT SELECT ON VIEW sales.v_orders TO analysts");
         ok(alice, "GRANT SELECT ON FUNCTION by_region TO carol");
+        for (String function : List.of("half_it", "region_orders", "region_total", "total_and_one")) {
+            ok(alice, "GRANT SELECT ON FUNCTION " + function + " TO carol");
+        }
         ok(alice, "GRANT SELECT ON my_orders TO carol");
         ok(alice, "GRANT SELECT ON main.my_orders TO dave");
         ok(alice, "GRANT SELECT ON SCHEMA pub TO dave");
@@ -152,6 +165,12 @@ class WarehouseEntitlementsTest {
                 "SELECT pg_get_constraintdef(0)",
                 "SELECT format_type(0, 0)",
                 "SELECT get_block_size('memory')",
+                // a column's smallest and largest value over the whole table; a plan, of a query named in a string
+                "SELECT stats(amount) FROM my_orders",
+                "SELECT amount.stats() FROM my_orders",
+                "SELECT system.main.stats(amount) FROM my_orders",
+                "SELECT json_serialize_plan('SELECT * FROM secret')",
+                "SELECT json_serialize_plan('SELECT s FROM secret WHERE length(s) > 5', optimize := true)",
                 "GRANT SELECT ON secret TO carol",
                 "CREATE ROLE mine",
                 "GRANT analysts TO dave",
@@ -160,6 +179,34 @@ class WarehouseEntitlementsTest {
         }
         // a parse error is a parse error, whoever sends it
         assertEquals(ErrorCode.SQL_PARSE, fail(carol, StatementRequest.of("SELEC 1")));
+    }
+
+    /** DuckDB writes what a deployed function is given into the function's own text: a column named there is one of the
+     *  function's own tables', of the rows it hides too. */
+    @Test
+    void aDeployedFunctionIsGivenValuesAndNeverAColumn() throws Exception {
+        assertEquals("30", cell(carol, "SELECT sum(amount) FROM region_orders(10 + 5)"));
+        assertEquals("30", cell(carol, "SELECT sum(amount) FROM region_orders(least := CAST('15' AS INTEGER))"));
+        assertEquals("30", cell(carol, "SELECT region_total(15)"));
+        assertEquals("31", cell(carol, "SELECT total_and_one(15)"));
+        // DuckDB's words for the date and for who is asking are a column's name where the function's table has one
+        assertEquals("30", cell(carol, "SELECT region_total(CASE WHEN current_date() > DATE '2026-01-01' AND"
+                + " current_user() = 'carol' THEN 15 END)"));
+        String word = "SELECT region_total(extract(year FROM current_date) - 2000)";
+        forbidden(carol, word);
+        assertTrue(runOn(server, carol, StatementRequest.of(word)).toString().contains("write current_date()"), word);
+        for (String given : List.of("error(t0.owner)", "error(owner)", "least := error(owner)",
+                "error(CAST(t0 AS VARCHAR))", "CASE WHEN owner = 'dave' THEN error('so') ELSE 1 END",
+                "(SELECT error(t0.owner))", "(SELECT max(amount) FROM my_orders)", "COLUMNS('owner')", "#3",
+                "list_transform([1], lambda x: error(owner))[1]")) {
+            forbidden(carol, "SELECT * FROM region_orders(" + given + ")");
+            forbidden(carol, "SELECT region_total(" + given + ")");
+            forbidden(carol, "SELECT total_and_one(" + given + ")");
+        }
+        forbidden(carol, "SELECT r.id FROM my_orders AS o, region_orders(o.amount) AS r");
+        forbidden(carol, "SELECT region_total(5) FILTER (WHERE error(owner))");
+        // one that only computes is given the reader's own columns
+        assertEquals("15", cell(carol, "SELECT CAST(sum(half_it(amount)) AS INTEGER) FROM my_orders"));
     }
 
     @Test
