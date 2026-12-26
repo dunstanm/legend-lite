@@ -510,9 +510,9 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
 
     // ---- everything, on every day
 
-    /** The whole of each partition the file has a row of, or of the table: each row up to its key's next, or to the end it
-     *  gives. What is kept there and is not in the file just as it is, is closed. */
-    private SqlSelect everything(@Nullable SqlExpr lands) {
+    /** The periods the file says, as {@code n}: each row up to its key's next, days on which nothing changed joined where
+     *  they are, or to the end it gives. */
+    SqlSource periodsOfTheFile(@Nullable SqlExpr lands) {
         List<SqlSelect.Projection> filed = new ArrayList<>(ofTheFile());
         if (holds.thru() != null) {
             filed.add(plain("until", until()));
@@ -530,6 +530,13 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
             its = new SqlSource.Subselect(select(its, holds.joined() ? or(SqlExpr.Call.of(SqlFn.IS_NULL, inner("n", "prior")),
                     not(EqSame.ofThePlansOwn(inner("n", "prior"), inner("n", "digest")))) : null, values), "n", null);
         }
+        return its;
+    }
+
+    /** The whole of each partition the file has a row of, or of the table: each row up to its key's next, or to the end it
+     *  gives. What is kept there and is not in the file just as it is, is closed. */
+    private SqlSelect everything(@Nullable SqlExpr lands) {
+        SqlSource its = periodsOfTheFile(lands);
         List<SqlSelect.Projection> stood = new ArrayList<>();
         for (int i = 0; i < own.size(); i++) {
             stood.add(plain("c" + i, column("t", own.get(i))));

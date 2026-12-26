@@ -493,6 +493,27 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("A,2,2026-11-02,2026-11-03", "A,1,2026-11-03,on", "B,1,2026-11-03,on"), known(p).subList(0, 3));
     }
 
+    /** Of whole timelines it is asked of the periods they leave, which are fewer than the file's rows where days are
+     *  joined. */
+    @Test
+    void theLeastShareToKeepIsAskedOfThePeriodsLeft() throws Exception {
+        HistoryLoads.Project p = of("{ lake::landing.keepAtLeast = '50%' } ", "TemporalSnapshot",
+                "businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline", POSITION, HistoryLoads.LANDING);
+        StringBuilder all = new StringBuilder("ID,AS_OF,QTY\n");
+        StringBuilder one = new StringBuilder(all);
+        for (int d = 0; d < 4; d++) {
+            one.append("a,").append(day(d)).append(",1\n");
+            for (String key : List.of("a", "b", "c", "d")) {
+                all.append(key).append(',').append(day(d)).append(",1\n");
+            }
+        }
+        p.load(null, "POSITION", all.toString());
+        assertEquals(4, known(p).size());
+        String small = refused(p, one.toString());
+        assertTrue(small.contains("would leave 1 of the 4 rows"), small);
+        assertEquals(4, known(p).size());
+    }
+
     /** What was last said of each day of a partition: every key that holds then, with its value. */
     private static final class Days {
         private final Map<String, TreeMap<Integer, TreeMap<String, Integer>>> of = new TreeMap<>();

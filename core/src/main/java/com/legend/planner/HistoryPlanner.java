@@ -1416,10 +1416,13 @@ public final class HistoryPlanner {
             SqlExpr small = SqlExpr.Call.of(SqlFn.LESS, SqlExpr.Call.of(SqlFn.TIMES, leaves, new SqlExpr.IntLit(100)),
                     SqlExpr.Call.of(SqlFn.TIMES, has, new SqlExpr.IntLit(m.keeps())));
             // a file of a day is asked of what is known of its day; any other, of all there is now
-            SqlSource kept = l.dated() != null && l.dated().says() == Timeline.Says.DAYS
+            Dated dated = l.dated();
+            SqlSource left = dated != null && dated.says() == Timeline.Says.EVERYTHING ? l.timeline().periodsOfTheFile(null)
+                    : staged(l);
+            SqlSource kept = dated != null && dated.says() == Timeline.Says.DAYS
                     ? tally("k", l.timeline().holding(), null, List.of(counted("n")))
                     : tally("k", read(kept(l), "t"), inScope(l, m, openBefore(l)), List.of(counted("n")));
-            ask(select(cross(tally("c", staged(l), null, List.of(counted("n"))), kept), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
+            ask(select(cross(tally("c", left, null, List.of(counted("n"))), kept), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
                             new SqlExpr.Case(List.of(new SqlExpr.Case.When(small, SqlExpr.Call.of(SqlFn.ERROR,
                                     new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_TOO_SMALL, said))), new SqlExpr.Case.When(
                                             EqSame.ofThePlansOwn(leaves, none()), isEmpty(l))), null, SqlExpr.Reason.RAISE)))));
