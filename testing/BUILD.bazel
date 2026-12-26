@@ -1,5 +1,7 @@
 load("//tools/java:defs.bzl", "legend_java_library")
 load("//tools/guards:defs.bzl", "guards_package")
+load("//tools/platforms:defs.bzl", "compatible_with")
+load("@rules_python//python:defs.bzl", "py_binary")
 
 # the main sources, as files: core's database-name guards read them (the dialect program's Phase 7, 2026-10-18)
 filegroup(
@@ -15,7 +17,10 @@ legend_java_library(
     # not yet written to the null discipline (Bazel workplan P1-20: NullAway forced on everywhere, 2026-10-04, found 792 errors in the first wave)
     nullaway = False,
     testonly = True,
-    srcs = glob(["src/main/java/**/*.java"]),
+    srcs = glob(
+        ["src/main/java/**/*.java"],
+        exclude = ["src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java"],
+    ),
     visibility = ["//visibility:public"],
     deps = [
         "@rules_java//java/runfiles",
@@ -28,6 +33,51 @@ legend_java_library(
         "@bson_record_codec//jar",
         # EmbeddedPostgres creates pgcrypto through a client connection once the server is up (2026-10-26): the
         # driver is the client, on every JVM that starts the server (the warehouse's live tests have no other)
+        "@postgresql//jar",
+    ],
+)
+
+# a person's Python script asking lite's server a question, signed in by Kerberos
+py_binary(
+    name = "kerberos_caller",
+    testonly = True,
+    srcs = ["src/main/python/kerberos_caller.py"],
+    main = "src/main/python/kerberos_caller.py",
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//core:__pkg__"],
+    deps = [
+        "@kerberos_postgres//:python",
+        "@pypi//requests",
+    ],
+)
+
+# A company's sign-in and a Postgres that takes it (docs/designs/2026-12-24-server-auth-delegation.md): Apache Kerby in the
+# test's process, and the Postgres of tools/postgres/kerberos.bzl. A target of its own: one test's jars.
+legend_java_library(
+    name = "kerberos_postgres",
+    nullaway = False,
+    testonly = True,
+    srcs = ["src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java"],
+    visibility = ["//core:__pkg__"],
+    deps = [
+        ":testing",
+        "@kerb_common//jar",
+        "@kerb_core//jar",
+        "@kerb_identity//jar",
+        "@kerb_server//jar",
+        "@kerb_simplekdc//jar",
+        "@kerby_asn1//jar",
+        "@kerby_config//jar",
+    ],
+    runtime_deps = [
+        "@kerb_admin//jar",
+        "@kerb_client//jar",
+        "@kerb_crypto//jar",
+        "@kerb_util//jar",
+        "@kerby_pkix//jar",
+        "@kerby_token_provider//jar",
+        "@kerby_util//jar",
+        "@kerby_xdr//jar",
         "@postgresql//jar",
     ],
 )

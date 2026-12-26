@@ -59,6 +59,8 @@ public class LegendHttpServer {
 
     /** How long a request at lite's own door waits for a database other requests hold before it is answered busy. */
     private final java.time.Duration busyWait;
+    /** The server's own Kerberos key, which reads who is asking, or null ({@code --kerberos-keytab}). */
+    private final @com.legend.base.Nullable KerberosKey kerberos;
     /**
      * A module of routes the server mounts beside lite's own (phase D's D1.0b, 2026-11-12): everything under its
      * {@link #prefix}, answered by {@link #answer}. Lite's own server mounts none; the shipped binary's root, the edge's
@@ -133,9 +135,13 @@ public class LegendHttpServer {
      * is answered busy ({@code --busy-wait}, {@link #busyWait}; the serving path's D13). The wait is this door's
      * alone: a mounted module's door names none, so legend-engine's requests wait their turn (the user's ruling of
      * 2026-12-15).
+     *
+     * <p>{@code keytab}: the file of the server's own Kerberos key ({@code --kerberos-keytab}), or null: a connection
+     * that opens as the person asking is then refused.
      */
     public LegendHttpServer(Origins origins, java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
-            Mount mount, Transport.Binder transport, java.time.Duration busyWait) throws IOException {
+            Mount mount, Transport.Binder transport, java.time.Duration busyWait,
+            @com.legend.base.Nullable String keytab) throws IOException {
         // the folders validated once, where the server starts: a folder that is none refuses the start, never every
         // query after it (the A delta audit's 5, 2026-11-11)
         validateSources(sources);
@@ -144,6 +150,7 @@ public class LegendHttpServer {
                     + ", not " + busyWait);
         }
         this.busyWait = busyWait;
+        this.kerberos = KerberosKey.in(keytab);
         this.liteSources = sources;
         this.lspServer = new PureLspServer();
         this.origins = origins;
@@ -294,7 +301,7 @@ public class LegendHttpServer {
         // lite's own API, v1 (lite's API v1 spec §2, 2026-11-17): one POST per operation, /api/lite/v1/<operation>
         // (LiteV1Api.route); legend-engine's pure/v1 routes are the edge's module, mounted by the shipped binary's root
         // (phase D's D1.0b, 2026-11-12; spec §6)
-        route("/api/lite/v1/", new LiteHandler(liteSources, busyWait));
+        route("/api/lite/v1/", new LiteHandler(liteSources, busyWait, kerberos));
         // the saved queries and DataCube's saved pages at lite's own route, queries/ (spec §2 and §7: the same store and
         // the same records; the orchestrator's ruling of 2026-11-12: the store is the product's, legend-engine's
         // /api/pure/v1/query the edge's adapter over it)
@@ -736,10 +743,12 @@ public class LegendHttpServer {
     private static final class LiteHandler implements RouteHandler {
         private final String sources;
         private final java.time.Duration busyWait;
+        private final @com.legend.base.Nullable KerberosKey kerberos;
 
-        LiteHandler(String sources, java.time.Duration busyWait) {
+        LiteHandler(String sources, java.time.Duration busyWait, @com.legend.base.Nullable KerberosKey kerberos) {
             this.sources = sources;
             this.busyWait = busyWait;
+            this.kerberos = kerberos;
         }
 
         @Override
@@ -762,7 +771,8 @@ public class LegendHttpServer {
             // This door also says how long its run waits for a database other requests hold before it is answered
             // busy (D13, the user's ruling of 2026-12-15: the wait is the door's; legend-engine's names none)
             LiteV1Planning.Runner runner = ConnectionResolver.liteRunner(sources,
-                    () -> response.control().busyAfter(busyWait));
+                    () -> response.control().busyAfter(busyWait), () -> kerberos == null ? null : kerberos.caller(
+                            exchange.header("Authorization"), proof -> exchange.header("WWW-Authenticate", proof)));
             LiteV1Api.Answer answer = "POST".equals(exchange.method())
                     ? LiteV1Api.route(path, body, runner, LiteV1Api.Models.COMPILED, response)
                     : LiteV1Api.refuse(LiteV1Api.Kind.REQUEST, "lite's operations take POST, not "
@@ -888,7 +898,7 @@ public class LegendHttpServer {
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
                                 [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
                                 [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
-                                [--busy-wait SECONDS] [--duckdb-library FILE] [--help]
+                                [--busy-wait SECONDS] [--kerberos-keytab FILE] [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -932,6 +942,11 @@ public class LegendHttpServer {
                                   before it is refused: a 503, kind busy, with Retry-After: 1 (30 by default; 0
                                   to 3600, 0 refusing at once). A request at legend-engine's door is never refused so:
                                   it waits its turn, until its run is stopped
+              --kerberos-keytab FILE
+                                  the server's own Kerberos key (HTTP/<its name>), alone in FILE: with it a query on a
+                                  Postgres connection that says auth: DelegatedKerberos runs as the person who sent it,
+                                  signed in with the ticket their request hands on (Authorization: Negotiate). Without
+                                  one such a query is refused
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the
                                   native library DuckDB's JDBC jar carries for this platform
@@ -1099,6 +1114,7 @@ public class LegendHttpServer {
         String runDeadline = null;
         String busyWait = null;
         String library = null;
+        String keytab = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -1140,6 +1156,8 @@ public class LegendHttpServer {
                 // the in-process database's C library (the serving path's step 8f, 2026-12-14): its connector loads it
                 // on the first session that needs it, from the file the property names
                 library = args[++i];
+            } else if ("--kerberos-keytab".equals(args[i]) && i + 1 < args.length) {
+                keytab = args[++i];
             } else if ("--query-log".equals(args[i]) && i + 1 < args.length) {
                 // the query log (step 9's S11, 2026-11-30): the planner's typed observer heard by the server, which
                 // owns the file; off unless named
@@ -1182,7 +1200,7 @@ public class LegendHttpServer {
             server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
                     sources, mount,
                     transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),
-                            Transport.Listen.keepAlive(keepAlive), limits)), busy);
+                            Transport.Listen.keepAlive(keepAlive), limits)), busy, keytab);
         } catch (IllegalArgumentException refused) {
             // a startup setting that names no folder, a --write-stall that is no whole number of seconds from 1 to
             // 29, a --keep-alive out of its range, a limit out of its range, or a --busy-wait out of its: refused by

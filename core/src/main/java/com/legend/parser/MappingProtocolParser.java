@@ -3107,8 +3107,8 @@ public final class MappingProtocolParser implements TokenStreamCursor {
                 shiftedMember);
     }
 
-    /** One aggregate lambda expr — spans ride a CONSTANT -1 line shift
-     *  (probe agg-off): pad-relex the slice one line short. */
+    /** One aggregate lambda expr, lexed where it stands — its spans ride a CONSTANT line shift (probe agg-off):
+     *  upstream reads it from the line of its {@code ~modelOperation}. */
     private com.legend.protocol.spec.ValueSpecification parseAggLambda() {
         int eS = pos;
         int depth = 0;
@@ -3128,18 +3128,9 @@ public final class MappingProtocolParser implements TokenStreamCursor {
             }
             advance();
         }
-        StringBuilder padded = new StringBuilder();
-        for (int i = 1; i < tokens.startLine(eS) - aggLambdaShift; i++) {
-            padded.append('\n');
-        }
-        for (int i = 1; i < tokens.startColumn(eS); i++) {
-            padded.append(' ');
-        }
-        padded.append(tokens.source(), tokens.start(eS),
-                tokens.end(pos - 1));
         List<com.legend.protocol.spec.ValueSpecification> body =
                 SpecParser.parseCodeBlock(
-                        com.legend.lexer.Lexer.tokenize(padded.toString()),
+                        tokens.lexRange(tokens.start(eS), tokens.end(pos - 1), aggLambdaShift),
                         dialect);
         if (body.size() != 1) {
             throw error("aggregate lambda must be ONE expression");

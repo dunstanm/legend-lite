@@ -652,6 +652,67 @@ class DeploymentPlannerTest {
                 DeploymentPlanner.validate(Compiler.compileModel(declared), "t::Served"));
     }
 
+    /** A server whose tables are made at its start makes each access point of the data products deployed on it, as it
+     *  makes a view: named for its product and itself, its request the one lite's own read of it is planned with, its
+     *  columns as the server holds them. One it cannot make is said in the plan, with why. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aServerMakesTheAccessPointsOfItsDataProducts() {
+        String product = """
+                ###DataProduct
+                DataProduct t::shop::Desk
+                {
+                  accessPoints: [
+                    tables ('What the desk reads') [
+                      dear ('The dear trades'): LH(|#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0)->select(~[ID, PX, DAY])),
+                      busy ('The busy days'): LH(|#I{t::Views.BUSY}#->filter(r|$r.N > 2)),
+                      days ('A day and its trades'): LH(|#I{t::Views.BY_DAY}#->latest()->extend(~TWICE: r|$r.N * 2.5)),
+                      of_day ('One day'): LH(day: StrictDate[1]|#I{t::Seen.TRADES}#->filter(r|$r.DAY == $day)),
+                      elsewhere ('For another'): LH(Snowflake, |#I{t::Seen.TRADES}#),
+                      mine ('Its reader\\'s own'): LH(|#I{t::Seen.TRADES}#->filter(r|$r.ID == currentUserId())),
+                      late ('Of a view not made'): LH(|#I{t::Unmade.LATE}#->select(~[ID])),
+                      spaced ('A name no server takes'): LH(|#I{t::Seen.TRADES}#->select(~[ID])->rename(~ID, ~'Trade Id'))
+                    ]
+                  ]
+                }
+                """;
+        String deploys = "deploys: [ t::Seen, t::Views, t::Unmade, t::Grouped ]";
+        assertTrue(SERVED_VIEWS.contains(deploys));
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + SERVED_VIEWS.replace(deploys,
+                "deploys: [ t::Seen, t::Views, t::Unmade, t::Grouped, t::shop::Desk ]") + product);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Served"));
+        Map<String, Object> data = DeploymentPlanner.deephaven(ctx, "t::Served").data();
+        List<Map<String, Object>> views = (List<Map<String, Object>>) data.get("views");
+        assertEquals(List.of("DEAR", "BY_DAY", "BUSY", "t__shop__Desk__dear", "t__shop__Desk__busy", "t__shop__Desk__days"),
+                views.stream().map(v -> v.get("name")).toList(), "the access points after the views they read");
+        Map<String, Object> dear = views.get(3);
+        assertEquals(java.util.Objects.requireNonNull(Compiler.query(ctx, "|#P{t::shop::Desk.dear}#").plan("t::Served")
+                .statement().request()).bytes(), dear.get("request"));
+        assertEquals(List.of(Map.of("name", "ID", "type", "java.lang.String"), Map.of("name", "PX", "type", "double"),
+                Map.of("name", "DAY", "type", "java.time.LocalDate")), dear.get("columns"));
+        assertEquals(List.of(), dear.get("reads"));
+        assertEquals(List.of("BUSY"), views.get(4).get("reads"));
+        Map<String, Object> days = views.get(5);
+        assertEquals(List.of("BY_DAY"), days.get("reads"));
+        assertEquals(List.of("DAY java.time.LocalDate", "N long", "LAKE_DIGEST java.lang.String", "LAKE_IN_ID long",
+                "LAKE_OUT_ID long", "TWICE double"), ((List<Map<String, Object>>) days.get("columns")).stream().map(c ->
+                        c.get("name") + " " + c.get("type")).toList());
+        assertTrue(!days.containsKey("milestones"), "read from the view, not filled by the loader");
+
+        Map<Object, Object> why = new java.util.LinkedHashMap<>();
+        ((List<Map<String, Object>>) data.get("unmade")).forEach(u -> why.put(u.get("accessPoint"), u.get("why")));
+        assertEquals(List.of("of_day", "elsewhere", "mine", "late", "spaced"), why.keySet().stream().map(k ->
+                ((String) k).substring("t::shop::Desk.".length())).toList());
+        assertEquals("it takes parameters, and a table on a Deephaven server takes none: lite's own read of it gives them",
+                why.get("t::shop::Desk.of_day"));
+        assertEquals("its target is Snowflake", why.get("t::shop::Desk.elsewhere"));
+        assertEquals("function CURRENT_USER_FN reached Deephaven: no shape yet", why.get("t::shop::Desk.mine"));
+        assertTrue(((String) why.get("t::shop::Desk.late")).startsWith("the query reads the materialized view"
+                + " t::Unmade.LATE, which its live target cannot land ("), (String) why.get("t::shop::Desk.late"));
+        assertEquals("the view t__shop__Desk__spaced's column: 'Trade Id' is no name a Deephaven table or column takes"
+                + " here", why.get("t::shop::Desk.spaced"));
+    }
+
     /** A column type no Deephaven column holds (a VARBINARY) is a server's refusal alone: a tab's own DuckDB holds
      *  every declared type, so the tab's deployment of the same ingest validates and keeps its rows as before, and the
      *  server's names the column (PR #356's first audit, M2). */

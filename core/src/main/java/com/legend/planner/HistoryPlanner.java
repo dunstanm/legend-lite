@@ -528,38 +528,38 @@ public final class HistoryPlanner {
                 boolean milestoned) {
             return viewTable(view, columns, rows, milestoned, landingOn(type).longestName(), type.toString());
         }
+    }
 
-        /** The type a table keeps a column of {@code type} in; one no dataset's table has is refused by name. */
-        private static SqlDdl.ColumnType keptAs(IngestDefinition.View view, String column, SqlType type) {
-            SqlDdl.ColumnType.Kind kind = switch (type) {
-                case SqlType.Scalar s -> switch (s) {
-                    case BOOLEAN -> SqlDdl.ColumnType.Kind.BIT;
-                    case INTEGER -> SqlDdl.ColumnType.Kind.INTEGER;
-                    // a whole number is kept as every dataset's Integer is: one past 64 bits, a sum's, is refused by the
-                    // database as its batch lands
-                    case BIGINT, HUGEINT -> SqlDdl.ColumnType.Kind.BIGINT;
-                    case DOUBLE -> SqlDdl.ColumnType.Kind.DOUBLE;
-                    case VARCHAR -> SqlDdl.ColumnType.Kind.VARCHAR;
-                    case DATE -> SqlDdl.ColumnType.Kind.DATE;
-                    case TIMESTAMP -> SqlDdl.ColumnType.Kind.TIMESTAMP;
-                    case JSON -> SqlDdl.ColumnType.Kind.JSON;
-                    case TIMESTAMPTZ, TIME, TEMPORAL_TEXT, DECIMAL_TEXT -> null;
-                };
-                case SqlType.Decimal dec -> null;
-                case SqlType.Array a -> null;
-                case SqlType.Map m -> null;
-                case SqlType.Struct st -> null;
-                case SqlType.Tagged t -> null;
+    /** The type a table keeps {@code of}'s column of {@code type} in; one no dataset's table has is refused by name. */
+    static SqlDdl.ColumnType keptAs(String of, String column, SqlType type) {
+        SqlDdl.ColumnType.Kind kind = switch (type) {
+            case SqlType.Scalar s -> switch (s) {
+                case BOOLEAN -> SqlDdl.ColumnType.Kind.BIT;
+                case INTEGER -> SqlDdl.ColumnType.Kind.INTEGER;
+                // a whole number is kept as every dataset's Integer is: one past 64 bits, a sum's, is refused by the
+                // database as its batch lands
+                case BIGINT, HUGEINT -> SqlDdl.ColumnType.Kind.BIGINT;
+                case DOUBLE -> SqlDdl.ColumnType.Kind.DOUBLE;
+                case VARCHAR -> SqlDdl.ColumnType.Kind.VARCHAR;
+                case DATE -> SqlDdl.ColumnType.Kind.DATE;
+                case TIMESTAMP -> SqlDdl.ColumnType.Kind.TIMESTAMP;
+                case JSON -> SqlDdl.ColumnType.Kind.JSON;
+                case TIMESTAMPTZ, TIME, TEMPORAL_TEXT, DECIMAL_TEXT -> null;
             };
-            if (type instanceof SqlType.Decimal dec) {
-                return new SqlDdl.ColumnType.Scaled("DECIMAL", dec.precision(), dec.scale());
-            }
-            if (kind == null) {
-                throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, "the view " + view.name()
-                        + "'s column '" + column + "' is a " + type + ", which no dataset's table keeps so far");
-            }
-            return new SqlDdl.ColumnType.Plain(kind);
+            case SqlType.Decimal dec -> null;
+            case SqlType.Array a -> null;
+            case SqlType.Map m -> null;
+            case SqlType.Struct st -> null;
+            case SqlType.Tagged t -> null;
+        };
+        if (type instanceof SqlType.Decimal dec) {
+            return new SqlDdl.ColumnType.Scaled("DECIMAL", dec.precision(), dec.scale());
         }
+        if (kind == null) {
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, of + "'s column '" + column
+                    + "' is a " + type + ", which no dataset's table keeps so far");
+        }
+        return new SqlDdl.ColumnType.Plain(kind);
     }
 
     /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
@@ -585,8 +585,8 @@ public final class HistoryPlanner {
                         + unkept);
             }
             boolean key = d.primaryKey().contains(c.name());
-            all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : Reads.keptAs(view, c.name(),
-                    rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
+            all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs("the view " + view.name(),
+                    c.name(), rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
         }
         SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
                 milestoned), view.ingest().ingest().datasetGroup());
@@ -1236,9 +1236,15 @@ public final class HistoryPlanner {
                 case Change.Milestoned m -> {
                     close(l, m, open());
                     add(l, !m.compares() ? null : held(m, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(
-                            among(l, l.key(), open()), same(l.key())), List.of(one()))))));
+                            among(l, l.key(), open()), same(leftOpenBy(l))), List.of(one()))))));
                 }
             }
+        }
+
+        /** What an open row of {@code l}'s table shares with a staged one that is not to be added beside it, where the rows
+         *  the batch ends are closed by now: its key. */
+        List<SqlDdl.Column> leftOpenBy(Landing l) {
+            return l.key();
         }
 
         /** The staged rows added to {@code l}'s table where {@code where}, each this batch's and open. */
@@ -2159,7 +2165,7 @@ public final class HistoryPlanner {
         /** {@code l}'s rows of this batch put with those its table keeps: a view's as its function gives them now, after
          *  the views it reads have landed. */
         private void land(Landing l) {
-            if (!landing.readsIntoATable()) {
+            if (landing.countsBefore()) {
                 record(l);
                 merge(l);
                 return;
@@ -2222,6 +2228,14 @@ public final class HistoryPlanner {
                             none())), List.of(one())));
         }
 
+        /** {@inheritDoc} Where they are closed by the same statement they are open still as it asks: one stays so whose digest
+         *  is the staged row's too. */
+        @Override
+        List<SqlDdl.Column> leftOpenBy(Landing l) {
+            return !landing.changesATableAtOnce() ? super.leftOpenBy(l) : Stream.concat(l.key().stream(), Stream.of(l.column(
+                    IngestWords.LAKE_DIGEST))).toList();
+        }
+
         /** {@inheritDoc} What the table is sorted by of them, each by itself: it tells the database what files of its own to
          *  leave alone. */
         @Override
@@ -2266,11 +2280,10 @@ public final class HistoryPlanner {
         }
 
         /** {@inheritDoc} Counted after the change, by what this batch wrote: its number on each row it added, and the one before
-         *  on each it ended. Where every file's rows wait in the session, before it, from them: to look for what it wrote the
-         *  database may read all its table keeps. */
+         *  on each it ended; or before it, where its database says so ({@link LandingInOneText#countsBefore}). */
         @Override
         Counts counts(Landing l) {
-            if (!landing.readsIntoATable()) {
+            if (landing.countsBefore()) {
                 return before(l);
             }
             SqlSource brought = tally("c", staged(l), null, List.of(counted("n")));
