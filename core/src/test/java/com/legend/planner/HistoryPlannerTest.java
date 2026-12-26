@@ -130,20 +130,44 @@ class HistoryPlannerTest {
         }
     }
 
-    /** Rows that say the dates they hold for: on DuckDB and on Postgres. */
+    /** Rows that say the dates they hold for: on DuckDB, Postgres and Snowflake. */
     @Test
     void whoKeepsBusinessDates() {
         String dated = "Ingest t::Trades Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal"
                 + " [ TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1], QTY: BigInt ) pk=[ ID ]; ]";
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
             for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
                 assertEquals(List.of(), problems(dated.replace("Delta", read), on));
             }
         }
-        refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database");
         refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
         assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
+        String view = appended("TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1] );") + "\nIngest t::Views"
+                + " [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            assertEquals(List.of(), DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D"), on);
+        }
+        for (String on : List.of("t::Bricks", "t::Billed")) {
+            List<String> not = DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D");
+            assertTrue(not.stream().anyMatch(p -> p.contains("V") && p.contains("keeps business dates, which lite does not land")),
+                    not.toString());
+        }
+        // a key has one row at most on any one day, whatever its partition
+        String outside = "is partitioned by [P] (ingestPartitionColumns), which its key [ID] does not hold";
+        for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
+            refused(dated.replace("Delta", read).replace("QTY: BigInt", "P: Varchar(8)[1]").replace("pk=[ ID ]",
+                    "pk=[ ID ] ingestPartitionColumns=[ P ]"), "t::File", outside);
+        }
+        List<String> said = DeploymentPlanner.validate(model(view.replace("AS_OF: StrictDate[1]", "AS_OF: StrictDate[1], P:"
+                + " Varchar(8)[1]").replace("pk=[ ID ] businessTemporalField", "pk=[ ID ] ingestPartitionColumns=[ P ]"
+                        + " businessTemporalField"), "t::Trades, t::Views", "t::File"), "t::D");
+        assertTrue(said.stream().anyMatch(p -> p.contains("t::Views.V " + outside)), said.toString());
+        // a view's rows are none of the ingest's files, however those are read
+        assertEquals(List.of(), problems("Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned [ TRADES( ID: Varchar(20)[1],"
+                + " AS_OF: StrictDate[1], TILL: StrictDate ) pk=[ ID ]; V( |#I{t::Trades.TRADES}#->latest()->select(~[ID, AS_OF,"
+                + " TILL]) ) pk=[ ID ] temporalPassThrough=TemporalPassThrough(lakeFrom='AS_OF', lakeThru='TILL')"
+                + " writeMode=BatchMilestonedBusinessTemporal; ]", "t::File"));
         String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";
         refused(dated.replace("QTY: BigInt", "V: BigInt[1]").replace("pk=[ ID ]", "pk=[ ID ] " + version), "t::File",
                 "lite does not compare a version with those kept of a day yet");

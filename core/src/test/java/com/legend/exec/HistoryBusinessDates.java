@@ -166,13 +166,13 @@ abstract class HistoryBusinessDates {
     private void newsInAnyOrder(boolean joined, int seed) throws Exception {
         Random random = new Random(seed);
         String marks = "deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])";
-        for (int run = 0; run < 3; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 3); run++) {
             HistoryLoads.Project p = of(marks + " businessTemporalField=AS_OF" + (joined
                     ? " coalesceTimelineMode=CoalesceTimeline" : ""), POSITION, "");
             Said said = new Said();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 Map<String, Integer> news = new LinkedHashMap<>();
                 for (int i = 0; i < 1 + random.nextInt(5); i++) {
                     news.put((random.nextBoolean() ? "a," : "b,") + random.nextInt(joined ? 5 : 8), random.nextInt(joined ? 3 : 4));
@@ -226,6 +226,23 @@ abstract class HistoryBusinessDates {
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-01,1,N\nb,2026-11-03,2,N\n");
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-03,1,N\n");
         assertEquals(List.of("a,100,2026-11-01,on", "b,1,2026-11-01,on"), known(p));
+    }
+
+    /** Rows cleaned before they are read, the newest version of a day and one of each two alike, are put among those kept
+     *  as a file of them would be. */
+    @Test
+    void aCleanedFileLandsAsItsRowsDo() throws Exception {
+        HistoryLoads.Project p = of("businessTemporalField=AS_OF", "[ POSITION( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY:"
+                + " Int, V: BigInt[1] ) pk=[ ID ] preprocessors=[ TakeMaxVersionFieldRecord(versionField='V'),"
+                + " FilterOutExactDuplicateRecords ]; ]", "");
+        String header = "ID,AS_OF,QTY,V\n";
+        p.load(null, "POSITION", header + "a,2026-11-01,90,1\na,2026-11-01,100,2\na,2026-11-01,100,2\nb,2026-11-01,5,1\n");
+        assertEquals(List.of("a,100,2026-11-01,on", "b,5,2026-11-01,on"), known(p));
+        String late = header + "a,2026-11-10,110,1\na,2026-11-10,120,2\na,2026-11-20,150,1\na,2026-11-20,150,1\n";
+        p.load(null, "POSITION", late);
+        p.load(null, "POSITION", header + "a,2026-11-05,106,3\na,2026-11-05,105,2\n");
+        assertEquals(List.of("a,100,2026-11-01,2026-11-05", "a,106,2026-11-05,2026-11-10", "a,120,2026-11-10,2026-11-20",
+                "a,150,2026-11-20,on", "b,5,2026-11-01,on"), known(p));
     }
 
     /** A view that adds a dataset's incoming rows, by either name of them, has every row it ever brought. */
@@ -306,8 +323,8 @@ abstract class HistoryBusinessDates {
         p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
         p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
                 + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
-                + " batch_metadata i ON i.table_name = 'position' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
-                + " o ON o.table_name = 'position' AND o.table_batch_id = r.lake_out_id + 1");
+                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
+                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
         p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
         List<String> days = List.of("%2026-11-01", "%2026-11-12", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00", "%latest",
                 "%2026-10-01");
@@ -550,14 +567,14 @@ abstract class HistoryBusinessDates {
 
     private void filesOfDaysInAnyOrder(boolean joined, boolean parted, int seed) throws Exception {
         Random random = new Random(seed);
-        for (int run = 0; run < 2; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 2); run++) {
             HistoryLoads.Project p = of("", "Snapshot", "businessTemporalField=AS_OF"
                     + (joined ? "" : " coalesceTimelineMode=NonCoalesceTimeline"), PARTED.replace("PARTITION", parted
                             ? "ingestPartitionColumns=[ P ]" : ""), "");
             Days said = new Days();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 StringBuilder file = new StringBuilder("P,ID,AS_OF,QTY\n");
                 for (int i = 0; i < 1 + random.nextInt(2); i++) {
                     int day = random.nextInt(6);
@@ -626,7 +643,7 @@ abstract class HistoryBusinessDates {
         Map<String, List<String>> kept = new TreeMap<>();
         List<List<String>> was = new ArrayList<>();
         StringBuilder told = new StringBuilder();
-        for (int batch = 1; batch <= 8; batch++) {
+        for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
             StringBuilder file = new StringBuilder(written ? "P,ID,AS_OF,UNTIL,QTY\n" : "P,ID,AS_OF,QTY\n");
             if (!parted) {
                 kept.clear();
@@ -678,5 +695,148 @@ abstract class HistoryBusinessDates {
         String old = refused(p, file);
         assertTrue(old.contains("landed before, and its rows or how it is read have changed since"), old);
         assertTrue(refused(p, "ID,AS_OF,QTY\n").contains("is empty: say that it may be"));
+    }
+
+    // ---- materialized views
+
+    /** A view of a dataset's periods holds what the dataset holds, whether its rows give one date or both, and so does one
+     *  that reads the news alone as it comes in. */
+    @Test
+    void aViewKeepsThePeriodsOfWhatItReads() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF" + MODE, POSITION),
+                new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                        "[ NEWS( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY: Int ); ]"),
+                new Declared("t::Views", MODE.strip(), "[ ONE( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE:"
+                        + " x|$x.LAKE_FROM, QTY: x|$x.QTY]) ) pk=[ ID ] businessTemporalField=SINCE;"
+                        + " TWO( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE: x|$x.LAKE_FROM, UNTIL:"
+                        + " x|$x.LAKE_THRU, QTY: x|$x.QTY]) ) pk=[ ID ] temporalPassThrough=TemporalPassThrough("
+                        + "lakeFrom='SINCE', lakeThru='UNTIL') writeMode=BatchMilestonedBusinessTemporal;"
+                        + " NEW( |#I{t::Log.NEWS|incoming}#->select(~[ID, AS_OF, QTY]) ) pk=[ ID, AS_OF ]"
+                        + " businessTemporalField=AS_OF; ]")), "");
+        Random random = new Random(9);
+        for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
+            Map<String, Integer> news = new LinkedHashMap<>();
+            for (int i = 0; i < 1 + random.nextInt(4); i++) {
+                news.put((random.nextBoolean() ? "a," : "b,") + day(random.nextInt(8)), random.nextInt(4));
+            }
+            StringBuilder file = new StringBuilder("ID,AS_OF,QTY\n");
+            news.forEach((at, value) -> file.append(at).append(',').append(value).append('\n'));
+            p.load("r" + batch, "POSITION", file.toString());
+            p.loadOf("t::Log", "NEWS", file.toString());
+            p.refresh("t::Views");
+            List<String> now = known(p);
+            for (String view : List.of("ONE", "TWO", "NEW")) {
+                assertEquals(now, days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views." + view))), view + " after "
+                        + file);
+            }
+            assertTrue(p.refresh("t::Views").stream().allMatch(l -> l.split(",")[2].equals("true")), "nothing new");
+        }
+        String day = "#->asOf(%" + day(5) + ")->sort([~ID->ascending()])->select(~[ID, QTY])";
+        assertEquals(p.query("|#I{t::Feed.POSITION}" + day), p.query("|#I{t::Views.ONE}" + day));
+    }
+
+    /** A class over a view is asked with its dates as one over what the view reads, a link to it of each row's own day too. */
+    @Test
+    void aClassOverAViewIsAskedWithItsDates() throws Exception {
+        String relation = "meta::pure::metamodel::relation::Relation<Any>[1]";
+        StringBuilder mappings = new StringBuilder("###Mapping\n");
+        for (String over : List.of("Direct", "View")) {
+            mappings.append("""
+                    Mapping t::Over%1$s
+                    (
+                      *t::True[true]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Known[known]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Both[both]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Trade[trade]: Relation { ~func t::trades():Relation<Any>[1] id: ID, pos: POS, day: DAY }
+                      t::TradeTrue: XStore { is[trade, true]: $this.pos == $that.id }
+                      t::TradeBoth: XStore { both[trade, both]: $this.pos == $that.id }
+                    )
+                    """.formatted(over));
+        }
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator("
+                        + "deleteField='GONE', deleteValues=['Y'])" + MODE, POSITION),
+                new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                        "[ TRADE( ID: Varchar(8)[1], POS: Varchar(8)[1], DAY: StrictDate[1] ); ]"),
+                new Declared("t::Views", MODE.strip(), "[ BOTH( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE:"
+                        + " x|$x.LAKE_FROM, UNTIL: x|$x.LAKE_THRU, QTY: x|$x.QTY]) ) pk=[ ID ]"
+                        + " temporalPassThrough=TemporalPassThrough(lakeFrom='SINCE', lakeThru='UNTIL')" + MODE + "; ]")), """
+                ###Pure
+                Class <<temporal.businesstemporal>> t::True { id: String[1]; qty: Integer[0..1]; }
+                Class <<temporal.processingtemporal>> t::Known { id: String[1]; qty: Integer[0..1]; }
+                Class <<temporal.bitemporal>> t::Both { id: String[1]; qty: Integer[0..1]; }
+                Class t::Trade { id: String[1]; pos: String[1]; day: StrictDate[1]; }
+                Association t::TradeTrue { is: t::True[0..1]; of: t::Trade[*]; }
+                Association t::TradeBoth { both: t::Both[0..1]; its: t::Trade[*]; }
+                ###Relational
+                Database t::Lake ( include Ingest t::Feed include Ingest t::Log include Ingest t::Views )
+                ###Runtime
+                Runtime t::RT { mappings: [ t::OverView ]; connections: [ t::Lake: [ c: t::History ] ]; }
+                ###Pure
+                function t::rowsDirect(): RELATION { #I{t::Feed.POSITION}# }
+                function t::rowsView(): RELATION { #I{t::Views.BOTH}# }
+                function t::trades(): RELATION { #I{t::Log.TRADE}# }
+                """.replace("RELATION", relation) + mappings);
+        String header = "ID,AS_OF,QTY,GONE\n";
+        List<String> files = List.of("a,2026-11-01,100,N\nb,2026-11-03,10,N\n", "a,2026-12-01,150,N\nb,2026-11-20,,Y\n",
+                "a,2026-11-15,120,N\n");
+        List<String> times = List.of("2026-11-02 09:00:00", "2026-11-20 00:00:00", "2026-12-05 09:00:00");
+        for (int i = 1; i <= files.size(); i++) {
+            p.load(null, "POSITION", header + files.get(i - 1));
+            p.refresh("t::Views");
+            for (String table : List.of("position", "both")) {
+                p.change("UPDATE batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times.get(i - 1) + "' WHERE table_name = '"
+                        + p.recorded(table) + "' AND table_batch_id = " + i);
+            }
+        }
+        p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,b,2026-11-04\n");
+        String its = "->project(~[id: x|$x.id, qty: x|$x.qty])";
+        List<String> asked = new ArrayList<>(List.of("t::True.allVersions()" + its, "t::True.all(%2026-11-10, %2026-11-20)" + its,
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.is($x.day).qty])",
+                "t::Trade.all()->filter(x|$x.is($x.day).qty > 110)->project(~[id: x|$x.id])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(%latest, $x.day).qty])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(%2026-12-01, $x.day).qty])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.is(%2026-11-25).qty])",
+                "t::Known.all(%2026-12-01)" + its, "t::Known.all(%latest)" + its,
+                "t::True.all(%2026-11-25)->project(~[id: x|$x.id, day: x|$x.businessDate, from: x|$x.milestoning.from])"));
+        for (String day : List.of("%2026-11-01", "%2026-11-04", "%2026-11-25", "%2026-12-02", "%latest")) {
+            asked.add("t::True.all(" + day + ")" + its);
+            asked.add("t::Both.all(%latest, " + day + ")" + its);
+            asked.add("t::Both.all(%2026-12-01, " + day + ")" + its);
+        }
+        List<String> wrong = new ArrayList<>();
+        for (String q : asked) {
+            List<String> direct = answered(p, q, "t::OverDirect", "t::Deployed");
+            List<String> view = answered(p, q, "t::OverView", "t::Deployed");
+            if (!direct.equals(view) || direct.toString().contains("refused")) {
+                wrong.add(q + "\n  over the dataset: " + direct + "\n  over the view: " + view);
+            }
+        }
+        assertEquals("", String.join("\n", wrong));
+        assertEquals(List.of("a,120", "id,qty"), answered(p, "t::Both.all(%latest, %2026-11-25)" + its, "t::OverView",
+                "t::Deployed"), "and not both wrong alike");
+    }
+
+    /** A view that names the start alone goes on with what it reads as ended, since nothing its rows say tells of the end;
+     *  one that names both dates ends it. */
+    @Test
+    void aViewOfStartsAloneDoesNotKnowOfAnEnd() throws Exception {
+        String rows = "|#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE: x|$x.LAKE_FROM, UNTIL: x|$x.LAKE_THRU,"
+                + " QTY: x|$x.QTY])";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator("
+                        + "deleteField='GONE', deleteValues=['Y'])" + MODE, POSITION),
+                new Declared("t::Views", MODE.strip(), "[ STARTS( " + rows + "->select(~[ID, SINCE, QTY]) ) pk=[ ID ]"
+                        + " businessTemporalField=SINCE; BOTH( " + rows + " ) pk=[ ID ] temporalPassThrough=TemporalPassThrough("
+                        + "lakeFrom='SINCE', lakeThru='UNTIL')" + MODE + "; ]")), "");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-01,100,N\n");
+        p.refresh("t::Views");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,,Y\n");
+        p.refresh("t::Views");
+        List<String> ended = List.of("a,100,2026-11-01,2026-11-05");
+        assertEquals(ended, known(p));
+        assertEquals(ended, days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views.BOTH"))));
+        assertEquals(List.of("a,100,2026-11-01,on"), days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views.STARTS"))));
     }
 }

@@ -132,6 +132,8 @@ changes: positions, ratings, limits, reference data.
 - **A view that keeps business dates** names its function's columns, the start or both. Its function gives the whole
   timeline at each refresh, or what changed where it reads `|incoming`. Its days come from its rows, never from the
   delivery it follows, whose day may be an old one put right.
+- **A view that names the start alone does not know that a key ended.** Over a dataset where one is deleted, it goes on
+  showing it: nothing in its rows says that it ended. Over a dataset with ends, name both dates. (Amended 2026-12-26.)
 - **Barriers and the trigger** do not change.
 
 ## Data products
@@ -244,9 +246,24 @@ So DuckDB's tables have no index of their key any more, of both kinds of history
 today's takes 3 to 4 (amended 2026-12-26).
 
 **As built in step 3** (amended 2026-12-26), 1% of the file changed, beside today's full file of as many rows, 1%
-changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 10 and
-11 s on DuckDB where today's takes 6. One desk's whole timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on
-DuckDB.
+changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 4 and
+5 s on DuckDB where today's takes 3 (measured again without the index of the key; with it 10, 11 and 6). One desk's whole
+timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on DuckDB, with the index still.
+
+**As built in step 4** (amended 2026-12-26), on Snowflake (Small), a file of a million rows into 99 million, the whole
+command:
+
+| | as built | today's |
+|---|---|---|
+| Changes: a new day of every key, the first / the tenth in a row | 24 s / 24 s | 27 to 30 s |
+| Changes: corrections in the last five days, before / after those ten | 29 s / 26 s | not run |
+| A file of a day, 1% changed: a new one / one ten days gone | 24 s / 29 s | 19 s / not run |
+
+Ten new days in a row took 20 to 28 s each, the tenth 24 s as the first did. Snowflake's own background sorting is on for
+such a table (`CLUSTER BY` turns it on) and keeps up: a day is spread over 1.7 of its files on average before the ten and
+after them, 4.4 just after corrections on top, and 1.3 five minutes later. *Downside:* that sorting is paid for apart from
+the warehouse. What it costs our role cannot say: Snowflake's own list of it was still empty for this table.
+One day of it is read in 0.2 s.
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.

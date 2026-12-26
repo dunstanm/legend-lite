@@ -10,6 +10,8 @@ import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlType;
+import com.legend.sql.TypeFact;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +61,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     @Override
     public boolean changesATableAtOnce() {
         return false;
+    }
+
+    @Override
+    public boolean keepsBusinessDates() {
+        return true;
     }
 
     @Override
@@ -266,7 +273,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         List<Sent> found = batch.before().stream().filter(Act.Found.class::isInstance).map(f -> ((Act.Found) f).sent()).toList();
         String gone = found.stream().filter(Sent::own).map(this::gone).collect(Collectors.joining());
         return dialect.collectingRaises(() -> new RenderedStatement("DECLARE n INTEGER; " + batch.held().stream().map(h ->
-                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + found.stream().map(s -> s.checksum().name()
+                h.as().name() + (h.as().type() instanceof TypeFact.Typed t && t.type() == SqlType.Scalar.TIMESTAMP
+                        ? " TIMESTAMP_NTZ; " : " INTEGER; ")).collect(Collectors.joining()) + found.stream().map(s -> s.checksum().name()
                         + " VARCHAR; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
                 + turns(batch.lock()) + "BEGIN TRANSACTION; "
