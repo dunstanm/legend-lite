@@ -219,7 +219,10 @@ final class ListsTogether {
     /** The union with a set mapped in Pure whose objects {@code g} reads; null where it reads another's. */
     private @Nullable Union unionOf(TypedGetAll g, StoreResolver.Context spine) {
         String mapping = g.setId() == null ? SourceQueries.mappingOf(g, dispatch, spine) : null;
-        List<String> sets = mapping == null ? null : sources.setsOfUnionWithPure(mapping, g.classFqn());
+        if (mapping == null) {
+            return null;
+        }
+        List<String> sets = sources.setsOfUnionWithPure(mapping, g.classFqn());
         return sets == null ? null : new Union(mapping, g.classFqn(), sets);
     }
 
@@ -295,7 +298,7 @@ final class ListsTogether {
 
     private TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
         if (t.onAll().isEmpty()) {
-            return each(t, p.info(), l -> answer(on(p, l), t, context));
+            return named(each(t, p.info(), l -> answer(on(p, l), t, context)));
         }
         OnRows on = onRows(t.onAll());
         List<TypedFuncCol> columns = new ArrayList<>(p.columns());
@@ -311,9 +314,16 @@ final class ListsTogether {
     private TypedSpec values(TypedSpec n, Together t, StoreResolver.Context context) {
         List<TypedSpec> each = t.lists().stream().map(l -> answer(on(n, l), t, context)).toList();
         List<TypedSpec> some = each.stream().filter(v -> !SourceQueries.empty(v)).toList();
-        return (some.isEmpty() ? each.subList(0, 1) : some).stream().reduce((a, b) -> new TypedConcatenate(a, b,
+        return named((some.isEmpty() ? each.subList(0, 1) : some).stream().reduce((a, b) -> new TypedConcatenate(a, b,
                 t.of(), Type.isRelation(a.info().type()) && Type.isRelation(b.info().type())
-                        ? TypedConcatenate.unionInfo(a, b, n.info().multiplicity()) : n.info())).orElseThrow();
+                        ? TypedConcatenate.unionInfo(a, b, n.info().multiplicity()) : n.info())).orElseThrow());
+    }
+
+    /** {@code rows}, those of one column by its name: a count of them is of its values, as it is of one list's. */
+    private static TypedSpec named(TypedSpec rows) {
+        return rows instanceof TypedConcatenate && Type.relationSchema(rows.info().type()) instanceof Type.RelationType of
+                && of.columns().size() == 1 ? new TypedSelect(rows, List.of(of.columns().get(0).name()), rows.info())
+                : rows;
     }
 
     /** {@code n}, a value of each object, as the one column of a table; another as it is. */

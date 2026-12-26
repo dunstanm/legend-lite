@@ -1205,10 +1205,9 @@ final class AssociationJoins {
     /** Whether the mapping has a line for {@code property}, an end of an association on {@code classFqn}, of a set that
      *  {@code of} tells. */
     boolean hasLine(String mappingFqn, String classFqn, Predicate<String> of, String property) {
-        var assoc = ctx.findAssociationOf(classFqn, property).orElse(null);
-        var binding = assoc == null ? null
-                : associationBindingInClosure(mappingFqn, assoc.qualifiedName()).orElse(null);
-        return binding != null && (binding.ends().isEmpty() || !linesOf(assoc, property, binding, of).isEmpty());
+        return ctx.findAssociationOf(classFqn, property).flatMap(assoc ->
+                associationBindingInClosure(mappingFqn, assoc.qualifiedName()).map(binding ->
+                        binding.ends().isEmpty() || !linesOf(assoc, property, binding, of).isEmpty())).orElse(false);
     }
 
     /** The sets {@code property}, an end of {@code assoc}, leads to by the lines of the sets that {@code of} tells. */

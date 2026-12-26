@@ -224,9 +224,9 @@ final class SourceTrees {
             }
             Val to = queries.linked(of.seen(v), t.property(), t.args(), t.sweep());
             ClassSources.Derived d = to != null ? null : sources.derived(owner, t.property(), t.args().size());
-            if (to != null || d != null) {
-                return held(t, v, to != null ? to : derived(d, t, of.seen(v)), owner,
-                        isStated(t) ? List.of() : queries.passed(owner, t.property()), null);
+            Val value = d == null ? to : derived(d, t, of.seen(v));
+            if (value != null) {
+                return held(t, v, value, owner, isStated(t) ? List.of() : queries.passed(owner, t.property()), null);
             }
             Property own = sources.ctx().findProperty(owner, t.property()).orElse(null);
             if (own != null && queries.isAnothers(of.seen(v), t.property())) {

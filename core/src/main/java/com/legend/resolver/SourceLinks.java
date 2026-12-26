@@ -3,7 +3,6 @@ package com.legend.resolver;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.model.AssociationDefinition;
-import com.legend.protocol.TypeExpression;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,14 +63,7 @@ final class SourceLinks {
         for (int n = 0; isTaken(owner, name); n++) {
             name = property + "_" + n;
         }
-        boolean first = association.property1().propertyName().equals(property);
-        var to = first ? association.property1() : association.property2();
-        var back = first ? association.property2() : association.property1();
-        Link link = new Link(new AssociationDefinition(association.qualifiedName() + "." + name,
-                new AssociationDefinition.AssociationEndDefinition(name, TypeExpression.nameRef(target),
-                        to.multiplicity()),
-                new AssociationDefinition.AssociationEndDefinition(name + "_of", TypeExpression.nameRef(owner),
-                        back.multiplicity()), List.of()), over, mapping, setId, context);
+        Link link = new Link(association.between(property, name, owner, target), over, mapping, setId, context);
         links.put(asked, link);
         return link;
     }
