@@ -1,6 +1,6 @@
 # Model to model: what is left, so that none of it is lost (2026-12-26)
 
-Written when step 2's first piece landed (#665). The user, 2026-12-26: "Let's do nested json but let's not lose all the
+Written when step 2's first piece landed (#665), kept as each later piece lands. The user, 2026-12-26: "Let's do nested json but let's not lose all the
 planner fixes as follow-up / Let's also not lose pure m2m and typed m2m/graph fetch as later follow-ups too".
 
 An item leaves this page in the pull request that settles it.
@@ -9,9 +9,8 @@ An item leaves this page in the pull request that settles it.
 
 | | What | Its page |
 |---|---|---|
-| Next: step 2, second piece | a class mapped in Pure, asked for nested JSON | `docs/designs/2026-12-24-model-to-model-whole.md` |
-| Step 2, third piece | classes put together from two sources | the same |
-| Step 3 | a source that is nested JSON itself | the same |
+| Next: step 2, third piece | classes put together from two sources, and an association between two mapped classes | `docs/designs/2026-12-24-model-to-model-whole.md` |
+| Step 3 | a source that is JSON, nested or not; a dated class made of one that keeps no dates | the same |
 | Step 4 | the rest, one at a time: **section 1 first**, then checked fetches, merges and explosions, JSON in a table's column, computed properties in a table's mapping | the same |
 | Then | computed properties of an object that is not there | section 3; needs a design page |
 | Then | what only Pure has of model to model; typed objects in place of JSON text | sections 4 and 5 |
@@ -65,7 +64,10 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 |---|---|---|
 | `$x.pets->filter(t\|$t.pn != 'rex')->first().pn` | every pet's: the `first()` is dropped | the first one's |
 | `if($x.id > 1, \|$x.pets.pn, \|[])->isEmpty()` | a row for each pet; on H2 and SQLite an error | one answer |
-| `$x.tags->concatenate('z')->joinStrings(',')` | a row for each tag: `x,z` and `y,z` | `x,y,z` |
+| `$x.tags->concatenate('z')->joinStrings(',')`, and `$x.nick->concatenate($x.tags)->joinStrings(',')` | a row for each tag: `x,z` and `y,z` | `x,y,z` |
+| `$x.nick->map(n\|$x.tags)->isNotEmpty()`, and with `contains('x')` | a row for each tag | one answer |
+| `$x.tags->sort()->take(1)` | every tag | the first |
+| `$x.tags->toOne()`, for two tags | a row for each | an error |
 | `$x->filter(y\|$y.age > 35).tags` | for Ann, whom the filter leaves out, an empty row for each tag | one empty row, as legend-engine |
 | `$x->filter(y\|$y.age > 35).tags->size()` | a row for each tag, each 0 or 1 | one number |
 | `$x.pets.pn->sort()->tail()->isEmpty()`, and with `init()` | false for a list of one | true |
@@ -84,9 +86,25 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
 
 - An internal error: `$x.friends->filter(c|$c.boss.boss.firm.nm == 'one').staff->size()`; `$x.tags->tail()->count()`, and
   with `init()`; `$x.tags->sort()->reverse()`; `P.all()->distinct().tags`; `P.all()->exists(p|$p.id == 1)`, but on SQLite.
+- A raw database error: `if($x.id > 1, |$x.tags, |[])->joinStrings(',')`; `$x.tags->sort()->map(…)`.
+- Refused: `$x.nick->map(n|$x.tags)->size()`, and with `joinStrings`. For these, for the `if` and for the two rows of the
+  table above there is one idea to try: `v->map(n|list)` is `list->filter(_|v is there)` and `if(c, |list, |[])` is
+  `list->filter(_|c)`, both of which the planner asks right today. A single value put beside a list is what remains.
 - Refused: `$x.pets->sortBy(…).pn`, and with `first()`; `$x.pets->take(1).pn`; `$x.pets.pn->filter(…)` as rows;
   `$x.tags->limit(1)->size()` and `$x.nick->take(1)`, with `limit`, `take`, `drop` and `slice` alike;
   `$x.pets.w->concatenate(1)->sum()`; `P.all()->distinct().pets->…`.
+
+**In a graph fetch.** Found with step 2's second piece, and `main`'s too:
+
+- Wrong, with no error. The object comes back once for each value: `$src.tags->toOne()` where there are several,
+  `['k', 'l']->concatenate($src.tags)->joinStrings(',')`, and a list whose mapping works out a value of a join
+  (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the
+  class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date.
+- Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
+  `~filter` may leave it out; two lists of objects put together and then fetched; a list sorted and then cut or mapped, the
+  second in words that name no feature.
+- A computed property of a class over tables that gives a list (`$this.tags->map(…)`): refused; with `first()`, `sort()` or
+  `distinct()` an internal error; `$this.pets.pn` a raw database error. Over a class mapped in Pure the same lines answer.
 
 **Dates.** Asked again the same day:
 
