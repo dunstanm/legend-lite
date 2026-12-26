@@ -239,6 +239,8 @@ Postgres, 100 thousand rows into 10 million: 9 to 10 s a new day and 8 s correct
 million into 99 million: **19 s a new day and 14 s corrections, where today's takes 11**. That stays slower because a new
 day writes two rows a key, the old one with its end and the new one, and DuckDB writes each new row into the table's
 primary key: about 8 of the 19 seconds, 0.1 without the key. One day of it is read in 0.4 s and 0.1 s.
+So DuckDB's tables have no index of their key any more, of both kinds of history: 6 to 7 s a new day and corrections, where
+today's takes 3 to 4 (amended 2026-12-26).
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.

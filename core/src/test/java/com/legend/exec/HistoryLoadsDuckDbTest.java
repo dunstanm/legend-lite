@@ -74,7 +74,7 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         assertTrue(twice.contains("two of its rows have the same ID"), twice);
         String other = refused("another key", () -> new Project(db, "t::Feed", milestoned, t.replace("pk=[ ID ]",
                 "pk=[ ID, P ]"), "").load(null, "T", header + "a,x,1\n"));
-        assertTrue(other.contains("the table T has no column P of type VARCHAR in its key"), other);
+        assertTrue(other.contains("the table T has no column P of type VARCHAR(8) in its key"), other);
         p.change("CREATE TABLE before (id VARCHAR, p VARCHAR NOT NULL, n BIGINT, lake_digest VARCHAR NOT NULL, lake_in_id BIGINT,"
                 + " lake_out_id BIGINT NOT NULL, PRIMARY KEY (id, lake_in_id))");
         p.change("INSERT INTO before SELECT * FROM t");
