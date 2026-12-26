@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 
+import type { PageCommand } from '../src/doors/deployment.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
-import { commandOnServer } from '../src/doors/server-deployment.ts';
+import { runsOnServer } from '../src/doors/server-deployment.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { sha256Hex } from '../src/plan-runner.ts';
 import { loadPlanner } from './planner.ts';
@@ -36,7 +37,7 @@ function inTurn(...answers: readonly (readonly [number, object] | Error)[]): { r
     return new Response(JSON.stringify(answer[1]), { status: answer[0] });
   }) };
 }
-const run = (server: LiteServer, command: Parameters<typeof commandOnServer>[4] = load) => commandOnServer(server, planner, MODEL, 'feed::D', command);
+const run = (server: LiteServer, command: PageCommand = load) => runsOnServer(server, planner).deploymentRun(MODEL, 'feed::D', command);
 const refusal = (command: Promise<unknown>): Promise<Error & { kind?: string; operands?: unknown }> =>
   command.then(() => assert.fail('it landed'), (e: Error) => e);
 

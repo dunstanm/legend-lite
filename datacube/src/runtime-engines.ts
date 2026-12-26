@@ -8,7 +8,8 @@
 
 import type { GridRows, Roads } from './app/services.ts';
 import type { DeephavenGrids, DeephavenGridsOptions } from './deephaven-grids.ts';
-import type { DeploymentCommands, HistoryDoor } from '../../engine-client/src/doors/history.ts';
+import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
+import type { LiteRuns } from '../../engine-client/src/doors/runs.ts';
 import type { QueryEngine } from '../../engine-client/src/query-engine.ts';
 import { lazily } from './lazily.ts';
 import { LaterEngine, liveRows, type LiveSource } from './live-in-tab.ts';
@@ -38,8 +39,8 @@ export interface ModelEngines {
    *  a database of their own in that DuckDB runs them (a history); undefined where the tab's own connection does. */
   rows(model: string, runtime: string, how?: ModelOptions):
     Extract<GridRows, { readonly runner: object }> | { readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined } | undefined;
-  /** `deployment`'s commands, run where its rows are; undefined where the page runs none. */
-  commands(model: string, deployment: string): Promise<DeploymentCommands | undefined>;
+  /** What runs on `deployment`, where its rows are; undefined where the page runs none of its commands there. */
+  runs(model: string, deployment: string): Promise<LiteRuns | undefined>;
 }
 
 export class RuntimeEngines {
@@ -82,11 +83,11 @@ export class RuntimeEngines {
       if (road instanceof Error) throw road;
       return road;
     };
-    const commands: ModelEngines['commands'] = async (model, deployment) => {
+    const runs: ModelEngines['runs'] = async (model, deployment) => {
       const on = runtimes.get(deployment);
-      if (on === undefined || on instanceof Error || on.engine.kind !== 'reached') return (await this.#o.histories()).commands(model, deployment);
+      if (on === undefined || on instanceof Error || on.engine.kind !== 'reached') return (await this.#o.histories()).runs(model, deployment);
       const road = by(on.engine.database);
-      return 'commands' in road ? road.commands(model, deployment) : undefined;
+      return 'runs' in road ? road.runs : undefined;
     };
     const rows: ModelEngines['rows'] = (model, runtime, how) => {
       const on = runtimes.get(runtime);
@@ -101,7 +102,7 @@ export class RuntimeEngines {
       if (on.engine.kind === 'reached') {
         const { database, name } = on.engine;
         const road = by(database);
-        if ('commands' in road) return road.rows(database, model, runtime, how);
+        if ('runs' in road) return road.rows(database, model, runtime, how);
         if (name === undefined) throw new Error(`${runtime} names no one ${database} database by its name, which lite's warehouse knows it by`);
         return road.rows(database, name, model, runtime, how);
       }
@@ -111,7 +112,7 @@ export class RuntimeEngines {
       if (on.loads === 'live') throw new Error(`the deployment ${runtime} lands its tables in this tab, and nothing here loads them`);
       return undefined;
     };
-    return { rows, commands };
+    return { rows, runs };
   }
 
   #history(model: string, deployment: string): QueryEngine {

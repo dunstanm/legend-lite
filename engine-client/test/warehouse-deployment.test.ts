@@ -11,9 +11,9 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { runfileDirUrl, runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { commandOnWarehouse, runOnWarehouse } from '../src/doors/warehouse-deployment.ts';
+import { runOnWarehouse, runsOnWarehouse } from '../src/doors/warehouse-deployment.ts';
+import type { CommandRows } from '../src/doors/runs.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import type { PlanRows } from '../src/plan-runner.ts';
 import { BINDING_OPTIONS, signIn, WarehouseBinding, WarehouseEngine, type SqlApiModule } from '../src/warehouse.ts';
 import { CASES, DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
 import { loadPlanner } from './planner.ts';
@@ -70,7 +70,7 @@ const kept = (): string[] => readdirSync(join(data, 'sent'));
 sharedCases("the page's runner on lite's warehouse", () => planner, async () => {
   const on = await as('alice', empty());
   return {
-    command: (deployment, command) => commandOnWarehouse(on, planner, MODEL, deployment, command),
+    command: (deployment, command) => runsOnWarehouse(on, planner).deploymentRun(MODEL, deployment, command),
     run: (plan, files) => runOnWarehouse(on, planner, plan, files),
     rows: (sql) => rows(on, sql),
     kept,
@@ -80,24 +80,27 @@ sharedCases("the page's runner on lite's warehouse", () => planner, async () => 
 describe("a deployment's commands on lite's warehouse", () => {
   it('lands every one of the loads that come at once, each from a session of its own', async () => {
     const catalog = empty();
-    await commandOnWarehouse(await as('alice', catalog), planner, MODEL, DEPLOYMENT, trades(TWO));
+    await runsOnWarehouse(await as('alice', catalog), planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO));
     const landed = await Promise.all([1, 2, 3, 4].map(async (n) =>
-      (await commandOnWarehouse(await as('alice', catalog), planner, MODEL, DEPLOYMENT, trades(`ID,SYMBOL,QTY,PX,AT\nn${n},AAPL,1,,\n`))).rows[0]![1]));
+      (await runsOnWarehouse(await as('alice', catalog), planner).deploymentRun(MODEL, DEPLOYMENT, trades(`ID,SYMBOL,QTY,PX,AT\nn${n},AAPL,1,,\n`))).rows[0]![1]));
     assert.deepEqual(landed.toSorted(), [2, 3, 4, 5]);
+    const { rows: read } = await runsOnWarehouse(await as('alice', catalog), planner).queryRun(MODEL,
+      await planner.queryParse('|#I{feed::Trades.TRADE}#->select(~[ID])->sort(~ID->ascending())'), DEPLOYMENT);
+    assert.deepEqual(read.flat(), ['a', 'b', 'n1', 'n2', 'n3', 'n4']);
     assert.deepEqual(kept(), []);
   });
 
   it('refuses a reader, and says why', async () => {
     const catalog = empty();
     const reader = await as('rita', catalog);
-    await assert.rejects(commandOnWarehouse(reader, planner, MODEL, DEPLOYMENT, trades(TWO)), /only an owner may send a file/);
-    await assert.rejects(commandOnWarehouse(reader, planner, MODEL, DEPLOYMENT, { deploy: {} }), /not allowed|only|may not/);
+    await assert.rejects(runsOnWarehouse(reader, planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO)), /only an owner may send a file/);
+    await assert.rejects(runsOnWarehouse(reader, planner).deploymentRun(MODEL, DEPLOYMENT, { deploy: {} }), /not allowed|only|may not/);
     assert.deepEqual(await rows(await as('alice', catalog), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);
   });
 
   it('says that a load may have landed where the answer to its COMMIT is lost, and not where an earlier one is', async () => {
     const on = await as('alice', empty());
-    const load = (): Promise<PlanRows> => commandOnWarehouse(on, planner, MODEL, DEPLOYMENT, trades(TWO));
+    const load = (): Promise<CommandRows> => runsOnWarehouse(on, planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO));
     /** `run`, the answer to the statement that has `words` in it lost: on its way, or `cut` while it is read. */
     const losing = async (words: string, run: () => Promise<unknown>, cut = false): Promise<void> => {
       const fetch = globalThis.fetch;
@@ -117,7 +120,7 @@ describe("a deployment's commands on lite's warehouse", () => {
       assert.match(e.message, /^the file 'trades\.csv': cannot reach the warehouse at .* — fetch failed$/);
       return true;
     }));
-    const unknown = /^Error: how the command ended is not known \(cannot reach the warehouse at .*\): it may have landed\. The same command again lands nothing twice$/;
+    const unknown = /^Error: How the command ended is not known \(cannot reach the warehouse at .*\): it may have landed\. The same command again lands nothing twice\.$/;
     await losing('COMMIT', () => assert.rejects(load(), unknown));
     await losing('COMMIT', () => assert.rejects(load(), unknown), true);
     assert.deepEqual((await load()).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);

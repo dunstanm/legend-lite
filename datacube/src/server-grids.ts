@@ -3,9 +3,9 @@
 // a grid's columns, refuses what no grid runs before anything is sent, and shows the SQL: the server's compiler is the
 // same one. A deployment's load, refresh and deploy are asked of it too. Fetched when a model whose rows are reached so is first read.
 
-import type { DeploymentCommands } from '../../engine-client/src/doors/history.ts';
 import { LiteServer } from '../../engine-client/src/doors/lite-server.ts';
-import { commandOnServer } from '../../engine-client/src/doors/server-deployment.ts';
+import type { LiteRuns } from '../../engine-client/src/doors/runs.ts';
+import { runsOnServer } from '../../engine-client/src/doors/server-deployment.ts';
 import { WasmGrammar } from '../../engine-client/src/legend/wasm-grammar.ts';
 import { typedByPlan } from '../../engine-client/src/query-engine.ts';
 import { hostOf, type Receipt } from '../../engine-client/src/receipt.ts';
@@ -22,14 +22,15 @@ import { PlanAndRun, QueryFailure } from './runner.ts';
 export class ServerGrids {
   readonly #module: LitePlanner;
   readonly #url: string;
-  readonly #server: LiteServer;
+  /** Queries and commands, run there as they are. */
+  readonly runs: LiteRuns;
   /** The planners of the models read here, by how each is read and its text: a page's grids over one share it. */
   readonly #planners = new Map<string, Map<string, LitePlanner>>();
 
   constructor(module: LitePlanner, url: string) {
     this.#module = module;
     this.#url = url.replace(/\/+$/, '');
-    this.#server = new LiteServer(`${this.#url}/api`);
+    this.runs = runsOnServer(new LiteServer(`${this.#url}/api`), new WasmGrammar(module.port));
   }
 
   /** The rows of a grid over `model` on `runtime`, whose database is a `database`. */
@@ -42,7 +43,7 @@ export class ServerGrids {
         plan = await planner.plan(query, signal);
         const text = callsLibrary(query) ? withLibrary(model, await loadLibrary()) : model;
         const started = performance.now();
-        const answer = await this.#server.queryRun(text, planner.sent(query), runtime, {}, signal);
+        const answer = await this.runs.queryRun(text, planner.sent(query), runtime, {}, signal);
         return { plan, rows: typedByPlan({
           columns: answer.columns.map((c, i) => ({ name: c.name, values: answer.rows.map((r) => r[i] as Scalar) })),
           rowCount: answer.rows.length, epoch, elapsedMs: performance.now() - started, receipt,
@@ -61,11 +62,6 @@ export class ServerGrids {
         stream: async (query, epoch, onChunk, signal) => { onChunk((await planAndRun(query, epoch, signal)).rows); },
       }),
     };
-  }
-
-  /** What a person asks of `deployment` of `model` beside its queries, run there as they are. */
-  commands(model: string, deployment: string): DeploymentCommands {
-    return { run: (command) => commandOnServer(this.#server, new WasmGrammar(this.#module.port), model, deployment, command) };
   }
 
   #planner(model: string, runtime: string, how: ModelOptions): LitePlanner {
