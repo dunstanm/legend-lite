@@ -2070,6 +2070,8 @@ public final class Protocol {
                           @com.legend.base.Nullable String datasetGroup,
                           /** the wire's write mode for every dataset that names none; null when unwritten */
                           @com.legend.base.Nullable String writeMode,
+                          /** what that write mode says of the dates its rows hold for; null when it says nothing */
+                          @com.legend.base.Nullable PIngestBusinessTime businessTime,
                           /** whether a load or a refresh of what its views read goes on to refresh them; null when
                            *  unwritten, which is no */
                           @com.legend.base.Nullable Boolean autoTrigger,
@@ -2091,7 +2093,7 @@ public final class Protocol {
                 com.legend.protocol.spec.@com.legend.base.Nullable LambdaFunction barrier,
                 @com.legend.base.Nullable String batchAttributesType, List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
-                    autoTrigger, barrier, batchAttributesType, datasets, sourceInformation);
+                    businessTime, autoTrigger, barrier, batchAttributesType, datasets, sourceInformation);
         }
     }
 
@@ -2375,6 +2377,8 @@ public final class Protocol {
                                  List<String> primaryKey,
                                  PIngestSource source,
                                  @com.legend.base.Nullable String writeMode,
+                                 /** what it says itself of the dates its rows hold for; null when it says nothing */
+                                 @com.legend.base.Nullable PIngestBusinessTime businessTime,
                                  @com.legend.base.Nullable PIngestRetention retention,
                                  @com.legend.base.Nullable String privacyClassification,
                                  List<String> ingestPartitionColumns,
@@ -2385,10 +2389,25 @@ public final class Protocol {
 
         /** This dataset made by {@code function} in place of its source. */
         public PIngestDataset withFunction(com.legend.protocol.spec.LambdaFunction function) {
-            return new PIngestDataset(name, primaryKey, new PIngestFunction(function), writeMode, retention,
+            return new PIngestDataset(name, primaryKey, new PIngestFunction(function), writeMode, businessTime, retention,
                     privacyClassification, ingestPartitionColumns, storageLayoutPartitionColumns,
                     storageLayoutClusterColumns, preprocessors, sourceInformation);
         }
+    }
+
+    /** What the write mode {@code batch_milestoned_business_temporal} says of the dates a row holds for ({@code
+     *  V1_BatchMilestonedBusinessTemporal}): the {@code field} that says when it starts, or a file's own two dates, and
+     *  whether days on which nothing changed are joined. A dataset may name its {@code field} beside its write mode too. */
+    public record PIngestBusinessTime(@com.legend.base.Nullable String field,
+                                      @com.legend.base.Nullable PIngestPassThrough passThrough,
+                                      @com.legend.base.Nullable String coalesceTimelineMode) {
+    }
+
+    /** Both dates of a row, kept as its file gives them ({@code V1_TemporalPassThrough}). {@code infinityDate}: the date
+     *  the file writes for no end; {@code lakeThruInfinityCutoff}: the date from which on an end is none. */
+    public record PIngestPassThrough(String lakeFrom, String lakeThru, boolean disableBusinessTimelineValidation,
+                                     com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification infinityDate,
+                                     @com.legend.base.Nullable String lakeThruInfinityCutoff) {
     }
 
     /** What is done to a delivery as it lands ({@code V1_IngestPreprocessor}). Upstream has one more,

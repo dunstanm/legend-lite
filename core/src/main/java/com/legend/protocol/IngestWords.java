@@ -19,7 +19,7 @@ public final class IngestWords {
     private static final java.util.Map<String, String> WRITE_MODES = java.util.Map.of(
             "AppendOnly", "append_only",
             "BatchMilestoned", "batch_milestoned",
-            "BatchMilestonedBusinessTemporal", "batch_milestoned_business_temporal");
+            "BatchMilestonedBusinessTemporal", IngestWords.BUSINESS_TEMPORAL);
 
     /** Lite's retired write mode, written and on the wire, refused by name with its replacement. */
     public static final String RETIRED_LATEST_BY_KEY = "a dataset kept latest by key is BatchMilestoned"
@@ -27,7 +27,8 @@ public final class IngestWords {
             + " (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5): LatestByKey is retired";
 
     /** The read mode words, written and on the wire: Legend's ({@code V1_IngestReadModeType}). */
-    public static final java.util.List<String> READ_MODES = java.util.List.of("Snapshot", "Delta");
+    public static final java.util.List<String> READ_MODES = java.util.List.of("Snapshot", "Delta",
+            "TemporalSnapshot");
 
     /** The message formats, written and on the wire: Legend's ({@code V1_IngestMessageFormatType}). */
     public static final java.util.List<String> FORMATS = java.util.List.of("CSV", "Parquet", "JSON", "Avro");
@@ -86,6 +87,19 @@ public final class IngestWords {
     public static final String LAKE_IN_ID = "LAKE_IN_ID";
     public static final String LAKE_OUT_ID = "LAKE_OUT_ID";
     public static final java.util.List<String> MILESTONES = java.util.List.of(LAKE_DIGEST, LAKE_IN_ID, LAKE_OUT_ID);
+
+    /** The write mode, on the wire, of a dataset whose rows also say the dates they hold for. */
+    public static final String BUSINESS_TEMPORAL = "batch_milestoned_business_temporal";
+
+    /** The two columns that write mode lands with after {@link #MILESTONES}: a row holds from the first up to, and not
+     *  on, the second. */
+    public static final String LAKE_FROM = "LAKE_FROM";
+    public static final String LAKE_THRU = "LAKE_THRU";
+    public static final java.util.List<String> HOLDS = java.util.List.of(LAKE_FROM, LAKE_THRU);
+
+    /** Whether days on which nothing changed are joined, written and on the wire ({@code coalesceTimelineMode}). */
+    public static final String COALESCE = "CoalesceTimeline";
+    public static final java.util.List<String> COALESCE_MODES = java.util.List.of(COALESCE, "NonCoalesceTimeline");
 
     /** After a dataset's own columns in its incoming rows, as a materialized view reads them: the batch each came in
      *  (legend-studio's {@code EmbeddedCube.test.tsx} reads it by this name). */

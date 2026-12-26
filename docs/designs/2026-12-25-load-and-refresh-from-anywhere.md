@@ -226,7 +226,7 @@ views once, and deploy. From then on a person who loads or refreshes makes nothi
 
 | | On its schema | On its tables |
 |---|---|---|
-| An ingest they load | `USAGE` | `SELECT`, `INSERT`, `UPDATE` on each dataset's table, on `batch_metadata`, and on `batch_lock` (Postgres: one in the schema; Snowflake: `batch_lock_<ingest>`) |
+| An ingest they load | `USAGE` | `SELECT`, `INSERT`, `UPDATE` on each dataset's table, on `batch_metadata`, and on `batch_lock` (Postgres: one in the schema; Snowflake: `batch_lock_<ingest>`); where it keeps business dates, on `batch_dates` too |
 | An ingest whose views they refresh | `USAGE` | the same |
 | An ingest that a view reads | `USAGE` | `SELECT` on the same |
 

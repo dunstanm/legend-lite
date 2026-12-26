@@ -32,8 +32,10 @@ import java.util.Optional;
  * columns after its own -- {@code LAKE_DIGEST} VARCHAR(64), {@code LAKE_IN_ID} and {@code LAKE_OUT_ID} BIGINT, none null
  * (legend-studio's lakehouse Cube round trip) -- its latest rows {@code LAKE_OUT_ID = 999999999}
  * (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). Its table may hold a key's every version, so the table's key is the
- * dataset's with {@code LAKE_IN_ID}, as legend-engine's own tests declare theirs. Business temporal milestoning adds two
- * more columns lite does not make yet: refused by name.
+ * dataset's with {@code LAKE_IN_ID}, as legend-engine's own tests declare theirs. Business temporal milestoning adds
+ * {@code LAKE_FROM} and {@code LAKE_THRU} after those, the dates a row holds from and up to
+ * (docs/designs/2026-12-26-bitemporal-milestoning.md): a key then has a row for each period of each version, so {@code
+ * LAKE_FROM} is part of the table's key too.
  */
 public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) implements PackageableElement {
 
@@ -64,6 +66,16 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             new DatabaseDefinition.TableDefinition.Milestoning(null, null,
                     new DatabaseDefinition.TableDefinition.Milestoning.Batches(com.legend.protocol.IngestWords.LAKE_IN_ID,
                             com.legend.protocol.IngestWords.LAKE_OUT_ID), List.of());
+
+    /** The end of a row that has none, as Legend's loader writes it. */
+    public static final String NO_END = "9999-12-31T23:59:59";
+
+    /** {@link #KEPT_BY_BATCH}, and the dates each row holds for, of a table that keeps business dates. */
+    public static final DatabaseDefinition.TableDefinition.Milestoning KEPT_BY_BOTH =
+            new DatabaseDefinition.TableDefinition.Milestoning(
+                    new DatabaseDefinition.TableDefinition.Milestoning.Business(com.legend.protocol.IngestWords.LAKE_FROM,
+                            com.legend.protocol.IngestWords.LAKE_THRU, false, null, NO_END), null, KEPT_BY_BATCH.batches(),
+                    List.of());
 
     /** The members of a batch record's {@code additional_metadata} that say whose rows its table holds: the ingest, by
      *  its full name, and the dataset, by its own. */
@@ -135,7 +147,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
      *  what no load or refresh gives whole. {@code changes}: the views known to give only what is new or has changed,
      *  which their functions say as they are planned, and no sooner. */
     public void checkKept(java.util.function.Predicate<Protocol.PIngestDataset> isView, java.util.Set<String> changes) {
-        List<String> whole = ingest.datasets().stream().filter(d -> "batch_milestoned".equals(writeModeOf(d))
+        List<String> whole = ingest.datasets().stream().filter(d -> milestoned(d)
                 && (isView.test(d) ? !changes.contains(d.name()) : ingest.readMode() != null && ingest.readMode().kind()
                         .equals("Snapshot"))).map(Protocol.PIngestDataset::name).toList();
         java.util.Set<String> said = new java.util.HashSet<>();
@@ -153,6 +165,80 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                         + " dataset is not") + " given whole (a snapshot, or a view that does not read |incoming, landed"
                         + " BatchMilestoned): any other delivery says only what is new or has changed");
             }
+        }
+    }
+
+    /** Whether {@code d}'s rows are versions, each with the batches it came in and went out with. */
+    public boolean milestoned(Protocol.PIngestDataset d) {
+        return "batch_milestoned".equals(writeModeOf(d)) || keepsBusinessDates(d);
+    }
+
+    /** Whether {@code d}'s rows say the dates they hold for too. */
+    public boolean keepsBusinessDates(Protocol.PIngestDataset d) {
+        return com.legend.protocol.IngestWords.BUSINESS_TEMPORAL.equals(writeModeOf(d));
+    }
+
+    /** How a dataset's rows say the dates they hold for. {@code from}: the field that says when one starts, a column of
+     *  the dataset, or, where it is {@code ofTheBatch}, a property of the document its delivery gives. {@code thru}: the
+     *  column that says where one ends; null where that is worked out, at the next date known. {@code joined}: days on
+     *  which nothing changed are one row. {@code checked}: two rows of a key that overlap are refused. {@code never}: the
+     *  day from which on an end is none, as ISO 8601. */
+    public record BusinessDates(String from, @com.legend.base.Nullable String thru, boolean ofTheBatch, boolean joined,
+            boolean checked, String never) {
+
+        /** Whether {@code column} says one of a row's dates, which tell no key from another. */
+        public boolean names(String column) {
+            return column.equals(from) || column.equals(thru);
+        }
+    }
+
+    /** How {@code d}, which {@link #keepsBusinessDates}, says them. Refused by name where it does not, or in two ways. */
+    public BusinessDates businessDates(Protocol.PIngestDataset d) {
+        String where = "the ingest '" + qualifiedName + "''s dataset '" + d.name() + "'";
+        Protocol.PIngestBusinessTime own = d.businessTime();
+        Protocol.PIngestBusinessTime all = ingest.businessTime();
+        boolean says = own != null && (own.field() != null || own.passThrough() != null);
+        Protocol.PIngestBusinessTime said = says || all == null ? own : all;
+        String field = said == null ? null : said.field();
+        Protocol.PIngestPassThrough both = said == null ? null : said.passThrough();
+        String mode = own != null && own.coalesceTimelineMode() != null ? own.coalesceTimelineMode()
+                : all == null ? null : all.coalesceTimelineMode();
+        if (field == null && both == null) {
+            throw new IllegalArgumentException(where + " keeps business dates and does not say where a row's come from:"
+                    + " name the column of the day it starts (businessTemporalField=...), or those of both its days"
+                    + " (temporalPassThrough=TemporalPassThrough(lakeFrom='...', lakeThru='...'))");
+        }
+        if (field != null && both != null) {
+            throw new IllegalArgumentException(where + " says its rows' dates twice, businessTemporalField=" + field
+                    + " and temporalPassThrough: a file gives the day a row starts, or both its days");
+        }
+        if (both == null) {
+            return new BusinessDates(Objects.requireNonNull(field), null, d.source() instanceof Protocol.PIngestColumns c
+                    && ingest.batchAttributesType() != null && c.columns().stream().noneMatch(x -> x.name().equals(field)),
+                    com.legend.protocol.IngestWords.COALESCE.equals(mode) || mode == null && ingest.readMode() != null
+                            && ingest.readMode().kind().equals("Snapshot"), true, "9999-12-31");
+        }
+        if (Objects.requireNonNull(said).coalesceTimelineMode() != null) {
+            throw new IllegalArgumentException(where + " gives both days of each row, which are kept as written: a"
+                    + " coalesceTimelineMode says how the days lite works out are joined");
+        }
+        return new BusinessDates(both.lakeFrom(), both.lakeThru(), false, false, !both.disableBusinessTimelineValidation(),
+                never(where, both));
+    }
+
+    private static String never(String where, Protocol.PIngestPassThrough both) {
+        String said = both.lakeThruInfinityCutoff();
+        if (said == null && both.infinityDate() != null) {
+            said = both.infinityDate() instanceof com.legend.protocol.spec.CDate day ? day.value().canonicalText() : "";
+        }
+        if (said == null) {
+            return "9999-12-31";
+        }
+        try {
+            return java.time.LocalDate.parse(said.length() > 10 ? said.substring(0, 10) : said).toString();
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException(where + "'s date for no end (infinityDate, lakeThruInfinityCutoff) is no"
+                    + " day: write it as 9999-12-31", e);
         }
     }
 
@@ -269,11 +355,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         for (Protocol.PIngestDataset d : ingest.datasets()) {
             String mode = writeModeOf(d);
             String where = "the ingest '" + qualifiedName + "''s dataset '" + d.name() + "'";
-            if ("batch_milestoned_business_temporal".equals(mode)) {
-                throw new IllegalArgumentException(where + " is batch milestoned business temporal: the LAKE_FROM and"
-                        + " LAKE_THRU columns it lands with are not made yet");
+            boolean milestoned = milestoned(d);
+            BusinessDates holds = keepsBusinessDates(d) ? businessDates(d) : null;
+            String kind = ingest.readMode() == null ? null : ingest.readMode().kind();
+            if (holds == null && ("TemporalSnapshot".equals(kind) || d.businessTime() != null)) {
+                throw new IllegalArgumentException(where + (d.businessTime() != null ? " says the dates its rows hold for"
+                        : " is read from a TemporalSnapshot, everything true on every day") + ", which only"
+                        + " writeMode=BatchMilestonedBusinessTemporal keeps");
             }
-            boolean milestoned = "batch_milestoned".equals(mode);
+            if (holds != null && holds.thru() != null && "Snapshot".equals(kind)) {
+                throw new IllegalArgumentException(where + " is a Snapshot, everything true on one day, whose rows give both"
+                        + " their days: a file of whole periods is a TemporalSnapshot or a Delta");
+            }
             if (d.retention() != null && !"append_only".equals(mode)) {
                 throw new IllegalArgumentException(where + " keeps a retention, which only appended data has"
                         + " (writeMode=AppendOnly)");
@@ -297,6 +390,10 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 }
                 case Protocol.PIngestFunction f -> {
                     if (isView(d, ingestMakes)) {
+                        if (holds != null) {
+                            throw new IllegalArgumentException(where + " is a materialized view that keeps business dates,"
+                                    + " which lite does not land yet");
+                        }
                         if (!f.function().parameters().isEmpty()) {
                             throw new IllegalArgumentException(where + " is a materialized view whose function takes"
                                     + " parameters: a view is computed with none");
@@ -320,7 +417,11 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     }
                 }
             }
-            List<String> keyOf = key;
+            // a key that names the day a row starts is the key of its periods, as in Legend's loader
+            List<String> keyOf = holds == null ? key : key.stream().filter(k -> !holds.names(k)).toList();
+            if (holds != null) {
+                dates(where, read, holds, "Snapshot".equals(kind), d);
+            }
             for (String k : keyOf) {
                 tellsRows(read, k, where + "'s key '" + k + "'");
             }
@@ -355,14 +456,16 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 }
             }
             if (milestoned) {
-                for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
+                List<String> adds = new ArrayList<>(com.legend.protocol.IngestWords.MILESTONES);
+                adds.addAll(holds == null ? List.of() : com.legend.protocol.IngestWords.HOLDS);
+                for (String lake : adds) {
                     if (read.stream().anyMatch(c -> c.name().equals(lake))) {
                         throw new IllegalArgumentException(where + " declares the column '" + lake + "', which its"
                                 + " batch milestoning adds");
                     }
                 }
             }
-            made.add(table(d.name(), read, keyOf, milestoned));
+            made.add(table(d.name(), read, keyOf, milestoned, holds != null));
         }
         // the model's layout (FromProtocol.toDatabaseDefinition): a schema is recorded only when named -- the dataset
         // group -- and the flat list holds every table, the bare-name lookup's mirror
@@ -373,9 +476,10 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     }
 
     /** The table of the dataset {@code name}: {@code own}, its own columns, those of {@code key} its key's, then the
-     *  three its batch milestoning adds. A view's is made so where it is landed, of its function's columns. */
+     *  three its batch milestoning adds, and the two of a dataset that keeps {@code business} dates. A view's is made so
+     *  where it is landed, of its function's columns. */
     public static DatabaseDefinition.TableDefinition table(String name, List<DatabaseDefinition.ColumnDefinition> own,
-            List<String> key, boolean milestoned) {
+            List<String> key, boolean milestoned, boolean business) {
         List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
         for (DatabaseDefinition.ColumnDefinition c : own) {
             columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), key.contains(c.name()),
@@ -389,7 +493,52 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
                     new RelationalDataType.BigInt(), false, true));
         }
-        return new DatabaseDefinition.TableDefinition(name, columns, KEPT_BY_BATCH, false);
+        if (business) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_FROM,
+                    new RelationalDataType.Timestamp(), true, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_THRU,
+                    new RelationalDataType.Timestamp(), false, true));
+        }
+        return new DatabaseDefinition.TableDefinition(name, columns, business ? KEPT_BY_BOTH : KEPT_BY_BATCH, false);
+    }
+
+    /** What {@code holds} says of the dataset's columns {@code read}, held to them: each names one, a day or a time, and
+     *  the day a row starts is in every row. */
+    private void dates(String where, List<DatabaseDefinition.ColumnDefinition> read, BusinessDates holds, boolean ofADay,
+            Protocol.PIngestDataset d) {
+        if (!holds.ofTheBatch()) {
+            DatabaseDefinition.ColumnDefinition from = dated(where, read, holds.from(), ofADay);
+            if (!from.notNull()) {
+                throw new IllegalArgumentException(where + "'s day a row starts, '" + holds.from() + "', may be empty: write"
+                        + " the column [1]");
+            }
+        }
+        if (holds.thru() != null) {
+            dated(where, read, holds.thru(), false);
+        }
+        if (d.ingestPartitionColumns().contains(holds.from())) {
+            throw new IllegalArgumentException(where + " is partitioned by '" + holds.from() + "', the day a row starts: a"
+                    + " file says what it says of its days already, in every partition");
+        }
+        if (d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance)) {
+            throw new IllegalArgumentException(where + " says " + com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT
+                    + ", which would close every day it keeps: it keeps business dates, so a file changes its own days");
+        }
+    }
+
+    private DatabaseDefinition.ColumnDefinition dated(String where, List<DatabaseDefinition.ColumnDefinition> read,
+            String name, boolean day) {
+        DatabaseDefinition.ColumnDefinition column = read.stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow(
+                () -> new IllegalArgumentException(where + "'s rows' dates come from '" + name + "', which is not one of its"
+                        + " columns" + (ingest.batchAttributesType() != null ? "" : ", and its ingest names no class for what"
+                                + " a delivery says of itself (batchAttributesType=...)")));
+        if (!(column.dataType() instanceof RelationalDataType.Date_)
+                && (day || !(column.dataType() instanceof RelationalDataType.Timestamp))) {
+            throw new IllegalArgumentException(where + "'s rows' dates come from '" + name + "', which is typed "
+                    + RelationalDataType.sqlText(column.dataType()) + (day ? ": a file of everything true on a day says its"
+                            + " day (StrictDate)" : ": a row's dates are days or times (StrictDate, Timestamp)"));
+        }
+        return column;
     }
 
     private static boolean notNull(String where, TypeExpression.Column c) {

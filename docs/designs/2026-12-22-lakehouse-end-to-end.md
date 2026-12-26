@@ -171,7 +171,9 @@ the ones that brought those rows.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
-deliveries that really are alike, byte for byte, each need an id of their own.
+deliveries that really are alike, byte for byte, each need an id of their own. (Amended 2026-12-26: but for a dataset that
+takes its day from what its delivery says of itself: the day is part of the id, so the same file of another day is a new
+delivery. `2026-12-26-bitemporal-milestoning.md`, signed that day.)
 
 A snapshot's file that landed before and comes again with no id of the caller's does nothing while its rows are as it
 left them. Once a later batch has changed them, in its partitions where it has any, its delivery is refused: it may come

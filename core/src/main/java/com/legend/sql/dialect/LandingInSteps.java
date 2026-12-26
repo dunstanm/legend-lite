@@ -39,6 +39,12 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
         return List.of(whereMissing(table), dialect.render(made));
     }
 
+    /** What is sent once {@code temporary}, a table of the session's own, is filled, before a batch reads it beside the
+     *  rows a table keeps. None where the database knows how many rows it has. */
+    public List<String> counted(SqlDdl.CreateTable temporary) {
+        return List.of();
+    }
+
     /** How {@code staged}, a table of the session's own, is made and filled from {@code file}: a header of its columns'
      *  names in their order, each value converted to its column's type, an empty cell NULL. A date or a time written
      *  otherwise than the file says is refused, and so is a text longer than its column. {@code digest}: one more column,

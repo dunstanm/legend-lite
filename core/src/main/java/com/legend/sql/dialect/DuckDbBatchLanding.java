@@ -62,6 +62,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
+    public boolean keepsBusinessDates() {
+        return true;
+    }
+
+    @Override
     public boolean readsJson() {
         return true;
     }

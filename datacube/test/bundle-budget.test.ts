@@ -645,8 +645,12 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  455,000 -> 455,300 (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 2, on the user's standing word,
  *  "Bump the download limits if needed"): where nobody is signed in to a grid's database, its notice offers to sign in and
  *  runs what failed again. What asks for a token is fetched when a model on Snowflake is first read. Measured 455,112 on
- *  Linux x86-64. */
-const BUDGET = 455_300;
+ *  Linux x86-64.
+ *  455,300 -> 455,500 (2026-12-26, docs/designs/2026-12-26-bitemporal-milestoning.md, step 2: the raise table says why a file
+ *  whose dates end before they start, or overlap for one key, is refused, and one for a table landed another way: three
+ *  kinds more, and nothing else of the page's). Measured 455,338 on Linux x86-64; the rest is room for Linux arm64's 13 more
+ *  and for the kinds the design's other steps add. */
+const BUDGET = 455_500;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
