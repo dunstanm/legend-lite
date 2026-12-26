@@ -64,14 +64,14 @@ final class DataQualityChecks {
         TypedClass subject = model.findClass(named).orElseThrow(() -> refused(CompileKind.MISSING, "class", named));
         place(rule, specs);
         if (rule.filter() != null) {
-            filter(rule.filter(), new Type.ClassType(subject.qualifiedName()), specs);
+            filter(rule.qualifiedName(), rule.filter(), new Type.ClassType(subject.qualifiedName()), specs);
         }
         Set<String> declared = constraintsOf(subject, model);
         if (rule.validationTree().subTrees().isEmpty()
                 && rule.validationTree().constraints().stream().noneMatch(declared::contains)) {
             throw refused(CompileKind.DATA_QUALITY_TREE_EMPTY);
         }
-        specs.program(() -> specs.typeWritten(rule.fetched(), Map.of()));
+        specs.program(() -> specs.typeWritten(rule.qualifiedName(), rule.fetched(), Map.of()));
         specs.program(() -> {
             for (String name : rule.validationTree().constraints()) {
                 if (!declared.contains(name)) {
@@ -82,10 +82,10 @@ final class DataQualityChecks {
         });
     }
 
-    private static void filter(LambdaFunction filter, Type.ClassType object, SpecCompiler specs) {
+    private static void filter(String rule, LambdaFunction filter, Type.ClassType object, SpecCompiler specs) {
         List<Variable> takes = filter.parameters();
         // an object of the class, where its parameter does not say so
-        ExprType given = typeOf(filter, takes.size() == 1 && takes.get(0).type() == null
+        ExprType given = typeOf(rule, filter, takes.size() == 1 && takes.get(0).type() == null
                 ? Map.of(takes.get(0).name(), ExprType.one(object)) : Map.of(), specs);
         specs.program(() -> {
             if (given != null && (takes.size() != 1 || given.type() != Type.Primitive.BOOLEAN)) {
@@ -142,7 +142,7 @@ final class DataQualityChecks {
     // ---- a rule on a relation
 
     private static void onARelation(Protocol.PDataQualityRelationValidation rule, SpecCompiler specs) {
-        Type.RelationType rows = relationOf(rule.query(), specs);
+        Type.RelationType rows = relationOf(rule.qualifiedName(), rule.query(), specs);
         Set<String> names = new HashSet<>();
         for (Protocol.PDqRelationCheck check : rule.validations()) {
             if (!names.add(check.name())) {
@@ -153,9 +153,9 @@ final class DataQualityChecks {
                 continue;   // lite cannot type the query yet, so nothing its rows are asked: the first run says so
             }
             if ("ROW_LEVEL".equals(check.type())) {
-                ofARow(assertion, rows, specs);
+                ofARow(rule, assertion, rows, specs);
             } else {
-                ofTheWhole(assertion, rows, rule.query().parameters(), specs);
+                ofTheWhole(rule, assertion, rows, specs);
             }
         }
         specs.program(() -> {
@@ -166,27 +166,29 @@ final class DataQualityChecks {
         tests(rule.testSuites(), "DataQualityRelationValidation");
     }
 
-    private static void ofARow(LambdaFunction assertion, Type.RelationType rows, SpecCompiler specs) {
+    private static void ofARow(Protocol.PDataQualityRelationValidation rule, LambdaFunction assertion,
+            Type.RelationType rows, SpecCompiler specs) {
         if (assertion.parameters().size() != 1) {
             throw refused(CompileKind.DATA_QUALITY_ROW_PARAMETER, String.valueOf(assertion.parameters().size()));
         }
-        ExprType given = typeOf(assertion, Map.of(assertion.parameters().get(0).name(), ExprType.one(rows)), specs);
+        ExprType given = typeOf(rule.qualifiedName(), assertion,
+                Map.of(assertion.parameters().get(0).name(), ExprType.one(rows)), specs);
         if (given != null && given.type() != Type.Primitive.BOOLEAN) {
             throw refused(CompileKind.DATA_QUALITY_ROW_BOOLEAN, given.type().typeName());
         }
     }
 
-    private static void ofTheWhole(LambdaFunction assertion, Type.RelationType rows, List<Variable> ofTheQuery,
-            SpecCompiler specs) {
+    private static void ofTheWhole(Protocol.PDataQualityRelationValidation rule, LambdaFunction assertion,
+            Type.RelationType rows, SpecCompiler specs) {
         if (assertion.parameters().stream().noneMatch(p -> p.name().equals(RELATION))) {
             throw refused(CompileKind.DATA_QUALITY_RELATION_PARAMETER, RELATION);
         }
         for (Variable p : assertion.parameters()) {
-            if (!p.name().equals(RELATION) && !ofTheQuery.contains(p)) {
+            if (!p.name().equals(RELATION) && !rule.query().parameters().contains(p)) {
                 throw refused(CompileKind.DATA_QUALITY_PARAMETER_UNKNOWN, p.name());
             }
         }
-        typeOf(assertion, Map.of(RELATION, ExprType.one(Type.relation(rows))), specs);
+        typeOf(rule.qualifiedName(), assertion, Map.of(RELATION, ExprType.one(Type.relation(rows))), specs);
         CoreFn last = assertion.body().get(0) instanceof AppliedFunction call ? ResolvedNames.form(call).orElse(null)
                 : null;
         if (last != CoreFn.ASSERT_RELATION_EMPTY && last != CoreFn.ASSERT_RELATION_NOT_EMPTY) {
@@ -197,8 +199,8 @@ final class DataQualityChecks {
     // ---- a comparison of two relations
 
     private static void comparison(Protocol.PDataQualityRelationComparison rule, SpecCompiler specs) {
-        Type.RelationType source = relationOf(rule.source(), specs);
-        Type.RelationType target = relationOf(rule.target(), specs);
+        Type.RelationType source = relationOf(rule.qualifiedName(), rule.source(), specs);
+        Type.RelationType target = relationOf(rule.qualifiedName(), rule.target(), specs);
         once("keys", rule.keys());
         once("columnsToCompare", rule.columnsToCompare());
         if (source != null && target != null) {
@@ -307,8 +309,8 @@ final class DataQualityChecks {
 
     /** The rows of the relation {@code query} gives; null where lite cannot type it yet, which the first run of the
      *  rule says. */
-    private static Type.@Nullable RelationType relationOf(LambdaFunction query, SpecCompiler specs) {
-        ExprType given = typeOf(oneStatement(query), Map.of(), specs);
+    private static Type.@Nullable RelationType relationOf(String rule, LambdaFunction query, SpecCompiler specs) {
+        ExprType given = typeOf(rule, oneStatement(query), Map.of(), specs);
         if (given == null) {
             return null;
         }
@@ -320,9 +322,10 @@ final class DataQualityChecks {
     }
 
     /** What {@code lambda} gives, its parameters in {@code given} of those types; null as for {@link #relationOf}. */
-    private static @Nullable ExprType typeOf(LambdaFunction lambda, Map<String, ExprType> given, SpecCompiler specs) {
+    private static @Nullable ExprType typeOf(String rule, LambdaFunction lambda, Map<String, ExprType> given,
+            SpecCompiler specs) {
         List<ExprType> answer = new ArrayList<>();
-        specs.program(() -> answer.add(specs.typeWritten(lambda, given).getLast().info()));
+        specs.program(() -> answer.add(specs.typeWritten(rule, lambda, given).getLast().info()));
         return answer.isEmpty() ? null : answer.get(0);
     }
 

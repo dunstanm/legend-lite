@@ -998,8 +998,8 @@ public final class SpecCompiler {
             // one of any other number of parameters is refused where the model is made
             if (barrier != null && barrier.parameters().size() == 1) {
                 refusalOf(ingest.qualifiedName() + ".barrier", failures, true, () -> IngestBarriers.answers(
-                        ingest.qualifiedName(), typeWritten(com.legend.protocol.spec.IngestBarrier.typed(barrier),
-                                java.util.Map.of())));
+                        ingest.qualifiedName(), typeWritten(ingest.qualifiedName(),
+                                com.legend.protocol.spec.IngestBarrier.typed(barrier), java.util.Map.of())));
             }
         }));
     }
@@ -1011,13 +1011,13 @@ public final class SpecCompiler {
         return typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(query));
     }
 
-    /** {@link #typeQueryBody(ValueSpecification, java.util.Map)} of code a person wrote in an element, which becomes a
-     *  query's when it is run, held here to all that a function's body is ({@link #checkEveryBody}): each comparison
-     *  across types refused where the edition refuses one in a query, and the two rules legend-engine has of a typed body,
-     *  where the edition holds them. */
-    List<TypedSpec> typeWritten(ValueSpecification code,
+    /** {@link #typeQueryBody(ValueSpecification, java.util.Map)} of code a person wrote in {@code element}, held to what
+     *  a function's body is ({@link #checkEveryBody}) and no more: a comparison across types answered as in a body, not as
+     *  in a query, and refused where one is, and the two rules legend-engine has of a typed body, where the edition holds
+     *  them. */
+    List<TypedSpec> typeWritten(String element, ValueSpecification code,
             java.util.Map<String, com.legend.compiler.element.type.ExprType> given) {
-        List<TypedSpec> body = typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(code, given));
+        List<TypedSpec> body = typer.comparing(Typer.Compared.BODY, element, () -> typeQueryBody(code, given));
         int held = BodyScan.scan(body);
         if (legendEnginesRulesToo()) {
             if ((held & BodyScan.QUANTIFIED) != 0) {

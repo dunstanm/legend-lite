@@ -163,6 +163,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/CodeInAnElementByEditionTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/DataQualityRulesByEditionTest.java	8

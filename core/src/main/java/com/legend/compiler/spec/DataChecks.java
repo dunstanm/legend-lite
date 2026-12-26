@@ -30,17 +30,17 @@ final class DataChecks {
     static void check(DataDefinition dd, ModelBuilder model, SpecCompiler specs) {
         Protocol.PEmbeddedDataValue value = dd.body().value();
         if (value != null) {
-            run(value, model, specs);
+            run(dd.qualifiedName(), value, model, specs);
         }
     }
 
-    private static void run(Protocol.PEmbeddedDataValue value, ModelBuilder model, SpecCompiler specs) {
+    private static void run(String element, Protocol.PEmbeddedDataValue value, ModelBuilder model, SpecCompiler specs) {
         if (!(value instanceof Protocol.PModelStoreData store)) {
             return;
         }
         for (Protocol.PModelData data : store.modelData()) {
             switch (data) {
-                case Protocol.PModelEmbeddedData embedded -> run(embedded.data(), model, specs);
+                case Protocol.PModelEmbeddedData embedded -> run(element, embedded.data(), model, specs);
                 case Protocol.PModelInstanceData instances -> {
                     if (instances.instances() instanceof PackageableElementPtr ptr && model.findData(ptr.fullPath())
                             .map(d -> d.body().value() instanceof Protocol.PExternalFormatData).orElse(false)) {
@@ -49,7 +49,7 @@ final class DataChecks {
                     // each instances' program judged on its own (SpecCompiler.program)
                     specs.program(() -> {
                         List<com.legend.compiler.spec.typed.TypedSpec> typed =
-                                specs.typeWritten(instances.instances(), java.util.Map.of());
+                                specs.typeWritten(element, instances.instances(), java.util.Map.of());
                         ExprType type = typed.get(typed.size() - 1).info();
                         if (!type.type().equals(new Type.ClassType(instances.model()))) {
                             throw new ModelException(LegendCompileException.Phase.TYPE,
