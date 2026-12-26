@@ -71,8 +71,9 @@ public sealed interface DeploymentCommand {
         IGNORES
     }
 
-    /** The plan that does {@code command} on {@code deployment}. */
+    /** The plan that does {@code command} on {@code deployment}, refused with every reason it cannot be landed. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
+        DeploymentPlanner.landable(ctx, deployment);
         return switch (command) {
             case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request(),
                     l.attributes());

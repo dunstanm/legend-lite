@@ -60,7 +60,26 @@ public final class DeploymentPlanner {
 
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
-        return new Check(ctx, find(ctx, deployment)).run();
+        DeploymentDefinition dp = find(ctx, deployment);
+        List<String> problems = new ArrayList<>(new Check(ctx, dp).run());
+        String notWhole = notWhole(ctx, dp);
+        if (notWhole != null) {
+            problems.add(notWhole);
+        }
+        return problems;
+    }
+
+    /** Why lite keeps no history on {@code dp}'s history target for whoever asks, though a load there can be planned
+     *  ({@link com.legend.sql.dialect.BatchLanding#notWhole}); or null. */
+    private static @com.legend.base.Nullable String notWhole(ModelContext ctx, DeploymentDefinition dp) {
+        Protocol.PDeploymentTarget history = dp.deployment().history();
+        ConnectionDefinition c = history == null ? null : ctx.findConnection(history.connection()).orElse(null);
+        if (c == null || !HistoryPlanner.landsOn(c.databaseType())) {
+            return null;
+        }
+        String why = HistoryPlanner.landingOn(c.databaseType()).notWhole();
+        return why == null ? null : "the deployment " + dp.qualifiedName() + "'s history target " + c.qualifiedName() + " is a "
+                + c.databaseType() + " connection, on which lite keeps no history yet: " + why;
     }
 
     /** Why {@code deployment}'s live target cannot land {@code view}, or null: what the view's plans refuse, a host's
@@ -453,14 +472,15 @@ public final class DeploymentPlanner {
     }
 
     /** The connection {@code deployment} keeps its history on. Refused by name when it keeps none and, with every
-     *  reason, when the deployment does not validate. */
+     *  reason, when the deployment does not validate; but not for a load there being undone by nothing, which is asked
+     *  of whoever asks for one ({@link DeploymentCommand#plan}). */
     static ConnectionDefinition history(ModelContext ctx, String deployment) {
         Protocol.PDeploymentTarget history = find(ctx, deployment).deployment().history();
         if (history == null) {
             throw new IllegalArgumentException("the deployment " + deployment + " has no history target (history: ...):"
                     + " a load's batches are kept on one");
         }
-        landable(ctx, deployment);
+        landable(deployment, new Check(ctx, find(ctx, deployment)).run());
         return ctx.findConnection(history.connection()).orElseThrow();
     }
 
@@ -473,14 +493,16 @@ public final class DeploymentPlanner {
     }
 
     /** {@code deployment}, refused with its every reason when it cannot be landed. */
-    private static DeploymentDefinition landable(ModelContext ctx, String deployment) {
-        DeploymentDefinition dp = find(ctx, deployment);
-        List<String> problems = new Check(ctx, dp).run();
+    static DeploymentDefinition landable(ModelContext ctx, String deployment) {
+        landable(deployment, validate(ctx, deployment));
+        return find(ctx, deployment);
+    }
+
+    private static void landable(String deployment, List<String> problems) {
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
                     + String.join("; ", problems));
         }
-        return dp;
     }
 
     /** One dataset a deployment lands: its table, the store its source binds ({@code store}: a topic store, or the
