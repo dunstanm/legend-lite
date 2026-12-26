@@ -267,15 +267,18 @@ export class WarehouseEngine implements LiveWarehouse {
   /** The next refresh of the token, before it expires (`#schedule`). */
   #refreshTimer: unknown;
   readonly #clock: Clock;
+  readonly #renewed: (session: WarehouseSession) => void;
 
-  /** `databaseType`: the catalog's, as the warehouse lists it (CatalogObject.databaseType) -- never assumed. */
+  /** `databaseType`: the catalog's, as the warehouse lists it (CatalogObject.databaseType) -- never assumed.
+   *  `renewed` is told each session that takes the first one's place. */
   constructor(binding: WarehouseBinding, session: WarehouseSession, catalog: string, databaseType: string,
-    clock: Clock = SYSTEM_CLOCK) {
+    clock: Clock = SYSTEM_CLOCK, renewed: (session: WarehouseSession) => void = () => undefined) {
     this.databaseType = databaseType;
     this.#binding = binding;
     this.#session = session;
     this.#catalog = catalog;
     this.#clock = clock;
+    this.#renewed = renewed;
     this.#schedule();
   }
 
@@ -341,6 +344,7 @@ export class WarehouseEngine implements LiveWarehouse {
     }
     this.#session = session;
     this.#schedule();
+    this.#renewed(session);
   }
 
   /**
@@ -493,7 +497,11 @@ export class WarehouseEngine implements LiveWarehouse {
   /** A refused answer, raised: an expired session as its own error, so the cube can offer to sign in again. */
   #refuse(said: unknown): void {
     if (!refused(said)) return;
-    if (said.expired) throw new SessionExpired(this.#session.baseUrl, this.#session.principal);
+    if (said.expired) {
+      const expired = new SessionExpired(this.#session.baseUrl, this.#session.principal);
+      expired.signInAgain = (password) => this.signInAgain(password);
+      throw expired;
+    }
     throw new Error(words(said));
   }
 
