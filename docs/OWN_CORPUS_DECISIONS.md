@@ -329,6 +329,9 @@ compiler-reachable census was this one family — 11 rows). Parses at
 LEGEND_LITE; LEGEND_ENGINE refuses with the engine's own messages.
 Extension tests are whitelisted and asserted in OwnDialectCensusTest.
 
+Its protocol shape is lite's own, since legend-engine has none: a raw type `functionType`
+(`docs/designs/2026-12-26-a-wire-shape-for-function-types.md`, proposed 2026-12-26, not yet signed off).
+
 ## 14. LITE-DESIGN-iq-island — declared 2026-10-14 (IQ island) — 1 row
 
 The `#IQ{...}#` island (docs/IQ_SQL_STUDY_2026_10_13.md, the tenth line): a query written for SAP IQ 16.2 in an island,

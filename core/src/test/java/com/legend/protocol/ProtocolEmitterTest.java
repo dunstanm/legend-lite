@@ -79,11 +79,15 @@ class ProtocolEmitterTest {
                 new Generic("Function", List.of(new FunctionType(List.of(intOne), boolOne))),
                 new Generic("Function", List.of(new FunctionType(List.of(), intOne))),
                 new Generic("Function", List.of(new FunctionType(
+                        List.of(intOne, new TypedParameter(new NameRef("String"), Multiplicity.Concrete.ZERO_MANY)),
+                        new TypedParameter(new NameRef("Float"), Multiplicity.Concrete.ZERO_ONE)))),
+                new Generic("Function", List.of(new FunctionType(
                         List.of(new TypedParameter(relIn, one)),
                         new TypedParameter(relOut, one)))));
         List<String> printed = List.of(
                 "Function<{Integer[1]->Boolean[1]}>",
                 "Function<{->Integer[1]}>",
+                "Function<{Integer[1], String[*]->Float[0..1]}>",
                 "Function<{Relation<(K:Integer[1], V:Float[1])>[1]->Relation<(I:Integer[1], SUM:Float[1])>[1]}>");
 
         for (int i = 0; i < cases.size(); i++) {
@@ -95,11 +99,28 @@ class ProtocolEmitterTest {
             assertEquals(t, readBack, json);
             assertEquals(printed.get(i), PureComposer.genericType(t));
             assertEquals(printed.get(i), PureComposer.genericType(readBack));
+
+            // THE WHOLE ROUND TRIP, FROM TEXT: a function that takes the type, its text the composer's own print of the record.
+            // At lite's grammar the text parsed to protocol JSON, printed and parsed again is the same JSON, and the
+            // print is stable; at legend-engine's grammar the printed text is refused, as the written one is
+            String text = ModelComposer.element(new PFunction("my", "f", List.of(), List.of(),
+                    List.of(new ParameterDefinition("f", t, one, null)), new NameRef("Integer"), one,
+                    List.of(new com.legend.protocol.spec.CInteger(1L, null)), List.of(), List.of(), List.of(), List.of(), List.of(), null));
+            java.util.function.UnaryOperator<String> lite = s -> com.legend.parser.PmcdParser.parseDocument(s, false,
+                    com.legend.parser.GrammarLevel.LEGEND_LITE);
+            String parsed = lite.apply(text);
+            assertTrue(parsed.contains("\"_type\":\"functionType\""), parsed);
+            String again = ModelComposer.model((Json.Obj) Json.parse(parsed, new Json.Config(1024)));
+            assertTrue(again.contains(printed.get(i)), again);
+            assertEquals(parsed, lite.apply(again), again);
+            assertEquals(again, ModelComposer.model((Json.Obj) Json.parse(lite.apply(again), new Json.Config(1024))));
+            Exception refused = assertThrows(Exception.class, () -> com.legend.parser.PmcdParser.parseDocument(again));
+            assertTrue(refused.getMessage().contains("is not supported yet"), refused.getMessage());
         }
 
         // a full PFunction with a Function<{Relation<...>->Relation<...>}> parameter emits cleanly (model/elements path)
         PFunction solver = new PFunction("market_model::solver", "fitted", List.of(), List.of(),
-                List.of(new ParameterDefinition("out", cases.get(2), one, null)),
+                List.of(new ParameterDefinition("out", cases.get(3), one, null)),
                 new NameRef("Integer"), one, List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), null);
         String fnJson = ProtocolEmitter.emitElement(solver);
