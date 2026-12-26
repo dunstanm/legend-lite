@@ -174,10 +174,15 @@ abstract class HistoryDates {
     private static final List<String> OF_VERSIONS = List.of(
             "t::Position.allVersions()->project(~[id: x|$x.id, qty: x|$x.qty])",
             "t::Note.allVersions()->project(~[id: x|$x.id, text: x|$x.text])",
-            "t::Position.all(%2026-11-01, %2026-12-02)->project(~[id: x|$x.id, qty: x|$x.qty])",
-            "t::Position.all(%2026-12-03, %2026-12-04)->project(~[id: x|$x.id, qty: x|$x.qty])",
-            "t::Position.all(%2026-12-04, %2026-12-31)->project(~[id: x|$x.id, qty: x|$x.qty])",
-            "t::Note.all(%2026-12-02, %2026-12-03)->project(~[id: x|$x.id, text: x|$x.text])");
+            "t::Position.all(%2026-12-02, %2026-12-04)->project(~[id: x|$x.id, head: x|$x.desk.head])",
+            "t::Position.allVersions()->project(~[id: x|$x.id, head: x|$x.desk(%2026-12-02).head])");
+
+    /** Two dates: before the first batch, around one, from one's midnight, and past the last. */
+    private static final List<String> RANGES = List.of("%2026-12-02, %2026-12-04", "%2026-11-01, %2026-12-02",
+            "%2026-12-04, %2026-12-31", "%2026-12-03, %2026-12-04", "%2026-10-01, %2026-11-01");
+
+    private static final List<String> BETWEEN = List.of("t::Position", "t::Note", "t::Held", "t::Offered", "t::Paired",
+            "t::PairOffered");
 
     @Test
     void aClassAnswersAsOverATableOfTimes() throws Exception {
@@ -188,6 +193,11 @@ abstract class HistoryDates {
         List<String> asked = new ArrayList<>(OF_VERSIONS);
         for (String date : DATES.subList(0, on.sent(DATES.size()))) {
             ASKED.forEach(q -> asked.add(q.replace("(D)", "(" + date + ")")));
+        }
+        for (String range : RANGES.subList(0, on.sent(RANGES.size()))) {
+            BETWEEN.forEach(c -> asked.add(c + ".all(" + range + ")->project(~[id: x|$x.id, "
+                    + (c.equals("t::Note") ? "text: x|$x.text" : c.equals("t::PairOffered") ? "head: x|$x.head"
+                            : "qty: x|$x.qty") + "])"));
         }
         List<String> wrong = new ArrayList<>();
         for (String q : asked) {
@@ -206,6 +216,9 @@ abstract class HistoryDates {
                 "t::OverDatasets", "t::Deployed"));
         assertEquals(List.of("a,150", "c,70", "id,qty"), answered(p, "t::Offered.all(%2026-12-04)->project(~[id: x|$x.id,"
                 + " qty: x|$x.qty])", "t::OverDatasets", "t::Deployed"), "a function's latest() is of the date asked");
+        assertEquals(List.of("a,100", "a,150", "b,10", "c,70", "id,qty"), answered(p, "t::Held.all(%2026-12-02,"
+                + " %2026-12-04)->project(~[id: x|$x.id, qty: x|$x.qty])", "t::OverDatasets", "t::Deployed"),
+                "and between two dates, of each time between them");
         // a question asked again after a later batch
         List<String> before = answered(p, positions.formatted("%2026-12-06"), "t::OverDatasets", "t::Deployed");
         p.load(null, "POSITION", "ID,DESK,QTY\nz,x,1\n");
