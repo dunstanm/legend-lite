@@ -32,7 +32,16 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import _json
-from ._types import is_date, is_date_time, is_decimal, is_float, is_model_type, is_number, is_strict_date
+from ._types import (
+    is_date,
+    is_date_time,
+    is_decimal,
+    is_float,
+    is_model_type,
+    is_number,
+    is_strict_date,
+    is_strict_time,
+)
 from .compiler import LegendError, Tree
 
 
@@ -143,10 +152,10 @@ def _refusal(said: Mapping[str, Any]) -> LegendError:
 
 def _reader(column_type: str) -> Callable[[Any], Any]:
     """What makes a cell of ``column_type``, as the server writes one, the value a run on a connection answers."""
-    if column_type == "StrictTime":
-        return datetime.time.fromisoformat
     if is_model_type(column_type):
         return lambda cell: cell
+    if is_strict_time(column_type):
+        return datetime.time.fromisoformat
     if is_float(column_type):
         return float
     if is_decimal(column_type):

@@ -47,6 +47,8 @@ class KerberosPythonPostgresTest {
                 ProcessBuilder b = new ProcessBuilder(Runfile.property("python.program").toString(), "test_server_kerberos")
                         .redirectErrorStream(true).redirectOutput(said.toFile());
                 b.environment().putAll(person);
+                // this test's own list of its runfiles, which another program's library would read before that folder
+                b.environment().keySet().removeAll(java.util.Set.of("RUNFILES_MANIFEST_FILE", "RUNFILES_MANIFEST_ONLY"));
                 Process python = b.start();
                 boolean ended = python.waitFor(4, TimeUnit.MINUTES);
                 python.destroyForcibly();
