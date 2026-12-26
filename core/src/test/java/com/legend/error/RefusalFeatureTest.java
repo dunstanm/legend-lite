@@ -75,18 +75,29 @@ class RefusalFeatureTest {
         assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
     }
 
-    @ParameterizedTest
-    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
-            "alone, M2M_TRANSFORM", "routed.name, M2M_NESTED_SET", "passed.name, M2M_COMPLEX_PROPERTY"})
-    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of("|f::View.all()->project(~[v: x|$x." + read + "])", "f::R"));
+    /** A graph fetch of {@code read}, which the set's composition refuses; a query that answers a table asks the line of
+     *  the source instead, and answers (worked-answers/mapped-once-refused.txt, models F and F1). */
+    private static String fetch(String classFqn, String read) {
+        String tree = "(#{" + classFqn + "{" + read + "}}#)";
+        return "|" + classFqn + ".all()->graphFetch" + tree + "->serialize" + tree;
     }
 
     @ParameterizedTest
-    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "all, M2M_DERIVED_SOURCE_PROPERTY",
-            "derived, M2M_DERIVED_SOURCE_PROPERTY", "called, M2M_TRANSFORM", "made.name, M2M_TARGET_INSTANTIATION"})
+    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
+            "alone, M2M_TRANSFORM"})
+    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
+        assertEquals(feature, of(fetch("f::View", read), "f::R"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "made{name}, M2M_TARGET_INSTANTIATION"})
     void aTransformOverAChainedSourceNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of("|f::Calls.all()->project(~[v: x|$x." + read + "])", "f::Over"));
+        assertEquals(feature, of(fetch("f::Calls", read), "f::Over"));
+    }
+
+    @Test
+    void aReadThatCannotBeAskedOfTheSourceNamesIt() {
+        assertEquals(CatalogFeature.M2M_TRANSFORM, of("|f::View.all()->project(~[v: x|$x.routed])", "f::R"));
     }
 
     @Test
