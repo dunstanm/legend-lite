@@ -24,6 +24,8 @@ const OWN = `lite_cube_${randomUUID().slice(0, 8)}`;
 const ACCOUNT = real?.ACCOUNT ?? `type: Snowflake; specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; cloudType: 'aws'; };
   auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };`;
 const HOST = /account: '([^']*)'/.exec(ACCOUNT)[1] + '.' + /region: '([^']*)'/.exec(ACCOUNT)[1] + '.' + /cloudType: '([^']*)'/.exec(ACCOUNT)[1] + '.snowflakecomputing.com';
+/** `words` without the account's address: a log of this test is anybody's to read. */
+const shown = (words) => words.replaceAll(HOST, 'the account');
 const OPEN = 999999999;
 const MODEL = `###Lakehouse
 Ingest ${OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned datasetGroup=${OWN}
@@ -120,9 +122,9 @@ const browser = await chromium.launch();
 
 /** DataCube opened anew, on an empty page. */
 async function opened() {
-  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  page.on('pageerror', (e) => said.check('no error of the page\'s', false, e.message));
-  page.on('console', (m) => { if (m.type() === 'error') console.log(`console: ${m.text()}`); });
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: onAccount ? 2 : 1 })).newPage();
+  page.on('pageerror', (e) => said.check('no error of the page\'s', false, shown(e.message)));
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`console: ${shown(m.text())}`); });
   if (onAccount) {
     // the account's key makes tokens of its own kind; everything else goes as the page sends it
     await page.addInitScript(() => {
@@ -181,7 +183,7 @@ async function signIn({ window, page }, give, shot, like = 'Paste a programmatic
   // the one before it may still be closing
   await window.filter({ hasText: like }).waitFor();
   const words = await window.innerText();
-  await page.screenshot({ path: outPath(`${shot}.png`) });
+  await page.screenshot({ path: outPath(`${shot}.png`), mask: onAccount ? [window.locator('.dc-picker-lead')] : [] });
   if (give === undefined) await window.getByRole('button', { name: 'Not now' }).click();
   else {
     await window.getByLabel('Token').fill(give);
@@ -199,9 +201,9 @@ try {
   const one = await opened();
   const trades = await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Trades::TRADE`);
   const words = await signIn(one, 'not-a-token', 'sign-in');
-  said.check('the first query asks for a token, for the account the model names', words.includes(`for ${HOST}.`), words);
+  said.check('the first query asks for a token, for the account the model names', words.includes(`for ${HOST}.`), shown(words));
   const again = await signIn(one, await token(), 'refused', 'did not take the last one');
-  said.check("a token that Snowflake refuses is asked for again, in Snowflake's words", again.includes('Snowflake did not take the last one: Invalid OAuth access token.'), again);
+  said.check("a token that Snowflake refuses is asked for again, in Snowflake's words", again.includes('Snowflake did not take the last one: Invalid OAuth access token.'), shown(again));
   said.check('a new grid opens on its first 1,000 rows', (await one.filled(trades, ['ID'])).length === 1000);
   await one.page.screenshot({ path: outPath('rows.png') });
   await one.click(trades, { kind: 'clickSort', column: 'QTY', first: 'desc', chained: false });
@@ -240,7 +242,7 @@ try {
   const two = await opened();
   const theirs = await two.offer('tables', `${OWN}::OnCloud`, `${OWN}::Trades::TRADE`);
   said.check("a token that the company's service gives opens it with no window", (await two.filled(theirs, ['ID'])).length === 1000 && await two.window.count() === 0);
-  same('the service is asked once, for the account', service, [`?account=${HOST}`]);
+  same('the service is asked once, for the account', service.map(shown), ['?account=the account']);
 
   // A ROAD THE PAGE HAS NOT
   settings = { roads: { Snowflake: 'server' } };
@@ -279,7 +281,7 @@ try {
     said.check('a query that the grid has moved on from is stopped', true);
   }
 } catch (e) {
-  said.check('the page did what a person asks of it', false, e instanceof Error ? e.stack : String(e));
+  said.check('the page did what a person asks of it', false, shown(e instanceof Error ? e.stack : String(e)));
   for (const [i, context] of browser.contexts().entries()) for (const page of context.pages()) await page.screenshot({ path: outPath(`failed-${i}.png`) });
 } finally {
   await browser.close();
