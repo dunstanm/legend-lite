@@ -226,6 +226,9 @@ abstract class DeployedAccessPoints {
                         OK: Boolean ) pk=[ ID ]; ]
                     Ingest %1$s::Ticks Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
                     [ TICK( TS: Timestamp[1], SYMBOL: Varchar(8)[1], DATA: Variant ) pk=[ TS, SYMBOL ]; ]
+                    Ingest %1$s::Positions Delta<CSV(parseHeader=true, quoteCharacter='"')> businessTemporalField=AS_OF
+                      writeMode=BatchMilestonedBusinessTemporal %2$s
+                    [ POSITION( ID: Varchar(12)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]
                     Deployment %1$s::On
                     { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
 
@@ -373,6 +376,27 @@ abstract class DeployedAccessPoints {
                 p.read(UTC, "ID", called(every, "1", floating("3.0"), "TRUE", "TIMESTAMP '2026-12-20 09:00:00'")));
         assertEquals(List.of("3"), p.read(UTC, "ID", called(every, "1", floating("3.0"), "TRUE",
                 "TIMESTAMP '2026-12-20 09:00:00'") + " WHERE SHARE = 3"));
+    }
+
+    /** A function that takes the day gives any reader what was true on it, as lite answers it. */
+    @Test
+    void aFunctionGivesWhatWasTrueOnADay() throws Exception {
+        Project p = new Project(database(),
+                "positionsOn: LH({day: StrictDate[1]|#I{%1$s::Positions.POSITION}#->asOf($day)})");
+        for (String told : List.of("2026-11-01,100", "2026-12-01,150", "2026-11-15,120")) {
+            p.load("Positions", "POSITION", "ID,AS_OF,QTY\nP1," + told + "\n");
+        }
+        assertEquals(p.lines("%1$s::desk.positionson,%1$s__desk.positionson,function"), p.deploy());
+        Map<String, List<String>> held = Map.of("2026-10-31", List.of(), "2026-11-10", List.of("P1,100"), "2026-11-15",
+                List.of("P1,120"), "2026-11-25", List.of("P1,120"), "2026-12-01", List.of("P1,150"));
+        held.forEach((day, rows) -> {
+            for (String zone : ZONES) {
+                assertEquals(rows, p.read(zone, "ID, QTY", called(p.deployed("positionsOn"), "DATE '" + day + "'")), day);
+            }
+        });
+        for (String day : List.of("2026-11-10", "2026-11-25")) {
+            assertEquals(held.get(day), p.query("|#P{" + p.point("positionsOn") + "(%" + day + ")}#->select(~[ID, QTY])"), day);
+        }
     }
 
     /** A view's reader has no plan to read a raise's number in: the text says lite's own words. */
