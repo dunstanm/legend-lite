@@ -97,6 +97,10 @@ test_suite(
         "//core:is_numeric_probe_test",
         # the Java class generator: every option compiled, the classes run, the corpus's classes (PR #482)
         "//core:javaclasses_test",
+        # the same from a Python script and a real browser, on Linux x86-64
+        "//core:kerberos_callers_test",
+        # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
+        "//core:kerberos_postgres_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
@@ -267,6 +271,8 @@ test_suite(
         "//tools/deps:duckdb_closure_test",
         # the product's tests reach no edge (F's census lines A5 and A6, 2026-11-17)
         "//tools/deps:edge_separation_closure_test",
+        # Kerberos reaches no form of the compiler, and Apache Kerby nothing shipped
+        "//tools/deps:kerberos_closure_test",
         # each TypeScript run and planner layer typechecked alone (C5-T, 2026-11-15: the rule that replaces the run wall)
         "//tools/deps:layers_alone",
         "//tools/deps:pools_list_test",
@@ -877,8 +883,10 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
         "//core:history_loads_bigquery_test",
+        "//core:history_loads_databricks_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_bigquery_test",
+        "//core:history_milestoned_loads_databricks_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1107,13 +1115,27 @@ test_suite(
     ],
 )
 
-# Databricks: PCT channels A and B, its jobs above
+# Databricks's history loads, their cases at once. In the nightly's jobs alone, not in a pull request's cloud round: every
+# load waits for the one warehouse, which puts this job and those beside it past the round's eight minutes. For a change
+# aimed at them, by hand: tools/cloud-lane-credentials.sh databricks, export the variable it prints, then
+# bazel test --jobs=30 --local_test_jobs=30 --local_resources=cpu=30 //gates:cloud_databricks_history
+test_suite(
+    name = "cloud_databricks_history",
+    tags = ["manual"],
+    tests = [
+        "//core:history_loads_databricks_test",
+        "//core:history_milestoned_loads_databricks_test",
+    ],
+)
+
+# Databricks: PCT channels A and B, and its history loads, its jobs above
 test_suite(
     name = "cloud_databricks",
     tags = ["manual"],
     tests = [
         ":cloud_databricks_essential",
         ":cloud_databricks_grammar_unclassified",
+        ":cloud_databricks_history",
         ":cloud_databricks_relation",
         ":cloud_databricks_standard",
     ],

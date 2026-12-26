@@ -1517,6 +1517,10 @@ class JavaEvalLedgerTest {
                             // compiled, and the generator's source written under a folder -- it reads the model's
                             // types and names; no session, no JDBC, no value computed
                             "GenerateJavaCommand.java",
+                            // 2026-12-25, the server's own Kerberos key (docs/designs/2026-12-24-server-auth-delegation.md,
+                            // the user: "For Postgres let's try the kerberos stuff"): a request's ticket checked by the
+                            // JDK, and who sent it handed to the run as a value -- no session, no JDBC, no value computed
+                            "KerberosKey.java",
                             "PureLspServer.java",
                             // 2026-10-10/11, DataCube's Create a Class…, an Association…, a Data Space…
                             // (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §15.6a): the model's writer and its three

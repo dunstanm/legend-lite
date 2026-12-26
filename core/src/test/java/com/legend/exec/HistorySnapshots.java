@@ -166,7 +166,7 @@ abstract class HistorySnapshots {
             }
             was.add(now);
             Map<String, List<String>> current = new TreeMap<>();
-            for (String d : datasets) {
+            for (String d : on.answersQueries() ? datasets : List.<String>of()) {
                 current.put(d, p.query(read(d, "->latest()")));
                 assertEquals(now.get(d).size() + 1, current.get(d).size(), d + " queried after batch " + batch);
             }
@@ -176,8 +176,10 @@ abstract class HistorySnapshots {
             for (int batch = 1; batch <= was.size(); batch++) {
                 assertEquals(was.get(batch - 1).get(d), sorted(p.rows(rows(d, "lake_in_id <= " + batch
                         + " AND lake_out_id >= " + batch))), d + " at batch " + batch);
-                assertEquals(answered.get(batch - 1).get(d), p.query(read(d, HistoryLoads.at("t__Snap", batch))),
-                        d + " queried as of batch " + batch);
+                if (on.answersQueries()) {
+                    assertEquals(answered.get(batch - 1).get(d), p.query(read(d, HistoryLoads.at("t__Snap", batch))),
+                            d + " queried as of batch " + batch);
+                }
             }
             assertEquals(List.of(String.valueOf(versions.get(d))), p.rows("SELECT count(*) FROM " + d));
         }
@@ -189,6 +191,9 @@ abstract class HistorySnapshots {
      *  same read gives the same rows before and after a later batch, under latest() and under a filter written by hand. */
     @Test
     void aReadAsOfABatchShowsItsRowsAsOpenAsTheyWere() throws Exception {
+        if (!on.answersQueries()) {
+            return;
+        }
         HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]");
         p.load(null, "T", "ID,N\n1,10\n2,20\n");
         String at = "|#I{t::Snap.T}#" + HistoryLoads.at("t__Snap", 1);
@@ -237,6 +242,9 @@ abstract class HistorySnapshots {
      *  was, so a batch's rows are one file's and end where the next batch's begin. */
     @Test
     void snapshotsAtOnceFollowOneAnother() throws Exception {
+        if (!on.landsAtOnce()) {
+            return;
+        }
         String columns = "( ID: BigInt[1], N: BigInt ) pk=[ ID ]";
         HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; ]");
         List<HistoryLoads.Planned> loads = new ArrayList<>();
@@ -364,14 +372,16 @@ abstract class HistorySnapshots {
                 "a,\"says \"\"hi\"\" twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.3,1.125,"
                         + "2026-12-22T09:00:00.120,2026-12-22,true",
                 "b,é ünï,-9223372036854775808,0,0,0,-0.0,-1e300,-0.01,0,0001-01-01,9999-12-31,false",
-                "c,,,,,,,,,,,,", "d,,,,,,NaN,-Infinity,,,,,", "e,NULL,,,,,Infinity,5e-324,,,,,");
+                "c,,,,,,,,,,,,", "d,,,,,,NaN,-Infinity,,,,,", "e,NULL,,,,,Infinity,5e-324,,,,,",
+                "f,,,,,,0.1,,,,,,");
         // by name: AT, D, DAY, F, Free Text, I, ID, N, OK, P, Q, S, T
         List<String> lines = List.of("2026-12-22 09:00:00.12,1.0000000000000001e-01,2026-12-22,1.5000000000000000e+00,"
                         + "\"says \"\"hi\"\" twice\",-2147483648,\"a\",9223372036854775807,true,12.30,1.125,32767,1",
                 "0001-01-01 00:00:00,-1.0000000000000001e+300,9999-12-31,0.0000000000000000e+00,\"é ünï\",0,\"b\","
                         + "-9223372036854775808,false,-0.01,0.000,0,0",
-                ",,,,,,\"c\",,,,,,", ",-inf,,nan,,,\"d\",,,,,,", ",4.9406564584124654e-324,,inf,\"NULL\",,\"e\",,,,,,");
-        assertEquals(List.of("EVERY,1,false,5,5,0,0"), p.load(null, "EVERY", String.join("\n", file)));
+                ",,,,,,\"c\",,,,,,", ",-inf,,nan,,,\"d\",,,,,,", ",4.9406564584124654e-324,,inf,\"NULL\",,\"e\",,,,,,",
+                ",,,1.0000000000000001e-01,,,\"f\",,,,,,");
+        assertEquals(List.of("EVERY,1,false,6,6,0,0"), p.load(null, "EVERY", String.join("\n", file)));
         List<String> digests = new ArrayList<>();
         for (String line : lines) {
             digests.add(HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(line.getBytes(
@@ -379,8 +389,8 @@ abstract class HistorySnapshots {
         }
         String kept = "SELECT lake_digest, lake_in_id, lake_out_id FROM every ORDER BY id";
         assertEquals(digests, p.rows(kept));
-        assertEquals(List.of("EVERY,2,false,5,0,0,0"), p.load("again", "EVERY", String.join("\n", file)));
-        assertEquals(List.of("EVERY,3,false,5,0,0,0"), project(database, every.formatted(String.join(", ",
+        assertEquals(List.of("EVERY,2,false,6,0,0,0"), p.load("again", "EVERY", String.join("\n", file)));
+        assertEquals(List.of("EVERY,3,false,6,0,0,0"), project(database, every.formatted(String.join(", ",
                 columns.reversed())), "").load("turned", "EVERY", file.stream().map(l -> String.join(",", List.of(
                         l.split(",", -1)).reversed()) + "\n").collect(Collectors.joining())));
         assertEquals(digests, p.rows(kept));

@@ -186,7 +186,9 @@
     "//spec:spec_tests",
     "//test-runner:runner_tests_resolver",
     "//test-runner:runner_tests_testplan",
-    "//third_party/teavm_classlib:tests"
+    "//third_party/teavm_classlib:tests",
+    "//core:kerberos_postgres_test",
+    "//core:kerberos_callers_test"
    ]
   },
   {
@@ -743,6 +745,7 @@
     "//query:build_test",
     "//studio:engine_test",
     "//studio:split_test",
+    "//tools/deps:kerberos_closure_test",
     "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
     "//tools/guards:compile_only_test",
     "//wasm:differential_test",
@@ -1258,6 +1261,7 @@
    "//tools/deps:engine_client_engine_api_alone_test",
    "//tools/deps:engine_client_planner_alone_test",
    "//tools/deps:engine_client_run_alone_test",
+   "//tools/deps:kerberos_closure_test",
    "//tools/deps:pools_list_test",
    "//tools/deps:query_store_page_closure_test",
    "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
@@ -1396,7 +1400,9 @@
    "//third_party/teavm_classlib:tests",
    "//tools/deps:arrow_closure_test",
    "//tools/engine-runner:smoke_test",
-   "//tools/metrics:tools_build_test"
+   "//tools/metrics:tools_build_test",
+   "//core:kerberos_postgres_test",
+   "//core:kerberos_callers_test"
   ],
   "corpus_duckdb": [
    "//spec:corpus_duckdb_verdict",
@@ -1860,6 +1866,8 @@
   "//core:driver_timeouts_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
+  "//core:kerberos_callers_test",
+  "//core:kerberos_postgres_test",
   "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
@@ -1893,6 +1901,7 @@
   "//python:ty_test",
   "//query-store:context_test",
   "//sdlc-server:released_versions_test",
+  "//tools/deps:kerberos_closure_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/guards:classpath_test",
   "//tools/guards:markdown_inputs_test",

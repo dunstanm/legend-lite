@@ -221,6 +221,7 @@ class Server {
     // a sign-in refused is said by the grid's first run
     runner.catch(() => undefined);
     let stop: (() => void) | undefined;
+    let back: Promise<void> | undefined;
     let closed = false;
     const grid = {};
     let drawn = false;
@@ -248,7 +249,15 @@ class Server {
           stop?.();
           stop = r.onLive((e) => {
             if (e.ended !== null) {
-              void this.#reconnected().then(() => grid.refresh());
+              // said at each try of the library's own while the server is away: the grid run once, when it is back
+              back ??= this.#reconnected().then(() => {
+                back = undefined;
+                grid.refresh();
+              });
+              return;
+            }
+            if (e.held) {
+              grid.refresh();
               return;
             }
             if (e.failed !== undefined) {
