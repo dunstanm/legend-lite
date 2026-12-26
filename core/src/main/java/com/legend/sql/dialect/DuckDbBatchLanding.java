@@ -33,7 +33,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return false;
     }
 
-    /** {@inheritDoc} The key is written as a check of its columns, which no row is looked up for and the catalog lists. */
+    /** {@inheritDoc} The key is written as a check of its columns, which no row is looked up for and the catalog lists: a
+     *  table keeps one where it keeps versions, by the batch each came in, so a check that names it is the key's. */
     @Override
     public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
         return List.of(withoutAnIndex(table), withoutAnIndex(made));
@@ -72,7 +73,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
                         + (table.schema() == null ? "current_schema()" : literal(table.schema())) + ")";
         return "SELECT lower(column_name) AS name, data_type || CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE"
                 + " k.database_name = c.database_name AND k.schema_name = c.schema_name AND k.table_name = c.table_name AND"
-                + " k.constraint_type IN ('PRIMARY KEY', 'CHECK') AND list_contains(k.constraint_column_names, c.column_name)) THEN"
+                + " (k.constraint_type = 'PRIMARY KEY' OR k.constraint_type = 'CHECK' AND list_contains(["
+                + "lower(n) FOR n IN k.constraint_column_names], 'lake_in_id')) AND list_contains(k.constraint_column_names, c.column_name)) THEN"
                 + " ' key' ELSE '' END AS type, column_index AS place FROM duckdb_columns() c WHERE " + where
                 + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }

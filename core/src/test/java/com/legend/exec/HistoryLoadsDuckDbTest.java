@@ -51,6 +51,11 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         return true;
     }
 
+    @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
     @Test
     void itsReaderTakesTheReadersOwn() throws Exception {
         for (var file : READERS_OWN.entrySet()) {
@@ -76,7 +81,7 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
                 "pk=[ ID, P ]"), "").load(null, "T", header + "a,x,1\n"));
         assertTrue(other.contains("the table T has no column P of type VARCHAR(8) in its key"), other);
         p.change("CREATE TABLE before (id VARCHAR, p VARCHAR NOT NULL, n BIGINT, lake_digest VARCHAR NOT NULL, lake_in_id BIGINT,"
-                + " lake_out_id BIGINT NOT NULL, PRIMARY KEY (id, lake_in_id))");
+                + " lake_out_id BIGINT NOT NULL, PRIMARY KEY (id, lake_in_id), CHECK (n > 0))");
         p.change("INSERT INTO before SELECT * FROM t");
         p.change("DROP TABLE t");
         p.change("ALTER TABLE before RENAME TO \"T\"");

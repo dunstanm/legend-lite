@@ -359,7 +359,8 @@ abstract class HistoryBusinessDates {
         String backwards = refused(p, header + "c,2026-11-15,2026-11-15,1\n");
         assertTrue(backwards.contains("ends on the day it starts or before it"), backwards);
         String twice = refused(p, header + "c,2026-11-15,,1\nc,2026-11-15,2026-11-20,1\n");
-        assertTrue(twice.contains("two of its rows have the same ID, SINCE") || twice.contains("2026-11-15"), twice);
+        assertTrue(twice.contains("two of its rows have the same ID, SINCE") || on.holdsRowsToAKey() && twice.contains(
+                "2026-11-15"), twice);
         assertEquals(4, known(p).size());
     }
 
