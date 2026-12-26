@@ -47,9 +47,34 @@ final class MappingValidation {
     record Findings(Map<String, ModelException> sets, Map<Integer, ModelException> associations,
             @com.legend.base.Nullable ModelException first,
             com.legend.model.@com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
-            Map<ClassMapping, Resolved> resolved, Map<ClassMapping, Declared> declared,
+            Map<ClassMapping, Resolved> resolved,
             com.legend.normalizer.@com.legend.base.Nullable ResolvedAssociation[] resolvedAssociations,
             Map<ClassMapping, SetFrame> frames, @com.legend.base.Nullable AssociationLines associationLines) {
+    }
+
+    /** What each relational set's class declares of its lines, by the set, and the sets whose lines break the build's
+     *  rules of them, each with its error, which {@link #run} reports in the sets' order. */
+    record Names(Map<ClassMapping, Declared> declared, Map<ClassMapping, ModelException> refused) {
+    }
+
+    /** {@link #validatePmNames} of every relational set of {@code r}. */
+    static Names names(ResolvedMapping r, ModelBuilder model) {
+        Map<ClassMapping, Declared> declared = new java.util.IdentityHashMap<>();
+        Map<ClassMapping, ModelException> refused = new java.util.IdentityHashMap<>(1);
+        for (ClassMapping cm : r.classMappings()) {
+            if (cm instanceof ClassMapping.Relational rcm) {
+                try {
+                    Declared lines = validatePmNames(rcm, model, r.raw(),
+                            rcm.extendsSetId() == null ? null : declared.get(r.set(rcm.extendsSetId())));
+                    if (lines != null) {
+                        declared.put(rcm, lines);
+                    }
+                } catch (ModelException e) {
+                    refused.put(rcm, e);
+                }
+            }
+        }
+        return new Names(declared, refused);
     }
 
     /** The invalid sets of {@code md} BY SET ID, in declaration order, with
@@ -60,8 +85,9 @@ final class MappingValidation {
      * verdict there (audit 2026-09-15 P0-1, proven by probe); declaration
      * order makes "a strict build rejects the first" a stable statement
      * (P0-2). Mapping-level errors (duplicate ids) still throw: they are the
-     * mapping's, not a set's. */
-    static Findings run(ResolvedMapping r, ModelBuilder model) {
+     * mapping's, not a set's. {@code refused}: the sets that broke the rules of
+     * their lines' names ({@link #names}). */
+    static Findings run(ResolvedMapping r, Map<ClassMapping, ModelException> refused, ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
         // MAPPING-level errors the engine's compiler raises (R5): a class
         // mapping id taken by two distinct sets across the include closure,
@@ -132,16 +158,13 @@ final class MappingValidation {
         }
         Map<String, ModelException> invalid = new LinkedHashMap<>();
         List<ModelException> inOrder = new ArrayList<>();
-        // what each relational set's class declares of its lines, by the set itself
-        Map<ClassMapping, Declared> declared = new java.util.IdentityHashMap<>();
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
                     case ClassMapping.Relational rcm -> {
-                        Declared lines = validatePmNames(rcm, model, md,
-                                rcm.extendsSetId() == null ? null : declared.get(r.set(rcm.extendsSetId())));
-                        if (lines != null) {
-                            declared.put(rcm, lines);
+                        ModelException e = refused.get(rcm);
+                        if (e != null) {
+                            keepFirst(invalid, ResolvedMapping.idOf(rcm), e, inOrder);
                         }
                     }
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
@@ -152,7 +175,7 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null, Map.of(), declared,
+        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null, Map.of(),
                 new ResolvedAssociation[0], Map.of(), null);
     }
 
@@ -236,7 +259,7 @@ final class MappingValidation {
         // the view these checks read is the one the expansion synthesizes: it rides the record (one view, computed
         // once)
         return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0), view.raw(),
-                resolved, validated.declared(), resolvedAssociations, frames, view.associationLines());
+                resolved, resolvedAssociations, frames, view.associationLines());
     }
 
     /** A set's first reason, kept; the order a strict build rejects in. */

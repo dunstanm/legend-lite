@@ -14,7 +14,6 @@ import com.legend.model.MappingInclude;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -394,13 +393,26 @@ final class ResolvedMapping {
         return closure.sets();
     }
 
-    /** Every visible set by id: the includes', then this mapping's own on top. */
-    Map<String, ClassMapping> visibleSets() {
-        Map<String, ClassMapping> out = new LinkedHashMap<>(closure.sets());
-        for (ClassMapping cm : md.classMappings()) {
-            out.put(idOf(cm), cm);
+    /** This mapping's own set with the id {@code setId}, null where it has none. */
+    @com.legend.base.Nullable ClassMapping ownSet(String setId) {
+        return ownById.get(setId);
+    }
+
+    /** The sets of {@code classFqn} this mapping sees: its own, then those of the mappings it includes. */
+    List<ClassMapping> sets(String classFqn) {
+        List<ClassMapping> own = ownByClass.getOrDefault(classFqn, List.of());
+        List<ClassMapping> included = closure.sets(classFqn);
+        if (own.isEmpty() || included.isEmpty()) {
+            return own.isEmpty() ? included : own;
         }
+        List<ClassMapping> out = new ArrayList<>(own);
+        out.addAll(included);
         return out;
+    }
+
+    /** Whether this mapping sees a set of {@code classFqn}. */
+    boolean maps(String classFqn) {
+        return ownByClass.containsKey(classFqn) || !closure.sets(classFqn).isEmpty();
     }
 
     /** The Union operation set for {@code classFqn}: own first, else the

@@ -6,8 +6,6 @@ import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.ClassDefinition;
@@ -57,122 +55,10 @@ final class UnionSynthesis {
                         && j.targetSetId() != null ? j.targetSetId() : "");
     }
 
-    /** Routed (set-pinned) Join PMs, DESCENDING into embedded bodies with
-     * the owner class threaded (ledger cluster 66). ONE owner per property name so
-     * the route's target class resolves against the EMBEDDED class: the
-     * routes of a class mapping are keyed by property name, so the same
-     * name routed under two owners has no place in this synthesis — it is
-     * loud ({@link #recordOwner}), never first-owner-wins. */
-    static void collectRoutedJoins(List<PropertyMapping> pms,
-            String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp,
-            Map<String, String> ownerByProp) {
-        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, ownerByProp, new LinkedHashSet<>());
-    }
-
-    /** {@code splicing}: the Inline embedded
-     * set ids being descended right now — the one way this walk can recurse (set a splices set b splices
-     * set a); re-entry is a model error, never a StackOverflowError
-     * (audit 2026-09-15 P0-3). */
-    private static void collectRoutedJoins(List<PropertyMapping> pms,
-            String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp,
-            Map<String, String> ownerByProp, Set<String> splicing) {
-        for (PropertyMapping pm : pms) {
-            switch (pm) {
-                case PropertyMapping.Join j when j.targetSetId() != null -> {
-                    routedByProp.computeIfAbsent(j.propertyName(),
-                            k -> new ArrayList<>()).add(j);
-                    recordOwner(ownerByProp, j.propertyName(), ownerCls, md);
-                }
-                case PropertyMapping.Embedded emb -> {
-                    String inner = embeddedOwner(ownerCls,
-                            emb.propertyName(), model);
-                    if (inner != null) {
-                        collectRoutedJoins(emb.propertyMappings(), inner,
-                                md, model, routedByProp, ownerByProp, splicing);
-                    }
-                }
-                case PropertyMapping.OtherwiseEmbedded oe -> {
-                    // the fallback join is a pinned route of the property
-                    if (oe.fallback() instanceof PropertyMapping.Join fj) {
-                        String pin = fj.targetSetId() != null ? fj.targetSetId()
-                                : oe.fallbackSetId();
-                        routedByProp.computeIfAbsent(oe.propertyName(),
-                                k -> new ArrayList<>()).add(new PropertyMapping.Join(
-                                        oe.propertyName(), fj.database(), fj.joins(), pin));
-                        recordOwner(ownerByProp, oe.propertyName(), ownerCls, md);
-                    }
-                    String inner = embeddedOwner(ownerCls,
-                            oe.propertyName(), model);
-                    if (inner != null) {
-                        collectRoutedJoins(oe.embedded(), inner, md, model,
-                                routedByProp, ownerByProp, splicing);
-                    }
-                }
-                case PropertyMapping.InlineEmbedded ie -> {
-                    if (!splicing.add(ie.setId())) {
-                        throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                                "Cycle materializing Inline embedded set '" + ie.setId()
-                              + "' via '" + ie.propertyName() + "' on '" + ownerCls
-                              + "': the splice chain " + splicing + " returns to it; mapping="
-                              + md.qualifiedName());
-                    }
-                    try {
-                        for (ClassMapping cm : md.classMappings()) {
-                            if (cm instanceof ClassMapping.Relational r2
-                                    && java.util.Objects.equals(
-                                            ResolvedMapping.idOf(r2),
-                                            ie.setId())) {
-                                collectRoutedJoins(r2.propertyMappings(),
-                                        r2.className(), md, model,
-                                        routedByProp, ownerByProp, splicing);
-                                break;
-                            }
-                        }
-                    } finally {
-                        splicing.remove(ie.setId());
-                    }
-                }
-                case PropertyMapping.LocalProperty lp ->
-                        collectRoutedJoins(List.of(lp.body()), ownerCls,
-                                md, model, routedByProp, ownerByProp, splicing);
-                default -> {
-                }
-            }
-        }
-    }
-
-    /** The owner class a routed property name resolves against — a fact
-     * with ONE value per name in a class mapping's collection. A second,
-     * different owner (the same property name routed at the top and inside
-     * an embedded block of another class) is a shape this synthesis does
-     * not key: a model error, walled with its reason in a module build and
-     * thrown in a strict one — never the first owner seen. */
-    private static void recordOwner(Map<String, String> ownerByProp, String prop,
-            String ownerCls, ResolvedMapping md) {
-        String prior = ownerByProp.get(prop);
-        if (prior == null) {
-            ownerByProp.put(prop, ownerCls);
-        } else if (!prior.equals(ownerCls)) {
-            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            throw new NotImplementedException(routedUnderTwoOwners(prop, prior, ownerCls, md.qualifiedName()));
-        }
-    }
-
     static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
         return "property '" + prop + "' is routed under two owners, '" + prior
                 + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
                 + " by property name, so the mapping cannot be normalized; mapping=" + mapping;
-    }
-
-    private static @com.legend.base.Nullable String embeddedOwner(String ownerCls,
-            String prop, ModelBuilder model) {
-        ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerCls));
-        TypeExpression pt = oc == null ? null
-                : model.knowledge().propertyType(oc, prop);
-        return pt instanceof TypeExpression.NameRef nr
-                && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
     }
 
     /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */

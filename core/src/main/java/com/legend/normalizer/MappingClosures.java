@@ -80,6 +80,8 @@ final class MappingClosures {
         private @com.legend.base.Nullable Map<String, List<ClassMapping.Relational>> relationalSets;
         /** The mapping each of {@link #sets()} is defined by, by the set's id. */
         private final Map<String, LegacyMappingDefinition> defining = new HashMap<>();
+        /** {@link #sets()} by the class each is of. */
+        private final Map<String, List<ClassMapping>> setsByClass = new HashMap<>();
 
         private Closure(String fqn) {
             this.fqn = fqn;
@@ -144,9 +146,18 @@ final class MappingClosures {
             if (out == null) {
                 out = new LinkedHashMap<>();
                 walkSets(includes(), out, new HashSet<>());
+                for (ClassMapping set : out.values()) {
+                    setsByClass.computeIfAbsent(set.className(), k -> new ArrayList<>(1)).add(set);
+                }
                 sets = out;
             }
             return out;
+        }
+
+        /** The sets of {@link #sets()} that are of {@code classFqn}. */
+        List<ClassMapping> sets(String classFqn) {
+            sets();
+            return setsByClass.getOrDefault(classFqn, List.of());
         }
 
         private void walkSets(List<MappingInclude> incs, Map<String, ClassMapping> bySetId,

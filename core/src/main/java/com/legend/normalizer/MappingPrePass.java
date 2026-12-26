@@ -56,18 +56,23 @@ final class MappingPrePass {
                 pre.put(md.qualifiedName(), MappingNormalizer.withElement(
                         md.qualifiedName(), () -> {
                             ResolvedMapping r = prePass(md, model, views, names);
+                            // what each set's class declares of its lines, which the inheritance sets that lines
+                            // to a subclass's set imply are read off
+                            MappingValidation.Names lines = MappingValidation.names(r, model);
+                            r = r.withDeclared(lines.declared());
+                            r = r.withMapping(ImplicitInheritance.implicitOpsForRoutedTargets(r, model));
                             // VALIDATION before synthesis (step 5): the
                             // translator records every invalid set; THE
                             // DRIVER'S policy (B4) — a strict build rejects
                             // the first, a module build poisons them (by set
                             // id: the record survives the construction steps
                             // that rebuild the sets)
-                            MappingValidation.Findings found = MappingValidation.run(r, model);
+                            MappingValidation.Findings found = MappingValidation.run(r, lines.refused(), model);
                             if (wallSink == null && found.first() != null) {
                                 throw found.first();
                             }
                             validated.put(md.qualifiedName(), found);
-                            return r.withDeclared(found.declared());
+                            return r;
                         }));
             } catch (ModelException e) {
                 wall(md.qualifiedName(), e, wallSink);
@@ -138,15 +143,12 @@ final class MappingPrePass {
         ResolvedMapping r = new ResolvedMapping(surface, surface, declaredKeys, Map.of(),
                 MappingClosures.of(model).closure(surface.qualifiedName()), views,
                 names.of(surface.qualifiedName()), AssociationSynthesis.associations(surface, model));
+        r.includedSets();       // an include of no mapping is refused here, before any rule of a set
         r = r.withMapping(resolveExtends(r, model));
         r = r.withMapping(ImplicitInheritance.apply(r, model));
         // Pre-pass: IMPORT-SCOPE store-ref qualification (see
         // StoreSubstitutionRewrite.qualifyStoreRefs).
-        r = r.withMapping(StoreSubstitutionRewrite.qualifyStoreRefs(r.raw(), model));
-        // Pre-pass: implicit inheritance OPS for unmapped routed targets
-        // (association ends, routed class-typed properties) — must precede
-        // the multi-hop injection (op visibility).
-        return r.withMapping(ImplicitInheritance.implicitOpsForRoutedTargets(r, model));
+        return r.withMapping(StoreSubstitutionRewrite.qualifyStoreRefs(r.raw(), model));
     }
 
 
@@ -168,13 +170,12 @@ final class MappingPrePass {
         // set-ids resolve within this mapping AND its includes (transitive,
         // own definitions win) — extends [set] across an include is the
         // union::extend corpus family's normal shape
-        Map<String, ClassMapping> bySetId = r.visibleSets();
         List<ClassMapping> rewritten = new ArrayList<>(md.classMappings().size());
         for (ClassMapping cm : md.classMappings()) {
             if (cm.extendsSetId() == null) {
                 rewritten.add(cm);
             } else if (cm instanceof ClassMapping.Relational rcm) {
-                rewritten.add(flattenExtends(rcm, bySetId, new LinkedHashSet<>(), md, model));
+                rewritten.add(flattenExtends(rcm, r, new LinkedHashSet<>(), model));
             } else {
                 // Pure (M2M) extends is not covered by §5.2.3; reject loudly
                 // rather than silently ignore the inheritance (AGENTS.md: no
@@ -193,7 +194,7 @@ final class MappingPrePass {
      *  that copies it up reads nowhere else. */
     static ClassMapping withInherited(ClassMapping set, ResolvedMapping view, ModelBuilder model) {
         return set instanceof ClassMapping.Relational relational && relational.extendsSetId() != null
-                ? flattenExtends(relational, view.visibleSets(), new LinkedHashSet<>(), view.raw(), model) : set;
+                ? flattenExtends(relational, view, new LinkedHashSet<>(), model) : set;
     }
 
     /**
@@ -202,9 +203,8 @@ final class MappingPrePass {
      * parent on property-name conflict).
      */
     private static ClassMapping.Relational flattenExtends(ClassMapping.Relational child,
-                                                         Map<String, ClassMapping> bySetId,
+                                                         ResolvedMapping md,
                                                          Set<String> chain,
-                                                         LegacyMappingDefinition md,
                                                          ModelBuilder model) {
         String parentSetId = child.extendsSetId();
         if (!chain.add(parentSetId)) {
@@ -212,7 +212,7 @@ final class MappingPrePass {
                     "Circular 'extends' chain in mapping '" + md.qualifiedName()
                   + "': " + String.join(" -> ", chain) + " -> " + parentSetId);
         }
-        ClassMapping parent = bySetId.get(parentSetId);
+        ClassMapping parent = md.set(parentSetId);
         if (parent == null) {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE,
                     "Class mapping for '" + child.className() + "' extends ["
@@ -226,7 +226,7 @@ final class MappingPrePass {
                   + "Relational extends is supported. Mapping=" + md.qualifiedName());
         }
         ClassMapping.Relational flatParent = parentRcm.extendsSetId() != null
-                ? flattenExtends(parentRcm, bySetId, chain, md, model)
+                ? flattenExtends(parentRcm, md, chain, model)
                 : parentRcm;
         // The parent's lines first, in their order, each route of a property its own line (employees[set1],
         // employees[set2]); the child's lines of a property then stand for it alone, whatever set the parent's went
