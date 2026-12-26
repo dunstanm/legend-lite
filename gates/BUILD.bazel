@@ -123,6 +123,8 @@ test_suite(
         "//core:section_grammar_registry_test",
         # a server database's pool on the embedded Postgres 16 (the serving path's step 6, pooling, 2026-12-13)
         "//core:server_pool_postgres_test",
+        # a page signed in to Snowflake by its person's Kerberos ticket, in Firefox, with a stand-in for Snowflake
+        "//core:snowflake_exchange_test",
         # the #SQL{}# island's cases on the embedded Postgres 16: Postgres's own answers, and the islands through the
         # Postgres dialect
         "//core:sql_island_postgres_test",
@@ -913,6 +915,8 @@ test_suite(
         # hand at its two heaps, in no per-push lane
         "//core:seam_benchmark",
         "//core:seam_benchmark_small_heap",
+        # a page signed in to the account by its person's Kerberos ticket: its credentials and its cost
+        "//core:snowflake_exchange_live_test",
         "//core:ts_documents_snowflake_test",
         # the exponential average's two forms on Snowflake (docs/designs/2026-12-11-ts-exponential-averages-recursive.md):
         # manual, the account's credentials and its cost
@@ -1322,6 +1326,7 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
+        "//core:snowflake_exchange_live_test",
         "//engine-client:snowflake_live_test",
         "//python:deployment_snowflake_live_test",
     ],
