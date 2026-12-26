@@ -182,6 +182,7 @@ class SetWalkTest {
                 List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"),
                 List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: concat(max(@J | T1.C), 'z'),", "aggregates it"),
                 List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: joinStrings(@J | T1.C, ','),", "aggregates it"),
+                List.of("( id: T.ID PRIMARY KEY, c: joinStrings([max(T.N), 'q'], ','),", "aggregates it"),
                 List.of("( id: max(T.ID) PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"),
                 List.of("( ~groupBy (T.X) id: T.X PRIMARY KEY, c: @J | T1.C,", "groups by other columns"),
                 List.of("( ~groupBy (T.X) id: T.X PRIMARY KEY, c: concat(T.X, T.N),", "groups by other columns"))) {
@@ -196,7 +197,7 @@ class SetWalkTest {
     }
 
     @Test
-    void aFilterReadsAViewsColumnThatIsARowsOwnWhereTheViewGroups() {
+    void aFilterReadsAViewsColumnThatIsARowsOwn() {
         String lines = "a: [m::D0] T.N, b: [m::D0] T.N", plain = "( id: T.ID PRIMARY KEY, c: @J | T1.C,";
         String from = "SELECT t0.N AS n, t0.N AS a, t0.N AS b FROM T AS t0", joined = from
                 + " LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID";
@@ -206,7 +207,9 @@ class SetWalkTest {
                         from + " WHERE CASE WHEN t0.N IS NULL AND greatest(t0.X, t0.Y) = 1 THEN 'x' ELSE 'y' END = 'x'"),
                 List.of("( ~groupBy (T.N, @J | T1.C) id: T.N PRIMARY KEY, c: concat(@J | T1.C, 'z'),",
                         joined + " WHERE concat(t1.C, 'z') = 'x'"),
-                List.of("( ~distinct id: T.ID PRIMARY KEY, c: @J | T1.C,", joined + " WHERE t1.C = 'x'"))) {
+                List.of("( ~distinct id: T.ID PRIMARY KEY, c: @J | T1.C,", joined + " WHERE t1.C = 'x'"),
+                List.of("( id: T.ID PRIMARY KEY, c: joinStrings([T.N, 'q'], ','),",
+                        from + " WHERE coalesce(list_aggregate([t0.N, 'q'], 'string_agg', ','), '') = 'x'"))) {
             assertEquals(view.get(1), sql(filtered("C", lines).replace(plain, view.get(0))));
         }
     }

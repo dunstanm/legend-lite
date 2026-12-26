@@ -231,18 +231,19 @@ final class GroupBySynthesis {
      */
     static boolean aggregates(RelationalOperation op) {
         for (RelationalOperation part : op.descendants()) {
-            if (part instanceof RelationalOperation.FunctionCall call
-                    && DynaFn.of(call.name()).filter(fn -> reducesRows(fn, call.args().size())).isPresent()) {
+            if (part instanceof RelationalOperation.FunctionCall call && reducesRows(call)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** {@code max} of one value is the group's, of two the greater of a row's. */
-    private static boolean reducesRows(DynaFn fn, int values) {
-        return takesACollection(fn) && !OF_ONE_ROW.contains(fn)
-                && !(values > 1 && (fn == DynaFn.MAX || fn == DynaFn.MIN));
+    /** {@code max} of one value is the group's, of two the greater of a row's; of a written array, that array's. */
+    private static boolean reducesRows(RelationalOperation.FunctionCall call) {
+        DynaFn fn = DynaFn.of(call.name()).orElse(null);
+        return fn != null && takesACollection(fn) && !OF_ONE_ROW.contains(fn)
+                && !(call.args().size() > 1 && (fn == DynaFn.MAX || fn == DynaFn.MIN))
+                && !(!call.args().isEmpty() && call.args().get(0) instanceof RelationalOperation.ArrayLiteral);
     }
 
     private static boolean takesACollection(DynaFn fn) {
