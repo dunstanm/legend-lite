@@ -5006,17 +5006,6 @@ class MappingNormalizerTest {
     @Test
     @DisplayName("chainAliasCollision_singleJoinNamedLikeChainPrefix")
     void chainAliasCollision_singleJoinNamedLikeChainPrefix() {
-        // #2 chain-alias ambiguity — now FIXED. The hop dedup key is the
-        // STRUCTURED join path (ordered join names), not the lossy '__'-joined
-        // string. A two-hop chain [A, B] and a single join literally NAMED
-        // "A__B" therefore stay distinct sub-rows, so both T_END (chain
-        // terminal) and T_OTHER (single-join target) are reachable. Slot
-        // names stay human-readable ("A__B") and are disambiguated only on a
-        // genuine collision; readers recover the slot via the structured
-        // registry (Pipeline.pathToSlot), never by re-flattening.
-        //
-        // Before the fix this threw "ColumnRef references table 'T_OTHER'
-        // not in scope" because the single join was deduped away.
         ParsedModel parsed = com.legend.testing.Own.model(
                 "Class model::Person { endName: String[1]; otherName: String[1]; } "
                         + "\n###Relational\nDatabase db::DB ( "
