@@ -3,6 +3,7 @@
 
 package com.legend.error;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -109,24 +110,24 @@ class RefusalFeatureTest {
         assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
     }
 
-    /** A graph fetch of {@code read}, which the set's composition refuses; a query that answers a table asks the line of
-     *  the source instead, and answers (worked-answers/mapped-once-refused.txt, models F and F1). */
     private static String fetch(String classFqn, String read) {
         String tree = "(#{" + classFqn + "{" + read + "}}#)";
         return "|" + classFqn + ".all()->graphFetch" + tree + "->serialize" + tree;
     }
 
     @ParameterizedTest
-    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
-            "alone, M2M_TRANSFORM"})
-    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of(fetch("f::View", read), "f::R"));
+    @CsvSource({"f::View, each, f::R, FUNCTION_OVER_A_LIST", "f::Calls, made{name}, f::Over, M2M_TARGET_INSTANTIATION"})
+    void aPropertyRefusedAtUseNamesIt(String classFqn, String read, String runtime, CatalogFeature feature) {
+        assertEquals(feature, of(fetch(classFqn, read), runtime));
     }
 
+    /** A graph's value is the line's question of the source; their answers are in worked-answers/mapped-fetched.txt. */
     @ParameterizedTest
-    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "made{name}, M2M_TARGET_INSTANTIATION"})
-    void aTransformOverAChainedSourceNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of(fetch("f::Calls", read), "f::Over"));
+    @CsvSource({"f::View, loud, f::R", "f::View, any, f::R", "f::View, alone, f::R", "f::Calls, kept, f::Over",
+            "f::Calls, loud, f::Over"})
+    void aFetchedValueWorkedOutOfTheSourceIsPlanned(String classFqn, String read, String runtime) {
+        assertDoesNotThrow(() -> Compiler.query(Compiler.compileModel(MODEL), fetch(classFqn, read))
+                .executionPlan(runtime));
     }
 
     @Test

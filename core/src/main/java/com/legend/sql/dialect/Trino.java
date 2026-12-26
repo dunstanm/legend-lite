@@ -1127,7 +1127,7 @@ public class Trino extends AnsiSqlRenderer {
             case CURRENT_USER_FN -> writer.append("current_user");
 
             // ---- temporal
-            case NOW -> writer.append("CAST(current_timestamp AS TIMESTAMP(6))");
+            case NOW, CLOCK -> writer.append("CAST(current_timestamp AS TIMESTAMP(6))");
             case DATE_TRUNC_DAY -> writer.append("CAST(").expr(a.get(0), 0).append(" AS DATE)");
             case DATE_TRUNC -> dateTrunc(writer, c);
             // the text's own digits, nine at most (a TIMESTAMP(6) rounds a nanosecond text: measured)

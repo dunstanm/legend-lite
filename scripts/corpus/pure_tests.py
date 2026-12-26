@@ -58,6 +58,8 @@ CAUSES: list[tuple[str, str]] = [
     (r"typeName_Any_1__String_1_", "typeName of a semi-structured value"),
     (r"^MappingResolutionException: property '(firm|customer|tradeContent|address|instanceContent|tags)' of class", "a Binding on a column"),
     (r"^MappingResolutionException: association '.*' is not mapped", "a model-to-model query over a source association"),
+    (r"a graph child whose objects its owner's own record holds",
+     "a graph fetch child that a source's JSON record holds, over a chain of mappings"),
     (r"a property of source class '.*' its own mapping leaves out",
      "a model-to-model transform that reads a property the source's own mapping leaves out"),
     (r"M2M explosion", "a model-to-model explosion (property*)"),

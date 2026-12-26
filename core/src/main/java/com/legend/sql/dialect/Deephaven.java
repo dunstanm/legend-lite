@@ -934,7 +934,7 @@ public final class Deephaven extends AnsiSqlRenderer {
             // hours, minutes and seconds the epoch milliseconds' whole-number quotient
             case DATE_DIFF -> dateDiff(writer, c);
             case EPOCH_MS -> epochMillis(writer, a.get(0));
-            case NOW, TODAY -> throw new DialectCapability("the time now (" + c.fn() + ") reached Deephaven: a live"
+            case NOW, CLOCK, TODAY -> throw new DialectCapability("the time now (" + c.fn() + ") reached Deephaven: a live"
                     + " view's rows are filtered when they change, not again as time passes, so a filter on the time"
                     + " now would keep a row it has aged out; not shaped until a live window is designed"
                     + " (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md DH30)");

@@ -103,29 +103,29 @@ m3-milestoning-date-parameter	milestoning	in	M3  milestoning date parameter	test
 m3-navigation-allversions	milestoning	in	M3  navigation AllVersions	tested	right	
 m3-processing-temporal-root	milestoning	in	M3  processing-temporal root	tested	right	
 m5-m2m-chained-relational	model-to-model	in	M5  M2M chained relational	tested	right	
-m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	refused	a class lite finds no mapping for
+m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	right	
 m5-m2m-derived-source-property	model-to-model	in	M5  M2M derived source property	tested	right	
 m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	right	
 m5-m2m-filter	model-to-model	in	M5  M2M ~filter	tested	right	
 m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur
 m5-m2m-nested-set	model-to-model	in	M5  M2M nested set	tested	right	
-m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	refused	m5-m2m-target-instantiation
+m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	right	
 m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right	
 m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	right	
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
 nj-a-connection-s-json	nested JSON	in	NJ a connection's JSON	tested	right	
 nj-a-filter-in-a-line	nested JSON	in	NJ a filter in a line	tested	refused	m5-m2m-transform; q-graph-fetch
-nj-a-filter-on-a-nested-value	nested JSON	in	NJ a ~filter on a nested value	tested	refused	q-graph-fetch
+nj-a-filter-on-a-nested-value	nested JSON	in	NJ a ~filter on a nested value	tested	refused	a model-to-model object used as a whole value; m5-m2m-nested-set; q-graph-fetch
 nj-a-list-of-nested-objects	nested JSON	in	NJ a list of nested objects	tested	refused	q-graph-fetch
 nj-a-nested-object	nested JSON	in	NJ a nested object	tested	refused	q-graph-fetch; the test runner: a JSON document for a chain of mappings
 nj-a-nested-object-s-computed-property	nested JSON	in	NJ a nested object's computed property	tested	refused	q-graph-fetch
 nj-a-nested-object-s-filter	nested JSON	in	NJ a nested object's ~filter	tested	refused	q-graph-fetch
 nj-a-nested-value	nested JSON	in	NJ a nested value	tested	right	
 nj-a-query-s-filter-on-a-nested-value	nested JSON	in	NJ a query's filter on a nested value	tested	refused	a model-to-model object used as a whole value; m5-m2m-nested-set
-nj-a-size	nested JSON	in	NJ a size	tested	refused	m5-m2m-nested-set; m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch
+nj-a-size	nested JSON	in	NJ a size	tested	refused	a model-to-model object used as a whole value; a property lite looks for in another mapping of the class; m5-m2m-nested-set; m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch
 nj-a-test-s-json	nested JSON	in	NJ a test's JSON	tested	right	
-nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	m5-m2m-nested-set; m5-m2m-transform; q-graph-fetch; the test runner: a JSON document for a chain of mappings
+nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	a model-to-model object used as a whole value; a property lite looks for in another mapping of the class; a property two steps past a nested or embedded object; m5-m2m-nested-set; q-graph-fetch; the test runner: a JSON document for a chain of mappings; unnamed: execute: object-space expression node TypedSortBy is not substitutable yet (HN v
 nj-the-first-of-a-list	nested JSON	in	NJ the first of a list	tested	refused	q-graph-fetch
 nj-two-levels	nested JSON	in	NJ two levels	tested	right	
 nj-two-mappings-that-compute	nested JSON	in	NJ two mappings that compute	tested	refused	q-graph-fetch

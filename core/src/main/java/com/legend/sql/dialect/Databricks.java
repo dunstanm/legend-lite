@@ -1255,7 +1255,7 @@ public class Databricks extends AnsiSqlRenderer {
             case CURRENT_USER_FN -> writer.append("current_user()");
 
             // ---- temporal
-            case NOW -> writer.append("current_timestamp()");
+            case NOW, CLOCK -> writer.append("current_timestamp()");
             case EXTRACT -> writer.piece(extract(a));
             case MAKE_TIMESTAMP -> makeTimestamp(writer, c);
             case ADD_INTERVAL, ADD_INTERVAL_TEMPORAL -> writer.append("timestampadd(")

@@ -329,6 +329,10 @@ class TypedSpecChildrenTest {
         if (type == FoldStrategy.class) {
             return new FoldStrategy.MapReduce(dummyLambda(), dummyLambda());
         }
+        if (type == TypedGraphTree.Rule.class) {
+            // a tree's own, as its arguments are: the resolver writes and reads it, and no walk reaches it
+            return new TypedGraphTree.Rule("c", null, "Error", "t::C", dummyLambda(), null);
+        }
         if (type == PureDateLiteral.class) {
             return new PureDateLiteral.StrictDate(2020, 1, 1);
         }

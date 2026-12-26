@@ -2141,7 +2141,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             case CURRENT_USER_FN -> writer.append("currentUser()");
 
             // ---- temporal (temporal(): call is held to 250 lines)
-            case NOW, DATE_TRUNC_DAY, DATE_TRUNC, PARSE_DATE, EXTRACT, MAKE_DATE, MAKE_TIMESTAMP, ADD_INTERVAL,
+            case NOW, CLOCK, DATE_TRUNC_DAY, DATE_TRUNC, PARSE_DATE, EXTRACT, MAKE_DATE, MAKE_TIMESTAMP, ADD_INTERVAL,
                  ADD_INTERVAL_TEMPORAL, DATE_DIFF, TIME_BUCKET, TIMEZONE, DATE_AT_TIME, EPOCH_SECONDS, EPOCH_MS, EPOCH_NS, FROM_EPOCH_NS,
                  FROM_EPOCH_SECONDS, FROM_EPOCH_MS, DAYNAME, MONTHNAME, STRFTIME, STRPTIME -> temporal(writer, c, a);
             // ---- lists whose first argument is no list
@@ -2495,7 +2495,7 @@ public class ClickHouse extends AnsiSqlRenderer {
     /** The temporal arms of {@link #call} (held to its 250 lines). */
     private SqlWriter temporal(SqlWriter writer, SqlExpr.Call c, List<SqlExpr> a) {
         return switch (c.fn()) {
-            case NOW -> writer.append("now64(6, 'UTC')");
+            case NOW, CLOCK -> writer.append("now64(6, 'UTC')");
             case DATE_TRUNC_DAY -> writer.append("toDate32(").expr(a.get(0), 0).append(")");
             case DATE_TRUNC -> {
                 com.legend.sql.DatePart part = part(a.get(0));

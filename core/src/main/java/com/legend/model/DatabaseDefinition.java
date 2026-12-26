@@ -216,10 +216,22 @@ public record DatabaseDefinition(
          *                lite's date rule on it, read the two slots, which hold a dimension's last clause
          */
         public record Milestoning(@com.legend.base.Nullable Business business,
-                @com.legend.base.Nullable Processing processing, List<String> columns) {
+                @com.legend.base.Nullable Processing processing, @com.legend.base.Nullable Batches batches,
+                List<String> columns) {
 
             public Milestoning {
                 columns = List.copyOf(columns);
+            }
+
+            /** What a table of a {@code Database} declares, whose processing dates are times. */
+            public Milestoning(@com.legend.base.Nullable Business business,
+                    @com.legend.base.Nullable Processing processing, List<String> columns) {
+                this(business, processing, null, columns);
+            }
+
+            /** The processing dates of a table an ingest makes: not times but the numbers of its batches, the one a row
+             *  came {@code in} with and the last it stood at. When a batch was, its record says. */
+            public record Batches(String in, String out) {
             }
 
             /** {@code business(BUS_FROM=.., BUS_THRU=.. [,THRU_IS_INCLUSIVE=..][,INFINITY_DATE=..])} or {@code business(BUS_SNAPSHOT_DATE=..)}. */
