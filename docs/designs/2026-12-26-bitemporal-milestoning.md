@@ -132,6 +132,8 @@ changes: positions, ratings, limits, reference data.
 - **A view that keeps business dates** names its function's columns, the start or both. Its function gives the whole
   timeline at each refresh, or what changed where it reads `|incoming`. Its days come from its rows, never from the
   delivery it follows, whose day may be an old one put right.
+- **A view that names the start alone does not know that a key ended.** Over a dataset where one is deleted, it goes on
+  showing it: nothing in its rows says that it ended. Over a dataset with ends, name both dates. (Amended 2026-12-26.)
 - **Barriers and the trigger** do not change.
 
 ## Data products
