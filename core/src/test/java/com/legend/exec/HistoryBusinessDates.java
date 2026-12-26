@@ -33,8 +33,12 @@ abstract class HistoryBusinessDates {
     private static final String POSITION = "[ POSITION( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]";
 
     private HistoryLoads.Project of(String says, String datasets, String more) throws Exception {
-        return on.new Project(on.database(), List.of(new Declared("t::Feed", "Delta<" + HEADED + "> " + says + MODE, datasets)),
-                more);
+        return of("", "Delta", says, datasets, more);
+    }
+
+    private HistoryLoads.Project of(String tagged, String read, String says, String datasets, String more) throws Exception {
+        return on.new Project(on.database(), List.of(new Declared(tagged, "t::Feed", read + "<" + HEADED + "> " + says + MODE,
+                datasets)), more);
     }
 
     private static final String PERIODS = "|#I{t::Feed.POSITION}#->latest()->sort([~ID->ascending(), ~LAKE_FROM->ascending()])"
@@ -121,6 +125,11 @@ abstract class HistoryBusinessDates {
         return FIRST.plusDays(n).toString();
     }
 
+    /** A value as a file and an answer write it: 1 stands for one that is empty. */
+    private static String written(int value) {
+        return value == 1 ? "" : String.valueOf(value);
+    }
+
     /** What was last said of each day of a key: a value, or null where the key was said to be gone. */
     private static final class Said {
         private final Map<String, TreeMap<Integer, Integer>> of = new TreeMap<>();
@@ -146,7 +155,7 @@ abstract class HistoryBusinessDates {
                 turns.forEach((day, value) -> {
                     if (value != null) {
                         Integer next = turns.higherKey(day);
-                        all.add(key + "," + value + "," + day(day) + "," + (next == null ? "on" : day(next)));
+                        all.add(key + "," + written(value) + "," + day(day) + "," + (next == null ? "on" : day(next)));
                     }
                 });
             });
@@ -172,7 +181,7 @@ abstract class HistoryBusinessDates {
                 news.forEach((at, value) -> {
                     String[] of = at.split(",");
                     file.append(of[0]).append(',').append(day(Integer.parseInt(of[1]))).append(',').append(value == 0 ? ",Y"
-                            : value + ",N").append('\n');
+                            : written(value) + ",N").append('\n');
                     said.say(of[0], Integer.parseInt(of[1]), value == 0 ? null : value);
                 });
                 told.append(file);
@@ -428,5 +437,239 @@ abstract class HistoryBusinessDates {
     private static List<String> said(HistoryLoads.Project p, String day, @com.legend.base.Nullable String request, String rows)
             throws Exception {
         return p.sayingOf("POSITION", "{\"businessDate\": \"" + day + "\"}", request, rows);
+    }
+
+    // ---- everything that holds on a day
+
+    /** A file for an old day, sent again, changes that day alone; a key it has no row of ended that day. */
+    @Test
+    void aFileOfADayIsAllThatHoldsUntilTheNextDayLanded() throws Exception {
+        HistoryLoads.Project p = of("", "Snapshot", "businessTemporalField=AS_OF", POSITION, "");
+        String header = "ID,AS_OF,QTY\n";
+        assertEquals(List.of("POSITION,1,false,2,2,0,0"), p.load(null, "POSITION", header + "A,2026-11-02,100\nB,2026-11-02,50\n"));
+        assertEquals(List.of("A,100,2026-11-02,on", "B,50,2026-11-02,on"), known(p));
+        assertEquals(List.of("POSITION,2,false,1,0,1,0"), p.load(null, "POSITION", header + "A,2026-11-03,100\n"));
+        assertEquals(List.of("A,100,2026-11-02,on", "B,50,2026-11-02,2026-11-03"), known(p));
+        p.load(null, "POSITION", header + "A,2026-11-02,120\nB,2026-11-02,50\n");
+        assertEquals(List.of("A,120,2026-11-02,2026-11-03", "A,100,2026-11-03,on", "B,50,2026-11-02,2026-11-03"), known(p));
+        String none = refused(p, header);
+        assertTrue(none.contains("is empty, and only its rows say its day (AS_OF)"), none);
+        assertEquals(3, known(p).size());
+    }
+
+    /** An empty Monday, a full Tuesday, an empty Wednesday, and Tuesday's bytes again on Thursday, none with an id. */
+    @Test
+    void aDayWithNothingInItLandsAsAnyOther() throws Exception {
+        HistoryLoads.Project p = of("", "Snapshot", "batchAttributesType=t::Info businessTemporalField=businessDate",
+                "[ POSITION( ID: Varchar(8)[1], QTY: Int ) pk=[ ID ]; ]",
+                "###Pure\nClass t::Info { businessDate: StrictDate[1]; note: String[0..1]; }\n");
+        String header = "ID,QTY\n";
+        String full = header + "a,100\n";
+        String empty = assertThrows(RuntimeException.class, () -> said(p, "2026-11-02", null, header)).getMessage();
+        assertTrue(empty.contains("is empty: say that it may be"), empty);
+        assertEquals(List.of("POSITION,1,false,0,0,0,0"), mayBeEmpty(p, "2026-11-02", header));
+        assertEquals(List.of("POSITION,2,false,1,1,0,0"), said(p, "2026-11-03", null, full));
+        assertEquals(List.of("POSITION,3,false,0,0,1,0"), mayBeEmpty(p, "2026-11-04", header));
+        assertEquals(List.of("POSITION,4,false,1,1,0,0"), said(p, "2026-11-05", null, full));
+        assertEquals(List.of("a,100,2026-11-03,2026-11-04", "a,100,2026-11-05,on"), known(p));
+        assertEquals(List.of("POSITION,1,true,0,0,0,0"), mayBeEmpty(p, "2026-11-02", header), "Monday's again");
+        assertEquals(List.of("POSITION,3,true,0,0,1,0"), mayBeEmpty(p, "2026-11-04", header), "Wednesday's again");
+        said(p, "2026-11-02", null, header + "a,7\n");
+        assertEquals(List.of("a,7,2026-11-02,2026-11-03", "a,100,2026-11-03,2026-11-04", "a,100,2026-11-05,on"), known(p));
+        String old = assertThrows(RuntimeException.class, () -> mayBeEmpty(p, "2026-11-02", header)).getMessage();
+        assertTrue(old.contains("landed before, and its rows or how it is read have changed since"), old);
+    }
+
+    private static List<String> mayBeEmpty(HistoryLoads.Project p, String day, String rows) throws Exception {
+        return p.sayingOf("POSITION", "{\"businessDate\": \"" + day + "\"}", null, rows, "POSITION");
+    }
+
+    /** The least share to keep is asked of what was known of the file's day, not of any other. */
+    @Test
+    void theLeastShareToKeepIsAskedOfTheFilesDay() throws Exception {
+        HistoryLoads.Project p = of("{ lake::landing.keepAtLeast = '50%' } ", "Snapshot", "businessTemporalField=AS_OF", POSITION,
+                HistoryLoads.LANDING);
+        String header = "ID,AS_OF,QTY\n";
+        p.load(null, "POSITION", header + "A,2026-11-02,1\nB,2026-11-02,1\n");
+        p.load(null, "POSITION", header + "A,2026-11-03,1\nB,2026-11-03,1\nC,2026-11-03,1\nD,2026-11-03,1\nE,2026-11-03,1\n");
+        String small = refused(p, header + "A,2026-11-04,1\nB,2026-11-04,1\n");
+        assertTrue(small.contains("would leave 2 of the 5 rows"), small);
+        p.load(null, "POSITION", header + "A,2026-11-02,2\n");
+        assertEquals(List.of("A,2,2026-11-02,2026-11-03", "A,1,2026-11-03,on", "B,1,2026-11-03,on"), known(p).subList(0, 3));
+    }
+
+    /** Of whole timelines it is asked of the periods they leave, which are fewer than the file's rows where days are
+     *  joined. */
+    @Test
+    void theLeastShareToKeepIsAskedOfThePeriodsLeft() throws Exception {
+        HistoryLoads.Project p = of("{ lake::landing.keepAtLeast = '50%' } ", "TemporalSnapshot",
+                "businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline", POSITION, HistoryLoads.LANDING);
+        StringBuilder all = new StringBuilder("ID,AS_OF,QTY\n");
+        StringBuilder one = new StringBuilder(all);
+        for (int d = 0; d < 4; d++) {
+            one.append("a,").append(day(d)).append(",1\n");
+            for (String key : List.of("a", "b", "c", "d")) {
+                all.append(key).append(',').append(day(d)).append(",1\n");
+            }
+        }
+        p.load(null, "POSITION", all.toString());
+        assertEquals(4, known(p).size());
+        String small = refused(p, one.toString());
+        assertTrue(small.contains("would leave 1 of the 4 rows"), small);
+        assertEquals(4, known(p).size());
+    }
+
+    /** What was last said of each day of a partition: every key that holds then, with its value. */
+    private static final class Days {
+        private final Map<String, TreeMap<Integer, TreeMap<String, Integer>>> of = new TreeMap<>();
+
+        List<String> periods(boolean joined) {
+            List<String> all = new ArrayList<>();
+            of.values().forEach(days -> days.forEach((day, holds) -> holds.forEach((key, value) -> {
+                Map.Entry<Integer, TreeMap<String, Integer>> before = days.lowerEntry(day);
+                if (joined && before != null && value.equals(before.getValue().get(key))) {
+                    return;
+                }
+                Integer next = days.higherKey(day);
+                while (joined && next != null && value.equals(days.get(next).get(key))) {
+                    next = days.higherKey(next);
+                }
+                all.add(key + "," + written(value) + "," + day(day) + "," + (next == null ? "on" : day(next)));
+            })));
+            all.sort(null);
+            return all;
+        }
+    }
+
+    private void filesOfDaysInAnyOrder(boolean joined, boolean parted, int seed) throws Exception {
+        Random random = new Random(seed);
+        for (int run = 0; run < 2; run++) {
+            HistoryLoads.Project p = of("", "Snapshot", "businessTemporalField=AS_OF"
+                    + (joined ? "" : " coalesceTimelineMode=NonCoalesceTimeline"), PARTED.replace("PARTITION", parted
+                            ? "ingestPartitionColumns=[ P ]" : ""), "");
+            Days said = new Days();
+            List<List<String>> was = new ArrayList<>();
+            StringBuilder told = new StringBuilder();
+            for (int batch = 1; batch <= 8; batch++) {
+                StringBuilder file = new StringBuilder("P,ID,AS_OF,QTY\n");
+                for (int i = 0; i < 1 + random.nextInt(2); i++) {
+                    int day = random.nextInt(6);
+                    String part = random.nextBoolean() ? "x" : "y";
+                    TreeMap<Integer, TreeMap<String, Integer>> days = said.of.computeIfAbsent(parted ? part : "", k -> new TreeMap<>());
+                    if (i == 1 && file.indexOf(day(day)) > 0) {
+                        continue;
+                    }
+                    TreeMap<String, Integer> holds = new TreeMap<>();
+                    for (String key : List.of(part + "a", part + "b", part + "c")) {
+                        if (random.nextInt(3) > 0 || holds.isEmpty() && key.endsWith("c")) {
+                            holds.put(key, 1 + random.nextInt(3));
+                        }
+                    }
+                    days.put(day, holds);
+                    holds.forEach((key, value) -> file.append(part).append(',').append(key).append(',').append(day(day)).append(
+                            ',').append(written(value)).append('\n'));
+                }
+                told.append(file);
+                landsAs(p, "r" + batch, file.toString(), said.periods(joined), was, told + "of seed " + seed);
+            }
+            asKnownThen(p, was);
+        }
+    }
+
+    private static final String PARTED = "[ POSITION( P: Varchar(8)[1], ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY: Int )"
+            + " pk=[ P, ID ] PARTITION; ]";
+
+    /** {@code file} leaves {@code periods}, and landed again under another id adds and closes none. */
+    private static void landsAs(HistoryLoads.Project p, String id, String file, List<String> periods, List<List<String>> was,
+            String told) throws Exception {
+        p.load(id, "POSITION", file);
+        List<String> now = known(p).stream().sorted().toList();
+        assertEquals(periods, now, told);
+        String rows = "SELECT count(*), max(lake_in_id), count(CASE WHEN lake_out_id = 999999999 THEN 1 END) FROM position";
+        List<String> before = p.rows(rows);
+        p.load(id + "-again", "POSITION", file);
+        assertEquals(before, p.rows(rows), "said again, " + told);
+        was.add(now);
+        was.add(now);
+    }
+
+    private static void asKnownThen(HistoryLoads.Project p, List<List<String>> was) throws Exception {
+        for (int batch = 1; batch <= was.size(); batch += 3) {
+            assertEquals(was.get(batch - 1), days(p.query(PERIODS.replace("->latest()", "->forVectorJSON('{\"t__Feed\":"
+                    + " {\"batchId\": " + batch + "}}')"))).stream().sorted().toList(), "as known at batch " + batch);
+        }
+    }
+
+    @Test
+    void filesOfDaysInAnyOrderLeaveWhatWasLastSaidOfEachDay() throws Exception {
+        filesOfDaysInAnyOrder(true, false, 3);
+        filesOfDaysInAnyOrder(true, true, 4);
+        filesOfDaysInAnyOrder(false, true, 5);
+    }
+
+    // ---- everything, on every day
+
+    /** A file of whole timelines is all there is of each partition it has a row of, or of the table. */
+    private void wholeTimelines(String dates, boolean joined, boolean parted, int seed) throws Exception {
+        Random random = new Random(seed);
+        boolean written = !dates.startsWith("business");
+        HistoryLoads.Project p = of("", "TemporalSnapshot", dates, PARTED.replace("PARTITION", parted
+                ? "ingestPartitionColumns=[ P ]" : "").replace("AS_OF: StrictDate[1]", written
+                        ? "AS_OF: StrictDate[1], UNTIL: StrictDate" : "AS_OF: StrictDate[1]"), "");
+        Map<String, List<String>> kept = new TreeMap<>();
+        List<List<String>> was = new ArrayList<>();
+        StringBuilder told = new StringBuilder();
+        for (int batch = 1; batch <= 8; batch++) {
+            StringBuilder file = new StringBuilder(written ? "P,ID,AS_OF,UNTIL,QTY\n" : "P,ID,AS_OF,QTY\n");
+            if (!parted) {
+                kept.clear();
+            }
+            for (String part : random.nextInt(3) == 0 ? List.of("x", "y") : List.of(random.nextBoolean() ? "x" : "y")) {
+                List<String> its = new ArrayList<>();
+                for (String key : List.of(part + "a", part + "b")) {
+                    TreeMap<Integer, Integer> starts = new TreeMap<>();
+                    for (int i = 0; i < (key.endsWith("a") ? 1 : 0) + random.nextInt(3); i++) {
+                        starts.put(random.nextInt(6), 1 + random.nextInt(3));
+                    }
+                    Integer last = null;
+                    for (Map.Entry<Integer, Integer> e : starts.entrySet()) {
+                        Integer next = starts.higherKey(e.getKey());
+                        boolean open = written && random.nextInt(3) == 0;
+                        Integer until = open && next == null ? null : written ? Integer.valueOf(e.getKey() + 1) : next;
+                        file.append(part).append(',').append(key).append(',').append(day(e.getKey()));
+                        if (written) {
+                            file.append(',').append(until == null ? "" : day(until));
+                        }
+                        file.append(',').append(written(e.getValue())).append('\n');
+                        if (!joined || !e.getValue().equals(last)) {
+                            while (joined && until != null && e.getValue().equals(starts.get(until))) {
+                                until = starts.higherKey(until);
+                            }
+                            its.add(key + "," + written(e.getValue()) + "," + day(e.getKey()) + "," + (until == null ? "on" : day(until)));
+                        }
+                        last = e.getValue();
+                    }
+                }
+                kept.put(part, its);
+            }
+            told.append(file);
+            landsAs(p, "r" + batch, file.toString(), kept.values().stream().flatMap(List::stream).sorted().toList(), was,
+                    told + "of seed " + seed);
+        }
+        asKnownThen(p, was);
+    }
+
+    @Test
+    void aFileOfWholeTimelinesIsAllThereIs() throws Exception {
+        wholeTimelines("businessTemporalField=AS_OF", false, true, 6);
+        wholeTimelines("businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline", true, false, 7);
+        wholeTimelines("temporalPassThrough=TemporalPassThrough(lakeFrom='AS_OF', lakeThru='UNTIL')", false, true, 8);
+        HistoryLoads.Project p = of("", "TemporalSnapshot", "businessTemporalField=AS_OF", POSITION, "");
+        String file = "ID,AS_OF,QTY\na,2026-11-01,100\na,2026-11-05,120\n";
+        assertEquals(List.of("POSITION,1,false,2,2,0,0"), p.load(null, "POSITION", file));
+        assertEquals(List.of("POSITION,2,false,1,1,0,2"), p.load(null, "POSITION", "ID,AS_OF,QTY\nb,2026-11-03,5\n"));
+        String old = refused(p, file);
+        assertTrue(old.contains("landed before, and its rows or how it is read have changed since"), old);
+        assertTrue(refused(p, "ID,AS_OF,QTY\n").contains("is empty: say that it may be"));
     }
 }

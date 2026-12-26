@@ -562,7 +562,7 @@ public final class HistoryPlanner {
             // its key and its write mode, which its table was made with, then what a refresh alone reads
             List<Object> landed = new ArrayList<>(List.of(d.primaryKey(), mode, d.ingestPartitionColumns()));
             if (!incremental[0]) {
-                Change.Milestoned snapshot = Change.Milestoned.snapshot(view.ingest(), d, mayBeEmpty);
+                Change.Milestoned snapshot = Change.Milestoned.snapshot(view.ingest(), d, mayBeEmpty, null);
                 landed.add(snapshot.overwrite());
                 change = snapshot;
             } else {
@@ -780,8 +780,13 @@ public final class HistoryPlanner {
             Change.Milestoned m = (Change.Milestoned) change;
             Dated dated = Objects.requireNonNull(m.dated());
             boolean asWritten = dated.holds().thru() != null;
+            boolean keepsDays = switch (dated.says()) {
+                case CHANGES -> !asWritten;
+                case DAYS -> true;
+                case EVERYTHING -> false;
+            };
             return new Timeline(Batch.kept(this), name, Batch.read(Batch.temporary(staged, List.of()), "s"), own(), key(),
-                    dated.holds(), dated.day(), m.deletes(), asWritten ? null : Batch.said(table));
+                    dated.holds(), dated.day(), m.deletes(), keepsDays ? Batch.said(table) : null, dated.says(), scope(m));
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
@@ -847,8 +852,8 @@ public final class HistoryPlanner {
             }
             Dated dated = m.dated();
             if (dated != null) {
-                read.add(Arrays.asList("dated", dated.holds().from(), dated.holds().thru(), dated.holds().joined(),
-                        dated.holds().never()));
+                read.add(Arrays.asList("dated", dated.says().name(), dated.holds().from(), dated.holds().thru(),
+                        dated.holds().joined(), dated.holds().never()));
             }
             if (cleaning.any()) {
                 read.add(Arrays.asList("cleaned", cleaning.alike(), cleaning.version(), cleaning.increasing(),
@@ -924,8 +929,8 @@ public final class HistoryPlanner {
     }
 
     /** How a dataset's rows say the dates they hold for, and the {@code day} its delivery says they are of where they say
-     *  none. */
-    private record Dated(IngestDefinition.BusinessDates holds, @Nullable String day) {
+     *  none. {@code says}: what a file is of its table. */
+    private record Dated(IngestDefinition.BusinessDates holds, @Nullable String day, Timeline.Says says) {
     }
 
     private static @Nullable Dated dated(IngestDefinition ingest, Protocol.PIngestDataset d, @Nullable BatchDocument document) {
@@ -933,15 +938,20 @@ public final class HistoryPlanner {
             return null;
         }
         IngestDefinition.BusinessDates holds = ingest.businessDates(d);
+        Timeline.Says says = switch (Objects.requireNonNull(ingest.ingest().readMode()).kind()) {
+            case "Snapshot" -> Timeline.Says.DAYS;
+            case "TemporalSnapshot" -> Timeline.Says.EVERYTHING;
+            default -> Timeline.Says.CHANGES;
+        };
         if (!holds.ofTheBatch()) {
-            return new Dated(holds, null);
+            return new Dated(holds, null, says);
         }
         if (document == null) {
             throw new IllegalArgumentException("a load of " + ingest.qualifiedName() + " says no day: the rows of " + d.name()
                     + " are of the " + holds.from() + " of the batch attributes given with it, as {\"" + holds.from()
                     + "\": \"2026-11-05\"}");
         }
-        return new Dated(holds, ((Json.Str) ((Json.Obj) Json.parse(document.text())).get(holds.from())).value());
+        return new Dated(holds, ((Json.Str) ((Json.Obj) Json.parse(document.text())).get(holds.from())).value(), says);
     }
 
     /** What a batch does to the rows its table keeps. */
@@ -975,11 +985,12 @@ public final class HistoryPlanner {
 
             /** A snapshot of {@code d}, all there is within each of its partitions. {@code told}: this one may leave no row,
              *  or fewer than its ingest keeps, whatever the ingest says of others. */
-            static Milestoned snapshot(IngestDefinition ingest, Protocol.PIngestDataset d, boolean told) {
+            static Milestoned snapshot(IngestDefinition ingest, Protocol.PIngestDataset d, boolean told,
+                    @Nullable Dated dated) {
                 Integer keeps = told ? Integer.valueOf(0) : ingest.keepsAtLeast(d);
                 return new Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), d.preprocessors().stream()
                         .anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, keeps != null && keeps == 0,
-                        keeps == null ? 0 : keeps, null);
+                        keeps == null ? 0 : keeps, dated);
             }
 
             /** What says only what changed, each row told by the key of {@code d}. */
@@ -997,7 +1008,7 @@ public final class HistoryPlanner {
             return new Change.Append();
         }
         Protocol.PIngestReadMode read = Objects.requireNonNull(ingest.ingest().readMode());
-        return snapshot(read) ? Change.Milestoned.snapshot(ingest, d, mayBeEmpty)
+        return snapshot(read) ? Change.Milestoned.snapshot(ingest, d, mayBeEmpty, dated)
                 : Change.Milestoned.delta(d, read.deleteIndicator(), dated);
     }
 
@@ -1006,7 +1017,7 @@ public final class HistoryPlanner {
     }
 
     private static boolean snapshot(Protocol.PIngestReadMode read) {
-        return read.kind().equals("Snapshot");
+        return !read.kind().equals("Delta");
     }
 
     /** Whether lite lands batches on a database of {@code type}. */
@@ -1048,10 +1059,6 @@ public final class HistoryPlanner {
         if (ingest.keepsBusinessDates(d)) {
             if (!landingOn(type).keepsBusinessDates()) {
                 return "keeps business dates, which lite does not land on a " + type + " database";
-            }
-            if (!read.kind().equals("Delta")) {
-                return "keeps business dates and is read from a " + read.kind() + ", which lite does not land yet: its changes"
-                        + " are a Delta";
             }
         }
         String none = landingOn(type).noParquet();
@@ -1411,6 +1418,12 @@ public final class HistoryPlanner {
         /** {@code l}'s snapshot has no rows, and was not said to have none; one whose ingest keeps a share of its rows is asked
          *  by {@link #keep}. */
         final Stream<SqlExpr.Case.When> empty(Landing l) {
+            Dated dated = l.dated();
+            if (dated != null && dated.says() == Timeline.Says.DAYS && dated.day() == null && l.timeline().scope().isEmpty()) {
+                return Stream.of(new SqlExpr.Case.When(and(numbered(), not(new SqlExpr.Exists(select(staged(l), null, List.of(
+                        one()))))), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_EMPTY, List.of(text(
+                                l.table().table()), text(dated.holds().from()))))));
+            }
             return !(l.change() instanceof Change.Milestoned m) || m.mayBeEmpty() || m.keeps() > 0 ? Stream.of()
                     : Stream.of(new SqlExpr.Case.When(and(numbered(), not(new SqlExpr.Exists(select(staged(l), null, List.of(
                             one()))))), isEmpty(l)));
@@ -1436,8 +1449,14 @@ public final class HistoryPlanner {
             said.addAll(List.of(leaves, has));
             SqlExpr small = SqlExpr.Call.of(SqlFn.LESS, SqlExpr.Call.of(SqlFn.TIMES, leaves, new SqlExpr.IntLit(100)),
                     SqlExpr.Call.of(SqlFn.TIMES, has, new SqlExpr.IntLit(m.keeps())));
-            ask(select(cross(tally("c", staged(l), null, List.of(counted("n"))), tally("k", read(kept(l), "t"), inScope(l, m,
-                    openBefore(l)), List.of(counted("n")))), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
+            // a file of a day is asked of what is known of its day; any other, of all there is now
+            Dated dated = l.dated();
+            SqlSource left = dated != null && dated.says() == Timeline.Says.EVERYTHING ? l.timeline().periodsOfTheFile(null)
+                    : staged(l);
+            SqlSource kept = dated != null && dated.says() == Timeline.Says.DAYS
+                    ? tally("k", l.timeline().holding(), null, List.of(counted("n")))
+                    : tally("k", read(kept(l), "t"), inScope(l, m, openBefore(l)), List.of(counted("n")));
+            ask(select(cross(tally("c", left, null, List.of(counted("n"))), kept), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
                             new SqlExpr.Case(List.of(new SqlExpr.Case.When(small, SqlExpr.Call.of(SqlFn.ERROR,
                                     new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_TOO_SMALL, said))), new SqlExpr.Case.When(
                                             EqSame.ofThePlansOwn(leaves, none()), isEmpty(l))), null, SqlExpr.Reason.RAISE)))));
@@ -2308,7 +2327,7 @@ public final class HistoryPlanner {
             if (asWritten && timeline.holds().checked()) {
                 refuse(List.of(new SqlExpr.Case.When(timeline.overlap(changed), raised(RaiseKind.FILE_PERIODS_OVERLAP, l))));
             }
-            SqlDml says = timeline.says(beside(staged(l)), number());
+            SqlDml says = timeline.says(this::beside, number());
             if (says != null) {
                 write(says);
             }

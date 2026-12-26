@@ -115,7 +115,8 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
   delivery's own id, so the same file again for another day is a new delivery: an empty Monday, a full Tuesday and an
   empty Wednesday all land.
 - **With partitions** a full file is everything within each partition it has a row of. Another desk's rows and days are
-  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`).
+  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`). With
+  no partitions, an empty file whose rows alone would say its day is refused.
 - **A day on which nothing changed** adds no row, from a file of a day. Among changes, each row sent keeps its own.
   `coalesceTimelineMode` says otherwise for either.
 - **The least share to keep** (`keepAtLeast`) is asked of a file's day: its rows against those known for that day
@@ -201,9 +202,9 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
   it; and a row that comes in after its own delete would never end. It is only ever added to, by one more `INSERT`, and
   whoever loads is granted it as `batch_metadata`.
 - **One way for a table's whole life.** `batch_metadata` keeps how a dataset's files say their dates, and a file is refused
-  by name once the model says another way: each way remembers only what it needs, so going on would lose days without a
-  word. The dataset is then landed under another name. (Amended 2026-12-26, in step 2's review, which found three such
-  losses.)
+  by name once the model says another way (its read mode, its partitions, days joined or not, one date or both): each
+  way remembers only what it needs, so going on would lose days without a word. The dataset is then landed under
+  another name. (Amended 2026-12-26, in step 2's review, which found three such losses.)
 
 **Tried by hand,** with scratch statements of this shape. Random batches, each held to an answer worked out day by day
 in Python, every earlier batch read again after each: changes and files of days, 7,539 batches on DuckDB, 1,514 on
@@ -239,6 +240,11 @@ Postgres, 100 thousand rows into 10 million: 9 to 10 s a new day and 8 s correct
 million into 99 million: **19 s a new day and 14 s corrections, where today's takes 11**. That stays slower because a new
 day writes two rows a key, the old one with its end and the new one, and DuckDB writes each new row into the table's
 primary key: about 8 of the 19 seconds, 0.1 without the key. One day of it is read in 0.4 s and 0.1 s.
+
+**As built in step 3** (amended 2026-12-26), 1% of the file changed, beside today's full file of as many rows, 1%
+changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 10 and
+11 s on DuckDB where today's takes 6. One desk's whole timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on
+DuckDB.
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.

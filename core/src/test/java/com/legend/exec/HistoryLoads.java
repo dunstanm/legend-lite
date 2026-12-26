@@ -261,21 +261,21 @@ abstract class HistoryLoads {
 
         List<String> saying(String ingest, @com.legend.base.Nullable String attributes, String request, String rows)
                 throws IOException {
-            return sayingOf(ingest, "T", attributes, request, rows);
+            return sayingFor(ingest, "T", attributes, request, rows);
         }
 
         /** {@link #saying}, of {@code rows} for {@code dataset} of the project's first ingest. */
         List<String> sayingOf(String dataset, @com.legend.base.Nullable String attributes,
-                @com.legend.base.Nullable String request, String rows) throws IOException {
-            return sayingOf(ingest, dataset, attributes, request, rows);
+                @com.legend.base.Nullable String request, String rows, String... mayBeEmpty) throws IOException {
+            return sayingFor(ingest, dataset, attributes, request, rows, mayBeEmpty);
         }
 
-        private List<String> sayingOf(String ingest, String dataset, @com.legend.base.Nullable String attributes,
-                @com.legend.base.Nullable String request, String rows) throws IOException {
+        private List<String> sayingFor(String ingest, String dataset, @com.legend.base.Nullable String attributes,
+                @com.legend.base.Nullable String request, String rows, String... mayBeEmpty) throws IOException {
             Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows, encoding);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
             return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of(dataset, new DatasetFile.Handed(ref)),
-                    Set.of(), request, attributes == null ? null : com.legend.json.Json.parseObject(attributes))), Map.of(
+                    Set.of(mayBeEmpty), request, attributes == null ? null : com.legend.json.Json.parseObject(attributes))), Map.of(
                             ref.digest(), file), environment()).run(new RunControl());
         }
 
