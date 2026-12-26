@@ -1080,6 +1080,7 @@
    "targets": [
     "//core:guardrails_edge",
     "//datacube:browser_history_test",
+    "//datacube:kerberos_datacube_test",
     "//datacube:cypher_spike_test",
     "//datacube:desk_model_test",
     "//datacube:drill_test",
@@ -1243,6 +1244,7 @@
     "//engine-client:model_data_test",
     "//engine-client:out_of_stack_test",
     "//engine-client:plan_runner_test",
+    "//engine-client:server_deployment_test",
     "//engine-client:snowflake_commands_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
@@ -1494,6 +1496,8 @@
     "//python:notebook_test",
     "//python:planned_test",
     "//python:queries_postgres_test",
+    "//python:server_kerberos_test",
+    "//python:server_test",
     "//python:queries_test",
     "//python:tools_build_test",
     "//python:ts_builder_test",
@@ -1539,6 +1543,7 @@
  "lanes": {
   "browser": [
    "//datacube:browser_history_test",
+   "//datacube:kerberos_datacube_test",
    "//datacube:run_stress_test",
    "//datacube:verify_charts_test",
    "//datacube:verify_class_test",
@@ -2399,6 +2404,7 @@
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",
    "//engine-client:snap_test",
+   "//engine-client:server_deployment_test",
    "//engine-client:snowflake_commands_test",
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
@@ -2446,6 +2452,8 @@
    "//python:notebook_test",
    "//python:planned_test",
    "//python:queries_postgres_test",
+   "//python:server_kerberos_test",
+   "//python:server_test",
    "//python:queries_test",
    "//python:tools_build_test",
    "//python:ts_builder_test",
@@ -2459,6 +2467,7 @@
   ]
  },
  "unmeasured": [
-  "//datacube:browser_history_test"
+  "//datacube:browser_history_test",
+  "//datacube:kerberos_datacube_test"
  ]
 }

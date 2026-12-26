@@ -20,16 +20,19 @@ import { writesModels, type ModelWriter } from '../model-writer.ts';
 import type { ModelOptions } from '../planner.ts';
 import { PlanThenRun } from '../runner.ts';
 import type { ModelEngines, RuntimeEngines } from '../runtime-engines.ts';
+import type { PageWarehouses } from '../warehouse-grids.ts';
 import { forgetUpload, ingestFile, mountRemoteView, type DuckDbFiles } from '../upload.ts';
 import { browserBasics, tabTitle } from './browser-basics.ts';
 import { browserPages } from './browser-pages.ts';
 import type {
   DatabaseService,
   GridRows,
+  LocalEngine,
   ModelHomeService,
   ModelWriting,
   PlaneService,
   QueryService,
+  Roads,
   Services,
   WarehouseService,
 } from '../app/services.ts';
@@ -63,7 +66,10 @@ export interface TabPlanner {
 
 /** What the tab's deployment says (demo/page-config.ts `PageConfig`): its servers, its store, its projects, its depot. */
 export interface TabConfig {
+  readonly legendLite: string;
   readonly warehouse: string;
+  /** The road each database outside the page goes by, where it says (page-config.ts `roads`). */
+  readonly roads: Readonly<Record<string, string>>;
   readonly queryStore: string;
   readonly user: string;
   /** The model home: where every project is found (docs/ONE_CONNECTION_DESK_2026_10_28.md D5), the site's released
@@ -110,7 +116,9 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       historyKeeper = undefined;
       throw e;
     }));
-  const engines = tabEngines(o, histories);
+  const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads };
+  const warehouse = warehouseService(config, o.location);
+  const engines = tabEngines(o, histories, roads, warehouse);
   return {
     engine: {
       plane: o.plane,
@@ -118,7 +126,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       // the page's own planner reads a saved query and its project's model -- and with it what each runtime runs on
       reading: {
         parse: (text) => o.planner.planner.parse(text), elements: (text, kinds) => engines.elements(text, kinds),
-        project: o.planner.module,
+        project: o.planner.module, roads,
         // a series' #TS text: legend-lite's module, beside whichever planner the page chose (the one reader, A3)
         tsItem: (text) => o.planner.tsItem(text),
       },
@@ -135,7 +143,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
         // first saved query a page opens by name, never with the grid's start
         projects: () => (projectKeeper ??= lazily(() => import('../../../engine-client/src/doors/project-data.ts')).then(({ ProjectDoor: Keeper }) =>
           new Keeper(inTab, o.planner.projects))),
-        commands: async (model, deployment) => (await histories()).commands(model, deployment),
+        commands: engines.commands,
         engine: o.duckdb.engine,
         live: engines.live,
       },
@@ -144,7 +152,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
     pages: browserPages(storeRules),
     queries: queryService(config, storeRules),
     ...(modelHome ? { modelHome } : {}),
-    warehouse: warehouseService(config, o.location),
+    warehouse,
     browser: {
       ...browserBasics,
       address: () => o.location.href,
@@ -160,15 +168,16 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * reads its models: a model's elements read by the page's compiler once for the model read latest (the trading desk's
  * 2.3 MB: every saved query of its project asks for them) and, from them, what each of its runtimes runs on, kept for
  * every model read (runtime-engines.ts: a chunk of its own, fetched with the first model read). A runtime on a
- * Deephaven server runs there; one a source has made live in this tab (`live.serve`) follows the live engine; any other
+ * Deephaven server runs there; one on a database outside the page goes by the page's road to it; one a source has made live in this tab (`live.serve`) follows the live engine; any other
  * is planned here and run on this tab's DuckDB -- a model the page has not read among them, which is one the page wrote
  * itself (a file's, a join's, a flow's), on the tab's DuckDB as its connection says. A runtime's options (`how`: a saved
  * query's mapping and enumerations) reach the tab's planner; the live engines' planners hold the model as their
  * source's start or the server's first grid held it (as before step 5).
  */
-function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>): {
+function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>, roads: Roads, warehouse: PageWarehouses): {
   elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
+  commands: LocalEngine['commands'];
   readonly live: { serve(source: LiveSource): void };
 } {
   let latest: { readonly model: string; readonly reads: Map<string, Promise<unknown[]>> } | undefined;
@@ -179,7 +188,7 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
     const [elements, at] = await Promise.all([o.planner.models.elements(model, kinds),
       engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
         new m.RuntimeEngines({
-          module: o.planner.module, vault: o.config.vault, served, histories,
+          module: o.planner.module, vault: o.config.vault, served, histories, roads, warehouse,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
         }))]);
     known.set(model, await at.read(elements));
@@ -201,9 +210,10 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
     // its runtimes run on is the model's, the library adding none
     rows: (model, runtime, how) => {
       const of = how?.overLibrary?.model ?? model;
-      const on = known.get(of)?.(of, runtime);
+      const on = known.get(of)?.rows(of, runtime, how);
       return on?.runner ? on : { planner: o.planner.models.another(model, runtime, how), engine: on?.engine ?? o.duckdb.engine };
     },
+    commands: async (model, deployment) => known.get(model)?.commands(model, deployment),
     live: {
       serve: (source) => {
         for (const on of source.on) {
@@ -285,7 +295,7 @@ function depotHome(depot: { readonly sdlc: string; readonly releases?: string },
  *  to -- a convenience kept in this browser only; storage may be refused. */
 const REMEMBERED = 'datacube.warehouse.url';
 
-function warehouseService(config: TabConfig, location: { readonly href: string }): WarehouseService {
+function warehouseService(config: TabConfig, location: { readonly href: string }): WarehouseService & PageWarehouses {
   // THE WAREHOUSE'S DRIVER AND ITS API: the driver (engine-client's warehouse.ts, through its door, doors/warehouse.ts:
   // the C5-T last round's T1) and the one binding (vendor/warehouse/, docs/ONE_PLATFORM_PROGRAM_2026_10_12.md C3), both
   // fetched at the first sign-in (a load that failed is tried again at the next): a page that never signs in to a
@@ -316,6 +326,7 @@ function warehouseService(config: TabConfig, location: { readonly href: string }
         // storage refused: not remembered, nothing else changes
       }
     },
+    signedIn: () => ready?.signedIn(),
     connect: async (url, user, password) => (await loaded()).connect(url, user, password),
     signInWithKey: async (key) => {
       if (!config.warehouse) throw new Error('this page was not served by a warehouse: its config.json names none');

@@ -14,6 +14,14 @@ from ._planned import Database, Postgres, Snowflake, connect
 from ._runs import LoadRefused
 
 
+def one_road(opens: Callable[[], Any] | None) -> None:
+    """Refused where a run is given lite's server and a connection of its own too."""
+    if opens is not None:
+        raise ValueError(
+            "a run goes through lite's server (server=) or on a connection its caller opens (opens=): give one"
+        )
+
+
 def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Database:
     """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``."""
     kind, at = connection["databaseType"], connection["specification"]

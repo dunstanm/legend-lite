@@ -48,6 +48,12 @@ export interface PageConfig {
    * space's default (D2): what a page written here (an example: the trading desk) runs on. Empty: every default.
    */
   readonly contexts: Readonly<Record<string, string>>;
+  /**
+   * The road a grid's queries take to a database outside the page, by the database's name: `{"Postgres": "server"}`, by
+   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse. A database it does not name goes by the only one
+   * the page has; one that fails is said, and the other never taken in its place (src/roads.ts).
+   */
+  readonly roads: Readonly<Record<string, string>>;
 }
 
 export interface DepotConfig {
@@ -58,11 +64,11 @@ export interface DepotConfig {
 }
 
 const EMPTY: PageConfig = {
-  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', vault: {}, contexts: {},
+  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', vault: {}, contexts: {}, roads: {},
 };
 
 
-/** A JSON object of texts (`vault`, `contexts`): an entry whose value is not a text is left out, not guessed at. */
+/** A JSON object of texts (`vault`, `contexts`, `roads`): an entry whose value is not a text is left out, not guessed at. */
 function textsByName(v: unknown): Record<string, string> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
   return Object.fromEntries(Object.entries(v).map(([k, t]) => [k, text(t)] as const).filter(([, t]) => t !== ''));
@@ -100,7 +106,7 @@ export async function pageConfig(location: Location = window.location): Promise<
         legendLite: text(raw['legendLite']), legendEngine: text(raw['legendEngine']), warehouse: text(raw['warehouse']),
         queryStore: text(raw['queryStore']), user: text(raw['user']),
         vendor: text(raw['vendor']) || EMPTY.vendor,
-        vault: textsByName(raw['vault']), contexts: textsByName(raw['contexts']),
+        vault: textsByName(raw['vault']), contexts: textsByName(raw['contexts']), roads: textsByName(raw['roads']),
         ...(byName ? { depot: byName } : {}),
       };
     }
@@ -117,6 +123,7 @@ export async function pageConfig(location: Location = window.location): Promise<
     vendor: file.vendor,
     vault: file.vault,
     contexts: file.contexts,
+    roads: file.roads,
     ...(file.depot ? { depot: file.depot } : {}),
   };
 }
