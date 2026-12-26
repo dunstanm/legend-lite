@@ -662,7 +662,7 @@ final class ResolvedSet implements Resolved {
                     read = MappingNormalizer.directCondition(filter, db, mainDb,
                             MappingNormalizer.canonicalTable(main.table()), md, model);
                 } catch (NotImplementedException e) {
-                    gap = e;    // the set's view has no column for one the filter reads
+                    gap = e;    // raised where the set is written
                 }
             }
             List<Chain> joins = new ArrayList<>();

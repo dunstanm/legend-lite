@@ -12,6 +12,7 @@ public enum CatalogFeature {
     BINDING("a9-binding-transformer"),
     DATED_NAVIGATION("m3-dated-navigation"),
     DYNAFUNCTION("a3-dynafunction"),
+    FILTER("b2-filter"),
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),
     M2M_COMPLEX_PROPERTY("m5-m2m-complex-property-passthrough"),
