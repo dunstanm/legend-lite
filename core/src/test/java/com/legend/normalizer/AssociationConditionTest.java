@@ -134,6 +134,64 @@ class AssociationConditionTest {
         }
     }
 
+    /** A model whose condition reads what binds {@code k} outside it: a property's body, by itself and beside a
+     *  let, and a line of the set. */
+    private static final String BOUND_OUTSIDE = """
+            ###Pure
+            Class m::X { name: String[0..1]; fk: Integer[0..1]; }
+            Class m::P
+            {
+              name: String[0..1];
+              fk: Integer[0..1];
+              near() { if([1, 2]->exists(k|$k == $this.fk), |1, |2) }: Integer[1];
+              nearer()
+              {
+                if($this.fk == 1, |let x = $this.fk->toOne(); if([1, 2]->exists(k|$k == $x), |1, |2);, |3)
+              }: Integer[1];
+            }
+            Class m::F { legal: String[0..1]; id: Integer[0..1]; }
+            Association m::A { firm: m::F[0..1]; staff: m::P[*]; }
+            function m::rows(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::DB.P}# }
+            ###Relational
+            Database m::DB
+            (
+              Table P (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), FK INTEGER)
+              Table F (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(10))
+            )
+            ###Mapping
+            Mapping m::M
+            (
+              *m::X[x]: Relational { ~mainTable [m::DB] P  name: [m::DB] P.NAME, fk: [m::DB] P.FK }
+              *m::P[p]: Pure { ~src m::X  name: $src.name, fk: if([1, 2]->exists(k|$k == $src.fk), |1, |2) }
+              *m::F[f]: Relational { ~mainTable [m::DB] F  legal: [m::DB] F.LEGAL, id: [m::DB] F.ID }
+              m::A: XStore { firm[p, f]: $this.fk == $that.id }
+            )
+            ###Connection
+            RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
+            """;
+
+    /** Nor is a name that a property's body or a line of its set binds. */
+    @Test
+    void aConditionAnswersTheSameWhateverIsBoundInWhatItReads() {
+        String instances = "Pure { ~src m::X  name: $src.name, fk: if([1, 2]->exists(k|$k == $src.fk), |1, |2) }";
+        for (String set : List.of(instances,
+                "Relational { ~mainTable [m::DB] P  name: concat([m::DB] P.NAME, 'x'), fk: [m::DB] P.FK }",
+                "Relational { ~mainTable [m::DB] P  name: [m::DB] P.NAME, fk: [m::DB] P.FK }",
+                "Relation { ~func m::rows__Relation_1_  name: NAME, fk: if([1, 2]->exists(k|$k == $src.FK), |1, |2) }")) {
+            for (String read : List.of("$this.fk", "$this.near()", "$this.nearer()")) {
+                String model = BOUND_OUTSIDE.replace(instances, set).replace("$this.fk == $that", read + " == $that");
+                String plan = planOf(model);
+                for (String own : List.of("srcRow", "tgtRow", "_mj0", "a")) {
+                    assertEquals(named(plan, "k"),
+                            named(planOf(model.replace("$k", "$" + own).replace("(k|", "(" + own + "|")), own),
+                            read + " over " + set + ", for " + own);
+                }
+            }
+        }
+    }
+
     /** {@code plan} without the name {@code own} of a function's parameter. */
     private static String named(String plan, String own) {
         return plan.replaceAll("(?<![\\w.])" + own + "(?!\\w)", "its own");
@@ -190,7 +248,11 @@ class AssociationConditionTest {
     }
 
     private static String plan(String name, String association) {
-        return String.valueOf(Compiler.query(Compiler.compileModel(model(name, association)),
+        return planOf(model(name, association));
+    }
+
+    private static String planOf(String model) {
+        return String.valueOf(Compiler.query(Compiler.compileModel(model),
                 "|m::P.all()->project(~[l: p|$p.firm.legal])->from(m::M, m::RT)").plan("m::RT").sql());
     }
 }

@@ -45,7 +45,9 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
 # a file the database reads where it is
 # 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (``_raised``)
-PLAN_VERSION = 69
+# 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may say that it asks nothing of its
+# session; a session here is set up before it all the same
+PLAN_VERSION = 70
 
 
 class LoadRefused(ValueError):

@@ -167,6 +167,14 @@ class EdgeOnlyDataTest {
             // that every place stands inside its bytes and apart: a product use, so no row.)
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Read#identity: by none",
                     "RULED (2026-12-19, phase 5 of the Deephaven landing, its first unit; the user, 2026-12-19, its one new piece of plan data put to them, \"5 yes for reads\"): a Deephaven request's reads of a table its session holds, read by the tab's session from the phase's unit 2; no Java session yet"),
+            // WHAT A STATEMENT THAT GOES ALONE IS SENT BESIDE (2026-12-26, plan JSON v70,
+            // docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day: "Lite's plan says which of the
+            // other nine its own SQL depends on, and a query that depends on none is sent alone"): the settings a request
+            // gives beside a statement that asks nothing of its session. Its one reader is the page's, TypeScript
+            // (engine-client/src/plan-runner.ts wholePlan), which sends Snowflake's HTTPS API a request that is a session
+            // of its own; a Java session is set up once and passes it by.
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#alone: by none",
+                    "RULED (2026-12-26, step 1 of docs/designs/2026-12-26-query-from-anywhere.md; the user, 2026-12-26: \"do the fast version without the settings\"): a statement that goes alone, read by a page's sender; no Java host sends a request that is a session of its own"),
             // the user's pending proposal A
             Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#tree: by none",
                     "RULED_PENDING (2026-11-18): the user's proposal A -- drop the unread MIR tree from run plans (G11)"),

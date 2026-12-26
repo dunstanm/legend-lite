@@ -173,7 +173,7 @@ class AccessPointPlannerTest {
     }
 
     /** A date's text is the same whoever reads it: a view's text writes its digits where a reader's session could write
-     *  them another way, and lite's own read is as it was. */
+     *  them another way. Lite's own read is as it was, and on Snowflake as the view's, where it needs no session of lite's. */
     @Test
     void aDatesTextIsWrittenTheSameWhoeverReads() {
         String points = "days: LH(|#I{t::Trades.TRADE}#->latest()->select(~[ID, DAY, SEEN])"
@@ -189,7 +189,7 @@ class AccessPointPlannerTest {
         says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
                 "CAST(\"t0\".day AS VARCHAR) AS \"TEXT\"");
         says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
-                "CAST(\"t0\".\"DAY\" AS VARCHAR) AS \"TEXT\"");
+                "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"");
         says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
@@ -230,8 +230,12 @@ class AccessPointPlannerTest {
                 "WEEKISO(", "DATE_PART(EPOCH_MICROSECOND, TO_TIMESTAMP_NTZ('2026-12-31 00:00:00', 'YYYY-MM-DD HH24:MI:SS'))",
                 ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
         saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(", "DATE '", "CAST('");
-        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'",
-                "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
+        // lite's own read says them so too, where it needs no session of lite's; one that is handed a value needs one
+        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(),
+                "> TO_TIMESTAMP_NTZ('2026-12-20 09:00:00.500000000',", "TIMESTAMP_NTZ_FROM_PARTS(",
+                ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
+        says(Compiler.query(model(ACCOUNT, everyday), "{n: Integer[1]|#P{t::Desk.p}#->filter(t|$t.ID > $n)}").plan("t::On")
+                .sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'", "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
     }
 
     /** The user a query is run by is its session's: lite's own for a read of lite's, its reader's in a view and a

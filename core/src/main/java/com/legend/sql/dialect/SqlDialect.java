@@ -40,6 +40,12 @@ public interface SqlDialect {
      *  the parameters in placeholder order (docs/EXECUTION_PLAN_BOUNDARY_2026_10_05.md §10, E). */
     RenderedStatement renderStatement(SqlQuery query);
 
+    /** {@link #renderStatement}'s, for a query that is the whole of what a plan sends: on a database that a host sends one
+     *  request a statement, written to go alone where it can ({@link RenderedStatement#alone}). */
+    default RenderedStatement renderAlone(SqlQuery query) {
+        return renderStatement(query);
+    }
+
     /** B6 (truthfulness burn) — SESSION SETUP IS DIALECT-OWNED as a
      * FACT: the statements a backend's session needs for the
      * platform's value contracts. The dialect DECIDES; the exec layer

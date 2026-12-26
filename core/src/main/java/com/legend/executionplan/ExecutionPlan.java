@@ -757,11 +757,16 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * raise sites -- and no session sends it: the database's own session sends the request, and a session that sends
      * text refuses the statement by name ({@link #planned}). It binds no parameter and holds no region (a place of a
      * request is a session's number, never a typed value).
+     * {@code alone}: where a session that ran none of its target's statements answers it the same, the settings that a
+     * request gives beside it, by name; else null. A host whose every request is a session of its own sends such a
+     * statement by itself, where it is its plan's only one ({@code sql.dialect.SqlDialect.renderAlone}); one that keeps a
+     * session has set it up already, and passes this by.
      */
     public record Sql(String statement, List<Slot> slots, Target target,
             com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
             @com.legend.base.Nullable String stamp, java.util.Map<String, String> content,
-            List<Site> sites, @com.legend.base.Nullable Request request) {
+            List<Site> sites, @com.legend.base.Nullable Request request,
+            java.util.@com.legend.base.Nullable Map<String, String> alone) {
         public Sql {
             sites = Site.numbered(sites);
             Objects.requireNonNull(statement, "statement");
@@ -794,6 +799,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
             if (!named.equals(content.keySet())) {
                 throw new IllegalArgumentException("a statement's content holds a payload no slot binds");
+            }
+            if (alone != null) {
+                alone = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(alone));
+                if (!slots.isEmpty() || !regions.isEmpty() || stamp != null) {
+                    throw new IllegalArgumentException("a statement that goes alone is its text and the settings beside it:"
+                            + " it binds no parameter, holds no region and mints no stamp");
+                }
             }
         }
 
@@ -830,6 +842,14 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             this(statement, slots, target, tree, regions, stamp, content, sites, null);
         }
 
+        /** A statement that does not go alone. */
+        public Sql(String statement, List<Slot> slots, Target target,
+                com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
+                @com.legend.base.Nullable String stamp, java.util.Map<String, String> content, List<Site> sites,
+                @com.legend.base.Nullable Request request) {
+            this(statement, slots, target, tree, regions, stamp, content, sites, request, null);
+        }
+
         /** A statement whose render wrote no raise (a setup's, a session's, a probe's). */
         public Sql(String statement, List<Slot> slots, Target target,
                 com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
@@ -839,7 +859,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This statement, sending the raise sites {@code planned} (its render's, planned). */
         public Sql raising(List<Site> planned) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request);
+            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request, alone);
         }
 
         /** A statement binding no payload. */
@@ -869,12 +889,12 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new com.legend.error.NotImplementedException("an execution's stamp on " + target.database().type()
                         + ": its statement is sent as its request, which binds no stamp");
             }
-            return new Sql(statement, slots, target, tree, regions, name, content, sites, request);
+            return new Sql(statement, slots, target, tree, regions, name, content, sites, request, null);
         }
 
         /** This statement minting no stamp. */
         public Sql unstamped() {
-            return new Sql(statement, slots, target, tree, regions, null, content, sites, request);
+            return new Sql(statement, slots, target, tree, regions, null, content, sites, request, alone);
         }
 
         /** A statement of no slot and no tree, final for {@code target}: a schema probe's, a setup's, a session

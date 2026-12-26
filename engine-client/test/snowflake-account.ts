@@ -38,11 +38,25 @@ export const connection = (path: string, store: string): string => `RelationalDa
 }
 `;
 
+const API = `https://${account}.${region}.${cloudType}.snowflakecomputing.com/api/v2/statements`;
+const headers = async (on: PageSnowflake): Promise<Record<string, string>> => {
+  const { token, kind } = await on.signIn();
+  return { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' };
+};
+
+/** What Snowflake says of a statement, by its handle, once it has ended. */
+export async function endOf(on: PageSnowflake, handle: string): Promise<string> {
+  for (;;) {
+    const answer = await fetch(`${API}/${handle}`, { headers: await headers(on) });
+    const { message } = await answer.json() as { readonly message: string };
+    if (answer.status !== 202) return message;
+    await new Promise((after) => { setTimeout(after, 500); });
+  }
+}
+
 /** A statement of the test's own: its rows. */
 export async function asked(on: PageSnowflake, statement: string): Promise<(string | null)[][]> {
-  const { token, kind } = await on.signIn();
-  const answer = await fetch(`https://${account}.${region}.${cloudType}.snowflakecomputing.com/api/v2/statements`, { method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
+  const answer = await fetch(API, { method: 'POST', headers: await headers(on),
     body: JSON.stringify({ statement, database: property('snowflake.database').toUpperCase(), warehouse: property('snowflake.warehouse').toUpperCase(), role: role!.toUpperCase() }) });
   const { data, message } = await answer.json() as { data?: (string | null)[][]; message?: string };
   assert.equal(answer.status, 200, String(message));
