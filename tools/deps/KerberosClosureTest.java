@@ -24,6 +24,12 @@ class KerberosClosureTest {
         return labels.stream().filter(l -> l.matches(".*\\+(ker(b|by)_\\w+|mit_kerberos|kerberos_postgres)//.*")).toList();
     }
 
+    /** The tests' own libraries, the login servers and the Snowflake token service among them, and that service's page. */
+    private static List<String> tests(List<String> labels) {
+        return labels.stream().filter(l -> l.startsWith("//testing:") || l.startsWith("//testing/")
+                || l.contains("snowflake_exchange") || l.contains("snowflake-exchange")).toList();
+    }
+
     @Test
     void noCompilerReachesIt() throws IOException {
         List<String> labels = closure("closure.compilers");
@@ -31,6 +37,7 @@ class KerberosClosureTest {
         assertEquals(List.of(), labels.stream().filter(l -> l.equals("//core:caller") || l.equals("//core:exec")
                 || l.contains("com/legend/caller/")).toList(), "the compiler reaches a person's ticket");
         assertEquals(List.of(), kerby(labels), "the compiler reaches Apache Kerby");
+        assertEquals(List.of(), tests(labels), "the compiler reaches what is the tests' alone");
     }
 
     @Test
@@ -39,6 +46,7 @@ class KerberosClosureTest {
         assertTrue(labels.contains("//core:caller") && labels.contains("//core:exec"),
                 "the query is not looking: " + labels.size() + " labels");
         assertEquals(List.of(), kerby(labels), "the shipped server carries Apache Kerby, the tests' alone");
+        assertEquals(List.of(), tests(labels), "the shipped server carries what is the tests' alone");
     }
 
     /** The jars' labels are the ones looked for. */
@@ -47,5 +55,7 @@ class KerberosClosureTest {
         assertEquals(1, kerby(List.of("@@+product_jars+kerb_core//jar:jar")).size());
         assertEquals(1, kerby(List.of("@@+product_jars+kerby_asn1//jar:jar")).size());
         assertEquals(1, kerby(List.of("@@+mit_kerberos+mit_kerberos//:mit/usr/sbin/krb5kdc")).size());
+        assertEquals(2, tests(List.of("//testing:snowflake_exchange", "//engine-client:snowflake_exchange_page",
+                "//engine-client:doors")).size());
     }
 }

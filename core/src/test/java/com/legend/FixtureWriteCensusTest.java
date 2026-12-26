@@ -169,8 +169,11 @@ class FixtureWriteCensusTest {
      *  refresh is in the next one holds the refresh where it changes its first view's rows, in a session of its own, by
      *  an UPDATE that changes nothing and is rolled back (HistoryLoadsSnowflakeTest, 4 -> 5). 990 -> 992 (2026-12-25,
      *  history loads on Databricks, in lite's tests alone): each test's own schema on the account, made and dropped,
-     *  none of them a row (HistoryLoadsDatabricksTest, 2). */
-    private static final int CEILING = 992;
+     *  none of them a row (HistoryLoadsDatabricksTest, 2). 992 -> 996 (2026-12-26, a page signed in to Snowflake by its
+     *  person's Kerberos ticket, docs/designs/2026-12-24-server-auth-delegation.md, "Snowflake"): the test's own schema
+     *  on the account, made and dropped, and in it the stage and the file the page's own load reads, which only that
+     *  account can hold (SnowflakeExchangeLiveTest, 4). */
+    private static final int CEILING = 996;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -326,6 +329,9 @@ class FixtureWriteCensusTest {
             // 2026-12-13, the serving path's D29: legend-engine's door stopped at its deadline needs a query that runs
             // for hours, 1,000,000 rows from DuckDB's range(), which no model's data can say (one CREATE)
             Map.entry("core/src/test/java/com/legend/server/EdgeRunStopTest.java", 1),
+            // 2026-12-26, a page signed in to Snowflake by a Kerberos ticket: its schema there, and the file its load reads
+            // (the CEILING's note)
+            Map.entry("core/src/test/java/com/legend/server/SnowflakeExchangeLiveTest.java", 4),
             Map.entry("core/src/test/java/com/legend/server/SqlIslandPostgresTest.java", 4),
             Map.entry("core/src/test/java/com/legend/server/SqlParityPostgresTest.java", 2),
             Map.entry("core/src/test/java/com/legend/setup/RowLoadCellsTest.java", 2),

@@ -555,6 +555,27 @@ node_test(
     wasm = True,
 )
 
+# a page that does the same signed in by the person's Kerberos ticket, through a company's token service
+# (docs/designs/2026-12-24-server-auth-delegation.md, "Snowflake"): what //core:snowflake_exchange_test opens in Firefox
+esbuild_bundle(
+    name = "snowflake_exchange_page",
+    testonly = True,
+    srcs = [
+        "test/snowflake-exchange-page.ts",
+        ":engine_client",
+    ],
+    outs = ["snowflake-exchange-page.js"],
+    args = [
+        "test/snowflake-exchange-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=snowflake-exchange-page.js",
+    ],
+    visibility = ["//core:__pkg__"],
+)
+
 # the same sent to a Snowflake account, in schemas of the test's own, dropped after it. Manual, in //gates:heavy: a run
 # needs the account and costs money. No tag about the network or the sandbox, which has the network: rules_js copies the
 # test's files under the target's own tags, and the same files copied under others are a conflict
