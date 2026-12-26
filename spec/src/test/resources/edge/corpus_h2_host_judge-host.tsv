@@ -1213,6 +1213,15 @@ meta::relational::tests::map::testSubAggregationMultiLevel	2	meta::pure::functio
 meta::relational::tests::map::testSubAggregationMultiLevel	3	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::map::testSubAggregationMultiLevel	4	meta::pure::functions::asserts::assertEqWithinTolerance	PASS
 meta::relational::tests::map::testSubAggregationMultiLevel	5	meta::pure::functions::asserts::assertEquals	FAIL	AssertFailed: assertEquals (sql-text ROW verdict — golden rows vs ours diverged): h2-advisory divergence: golden SQL on H2 gave 1 row(s), our pipeline gave 1 row(s); golden-only [25.71428571429], ours-only [25.714285714285715]
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	0	meta::pure::functions::asserts::assertSize	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	1	meta::pure::functions::asserts::assertSameElements	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	2	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	3	meta::pure::functions::asserts::assertSize	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	4	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	5	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	6	meta::pure::functions::asserts::assertSize	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	7	meta::pure::functions::asserts::assertSameElements	PASS
+meta::relational::tests::map::testSubAggregationMultiLevelJoinString	8	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::map::testSubAggregationSumInQualifier	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::map::testSubAggregationSumInQualifier	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::map::testSubAggregationSumInQualifier	2	meta::pure::functions::asserts::assertEquals	PASS

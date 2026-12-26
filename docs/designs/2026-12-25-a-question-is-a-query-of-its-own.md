@@ -168,14 +168,15 @@ in every database it opens, by the user's word (`2026-12-20-duckdb-2.md`, J), an
 given; whether to turn this one off too is asked of the user, and is a change of its own.
 
 legend-engine's own tests: the six above fail. Two that `main` refuses pass (`testembeddedMapping::existsRecursiveTDS`,
-and EMIT's `headcountAcrossTwoHops`). Three more pass but for an object legend-engine's rows repeat and Pure gives once,
-the first ruling again (named in its register row). No other moves. The stress corpus loses none and gains none (what it
-stacks is mapped in Pure or fetched as a graph: steps 2 and 3).
+and EMIT's `headcountAcrossTwoHops`), and a third on H2 (`map::testSubAggregationMultiLevelJoinString`). Three more pass but
+for an object legend-engine's rows repeat and Pure gives once, the first ruling again (named in its register row). No
+other moves. The stress corpus loses none and gains none (what it stacks is mapped in Pure or fetched as a graph: steps 2
+and 3).
 
 **SQL and saved plans** of legend-engine's own tests, against `main`: DuckDB's SQL is 218 characters longer in 3 groups of
-tests and 16,828 shorter in 29; its saved plans 7,685 longer in 7 and 263,024 shorter in 28. H2's SQL is 257 longer in 4 and
-18,853 shorter in 28; its plans 7,770 longer in 7 and 265,374 shorter in 28. Of lite's own queries two groups are longer, by
-46 characters in all.
+tests and 16,836 shorter in 29; its saved plans 7,165 longer in 7 and 263,024 shorter in 28. H2's SQL is 253 longer in 3 and
+18,853 shorter in 28; its plans 7,098 longer in 6 and 265,374 shorter in 28; the group with the test H2 newly answers holds
+three more queries, and its SQL is 637 longer. Of lite's own queries two groups are longer, by 46 characters in all.
 
 ## Refused by name
 

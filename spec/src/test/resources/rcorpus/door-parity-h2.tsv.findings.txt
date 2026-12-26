@@ -376,11 +376,10 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::functions::sqlQueryToString::tests::testNullsLowOrderingSupportFlagOn
     meta::relational::functions::sqlQueryToString::tests::testUniformNullsLastOrderingSupport
     meta::relational::functions::sqlQueryToString::tests::testUniformNullsLastOrderingSupportFlagOn
-8	DOOR_REFUSES	DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+7	DOOR_REFUSES	DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list encoding
     meta::relational::graphFetch::tests::chain::testRelationalChainExecutionNested
     meta::relational::testDataGeneration::tests::testGenerateNecessaryTableColumnsForMilestoningTable
     meta::relational::testDataGeneration::tests::testGenerateNecessaryTableColumnsForMultiTables
-    meta::relational::tests::map::testSubAggregationMultiLevelJoinString
     meta::relational::tests::mapping::union::specialUnion::testGroupBy
     meta::relational::tests::query::association::mixed::testAssociationMixed
     meta::relational::tests::query::association::mixed::testAssociationMixedDeep
