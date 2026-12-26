@@ -957,6 +957,21 @@ final class Fold {
         return e instanceof SqlExpr.Call c && c.fn().drawsAfresh();
     }
 
+    /** Whether {@code e}, or a query in it, takes a value that the run hands over. A driver hands one over at each place
+     *  that writes it, so of two copies of such an expression most databases say that they differ: a key that a GROUP BY and
+     *  a SELECT both write is no key, nor is a DISTINCT's own value its order. */
+    static boolean takesAValue(SqlExpr e) {
+        boolean[] takes = {false};
+        new com.legend.sql.SqlRewriter() {
+            @Override
+            protected SqlExpr expr(SqlExpr x) {
+                takes[0] |= x instanceof SqlExpr.PlanParam;
+                return x;
+            }
+        }.rewrite(SqlSelect.starOf(new com.legend.sql.SqlSource.Dual()).withWhere(e));
+        return takes[0];
+    }
+
     /** A per-row cell that CAN be empty: {@code [0..1]} stamped. */
     static boolean optionalScalarCell(
             com.legend.compiler.element.type.Multiplicity m) {

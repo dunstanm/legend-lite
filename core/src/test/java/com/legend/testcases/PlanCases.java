@@ -116,6 +116,17 @@ public final class PlanCases {
             new Parameterised("n: Number[1]", "let n = 1.5;",
                     "#>{s::DB." + table + "}#->extend(~x: r|$r.ID * $n)->select(~[ID, x])->sort(~ID->ascending())",
                     java.util.Map.of("n", 1.5d)),
+            // written twice by one clause that reads the other: a grouping's key, of a table and of a class, and the order of
+            // distinct rows
+            new Parameterised("n: Integer[1]", "let n = 1;",
+                    "#>{s::DB." + table + "}#->extend(~more: r|$r.ID > $n)->groupBy(~more, ~total: r|$r.ID + $n : y|$y->sum())"
+                            + "->sort(~more->ascending())", java.util.Map.of("n", 1L)),
+            new Parameterised("n: Integer[1]", "let n = 1;",
+                    "s::Item.all()->groupBy([i|$i.id > $n], [agg(i|$i.id, y|$y->sum())], ['more', 'total'])"
+                            + "->sort([asc('more')])", java.util.Map.of("n", 1L)),
+            new Parameterised("n: Integer[1]", "let n = 1;",
+                    "#>{s::DB." + table + "}#->extend(~more: r|$r.ID > $n)->select(~more)->distinct()"
+                            + "->sort(~more->descending())", java.util.Map.of("n", 1L)),
             // two parameters
             new Parameterised("lo: Integer[1], hi: Integer[1]", "let lo = 1; let hi = 3;",
                     "#>{s::DB." + table + "}#->filter(r|($r.ID > $lo) && ($r.ID < $hi))->select(~[ID, NAME])",
@@ -193,7 +204,11 @@ public final class PlanCases {
                         java.util.Map.of("st", "CLOSED")),
                 new Parameterised("st: s::Status[1]", "let st = s::Status.ACTIVE;",
                         "s::Acct.all()->filter(a|$a.id < 3)->project(~[id: a|$a.id, s: a|$st])->sort(~id->ascending())",
-                        java.util.Map.of("st", "ACTIVE")));
+                        java.util.Map.of("st", "ACTIVE")),
+                // it groups by the stored code, beside a key that takes a value too: two groups are ACTIVE
+                new Parameterised("n: Integer[1]", "let n = 0;",
+                        "s::Acct.all()->groupBy([a|$a.status, a|$a.id > $n], [agg(a|$a.id, y|$y->sum())],"
+                                + " ['status', 'more', 'total'])->sort([asc('total')])", java.util.Map.of("n", 0L)));
     }
 
     /** The list cases over {@code table} (ID, NAME, PRICE; three rows): a list parameter bound as one array. */

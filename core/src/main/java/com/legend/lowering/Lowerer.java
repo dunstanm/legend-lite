@@ -1760,22 +1760,13 @@ public final class Lowerer {
                 .anyMatch(c -> c.name().equals(key) && c.type() instanceof Type.EnumType);
     }
 
-    private SqlSelect buildGroupBy(SqlSelect base0, TypedGroupBy g) {
-        // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
-        // LEFT-join the fiscal calendar table (twice per distinct
-        // date/end/type) before the aggs lower over it
-        java.util.Map<TypedAggCol, CalendarAgg.Ctx> calCtx =
-                new java.util.IdentityHashMap<>();
-        SqlSelect base = CalendarAgg.joinCalendars(base0, g.aggs(), calCtx,
-                spec -> scalar(spec, (v, name) -> resolveOrThrow(base0, name)),
-                () -> aliasCounter++);
+    private SqlSelect buildGroupBy(SqlSelect rows, TypedGroupBy g) {
         List<OutputCol> contract = outputsOf(g.info());
-        List<SqlExpr> keys = new ArrayList<>(g.keys().size());
-        List<SqlSelect.Projection> ps = new ArrayList<>();
+        List<GroupKeys.Key> asked = new ArrayList<>(g.keys().size());
         for (TypedGroupBy.GroupKey k : g.keys()) {
             SqlExpr e = k.fn().isPresent()
-                    ? scalar(LambdaBinding.last(k.fn().get()), (v, name) -> resolveOrThrow(base, name))
-                    : resolveOrThrow(base, k.column());
+                    ? scalar(LambdaBinding.last(k.fn().get()), (v, name) -> resolveOrThrow(rows, name))
+                    : resolveOrThrow(rows, k.column());
             // an enum-DECODE key groups on its RAW source (C1.4, engine
             // parity); the projection keeps the decoded name. A String's own
             // CASE of the same shape groups on what it answers
@@ -1784,18 +1775,32 @@ public final class Lowerer {
             // as a value of the contract's declared type, CAST(NULL AS t): a
             // constant key is an expression only where it is typed (Postgres,
             // ConstantKeysAsExpressions), and the type is the plan's own
-            keys.add(key instanceof SqlExpr.NullLit
+            asked.add(new GroupKeys.Key(Fold.named(contract, k.column()), key instanceof SqlExpr.NullLit
                     ? new SqlExpr.Cast(key, Fold.named(contract, k.column()).type(), SqlExpr.Reason.DECLARED)
-                    : key);
+                    : key, e));
+        }
+        GroupKeys keyed = GroupKeys.of(this, rows, asked);
+        SqlSelect base0 = keyed.rows();
+        // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
+        // LEFT-join the fiscal calendar table (twice per distinct
+        // date/end/type) before the aggs lower over it
+        java.util.Map<TypedAggCol, CalendarAgg.Ctx> calCtx =
+                new java.util.IdentityHashMap<>();
+        SqlSelect base = CalendarAgg.joinCalendars(base0, g.aggs(), calCtx,
+                spec -> scalar(spec, (v, name) -> resolveOrThrow(base0, name)),
+                () -> aliasCounter++);
+        List<SqlSelect.Projection> ps = new ArrayList<>();
+        for (GroupKeys.Key k : keyed.keys()) {
             // a self-aliased key drops the alias (view-frame goldens)
-            ps.add(new SqlSelect.Projection(e,
-                    e instanceof SqlExpr.Column c
-                            && c.name().equals(k.column()) ? null : k.column(),
-                    Fold.named(contract, k.column())));
+            ps.add(new SqlSelect.Projection(k.answer(),
+                    k.answer() instanceof SqlExpr.Column c
+                            && c.name().equals(k.column().name()) ? null : k.column().name(),
+                    k.column()));
         }
         AggCols ac = aggCols(base, g.aggs(), calCtx, contract, List.of());
         ps.addAll(ac.ps());
-        return GroupLists.reduced(this, ac.base().withGroupBy(keys).withProjections(ps), g.aggs(), contract);
+        return GroupLists.reduced(this, ac.base().withGroupBy(keyed.keys().stream().map(GroupKeys.Key::by).toList())
+                .withProjections(ps), g.aggs(), contract);
     }
 
     /** One envelope lambda lowered STRICTLY against the base select —

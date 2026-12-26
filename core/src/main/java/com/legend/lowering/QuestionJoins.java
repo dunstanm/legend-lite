@@ -251,7 +251,7 @@ final class QuestionJoins extends SqlRewriter {
             SqlExpr b = eq.args().get(1);
             SqlExpr of = inside.containsAll(OuterReads.of(a)) && sources.containsAll(OuterReads.of(b)) ? a
                     : inside.containsAll(OuterReads.of(b)) && sources.containsAll(OuterReads.of(a)) ? b : null;
-            if (of == null || !ofOneType(a, b) || asks(a) || asks(b)) {
+            if (of == null || !ofOneType(a, b) || asks(a) || asks(b) || Fold.takesAValue(of)) {
                 return null;
             }
             return new Key(of, eq.fn(), of == a ? b : a);
