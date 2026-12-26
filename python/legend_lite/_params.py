@@ -356,7 +356,9 @@ class Given:
         if binding["_type"] == "payload":
             return payload_of(sql, name, binding.get("digest"))
         if binding["_type"] not in ("one", "array") or name not in self._declared:
-            raise PlanParamsRefused(f"'{name}' binds a {binding['_type']} that no value is given for: it is not run here")
+            raise PlanParamsRefused(
+                f"'{name}' binds a {binding['_type']} that no value is given for: it is not run here"
+            )
         return _handed(self._declared[name], self._checked[name], binding.get("fraction"))
 
     def _named(self, value: Mapping[str, Any], sql: Mapping[str, Any], keys: Sequence[Sequence[str]]) -> Any:

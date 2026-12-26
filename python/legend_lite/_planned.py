@@ -547,7 +547,9 @@ class Postgres(Database):
         from psycopg import IsolationLevel
 
         if asked != "REPEATABLE_READ":
-            raise NotPlanned(f"a Postgres session reads as of one moment at REPEATABLE READ, and the plan asks for {asked}")
+            raise NotPlanned(
+                f"a Postgres session reads as of one moment at REPEATABLE READ, and the plan asks for {asked}"
+            )
         self._con.isolation_level = IsolationLevel.REPEATABLE_READ
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:

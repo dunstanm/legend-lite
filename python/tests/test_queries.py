@@ -55,7 +55,12 @@ class TheValues(unittest.TestCase):
             with self.subTest(case["name"]):
                 params = {name: value(*typed) for name, typed in case.get("params", {}).items()}
                 rows = ll.run_query(
-                    TYPED["model"].replace("{CONNECTION}", connection), case["query"], RUNTIME, params, opens=opens, **road
+                    TYPED["model"].replace("{CONNECTION}", connection),
+                    case["query"],
+                    RUNTIME,
+                    params,
+                    opens=opens,
+                    **road,
                 )
                 names, types = zip(*case["columns"], strict=True)
                 self.assertEqual([list(row) for row in rows], [list(names)] * len(case["rows"]))
@@ -157,7 +162,11 @@ class OnDuckDb(TheValues):
             s=Decimal("1.5"),
             d=datetime.date(2026, 12, 10),
         )
-        refused("{day: StrictDate[1]|$day}", r"parameter 'day' \(StrictDate\[1\]\): there is no 2026-02-30", day="2026-02-30")
+        refused(
+            "{day: StrictDate[1]|$day}",
+            r"parameter 'day' \(StrictDate\[1\]\): there is no 2026-02-30",
+            day="2026-02-30",
+        )
         bigquery = (
             "specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; }; auth: GCPApplicationDefaultCredentials;"
         )
