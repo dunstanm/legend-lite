@@ -26,6 +26,32 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return List.of();
     }
 
+    /** {@inheritDoc} It would read the whole index of a table into memory to add a row, and write every new row's key into
+     *  it: more work than all the rest of a batch. */
+    @Override
+    public boolean indexesAKey() {
+        return false;
+    }
+
+    /** {@inheritDoc} The key is written as a check of its columns, which no row is looked up for and the catalog lists. */
+    @Override
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        return List.of(withoutAnIndex(table), withoutAnIndex(made));
+    }
+
+    private String withoutAnIndex(SqlDdl.CreateTable table) {
+        String key = table.columns().stream().filter(SqlDdl.Column::primaryKey).map(c -> declared(c) + " IS NOT NULL").collect(
+                Collectors.joining(" AND "));
+        return "CREATE " + (table.temporary() ? "TEMPORARY " : "") + "TABLE " + (table.ifNotExists() ? "IF NOT EXISTS " : "")
+                + named(table) + "(" + table.columns().stream().map(c -> declared(c) + " " + dialect.ddlType(c.type())
+                        + (c.primaryKey() || c.notNull() ? " NOT NULL" : " NULL")).collect(Collectors.joining(", "))
+                + (key.isEmpty() ? "" : ", CHECK(" + key + ")") + ");";
+    }
+
+    private String declared(SqlDdl.Column c) {
+        return dialect.ddlIdentifier(c.name(), c.declaredQuoted());
+    }
+
     @Override
     public String defaultSchema() {
         return SCHEMA;
@@ -46,7 +72,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
                         + (table.schema() == null ? "current_schema()" : literal(table.schema())) + ")";
         return "SELECT lower(column_name) AS name, data_type || CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE"
                 + " k.database_name = c.database_name AND k.schema_name = c.schema_name AND k.table_name = c.table_name AND"
-                + " k.constraint_type = 'PRIMARY KEY' AND list_contains(k.constraint_column_names, c.column_name)) THEN"
+                + " k.constraint_type IN ('PRIMARY KEY', 'CHECK') AND list_contains(k.constraint_column_names, c.column_name)) THEN"
                 + " ' key' ELSE '' END AS type, column_index AS place FROM duckdb_columns() c WHERE " + where
                 + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }
