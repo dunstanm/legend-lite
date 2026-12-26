@@ -119,11 +119,11 @@ public final class HistoryPlanner {
     }
 
     /** The plan that lands {@code files} -- one for each dataset {@code deployment} lands of {@code ingest}, by its
-     *  name -- as the ingest's next batch. {@code mayBeEmpty}: the datasets whose snapshot may have no rows, which is
-     *  refused of any other. {@code request}: the caller's id for this delivery, or null for the SHA-256 of its files'
-     *  digests; one that has landed lands nothing, and one that landed with other files is refused. With none of the
-     *  caller's, so is a milestoned dataset's file that landed before and whose rows, or whose reading, have changed since.
-     *  Refused by name where the deployment cannot land it or a file is missing. */
+     *  name -- as the ingest's next batch. {@code mayBeEmpty}: the datasets whose snapshot may have no rows, or fewer than
+     *  their ingest keeps, which is refused of any other. {@code request}: the caller's id for this delivery, or null for
+     *  the SHA-256 of its files' digests; one that has landed lands nothing, and one that landed with other files is
+     *  refused. With none of the caller's, so is a milestoned dataset's file that landed before and whose rows, or whose
+     *  reading, have changed since. Refused by name where the deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DatasetFile> files,
             Set<String> mayBeEmpty, @Nullable String request) {
         return load(ctx, deployment, ingest, files, mayBeEmpty, request, null);
@@ -291,7 +291,7 @@ public final class HistoryPlanner {
      * Each view reads every ingest as of a batch: another's last, held as the refresh begins; its own as this batch
      * leaves it, a view after the views it reads. Its record says the function, how its rows are landed and the batches
      * read, and a refresh that would compute every view as its last record says lands nothing. {@code mayBeEmpty}: the views
-     * whose function may give no rows, which is refused of any other.
+     * whose function may give no rows, or fewer than their ingest keeps, which is refused of any other.
      */
     public static ExecutionPlan refresh(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty) {
         return refresh(ctx, deployment, ingest, mayBeEmpty, null, DeploymentCommand.AtItsBarrier.REFUSED);
@@ -344,6 +344,7 @@ public final class HistoryPlanner {
                 after.put(d.name(), read);
             }
         }
+        declared.checkKept(ctx::isView, reads.changes);
         // each view after the views of this refresh that it reads
         List<Landing> ordered = new ArrayList<>();
         Set<String> placed = new LinkedHashSet<>();
@@ -457,6 +458,8 @@ public final class HistoryPlanner {
         private final Places places;
         final Map<String, Held> held = new LinkedHashMap<>();
         final Map<String, Kept> read = new LinkedHashMap<>();
+        /** The views whose functions read the batches they have not read yet. */
+        final Set<String> changes = new LinkedHashSet<>();
 
         Reads(ModelContext ctx, String deployment, String ingest, ConnectionDefinition connection, SqlDialect dialect,
                 Places places) {
@@ -502,6 +505,9 @@ public final class HistoryPlanner {
                             + " are added to a view declared AppendOnly or matched by key in one declared"
                             + " BatchMilestoned: its write mode is " + mode);
                 }
+                if (incremental[0]) {
+                    changes.add(d.name());
+                }
                 TypedSpec asOf = ViewReads.landed(ctx, view, inlined.getFirst(), of -> {
                     ingests.add(of);
                     return places.batch(of.equals(view.ingest().qualifiedName()) ? null : of);
@@ -520,14 +526,13 @@ public final class HistoryPlanner {
             }
             keptAgain(where, rows, "a batch of them worked out again");
             SqlDdl.CreateTable table = table(view, answered.columns(), rows, milestoned);
-            boolean overwrite = d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance);
             Change change;
             // its key and its write mode, which its table was made with, then what a refresh alone reads
             List<Object> landed = new ArrayList<>(List.of(d.primaryKey(), mode, d.ingestPartitionColumns()));
             if (!incremental[0]) {
-                landed.add(overwrite);
-                change = new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), overwrite, null,
-                        mayBeEmpty);
+                Change.Milestoned snapshot = Change.Milestoned.snapshot(view.ingest(), d, mayBeEmpty);
+                landed.add(snapshot.overwrite());
+                change = snapshot;
             } else {
                 Protocol.PIngestReadMode read = view.ingest().ingest().readMode();
                 Protocol.PIngestDeleteIndicator deletes = !milestoned || read == null ? null : read.deleteIndicator();
@@ -537,8 +542,7 @@ public final class HistoryPlanner {
                 }
                 landed.add("incoming");
                 landed.add(deletes == null ? List.of() : List.of(deletes.deleteField(), deletes.deleteValues()));
-                change = milestoned ? new Change.Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, deletes, true)
-                        : new Change.Append();
+                change = milestoned ? Change.Milestoned.delta(d, deletes) : new Change.Append();
             }
             return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
@@ -845,12 +849,27 @@ public final class HistoryPlanner {
          *  table where it has none; a delta's, each key it has a row of. The open rows there that it does not hold just as
          *  they are are closed, and what it holds beside the others is added. {@code overwrite}: every open row there is
          *  closed and every one of its own added, none compared. {@code deletes}: what marks a row as one it does not
-         *  hold, or null. {@code partitions}: the columns its dataset is partitioned by. */
+         *  hold, or null. {@code partitions}: the columns its dataset is partitioned by. {@code keeps}: the least share, in
+         *  percent, of the open rows there that it leaves open, 0 where nothing says one. */
         record Milestoned(List<String> partitions, List<String> scope, boolean overwrite,
-                Protocol.@Nullable PIngestDeleteIndicator deletes, boolean mayBeEmpty) implements Change {
+                Protocol.@Nullable PIngestDeleteIndicator deletes, boolean mayBeEmpty, int keeps) implements Change {
             @Override
             public boolean compares() {
                 return !overwrite;
+            }
+
+            /** A snapshot of {@code d}, all there is within each of its partitions. {@code told}: this one may leave no row,
+             *  or fewer than its ingest keeps, whatever the ingest says of others. */
+            static Milestoned snapshot(IngestDefinition ingest, Protocol.PIngestDataset d, boolean told) {
+                Integer keeps = told ? Integer.valueOf(0) : ingest.keepsAtLeast(d);
+                return new Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), d.preprocessors().stream()
+                        .anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, keeps != null && keeps == 0,
+                        keeps == null ? 0 : keeps);
+            }
+
+            /** What says only what changed, each row told by the key of {@code d}. */
+            static Milestoned delta(Protocol.PIngestDataset d, Protocol.@Nullable PIngestDeleteIndicator deletes) {
+                return new Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, deletes, true, 0);
             }
         }
     }
@@ -860,9 +879,8 @@ public final class HistoryPlanner {
             return new Change.Append();
         }
         Protocol.PIngestReadMode read = Objects.requireNonNull(ingest.ingest().readMode());
-        return snapshot(read) ? new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(),
-                d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, mayBeEmpty)
-                : new Change.Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, read.deleteIndicator(), true);
+        return snapshot(read) ? Change.Milestoned.snapshot(ingest, d, mayBeEmpty)
+                : Change.Milestoned.delta(d, read.deleteIndicator());
     }
 
     private static boolean appended(IngestDefinition ingest, Protocol.PIngestDataset d) {
@@ -1258,12 +1276,44 @@ public final class HistoryPlanner {
                     SqlType.Scalar.BIGINT, SqlExpr.Reason.CARRIER);
         }
 
-        /** {@code l}'s snapshot has no rows, and was not said to have none. */
+        /** {@code l}'s snapshot has no rows, and was not said to have none; one whose ingest keeps a share of its rows is asked
+         *  by {@link #keep}. */
         final Stream<SqlExpr.Case.When> empty(Landing l) {
-            return !(l.change() instanceof Change.Milestoned m) || m.mayBeEmpty() ? Stream.of()
+            return !(l.change() instanceof Change.Milestoned m) || m.mayBeEmpty() || m.keeps() > 0 ? Stream.of()
                     : Stream.of(new SqlExpr.Case.When(and(numbered(), not(new SqlExpr.Exists(select(staged(l), null, List.of(
-                            one()))))), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_EMPTY, List.of(
-                                    text(l.table().table()))))));
+                            one()))))), isEmpty(l)));
+        }
+
+        private static SqlExpr isEmpty(Landing l) {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_EMPTY, List.of(text(
+                    l.table().table()))));
+        }
+
+        /** Nothing lands where {@code l}'s snapshot leaves less than its ingest keeps of the rows open in its scope, or,
+         *  where none is, no row: each side counted once. */
+        final void keep(Landing l) {
+            if (!(l.change() instanceof Change.Milestoned m) || m.mayBeEmpty() || m.keeps() == 0) {
+                return;
+            }
+            SqlExpr leaves = inner("c", "n");
+            SqlExpr has = inner("k", "n");
+            List<SqlExpr> said = new ArrayList<>(List.of(text(l.table().table()), text(m.keeps() + "%")));
+            if (!m.scope().isEmpty()) {
+                said.add(text(String.join(", ", m.scope())));
+            }
+            said.addAll(List.of(leaves, has));
+            SqlExpr small = SqlExpr.Call.of(SqlFn.LESS, SqlExpr.Call.of(SqlFn.TIMES, leaves, new SqlExpr.IntLit(100)),
+                    SqlExpr.Call.of(SqlFn.TIMES, has, new SqlExpr.IntLit(m.keeps())));
+            ask(select(cross(tally("c", staged(l), null, List.of(counted("n"))), tally("k", read(kept(l), "t"), inScope(l, m,
+                    openBefore(l)), List.of(counted("n")))), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
+                            new SqlExpr.Case(List.of(new SqlExpr.Case.When(small, SqlExpr.Call.of(SqlFn.ERROR,
+                                    new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_TOO_SMALL, said))), new SqlExpr.Case.When(
+                                            EqSame.ofThePlansOwn(leaves, none()), isEmpty(l))), null, SqlExpr.Reason.RAISE)))));
+        }
+
+        /** The kept row {@code t} is one no batch has ended, and was there before this one. */
+        SqlExpr openBefore(Landing l) {
+            return open();
         }
 
         /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose; or the table
@@ -2064,6 +2114,7 @@ public final class HistoryPlanner {
                 refuse(twice(l).toList());
             }
             refuse(Stream.concat(empty(l), again(l)).toList());
+            keep(l);
             record(l);
             merge(l);
             drop(l.staged());
@@ -2211,7 +2262,12 @@ public final class HistoryPlanner {
                         clean(l);
                         refuse(twice(l).toList());
                     });
-                    landings.forEach(l -> refuse(Stream.concat(l.waits() ? empty(l) : Stream.of(), again(l)).toList()));
+                    landings.forEach(l -> {
+                        refuse(Stream.concat(l.waits() ? empty(l) : Stream.of(), again(l)).toList());
+                        if (l.waits()) {
+                            keep(l);
+                        }
+                    });
                     asked = gathered();
                 }
                 case Asked.Refresh r -> {
@@ -2332,6 +2388,7 @@ public final class HistoryPlanner {
                     acts.add(new LandingInOneText.Act.Computed(l.table().table(), view.rows(), waiting, waiting.columns(),
                             l.digest(), List.of()));
                     refuse(Stream.concat(twice(l), empty(l)).toList());
+                    keep(l);
                 }
                 merge(l);
             } else {
@@ -2341,8 +2398,9 @@ public final class HistoryPlanner {
                             l.own(), null, added(l));
                 });
                 refuse(Stream.concat(twice(l), empty(l)).toList());
+                keep(l);
                 if (l.change() instanceof Change.Milestoned m) {
-                    close(l, m, and(open(), SqlExpr.Call.of(SqlFn.LESS, column("t", IngestWords.LAKE_IN_ID), number())));
+                    close(l, m, openBefore(l));
                 }
             }
             record(l);
@@ -2351,6 +2409,13 @@ public final class HistoryPlanner {
         @Override
         SqlSource staged(Landing l) {
             return l.waits() ? read(temporary(l.staged(), List.of()), "s") : its(l);
+        }
+
+        /** {@inheritDoc} A file read straight into its table has put this batch's own rows there, open too. */
+        @Override
+        SqlExpr openBefore(Landing l) {
+            return l.waits() ? open() : and(open(), SqlExpr.Call.of(SqlFn.LESS, column("t", IngestWords.LAKE_IN_ID),
+                    number()));
         }
 
         /** The rows this batch has added to {@code l}'s table, as {@code s}. */

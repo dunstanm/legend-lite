@@ -206,8 +206,11 @@ public final class PlanJson {
      *  their own, which a v66 reader would read as no direction.
      *  68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user that day, step 5):
      *  a load's step may be {@code located}, a file its database reads where it is: its {@code address}, its
-     *  {@code format}, and its {@code digest}, null where nobody here has read it. A v67 reader does not know it. */
-    public static final int VERSION = 68;
+     *  {@code format}, and its {@code digest}, null where nobody here has read it. A v67 reader does not know it.
+     *  69 since 2026-12-26 (register S389's one exception): what a statement raises of the kind {@code SNAPSHOT_TOO_SMALL}
+     *  has two whole numbers behind its site's token ({@code LG#<n>,<count>,<count>}), its site's last two operands, which a
+     *  v68 reader would take for a user's own message. */
+    public static final int VERSION = 69;
 
     private PlanJson() {
     }

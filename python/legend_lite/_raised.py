@@ -17,11 +17,19 @@ import math
 import re
 from typing import Any
 
-from ._type_facts import RAISE_FORMS, RAISE_POSITION_SEP, RAISE_QUOTE_MARK, RAISE_SENTINEL, RAISE_TOKEN
+from ._type_facts import (
+    RAISE_COUNTS,
+    RAISE_FORMS,
+    RAISE_POSITION_SEP,
+    RAISE_QUOTE_MARK,
+    RAISE_SENTINEL,
+    RAISE_TOKEN,
+)
 
 _DECLARED: dict[str, list[dict[str, Any]]] = {}
 
-_TOKEN = re.compile(re.escape(RAISE_TOKEN) + r"([0-9]{1,9})")
+# a site's token, its number, and the counts sent behind it
+_TOKEN = re.compile(re.escape(RAISE_TOKEN) + r"([0-9]{1,9})((?:,[0-9]{1,18})*)")
 
 
 def _sites_of(value: object, what: str) -> list[dict[str, Any]]:
@@ -79,8 +87,9 @@ def raised_words(message: str, statement: str, given: list[dict[str, Any]] | Non
     """The words of the raise inside a database's ``message``, as Java's runner reads one (RaisedErrors.unwrapped): the
     text between the first two sentinels, a source position before its separator dropped, a held quote restored; a
     site's token its planned words, read through the sites ``given`` with the statement, else those declared for
-    ``statement``; any other raised text (a user's ``fail`` message) as it is. None where ``message`` holds no raise: a database's own error, passed on as it is. A token
-    the statement does not declare is refused by name (no default)."""
+    ``statement``, its last operands the counts the raise sent; any other raised text (a user's ``fail`` message) as it is.
+    None where ``message`` holds no raise: a database's own error, passed on as it is. A token the statement does not
+    declare, or one with other counts than its kind sends, is refused by name (no default)."""
     first = message.find(RAISE_SENTINEL)
     last = -1 if first < 0 else message.find(RAISE_SENTINEL, first + 1)
     if first < 0 or last <= first:
@@ -94,11 +103,14 @@ def raised_words(message: str, statement: str, given: list[dict[str, Any]] | Non
         return inner
     n = int(token.group(1))
     sites = _DECLARED.get(statement, []) if given is None else given
-    if n > len(sites):
+    counts = token.group(2).split(",")[1:]
+    if n > len(sites) or len(counts) != RAISE_COUNTS.get(sites[n - 1]["kind"], 0):
         declared = ", ".join(f"{RAISE_TOKEN}{s['n']} {s['kind']}" for s in sites) or "none"
         raise ValueError(f"the database raised {inner}, which the statement does not declare (it declares {declared})")
     site = sites[n - 1]
-    return sentence(site)
+    operands = site.get("operands") or []
+    told = operands[: len(operands) - len(counts)] + [{"integer": int(c)} for c in counts]
+    return sentence({**site, "operands": told})
 
 
 def raised_site(message: str) -> int | None:

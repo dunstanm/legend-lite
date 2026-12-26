@@ -62,11 +62,12 @@ def load(
 
     ``request`` is the delivery's id: one that has landed lands nothing again, and is refused with other files. It is made
     of the files' SHA-256 unless said, and must be said where one is named by its address. ``may_be_empty``: the datasets
-    whose snapshot may have no rows. ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say,
-    a document of the class its ingest names (``batchAttributesType``), kept in its record; refused where it does not fit,
-    and where the delivery has landed with another. ``opens`` opens a session, a connection of its own to the deployment's
-    database as whoever loads, for the load and for each refresh that follows it, closed when that ends: DuckDB's, without
-    which the file the model names is opened, psycopg's, or that of Snowflake's connector."""
+    whose snapshot may have no rows, or fewer than their ingest keeps. ``attributes``: what the batch says of itself,
+    ``{"businessDate": "2026-12-24"}`` say, a document of the class its ingest names (``batchAttributesType``), kept in its
+    record; refused where it does not fit, and where the delivery has landed with another. ``opens`` opens a session, a
+    connection of its own to the deployment's database as whoever loads, for the load and for each refresh that follows
+    it, closed when that ends: DuckDB's, without which the file the model names is opened, psycopg's, or that of
+    Snowflake's connector."""
     held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]

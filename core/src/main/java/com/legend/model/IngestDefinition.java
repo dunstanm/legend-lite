@@ -28,11 +28,12 @@ import java.util.Optional;
  * <p>The checks the design's §7 asks of an ingest run here, where its tables are made: a dataset's key and its
  * partitions are among its columns, a batch milestoned dataset has a key, a {@code retention} is only on appended data,
  * a pulled dataset is a query of another store, a delete indicator's field is each of the ingest's datasets' and none is
- * appended. A batch milestoned dataset lands with upstream's three columns after its own -- {@code LAKE_DIGEST}
- * VARCHAR(64), {@code LAKE_IN_ID} and {@code LAKE_OUT_ID} BIGINT, none null (legend-studio's lakehouse Cube round trip)
- * -- its latest rows {@code LAKE_OUT_ID = 999999999} (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). Its table may hold a
- * key's every version, so the table's key is the dataset's with {@code LAKE_IN_ID}, as legend-engine's own tests declare
- * theirs. Business temporal milestoning adds two more columns lite does not make yet: refused by name.
+ * appended, a share of rows to keep is of a dataset given whole. A batch milestoned dataset lands with upstream's three
+ * columns after its own -- {@code LAKE_DIGEST} VARCHAR(64), {@code LAKE_IN_ID} and {@code LAKE_OUT_ID} BIGINT, none null
+ * (legend-studio's lakehouse Cube round trip) -- its latest rows {@code LAKE_OUT_ID = 999999999}
+ * (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). Its table may hold a key's every version, so the table's key is the
+ * dataset's with {@code LAKE_IN_ID}, as legend-engine's own tests declare theirs. Business temporal milestoning adds two
+ * more columns lite does not make yet: refused by name.
  */
 public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) implements PackageableElement {
 
@@ -66,6 +67,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
      *  the class its ingest names ({@code batchAttributesType}). */
     public static final String RECORDED_ATTRIBUTES = "batch_attributes";
 
+    /** The profile a model declares ({@code Profile lake::landing { tags: [keepAtLeast]; }}) to say of an ingest what no
+     *  field of it does, and its one tag: the least share of a table's rows that a snapshot leaves. */
+    public static final String LANDING = "lake::landing";
+    public static final String KEEP_AT_LEAST = "keepAtLeast";
+
+    /** What a {@link #KEEP_AT_LEAST} says: a share in percent, of the {@code dataset} it names or of every one. */
+    private record Kept(@com.legend.base.Nullable String dataset, int percent) {
+
+        private static final java.util.regex.Pattern WRITTEN = java.util.regex.Pattern.compile(
+                "(?:(.*\\S)\\s+)?(100|[1-9]?[0-9])%");
+    }
+
     /** Where a dataset made by a read of another table finds that table: the store's tables through its includes. */
     @FunctionalInterface
     public interface TableLookup {
@@ -77,6 +90,63 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     /** The write mode a dataset lands by, on the wire: its own, else the ingest's; null when neither says. */
     public @com.legend.base.Nullable String writeModeOf(Protocol.PIngestDataset d) {
         return d.writeMode() != null ? d.writeMode() : ingest.writeMode();
+    }
+
+    /** The least share, in percent, of the rows {@code d}'s table has that a snapshot of it leaves: what a tag says of it
+     *  by its name, else what one says of every dataset; null where none does. */
+    public @com.legend.base.Nullable Integer keepsAtLeast(Protocol.PIngestDataset d) {
+        Integer every = null;
+        for (Kept k : kept()) {
+            if (d.name().equals(k.dataset())) {
+                return k.percent();
+            }
+            every = k.dataset() == null ? Integer.valueOf(k.percent()) : every;
+        }
+        return every;
+    }
+
+    private List<Kept> kept() {
+        List<Kept> all = new ArrayList<>();
+        for (Protocol.PTaggedValue tv : ingest.taggedValues()) {
+            if (tv.tag().profile().equals(LANDING) && tv.tag().value().equals(KEEP_AT_LEAST)) {
+                java.util.regex.Matcher written = Kept.WRITTEN.matcher(tv.value());
+                if (!written.matches()) {
+                    throw new IllegalArgumentException(tagged(tv.value()) + ": it is a share of a table's rows, 0% to 100%,"
+                            + " after a dataset's name where it is of that one alone ('50%', 'TRADES 0%')");
+                }
+                all.add(new Kept(written.group(1), Integer.parseInt(written.group(2))));
+            }
+        }
+        return all;
+    }
+
+    private String tagged(String value) {
+        return "the ingest '" + qualifiedName + "' is tagged " + LANDING + "." + KEEP_AT_LEAST + " = '" + value + "'";
+    }
+
+    /** Refused by name: a share of a dataset the ingest has not, one said twice, and one that would guard nothing, of
+     *  what no load or refresh gives whole. {@code changes}: the views known to give only what is new or has changed,
+     *  which their functions say as they are planned, and no sooner. */
+    public void checkKept(java.util.function.Predicate<Protocol.PIngestDataset> isView, java.util.Set<String> changes) {
+        List<String> whole = ingest.datasets().stream().filter(d -> "batch_milestoned".equals(writeModeOf(d))
+                && (isView.test(d) ? !changes.contains(d.name()) : ingest.readMode() != null && ingest.readMode().kind()
+                        .equals("Snapshot"))).map(Protocol.PIngestDataset::name).toList();
+        java.util.Set<String> said = new java.util.HashSet<>();
+        for (Kept k : kept()) {
+            String as = tagged((k.dataset() == null ? "" : k.dataset() + " ") + k.percent() + "%");
+            if (k.dataset() != null && ingest.datasets().stream().noneMatch(d -> d.name().equals(k.dataset()))) {
+                throw new IllegalArgumentException(as + ", and has no dataset '" + k.dataset() + "'");
+            }
+            if (!said.add(Objects.requireNonNullElse(k.dataset(), ""))) {
+                throw new IllegalArgumentException(as + ", and says another share of " + (k.dataset() == null
+                        ? "every dataset" : "that dataset"));
+            }
+            if (k.dataset() == null ? whole.isEmpty() : !whole.contains(k.dataset())) {
+                throw new IllegalArgumentException(as + ", and " + (k.dataset() == null ? "none of its datasets is" : "that"
+                        + " dataset is not") + " given whole (a snapshot, or a view that does not read |incoming, landed"
+                        + " BatchMilestoned): any other delivery says only what is new or has changed");
+            }
+        }
     }
 
     /** Whether a load or a refresh of what this ingest's views read goes on to refresh them. */
@@ -186,6 +256,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                         + " one, the newest batch of each ingest its views read ({latest | ...})");
             }
         }
+        checkKept(d -> isView(d, ingestMakes), java.util.Set.of());
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
         for (Protocol.PIngestDataset d : ingest.datasets()) {
