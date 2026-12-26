@@ -1863,6 +1863,29 @@ public final class ProtocolEmitter {
                 }
                 b.append("]},\"typeArguments\":[],\"typeVariableValues\":[]}");
             }
+            // {ParamType[mult], ... -> ResultType[mult]}: lite's own wire shape for the
+            // declared LITE-DESIGN-function-types-generics extension (docs/OWN_CORPUS_DECISIONS.md
+            // §11); LEGEND_ENGINE refuses this syntax at parse time, so only LEGEND_LITE emits it.
+            // Keys stay alphabetical, mirroring relationType's wrapper and PFunction's field names.
+            case com.legend.protocol.TypeExpression.FunctionType ft -> {
+                b.append("{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"functionType\",\"parameters\":[");
+                for (int i = 0; i < ft.parameters().size(); i++) {
+                    if (i > 0) {
+                        b.append(',');
+                    }
+                    com.legend.protocol.TypeExpression.TypedParameter p = ft.parameters().get(i);
+                    b.append("{\"genericType\":");
+                    genericType(b, p.type());
+                    b.append(",\"multiplicity\":");
+                    multiplicity(b, p.multiplicity());
+                    b.append('}');
+                }
+                b.append("],\"returnGenericType\":");
+                genericType(b, ft.result().type());
+                b.append(",\"returnMultiplicity\":");
+                multiplicity(b, ft.result().multiplicity());
+                b.append("},\"typeArguments\":[],\"typeVariableValues\":[]}");
+            }
             default -> throw new UnsupportedOperationException(
                     "ProtocolEmitter has no rule for type expression "
                             + t.getClass().getSimpleName() + " — add the emit rule, do not drop it.");

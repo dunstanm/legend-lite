@@ -856,6 +856,12 @@ public final class ProtocolReader {
             }
             return rt;
         }
+        if (r instanceof TypeExpression.FunctionType ft) {
+            if (!multArgs.isEmpty() || !typeArgs.isEmpty() || !values.isEmpty()) {
+                throw Fields.refuse("a function type with type, multiplicity or value arguments");
+            }
+            return ft;
+        }
         TypeExpression.NameRef named = (TypeExpression.NameRef) r;
         if (isBareResult(named.name(), multArgs, typeArgs, values)) {
             return named;
@@ -877,6 +883,22 @@ public final class ProtocolReader {
                 }
             }
             return new TypeExpression.RelationType(r.need(columns, "columns"));
+        }
+        if ("functionType".equals(type)) {
+            List<TypeExpression.TypedParameter> params = null;
+            TypeExpression retType = null;
+            Multiplicity retMult = null;
+            for (String k; (k = r.next()) != null; ) {
+                switch (k) {
+                    case "parameters" -> params = r.objects("function parameter", ProtocolReader::typedParameter);
+                    case "returnGenericType" -> retType = r.obj(g -> genericType(g, false));
+                    case "returnMultiplicity" -> retMult = multiplicity(r.value());
+                    default -> throw r.unknown();
+                }
+            }
+            return new TypeExpression.FunctionType(r.need(params, "parameters"),
+                    new TypeExpression.TypedParameter(r.need(retType, "returnGenericType"),
+                            r.need(retMult, "returnMultiplicity")));
         }
         if (!"packageableType".equals(type)) {
             throw r.refuseHere("no reader rule for a generic type whose rawType is '" + type
@@ -919,6 +941,20 @@ public final class ProtocolReader {
         }
         return new TypeExpression.Column(c.need(name, "name"), c.need(type, "genericType"), c.need(m, "multiplicity"),
                 pos);
+    }
+
+    /** A typed parameter inside lite's own {@code functionType} ({@link TypeExpression.FunctionType}). */
+    private static TypeExpression.TypedParameter typedParameter(Fields p) {
+        TypeExpression type = null;
+        Multiplicity m = null;
+        for (String k; (k = p.next()) != null; ) {
+            switch (k) {
+                case "genericType" -> type = p.obj(g -> genericType(g, false));
+                case "multiplicity" -> m = multiplicity(p.value());
+                default -> throw p.unknown();
+            }
+        }
+        return new TypeExpression.TypedParameter(p.need(type, "genericType"), p.need(m, "multiplicity"));
     }
 
     /**
