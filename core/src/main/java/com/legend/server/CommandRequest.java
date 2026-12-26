@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import com.legend.base.Nullable;
 import com.legend.executionplan.DataRef;
 import com.legend.json.Json;
 import com.legend.planner.DeploymentCommand;
@@ -38,8 +39,9 @@ final class CommandRequest {
         }
         if (asked.has("refresh")) {
             Json.Obj refresh = object(asked.get("refresh"), "a refresh");
-            only(refresh, "a refresh", "ingest", "mayBeEmpty");
-            return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"));
+            only(refresh, "a refresh", "ingest", "mayBeEmpty", "attributes");
+            return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"),
+                    attributes(refresh, "a refresh"));
         }
         only(object(asked.get("deploy"), "a deploy"), "a deploy");
         return new DeploymentCommand.Deploy();
@@ -56,7 +58,12 @@ final class CommandRequest {
         for (DeploymentCommand.Follower f : next.commands()) {
             Map<String, Object> follower = new LinkedHashMap<>();
             follower.put("name", f.name());
-            follower.put("command", Map.of("refresh", Map.of("ingest", f.command().ingest())));
+            Map<String, Object> refresh = new LinkedHashMap<>();
+            refresh.put("ingest", f.command().ingest());
+            if (f.command().attributes() != null) {
+                refresh.put("attributes", f.command().attributes());
+            }
+            follower.put("command", Map.of("refresh", refresh));
             follower.put("after", f.after());
             commands.add(follower);
         }
@@ -64,7 +71,7 @@ final class CommandRequest {
     }
 
     private static DeploymentCommand load(Json.Obj load) {
-        only(load, "a load", "ingest", "files", "mayBeEmpty", "request");
+        only(load, "a load", "ingest", "files", "mayBeEmpty", "request", "attributes");
         Map<String, DeploymentCommand.DatasetFile> files = new LinkedHashMap<>();
         for (Json.Node each : list(load, "a load", "files")) {
             Json.Obj file = object(each, "a load's file");
@@ -74,7 +81,7 @@ final class CommandRequest {
             }
         }
         return new DeploymentCommand.Load(text(load, "a load", "ingest"), files, mayBeEmpty(load, "a load"),
-                load.has("request") ? text(load, "a load", "request") : null);
+                load.has("request") ? text(load, "a load", "request") : null, attributes(load, "a load"));
     }
 
     private static DeploymentCommand.DatasetFile located(Json.Obj file) {
@@ -105,6 +112,10 @@ final class CommandRequest {
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
+    }
+
+    private static Json.@Nullable Obj attributes(Json.Obj command, String what) {
+        return command.has("attributes") ? object(command.get("attributes"), what + "'s attributes") : null;
     }
 
     private static Set<String> mayBeEmpty(Json.Obj command, String what) {

@@ -14,6 +14,7 @@ import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.DeploymentCommand;
 import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
 import com.legend.result.Batcher;
@@ -33,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -238,6 +240,21 @@ abstract class HistoryLoads {
         Planned refreshing(String ingest, String... mayBeEmpty) throws IOException {
             return new Planned(HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of(),
                     environment(), signedIn());
+        }
+
+        /** What {@code command}, one that lands no file, says it did. */
+        List<String> run(DeploymentCommand command) throws IOException {
+            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", command), Map.of(), environment()).run(
+                    new RunControl());
+        }
+
+        /** {@link #load}, of {@code rows} for the dataset T, its batch saying {@code attributes} of itself, or nothing. */
+        List<String> saying(@com.legend.base.Nullable String attributes, String request, String rows) throws IOException {
+            Path file = Files.writeString(dir.resolve("T-" + ++files + ".csv"), rows, encoding);
+            DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
+            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of("T", new DatasetFile.Handed(ref)),
+                    Set.of(), request, attributes == null ? null : com.legend.json.Json.parseObject(attributes))), Map.of(
+                            ref.digest(), file), environment()).run(new RunControl());
         }
 
         /** What a refresh of {@code ingest}'s views says it did, a line for each view. */
@@ -672,6 +689,61 @@ abstract class HistoryLoads {
         assertEquals(List.of("n", "2"), p.query("|#I{t::Two.A}#" + at("t__Two", 1)
                 + "->join(#I{t::Two.A|metadata}#, JoinKind.INNER, {a, b|$a.ID == $b.table_batch_id})"
                 + "->groupBy(~[], ~n: r|$r.ID: y|$y->count())"), "beside the dataset's rows");
+    }
+
+    /** What a batch says of itself is kept in its record as it was given, and read there as its class. The same delivery
+     *  again must say the same, in whatever order; and a batch may say nothing. */
+    @Test
+    void aBatchKeepsWhatItSaysOfItself() throws Exception {
+        if (!answersQueries()) {
+            return;
+        }
+        Db database = database();
+        String lands = "Delta<" + HEADED + "> writeMode=AppendOnly batchAttributesType=t::Info";
+        String classes = """
+                ###Pure
+                Class t::Source { system: String[1]; }
+                Class t::Info
+                { day: StrictDate[1]; at: DateTime[0..1]; rows: Integer[0..1]; fee: Decimal[0..1]; note: String[0..1];
+                  source: t::Source[0..1]; }
+                """;
+        Project p = new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]", classes);
+        String full = "{\"day\": \"2026-12-24\", \"at\": \"2026-12-24T17:30:00Z\", \"rows\": 9007199254740993, \"fee\": 0.10,"
+                + " \"note\": \"it's $$ \\\\ \\\"é\\\"\", \"source\": {\"system\": \"eod\"}}";
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
+        assertEquals(List.of("T,2,false,1,1,0,0"), p.saying("{\"note\": null, \"day\": \"2026-12-25\"}", "two", "ID\n2\n"));
+        assertEquals(List.of("T,3,false,1,1,0,0"), p.saying(null, "three", "ID\n3\n"));
+        String read = "|#I{t::One.T|metadata}#->extend(~[day: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info)"
+                + ".day, rows: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).rows, note: r|$r"
+                + ".additional_metadata->get('batch_attributes')->to(@t::Info).note, system: r|$r.additional_metadata"
+                + "->get('batch_attributes')->get('source')->get('system')->to(@String)])"
+                + "->select(~[table_batch_id, day, rows, note, system])->sort(~table_batch_id->ascending())";
+        List<String> kept = p.query(read);
+        assertEquals(List.of("table_batch_id,day,rows,note,system", "1,2026-12-24,9007199254740993,\"it's $$ \\ \"\"é\"\"\",eod",
+                "2,2026-12-25,,,", "3,,,,"), kept);
+        // each number as it was given, a decimal of as many digits as a document's keeps and one that ends in zeros
+        Project fees = new Project(database(), "t::One", lands, "[ T( ID: BigInt ); ]", classes);
+        for (String fee : List.of("12345678901234.56", "100", "900719925474099000", "-0.000125")) {
+            fees.saying("{\"day\": \"2026-12-24\", \"fee\": " + fee + "}", fee, "ID\n1\n");
+        }
+        assertEquals(List.of("table_batch_id,same", "1,true", "2,true", "3,true", "4,true"), fees.query("|#I{t::One.T|metadata}#"
+                + "->extend(~same: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).fee =="
+                + " $r.ingest_request_id->toOne()->parseDecimal())->select(~[table_batch_id, same])"
+                + "->sort(~table_batch_id->ascending())"));
+        List<String> landed = p.everything();
+        assertEquals(List.of("T,1,true,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
+        assertEquals(List.of("T,2,true,1,1,0,0"), p.saying("{\"day\": \"2026-12-25\"}", "two", "ID\n2\n"));
+        assertEquals(List.of("T,1,true,1,1,0,0"), new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]",
+                classes.replace("day: StrictDate[1]; at: DateTime[0..1];", "at: DateTime[0..1]; day: StrictDate[1];"))
+                .saying(full, "one", "ID\n1\n"), "its class's properties in another order");
+        String words = "has landed with other batch attributes";
+        for (String other : Arrays.asList(full.replace("0.10", "0.11"), null)) {
+            assertTrue(refused("another document", () -> p.saying(other, "one", "ID\n1\n")).contains("the request one "
+                    + words));
+        }
+        assertTrue(refused("one where it said none", () -> p.saying(full, "three", "ID\n3\n")).contains(words));
+        assertEquals(landed, p.everything());
+        assertEquals(List.of("T,4,false,1,1,0,0"), p.saying(full, "one, corrected", "ID\n1\n"));
     }
 
     /** A table of ticks only grows: a correction is another row, of a later update. Its data product shows each tick as it

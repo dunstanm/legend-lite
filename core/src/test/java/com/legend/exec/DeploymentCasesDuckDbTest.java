@@ -63,7 +63,7 @@ class DeploymentCasesDuckDbTest extends DeploymentCases {
 
                 ###Connection
                 RelationalDatabaseConnection t::History { store: t::DB; %s }
-                """.formatted(url, database())), "t::Deployed", new DeploymentCommand.Refresh("t::I", Set.of()));
+                """.formatted(url, database())), "t::Deployed", new DeploymentCommand.Refresh("t::I", Set.of(), null));
     }
 
     private static void run(ExecutionPlan plan, SignIn as) throws IOException {

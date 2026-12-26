@@ -29,7 +29,8 @@ across `os.fork`: start child processes with multiprocessing's `spawn` method.
 ## Loading a deployment
 
 ```python
-ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22")
+ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22",
+        attributes={"businessDate": "2026-12-22"})  # of the class its ingest names (batchAttributesType), or none
 ll.refresh(model_text, "trades::OnDuckDb", "trades::Views")  # its materialized views, from what has landed
 ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any tool that speaks SQL reads
 ```

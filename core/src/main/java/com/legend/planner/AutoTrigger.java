@@ -3,7 +3,9 @@
 
 package com.legend.planner;
 
+import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
+import com.legend.json.Json;
 import com.legend.model.IngestDefinition;
 
 import java.util.ArrayList;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -27,8 +30,10 @@ final class AutoTrigger {
     }
 
     /** What follows a command that landed {@code ingest} on {@code deployment}: a load of its files, or, where {@code
-     *  refreshed}, a refresh of its views, which is not repeated unless one that follows puts it behind. */
-    static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed) {
+     *  refreshed}, a refresh of its views, which is not repeated unless one that follows puts it behind. Each whose
+     *  ingest names the class {@code ingest} does for its batch attributes carries the command's {@code attributes}. */
+    static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed,
+            Json.@Nullable Obj attributes) {
         Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
         Set<String> marked = new LinkedHashSet<>();
         for (DataProducts.Dataset view : views) {
@@ -71,12 +76,17 @@ final class AutoTrigger {
                 return new DeploymentCommand.Next(List.of(), loop(reads, left));
             }
             for (String i : ready) {
-                commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of()),
+                commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of(),
+                        Objects.equals(attributesType(ctx, i), attributesType(ctx, ingest)) ? attributes : null),
                         before(i, readsViews, marked)));
             }
             ready.forEach(left::remove);
         }
         return new DeploymentCommand.Next(commands, null);
+    }
+
+    private static @Nullable String attributesType(ModelContext ctx, String ingest) {
+        return ctx.findIngest(ingest).orElseThrow().ingest().batchAttributesType();
     }
 
     private static void add(Map<String, Set<String>> reads, DataProducts.Dataset view, DataProducts.Dataset read) {

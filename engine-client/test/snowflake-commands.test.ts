@@ -308,6 +308,14 @@ describe("a file chosen on the person's computer, for Snowflake", () => {
     assert.ok(!JSON.stringify(asked).includes(SECRET), 'nobody but the store is sent the link');
   });
 
+  it('is loaded with what its batch says of itself, which goes on to the refresh whose ingest names the same class', async () => {
+    const { on: snowflake, asked } = standIn(0, { rows: [['FILL', '1', '0', '1', '1', '0', '0']] });
+    await commandOnSnowflake(page(snowflake, linking().link), planner, MODEL, FIXTURE.deployment, { load: { ingest: 'feed::Fills',
+      files: [{ dataset: 'FILL', name: 'fills.csv', bytes: bytes('ID,N\na,1\n') }], attributes: { businessDate: '2026-12-24' } } });
+    const sent = asked.flatMap(({ body }) => (body === undefined ? [] : [body.statement]));
+    assert.deepEqual(sent.map((s) => [/UPDATE "BATCH_LOCK_FEED__(\w+)"/.exec(s)?.[1], s.includes('2026-12-24')]), [['FILLS', true], ['FILLED', true], ['COUNT', false]]);
+  });
+
   it("is sent by a link of lite's own server, asked for by its name, its size and its SHA-256", async () => {
     const { link } = linking();
     const asked: unknown[] = [];
