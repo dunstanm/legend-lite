@@ -1219,6 +1219,19 @@ final class ArchitectureTest {
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what follows
+            // a command, read from the model beside its plan, asked by the server program's runner of one and by
+            // deployment/plan; and that answer's data, read by the two
+            "planner.DeploymentCommand#next(com.legend.compiler.element.ModelContext, java.lang.String, "
+                    + "com.legend.planner.DeploymentCommand)",
+            "com.legend.server.CommandRun com.legend.server.LiteV1Planning",
+            "planner.DeploymentCommand$Next#refused()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Next#commands()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#name()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#command()",
+            "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

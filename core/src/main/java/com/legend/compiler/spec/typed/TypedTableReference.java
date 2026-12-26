@@ -124,6 +124,13 @@ public record TypedTableReference(String store, String table, ExprType info,
                 storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf, incoming);
     }
 
+    /** The same read, each column in the type {@code held} says its table holds it in: a table the model keeps none
+     *  for, made by a plan that says its columns. */
+    public TypedTableReference heldAs(java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> held) {
+        return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, held, quotedTable,
+                quotedSchema, key, connectedStore, historyOf, incoming);
+    }
+
     /** This read, with the row {@code info} says, as one of the rows of the batches of its dataset that a
      *  materialized view has not read yet ({@link #incoming}): which batches those are is the refresh's to say, and no
      *  other plan reads one. */

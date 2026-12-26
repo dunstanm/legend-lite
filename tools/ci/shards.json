@@ -380,6 +380,7 @@
     "//compatibility/test-runner:tests_as_legend_engine",
     "//core:corpus_differential_test",
     "//core:deployed_access_points_test",
+    "//core:deployment_cases_postgres_test",
     "//core:deployment_cases_test",
     "//core:iq_parity_postgres_test",
     "//core:store_writes_postgres_test",
@@ -1415,7 +1416,8 @@
     "//datacube:deephaven_feed_test",
     "//datacube:deephaven_flat_test",
     "//datacube:deephaven_market_test",
-    "//datacube:deephaven_test"
+    "//datacube:deephaven_test",
+    "//datacube:deephaven_views_test"
    ],
    "est_s": null,
    "waits_for": [
@@ -1454,6 +1456,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_postgres_test",
     "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
@@ -1796,6 +1799,7 @@
    "//core:deephaven_messages_test",
    "//core:deployed_access_points_postgres_test",
    "//core:deployed_access_points_test",
+   "//core:deployment_cases_postgres_test",
    "//core:deployment_cases_test",
    "//core:driver_timeouts_test",
    "//core:history_loads_postgres_test",
@@ -2131,7 +2135,8 @@
    "//datacube:deephaven_feed_test",
    "//datacube:deephaven_flat_test",
    "//datacube:deephaven_market_test",
-   "//datacube:deephaven_test"
+   "//datacube:deephaven_test",
+   "//datacube:deephaven_views_test"
   ],
   "edge_net": [
    "//compatibility/test-runner:update_edge_cases_test",
@@ -2395,6 +2400,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_postgres_test",
    "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",

@@ -1,10 +1,9 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.exec;
+package com.legend.executionplan;
 
 import com.legend.error.DataError;
-import com.legend.executionplan.DataRef;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;

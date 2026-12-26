@@ -72,6 +72,8 @@ def function(request: dict[str, Any]) -> tuple[str, Callable[[dict[str, Any]], t
 # this host refuses a request of it by name, the planner never asked
 REFUSED: dict[str, str] = {
     "authored": "a person's own statement is planned for Studio's SQL playground alone: this host carries none",
+    # Python's own runner asks the library for it, by the file's path (compiler.file_lines)
+    "fileLines": "a page's file is checked by the module of the page that holds it: this host holds none",
 }
 
 

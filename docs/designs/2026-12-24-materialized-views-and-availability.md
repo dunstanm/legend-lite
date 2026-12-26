@@ -202,7 +202,9 @@ The last four rows are the differences: each is one the source forces, but the l
 
 **The tab and Deephaven** do what the user's answers of 2026-12-20 say, and keep no history. In the tab a view is a real
 table of its function's rows, replaced in one transaction after each batch that changes what it reads. Deephaven's
-loader makes each view at every start, the server keeps it ticking, and lite's check on connect names one that failed.
+loader makes each view at every start and the server keeps it ticking; one that failed is refused by the grids that read
+it, where this page had the check on connect close the page for it (the user, 2026-12-25: "Deephaven matview and errror
+looks great", to a missing view's error shown only on the grids that use it).
 
 ### What a refresh costs, tried by hand (2026-12-24)
 
@@ -358,7 +360,7 @@ lands what a file with its function's rows would land, on the same tables, count
 - Speed, in the pull request: an incremental refresh after one more batch within 1 s at 100 million rows on DuckDB,
   3 s at 10 million on Postgres and 15 s at one billion on Snowflake.
 - The tab: after each batch a view holds what its function answers. Deephaven: a view is read from a second session,
-  ticks, is made again by a restart, and one that fails is named by the check on connect.
+  ticks, is made again by a restart, and one that fails is refused by the queries that read it, no others.
 
 **The trigger:** a load of an ingest leaves the marked ingests whose views read it current, a view of a view among them;
 an unmarked one is untouched. A view that fails leaves the load landed and the run ending with 1; the same command again

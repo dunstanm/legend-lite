@@ -395,6 +395,7 @@ final class TailReader {
         Protocol.PIngestReadMode readMode = null;
         Protocol.PIngestSchedule schedule = null;
         String writeMode = null;
+        Boolean autoTrigger = null;
         String pkg = null;
         String name = null;
         List<Protocol.PStereotype> stereotypes = null;
@@ -411,6 +412,7 @@ final class TailReader {
                 case "readMode" -> readMode = w.obj(TailReader::ingestReadMode);
                 case "schedule" -> schedule = w.obj(TailReader::ingestSchedule);
                 case "writeMode" -> writeMode = w.obj(TailReader::ingestWriteMode);
+                case "autoTrigger" -> autoTrigger = w.bool();
                 case "package" -> pkg = w.str();
                 case "name" -> name = w.str();
                 case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
@@ -437,7 +439,7 @@ final class TailReader {
             }
         }
         return new Protocol.PIngest(w.need(pkg, "package"), w.need(name, "name"), DomainReader.orEmpty(stereotypes),
-                DomainReader.orEmpty(taggedValues), readMode, schedule, owner, group, writeMode, all, pos);
+                DomainReader.orEmpty(taggedValues), readMode, schedule, owner, group, writeMode, autoTrigger, all, pos);
     }
 
     private static Protocol.PIngestOwner ingestOwner(Fields o) {

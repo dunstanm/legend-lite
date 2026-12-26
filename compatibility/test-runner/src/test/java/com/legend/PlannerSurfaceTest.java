@@ -232,6 +232,13 @@ class PlannerSurfaceTest {
             door("fileLoad", p("request", REQUEST), fields("databaseType", NAME, "file", OBJECT, "name",
                     DATA_REFERENCE, "digest", DATA_REFERENCE, "size", VALUE, "format", OPTION, "into", OBJECT,
                     "table", NAME, "model", MODEL_TEXT, "database", NAME, "schema", NAME)),
+            // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a file's lines checked for the
+            // runner that is about to send it -- its name and format as the plan says them, and its bytes, which pass or
+            // refuse the file: nothing is planned of either, and nothing answered
+            new Door("fileLines", List.of(p("request", REQUEST), new Param("bytes", java.io.InputStream.class, VALUE)),
+                    new TreeMap<>(fields("databaseType", NAME, "name", DATA_REFERENCE, "format", OBJECT, "_type", OPTION,
+                            "delimiter", OPTION, "quote", OPTION, "escape", OPTION, "header", OPTION, "skipped",
+                            OPTION))),
             // a remote file mounted: names and fields only, an address with no token
             door("remoteMount", p("request", REQUEST), fields("databaseType", NAME, "view", NAME, "location", OBJECT,
                     "url", DATA_REFERENCE, "bearer", DATA_REFERENCE, "shown", DATA_REFERENCE, "format", OPTION,
@@ -727,6 +734,7 @@ class PlannerSurfaceTest {
             Map.entry("modelCreateAssociationOrError", "modelCreateAssociation"),
             Map.entry("modelCreateDataSpaceOrError", "modelCreateDataSpace"), Map.entry("tsItemOrError", "tsItem"),
             Map.entry("tsStatementOrError", "tsStatement"), Map.entry("fileLoadOrError", "fileLoad"),
+            Map.entry("fileLinesOrError", "fileLines"), // 2026-12-25, step 7 of the same page as deploymentPlan's
             Map.entry("remoteMountOrError", "remoteMount"), Map.entry("snapStreamOrError", "snapStream"),
             Map.entry("snapCopyOrError", "snapCopy"), Map.entry("outputPlanOrError", "outputPlan"),
             Map.entry("authoredOrError", "authored"), Map.entry("synthesizeOrError", "synthesize"),
@@ -753,6 +761,8 @@ class PlannerSurfaceTest {
             Map.entry("lite_hold_model", "holdModel"), Map.entry("lite_release_model", "releaseModel"),
             Map.entry("lite_hold_model_over", "holdModelOver"), // merged main 3a217086a (#81), 2026-11-14: the held model over a library
             Map.entry("lite_file_load", "fileLoad"),
+            // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+            Map.entry("lite_file_lines", "fileLines"),
             Map.entry("lite_remote_mount", "remoteMount"), Map.entry("lite_snap_stream", "snapStream"),
             Map.entry("lite_snap_copy", "snapCopy"), Map.entry("lite_output_plan", "outputPlan"),
             Map.entry("lite_synthesize", "synthesize"), Map.entry("lite_frame_load", "frameLoad"),
@@ -1236,6 +1246,17 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand.Refresh#new(String, Set<String>)", List.of(NAME, NAME)),
             Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
             Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
+            // what follows a command (2026-12-25, step 3 of the same page, the trigger): the refreshes a run goes on to,
+            // read from the model alone, or why it goes on to none; each its name, its command and the names it is after
+            Map.entry("DeploymentCommand#next(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
+            Map.entry("DeploymentCommand.Next#new(List<DeploymentCommand.Follower>, String)", List.of(OBJECT, VALUE)),
+            Map.entry("DeploymentCommand.Next#commands()", List.of()),
+            Map.entry("DeploymentCommand.Next#refused()", List.of()),
+            Map.entry("DeploymentCommand.Follower#new(String, DeploymentCommand.Refresh, List<String>)",
+                    List.of(NAME, OBJECT, NAME)),
+            Map.entry("DeploymentCommand.Follower#name()", List.of()),
+            Map.entry("DeploymentCommand.Follower#command()", List.of()),
+            Map.entry("DeploymentCommand.Follower#after()", List.of()),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries
@@ -1449,7 +1470,9 @@ class PlannerSurfaceTest {
 
 
     /** The kinds Python's planner refuses by name ({@code _planner.REFUSED}). */
-    static final Set<String> PY_REFUSED = Set.of("authored");
+    // fileLines (2026-12-25, step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): the bytes of a page's
+    // file, which a page's own module checks; Python's runner asks the library by its file's path (lite_file_lines)
+    static final Set<String> PY_REFUSED = Set.of("authored", "fileLines");
 
     /** The native names Python spells by a pattern, each with what it expands to. */
     static final Map<String, Set<String>> PY_PATTERNS = Map.of("lite_{kind}_handle",
@@ -2605,7 +2628,10 @@ class PlannerSurfaceTest {
      *  by its reason. Shrink-only, each entry dated (the C4 audit's M3, 2026-11-13). */
     static final Map<String, String> PY_NOT_PLANNING_EXEMPT = Map.of(
             // 2026-11-13: a held model let go plans nothing, and a finalizer may let one go at any point, a run's included
-            "lite_release_model", "a held model let go: a finalizer's, at any point");
+            "lite_release_model", "a held model let go: a finalizer's, at any point",
+            // 2026-12-25 (step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a runner's own work, which
+            // Java's does in its run too (exec.DataLoads, by the same routine): it asks as it delivers the file
+            "lite_file_lines", "a file's lines checked as a runner delivers it: nothing is planned");
 
     /** The native exports Python's own library code calls past {@code Library.call} (its memory's), so never through
      *  the run frame's check. */

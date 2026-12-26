@@ -70,7 +70,9 @@ test_suite(
         # (docs/designs/2026-12-23-access-points-as-views.md)
         "//core:deployed_access_points_postgres_test",
         "//core:deployed_access_points_test",
-        # the runners' shared cases, by Java's runner (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # the runners' shared cases, by Java's runner, on the embedded Postgres 16 and on a DuckDB file
+        # (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        "//core:deployment_cases_postgres_test",
         "//core:deployment_cases_test",
         # no driver waits forever on a server that never answers (docs/designs/2026-12-20-commons-pool.md, 2026-12-23)
         "//core:driver_timeouts_test",
@@ -474,8 +476,9 @@ test_suite(
         # the compiler as a native shared library (//native:compiler, built here as the warehouse's image is), through
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
-        # a load, a refresh and a deploy from Python, held to the runners' shared cases
-        # (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
+        # DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        "//python:deployment_postgres_test",
         "//python:deployment_test",
         # the edge's Python tests, the one target that takes //python:edge (legend-engine's routes on); found in no lane by
         # CI's lane guard on PR #118 (PR #118 fix round, 2026-11-18)
@@ -786,6 +789,10 @@ test_suite(
         # docs/designs/2026-12-18-deephaven-landing-phase-3.md): the tab's planner, sender and live reader, a result
         # followed live
         "//datacube:deephaven_test",
+        # a server's materialized views, made by lite's loader from the deployment's plan: read by another session,
+        # ticking, made again by a restart, one that fails refusing only the queries that read it
+        # (docs/designs/2026-12-24-materialized-views-and-availability.md)
+        "//datacube:deephaven_views_test",
     ],
 )
 

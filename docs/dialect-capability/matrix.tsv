@@ -2920,7 +2920,7 @@ Deephaven	Deephaven	call	PARSE_INT	refused	function reached Deephaven: no shape 
 Deephaven	Deephaven	call	CAST_INT	refused	function reached Deephaven: no shape yet		0
 Deephaven	Deephaven	call	CAST_FLOAT	refused	function reached Deephaven: no shape yet		0
 Deephaven	Deephaven	call	CONCAT	emulated	concat		0
-Deephaven	Deephaven	call	LENGTH	emulated	stringMethod: length		0
+Deephaven	Deephaven	call	LENGTH	emulated	length		0
 Deephaven	Deephaven	call	UPPER	emulated	stringMethod: toUpperCase		0
 Deephaven	Deephaven	call	LOWER	emulated	stringMethod: toLowerCase		0
 Deephaven	Deephaven	call	GREATEST	refused	function reached Deephaven: no shape yet		0
@@ -2962,7 +2962,7 @@ Deephaven	Deephaven	call	ASIN_IN_DOMAIN	emulated	function: asin		0
 Deephaven	Deephaven	call	CEILING	emulated	whole: ceil		0
 Deephaven	Deephaven	call	FLOOR	emulated	whole: floor		0
 Deephaven	Deephaven	call	ROUND	emulated	round		0
-Deephaven	Deephaven	call	SIGN	emulated	by its operands: composed / …signum		0
+Deephaven	Deephaven	call	SIGN	emulated	by its operands: …signum / composed		0
 Deephaven	Deephaven	call	XOR	refused	function reached Deephaven: no shape yet		0
 Deephaven	Deephaven	call	BIT_AND	refused	function reached Deephaven: no shape yet		0
 Deephaven	Deephaven	call	BIT_OR	refused	function reached Deephaven: no shape yet		0
