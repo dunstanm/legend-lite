@@ -27,7 +27,7 @@ const runtime = (name: string, bindings: readonly (readonly [string, string])[])
   },
 });
 
-const noWarehouse = { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } };
+const noWarehouse = { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); }, connect: () => Promise.reject(new Error('no warehouse here')) };
 const road = (o: Partial<Roads>): Roads => ({ legendLite: '', warehouse: '', by: {}, ...o });
 
 const elements = [

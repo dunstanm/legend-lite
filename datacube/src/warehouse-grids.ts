@@ -4,7 +4,7 @@
 // reached so is first read.
 
 import { unfold } from '../../engine-client/src/legend/wasm-grammar.ts';
-import type { CatalogObject, LiveWarehouse, WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
+import { sessionExpired, type CatalogObject, type LiveWarehouse, type WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
 import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { GridRows } from './app/services.ts';
 import type { LitePlanner } from './lite-planner.ts';
@@ -18,15 +18,22 @@ import { PlanThenRun } from './runner.ts';
 export interface PageWarehouses {
   signedIn(): { readonly session: WarehouseSession; readonly objects: readonly CatalogObject[] } | undefined;
   live(session: WarehouseSession, catalog: string, databaseType: string): LiveWarehouse;
+  connect(url: string, user: string, password: string): Promise<unknown>;
 }
+
+/** A database of the warehouse opened by one person (`who`), and the session it was opened or last renewed with. */
+interface Opened { readonly who: string; readonly live: LiveWarehouse; session: WarehouseSession }
 
 export class WarehouseGrids {
   readonly #module: LitePlanner;
   readonly #warehouse: PageWarehouses;
-  /** Each catalog opened, and the session it was opened or last renewed with. */
-  readonly #opened = new Map<string, { readonly live: LiveWarehouse; session: WarehouseSession }>();
+  readonly #named: string;
+  /** Each database opened, by who reads it. */
+  readonly #open = new Map<string, Opened>();
 
-  constructor(module: LitePlanner, warehouse: PageWarehouses) {
+  /** `named`: the warehouse the page's settings name, if any: the one these are read from. */
+  constructor(module: LitePlanner, warehouse: PageWarehouses, named: string) {
+    this.#named = named;
     this.#module = module;
     this.#warehouse = warehouse;
   }
@@ -51,11 +58,15 @@ export class WarehouseGrids {
       relationType: planner.relationType.bind(planner), parse: planner.parse.bind(planner), print: planner.print.bind(planner),
       tsStatement: planner.tsStatement.bind(planner), dispose: () => { planner.dispose(); },
     };
+    let its: Opened | undefined;
     const said = async (e: unknown): Promise<never> => {
+      const expired = sessionExpired(e);
+      if (expired) expired.signInAgain = async (password) => { await this.#warehouse.connect(expired.baseUrl, expired.principal, password); };
       throw await neverLanded(e, this.#module, model, runtime) ?? e;
     };
     const engine = new LaterEngine('warehouse', async () => {
-      const live = this.#catalog(databaseType, name);
+      its = this.#opened(databaseType, name, its);
+      const { live } = its;
       return {
         execute: (...args) => live.execute(...args).catch(said), stream: (...args) => live.stream(...args).catch(said),
         run: (...args) => live.run(...args).catch(said),
@@ -64,25 +75,34 @@ export class WarehouseGrids {
     return { capped: true, runner: new PlanThenRun(asked, engine) };
   }
 
-  /** The catalog of the warehouse that is the database `name`, as whoever is signed in now. */
-  #catalog(databaseType: string, name: string): LiveWarehouse {
+  /** What reads the database `name` for one grid: what it read by before (`its`), its session renewed where the same person
+   *  has signed in again; for a new grid, as whoever is signed in now. */
+  #opened(databaseType: string, name: string, its: Opened | undefined): Opened {
     const on = this.#warehouse.signedIn();
     if (on === undefined) {
+      if (its !== undefined) return its;
       throw new Error(`the ${databaseType} database ${name} is read through lite's warehouse, and nobody is signed in to it: sign in by Data Source…, Database`);
     }
-    if (!on.objects.some((o) => o.catalog === name && o.databaseType === databaseType)) {
-      throw new Error(`lite's warehouse at ${on.session.baseUrl} lists nothing in a ${databaseType} database ${name} for ${on.session.principal}`);
+    const { baseUrl, principal } = on.session;
+    const who = JSON.stringify([addressOf(baseUrl), principal]);
+    if (its !== undefined && its.who !== who) return its;
+    if (its === undefined) {
+      if (this.#named && addressOf(this.#named) !== addressOf(baseUrl)) {
+        throw new Error(`the ${databaseType} database ${name} is read through lite's warehouse at ${this.#named}, and you are signed in to the one at ${baseUrl}: sign in there by Data Source…, Database`);
+      }
+      if (!on.objects.some((o) => o.catalog === name && o.databaseType === databaseType)) {
+        throw new Error(`lite's warehouse at ${baseUrl} lists nothing in a ${databaseType} database ${name} for ${principal}`);
+      }
     }
-    const opened = this.#opened.get(name);
-    if (opened === undefined) {
-      const live = this.#warehouse.live(on.session, name, databaseType);
-      this.#opened.set(name, { live, session: on.session });
-      return live;
-    }
+    const key = JSON.stringify([who, name]);
+    const opened = its ?? this.#open.get(key) ?? { who, live: this.#warehouse.live(on.session, name, databaseType), session: on.session };
+    this.#open.set(key, opened);
     if (opened.session !== on.session) {
       opened.live.renew(on.session);
       opened.session = on.session;
     }
-    return opened.live;
+    return opened;
   }
 }
+
+const addressOf = (url: string): string => url.replace(/\/+$/, '');

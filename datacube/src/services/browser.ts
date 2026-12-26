@@ -302,7 +302,6 @@ function warehouseService(config: TabConfig, location: { readonly href: string }
   // warehouse loads neither. A table is opened only once signed in, so its live engine finds them loaded
   type Warehouse = Awaited<ReturnType<typeof import('../../../engine-client/src/doors/warehouse.ts')['warehouseAt']>>;
   let ready: Warehouse | undefined;
-  let signedIn: ReturnType<PageWarehouses['signedIn']>;
   let loading: Promise<Warehouse> | undefined;
   const loaded = (): Promise<Warehouse> => (loading ??=
     lazily(() => import('../../../engine-client/src/doors/warehouse.ts'))
@@ -327,11 +326,11 @@ function warehouseService(config: TabConfig, location: { readonly href: string }
         // storage refused: not remembered, nothing else changes
       }
     },
-    signedIn: () => signedIn,
-    connect: async (url, user, password) => (signedIn = await (await loaded()).connect(url, user, password)),
+    signedIn: () => ready?.signedIn(),
+    connect: async (url, user, password) => (await loaded()).connect(url, user, password),
     signInWithKey: async (key) => {
       if (!config.warehouse) throw new Error('this page was not served by a warehouse: its config.json names none');
-      return (signedIn = await (await loaded()).signInWithKey(config.warehouse, key));
+      return (await loaded()).signInWithKey(config.warehouse, key);
     },
     live: (session, catalog, databaseType) => {
       if (ready === undefined) throw new Error('the warehouse is read once signed in: sign in first');

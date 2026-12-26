@@ -111,7 +111,7 @@ const REACHED: readonly string[] = ['Postgres'];
 /** Where a runtime's grids run: a Deephaven server -- every connection of it the same server's -- a database outside the
  *  page (`REACHED`), or the tab. A runtime binding one of the first two beside another database, or two Deephaven servers,
  *  is refused: no query is run across two. */
-export type EngineOf = { readonly kind: 'deephaven'; readonly server: DeephavenServerOf } | { readonly kind: 'reached'; readonly database: string }
+export type EngineOf = { readonly kind: 'deephaven'; readonly server: DeephavenServerOf } | { readonly kind: 'reached'; readonly database: string; /** Its connections' one name for it. */ readonly name?: string }
   | { readonly kind: 'tab' };
 
 export function engineOf(runtime: string, all: readonly StoreConnection[]): EngineOf {
@@ -121,7 +121,10 @@ export function engineOf(runtime: string, all: readonly StoreConnection[]): Engi
   if (servers.length === 0) {
     const database = connections.find((c) => REACHED.includes(c.databaseType))?.databaseType;
     if (database === undefined) return { kind: 'tab' };
-    if (connections.every((c) => c.databaseType === database)) return { kind: 'reached', database };
+    if (connections.every((c) => c.databaseType === database)) {
+      const [name, ...others] = new Set(connections.map((c) => c.database));
+      return { kind: 'reached', database, ...(name !== undefined && others.length === 0 ? { name } : {}) };
+    }
     throw new Error(`the runtime ${runtime} binds a ${database} database beside another: `
       + connections.map((c) => `${c.store} on ${c.databaseType}`).join(', '));
   }

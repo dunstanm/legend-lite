@@ -140,10 +140,7 @@ DataSpace shop::Space
 { executionContexts: [ { name: 'pg'; title: 'Fills'; mapping: shop::Mapping; defaultRuntime: shop::RT; } ];
   defaultExecutionContext: 'pg'; title: 'The shop'; }
 `;
-  await page.route(`${site}/config.json`, async (route) => {
-    const answer = await route.fetch();
-    await route.fulfill({ json: { ...await answer.json(), depot: { sdlc: 'page', releases: './releases/' } } });
-  });
+  await page.route(`${site}/config.json`, (route) => route.fulfill({ json: { warehouse: site, depot: { sdlc: 'page', releases: './releases/' } } }));
   await page.route(`${site}/releases/**`, (route) => (route.request().url().endsWith('index.json')
     ? route.fulfill({ json: { versions: [{ groupId: 'test', artifactId: 'shop', versionId: '1.0.0', title: 'Shop', files: ['shop.pure'] }] } })
     : route.fulfill({ contentType: 'text/plain', body: model })));

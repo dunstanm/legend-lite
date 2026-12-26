@@ -99,12 +99,11 @@ export class RuntimeEngines {
         return this.#grids.rows(on.engine.server, model, runtime);
       }
       if (on.engine.kind === 'reached') {
-        const { database } = on.engine;
+        const { database, name } = on.engine;
         const road = by(database);
         if ('commands' in road) return road.rows(database, model, runtime, how);
-        const names = [...new Set(on.connections.map((c) => c.database))];
-        if (names.length > 1 || names[0] === undefined) throw new Error(`${runtime} names no one ${database} database by its name, which lite's warehouse knows it by`);
-        return road.rows(database, names[0], model, runtime, how);
+        if (name === undefined) throw new Error(`${runtime} names no one ${database} database by its name, which lite's warehouse knows it by`);
+        return road.rows(database, name, model, runtime, how);
       }
       const source = this.#o.served.get(runtime);
       if (source !== undefined) return liveRows(source, model, runtime);
@@ -130,7 +129,7 @@ export class RuntimeEngines {
     let code = this.#roads.get(by);
     if (code === undefined) {
       code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server'
-        ? new m.ServerGrids(this.#o.module, this.#o.roads.legendLite) : new m.WarehouseGrids(this.#o.module, this.#o.warehouse)));
+        ? new m.ServerGrids(this.#o.module, this.#o.roads.legendLite) : new m.WarehouseGrids(this.#o.module, this.#o.warehouse, this.#o.roads.warehouse)));
       this.#roads.set(by, code);
       code.catch(() => { this.#roads.delete(by); });
     }
