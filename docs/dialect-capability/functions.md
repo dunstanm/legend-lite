@@ -563,9 +563,9 @@ Database types planned with it: Snowflake.
 | `SHA256` | emulated | `SHA2(…, 256)` |  | 1 |
 | `RANDOM` | emulated | `(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)` |  | 0 |
 | `EXTRACT` | emulated | `extract` |  | 24 |
-| `TODAY` | emulated | `keptText: CAST(SYSDATE() AS DATE)current_date` |  | 0 |
-| `NOW` | emulated | `keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
-| `CLOCK` | emulated | `keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
+| `TODAY` | emulated | `anySession: CAST(SYSDATE() AS DATE)current_date` |  | 0 |
+| `NOW` | emulated | `anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
+| `CLOCK` | emulated | `anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `date_from_parts` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |

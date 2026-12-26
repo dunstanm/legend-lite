@@ -2524,6 +2524,7 @@ junit_test(
     srcs = [
         "src/test/java/com/legend/exec/DeployedAccessPoints.java",
         "src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java",
+        "src/test/java/com/legend/sql/dialect/PassedTrees.java",
     ],
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
     # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
