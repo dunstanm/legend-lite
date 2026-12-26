@@ -860,6 +860,7 @@ public class DuckDb extends AnsiSqlRenderer {
         // a chain of levels laid out again, each value once at its lowest level: two words' identical windows one
         // (SelectLayers, 2026-11-04, #169)
         ps.add(new SelectLayers(java.util.function.UnaryOperator.identity()));
+        ps.add(new KeysWrittenOnce());
         // last of this dialect's passes (StoredReads follows), on the statement root only: a stored Variant
         // column leaving through a star is read as JSON (docs/VARIANT_STORAGE_CENSUS_2026_09_27.md, the 2026-10-12
         // addendum)

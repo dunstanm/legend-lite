@@ -1,0 +1,88 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.sql.dialect;
+
+import com.legend.sql.OuterReads;
+import com.legend.sql.OutputCol;
+import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlRewriter;
+import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlSource;
+import com.legend.sql.TypeFact;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * A KEY THAT TAKES A VALUE THE RUN HANDS OVER, WRITTEN ONCE, for a database whose driver hands a value over at each place
+ * that the statement writes it: of two copies of an expression that takes one it says that they differ, so what a select
+ * shows is not what it groups by, or sorts its distinct rows by, and the statement is refused. So a grouping reads such a
+ * key, and whatever else it reads of its rows, from a select below:
+ *
+ * <pre>
+ *   SELECT t.v + ? AS k, SUM(t.x) AS s FROM t GROUP BY t.v + ?
+ *
+ *   SELECT g.c0 AS k, SUM(g.c1) AS s FROM (SELECT t.v + ? AS c0, t.x AS c1 FROM t) AS g GROUP BY g.c0
+ * </pre>
+ *
+ * Distinct rows are sorted by the name of what they show.
+ */
+final class KeysWrittenOnce extends SqlRewriter {
+
+    /** The levels put in so far: each has a name of its own. */
+    private final int[] levels = {0};
+
+    @Override
+    protected SqlQuery select(SqlSelect s) {
+        SqlSelect at = s.groupBy().stream().anyMatch(KeysWrittenOnce::takesAValue) ? overItsKeys(s) : s;
+        return at.distinct() && at.orderBy().stream().anyMatch(k -> takesAValue(k.expr()))
+                ? at.withOrderBy(at.orderBy().stream().map(k -> byName(at, k)).toList()) : at;
+    }
+
+    private SqlSelect overItsKeys(SqlSelect s) {
+        String alias = "__k" + levels[0]++;
+        Set<String> rows = OuterReads.aliases(s.from());
+        Map<SqlExpr, SqlSelect.Projection> columns = new LinkedHashMap<>();
+        SqlQuery terms = s.withFrom(new SqlSource.Dual()).withWhere(null).withProjections(s.projections().stream()
+                .map(p -> new SqlSelect.Projection(p.expr(), p.outputName(), p.out())).toList());
+        terms = new LookupsAsJoins.Each(e -> s.groupBy().contains(e) && takesAValue(e) ? column(alias, columns, e) : e)
+                .rewrite(terms);
+        terms = new LookupsAsJoins.Each(e -> e instanceof SqlExpr.Column c && c.table() != null && rows.contains(c.table())
+                ? column(alias, columns, e) : e).rewrite(terms);
+        SqlSelect level = SqlSelect.starOf(s.from()).withWhere(s.where()).withProjections(List.copyOf(columns.values()));
+        return ((SqlSelect) terms).withFrom(new SqlSource.Subselect(level, alias, null));
+    }
+
+    /** {@code e} as the level {@code alias} shows it: a column is the same one whatever is known of its type. */
+    private static SqlExpr column(String alias, Map<SqlExpr, SqlSelect.Projection> columns, SqlExpr e) {
+        SqlExpr named = e instanceof SqlExpr.Column c ? SqlExpr.Column.derived(c.table(), c.name()) : e;
+        SqlSelect.Projection p = columns.computeIfAbsent(named, x -> new SqlSelect.Projection(e, "c" + columns.size(),
+                e.type() instanceof TypeFact.Typed t ? new OutputCol("c" + columns.size(), t.type(), t.nullable()) : null));
+        return SqlExpr.Column.derived(alias, Objects.requireNonNull(p.outputName())).readAs(e.type());
+    }
+
+    /** {@code k} by the name of the column of {@code s} that shows it. */
+    private static SqlSelect.SortKey byName(SqlSelect s, SqlSelect.SortKey k) {
+        for (SqlSelect.Projection p : s.projections()) {
+            if (takesAValue(k.expr()) && k.expr().equals(p.expr()) && p.outputName() instanceof String name) {
+                return new SqlSelect.SortKey(SqlExpr.Column.derived(null, name).readAs(k.expr().type()), k.ascending(),
+                        k.nullOrder(), k.outputName());
+            }
+        }
+        return k;
+    }
+
+    private static boolean takesAValue(SqlExpr e) {
+        boolean[] takes = {false};
+        new LookupsAsJoins.Each(x -> {
+            takes[0] |= x instanceof SqlExpr.PlanParam;
+            return x;
+        }).of(e);
+        return takes[0];
+    }
+}

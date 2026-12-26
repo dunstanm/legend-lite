@@ -40,7 +40,7 @@ final class Sorts {
         List<SqlSelect.SortKey> keys = new ArrayList<>(s.keys().size());
         for (TypedSort.TypedSortKey k : s.keys()) {
             SqlExpr e = Fold.resolveInto(base, k.column());
-            if (e == null || !Fold.referencesColumn(e) || base.distinct() && Fold.takesAValue(e)) {
+            if (e == null || !Fold.referencesColumn(e)) {
                 base = lw.isolate(base);
                 return sortOnto(base, s, src);
             }

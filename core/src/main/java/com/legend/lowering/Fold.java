@@ -72,85 +72,31 @@ final class Fold {
         if (red.fn() != com.legend.sql.SqlAgg.Fn.STRING_AGG || !red.orderBy().isEmpty()) {
             return null;
         }
-        Numbered n = numbered(base.from(), red.args(), setUnions);
-        return n == null ? null : new OrderedAgg(base.withFrom(n.from()), new com.legend.sql.SqlAgg.Reducer(red.fn(),
-                red.args(), red.distinct(), List.of(new SqlSelect.SortKey(
-                        SqlExpr.Column.derived(n.alias(), BRANCH), true, null, null))));
-    }
-
-    /** {@code from}, where each row that {@code alias} gives says which of a union's branches it is of ({@link #BRANCH}). */
-    private record Numbered(SqlSource from, String alias) {
-    }
-
-    /** {@code from} with the branches of the union that {@code values} are read of numbered, whatever level it is at: one
-     *  between that answers a row for each of its own passes the number on. Null where they are read of no such union. */
-    private static @com.legend.base.Nullable Numbered numbered(SqlSource from, List<SqlExpr> values,
-            java.util.Set<String> setUnions) {
-        if (from instanceof SqlSource.Join j) {
-            Numbered left = numbered(j.left(), values, setUnions);
-            if (left != null) {
-                return new Numbered(new SqlSource.Join(left.from(), j.right(), j.kind(), j.on()), left.alias());
-            }
-            Numbered right = numbered(j.right(), values, setUnions);
-            return right == null ? null
-                    : new Numbered(new SqlSource.Join(j.left(), right.from(), j.kind(), j.on()), right.alias());
-        }
-        if (!(from instanceof SqlSource.Subselect s) || !readsAlias(values, s.alias())) {
+        com.legend.sql.SqlSource.Subselect sub = findUnionSub(base.from(), setUnions);
+        if (sub == null || !readsAlias(red.args(), sub.alias())) {
             return null;
         }
-        com.legend.sql.SqlQuery in = switch (s.inner()) {
-            case com.legend.sql.SqlUnion u -> setUnions.contains(s.alias()) ? null : numbered(u);
-            case SqlSelect level -> numbered(level, s.alias(), values, setUnions);
-            case com.legend.sql.SqlWith w -> null;
-        };
-        return in == null ? null : new Numbered(new SqlSource.Subselect(in, s.alias(), s.frameName()), s.alias());
-    }
-
-    /** {@code u}, each branch's rows showing its place; null where {@code u} drops the rows that repeat, or has a column of
-     *  that name itself. */
-    private static com.legend.sql.@com.legend.base.Nullable SqlUnion numbered(com.legend.sql.SqlUnion u) {
-        List<com.legend.sql.SqlQuery> branches = new ArrayList<>();
-        for (com.legend.sql.SqlQuery b : u.all() ? u.branches() : List.<com.legend.sql.SqlQuery>of()) {
-            SqlSelect.Projection place = number(BRANCH, new SqlExpr.IntLit(branches.size()));
-            if (!(b instanceof SqlSelect s) || !s.projections().contains(place) && shows(s, BRANCH)) {
+        var u = (com.legend.sql.SqlUnion) sub.inner();
+        java.util.List<com.legend.sql.SqlQuery> bs = new java.util.ArrayList<>();
+        int i = 0;
+        for (com.legend.sql.SqlQuery b : u.branches()) {
+            if (!(b instanceof com.legend.sql.SqlSelect s)
+                    || s.projections().stream().anyMatch(p ->
+                            BRANCH.equals(p.outputName()))) {
                 return null;
             }
-            branches.add(s.projections().contains(place) ? s : showing(s, List.of(place)));
+            bs.add(showing(s, List.of(number(BRANCH, new SqlExpr.IntLit(i++)))));
         }
-        return !u.all() ? null : branches.equals(u.branches()) ? u
-                : new com.legend.sql.SqlUnion(branches, true, widen(u.outputs()));
-    }
-
-    /** {@code level}, which {@code values} read as {@code alias}, over the union its own values are read of, numbered, whose
-     *  number it shows; null where it reads none, or is no row of its own for each. */
-    private static @com.legend.base.Nullable SqlSelect numbered(SqlSelect level, String alias, List<SqlExpr> values,
-            java.util.Set<String> setUnions) {
-        if (!groupByFolds(level) || unnestInProjections(level)) {
-            return null;
-        }
-        List<SqlExpr> own = new ArrayList<>();
-        values.forEach(v -> walkColumns(v, c -> {
-            SqlExpr e = alias.equals(c.table()) ? resolveInto(level, c.name()) : null;
-            if (e != null) {
-                own.add(e);
-            }
-        }));
-        Numbered n = numbered(level.from(), own, setUnions);
-        if (n == null) {
-            return null;
-        }
-        if (level.projections().isEmpty()) {
-            return SqlSelect.starOf(n.from()).withWhere(level.where());
-        }
-        SqlSelect over = level.withFrom(n.from());
-        SqlSelect.Projection place = number(BRANCH, SqlExpr.Column.derived(n.alias(), BRANCH));
-        return level.projections().contains(place) || level.projections().stream().anyMatch(p ->
-                p.expr() instanceof SqlExpr.Star star && (star.table() == null || star.table().equals(n.alias()))) ? over
-                        : shows(level, BRANCH) ? null : showing(over, List.of(place));
-    }
-
-    private static boolean shows(SqlSelect s, String name) {
-        return s.projections().stream().anyMatch(p -> name.equals(p.outputName()));
+        var nu = new com.legend.sql.SqlUnion(bs, true, widen(u.outputs()));
+        var repl = new com.legend.sql.SqlSource.Subselect(nu, sub.alias(),
+                sub.frameName());
+        var red2 = new com.legend.sql.SqlAgg.Reducer(red.fn(), red.args(),
+                red.distinct(), java.util.List.of(
+                        new com.legend.sql.SqlSelect.SortKey(
+                                com.legend.sql.SqlExpr.Column.derived(
+                                        sub.alias(), BRANCH), true, null, null)));
+        return new OrderedAgg(
+                base.withFrom(replaceSub(base.from(), sub, repl)), red2);
     }
 
     /** The §3b widening (audit: one extra argument silently dropped
@@ -258,12 +204,40 @@ final class Fold {
         }
     }
 
+    private static com.legend.sql.SqlSource.@com.legend.base.Nullable Subselect findUnionSub(
+            com.legend.sql.SqlSource src, java.util.Set<String> setUnions) {
+        return switch (src) {
+            case com.legend.sql.SqlSource.Subselect s
+                    when s.inner() instanceof com.legend.sql.SqlUnion u
+                            && u.all() && !setUnions.contains(s.alias()) -> s;
+            case com.legend.sql.SqlSource.Join j -> {
+                var l = findUnionSub(j.left(), setUnions);
+                yield l != null ? l : findUnionSub(j.right(), setUnions);
+            }
+            case null, default -> null;
+        };
+    }
+
     /** Whether {@code s} is a union's rows as they come, one whose members a text joined over it keeps in order
      *  ({@link #orderUnionAggregate}). */
     static boolean orderedUnion(SqlSelect s, java.util.Set<String> setUnions) {
         return s.projections().isEmpty() && s.groupBy().isEmpty() && !s.distinct()
-                && s.from() instanceof SqlSource.Subselect rows && !setUnions.contains(rows.alias())
-                && rows.inner() instanceof com.legend.sql.SqlUnion u && u.all();
+                && s.from() instanceof SqlSource.Subselect && findUnionSub(s.from(), setUnions) != null;
+    }
+
+    private static com.legend.sql.SqlSource replaceSub(
+            com.legend.sql.SqlSource src,
+            com.legend.sql.SqlSource.Subselect target,
+            com.legend.sql.SqlSource.Subselect repl) {
+        if (src == target) {
+            return repl;
+        }
+        return src instanceof com.legend.sql.SqlSource.Join j
+                ? new com.legend.sql.SqlSource.Join(
+                        replaceSub(j.left(), target, repl),
+                        replaceSub(j.right(), target, repl),
+                        j.kind(), j.on())
+                : src;
     }
 
     /** Whether the source reads (possibly through joins) a UNION
@@ -981,21 +955,6 @@ final class Fold {
      *  value per statement on every database and substitute freely). */
     static boolean nondeterministic(SqlExpr e) {
         return e instanceof SqlExpr.Call c && c.fn().drawsAfresh();
-    }
-
-    /** Whether {@code e}, or a query in it, takes a value that the run hands over. A driver hands one over at each place
-     *  that writes it, so of two copies of such an expression most databases say that they differ: a key that a GROUP BY and
-     *  a SELECT both write is no key, nor is a DISTINCT's own value its order. */
-    static boolean takesAValue(SqlExpr e) {
-        boolean[] takes = {false};
-        new com.legend.sql.SqlRewriter() {
-            @Override
-            protected SqlExpr expr(SqlExpr x) {
-                takes[0] |= x instanceof SqlExpr.PlanParam;
-                return x;
-            }
-        }.rewrite(SqlSelect.starOf(new com.legend.sql.SqlSource.Dual()).withWhere(e));
-        return takes[0];
     }
 
     /** A per-row cell that CAN be empty: {@code [0..1]} stamped. */

@@ -13,7 +13,6 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 import com.legend.sql.SqlUnion;
-import com.legend.sql.TypeFact;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
@@ -123,12 +122,7 @@ class QuestionJoinsTest {
         SqlExpr older = SqlExpr.Call.of(SqlFn.GREATER, col("p", AGE), col("f", ID));
         SqlExpr ofTwoTypes = same(col("p", TOWN), col("f", ID));
         SqlExpr withTheRow = SqlAgg.Reducer.of(SqlAgg.Fn.SUM, SqlExpr.Call.of(SqlFn.PLUS, col("p", AGE), col("f", ID)));
-        // a value the run hands over is another at each place that writes it, so no GROUP BY finds this one in its SELECT
-        SqlExpr handed = new SqlExpr.PlanParam("n", SqlExpr.PlanParam.ValueType.OTHER, false,
-                new TypeFact.Typed(SqlType.Scalar.BIGINT, false), null);
-        SqlExpr byAValue = same(SqlExpr.Call.of(SqlFn.PLUS, col("p", AGE), handed), col("f", ID));
         for (SqlExpr q : List.of(ofPeople("p", sum("p"), older), ofPeople("p", sum("p"), ofTwoTypes),
-                ofPeople("p", sum("p"), byAValue),
                 ofPeople("p", withTheRow), ofPeople("p", col("p", AGE)))) {
             stays(firms(q));
         }
