@@ -1,13 +1,16 @@
 // A PAGE'S COMMANDS ON SNOWFLAKE (doors/snowflake.ts), offline: the whole plan sent as one request to a stand-in for
-// Snowflake's SQL API, which answers as the real one was seen to (test/snowflake-live.test.ts asks the real one). The
-// planner is the page's own.
+// Snowflake's SQL API, which answers as the real one was seen to (test/snowflake-live.test.ts asks the real one), and a
+// person's file to a small server that takes it as AWS documents that S3 does. The planner is the page's own.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { before, describe, it } from 'node:test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, describe, it } from 'node:test';
 
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { commandOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
+import { commandOnSnowflake, type FileLink, type PageSnowflake, type SnowflakeCommand } from '../src/doors/snowflake.ts';
 import { RAISE } from '../src/generated/lite-raise.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { PlanRefusal } from '../src/plan-runner.ts';
@@ -231,5 +234,105 @@ describe("a page's commands on Snowflake", () => {
     }
     await assert.rejects(commandOnSnowflake(nobody, planner, cloud("name: 'l'; account: 'a'; warehouse: 'w'; region: 'r'; accountType: Private;"), FIXTURE.deployment, { deploy: {} }),
       { message: "connection 'feed::History' names the account type Private: Snowflake's are VPS and MultiTenant" });
+  });
+});
+
+/** What the store of the tests below has taken, by where each file is, and what it was asked by. */
+const kept = new Map<string, Buffer>();
+/** S3's side of one upload, as AWS documents it: a link that has ended is refused, bytes of another SHA-256 than the one sent
+ *  beside them too, and a file sent with `If-None-Match: *` where one is; one it keeps is answered with its SHA-256. */
+const store = createServer((asked, answer) => {
+  void asked.toArray().then((parts) => {
+    const bytes = Buffer.concat(parts as Buffer[]);
+    const { pathname, searchParams } = new URL(asked.url!, 'http://store');
+    const refuse = (status: number, code: string, message: string): void => {
+      answer.writeHead(status, { 'Content-Type': 'application/xml' }).end(`<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>${code}</Code><Message>${message}</Message>`
+        + `<StringToSign>${asked.url}</StringToSign><RequestId>4442587FB7D0A2F9</RequestId></Error>`);
+    };
+    const digest = createHash('sha256').update(bytes).digest('base64');
+    if (searchParams.get('X-Amz-Expires') === '0') return refuse(403, 'AccessDenied', 'Request has expired');
+    if (asked.headers['x-amz-checksum-sha256'] !== digest) return refuse(400, 'BadDigest', 'The SHA256 you specified did not match the calculated checksum.');
+    if (asked.headers['if-none-match'] === '*' && kept.has(pathname)) return refuse(412, 'PreconditionFailed', 'At least one of the pre-conditions you specified did not hold');
+    kept.set(pathname, bytes);
+    answer.writeHead(200, searchParams.has('silent') ? {} : { 'x-amz-checksum-sha256': digest }).end();
+  });
+});
+const SECRET = 'X-Amz-Signature=5a1f';
+
+describe("a file chosen on the person's computer, for Snowflake", () => {
+  let at: string;
+  before(async () => {
+    await new Promise<void>((done) => { store.listen(0, '127.0.0.1', done); });
+    at = `http://127.0.0.1:${(store.address() as AddressInfo).port}`;
+  });
+  after(() => { store.close(); });
+
+  const base64 = (hex: string): string => Buffer.from(hex, 'hex').toString('base64');
+  const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+  let given = 0;
+  /** The link a company's own service would give, for a folder of this file's own; `other`, what it gives otherwise. */
+  const linking = (other: (its: FileLink, folder: number) => Partial<FileLink> = () => ({})): { readonly link: NonNullable<PageSnowflake['link']>; readonly asked: object[] } => {
+    const asked: object[] = [];
+    return { asked, link: async (file) => {
+      asked.push(file);
+      const folder = ++given;
+      const its = { link: `${at}/lake/lite/${folder}/${encodeURIComponent(file.name)}?X-Amz-Expires=900&${SECRET}`,
+        headers: { 'x-amz-checksum-sha256': base64(file.digest), 'If-None-Match': '*' }, address: `@LANDING/lite/${folder}/${file.name}` };
+      return { ...its, ...other(its, folder) };
+    } };
+  };
+  /** A page signed in to `snowflake` that sends its files by `link`. */
+  const page = (snowflake: PageSnowflake, link?: PageSnowflake['link']): PageSnowflake => ({ signIn: snowflake.signIn, ...(link && { link }),
+    fetch: (to, init) => (String(to).startsWith('https://my_org-acme.') ? snowflake.fetch!(to, init) : fetch(to, init)) });
+  const load = (ingest: string, dataset: string, name: string, text: string): SnowflakeCommand => ({ load: { ingest, files: [{ dataset, name, bytes: bytes(text) }] } });
+  const TRADES = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,,\n';
+
+  it('is sent once by its link as it is, and loaded from there by its SHA-256, by a load that takes it away', async () => {
+    const { on: snowflake, asked } = standIn(0, { rows: [['MOVE', '1', '0', '1', '1', '0', '0']] });
+    const { link, asked: links } = linking();
+    const before = kept.size;
+    const MOVES = 'ID,SKU,QTY\na,X,10\n';
+    const answered = await commandOnSnowflake(page(snowflake, link), planner, MODEL, FIXTURE.deployment, load('feed::Moves', 'MOVE', "the day's (1).csv", MOVES));
+    assert.deepEqual(answered.rows, [['MOVE', 1, false, 1, 1, 0, 0]]);
+    assert.deepEqual([answered.next.length, kept.size - before], [4, 1], 'what follows the load is sent no file');
+    const digest = createHash('sha256').update(MOVES).digest('hex');
+    assert.deepEqual(links, [{ name: "the day's (1).csv", size: MOVES.length, digest }]);
+    assert.equal(String(kept.get(`/lake/lite/${given}/the%20day's%20(1).csv`)), MOVES);
+    const address = `@LANDING/lite/${given}/the day's (1).csv`;
+    const plan = JSON.parse((await planner.deploymentPlan(MODEL, FIXTURE.deployment, { load: { ingest: 'feed::Moves', files: [{ dataset: 'MOVE', address, digest, sent: true }] } })).plan) as
+      { root: { steps: [unknown, { sql: { statement: string } }] } };
+    const { statement } = asked[0]!.body!;
+    assert.ok(statement.endsWith(plan.root.steps[1].sql.statement));
+    assert.equal(statement.split(`REMOVE '${address.replaceAll("'", "''")}'`).length, 3, 'taken away where the load ends, and where it fails');
+    assert.ok(!JSON.stringify(asked).includes(SECRET), 'nobody but the store is sent the link');
+  });
+
+  it('has its lines checked before it is sent, where databases do not all read them alike', async () => {
+    const { on: snowflake, asked } = standIn(0, { rows: [] });
+    const before = kept.size;
+    await assert.rejects(commandOnSnowflake(page(snowflake, linking().link), planner, MODEL, FIXTURE.deployment, load('feed::Notes', 'NOTE', 'notes.csv', 'ID,SAID\na,"a \\n"\n')), /notes\.csv.* line 2/);
+    assert.deepEqual([kept.size, asked.length], [before, 0], 'nothing was sent to anybody');
+    await commandOnSnowflake(page(snowflake, linking().link), planner, MODEL, FIXTURE.deployment, load('feed::Notes', 'NOTE', 'notes.csv', 'ID,SAID\na,"a \\" b"\n'));
+    assert.equal(kept.size, before + 1);
+  });
+
+  it('is not loaded where its store does not have it, and nothing said then holds the link', async () => {
+    const { on: snowflake, asked } = standIn(0, { rows: [] });
+    const said = (link?: PageSnowflake['link'], signal?: AbortSignal): Promise<string> => commandOnSnowflake(page(snowflake, link), planner, MODEL, FIXTURE.deployment,
+      load('feed::Trades', 'TRADE', 'trades.csv', TRADES), signal).then(() => 'loaded', (e: Error) => { assert.equal(e.cause, undefined); return e.message; });
+    const not = (why: string): string => `the file 'trades.csv' was not loaded: ${why}`;
+    assert.equal(await said(linking((its) => ({ link: its.link.replace('Expires=900', 'Expires=0') })).link), not('its store answered 403 AccessDenied: Request has expired'));
+    assert.equal(await said(linking((its) => ({ headers: { ...its.headers, 'x-amz-checksum-sha256': base64('0'.repeat(64)) } })).link),
+      not('its store answered 400 BadDigest: The SHA256 you specified did not match the calculated checksum.'));
+    kept.set('/lake/taken.csv', Buffer.from('another'));
+    assert.equal(await said(linking(() => ({ link: `${at}/lake/taken.csv?${SECRET}` })).link), not('its store answered 412 PreconditionFailed: At least one of the pre-conditions you specified did not hold'));
+    assert.equal(String(kept.get('/lake/taken.csv')), 'another');
+    const silent = not('its store does not answer that it kept this very file (by x-amz-checksum-sha256, which it must let a page read)');
+    assert.equal(await said(linking((its) => ({ link: `${its.link}&silent` })).link), silent);
+    const nowhere = not('the store its link leads to could not be reached, or takes no file from this page');
+    for (const link of [`http://127.0.0.1:1/lake/trades.csv?${SECRET}`, `no link at all, ${SECRET}`]) assert.equal(await said(linking(() => ({ link })).link), nowhere);
+    assert.equal(await said(), "the file 'trades.csv' is on this computer, and this page is given no link to send it by: name it by the address Snowflake reads it at");
+    assert.equal(await said(linking().link, AbortSignal.abort(new Error('the person stopped it'))), 'the person stopped it');
+    assert.deepEqual(asked, [], 'Snowflake was asked nothing');
   });
 });

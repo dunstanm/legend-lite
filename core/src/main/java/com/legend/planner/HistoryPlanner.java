@@ -208,14 +208,18 @@ public final class HistoryPlanner {
     }
 
     /** Why no database of {@code type} is told to read {@code file} by itself, as the end of a sentence that says where it
-     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. */
+     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. Whoever
+     *  sent one for this load has checked them, and says which it is. */
     private static @Nullable String unread(DatasetFile.Located file, DataRef.Format format,
             ConnectionDefinition.DatabaseType type, @Nullable String request) {
         String not = landingOn(type).notRead(file.at().url());
         if (not != null) {
             return "and on a " + type + " database " + not;
         }
-        if (format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
+        if (file.sent() && !landingOn(type).takesAway()) {
+            return "and no load on a " + type + " database takes its file away as it ends, so none is sent there for it alone";
+        }
+        if (!file.sent() && format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
             return "and its format " + (csv.escape() != null ? "names an escape character (escapeCharacter)"
                     : "leaves out lines at its top (headerRowsToSkipCount)") + ": legend-lite checks the lines of such a file"
                     + " itself, so the load is given the file, not its address";
@@ -621,8 +625,11 @@ public final class HistoryPlanner {
 
         /** That file, as a batch of one text has it. */
         LandingInOneText.Sent sent() {
-            return new LandingInOneText.Sent(arrived(), delivered(), brought(), file() instanceof DatasetFile.Located located
-                    ? new HostOperation.Location.Url(located.at().url()) : null);
+            return switch (file()) {
+                case DatasetFile.Handed handed -> new LandingInOneText.Sent(arrived(), delivered(), brought(), null, false);
+                case DatasetFile.Located located -> new LandingInOneText.Sent(arrived(), delivered(), brought(),
+                        new HostOperation.Location.Url(located.at().url()), located.sent());
+            };
         }
 
         /** What its row of {@link #METADATA} tells that file from any other by: a name, and the value of it. */
