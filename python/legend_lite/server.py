@@ -25,6 +25,7 @@ import datetime
 import http.client
 import os
 import socket
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -68,7 +69,7 @@ class _Heard(http.client.HTTPConnection):
     def request(self, *args: Any, **more: Any) -> None:
         try:
             super().request(*args, **more)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, ssl.SSLEOFError):
             if self.sock is None:
                 raise
 
@@ -124,8 +125,14 @@ class LiteServer:
     ) -> dict[str, Any]:
         """``command`` run there, each of the ``files`` it loads sent first by its SHA-256: ``{rows, next}``."""
         for digest, path in files.items():
-            with path.open("rb") as given:
-                self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", True)
+            try:
+                with path.open("rb") as given:
+                    self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", True)
+            except NoAnswer as lost:
+                raise NoAnswer(
+                    f"{path.name} was not sent, and nothing landed: {lost}. What refuses a file may close before its"
+                    " answer is read: the file may be larger than it takes, or it does not know who asks"
+                ) from lost
         try:
             return self._asked("deployment/run", {"model": model, "deployment": deployment, "command": command})
         except (NoAnswer, _Failed) as lost:

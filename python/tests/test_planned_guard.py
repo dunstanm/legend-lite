@@ -253,8 +253,8 @@ NETWORK = {
     # the hosted DataCube's fetch, as a browser's (the bundle's own sends: its warehouse's statement is warehouse.ts's)
     "_headless.py": {"urllib.error", "urllib.request"},
     # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 4): lite's server asked a query or a command, as
-    # Pure and its model; no statement is in what it sends (`socket`: that its connection is kept alive)
-    "server.py": {"http.client", "socket", "urllib.error", "urllib.request"},
+    # Pure and its model; no statement is in what it sends (`socket`: that its connection is kept alive; `ssl`: how one that is refused ends)
+    "server.py": {"http.client", "socket", "ssl", "urllib.error", "urllib.request"},
     # the engine's own server (it serves; it sends nothing)
     "engine.py": {"http.server", "socket"},
 }

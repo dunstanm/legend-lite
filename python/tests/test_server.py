@@ -204,6 +204,9 @@ class WhatIsAsked(unittest.TestCase):
         self.answers = [(200, {}), (503, {"kind": "busy", "message": "in use"})]
         with self.assertRaisesRegex(ll.LegendError, "^in use$"):
             self.load()
+        self.answers = [(502, b"")]
+        with self.assertRaisesRegex(server.NoAnswer, "^trades.csv was not sent, and nothing landed: .*answered 502"):
+            self.load()
 
     def test_nobodys_ticket_goes_where_the_server_points(self):
         self.answers = [(307, b"", ("Location", self.address + "/elsewhere"))]
