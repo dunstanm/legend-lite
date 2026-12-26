@@ -52,6 +52,12 @@ const asked = (statement: string): Promise<(string | null)[][]> => askedAs(on, s
 const file = (path: string, rows: string): Promise<unknown> => asked(`COPY INTO '@${OWN}.LANDING/${path}' FROM (SELECT column1 AS ID, column2 AS SYMBOL, column3 AS QTY FROM VALUES ${rows})`
   + ` FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_OPTIONALLY_ENCLOSED_BY = '"') SINGLE = TRUE HEADER = TRUE`);
 
+/** `text` as it is, on a stage of the test's own. */
+const written = (path: string, text: string): Promise<unknown> => asked(`COPY INTO '@${OWN}.${path}' FROM (SELECT $$${text}$$) SINGLE = TRUE`
+  + ' FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE_UNENCLOSED_FIELD = NONE)');
+/** What a store answers that kept `text`. */
+const kept = (text: string): Response => new Response('', { headers: { 'x-amz-checksum-sha256': createHash('sha256').update(text).digest('base64') } });
+
 describe("a page's commands on a Snowflake account", () => {
   before(async () => {
     on = signedIn();
@@ -61,6 +67,7 @@ describe("a page's commands on a Snowflake account", () => {
     await Promise.all([file('day/trades.csv', "('a', 'AAPL', 10), ('b', 'MSFT', 5), ('c', 'AAPL', 1)"), file('day/trades.csv_old', "('z', 'IBM', 9)")]);
   });
   after(async () => {
+    await asked(`DROP DATABASE ROLE IF EXISTS ${OWN}_OWNER`);
     for (const [, name] of await asked(`SHOW TERSE SCHEMAS LIKE '${OWN}%'`)) await asked(`DROP SCHEMA "${name}"`);
   });
 
@@ -106,8 +113,8 @@ describe("a page's commands on a Snowflake account", () => {
       const name = /^https:\/\/store\.test\/(.*)$/.exec(String(to))?.[1];
       if (name === undefined) return fetch(to, init);
       const text = new TextDecoder().decode(init!.body as Uint8Array<ArrayBuffer>);
-      await asked(`COPY INTO '@${OWN}.LANDING/lite/${name}' FROM (SELECT $$${text}$$) SINGLE = TRUE FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE_UNENCLOSED_FIELD = NONE)`);
-      return new Response('', { headers: { 'x-amz-checksum-sha256': createHash('sha256').update(text).digest('base64') } });
+      await written(`LANDING/lite/${name}`, text);
+      return kept(text);
     } };
     const load = (text: string) => commandOnSnowflake(page, planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name: 'notes (1).csv', bytes: new TextEncoder().encode(text) }] } });
     const there = async (): Promise<unknown[]> => (await asked(`LIST '@${OWN}.LANDING/lite'`)).map(([name]) => name);
@@ -120,5 +127,23 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await there(), others, 'landed before, it is gone');
     await assert.rejects(load('ID,SAID\nc,longer than twelve\n'), /too long .*\n {2}File 'lite\/notes \(1\)\.csv', line 2/);
     assert.deepEqual(await there(), others, 'refused, it is gone');
+  });
+
+  it('leave a sent file where Snowflake may not delete it: what landed stands, and a refusal is in its own words', async () => {
+    const [text, longer] = ['ID,SAID\nk,kept\n', 'ID,SAID\nl,longer than twelve\n'];
+    await asked(`CREATE STAGE ${OWN}.KEPT`);
+    await written('KEPT/kept.csv', text);
+    await written('KEPT/longer.csv', longer);
+    // the stage is another role's until that one is dropped, and this one may read it and no more
+    const role = (await asked('SELECT CURRENT_ROLE()'))[0]![0];
+    for (const statement of [`CREATE DATABASE ROLE ${OWN}_OWNER`, `GRANT DATABASE ROLE ${OWN}_OWNER TO ROLE ${role}`, `GRANT OWNERSHIP ON STAGE ${OWN}.KEPT TO DATABASE ROLE ${OWN}_OWNER`,
+      `GRANT READ ON STAGE ${OWN}.KEPT TO ROLE ${role}`, `REVOKE DATABASE ROLE ${OWN}_OWNER FROM ROLE ${role}`]) await asked(statement);
+    const load = (name: string, body: string) => commandOnSnowflake({ ...on, link: async () => ({ link: 'https://store.test/', headers: {}, address: `@KEPT/${name}` }),
+      fetch: async (to, init) => (String(to) === 'https://store.test/' ? kept(body) : fetch(to, init)) },
+    planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name, bytes: new TextEncoder().encode(body) }] } });
+    const landed = (await load('kept.csv', text)).rows[0]!;
+    assert.deepEqual([landed[0], landed[2], landed[3]], ['NOTE', false, 1]);
+    await assert.rejects(load('longer.csv', longer), /too long .*\n {2}File 'longer\.csv', line 2/);
+    assert.deepEqual((await asked(`LIST '@${OWN}.KEPT'`)).map(([name]) => name), ['kept/kept.csv', 'kept/longer.csv']);
   });
 });

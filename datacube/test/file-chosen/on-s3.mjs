@@ -165,7 +165,10 @@ try {
 } finally {
   await browser.close();
   await site.close();
-  if (made) await asked(on, `DROP SCHEMA ${OWN}`);
-  for (const name of await there()) await aws('a file deleted', signed(key, 's3', 'DELETE', s3 + name.split('/').map(uri).join('/'), 60), { method: 'DELETE' });
+  try {
+    for (const name of await there()) await aws('a file deleted', signed(key, 's3', 'DELETE', s3 + name.split('/').map(uri).join('/'), 60), { method: 'DELETE' });
+  } finally {
+    if (made) await asked(on, `DROP SCHEMA ${OWN}`);
+  }
 }
 done();

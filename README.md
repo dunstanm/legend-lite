@@ -391,7 +391,8 @@ Snowflake takes no file from a page, so one that a person chose on their compute
 service gives the page (tried against a small stand-in for S3, not S3 itself yet):
 
 ```ts
-// {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it
+// {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it:
+// a new address each time, since a load takes away the file at its own
 const link = async (file) => (await fetch('/upload-link', { method: 'POST', body: JSON.stringify(file) })).json();
 await commandOnSnowflake({ signIn, link }, planner, model, 'trades::OnSnowflake', {
   load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },

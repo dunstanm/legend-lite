@@ -20,7 +20,8 @@ export interface SnowflakeToken {
 }
 
 /** Where one file is sent: a link that takes it, the headers the link was signed with, and the address that Snowflake reads
- *  the file at then. Whoever has a link can send by it, so nothing here says it to anybody. */
+ *  the file at then. The address is another each time, for the same file too: a load takes away what is there as it ends, and
+ *  would take another load's. Whoever has a link can send by it, so nothing here says it to anybody. */
 export interface FileLink {
   readonly link: string;
   readonly headers: Readonly<Record<string, string>>;

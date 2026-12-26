@@ -90,7 +90,9 @@ tests' own AWS account. It was made by hand on 2026-12-26, with the user's yes:
 
 - its owner owns every object, all four public access blocks are on, and what is in it is encrypted (AES256);
 - everything in it is deleted after a day, an upload that was not finished too;
-- a page may send to it (`PUT`) from `http://127.0.0.1:*` and `http://localhost:*` alone;
+- a page may send to it (`PUT`) from `http://127.0.0.1:*` and `http://localhost:*` alone, with the headers `if-none-match` and
+  `x-amz-checksum-sha256`, and may read `x-amz-checksum-sha256` of its answer (the CORS rule's `AllowedHeaders` and
+  `ExposeHeaders`);
 - it has no bucket policy, and no user, role or Snowflake integration was made for it.
 
 One command sends files through it the whole way, by hand alone (`datacube/test/file-chosen/on-s3.mjs` says what it needs):
