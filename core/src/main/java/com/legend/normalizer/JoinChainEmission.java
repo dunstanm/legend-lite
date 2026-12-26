@@ -142,7 +142,7 @@ final class JoinChainEmission {
             written = perArmHops(pipeline, propName, targetClassFqn, hops);
         }
         int lastIdx = written.size() - 1;
-        List<String> prefixPath = new ArrayList<>();
+        List<String> prefixPath = pipeline == null ? List.of() : new ArrayList<>();
         String prevAlias = null;
         String prevTable = mainTable;
         boolean held = fromTable && mainTable != null;
@@ -160,24 +160,18 @@ final class JoinChainEmission {
             Pipeline building = i < written.size() ? pipeline : null;
             if (held) {
                 String reached = Objects.requireNonNull(prevTable, "a held chain has reached a table");
-                if (model.findView(hopDb, reached).isPresent() || namesAView(jd.operation(), hopDb, model)) {
-                    held = false;       // the view resolution lands this hop
-                } else {
-                    try {
-                        Set<String> read = new LinkedHashSet<>();
-                        RelOpTranslator.collectTablesIn(jd.operation(), read);
-                        if (!read.contains(reached)) {
-                            throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(),
-                                    reached, propName, Objects.requireNonNull(md, "a held chain is a mapping's")
-                                            .qualifiedName()));
-                        }
-                        if (building == null) {
-                            prevTable = MappingNormalizer.determineTargetTable(jd.operation(), reached,
-                                    hop.joinName(), propName == null ? "<nested>" : propName, i + 1,
-                                    ViewRelation.owner(md, hopDb));
-                        }
-                    } catch (NotImplementedException gap) {
-                        held = false;   // a join navigation in the condition, a join over several tables
+                Reads reads = model.findView(hopDb, reached).isPresent() ? null
+                        : Reads.of(jd.operation(), hopDb, reached, model);
+                if (reads == null) {
+                    held = false;       // the pipeline resolves the view, or the join the condition navigates
+                } else if (!reads.here()) {
+                    throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
+                            propName, Objects.requireNonNull(md, "a held chain is a mapping's").qualifiedName()));
+                } else if (building == null && !reads.target()) {
+                    if (reads.other() == null || reads.several()) {
+                        held = false;   // a gap of lite's: the join reads its one table alone, or several others
+                    } else {
+                        prevTable = reads.other();
                     }
                 }
             }
@@ -327,21 +321,51 @@ final class JoinChainEmission {
         }
     }
 
-    /** Whether a column reference of {@code condition} names a view, by any spelling the hop's view resolution
-     *  looks it up by. */
-    private static boolean namesAView(RelationalOperation condition, String hopDb, ModelBuilder model) {
-        for (RelationalOperation o : condition.descendants()) {
-            if (o instanceof RelationalOperation.ColumnRef cr) {
-                String db = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : hopDb;
-                String canonical = MappingNormalizer.canonicalTable(cr.table());
-                if (model.findView(db, cr.table()).isPresent() || model.findView(db, canonical).isPresent()
-                        || model.findView(hopDb, cr.table()).isPresent()
-                        || model.findView(hopDb, canonical).isPresent()) {
-                    return true;
+    /**
+     * What a hop's join condition reads, seen from the table its chain has reached. {@code here}: whether it reads
+     * that table; {@code other}: another it reads, null for none; {@code several}: whether it reads more than that
+     * one; {@code target}: whether it has a {@code {target}}, which stands for the table reached.
+     */
+    private record Reads(boolean here, @com.legend.base.Nullable String other, boolean several, boolean target) {
+
+        /** The {@code condition} of a join of {@code joinDb}, read in one pass; null where it reads a view or
+         *  navigates a join. */
+        static @com.legend.base.Nullable Reads of(RelationalOperation condition, String joinDb, String reached,
+                ModelBuilder model) {
+            boolean here = false;
+            String other = null;
+            boolean several = false;
+            boolean target = false;
+            for (RelationalOperation o : condition.descendants()) {
+                if (o instanceof RelationalOperation.JoinNavigation
+                        || o instanceof RelationalOperation.ColumnRef view && readsAView(view, joinDb, model)) {
+                    return null;
+                }
+                if (o instanceof RelationalOperation.TargetColumnRef) {
+                    target = true;
+                } else if (o instanceof RelationalOperation.ColumnRef cr) {
+                    if (cr.table().equals(reached)) {
+                        here = true;
+                    } else if (other == null) {
+                        other = cr.table();
+                    } else if (!other.equals(cr.table())) {
+                        several = true;
+                    }
                 }
             }
+            return new Reads(here, other, several, target);
         }
-        return false;
+
+        private static boolean readsAView(RelationalOperation.ColumnRef cr, String joinDb, ModelBuilder model) {
+            String db = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : joinDb;
+            return isView(db, cr.table(), model) || !db.equals(joinDb) && isView(joinDb, cr.table(), model);
+        }
+
+        private static boolean isView(String db, String table, ModelBuilder model) {
+            String canonical = MappingNormalizer.canonicalTable(table);
+            return model.findView(db, table).isPresent()
+                    || !canonical.equals(table) && model.findView(db, canonical).isPresent();
+        }
     }
 
     /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to

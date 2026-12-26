@@ -377,7 +377,7 @@ final class ResolvedSet implements Resolved {
         DatabaseDefinition.@Nullable RelationColumn[] stored =
                 new DatabaseDefinition.RelationColumn[set.propertyMappings().size()];
         List<Line> lines = resolver.lines(set.propertyMappings(), routes,
-                new In(own, set.className(), false, new java.util.LinkedHashSet<>(), inLines, relation, stored));
+                new In(own, set.className(), false, inLines, relation, stored));
         Routed read = routes.routed(set.className());
         Gathered written = routes.apart;
         return resolver.resolve(set, main, lines, own, inLines,
@@ -538,17 +538,17 @@ final class ResolvedSet implements Resolved {
      * what their class declares of them, null where the model has no such class. {@code owner}: the class they
      * are routed under; null where their routes are not gathered: under a block of no class the model has, in a
      * set an included mapping holds. {@code spliced}: whether they are a spliced set's, each of them read.
-     * {@code splicing}: the sets being spliced, outermost first. {@code inLines}: where the navigations inside
-     * them are kept. {@code main}: the set's main table as a column of it is found, null where it has none.
-     * {@code stored}: where the column each of them reads is kept, by the line's place.
+     * {@code inLines}: where the navigations inside them are kept. {@code main}: the set's main table as a column
+     * of it is found, null where it has none. {@code stored}: where the column each of them reads is kept, by the
+     * line's place.
      */
-    private record In(@Nullable Declared declared, @Nullable String owner, boolean spliced, Set<String> splicing,
-            List<Chain> inLines, @Nullable Relation main, DatabaseDefinition.@Nullable RelationColumn[] stored) {
+    private record In(@Nullable Declared declared, @Nullable String owner, boolean spliced, List<Chain> inLines,
+            @Nullable Relation main, DatabaseDefinition.@Nullable RelationColumn[] stored) {
         /** The lines held by line {@code at} of this block, routed under {@code owner}, their columns kept in
          *  {@code stored}. */
         In holding(@Nullable Declared block, @Nullable String owner,
                 DatabaseDefinition.@Nullable RelationColumn[] stored) {
-            return new In(block, owner, spliced, splicing, inLines, main, stored);
+            return new In(block, owner, spliced, inLines, main, stored);
         }
     }
 
@@ -591,6 +591,8 @@ final class ResolvedSet implements Resolved {
         private final ModelBuilder model;
         /** The navigations of the expression in hand. */
         private final List<JoinChainEmission.JoinNavSpec> specs = new ArrayList<>();
+        /** The sets being spliced, outermost first: none but under an Inline line. */
+        private final Set<String> splicing = new java.util.LinkedHashSet<>(0);
 
         Resolver(@Nullable String mainDb, ResolvedMapping md, ModelBuilder model) {
             this.mainDb = mainDb;
@@ -958,17 +960,17 @@ final class ResolvedSet implements Resolved {
             // written: its lines are resolved for the lines they hold, their navigations and routes kept nowhere
             List<Line> subs = List.of();
             DatabaseDefinition.@Nullable RelationColumn @Nullable [] stored = null;
-            if (of != null && in.splicing().add(ie.setId())) {
+            if (of != null && splicing.add(ie.setId())) {
                 DatabaseDefinition.@Nullable RelationColumn[] spliced =
                         new DatabaseDefinition.RelationColumn[of.propertyMappings().size()];
                 subs = lines(of.propertyMappings(), routes, new In(splice,
                         in.owner() != null && own != null ? routes.under(own.className()) : null, true,
-                        in.splicing(), own != null ? in.inLines() : new ArrayList<>(), null, spliced));
+                        own != null ? in.inLines() : new ArrayList<>(), null, spliced));
                 stored = spliced;
-                in.splicing().remove(ie.setId());
+                splicing.remove(ie.setId());
             } else if (of != null && in.owner() != null) {
                 routes.refuse(MappingReferences.inlineCycle(ie.setId(), ie.propertyName(), in.owner(),
-                        in.splicing(), md.qualifiedName()));
+                        splicing, md.qualifiedName()));
             }
             return new Line(null, subs, null, new Splice(own, read, splice, refusal), false, stored);
         }

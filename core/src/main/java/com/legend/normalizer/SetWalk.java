@@ -22,7 +22,6 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.model.SetNode;
 import com.legend.protocol.TypeExpression;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,6 +56,8 @@ final class SetWalk {
 
     /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
     private final Map<String, List<List<JoinChainElement>>> associationLines;
+    /** The sets being spliced, outermost first: none but under an Inline line. */
+    private final Set<String> splicing = new LinkedHashSet<>(0);
 
     /** What the mapping's expansion records into; none while the walk only decides. */
     private final @com.legend.base.Nullable MappingLedger ledger;
@@ -198,7 +199,7 @@ final class SetWalk {
         boolean grouped = !rcm.groupBy().isEmpty();
         List<PropertyMapping> pms = rcm.propertyMappings();
         for (int i = 0; i < pms.size(); i++) {
-            structural(pms.get(i), tree.lines().get(i), rcm.className(), tree.declared(), i, new HashSet<>(),
+            structural(pms.get(i), tree.lines().get(i), rcm.className(), tree.declared(), i,
                     grouped && pms.get(i) instanceof PropertyMapping.Join ? null : p, routes);
         }
         // the lines' own joins: a ~distinct set is distinct by their keys and reads their slots
@@ -271,7 +272,7 @@ final class SetWalk {
                 }
                 if (enumerated(pm)) {
                     field(pm, tree.lines().get(i), tree.stored(i), rcm.className(), tree.declared(), i,
-                            new LinkedHashSet<>(), null);
+                            null);
                 }
             }
             if (p != null) {
@@ -289,7 +290,7 @@ final class SetWalk {
                         throw new NotImplementedException("multi-hop Join PM '" + j.propertyName()
                                 + "' on a ~groupBy class is not supported yet; mapping=" + md.qualifiedName());
                     }
-                    structural(j, tree.lines().get(i), rcm.className(), tree.declared(), i, new HashSet<>(), p,
+                    structural(j, tree.lines().get(i), rcm.className(), tree.declared(), i, p,
                             routes);
                     p.expr = GroupBySynthesis.renameGroupedNavCond(p.expr, groupedNames, j.propertyName(), md);
                 }
@@ -317,7 +318,7 @@ final class SetWalk {
                     ? w : null;
             MappingNormalizer.CtorField cf = !grouped
                     ? field(pm, tree.lines().get(i), tree.stored(i), rcm.className(), declared, i,
-                            new LinkedHashSet<>(), into)
+                            into)
                     : into == null ? null : groupedField(pm, tree.lines().get(i), rcm.className(), declared, i, into);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, pms, pm, cf, type(declared, i), model);
@@ -383,7 +384,7 @@ final class SetWalk {
      * declares of them, null where the model has no such class.
      */
     private void structural(PropertyMapping pm, ResolvedSet.Line line, String owner,
-            @com.legend.base.Nullable Declared declared, int at, Set<String> splicing,
+            @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Pipeline p, Routes routes) {
         switch (pm) {
             case PropertyMapping.Join j -> JoinChainEmission.walkChain(
@@ -395,8 +396,8 @@ final class SetWalk {
                     java.util.Objects.requireNonNull(line.chain()), null, null, mainDb, mainTable, model, md, false,
                     null, routes.held());
             case PropertyMapping.LocalProperty lp -> structural(lp.body(), line.subs().get(0), owner,
-                    declared == null ? null : declared.block(at), 0, splicing, p, routes);
-            case PropertyMapping.OtherwiseEmbedded oe -> otherwise(line, oe, owner, declared, at, splicing, p, routes);
+                    declared == null ? null : declared.block(at), 0, p, routes);
+            case PropertyMapping.OtherwiseEmbedded oe -> otherwise(line, oe, owner, declared, at, p, routes);
             case PropertyMapping.Embedded emb -> {
                 // the block's lines share the set's row, so their chains are the set's own; they map the
                 // embedded class's properties
@@ -406,7 +407,7 @@ final class SetWalk {
                         PropertyMapping sub = emb.propertyMappings().get(i);
                         subLine(sub, inner.name(), type(block, i), "Embedded", "; distinct same-named class-typed"
                                 + " joins across embedded levels are a roadmap feature.", p);
-                        structural(sub, line.subs().get(i), inner.name(), block, i, splicing, p, routes);
+                        structural(sub, line.subs().get(i), inner.name(), block, i, p, routes);
                     }
                 }
             }
@@ -420,7 +421,7 @@ final class SetWalk {
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = referenced.propertyMappings().get(i);
                         subLine(sub, referenced.className(), type(splice, i), "Inline-embedded", ".", p);
-                        structural(sub, line.subs().get(i), referenced.className(), splice, i, splicing, p, routes);
+                        structural(sub, line.subs().get(i), referenced.className(), splice, i, p, routes);
                     }
                     splicing.remove(ie.setId());
                 }
@@ -459,7 +460,7 @@ final class SetWalk {
     /** An Otherwise-embedded line: its fallback's chain, a navigation the pipeline writes under the property's
      *  name (the terminal reads it beside the partial instance), then the partial's own lines. */
     private void otherwise(ResolvedSet.Line line, PropertyMapping.OtherwiseEmbedded oe, String owner,
-            @com.legend.base.Nullable Declared declared, int at, Set<String> splicing,
+            @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Pipeline p, Routes routes) {
         if (!(oe.fallback() instanceof PropertyMapping.Join fallback)) {
             if (p != null) {
@@ -490,7 +491,7 @@ final class SetWalk {
         for (int i = 0; i < line.subs().size(); i++) {
             PropertyMapping sub = oe.embedded().get(i);
             subLine(sub, nr.name(), type(block, i), "Otherwise-embedded", ".", p);
-            structural(sub, line.subs().get(i), nr.name(), block, i, splicing, p, routes);
+            structural(sub, line.subs().get(i), nr.name(), block, i, p, routes);
         }
     }
 
@@ -514,9 +515,9 @@ final class SetWalk {
      */
     private MappingNormalizer.@com.legend.base.Nullable CtorField field(PropertyMapping pm, ResolvedSet.Line line,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
-            @com.legend.base.Nullable Declared declared, int at, Set<String> inlineStack,
+            @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
-        MappingNormalizer.CtorField read = read(pm, line, stored, owner, declared, at, inlineStack, w);
+        MappingNormalizer.CtorField read = read(pm, line, stored, owner, declared, at, w);
         return read == null ? null : throughBinding(read, pm, owner, declared, at);
     }
 
@@ -566,7 +567,7 @@ final class SetWalk {
 
     private MappingNormalizer.@com.legend.base.Nullable CtorField read(PropertyMapping pm, ResolvedSet.Line line,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
-            @com.legend.base.Nullable Declared declared, int at, Set<String> inlineStack,
+            @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> {
@@ -635,24 +636,24 @@ final class SetWalk {
             }
             case PropertyMapping.LocalProperty lp -> {
                 MappingNormalizer.CtorField inner = field(lp.body(), line.subs().get(0), line.stored(0), owner,
-                        declared == null ? null : declared.block(at), 0, inlineStack, w);
+                        declared == null ? null : declared.block(at), 0, w);
                 yield inner == null ? null : new MappingNormalizer.CtorField(lp.propertyName(), inner.value(), true);
             }
             case PropertyMapping.Embedded emb -> {
                 SetNode instance = embedded(emb.propertyName(), emb.propertyMappings(), line, owner,
-                        declared, at, null, null, inlineStack, w);
+                        declared, at, null, null, w);
                 yield instance == null ? null
                         : new MappingNormalizer.CtorField(emb.propertyName(), instance, false);
             }
             case PropertyMapping.InlineEmbedded ie -> {
-                SetNode instance = inline(ie, line, owner, declared, at, inlineStack, w);
+                SetNode instance = inline(ie, line, owner, declared, at, w);
                 yield instance == null ? null : new MappingNormalizer.CtorField(ie.propertyName(), instance, false);
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 // the partial instance beside the fallback's navigation, which pass 1 wrote under the property's
                 // name
                 SetNode partial = embedded(oe.propertyName(), oe.embedded(), line, owner, declared, at,
-                        null, null, inlineStack, w);
+                        null, null, w);
                 yield partial == null || w == null ? null : new MappingNormalizer.CtorField(oe.propertyName(),
                         SetNodes.exact(Pure.Lite.OTHERWISE,
                                 List.of(partial, new SetNode.Read(w.row(), oe.propertyName()))), false);
@@ -668,7 +669,7 @@ final class SetWalk {
     private @com.legend.base.Nullable SetNode embedded(String property, List<PropertyMapping> subs,
             ResolvedSet.Line holder, String owner, @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable String innerOverride, @com.legend.base.Nullable Declared spliced,
-            Set<String> inlineStack, @com.legend.base.Nullable Writing w) {
+            @com.legend.base.Nullable Writing w) {
         if (declared == null) {
             throw refused(embeddedUnknownOwner(property, owner, md.qualifiedName()));
         }
@@ -692,7 +693,7 @@ final class SetWalk {
                         + md.qualifiedName());
             }
             MappingNormalizer.CtorField cf = field(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
-                    inlineStack, into);
+                    into);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, subs, sub, cf, type(block, i), model);
             }
@@ -704,21 +705,21 @@ final class SetWalk {
      *  and of the declared class or a subclass, never splicing itself: an Inline reference is the one way an
      *  embedded block can return to itself, told by set id. */
     private @com.legend.base.Nullable SetNode inline(PropertyMapping.InlineEmbedded ie, ResolvedSet.Line line,
-            String owner, @com.legend.base.Nullable Declared declared, int at, Set<String> inlineStack,
+            String owner, @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
         ResolvedSet.Splice splice = java.util.Objects.requireNonNull(line.splice());
         if (splice.refusal() != null) {
             throw refused(splice.refusal());
         }
         ClassMapping.Relational referenced = java.util.Objects.requireNonNull(splice.read());
-        if (!inlineStack.add(ie.setId())) {
-            throw refused(inlineCycle(ie.setId(), ie.propertyName(), owner, inlineStack, md.qualifiedName()));
+        if (!splicing.add(ie.setId())) {
+            throw refused(inlineCycle(ie.setId(), ie.propertyName(), owner, splicing, md.qualifiedName()));
         }
         try {
             return embedded(ie.propertyName(), referenced.propertyMappings(), line, owner, declared, at,
-                    referenced.className(), splice.declared(), inlineStack, w);
+                    referenced.className(), splice.declared(), w);
         } finally {
-            inlineStack.remove(ie.setId());
+            splicing.remove(ie.setId());
         }
     }
 
