@@ -99,7 +99,8 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
 - Wrong, with no error. The object comes back once for each value: `$src.tags->toOne()` where there are several,
   `['k', 'l']->concatenate($src.tags)->joinStrings(',')`, and a list whose mapping works out a value of a join
   (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the
-  class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date.
+  class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date. A list read through
+  a join (`tags: @J | G.TAG`) writes a row whose column is empty as `null` (`["x",null]`); legend-engine leaves it out.
 - Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
   `~filter` may leave it out; two lists of objects put together and then fetched; a list sorted and then cut or mapped, the
   second in words that name no feature.

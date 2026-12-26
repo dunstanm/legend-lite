@@ -841,7 +841,10 @@ final class Questions {
             return q;
         }
         if (!(q instanceof TypedNativeCall c)) {
-            return replaced(q, listOf(q), ofObjects(listOf(q)));
+            // where each object has one, the list says so: no object without a value is looked for
+            return replaced(q, listOf(q), valuesOf(listOf(q)) instanceof Values v
+                    && Multiplicity.Bounded.ONE.equals(v.value().info().multiplicity()) ? v.list(listOf(q).info())
+                    : ofObjects(listOf(q)));
         }
         var id = c.callee().id();
         boolean all = Pure.AT_COLLECTION_FOR_ALL.contains(id);
