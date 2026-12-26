@@ -31,7 +31,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Curves fitted to what a market quotes (docs/designs/2026-12-23-curves-fitted-to-quotes.md), a round a statement: a quote's
  *  contract is stated once and dated from the market's day, the pricing library rolls it out as it does a trade, and the
  *  solver finds the zero rates at which each is worth nothing at its quote. Two blocks: a dollar overnight curve alone, and
- *  a euro overnight curve with the six-month curve whose swaps are discounted on it. */
+ *  a euro overnight curve with the six-month curve whose swaps are discounted on it, and the three-month curve, each
+ *  point of it set by a tenor basis swap: the three-month rate and a quoted spread against the six-month rate. */
 class PricingFitTest {
     private static final String MODEL = "FIT";
     private static final String MARKETS = "['NOON']";
@@ -238,22 +239,22 @@ class PricingFitTest {
         assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         try (Desk desk = new Desk(fitted(s -> s))) {
             desk.seedKnots();
-            assertEquals(12, desk.knots().size(), "a point for each quote, dated from the market's day");
+            assertEquals(16, desk.knots().size(), "a point for each quote, dated from the market's day");
             desk.equate();
             assertEquals(List.of(), desk.run("#>{market_model::Store.MM_FIT_PART}#->filter(p|$p.WHY->isNotEmpty() && ($p.MODEL_ID == '" + MODEL + "'))->select(~[QUOTE_ID, WHY])"), "no quote is refused");
             assertEquals(List.of(), desk.run("market_model::fit::refused('" + MODEL + "')"));
-            // the largest block is the euro's: eight points
-            desk.invert(8);
+            // the largest block is the euro's: twelve points, the three-month curve's set by spreads against the six-month's
+            desk.invert(12);
             desk.solve();
             assertEquals(List.of("1"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"), "both blocks converged within " + ROUNDS + " rounds");
             // an overnight period that starts on a closed day is split by a share that reads its rate: the equations are made
             // again at the fit, and fitted again, until each quoted contract is at its quote
             desk.equate();
-            desk.invert(8);
+            desk.invert(12);
             desk.solve();
             desk.equate();
             Map<String, Double> out = desk.numbers(OUT_BY);
-            assertEquals(12, out.size());
+            assertEquals(16, out.size());
             assertTrue(out.values().stream().allMatch(o -> o <= 1e-9), "each quoted contract's rate is at its quote: " + out);
 
             // QUANTLIB'S FIT of the same quotes (pricing/quantlib-fit.py): each point on the day its node's recipe puts it, which
@@ -269,9 +270,9 @@ class PricingFitTest {
             }
 
             // THE JACOBIAN against QuantLib's fits of each quote moved, and against a fit of a quote moved: a basis point on the dollar five-year
-            desk.invert(8);
+            desk.invert(12);
             Map<String, Double> moves = desk.numbers("market_model::solver::jacobian(" + MARKETS + ", '" + MODEL + "')->select(~[CURVE_ID, PILLAR, QUOTE_ID, MOVES])");
-            assertEquals(4 * 4 + 8 * 8, moves.size(), "each point of a block by each quote of it");
+            assertEquals(4 * 4 + 12 * 12, moves.size(), "each point of a block by each quote of it");
             Map<String, Double> gains = quantLib("quantlib-fit-deltas.csv");
             for (Map.Entry<String, Double> m : moves.entrySet()) {
                 double said = gains.getOrDefault("NOON|" + m.getKey(), 0.0);
@@ -303,14 +304,14 @@ class PricingFitTest {
             Map<String, Double> seeded = desk.knots();
             desk.equate();
             List<String> expected = new ArrayList<>(List.of("MD~IR~USD~SOFR-SWAP@5Y|UNSUPPORTED_QUOTE"));
-            for (String euro : List.of("MD~IR~EUR~ESTR-SWAP", "MD~IR~EUR~EURIBOR6M-SWAP")) {
+            for (String euro : List.of("MD~IR~EUR~ESTR-SWAP", "MD~IR~EUR~EURIBOR6M-SWAP", "MD~IR~EUR~EURIBOR3M6M-BASIS")) {
                 for (String tenor : List.of("1Y", "2Y", "5Y", "10Y")) {
                     expected.add(euro + "@" + tenor + "|UNSUPPORTED_CURVE");
                 }
             }
             assertEquals(expected.stream().sorted().toList(),
                     desk.run("market_model::fit::refused('" + MODEL + "')->filter(r|$r.market == 'NOON')->select(~[what, why])->distinct()"));
-            desk.invert(8);
+            desk.invert(12);
             desk.solve();
             assertEquals(List.of("-2"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"),
                     "neither block has an equation for each point, and neither is fitted");
@@ -325,7 +326,7 @@ class PricingFitTest {
         String unplaced = fitted(s -> s.replace("MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,TENOR,", "MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,SWAP_END,"));
         try (Desk desk = new Desk(unplaced)) {
             desk.seedKnots();
-            assertEquals(11, desk.knots().size());
+            assertEquals(15, desk.knots().size());
             desk.equate();
             List<String> refused = desk.run("market_model::fit::refused('" + MODEL + "')->select(~[what, why])");
             assertEquals(1, refused.size(), refused.toString());

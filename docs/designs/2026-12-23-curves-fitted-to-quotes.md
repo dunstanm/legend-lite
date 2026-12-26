@@ -262,10 +262,14 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
   characters of the equations, a round, a pivot and the Jacobian are pinned on DuckDB, Postgres and SQLite
   (`pricing/sizes.tsv`). **Not on SQLite or H2:** lite writes no query's rows on SQLite, and a round is such a write;
   the pricing library's SQL is not H2's. **A number from outside** (`TENETS.md`, `L11`): `pricing/quantlib-fit.py`
-  fits the same twelve quotes (`pricing/fit.csv`, which the test reads too) with QuantLib's rate helpers and its
+  fits the same sixteen quotes (`pricing/fit.csv`, which the test reads too: overnight swaps in dollars and euros,
+  six-month EURIBOR swaps, and four tenor basis swaps, the three-month rate and a quoted spread against the
+  six-month rate, which set a three-month curve: a euro block of twelve points on three curves found together)
+  with QuantLib's rate helpers and its
   bootstrap of a curve linear in zero rates, its pillars the nodes' dates worked on QuantLib's own calendar. Each
   fitted zero rate is QuantLib's within 1e-9 (found: 2e-13), and each entry of the Jacobian is what QuantLib finds
-  by moving the quote and building the curves again, within 1e-7 (found: 2e-9). On all twelve points the node's
+  by moving the quote and building the curves again, within 1e-7 (found: 2e-9, before the basis swaps were added).
+  On all sixteen points the node's
   recipe gives the date QuantLib picks left to itself (its helper's last relevant date). A node whose rule is not
   on the list is named (`UNPLACED_POINT`). What it is not yet held to: a
   contract valued by `pricing::results` (the desk's check below does that). Refusals not yet tested there: an FRA as

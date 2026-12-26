@@ -97,20 +97,49 @@ def knot(node, today):
     return cal.advance(at, lag, ql.Days)
 
 
+def reads(model, node):
+    """The curves a node's quoted contract reads besides its own: the one it is discounted on, and each its rates are read from."""
+    out = set()
+    for p in rows("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=node["QUOTE_ID"]):
+        out.add(one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=p["CCY"], CSA=node["CSA"])["DISCOUNT_CURVE_ID"])
+        if p["RATE_INDEX"]:
+            out.add(one("MD_INDEX_BINDING", MODEL_ID=model, CSA=node["CSA"], RATE_INDEX=p["RATE_INDEX"])["PROJ_CURVE_ID"])
+    return out - {node["CURVE_ID"]}
+
+
 def helper(model, market, node, today, curves, moved, pillar):
     """The contract a node's quote is the rate of, as QuantLib's rate helper, its point where the node says (or, with no
     pillar given, where QuantLib would put it)."""
     quote = node["QUOTE_ID"]
-    fixed, floating = one("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=quote, PAYOUT_ID="FIXED"), one("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=quote, PAYOUT_ID="FLOATING")
-    if fixed["QUOTED"] != "FIXED_RATE":
-        raise ValueError("%s: only a swap quoted by its fixed rate" % quote)
+    payouts = rows("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=quote)
+    quoted = [p for p in payouts if p["QUOTED"]]
+    if len(payouts) != 2 or len(quoted) != 1:
+        raise ValueError("%s: only a swap of two payouts, one of them quoted" % quote)
+    quoted, other = quoted[0], next(p for p in payouts if not p["QUOTED"])
     rate = ql.QuoteHandle(ql.SimpleQuote(float(one("MD_QUOTE", MARKET_ID=market, QUOTE_ID=quote)["QUOTE_VALUE"]) + moved.get(quote, 0.0)))
-    tenor, cal, move = ql.Period(int(fixed["TENOR_MONTHS"]), ql.Months), calendar(fixed["CALENDAR_ID"]), MOVE[fixed["BUSINESS_DAY_CONVENTION"]]
-    discount = one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=fixed["CCY"], CSA=node["CSA"])["DISCOUNT_CURVE_ID"]
-    projects = one("MD_INDEX_BINDING", MODEL_ID=model, CSA=node["CSA"], RATE_INDEX=floating["RATE_INDEX"])["PROJ_CURVE_ID"]
-    if projects != node["CURVE_ID"]:
-        raise ValueError("%s: its point is not on the curve its rate is read from" % quote)
+    tenor, cal, move = ql.Period(int(quoted["TENOR_MONTHS"]), ql.Months), calendar(quoted["CALENDAR_ID"]), MOVE[quoted["BUSINESS_DAY_CONVENTION"]]
+    bound = lambda p: one("MD_INDEX_BINDING", MODEL_ID=model, CSA=node["CSA"], RATE_INDEX=p["RATE_INDEX"])["PROJ_CURVE_ID"]
+    discount = one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=quoted["CCY"], CSA=node["CSA"])["DISCOUNT_CURVE_ID"]
     where = (ql.Pillar.CustomDate, pillar) if pillar else (ql.Pillar.LastRelevantDate, ql.Date())
+    if quoted["QUOTED"] == "SPREAD":
+        # a tenor basis swap: the quoted payout's index and the spread, against the other's; the point is on the quoted one's curve
+        if bound(quoted) != node["CURVE_ID"] or float(other["SPREAD"] or 0) != 0 or any(p["PAYMENT_LAG_DAYS"] != "0" for p in payouts):
+            raise ValueError("%s: only a spread on the index its point's curve projects, against an index flat" % quote)
+        if any(int(p["FREQUENCY_LENGTH"]) != int(one("MD_RATE_INDEX", RATE_INDEX=p["RATE_INDEX"])["TENOR_LENGTH"]) for p in payouts):
+            raise ValueError("%s: each leg is paid as often as its index runs" % quote)
+        # QuantLib puts this helper's point where its last rate ends, and takes no other: the node must say the same
+        h = ql.IborIborBasisSwapRateHelper(rate, tenor, int(quoted["SPOT_LAG_DAYS"]), cal, move, False,
+                                           index(quoted["RATE_INDEX"], ql.YieldTermStructureHandle()), index(other["RATE_INDEX"], curves[bound(other)]),
+                                           curves[discount], True, True, ql.DateGeneration.Forward)
+        if pillar and h.pillarDate() != pillar:
+            raise ValueError("%s: QuantLib puts its point on %s, the node on %s" % (quote, h.pillarDate().ISO(), pillar.ISO()))
+        return h
+    if quoted["QUOTED"] != "FIXED_RATE" or other["RATE_INDEX"] is None:
+        raise ValueError("%s: only a swap quoted by its fixed rate, or by a spread" % quote)
+    fixed, floating = quoted, other
+    if bound(floating) != node["CURVE_ID"]:
+        raise ValueError("%s: its point is not on the curve its rate is read from" % quote)
+    projects = bound(floating)
     i = one("MD_RATE_INDEX", RATE_INDEX=floating["RATE_INDEX"])
     if i["INDEX_KIND"] == "OVERNIGHT":
         if discount != projects or (fixed["FREQUENCY_LENGTH"], fixed["DAY_COUNT"]) != (floating["FREQUENCY_LENGTH"], i["DAY_COUNT"]):
@@ -136,9 +165,8 @@ def fitted(model, market, moved=()):
     curves = {name: ql.RelinkableYieldTermStructureHandle() for name in names}
     out, left = [], list(names)
     while left:
-        # a curve is fitted once the curves its quotes are discounted on are: the discounting curves first
-        name = next(n for n in left if all(one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=one("MD_CURVE", MODEL_ID=model, CURVE_ID=n)["CCY"], CSA=x["CSA"])["DISCOUNT_CURVE_ID"] in (n, *[c for c in names if c not in left])
-                                           for x in nodes if x["CURVE_ID"] == n))
+        # a curve is fitted once every other curve its quotes read is
+        name = next(n for n in left if not any(reads(model, x) & set(left) for x in nodes if x["CURVE_ID"] == n))
         left.remove(name)
         mine = [n for n in nodes if n["CURVE_ID"] == name]
         at = {n["PILLAR"]: knot(n, today) for n in mine}
