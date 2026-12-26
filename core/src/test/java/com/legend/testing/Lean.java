@@ -140,6 +140,27 @@ public final class Lean {
         return Result.of(plan.answerShape(), sink.columns, out.toString());
     }
 
+    /** {@link #run(String, String, String, Sessions.Session)} with the {@code values} of the query's parameters, by name,
+     *  bound when it runs. */
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
+            java.util.Map<String, ?> values) {
+        StringWriter out = new StringWriter();
+        Capturing sink = new Capturing(out);
+        ExecutionPlan plan;
+        try {
+            plan = com.legend.exec.ProductRun.run(com.legend.Compiler
+                            .query(com.legend.Compiler.compileModel(LaneFloor.model(model, c)), query)
+                            .withOptions(TEST_OPTIONS).executionPlan(runtime),
+                    com.legend.exec.SessionSource.given(c), PlanSessions.of(c),
+                    com.legend.exec.ProductRun.Establish.DECLARED_SETUP, values,
+                    new com.legend.result.Output.Rows(sink), com.legend.result.Batcher.DEFAULT_CAPACITY,
+                    java.util.UUID.randomUUID());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return Result.of(plan.answerShape(), sink.columns, out.toString());
+    }
+
     /** {@link #run(String, String, String, Sessions.Session)} whose live sources may read under {@code admitted}'s
      *  directories (a {@code file:} source, L6: the user's ruling of 2026-11-10). */
     public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
