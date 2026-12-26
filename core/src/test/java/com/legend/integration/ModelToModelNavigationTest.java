@@ -464,6 +464,8 @@ class ModelToModelNavigationTest {
                 fetch("model::Shape", "name, owner { name, home { name } }"),
                 fetch("model::Order", "id, buyer { name, home { name } }, big { name, land { name } }"),
                 fetch("model::Person", "name, homeName"),
+                fetch("model::Person", "name, homeName")
+                        .replace(".all()", ".all()->filter(x | $x.home.name == 'ct1')->sortBy(x | $x.name)"),
                 fetch("model::Person", "name, home { name, folk { code } }")
                         .replace(".all()", ".all()->filter(x | $x.home.country.name == 'lt1')"));
     }
@@ -507,8 +509,6 @@ class ModelToModelNavigationTest {
     /** What lite cannot read through a transform yet it refuses: the names it finds instead are other things here. */
     @Test
     void whatIsNotReadYetIsRefused() {
-        refused("a model-to-model transform reads it through a navigation, inside an expression (H5b)",
-                fetch("model::Person", "name, homeName").replace(".all()", ".all()->filter(x | $x.home.name == 'ct1')"));
         refused("leads to as its rows, which is not supported yet",
                 "model::Person.all()->map(x | $x.home)->project(~[a: x | $x.name])",
                 "model::Person.all().home->project(~[a: x | $x.name, b: x | $x.country.name])",

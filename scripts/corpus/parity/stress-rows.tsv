@@ -4534,7 +4534,7 @@ stress::MXC_Band_Exists_Union_Many2 / MXC_Band_Exists_Union_Many2_suite / expect
 stress::MXC_Band_Groups_Plain_Link2 / MXC_Band_Groups_Plain_Link2_suite / expected_rows	F8	same		
 stress::MXC_Band_Project_Routed_Same2 / MXC_Band_Project_Routed_Same2_suite / expected_rows	F160	same		
 stress::MXC_Band_Top_KeptByDesk_Root2 / MXC_Band_Top_KeptByDesk_Root2_suite / expected_rows	same	same		
-stress::MXC_Band_TreeKept_Plain_Link1 / MXC_Band_TreeKept_Plain_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_TreeKept_Plain_Link1 / MXC_Band_TreeKept_Plain_Link1_suite / expected_rows	F8	same		
 stress::MXC_Band_Tree_Included_Many2 / MXC_Band_Tree_Included_Many2_suite / expected_rows	same	same		
 stress::MXC_DayOf_Above_Plain_Root1 / MXC_DayOf_Above_Plain_Root1_suite / expected_rows	same	same		
 stress::MXC_DayOf_Absent_Union_Link2 / MXC_DayOf_Absent_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
@@ -4548,7 +4548,7 @@ stress::MXC_DayOf_Groups_Included_Root1 / MXC_DayOf_Groups_Included_Root1_suite 
 stress::MXC_DayOf_Project_Kept_Many2 / MXC_DayOf_Project_Kept_Many2_suite / expected_rows	same	same		
 stress::MXC_DayOf_Top_KeptByDesk_Root1 / MXC_DayOf_Top_KeptByDesk_Root1_suite / expected_rows	same	same		
 stress::MXC_DayOf_Total_KeptByDesk_Same2 / MXC_DayOf_Total_KeptByDesk_Same2_suite / expected_rows	F160	same		
-stress::MXC_DayOf_TreeKept_Routed_Link1 / MXC_DayOf_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_TreeKept_Routed_Link1 / MXC_DayOf_TreeKept_Routed_Link1_suite / expected_rows	same	same		
 stress::MXC_DayOf_Tree_Kept_Link2 / MXC_DayOf_Tree_Kept_Link2_suite / expected_rows	same	same		
 stress::MXC_DeskName_Absent_Routed_Link1 / MXC_DeskName_Absent_Routed_Link1_suite / expected_rows	same	same		
 stress::MXC_DeskName_Compute_KeptByDesk_Link2 / MXC_DeskName_Compute_KeptByDesk_Link2_suite / expected_rows	F163	same		
@@ -4559,7 +4559,7 @@ stress::MXC_DeskName_Equals_Plain_Same2 / MXC_DeskName_Equals_Plain_Same2_suite 
 stress::MXC_DeskName_Exists_Included_Many2 / MXC_DeskName_Exists_Included_Many2_suite / expected_rows	same	same		
 stress::MXC_DeskName_Groups_Routed_Root1 / MXC_DeskName_Groups_Routed_Root1_suite / expected_rows	same	same		
 stress::MXC_DeskName_Project_Kept_Link2 / MXC_DeskName_Project_Kept_Link2_suite / expected_rows	F68	same		
-stress::MXC_DeskName_TreeKept_Included_Same2 / MXC_DeskName_TreeKept_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_TreeKept_Included_Same2 / MXC_DeskName_TreeKept_Included_Same2_suite / expected_rows	same	same		
 stress::MXC_DeskName_Tree_Union_Root2 / MXC_DeskName_Tree_Union_Root2_suite / expected_rows	F86	refused	m5-m2m-transform	
 stress::MXC_FeesDoubled_Above_Included_Root2 / MXC_FeesDoubled_Above_Included_Root2_suite / expected_rows	same	same		
 stress::MXC_FeesDoubled_Absent_KeptByDesk_Same1 / MXC_FeesDoubled_Absent_KeptByDesk_Same1_suite / expected_rows	F160	same		
@@ -4572,7 +4572,7 @@ stress::MXC_FeesDoubled_Exists_Included_Many2 / MXC_FeesDoubled_Exists_Included_
 stress::MXC_FeesDoubled_Groups_Kept_Root1 / MXC_FeesDoubled_Groups_Kept_Root1_suite / expected_rows	same	same		
 stress::MXC_FeesDoubled_Project_Included_Many2 / MXC_FeesDoubled_Project_Included_Many2_suite / expected_rows	same	same		
 stress::MXC_FeesDoubled_Total_Union_Same1 / MXC_FeesDoubled_Total_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
-stress::MXC_FeesDoubled_TreeKept_Kept_Link2 / MXC_FeesDoubled_TreeKept_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_TreeKept_Kept_Link2 / MXC_FeesDoubled_TreeKept_Kept_Link2_suite / expected_rows	same	same		
 stress::MXC_FeesDoubled_Tree_Routed_Many1 / MXC_FeesDoubled_Tree_Routed_Many1_suite / expected_rows	same	same		
 stress::MXC_Gross_Above_Kept_Same2 / MXC_Gross_Above_Kept_Same2_suite / expected_rows	same	same		
 stress::MXC_Gross_Absent_KeptByDesk_Link1 / MXC_Gross_Absent_KeptByDesk_Link1_suite / expected_rows	F160	same		
@@ -4586,7 +4586,7 @@ stress::MXC_Gross_Groups_Plain_Root1 / MXC_Gross_Groups_Plain_Root1_suite / expe
 stress::MXC_Gross_Project_KeptByDesk_Root1 / MXC_Gross_Project_KeptByDesk_Root1_suite / expected_rows	same	same		
 stress::MXC_Gross_Top_Kept_Root2 / MXC_Gross_Top_Kept_Root2_suite / expected_rows	same	same		
 stress::MXC_Gross_Total_Routed_Root1 / MXC_Gross_Total_Routed_Root1_suite / expected_rows	same	same		
-stress::MXC_Gross_TreeKept_Plain_Link1 / MXC_Gross_TreeKept_Plain_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_TreeKept_Plain_Link1 / MXC_Gross_TreeKept_Plain_Link1_suite / expected_rows	same	same		
 stress::MXC_Gross_Tree_Plain_Many1 / MXC_Gross_Tree_Plain_Many1_suite / expected_rows	same	same		
 stress::MXC_Kind_Absent_Kept_Link2 / MXC_Kind_Absent_Kept_Link2_suite / expected_rows	F8	same		
 stress::MXC_Kind_Compute_Union_Same2 / MXC_Kind_Compute_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
@@ -4597,7 +4597,7 @@ stress::MXC_Kind_Equals_Union_Link1 / MXC_Kind_Equals_Union_Link1_suite / expect
 stress::MXC_Kind_Exists_KeptByDesk_Many1 / MXC_Kind_Exists_KeptByDesk_Many1_suite / expected_rows	same	same		
 stress::MXC_Kind_Groups_Kept_Root2 / MXC_Kind_Groups_Kept_Root2_suite / expected_rows	same	same		
 stress::MXC_Kind_Project_KeptByDesk_Many2 / MXC_Kind_Project_KeptByDesk_Many2_suite / expected_rows	F160	same		
-stress::MXC_Kind_TreeKept_Included_Link1 / MXC_Kind_TreeKept_Included_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Kind_TreeKept_Included_Link1 / MXC_Kind_TreeKept_Included_Link1_suite / expected_rows	F8	same		
 stress::MXC_Kind_Tree_Routed_Many2 / MXC_Kind_Tree_Routed_Many2_suite / expected_rows	same	same		
 stress::MXC_Large_Absent_Kept_Same2 / MXC_Large_Absent_Kept_Same2_suite / expected_rows	F160	same		
 stress::MXC_Large_Compute_Kept_Same2 / MXC_Large_Compute_Kept_Same2_suite / expected_rows	F160	same		
@@ -4620,8 +4620,8 @@ stress::MXC_PartyName_Equals_Plain_Root1 / MXC_PartyName_Equals_Plain_Root1_suit
 stress::MXC_PartyName_Exists_Kept_Many1 / MXC_PartyName_Exists_Kept_Many1_suite / expected_rows	same	same		
 stress::MXC_PartyName_Groups_Routed_Link1 / MXC_PartyName_Groups_Routed_Link1_suite / expected_rows	same	same		
 stress::MXC_PartyName_Project_Kept_Many2 / MXC_PartyName_Project_Kept_Many2_suite / expected_rows	same	same		
-stress::MXC_PartyName_TreeKept_KeptByDesk_Link1 / MXC_PartyName_TreeKept_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
-stress::MXC_PartyName_Tree_KeptByDesk_Many1 / MXC_PartyName_Tree_KeptByDesk_Many1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_PartyName_TreeKept_KeptByDesk_Link1 / MXC_PartyName_TreeKept_KeptByDesk_Link1_suite / expected_rows	F160	same		
+stress::MXC_PartyName_Tree_KeptByDesk_Many1 / MXC_PartyName_Tree_KeptByDesk_Many1_suite / expected_rows	same	same		
 stress::MXC_Qty_Above_Union_Link2 / MXC_Qty_Above_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
 stress::MXC_Qty_Absent_KeptByDesk_Same1 / MXC_Qty_Absent_KeptByDesk_Same1_suite / expected_rows	F160	same		
 stress::MXC_Qty_Compute_Included_Same2 / MXC_Qty_Compute_Included_Same2_suite / expected_rows	same	same		
@@ -4634,7 +4634,7 @@ stress::MXC_Qty_Groups_Union_Root1 / MXC_Qty_Groups_Union_Root1_suite / expected
 stress::MXC_Qty_Project_Included_Root2 / MXC_Qty_Project_Included_Root2_suite / expected_rows	same	same		
 stress::MXC_Qty_Top_Plain_Root1 / MXC_Qty_Top_Plain_Root1_suite / expected_rows	same	same		
 stress::MXC_Qty_Total_Included_Link1 / MXC_Qty_Total_Included_Link1_suite / expected_rows	same	same		
-stress::MXC_Qty_TreeKept_Union_Link2 / MXC_Qty_TreeKept_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Qty_TreeKept_Union_Link2 / MXC_Qty_TreeKept_Union_Link2_suite / expected_rows	F86	refused	q-graph-fetch	
 stress::MXC_Qty_Tree_Included_Many2 / MXC_Qty_Tree_Included_Many2_suite / expected_rows	same	same		
 stress::MXC_Ref_Absent_Plain_Link1 / MXC_Ref_Absent_Plain_Link1_suite / expected_rows	F54	same		
 stress::MXC_Ref_Compute_Included_Root2 / MXC_Ref_Compute_Included_Root2_suite / expected_rows	same	same		
@@ -4647,7 +4647,7 @@ stress::MXC_Ref_Groups_KeptByDesk_Same1 / MXC_Ref_Groups_KeptByDesk_Same1_suite 
 stress::MXC_Ref_Project_Included_Many1 / MXC_Ref_Project_Included_Many1_suite / expected_rows	F54	same		
 stress::MXC_Ref_Top_Included_Root2 / MXC_Ref_Top_Included_Root2_suite / expected_rows	same	same		
 stress::MXC_Ref_TreeKept_Kept_Root2 / MXC_Ref_TreeKept_Kept_Root2_suite / expected_rows	same	same		
-stress::MXC_Ref_Tree_Union_Many2 / MXC_Ref_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Tree_Union_Many2 / MXC_Ref_Tree_Union_Many2_suite / expected_rows	same	refused	q-graph-fetch	
 stress::MXC_Role_Absent_Routed_Same1 / MXC_Role_Absent_Routed_Same1_suite / expected_rows	F160	same		
 stress::MXC_Role_Counted_Kept_Many2 / MXC_Role_Counted_Kept_Many2_suite / expected_rows	F43	same		
 stress::MXC_Role_Differs_Routed_Root2 / MXC_Role_Differs_Routed_Root2_suite / expected_rows	same	same		
@@ -4656,7 +4656,7 @@ stress::MXC_Role_Equals_Kept_Link2 / MXC_Role_Equals_Kept_Link2_suite / expected
 stress::MXC_Role_Exists_Kept_Many1 / MXC_Role_Exists_Kept_Many1_suite / expected_rows	same	same		
 stress::MXC_Role_Groups_Plain_Root1 / MXC_Role_Groups_Plain_Root1_suite / expected_rows	same	same		
 stress::MXC_Role_Project_Union_Many1 / MXC_Role_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
-stress::MXC_Role_TreeKept_Plain_Same2 / MXC_Role_TreeKept_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_TreeKept_Plain_Same2 / MXC_Role_TreeKept_Plain_Same2_suite / expected_rows	same	same		
 stress::MXC_Role_Tree_Included_Root1 / MXC_Role_Tree_Included_Root1_suite / expected_rows	same	same		
 stress::MXC_Sliced_Above_Plain_Same2 / MXC_Sliced_Above_Plain_Same2_suite / expected_rows	F162	same		
 stress::MXC_Sliced_Absent_KeptByDesk_Same2 / MXC_Sliced_Absent_KeptByDesk_Same2_suite / expected_rows	F160	wrong	a different number of rows	
@@ -4671,7 +4671,7 @@ stress::MXC_Sliced_Project_Kept_Root2 / MXC_Sliced_Project_Kept_Root2_suite / ex
 stress::MXC_Sliced_Top_Routed_Root2 / MXC_Sliced_Top_Routed_Root2_suite / expected_rows	F82	wrong	a value differs	
 stress::MXC_Sliced_Total_Routed_Root2 / MXC_Sliced_Total_Routed_Root2_suite / expected_rows	F82	wrong	a value differs	
 stress::MXC_Sliced_TreeKept_Union_Link1 / MXC_Sliced_TreeKept_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
-stress::MXC_Sliced_Tree_Included_Many2 / MXC_Sliced_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Tree_Included_Many2 / MXC_Sliced_Tree_Included_Many2_suite / expected_rows	same	wrong	a value differs	
 stress::MXC_Slices_Above_KeptByDesk_Link1 / MXC_Slices_Above_KeptByDesk_Link1_suite / expected_rows	F162	same		
 stress::MXC_Slices_Absent_Plain_Link1 / MXC_Slices_Absent_Plain_Link1_suite / expected_rows	F162	same		
 stress::MXC_Slices_Compute_Included_Same2 / MXC_Slices_Compute_Included_Same2_suite / expected_rows	F162	same		
@@ -4684,8 +4684,8 @@ stress::MXC_Slices_Groups_Kept_Root2 / MXC_Slices_Groups_Kept_Root2_suite / expe
 stress::MXC_Slices_Project_Included_Many2 / MXC_Slices_Project_Included_Many2_suite / expected_rows	F162	same		
 stress::MXC_Slices_Top_KeptByDesk_Root1 / MXC_Slices_Top_KeptByDesk_Root1_suite / expected_rows	F162	same		
 stress::MXC_Slices_Total_Kept_Root2 / MXC_Slices_Total_Kept_Root2_suite / expected_rows	F162	same		
-stress::MXC_Slices_TreeKept_Routed_Root2 / MXC_Slices_TreeKept_Routed_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
-stress::MXC_Slices_Tree_Included_Many2 / MXC_Slices_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_TreeKept_Routed_Root2 / MXC_Slices_TreeKept_Routed_Root2_suite / expected_rows	F162	same		
+stress::MXC_Slices_Tree_Included_Many2 / MXC_Slices_Tree_Included_Many2_suite / expected_rows	same	same		
 stress::MXC_Status_Absent_Routed_Link1 / MXC_Status_Absent_Routed_Link1_suite / expected_rows	same	same		
 stress::MXC_Status_Compute_Routed_Link1 / MXC_Status_Compute_Routed_Link1_suite / expected_rows	F68	same		
 stress::MXC_Status_Counted_Kept_Many1 / MXC_Status_Counted_Kept_Many1_suite / expected_rows	F43	same		
@@ -4696,8 +4696,8 @@ stress::MXC_Status_Exists_KeptByDesk_Many1 / MXC_Status_Exists_KeptByDesk_Many1_
 stress::MXC_Status_Groups_Routed_Root1 / MXC_Status_Groups_Routed_Root1_suite / expected_rows	same	same		
 stress::MXC_Status_Project_Plain_Root1 / MXC_Status_Project_Plain_Root1_suite / expected_rows	same	same		
 stress::MXC_Status_Top_KeptByDesk_Root1 / MXC_Status_Top_KeptByDesk_Root1_suite / expected_rows	same	same		
-stress::MXC_Status_TreeKept_Plain_Link2 / MXC_Status_TreeKept_Plain_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
-stress::MXC_Status_Tree_Union_Many2 / MXC_Status_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_TreeKept_Plain_Link2 / MXC_Status_TreeKept_Plain_Link2_suite / expected_rows	same	same		
+stress::MXC_Status_Tree_Union_Many2 / MXC_Status_Tree_Union_Many2_suite / expected_rows	same	refused	q-graph-fetch	
 stress::MXC_Tag_Absent_KeptByDesk_Same1 / MXC_Tag_Absent_KeptByDesk_Same1_suite / expected_rows	F160	same		
 stress::MXC_Tag_Compute_Routed_Root1 / MXC_Tag_Compute_Routed_Root1_suite / expected_rows	same	same		
 stress::MXC_Tag_Counted_Plain_Many1 / MXC_Tag_Counted_Plain_Many1_suite / expected_rows	F43	same		
@@ -4722,8 +4722,8 @@ stress::MXC_Tripled_Groups_Included_Link2 / MXC_Tripled_Groups_Included_Link2_su
 stress::MXC_Tripled_Project_KeptByDesk_Link1 / MXC_Tripled_Project_KeptByDesk_Link1_suite / expected_rows	same	same		
 stress::MXC_Tripled_Top_Union_Same1 / MXC_Tripled_Top_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
 stress::MXC_Tripled_Total_Plain_Same1 / MXC_Tripled_Total_Plain_Same1_suite / expected_rows	same	same		
-stress::MXC_Tripled_TreeKept_Included_Same2 / MXC_Tripled_TreeKept_Included_Same2_suite / expected_rows	F84	refused	m5-m2m-nested-set	
-stress::MXC_Tripled_Tree_KeptByDesk_Link1 / MXC_Tripled_Tree_KeptByDesk_Link1_suite / expected_rows	F84	refused	m5-m2m-transform	
+stress::MXC_Tripled_TreeKept_Included_Same2 / MXC_Tripled_TreeKept_Included_Same2_suite / expected_rows	F84	same		
+stress::MXC_Tripled_Tree_KeptByDesk_Link1 / MXC_Tripled_Tree_KeptByDesk_Link1_suite / expected_rows	F84	same		
 stress::MXC_TypeLower_Absent_Routed_Same1 / MXC_TypeLower_Absent_Routed_Same1_suite / expected_rows	F160	same		
 stress::MXC_TypeLower_Compute_Kept_Same2 / MXC_TypeLower_Compute_Kept_Same2_suite / expected_rows	F160	same		
 stress::MXC_TypeLower_Counted_KeptByDesk_Many1 / MXC_TypeLower_Counted_KeptByDesk_Many1_suite / expected_rows	F43	same		
@@ -4734,8 +4734,8 @@ stress::MXC_TypeLower_Exists_Plain_Many2 / MXC_TypeLower_Exists_Plain_Many2_suit
 stress::MXC_TypeLower_Groups_Routed_Same1 / MXC_TypeLower_Groups_Routed_Same1_suite / expected_rows	F160	same		
 stress::MXC_TypeLower_Project_Union_Many1 / MXC_TypeLower_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
 stress::MXC_TypeLower_Top_Included_Root2 / MXC_TypeLower_Top_Included_Root2_suite / expected_rows	same	same		
-stress::MXC_TypeLower_TreeKept_Routed_Link1 / MXC_TypeLower_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
-stress::MXC_TypeLower_Tree_KeptByDesk_Link1 / MXC_TypeLower_Tree_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_TypeLower_TreeKept_Routed_Link1 / MXC_TypeLower_TreeKept_Routed_Link1_suite / expected_rows	same	same		
+stress::MXC_TypeLower_Tree_KeptByDesk_Link1 / MXC_TypeLower_Tree_KeptByDesk_Link1_suite / expected_rows	same	same		
 stress::MXR_DealActivity / MXR_DealActivity_suite / expected_rows	same	same		q-emptiness-over-to-many q-projection
 stress::MXR_DealSide / MXR_DealSide_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DealSideBuys / MXR_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter q1-enumeration-literal
@@ -4778,7 +4778,7 @@ stress::MXR_UsdDeskCount / MXR_UsdDeskCount_suite / expected_rows	same	same		b2-
 stress::MXR_UsdDeskTrade / MXR_UsdDeskTrade_suite / expected_rows	same	same		b2-filter d6-filter q-projection q-query-filter
 stress::MXR_UsdDeskTradeTop / MXR_UsdDeskTradeTop_suite / expected_rows	same	same		b2-filter d6-filter q-projection q-query-filter
 stress::MX_DealActivity / MX_DealActivity_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform-over-a-to-many q-projection
-stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform-over-a-to-many q-graph-fetch
+stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform-over-a-to-many q-graph-fetch
 stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-projection
 stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-projection q-query-filter q1-enumeration-literal
 stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-graph-fetch
@@ -4801,16 +4801,16 @@ stress::MX_TradeCardEconomics / MX_TradeCardEconomics_suite / expected_rows	same
 stress::MX_TradeCardGb / MX_TradeCardGb_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-nested-set q-projection q-query-filter
 stress::MX_TradeCardTop / MX_TradeCardTop_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-nested-set q-projection
 stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-nested-set q-graph-fetch
-stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	a class lite finds no mapping for	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
-stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	a class lite finds no mapping for	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
-stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	a class lite finds no mapping for	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
+stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
+stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
+stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-complex-property-passthrough q-graph-fetch
 stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-derived-source-property q-projection
 stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-derived-source-property q-groupby q-projection
 stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-derived-source-property q-projection q-query-filter
 stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-derived-source-property q-projection
 stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-derived-source-property q-graph-fetch
-stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	m5-m2m-target-instantiation	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-target-instantiation q-graph-fetch
-stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	m5-m2m-target-instantiation	e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-target-instantiation q-graph-fetch
+stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-target-instantiation q-graph-fetch
+stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-target-instantiation q-graph-fetch
 stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform q-projection
 stress::MX_TradeViewBands / MX_TradeViewBands_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform q-groupby q-projection
 stress::MX_TradeViewDay / MX_TradeViewDay_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-transform q-projection q-query-filter
@@ -4825,7 +4825,7 @@ stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	same		e
 stress::MX_UsdDeskCount / MX_UsdDeskCount_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-groupby q-projection
 stress::MX_UsdDeskTrade / MX_UsdDeskTrade_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-projection
 stress::MX_UsdDeskTradeTop / MX_UsdDeskTradeTop_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-projection
-stress::MX_UsdDeskTradeTree / MX_UsdDeskTradeTree_suite / expected_rows	same	refused	m5-m2m-transform	b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-graph-fetch
+stress::MX_UsdDeskTradeTree / MX_UsdDeskTradeTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-graph-fetch
 stress::N0_TradeCanonical / N0_TradeCanonical_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-derived-property q-projection
 stress::N1_TradeFlat / N1_TradeFlat_suite / expected_rows	same	same		a5-enum-transformer q-derived-property q-projection t8-mapping-test-suite
 stress::N2_TradeEmbeddedFlat / N2_TradeEmbeddedFlat_suite / expected_rows	same	same		a5-enum-transformer b2-filter b6-primarykey d6-filter q-derived-property q-projection
@@ -4922,7 +4922,7 @@ stress::NJ_LineFilter_Deep_Totals / NJ_LineFilter_Deep_Totals_suite / expected_r
 stress::NJ_LineFilter_Deep_Under / NJ_LineFilter_Deep_Under_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-two-levels nj-under-a-chain
 stress::NJ_LineFilter_Held / NJ_LineFilter_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line
 stress::NJ_LineFilter_Kept / NJ_LineFilter_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
-stress::NJ_LineFilter_Over / NJ_LineFilter_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-over-a-chain
+stress::NJ_LineFilter_Over / NJ_LineFilter_Over_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-over-a-chain
 stress::NJ_LineFilter_Tds / NJ_LineFilter_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
 stress::NJ_LineFilter_Totals / NJ_LineFilter_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
 stress::NJ_LineFilter_Under / NJ_LineFilter_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-under-a-chain
@@ -4965,14 +4965,14 @@ stress::NJ_RootFilter_Deep / NJ_RootFilter_Deep_suite / expected_rows	same	refus
 stress::NJ_RootFilter_Deep_Cut / NJ_RootFilter_Deep_Cut_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json nj-two-levels
 stress::NJ_RootFilter_Deep_Held / NJ_RootFilter_Deep_Held_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-two-levels
 stress::NJ_RootFilter_Deep_Kept / NJ_RootFilter_Deep_Kept_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json nj-two-levels
-stress::NJ_RootFilter_Deep_Over / NJ_RootFilter_Deep_Over_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain nj-two-levels
+stress::NJ_RootFilter_Deep_Over / NJ_RootFilter_Deep_Over_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain nj-two-levels
 stress::NJ_RootFilter_Deep_Tds / NJ_RootFilter_Deep_Tds_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json nj-two-levels
 stress::NJ_RootFilter_Deep_Totals / NJ_RootFilter_Deep_Totals_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json nj-two-levels
 stress::NJ_RootFilter_Deep_Under / NJ_RootFilter_Deep_Under_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-two-levels nj-under-a-chain
 stress::NJ_RootFilter_Empty / NJ_RootFilter_Empty_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Empty_Held / NJ_RootFilter_Empty_Held_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value
 stress::NJ_RootFilter_Empty_Kept / NJ_RootFilter_Empty_Kept_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
-stress::NJ_RootFilter_Empty_Over / NJ_RootFilter_Empty_Over_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
+stress::NJ_RootFilter_Empty_Over / NJ_RootFilter_Empty_Over_suite / expected_rows	same	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
 stress::NJ_RootFilter_Empty_Tds / NJ_RootFilter_Empty_Tds_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Empty_Totals / NJ_RootFilter_Empty_Totals_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Empty_Under / NJ_RootFilter_Empty_Under_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-under-a-chain
@@ -4982,11 +4982,11 @@ stress::NJ_RootFilter_Many / NJ_RootFilter_Many_suite / expected_rows	same	refus
 stress::NJ_RootFilter_Many_Cut / NJ_RootFilter_Many_Cut_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Many_Held / NJ_RootFilter_Many_Held_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value
 stress::NJ_RootFilter_Many_Kept / NJ_RootFilter_Many_Kept_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
-stress::NJ_RootFilter_Many_Over / NJ_RootFilter_Many_Over_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
+stress::NJ_RootFilter_Many_Over / NJ_RootFilter_Many_Over_suite / expected_rows	same	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
 stress::NJ_RootFilter_Many_Tds / NJ_RootFilter_Many_Tds_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Many_Totals / NJ_RootFilter_Many_Totals_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Many_Under / NJ_RootFilter_Many_Under_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-under-a-chain
-stress::NJ_RootFilter_Over / NJ_RootFilter_Over_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
+stress::NJ_RootFilter_Over / NJ_RootFilter_Over_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-over-a-chain
 stress::NJ_RootFilter_Tds / NJ_RootFilter_Tds_suite / expected_rows	F178	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-filter-on-a-nested-value nj-a-test-s-json
 stress::NJ_RootFilter_Under / NJ_RootFilter_Under_suite / expected_rows	same	refused	q-graph-fetch	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-on-a-nested-value nj-under-a-chain
 stress::NJ_Size / NJ_Size_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-size nj-a-test-s-json
@@ -5010,13 +5010,13 @@ stress::NJ_Size_Filtered / NJ_Size_Filtered_suite / expected_rows	same	refused	m
 stress::NJ_Size_Filtered_Cut / NJ_Size_Filtered_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-size nj-a-test-s-json
 stress::NJ_Size_Filtered_Held / NJ_Size_Filtered_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-size
 stress::NJ_Size_Filtered_Kept / NJ_Size_Filtered_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-size nj-a-test-s-json
-stress::NJ_Size_Filtered_Over / NJ_Size_Filtered_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-over-a-chain
+stress::NJ_Size_Filtered_Over / NJ_Size_Filtered_Over_suite / expected_rows	same	refused	a property lite looks for in another mapping of the class	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-over-a-chain
 stress::NJ_Size_Filtered_Tds / NJ_Size_Filtered_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-size nj-a-test-s-json
 stress::NJ_Size_Filtered_Totals / NJ_Size_Filtered_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-size nj-a-test-s-json
 stress::NJ_Size_Filtered_Under / NJ_Size_Filtered_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-under-a-chain
 stress::NJ_Size_Held / NJ_Size_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-size
 stress::NJ_Size_Kept / NJ_Size_Kept_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-size nj-a-test-s-json
-stress::NJ_Size_Over / NJ_Size_Over_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-over-a-chain
+stress::NJ_Size_Over / NJ_Size_Over_suite / expected_rows	same	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-over-a-chain
 stress::NJ_Size_Tds / NJ_Size_Tds_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-size nj-a-test-s-json
 stress::NJ_Size_Totals / NJ_Size_Totals_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-size nj-a-test-s-json
 stress::NJ_Size_Under / NJ_Size_Under_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-size nj-under-a-chain
@@ -5042,7 +5042,7 @@ stress::NJ_Values_Deep / NJ_Values_Deep_suite / expected_rows	same	same		e2-pure
 stress::NJ_Values_Deep_Cut / NJ_Values_Deep_Cut_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Deep_Held / NJ_Values_Deep_Held_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Deep_Kept / NJ_Values_Deep_Kept_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
-stress::NJ_Values_Deep_Over / NJ_Values_Deep_Over_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Deep_Over / NJ_Values_Deep_Over_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Deep_Tds / NJ_Values_Deep_Tds_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Deep_Totals / NJ_Values_Deep_Totals_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Deep_Under / NJ_Values_Deep_Under_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-under-a-chain nj-values-of-nested-lists
@@ -5060,7 +5060,7 @@ stress::NJ_Values_Main / NJ_Values_Main_suite / expected_rows	same	same		e2-pure
 stress::NJ_Values_Main_Cut / NJ_Values_Main_Cut_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Main_Held / NJ_Values_Main_Held_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Main_Kept / NJ_Values_Main_Kept_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
-stress::NJ_Values_Main_Over / NJ_Values_Main_Over_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Over / NJ_Values_Main_Over_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Main_Tds / NJ_Values_Main_Tds_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Main_Totals / NJ_Values_Main_Totals_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
 stress::NJ_Values_Main_Under / NJ_Values_Main_Under_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-under-a-chain nj-values-of-nested-lists
@@ -5069,7 +5069,7 @@ stress::NJ_Values_Sorted / NJ_Values_Sorted_suite / expected_rows	same	refused	m
 stress::NJ_Values_Sorted_Cut / NJ_Values_Sorted_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Held / NJ_Values_Sorted_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Kept / NJ_Values_Sorted_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Sorted_Over / NJ_Values_Sorted_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-values-of-nested-lists
+stress::NJ_Values_Sorted_Over / NJ_Values_Sorted_Over_suite / expected_rows	same	refused	unnamed: execute: object-space expression node TypedSortBy is not substitutable yet (HN v	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Tds / NJ_Values_Sorted_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Totals / NJ_Values_Sorted_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Under / NJ_Values_Sorted_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-under-a-chain nj-values-of-nested-lists

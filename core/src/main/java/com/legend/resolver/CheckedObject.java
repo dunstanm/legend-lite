@@ -51,10 +51,16 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
 
     Checks checks(ClassSource cs, List<TypedGraphTree> tree, ModelContext ctx,
             Function<TypedConstraint, List<CompiledFunction>> bodies) {
+        return checks(cs.classFqn(), tree, ctx, bodies);
+    }
+
+    /** What is checked of an object of {@code classFqn} that {@code tree} is written of. */
+    Checks checks(String classFqn, List<TypedGraphTree> tree, ModelContext ctx,
+            Function<TypedConstraint, List<CompiledFunction>> bodies) {
         ConstraintReads read = added.copy();
         tree.stream().filter(t -> t.subTypeFqn() == null).forEach(t -> read.child(t.property()));
-        boolean inFull = !bare && (written || !above.contains(cs.classFqn()));
-        List<Check> all = declared(cs.classFqn(), ctx);
+        boolean inFull = !bare && (written || !above.contains(classFqn));
+        List<Check> all = declared(classFqn, ctx);
         List<ConstraintReads> needs = all.stream()
                 .map(c -> ConstraintReads.of(bodies.apply(c.constraint()))).toList();
         List<Check> own = new ArrayList<>();
@@ -63,7 +69,7 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
                 own.add(all.get(i));
             } else if (bare) {
                 throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
-                        "a checked graph fetch reaches '" + cs.classFqn()
+                        "a checked graph fetch reaches '" + classFqn
                         + "' below an object of a class it is already inside, without what the constraint '"
                         + all.get(i).constraint().name() + "' reads");
             }
