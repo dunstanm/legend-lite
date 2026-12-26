@@ -133,9 +133,9 @@ public final class PlanSessions {
     }
 
     /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}), opened as
-     *  {@code caller} with the ticket they handed on, for this use alone: never pooled, so nothing signed in outlives
-     *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or no
-     *  ticket was handed on, before anything is opened. */
+     *  {@code caller} with their ticket, for this use alone: never pooled, so nothing signed in outlives
+     *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or
+     *  there is no ticket for it, before anything is opened. */
     private static Sessions.@com.legend.base.Nullable Session asCaller(ExecutionPlan.Target target,
             com.legend.caller.@com.legend.base.Nullable Caller caller) {
         if (!(target.database() instanceof ExecutionPlan.Database.Declared d) || !(d.connection().authentication()
@@ -158,6 +158,16 @@ public final class PlanSessions {
             throw new com.legend.error.NotSignedIn(opens + unproven, caller.known());
         }
         refuseFill(target, d, "a database reached by a URL");
+        String refused;
+        try {
+            refused = caller.refusedAt(connector.callerService(d.connection()));
+        } catch (java.io.IOException e) {
+            String said = opens + e.getMessage();
+            throw com.legend.error.DataError.database(com.legend.error.ErrorKind.CONNECTION_ERROR, null, said, said, e);
+        }
+        if (refused != null) {
+            throw new com.legend.error.NotSignedIn(opens + refused, true);
+        }
         return Sessions.asCaller(server, connector, access, caller, target.settings());
     }
 

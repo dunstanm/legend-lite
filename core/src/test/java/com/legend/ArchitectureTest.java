@@ -1209,7 +1209,8 @@ final class ArchitectureTest {
             "planner.DeploymentCommand$DatasetFile$Handed#<init>(com.legend.executionplan.DataRef)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-25, the same step: or one its database reads where it is, by its address, by the same two readers
-            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String)",
+            // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
+            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String, boolean)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
@@ -1326,6 +1327,8 @@ final class ArchitectureTest {
             // its tables (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the datasets and access
             // points DataCube lists, each with the deployments that serve it, or why there is none
             "planner.DeploymentPlanner#tables(com.legend.compiler.element.ModelContext)", "planner.Boundary",
+            // 2026-12-26: beside them, the deployments a page reads from a history in its own DuckDB, and which database
+            "planner.DeploymentPlanner#histories(com.legend.compiler.element.ModelContext)", "planner.Boundary",
             "planner.DeploymentPlanner$Table#accessPoint()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",

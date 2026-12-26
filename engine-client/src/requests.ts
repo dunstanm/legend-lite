@@ -73,7 +73,9 @@ export type HostOperation =
   | { readonly op: 'extensionRepository'; readonly url: string }
   /** What a database the host makes runs once, as it is made: the settings DuckDB holds for the whole database. */
   | { readonly op: 'databaseSetup' }
-  | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' };
+  | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' }
+  /** A database of its own inside the host's: made empty, a connection pointed at it, or dropped with all it holds. */
+  | { readonly op: 'ownDatabase'; readonly step: 'open' | 'use' | 'close'; readonly name: string };
 
 /** An S3 secret's fields, as DuckDB's CREATE SECRET names them (the platform's DuckDbHostOperations.CREDENTIALS), and
  *  URL, a bearer URL's (a presigned link, its query string its token: B3's Q3). */
@@ -167,7 +169,8 @@ export interface FileLoadRequest {
  * A COMMAND ON A DEPLOYMENT, as the planner is asked for its plan (lite's API's deployment/plan): a load of an ingest's
  * files, a refresh of its views, or a deploy of the access points. A file is said by its name, its size and its SHA-256:
  * the planner reads none. Or by its address, where the deployment's database reads it by itself (a Snowflake one, from a
- * path on a stage or a public s3:// address), with its SHA-256 where the caller has read it.
+ * path on a stage or a public s3:// address), with its SHA-256 where the caller has read it; and `sent` where the caller
+ * put it there for this load alone, its lines checked: the load takes it away as it ends.
  */
 export type DeploymentCommand =
   | {
@@ -176,6 +179,7 @@ export type DeploymentCommand =
       readonly files: readonly (
         | { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }
         | { readonly dataset: string; readonly address: string; readonly digest?: string }
+        | { readonly dataset: string; readonly address: string; readonly digest: string; readonly sent: true }
       )[];
       /** The datasets whose snapshot may be empty. */
       readonly mayBeEmpty?: readonly string[];

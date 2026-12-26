@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
+import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
 import { RuntimeEngines } from '../src/runtime-engines.ts';
 
 const connection = (name: string, value: unknown): unknown => ({ _type: 'connection', package: 'p', name, connectionValue: value });
@@ -92,9 +93,10 @@ describe('what a runtime runs on', () => {
   });
 });
 
-const deployment = (name: string, live?: string): unknown => ({
+const deployment = (name: string, live?: string, history?: string): unknown => ({
   _type: 'lakehouseDeployment', package: 'p', name, deploys: [], sources: [],
   ...(live === undefined ? {} : { live: { connection: live, keep: [] } }),
+  ...(history === undefined ? {} : { history: { connection: history, keep: [] } }),
 });
 
 describe('what a deployment runs on', () => {
@@ -104,7 +106,7 @@ describe('what a deployment runs on', () => {
       engine: { kind: 'deephaven', server: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'dh.psk' } },
       connections: [{ store: 'p::OnServer2', connection: 'p::Live', databaseType: 'Deephaven',
         deephaven: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'dh.psk' } }],
-      loads: true,
+      loads: 'live',
     });
     const why = (path: string): string => {
       const on = all.get(path);
@@ -114,11 +116,30 @@ describe('what a deployment runs on', () => {
     assert.equal(why('p::Lost'), 'the deployment p::Lost runs live on p::Gone, which the model does not declare');
   });
 
+  it("the tab's DuckDB, where its history alone is on one: an engine of its own, the same for every grid; on another database, refused by name", async () => {
+    const asked: string[] = [];
+    const at = new RuntimeEngines({
+      module: undefined as never, vault: {}, served: new Map(), deephaven: () => Promise.reject(new Error('no server here')),
+      histories: () => Promise.resolve({ of: (model: string, on: string) => { asked.push(`${model} ${on}`); return Promise.reject(new Error('asked')); } } as unknown as HistoryDoor),
+    });
+    const model = [connection('Duck', relational('DuckDB', { _type: 'duckDB' })), connection('Server', relational('Postgres', { _type: 'static' })),
+      deployment('Kept', undefined, 'p::Duck'), deployment('Other', undefined, 'p::Duck'), deployment('OnServer', undefined, 'p::Server')];
+    const engines = await at.read(model);
+    const kept = engines('model', 'p::Kept');
+    assert.ok(kept !== undefined && kept.runner === undefined);
+    await assert.rejects(kept.engine.run('SELECT 1' as never, 0), /^Error: asked$/);
+    assert.deepEqual(asked, ['model p::Kept']);
+    assert.equal((await at.read(model))('model', 'p::Kept')?.engine, kept.engine);
+    assert.notEqual(engines('model', 'p::Other')?.engine, kept.engine);
+    assert.throws(() => engines('model', 'p::OnServer'),
+      /^Error: the deployment p::OnServer has no live tables to read, and its history is on Postgres: a page reads one on DuckDB$/);
+  });
+
   it("in the tab, the source that loads it; one nothing loads is refused, never read as the project's own rows", async () => {
     const source = { on: ['p::InTab', 'p::Loaded'], start: () => Promise.reject(new Error('not started here')) };
     const engines = await new RuntimeEngines({
       module: undefined as never, vault: {}, served: new Map(source.on.map((on) => [on, source])),
-      deephaven: () => Promise.reject(new Error('no server here')),
+      deephaven: () => Promise.reject(new Error('no server here')), histories: () => Promise.reject(new Error('no history here')),
     }).read([connection('Duck', relational('DuckDB', { _type: 'duckDB' })), runtime('InTab', [['s::DB', 'p::Duck']]),
       runtime('Project', [['s::DB', 'p::Duck']]), deployment('Loaded', 'p::Duck'), deployment('Alone', 'p::Duck')]);
     assert.ok(engines('model', 'p::InTab')?.live, 'a runtime the source serves');

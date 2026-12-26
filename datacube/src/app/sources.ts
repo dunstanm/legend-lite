@@ -1222,8 +1222,9 @@ export function pageSources(d: SourcesOf): PageSources {
     // the tab's DuckDB (C5, engine-client's project-data.ts) -- another version may be on the page beside it, in its
     // own. On Python, Python runs a project's model in its own (the host's runner); so does a host whose runner reads a
     // server's rows: the tab loads no copy of them it would never read. Asked once the query is
-    // typed: its model held then, the planner reads it as held (Boundary.projectData), compiled no more.
-    const versioned: QueryEngine | undefined = local && rows.runner === undefined
+    // typed: its model held then, the planner reads it as held (Boundary.projectData), compiled no more. A deployment's
+    // history is a database of its own already.
+    const versioned: QueryEngine | undefined = local && rows.engine === local.engine
       ? (await (await local.projects()).engineFor(planned, local.engine)).engine : undefined;
     const { sharedPart } = await queryStores();
     const cubeSource: QuerySource = {

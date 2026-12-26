@@ -200,11 +200,18 @@ The last four rows are the differences: each is one the source forces, but the l
 **A view may read** datasets and views its deployment lands on the same target, `|metadata`, access points over those
 (`#P{}`) and the model's functions. Its function is typed when something first reads the view.
 
-**The tab and Deephaven** do what the user's answers of 2026-12-20 say, and keep no history. In the tab a view is a real
-table of its function's rows, replaced in one transaction after each batch that changes what it reads. Deephaven's
+**Live tables, a browser's and Deephaven's** (a deployment's `live:` target), do what the user's answers of 2026-12-20
+say, and keep no history. In a browser's a view is a real table of its function's rows, replaced in one transaction
+after each batch that changes what it reads. Deephaven's
 loader makes each view at every start and the server keeps it ticking; one that failed is refused by the grids that read
 it, where this page had the check on connect close the page for it (the user, 2026-12-25: "Deephaven matview and errror
 looks great", to a missing view's error shown only on the grids that use it).
+
+(Corrected 2026-12-26: this page called a browser's live tables "the tab". The browser's own DuckDB is another thing:
+a deployment's `history:` target, it keeps history as a server's DuckDB does, with every view above, until the tab is
+closed. The user: "I think we keep mixing up the browser with DeepHaven and the fake DeepHaven we built in duckdb, but
+the browser should be identical to the server with regular duckdb wasm, everything server does should be able to be
+done in browser duckdb - like hold history and milestone and incremental matview etc - we already discussed this".)
 
 ### What a refresh costs, tried by hand (2026-12-24)
 
@@ -337,8 +344,8 @@ Four things must hold, and the rest follows from them:
 - **A view with parameters, one over classes, one that reads itself** through views or access points (refused when the
   model is compiled, naming the loop), **one that reads a table that is no dataset or a dataset on another target, and a
   function lite cannot write as one query:** each refused by name.
-- **Databricks,** which gets its views with its loads. Business time, which no dataset has yet. **Watermarks on the
-  tab and Deephaven,** which keep current rows only.
+- **Databricks,** which gets its views with its loads. Business time, which no dataset has yet. **Watermarks on
+  live tables,** a browser's or Deephaven's, which keep current rows only.
 
 ## The proof
 
@@ -359,7 +366,8 @@ lands what a file with its function's rows would land, on the same tables, count
   breaks leaves no rows; two at once land no row twice; a view over a view, and across two ingests.
 - Speed, in the pull request: an incremental refresh after one more batch within 1 s at 100 million rows on DuckDB,
   3 s at 10 million on Postgres and 15 s at one billion on Snowflake.
-- The tab: after each batch a view holds what its function answers. Deephaven: a view is read from a second session,
+- A browser's live tables: after each batch a view holds what its function answers. Deephaven: a view is read from a
+  second session,
   ticks, is made again by a restart, and one that fails is refused by the queries that read it, no others.
 
 **The trigger:** a load of an ingest leaves the marked ingests whose views read it current, a view of a view among them;
@@ -409,7 +417,7 @@ built as recommended unless they say otherwise, as they were told.
   read of a milestoned table's current rows on Postgres. Not chosen: the rows as they are, which as tried lets a view
   hold rows its record does not name; or holding each source's lock, which makes every load of a source wait.
 - **Not spoken to: an incremental view is for a history target alone.** Downside: a model with one does not deploy
-  to the tab or Deephaven, which keep no batches to read.
+  to live tables, a browser's or Deephaven's, which keep no batches to read.
 - **Agreed, 2026-12-25: a barrier is a function of the newest batch of each feed, answering a Boolean.** "4 barrier we
   can start with latest". Downside: if Tuesday's trades land before Monday's prices, Monday is never a picture. Not
   chosen: every landed batch, as upstream's test relation has.
@@ -446,7 +454,8 @@ built as recommended unless they say otherwise, as they were told.
 This page lands on the user's word. Each pull request is tier 2 with `Design:` this page. **Built now, `refresh`,** in
 order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by; (b)
 `refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental views;
-(d) Snowflake, with `run-cloud` (not BigQuery: step 2's table); (e) the tab; (f) Deephaven's loader. No pull
+(d) Snowflake, with `run-cloud` (not BigQuery: step 2's table); (e) a browser's live tables; (f) Deephaven's loader. No
+pull
 request lets a triggered view be empty before the user's answer on it. **Then the trigger:** `autoTrigger` read and
 written, and a load that goes on, through the phase's door for commands. **Each on the user's go:** an ingest's barrier,
 with a batch's document and the break glass; then watermarks, after step 2e and the data quality page. New register
