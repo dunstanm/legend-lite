@@ -172,6 +172,10 @@ public enum ErrorKind implements ErrorCode {
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
             + " own (datasetGroup=...)"),
             Form.of(2, "the table %1$s holds rows that no batch in %2$s brought")),
+    /** [the table]: lite's own. */
+    PERIODS_LANDED_OTHERWISE(Form.of(1, "the periods %1$s keeps were landed while its model said their dates another way (its"
+            + " read mode, partitions, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a"
+            + " dataset of another name")),
     /** [the request's id]: lite's own. */
     REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
             + " its own")),
