@@ -244,6 +244,9 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 2 -> 3 and RefreshCommandTest.java"
                     + " 0 -> 1 (2026-12-26, the same step): a model each, whose ingest names that class and whose"
                     + " Deployment lands it, for the commands' --attributes; the same declared grammar",
+            "own_corpus.rejected:src/test/java/com/legend/server/RefreshCommandTest.java 1 -> 2 (2026-12-26, an ingest's"
+                    + " barrier, the same step): a model whose ingest has one, for refresh --ignore-barrier; the same"
+                    + " declared grammar",
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
