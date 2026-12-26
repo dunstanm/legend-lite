@@ -748,6 +748,14 @@ public final class PureComposer {
                 }
                 yield "(" + String.join(", ", cols) + ")";
             }
+            case TypeExpression.FunctionType ft -> {
+                List<String> ps = new ArrayList<>();
+                for (TypeExpression.TypedParameter p : ft.parameters()) {
+                    ps.add(printGenericType(p.type()) + "[" + multiplicity(p.multiplicity()) + "]");
+                }
+                yield "{" + String.join(", ", ps) + "->"
+                        + printGenericType(ft.result().type()) + "[" + multiplicity(ft.result().multiplicity()) + "]}";
+            }
             default -> throw refused("no composer rule for a type " + type);
         };
     }
