@@ -214,6 +214,15 @@ try {
   await one.click(trades, { kind: 'group', rows: ['DESK'] });
   await one.until(async () => (await one.rowsOf(trades, ['DESK']))?.length <= 6, 'grouped');
   await one.page.screenshot({ path: outPath('grouped.png') });
+  const quantities = (many) => one.until(() => one.page.evaluate(([t, n]) => {
+    const names = window.__dataPage.grid(t).view.rows.columns.map((c) => c.name).filter((name) => name.includes('QTY'));
+    return (names.length > 1) === n && names;
+  }, [trades, many]), many ? 'pivoted' : 'as it was before its pivot');
+  await one.click(trades, { kind: 'pivot', columns: ['HEDGED'] });
+  same('pivoted by the values of a column, with their total', (await quantities(true)).map((name) => name.replace(/__\|__.*$/, '')), ['false', 'true', '__pivot_total__']);
+  await one.page.screenshot({ path: outPath('pivoted.png') });
+  await one.click(trades, { kind: 'pivot', columns: [] });
+  await quantities(false);
   same('an access point, for the value it asks for', (await one.filled(await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Desk::of_desk`, ['Credit']), ['ID', 'QTY'])).slice(0, 2), ['T1001 10', 'T1006 60']);
   const cls = await one.offer('models', `${OWN}::Space main`, `${OWN}::Trade`);
   same('a class through its data space, with a property of another table', (await one.filled(cls, ['id', 'qty', 'deskHead'])).slice(0, 3), ['T1000 0 Ada', 'T1001 10 Ben', 'T1002 20 null']);
