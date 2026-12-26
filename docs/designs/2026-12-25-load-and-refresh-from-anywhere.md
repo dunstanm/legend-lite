@@ -161,9 +161,32 @@ holds the digest and the address, and the page checks the lines itself, before i
 
 ### The server call
 
-Once sign-in is on `main`: `deployment/run`, the same request, run in the database as the caller and answered with the
-rows the command prints, on the databases sign-in reaches, Postgres first. A file goes up first, by its digest, and is
-kept until the run that names it ends. A DuckDB file has no users to grant to, so it is refused there by name.
+`deployment/run`, the same request as `deployment/plan`'s, run in the database as the person who asks, on the databases
+sign-in reaches, Postgres first; then what follows it. It answers the rows the command prints.
+
+```
+curl --negotiate -u : --delegation always -T trades.csv https://lite.example.com/api/lite/v1/deployment/files/9f2c...
+curl --negotiate -u : --delegation always -d @load.json https://lite.example.com/api/lite/v1/deployment/run
+→ {"rows": [{"dataset": "TRADE", "batch": 1, "already_landed": false, "incoming": 2, "inserted": 2, "updated": 0, "terminated": 0}],
+   "next": [{"name": "trades::Views", "rows": [...]}, {"name": "trades::Late", "failed": "..."}]}
+```
+
+- **A file goes up first, by its SHA-256,** and is its sender's alone. It serves one run: the run takes it, and it is gone
+  when the run ends. One that no run takes is gone after an hour, and all are when the server stops; one that is killed
+  leaves them in its temporary folder, where its own user alone may read them. Downside: a load that fails is sent its
+  files again.
+- **The server does nothing as itself.** Whoever does not show who they are is refused before anything is read. A
+  connection that does not open as the caller is refused by name: a DuckDB file, which has no users to grant to, and one
+  that names a password. So is a view that reads a file of the server's machine (`sourceUrl('file:...')`), in the same
+  words whether the file is there or not.
+- **The ordinary caller makes no table** ("What a person is granted", below). Their load lands and is refreshed from; an
+  ingest whose tables nobody has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays.
+- **What landed stays landed.** So an answer whose `next` holds `failed` is still an answer, `200`; a refusal of the
+  command itself is a refusal, and nothing follows it.
+- **A run ends at the server's time limit** (`--run-deadline`, 10 minutes unless set), and where its caller leaves. A load
+  that is stopped leaves nothing, and is sent again, its files too; where it had landed by then, it stays, and what was to
+  follow it is named as failed. A load that needs longer goes by the command, which sets no limit.
+- **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set).
 
 ## What was tried, 2026-12-25
 

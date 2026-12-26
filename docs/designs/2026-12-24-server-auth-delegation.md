@@ -57,6 +57,10 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    never tells the browser that such a page may read an answer got with a ticket. So a page that uses tickets is served
    from lite's own address, which the server is told of (`LEGEND_LITE_ALLOWED_ORIGINS`).
 7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
+   (Amended 2026-12-26: a load, a refresh and a deploy are a call of the server's too, run in the database as its caller
+   as a query is: `deployment/run`, `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md`. The user, 2026-12-25, of
+   the database's own grants deciding who may load through the server: "3- agreed". The commands themselves are as they
+   were, and "What it will not do" is of them.)
 
 **Who may use Kerberos in the code.** The user, 2026-12-25: "Need to make sure can't leak into compiler in any way".
 Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's `KerberosKey`, which reads it.

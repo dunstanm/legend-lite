@@ -318,6 +318,7 @@
    },
    "targets": [
     "//core:kerberos_callers_test",
+    "//core:kerberos_deployment_test",
     "//core:kerberos_postgres_test",
     "//core:kerberos_restricted_test",
     "//core:snowflake_exchange_test",
@@ -1838,6 +1839,7 @@
    "//core:is_numeric_probe_test",
    "//core:javaclasses_test",
    "//core:kerberos_callers_test",
+   "//core:kerberos_deployment_test",
    "//core:kerberos_postgres_test",
    "//core:kerberos_restricted_test",
    "//core:snowflake_exchange_test",

@@ -99,6 +99,7 @@ test_suite(
         "//core:javaclasses_test",
         # the same from a Python script and a real browser, on Linux x86-64
         "//core:kerberos_callers_test",
+        "//core:kerberos_deployment_test",
         # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
         "//core:kerberos_postgres_test",
         "//core:kerberos_restricted_test",

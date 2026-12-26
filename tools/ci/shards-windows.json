@@ -552,6 +552,7 @@
     "//core:instance_extreme_postgres_test",
     "//core:iq_parity_postgres_test",
     "//core:kerberos_callers_test",
+    "//core:kerberos_deployment_test",
     "//core:kerberos_postgres_test",
     "//core:kerberos_restricted_test",
     "//core:snowflake_exchange_test",
@@ -1422,7 +1423,8 @@
    "//core:kerberos_postgres_test",
    "//core:kerberos_restricted_test",
    "//core:snowflake_exchange_test",
-   "//core:kerberos_callers_test"
+   "//core:kerberos_callers_test",
+   "//core:kerberos_deployment_test"
   ],
   "corpus_duckdb": [
    "//spec:corpus_duckdb_verdict",
@@ -1888,6 +1890,7 @@
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
   "//core:kerberos_callers_test",
+  "//core:kerberos_deployment_test",
   "//core:kerberos_postgres_test",
   "//core:kerberos_restricted_test",
   "//core:snowflake_exchange_test",

@@ -108,6 +108,11 @@ class OneWaitGuardTest {
 
     private static Map<String, Row> register() {
         Map<String, Row> r = new TreeMap<>();
+        // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): a file sent for a load that no
+        // run took is deleted by itself, an hour after it came: a task handed to the JDK's own delay, which nothing waits
+        // for and which outlives no file
+        r.put("core/src/main/java/com/legend/server/SentFiles.java", row("no wait: one deletion, an hour later",
+                "CompletableFuture"));
         // 2026-12-15, the serving path's phase 2.2: THE ONE PLACE THAT WAITS. Its guard and condition are its own;
         // a waiter reads its run's control every 100 ms and ends got, busy, stopped or with the server's stop.
         r.put("core/src/main/java/com/legend/exec/Wait.java", row("the one place that waits",
