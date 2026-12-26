@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -36,28 +37,28 @@ import java.util.stream.Collectors;
 record S3Folder(String bucket, String folder, String address, Key key) {
 
     /** The one that {@code file} says, a line {@code name = value} for each; refused by name where it does not say it all, or
-     *  says what is not read. */
+     *  says what is not read. What is refused may be told to whoever asked for a link, so it holds nothing of the file's and
+     *  not where it is. */
     static S3Folder saidIn(Path file) {
         Properties all = new Properties();
         try (Reader in = Files.newBufferedReader(file)) {
             all.load(in);
         } catch (IOException e) {
-            throw new IllegalArgumentException("--uploads " + file + ": no such file, or not one this server may read");
+            throw new IllegalArgumentException("the file --uploads names is not there, or not one this server may read");
         }
-        S3Folder said = new S3Folder(one(all, "bucket", file), one(all, "folder", file), one(all, "address", file), new Key(
-                one(all, "region", file), one(all, "keyId", file), one(all, "secretKey", file), (String) all.remove(
-                        "sessionToken")));
+        S3Folder said = new S3Folder(one(all, "bucket"), one(all, "folder"), one(all, "address"), new Key(one(all, "region"),
+                one(all, "keyId"), one(all, "secretKey"), (String) all.remove("sessionToken")));
         if (!all.isEmpty()) {
-            throw new IllegalArgumentException("--uploads " + file + " says " + String.join(", ", all.stringPropertyNames())
-                    + ", which this server does not read");
+            throw new IllegalArgumentException("the file --uploads names says more than this server reads: " + String.join(", ",
+                    new TreeSet<>(all.stringPropertyNames())));
         }
         return said;
     }
 
-    private static String one(Properties all, String name, Path file) {
+    private static String one(Properties all, String name) {
         String said = (String) all.remove(name);
         if (said == null || said.strip().isEmpty()) {
-            throw new IllegalArgumentException("--uploads " + file + " does not say its " + name);
+            throw new IllegalArgumentException("the file --uploads names does not say its " + name);
         }
         return said.strip();
     }

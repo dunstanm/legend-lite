@@ -99,11 +99,11 @@ class UploadLinksTest {
         links(another);
         String second = links.answer(asked("a.csv", "0".repeat(64)), ALICE);
         assertFalse(first.equals(second));
-        assertEquals("--uploads " + dir.resolve("uploads") + " does not say its region", assertThrows(IllegalArgumentException.class,
+        assertEquals("the file --uploads names does not say its region", assertThrows(IllegalArgumentException.class,
                 () -> links("bucket = b", "folder = f", "address = @s", "secretKey = " + SECRET)).getMessage());
         String[] more = Arrays.copyOf(SAID, 7);
         more[6] = "colour = blue";
-        assertEquals("--uploads " + dir.resolve("uploads") + " says colour, which this server does not read", assertThrows(
+        assertEquals("the file --uploads names says more than this server reads: colour", assertThrows(
                 IllegalArgumentException.class, () -> links(more)).getMessage());
         assertThrows(IllegalArgumentException.class, () -> UploadLinks.in(dir.resolve("none").toString(), Clock.systemUTC()));
     }
