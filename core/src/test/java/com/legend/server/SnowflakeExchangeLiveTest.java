@@ -36,22 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SnowflakeExchangeLiveTest {
 
-    private static final String MODEL = """
-            ###Lakehouse
-            Ingest feed::Trades Delta<CSV(parseHeader=true)> writeMode=AppendOnly datasetGroup=%1$s
-            [ TRADE( ID: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
-            Deployment feed::Deployed { deploys: [ feed::Trades ]; history: feed::Cloud; }
-            ###Relational
-            Database feed::DB ( )
-            ###Connection
-            RelationalDatabaseConnection feed::Cloud
-            {
-              store: feed::DB; type: Snowflake;
-              specification: Snowflake { name: '%2$s'; account: '%3$s'; warehouse: '%4$s'; region: '%5$s'; cloudType: '%6$s'; role: '%7$s'; };
-              auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
-            }
-            """;
-
     /** The test user's key, as its file has it: sealed by a phrase. */
     private static RSAPrivateCrtKey key(Properties account) throws Exception {
         String pem = Files.readString(Path.of(account.getProperty("snowflake.property.private_key_file")));
@@ -82,10 +66,9 @@ class SnowflakeExchangeLiveTest {
             // by the machine's own way out to the network, if it has one
             try (Firefox hers = way.browser(way.company.atTheirMachine("alice"), 5)) {
                 hers.open(way.page("localhost"));
-                String answer = way.command(hers, null, String.format(Locale.ROOT, MODEL, own, p.getProperty("snowflake.database"),
-                        address.group(1), p.getProperty("snowflake.warehouse"), address.group(2), address.group(3),
-                        address.group(4)), "feed::Deployed", "{\"load\":{\"ingest\":\"feed::Trades\",\"request\":\"eod\","
-                        + "\"files\":[{\"dataset\":\"TRADE\",\"address\":\"@LANDING/trades.csv\"}]}}");
+                String answer = way.land(hers, null, String.format(Locale.ROOT, "name: '%s'; account: '%s'; warehouse: '%s';"
+                        + " region: '%s'; cloudType: '%s'; role: '%s';", p.getProperty("snowflake.database"), address.group(1),
+                        p.getProperty("snowflake.warehouse"), address.group(2), address.group(3), address.group(4)), own);
                 assertTrue(answer.contains("\"rows\":[[\"TRADE\",1,false,3,3,0,0]]"), answer);
             }
             assertEquals(List.of("alice@LITE.TEST"), way.exchange.given());

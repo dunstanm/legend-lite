@@ -1199,10 +1199,6 @@ own_corpus.rejected:src/test/java/com/legend/server/PureV1ApiTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/ServerSourceFenceTest.java	1
 
-own_corpus.rejected:src/test/java/com/legend/server/SnowflakeExchangeLiveTest.java	1
-
-own_corpus.rejected:src/test/java/com/legend/server/SnowflakeExchangeTest.java	1
-
 own_corpus.rejected:src/test/java/com/legend/server/TestDataRoutesTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/setup/SeedRowsTest.java	1

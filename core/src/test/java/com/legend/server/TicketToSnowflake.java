@@ -71,9 +71,10 @@ final class TicketToSnowflake implements AutoCloseable {
         return new Firefox(tmp, environment, settings);
     }
 
-    /** What {@code command} on {@code deployment} answers the page open in {@code theirs}, as JSON; or {@code refused: } and
-     *  why. {@code standIn}: where Snowflake is, for this page; null for the model's own account. */
-    String command(Firefox theirs, @com.legend.base.Nullable String standIn, String model, String deployment, String command)
+    /** What the page open in {@code theirs} is answered when it lands its file in {@code schema} of the Snowflake account
+     *  {@code specification} names, as JSON; or {@code refused: } and why. {@code standIn}: where Snowflake is, for this page;
+     *  null for that account. */
+    String land(Firefox theirs, @com.legend.base.Nullable String standIn, String specification, String schema)
             throws Exception {
         Map<String, Object> at = new LinkedHashMap<>();
         at.put("lite", "http://localhost:" + lite.transport().port());
@@ -82,12 +83,12 @@ final class TicketToSnowflake implements AutoCloseable {
             at.put("standIn", standIn);
         }
         return theirs.script("""
-                const [at, model, deployment, asked, done] = arguments;
-                const ready = () => globalThis.command === undefined ? setTimeout(ready, 20)
-                    : globalThis.command(JSON.parse(at), model, deployment, JSON.parse(asked)).then(
+                const [at, specification, schema, done] = arguments;
+                const ready = () => globalThis.land === undefined ? setTimeout(ready, 20)
+                    : globalThis.land(JSON.parse(at), specification, schema).then(
                         answer => done(JSON.stringify(answer)), why => done('refused: ' + (why?.message ?? why)));
                 ready();
-                """, Json.toCompact(at), model, deployment, command);
+                """, Json.toCompact(at), specification, schema);
     }
 
     @Override

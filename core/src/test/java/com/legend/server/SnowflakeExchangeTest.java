@@ -42,23 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SnowflakeExchangeTest {
 
-    private static final String MODEL = """
-            ###Lakehouse
-            Ingest feed::Trades Delta<CSV(parseHeader=true)> writeMode=AppendOnly
-            [ TRADE( ID: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
-            Deployment feed::Deployed { deploys: [ feed::Trades ]; history: feed::Cloud; }
-            ###Relational
-            Database feed::DB ( )
-            ###Connection
-            RelationalDatabaseConnection feed::Cloud
-            {
-              store: feed::DB; type: Snowflake;
-              specification: Snowflake { name: 'lake'; account: 'my_org-acme'; warehouse: 'wh'; region: 'us-east-2'; };
-              auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
-            }
-            """;
-    private static final String LOAD = "{\"load\":{\"ingest\":\"feed::Trades\",\"request\":\"eod\",\"files\":[{\"dataset\":"
-            + "\"TRADE\",\"address\":\"@LANDING/trades.csv\"}]}}";
+    private static final String ACCOUNT = "name: 'lake'; account: 'my_org-acme'; warehouse: 'wh'; region: 'us-east-2';";
 
     private static TicketToSnowflake way;
     private static SnowflakeExchange.TestUser user;
@@ -151,7 +135,7 @@ class SnowflakeExchangeTest {
         for (String person : List.of("alice", "bob")) {
             try (Firefox theirs = way.browser(way.company.atTheirMachine(person), 0)) {
                 theirs.open(way.page("localhost"));
-                String answer = way.command(theirs, standIn(), MODEL, "feed::Deployed", LOAD);
+                String answer = way.land(theirs, standIn(), ACCOUNT, "feed");
                 assertTrue(answer.contains("\"rows\":[[\"TRADE\",1,false,3,3,0,0]]"), answer);
             }
         }
@@ -174,7 +158,7 @@ class SnowflakeExchangeTest {
         try (Firefox theirs = way.browser(nobody, 0)) {
             theirs.open(way.page("localhost"));
             assertEquals("refused: the token service answered 401: send a Kerberos ticket",
-                    way.command(theirs, standIn(), MODEL, "feed::Deployed", LOAD));
+                    way.land(theirs, standIn(), ACCOUNT, "feed"));
         }
         try (Firefox hers = way.browser(way.company.atTheirMachine("alice"), 0)) {
             hers.open(way.page("elsewhere.test"));

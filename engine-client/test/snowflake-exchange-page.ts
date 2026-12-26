@@ -1,15 +1,30 @@
-// A PAGE OF A COMPANY'S, FOR A TEST (docs/designs/2026-12-24-server-auth-delegation.md, "Snowflake"): a command planned by
-// lite's server and sent to Snowflake by the page's own door (src/doors/snowflake.ts), signed in with the token the
+// A PAGE OF A COMPANY'S, FOR A TEST (docs/designs/2026-12-24-server-auth-delegation.md, "Snowflake"): it lands a file on
+// Snowflake, planned by lite's server and sent by the page's own door (src/doors/snowflake.ts), signed in with the token the
 // company's service gives for the Kerberos ticket the browser sends it by itself.
 
 import { commandOnSnowflake, type SnowflakeToken } from '../src/doors/snowflake.ts';
 import { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import type { DeploymentCommand } from '../src/requests.ts';
 
 /** Where a page finds each: lite's server, the token service, and what stands in for Snowflake, where it does. */
 interface Addresses { readonly lite: string; readonly exchange: string; readonly standIn?: string }
 
-async function command(at: Addresses, model: string, deployment: string, asked: DeploymentCommand): Promise<object> {
+/** The company's deployment: a file's rows kept in `schema` of the account `specification` names. */
+const model = (specification: string, schema: string): string => `###Lakehouse
+Ingest feed::Trades Delta<CSV(parseHeader=true)> writeMode=AppendOnly datasetGroup=${schema}
+[ TRADE( ID: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
+Deployment feed::Deployed { deploys: [ feed::Trades ]; history: feed::Cloud; }
+###Relational
+Database feed::DB ( )
+###Connection
+RelationalDatabaseConnection feed::Cloud
+{
+  store: feed::DB; type: Snowflake; specification: Snowflake { ${specification} };
+  auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
+}
+`;
+
+/** The file at @LANDING/trades.csv landed: what the load says it did. */
+async function land(at: Addresses, specification: string, schema: string): Promise<object> {
   const planner = new WasmGrammar({
     async ask(request) {
       if (request.kind !== 'deploymentPlan') throw new Error(`this page asks for no ${request.kind}`);
@@ -24,11 +39,12 @@ async function command(at: Addresses, model: string, deployment: string, asked: 
     return await answer.json() as SnowflakeToken;
   };
   const { standIn } = at;
-  const { columns, rows, next } = await commandOnSnowflake({
+  const { columns, rows } = await commandOnSnowflake({
     signIn: () => token ??= signIn(),
     ...(standIn === undefined ? {} : { fetch: (input, init) => fetch(String(input).replace(/^https:\/\/[^/]+/, standIn), init) }),
-  }, planner, model, deployment, asked);
-  return { columns: columns.map((c) => c.name), rows, next };
+  }, planner, model(specification, schema), 'feed::Deployed',
+  { load: { ingest: 'feed::Trades', request: 'eod', files: [{ dataset: 'TRADE', address: '@LANDING/trades.csv' }] } });
+  return { columns: columns.map((c) => c.name), rows };
 }
 
-Object.assign(globalThis, { command });
+Object.assign(globalThis, { land });
