@@ -20,8 +20,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.interfaces.RSAPrivateCrtKey;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A PERSON'S KERBEROS TICKET GETS THEIR PAGE A SNOWFLAKE TOKEN, AND A COMMAND RUNS WITH IT ({@link TicketToSnowflake}): in a
- * real browser, with a stand-in for Snowflake's SQL API that checks the token as Snowflake does, by the user's public key.
+ * real browser, with a stand-in for Snowflake's SQL API that checks what Snowflake says it does of a token: the user, the
+ * print of the public key it knows them by, the times, and the signature by that key.
  * ({@code SnowflakeExchangeLiveTest} asks the real one.) What it cannot show: two people seeing different rows, since every
  * token is for our account's one user; and lite's server signing in to Snowflake, since the page does.
  */
@@ -106,10 +109,28 @@ class SnowflakeExchangeTest {
         way.close();
     }
 
-    /** Whether {@code token} is signed by the user's key. */
+    /** What {@code token} says. */
+    private static Json.Obj said(String token) {
+        return (Json.Obj) Json.parse(new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]),
+                StandardCharsets.UTF_8));
+    }
+
+    private static long at(Json.Obj said, String when) {
+        return Long.parseLong(Json.toCompact(said.get(when)));
+    }
+
+    /** Whether {@code token} is the user's, by the key they are known by, and for now. */
     private static boolean holds(String token) {
         try {
             String[] parts = token.split("\\.");
+            String print = Base64.getEncoder().encodeToString(
+                    MessageDigest.getInstance("SHA-256").digest(user.known().getEncoded()));
+            Json.Obj said = said(token);
+            long now = Instant.now().getEpochSecond();
+            if (!said.getString("sub").equals(user.name()) || !said.getString("iss").equals(user.name() + ".SHA256:" + print)
+                    || at(said, "iat") > now || at(said, "exp") <= now) {
+                return false;
+            }
             Signature signature = Signature.getInstance("SHA256withRSA");
             signature.initVerify(user.known());
             signature.update((parts[0] + "." + parts[1]).getBytes(StandardCharsets.UTF_8));
@@ -138,12 +159,9 @@ class SnowflakeExchangeTest {
         assertEquals(List.of("alice@LITE.TEST", "bob@LITE.TEST"), given.subList(before.size(), given.size()));
         assertEquals(2, TOKENS.size(), "one token a page, for all it asks");
         for (String token : TOKENS) {
-            Json.Obj said = (Json.Obj) Json.parse(new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]),
-                    StandardCharsets.UTF_8));
             // the same user for both: our account has one
-            assertEquals("MY_ORG-ACME.TEST_USER", said.getString("sub"));
-            long lasts = Long.parseLong(Json.toCompact(said.get("exp"))) - Long.parseLong(Json.toCompact(said.get("iat")));
-            assertEquals(SnowflakeExchange.SECONDS, lasts);
+            assertEquals("MY_ORG-ACME.TEST_USER", said(token).getString("sub"));
+            assertEquals(SnowflakeExchange.SECONDS, at(said(token), "exp") - at(said(token), "iat"));
         }
     }
 

@@ -178,13 +178,14 @@ the product's own door (`engine-client/src/doors/snowflake.ts`), planned by lite
 browser sends the ticket whichever page asks, so another site's is turned away before its ticket is read.
 
 **It is in nothing that ships.** It is a library of test support that only `//core`'s tests may name, on this machine's own
-address; `KerberosClosureTest` fails if the compiler or the shipped server reaches it. The product gains no code.
+address; `KerberosClosureTest` fails if the compiler or the shipped server reaches it. The product gains no code for it.
 
-**What it shows,** in a real Firefox:
+**What it shows,** each ticket that is good, a person with none and another site's page in a real Firefox, and the tickets
+that are not good sent by a program:
 
 | Test | Shows |
 |---|---|
-| `//core:snowflake_exchange_test`, on every pull request | alice's ticket, then bob's, gets their page a token, and a load runs with it on a stand-in for Snowflake that checks the token by the user's public key; no token for no ticket, a made-up one, one for another service, one sent before, or another site's page |
+| `//core:snowflake_exchange_test`, on every pull request | alice's ticket, then bob's, gets their page a token, and a load runs with it on a stand-in for Snowflake that checks the token's user, key, times and signature; no token for no ticket, a made-up one, one for another service, one sent before, or another site's page |
 | `//core:snowflake_exchange_live_test`, by hand and with the label `run-cloud` | alice's page lands a file of three rows on our Snowflake account, in a schema of the test's own, dropped after. Passed by hand, 2026-12-26 |
 
 **What it cannot show.**
