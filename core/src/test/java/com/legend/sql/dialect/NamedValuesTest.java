@@ -33,12 +33,16 @@ class NamedValuesTest {
             ###Connection
             RelationalDatabaseConnection t::P { store: t::DB; type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 1; };
               auth: Test; }
+            RelationalDatabaseConnection t::Seeded { store: t::DB; type: Postgres;
+              specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,S,DAY,P,F,a$$\\'b\\n1,a,2026-12-10,1,1,true\\n'; }; auth: DefaultH2; }
             RelationalDatabaseConnection t::S { store: t::DB; type: Snowflake;
               specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; };
               auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; }; }
             RelationalDatabaseConnection t::D { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime t::Postgres { mappings: [ t::M ]; connections: [ t::DB: [ db: t::P ] ]; }
+            ###Runtime
+            Runtime t::PostgresWithData { mappings: [ t::M ]; connections: [ t::DB: [ db: t::Seeded ] ]; }
             ###Runtime
             Runtime t::Snowflake { mappings: [ t::M ]; connections: [ t::DB: [ db: t::S ] ]; }
             ###Runtime
@@ -205,6 +209,11 @@ class NamedValuesTest {
             for (ExecutionPlan.Sql sql : planned(query, "Postgres")) {
                 assertEquals(List.of("SET TimeZone='UTC'", "SET DateStyle='ISO'", "SET extra_float_digits=3"), sql.target().session());
             }
+        }
+        // so is the one that its data is loaded in
+        for (ExecutionPlan.Sql sql : planned("|#>{t::DB.T}#->select(~ID)", "PostgresWithData")) {
+            assertEquals(List.of("SET TimeZone='UTC'", "SET DateStyle='ISO'", "SET extra_float_digits=3"), sql.target().session());
+            assertEquals(List.of(sql.target().bare()), sql.target().loads().stream().map(ExecutionPlan.Load::target).toList());
         }
         for (String on : List.of("DuckDB", "Snowflake")) {
             String query = "|#>{t::DB.T}#->select(~ID)";

@@ -1317,12 +1317,6 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
         }
 
-        /** This target, its session told {@code besides} after what it runs already. */
-        public Target telling(List<String> besides) {
-            return besides.isEmpty() ? this : new Target(database, java.util.stream.Stream.concat(session.stream(), besides.stream()).toList(),
-                    loads, raiseReadBack, settings, transaction);
-        }
-
         /** This target with no load: where its loads load. */
         public Target bare() {
             return loads.isEmpty() ? this : new Target(database, session, List.of(), raiseReadBack, settings, transaction);

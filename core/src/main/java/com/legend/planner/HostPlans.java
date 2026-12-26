@@ -64,7 +64,7 @@ public final class HostPlans {
     }
 
     private static ExecutionPlan.Sql handed(ExecutionPlan.Sql sql) {
-        return sql.handed(sql.target().telling(dialect(sql).landingSessionSetup()), named(sql));
+        return sql.handed(Targets.telling(sql.target(), dialect(sql).landingSessionSetup()), named(sql));
     }
 
     private static SqlDialect dialect(ExecutionPlan.Sql sql) {
