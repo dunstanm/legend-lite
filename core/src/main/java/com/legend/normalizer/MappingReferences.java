@@ -14,17 +14,13 @@ import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.FilterMapping;
-import com.legend.model.FilterPointer;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

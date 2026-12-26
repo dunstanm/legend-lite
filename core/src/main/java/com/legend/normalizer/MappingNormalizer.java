@@ -1598,16 +1598,6 @@ public final class MappingNormalizer {
         return com.legend.compiler.KnowledgeLayer.canonicalTable(table);
     }
 
-    /** {@link #inferMainTable} as a PROBE: null on ambiguity instead of loud. */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference inferMainTableQuiet(
-            ClassMapping.Relational rcm) {
-        try {
-            return inferMainTable(rcm);
-        } catch (ModelException e) {
-            return null;
-        }
-    }
-
     /**
      * Whether both upstreams find no table to take {@code rcm}'s main table from, where it names none, so both refuse
      * the set when they compile the mapping ("Can't find the main table for class ... Please specify a main table using

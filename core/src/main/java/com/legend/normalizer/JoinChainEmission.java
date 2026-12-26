@@ -40,48 +40,50 @@ final class JoinChainEmission {
             @com.legend.base.Nullable String propName, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping md) {
         walkChain(p, ResolvedSet.chain(hops, chainDb, propName, mainDb, model, md), propName, null, mainDb,
-                mainTable, model, md, false, null, false);
+                mainTable, model, md, false);
+    }
+
+    /**
+     * Where a chain that ends at a class goes, for the navigation written there. {@code type}: what the class of the
+     * line declares its property to hold. {@code pin}: the set the line names, null where it names none.
+     * {@code several}: the property's routes, null where it needs none.
+     */
+    record Navigated(@com.legend.base.Nullable TypeExpression type, ResolvedSet.@com.legend.base.Nullable Pin pin,
+            Routes.@com.legend.base.Nullable Several several) {
     }
 
     /**
      * One join chain, walked once: a hop the chain could not resolve is refused where the walk reaches it. Where
-     * {@code fromTable}, each hop is held to legend-pure's rule that its join reads
-     * the table the chain has reached, while the chain runs through tables only: a property mapping's own chain
-     * (its validator, {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its
-     * processor, {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy}
-     * key's. With a pipeline, each hop is landed and written into it; with none the walk only decides, and a gap of
-     * lite's ends the rule for this chain, never the walk. {@code declaredType}: what the class of the line
-     * declares the property {@code propName} to hold, read where the chain ends at a class, by a navigation there;
-     * {@code pin}: the set the line names, null where it names none.
+     * {@code fromTable}, each hop is held to legend-pure's rule that its join reads the table the chain has reached,
+     * while the chain runs through tables only: a property mapping's own chain (its validator,
+     * {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its processor,
+     * {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy} key's. With a
+     * pipeline, each hop is landed and written into it, the last a navigation where the chain ends at a class
+     * ({@code navigated}, null where it ends at a table); with none the walk only decides, and a gap of lite's ends
+     * the rule for this chain, never the walk.
      */
     static void walkChain(@com.legend.base.Nullable Pipeline pipeline, ResolvedSet.Chain chain,
-            @com.legend.base.Nullable String propName,
-            @com.legend.base.Nullable TypeExpression declaredType, @com.legend.base.Nullable String mainDb,
-            @com.legend.base.Nullable String mainTable, ModelBuilder model,
-            @com.legend.base.Nullable ResolvedMapping md, boolean classTypedTerminus,
-            ResolvedSet.@com.legend.base.Nullable Pin pin, boolean fromTable) {
-        // a CLASS-TYPED chain is a mapping's; the view lift (E.5) emits
-        // physical hops only and carries no mapping
-        ResolvedMapping owner = classTypedTerminus
-                ? Objects.requireNonNull(md, "class-typed join chain without its mapping") : md;
+            @com.legend.base.Nullable String propName, @com.legend.base.Nullable Navigated navigated,
+            @com.legend.base.Nullable String mainDb, @com.legend.base.Nullable String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping md, boolean fromTable) {
         String targetClassFqn = null;
+        ResolvedSet.Pin pin = navigated == null ? null : navigated.pin();
+        Routes.Several several = navigated == null ? null : navigated.several();
         List<JoinChainElement> hops = chain.written();
         // the hops the pipeline carries: all of them; the first alone where the property's routes part before their
         // last, each joining the rest of its chain inside itself
         int carried = hops.size();
-        if (pipeline != null && classTypedTerminus && propName != null) {
-            Pipeline p = pipeline;
+        if (navigated != null) {
             // a class-typed property ALWAYS ends in a navigate (legacy routes
             // as composition, §11 A15): its target resolves under the QUERIED
             // mapping at demand — a class no closure maps is loud there, never
             // a dropped PM or a physical sub-row
-            targetClassFqn = classTypedTarget(declaredType, model);
-            Routes.Several several = p.routes.get(propName);
+            targetClassFqn = classTypedTarget(navigated.type(), model);
             if (targetClassFqn != null && pin != null && pin.landing() != null
                     && (several == null || several.routes().size() == 1)) {
                 // the navigation's rows are the named set's own, through no route
                 targetClassFqn = pin.landing();
-                p.routes.remove(propName);
+                several = null;
             } else if (targetClassFqn != null && several != null && several.parted()) {
                 carried = Math.min(1, carried);
             }
@@ -193,7 +195,7 @@ final class JoinChainEmission {
                     ? condTables.iterator().next() : null;
             if (viewTarget != null && emitNavigate) {
                 RelationalOperation sub = plainClassViewCond(joinCond,
-                        viewTarget, targetClassFqn, hopDb, model, Objects.requireNonNull(owner));
+                        viewTarget, targetClassFqn, hopDb, model, Objects.requireNonNull(md));
                 if (sub != null) { joinCond = sub; viewTarget = null; }
             }
             HopTarget ht = hopTarget(joinCond, viewTarget, prevTable, hopDb,
@@ -225,7 +227,6 @@ final class JoinChainEmission {
                 SetNode targetRows = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
                         : SetNodes.tableRead(hopDb, targetTable);
-                Routes.Several several = propName == null ? null : p.routes.get(propName);
                 if (several != null) {
                     // LEGACY ROUTES AS COMPOSITION: one navigate step carrying
                     // every route the author wrote — each names the target
@@ -235,7 +236,7 @@ final class JoinChainEmission {
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
                             List.of(p.expr, slot, new SetNode.Many(routeList(p, several,
                                     propName, prevTable, prevAlias, setTable, s, t, model,
-                                    Objects.requireNonNull(owner)))));
+                                    Objects.requireNonNull(md)))));
                 } else {
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
                             pin == null || com.legend.model.SetId.isDefault(pin.setId(), targetClassFqn)

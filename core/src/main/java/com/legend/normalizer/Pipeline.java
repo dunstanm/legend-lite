@@ -3,10 +3,8 @@
 package com.legend.normalizer;
 
 import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +51,6 @@ final class Pipeline {
     // instead of silently resolving to an arbitrary sub-row. Pin the
     // intended sub-row with a join-terminal column (| T.COL) instead.
     final Set<String> ambiguousTables = new HashSet<>();
-    /** The properties navigated through routes ({@link Routes}): one navigation each, which carries them all. */
-    final Map<String, Routes.Several> routes = new HashMap<>();
     /** Of a {@code ~groupBy} set, the grouped row's column each property reads
      * ({@link GroupBySynthesis#columnsOf}). */
     final Map<String, String> groupedColumns = new LinkedHashMap<>();

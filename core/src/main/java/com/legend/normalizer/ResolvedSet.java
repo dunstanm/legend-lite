@@ -77,9 +77,10 @@ final class ResolvedSet implements Resolved {
     /**
      * What is resolved of one line. {@code chain}: the chain the line itself carries (a join's, a join's terminal
      * column's, an Otherwise block's fallback's). {@code pin}: the set that chain goes to, where the line names one.
-     * {@code subs}: the same of the lines under it, one for each it holds: a block's, a spliced set's, a mapping-local property's body. {@code decode}: the enumeration mapping
-     * an enumerated line is read through, or why it has none; null for any other line, and for a reference by the
-     * property's type under a class the model lacks. {@code splice}: the set an Inline line splices.
+     * {@code subs}: the same of the lines under it, one for each it holds: a block's, a spliced set's, a
+     * mapping-local property's body. {@code decode}: the enumeration mapping an enumerated line is read through, or
+     * why it has none; null for any other line, and for a reference by the property's type under a class the model
+     * lacks. {@code splice}: the set an Inline line splices.
      * {@code unread}: a join to a subclass's set, beside a line of its property that goes to the root set of the
      * property's class: no query reads it (R-target, docs/LEG2_STACK_AUDIT_2026_09_14.md). {@code stored}: the
      * column each line it holds reads ({@link ResolvedSet#stored}), null where it holds none. {@code document}:

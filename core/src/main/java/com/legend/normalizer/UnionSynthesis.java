@@ -6,16 +6,13 @@ import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.SynthFqn;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
-import com.legend.model.AssociationMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
@@ -28,13 +25,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-/**
- * Union/inheritance operation-mapping synthesis: member-set concatenation, route classification, nav lifts and inbound route keys. Split from MappingNormalizer (the Doors split).
- */
+
+/** An operation set's function, a union's or an inheritance's, and the member sets it stacks. */
 final class UnionSynthesis {
 
     private UnionSynthesis() {}
-
 
     /** THE STACK (legacy routes as composition, design §9/§11): an
      * operation's function is its members' functions concatenated —
@@ -62,11 +57,8 @@ final class UnionSynthesis {
                         && j.targetSetId() != null ? j.targetSetId() : "");
     }
 
-
     /** Routed (set-pinned) Join PMs, DESCENDING into embedded bodies with
-     * the owner class threaded (ledger cluster 66 — the flat scan left
-     * unionRoutes blind to bridge(employees[set1], employees[set2])
-     * declared inside an embedded block). ONE owner per property name so
+     * the owner class threaded (ledger cluster 66). ONE owner per property name so
      * the route's target class resolves against the EMBEDDED class: the
      * routes of a class mapping are keyed by property name, so the same
      * name routed under two owners has no place in this synthesis — it is
@@ -368,7 +360,6 @@ final class UnionSynthesis {
         return members;
     }
 
-
     /** The engine's leaf-most-root member selection for an inheritance op. */
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {
@@ -446,8 +437,6 @@ final class UnionSynthesis {
         }
     }
 
-
-
     /**
      * THE TABLE KEY OF A SINGLE-TABLE HIERARCHY IS SHARED: a member's key
      * column that is its main table's sole PRIMARY KEY spells
@@ -484,12 +473,7 @@ final class UnionSynthesis {
      * unionOfViews2/JoinSequenceInProperty behavior): the route's chain
      * walked from the TARGET member's table BACK through the mids (all
      * hops but the FIRST, reversed), each joined inside the member
-     * thread. The route key the navigate reads is the FIRST hop's
-     * landing-table columns, exposed under the PROPERTY-SCOPED suffixed
-     * name ({@code col__prop_ord} — deterministic on BOTH the emission
-     * and registration sides, and collision-free across a member's
-     * chains) off the last emitted mid alias — the exact mirror of
-     * {@link #liftMidSteps} for outbound lifts.
+     * thread. The first hop's condition reads the last mid's row.
      */
     static List<LiftMidStep> inboundArmSteps(ResolvedSet.Chain chain,
             String prop, String memberTable, ResolvedMapping md) {
@@ -529,7 +513,6 @@ final class UnionSynthesis {
     record LiftMidStep(String alias, String db, String table,
             SetNode.Lambda cond) {
     }
-
 
     /**
      * The union's OWN shared table keys (B3.1: decided from the members

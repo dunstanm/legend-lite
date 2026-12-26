@@ -10,7 +10,6 @@ import com.legend.model.EnumerationMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.MappingDefinition;
 import com.legend.model.MappingInclude;
-import com.legend.model.PropertyMapping;
 
 import java.util.ArrayList;
 import java.util.HashMap;
