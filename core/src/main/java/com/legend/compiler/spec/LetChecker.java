@@ -29,20 +29,22 @@ final class LetChecker {
 
     static TypedLet check(Typer t, AppliedFunction af, Env env) {
         List<ValueSpecification> params = af.parameters();
-        if (params.size() != 2) {
-            // Guard BEFORE indexing (audit: params.get(1) could IOOBE). The
-            // registered 1-arg letFunction form is not wired to this checker.
-            throw new TypeInferenceException(
-                    "malformed let: expected (name, value), got " + params.size() + " argument(s)");
-        }
-        if (!(params.get(0) instanceof CString nameLit)) {
-            throw new TypeInferenceException("malformed let: the variable name must be a string literal");
+        // (the registered 1-arg letFunction form is not wired to this checker)
+        if (params.size() != 2 || !(params.get(0) instanceof CString nameLit)) {
+            throw malformed(params.size());
         }
         ExprType nameInfo = t.synth(params.get(0), env).info();   // the literal name, String[1]
         TypedSpec value = t.synth(params.get(1), env);
         InferenceKernel.Resolution r = t.kernel().resolveOverload(
                 t.functionCandidates(af), List.of(nameInfo, value.info()));
         return new TypedLet(nameLit.value(), value, r.output());
+    }
+
+    /** The refusal of a let of {@code arguments} arguments that is not of a written name and a value. */
+    static TypeInferenceException malformed(int arguments) {
+        return new TypeInferenceException(arguments != 2
+                ? "malformed let: expected (name, value), got " + arguments + " argument(s)"
+                : "malformed let: the variable name must be a string literal");
     }
 
     /** A variable as the value a let of {@code env} binds it to, typed; itself where none does. */

@@ -139,9 +139,12 @@ final class SortChecker {
         String keyAlias = af.parameters().size() == 2
                 && af.parameters().get(1) instanceof com.legend.protocol.spec.PathLiteral pl
                 ? pl.alias() : null;
-        Application a = t.checkGeneric(af, env);
-        return new TypedSortBy(a.args().get(0), Args.lambda(a, 1), ascending,
-                keyAlias, a.out());
+        return sortBy(t.checkGeneric(af, env), ascending, keyAlias);
+    }
+
+    /** The {@code sortBy} or the {@code sortByReversed} that {@code a} applies. */
+    static TypedSpec sortBy(Application a, boolean ascending, @com.legend.base.Nullable String keyAlias) {
+        return new TypedSortBy(a.args().get(0), Args.lambda(a, 1), ascending, keyAlias, a.out());
     }
 
     /** {@code asc(~col)} / {@code desc(~col)}: checked generically against its registered signature. */
@@ -161,7 +164,11 @@ final class SortChecker {
             af = Calls.renamed(af, (ascending ? CoreFn.ASC : CoreFn.DESC).parseName(),
                     List.of(new ColSpec(c.value())));
         }
-        Application a = t.checkGeneric(af, env);
+        return sortInfo(t.checkGeneric(af, env), ascending);
+    }
+
+    /** The sort key {@code a} applies, a column's {@code ascending} order or its descending one. */
+    static TypedSpec sortInfo(Application a, boolean ascending) {
         // ascending(~col, NullOrder.FIRST|LAST) — the two-argument overload
         // (4.145.0): the placement is a literal enum value of NullOrder
         TypedSortInfo.NullOrder order = a.args().size() == 2

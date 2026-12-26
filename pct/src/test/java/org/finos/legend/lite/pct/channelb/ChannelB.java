@@ -249,7 +249,7 @@ public final class ChannelB {
         String fParam = fd.parameters().get(0).name();
         List<ValueSpecification> body;
         try {
-            body = eliminateAdapter(fd.body(), fParam);
+            body = eliminateAdapter(fd.statements(), fParam);
         } catch (Declined d) {
             return new Outcome(fqn, Status.DECLINED, d.getMessage());
         }

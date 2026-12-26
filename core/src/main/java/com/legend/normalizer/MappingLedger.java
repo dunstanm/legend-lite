@@ -44,8 +44,27 @@ final class MappingLedger {
     /** As {@link #poison(com.legend.model.PoisonKey, String)}, with the feature {@code withheld} names; of two, the
      *  first. */
     void poison(com.legend.model.PoisonKey key, Withheld withheld) {
+        written++;
         poisons.merge(key, withheld, (a, b) -> a.reason().equals(b.reason()) ? a
                 : new Withheld(a.reason() + "; " + b.reason(), a.feature() != null ? a.feature() : b.feature()));
+    }
+
+    private int written;
+
+    /** How many times this ledger was written to. */
+    int written() {
+        return written + strictErrors.size() + mixedUnions.size() + operationMembers.size() + unionKeyThreads.size();
+    }
+
+    /** The relational sets this expansion has built, by set id ({@link MappingNormalizer.Built}). */
+    private final Map<String, MappingNormalizer.Built> built = new java.util.HashMap<>();
+
+    MappingNormalizer.@com.legend.base.Nullable Built built(@com.legend.base.Nullable String setId) {
+        return setId == null ? null : built.get(setId);
+    }
+
+    void built(String setId, MappingNormalizer.Built set) {
+        built.put(setId, set);
     }
 
     /** The per-element errors a STRICT build surfaces (B4: the translator

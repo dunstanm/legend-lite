@@ -15,6 +15,7 @@ import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
+import com.legend.model.SetNode;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1329,9 +1330,11 @@ final class AssociationJoins {
         for (TypedSpec b : cond.body()) {
             collectVarNames(b, taken);
         }
-        String srcVar = freshName("srcRow", taken);
+        // the rows' names for themselves: a derived property's body and a set's bindings, written into the condition
+        // below, bind names of their own
+        String srcVar = freshName(SetNode.Row.own("srcRow").name(), taken);
         taken.add(srcVar);
-        String tgtVar = freshName("tgtRow", taken);
+        String tgtVar = freshName(SetNode.Row.own("tgtRow").name(), taken);
         Type.RelationType srcRow = parent.rowType();
         Set<String> unconvertedTgt = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));

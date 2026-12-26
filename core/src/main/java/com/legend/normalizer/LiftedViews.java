@@ -15,6 +15,8 @@ import com.legend.model.ParsedModel;
 import com.legend.model.SynthHat;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
+import com.legend.compiler.spec.SetNodes;
+import com.legend.model.SetNode;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
@@ -64,6 +66,8 @@ final class LiftedViews {
     private final List<DatabaseDefinition.ViewDefinition> order = new ArrayList<>();
     private final Map<DatabaseDefinition.ViewDefinition, FunctionDefinition> functions =
             new IdentityHashMap<>();
+    private final Map<DatabaseDefinition.ViewDefinition, SetNode> bodies =
+            new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, RuntimeException> walls =
             new IdentityHashMap<>();
     private final Set<DatabaseDefinition.ViewDefinition> expanding =
@@ -92,14 +96,14 @@ final class LiftedViews {
     /** The view's relation body — the lifted function's one body expression,
      *  computed once. Throws the view's own wall when it cannot be expanded
      *  (the same exception at every site, the lift's or a mapping's). */
-    ValueSpecification body(DatabaseDefinition.ViewDefinition view) {
+    SetNode body(DatabaseDefinition.ViewDefinition view) {
         RuntimeException wall = walls.get(view);
         if (wall != null) {
             throw wall;
         }
-        FunctionDefinition fn = functions.get(view);
-        if (fn != null) {
-            return fn.body().get(0);
+        SetNode made = bodies.get(view);
+        if (made != null) {
+            return made;
         }
         ModelBuilder.ViewLift owner = owners.get(view);
         if (owner == null) {
@@ -127,19 +131,20 @@ final class LiftedViews {
                 // build; lite's edition refuses it at compile (SpecCompiler.checkEveryBody), and every edition at the
                 // first query that needs the view's rows
                 walls.put(view, atRun);
-                functions.put(view, function(owner, view, signature, List.of(), atRun));
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()), atRun));
                 throw atRun;
             }
             try {
-                ValueSpecification body = ViewRelation.viewRelationExpr(
+                SetNode body = ViewRelation.viewRelationExpr(
                         view, owner.spelling(), owner.ownerDb(), model, null, this, signature, record);
-                functions.put(view, function(owner, view, signature, List.of(body), null));
+                bodies.put(view, body);
+                functions.put(view, function(owner, view, signature, new com.legend.model.NodeBody(body), null));
                 return body;
             } catch (NotImplementedException gap) {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the
                 // gap to whatever needs the view's rows
                 walls.put(view, gap);
-                functions.put(view, function(owner, view, signature, List.of(),
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()),
                         new NotImplementedException("the view '" + view.name() + "' of " + owner.ownerDb()
                                 + " is not supported: " + gap.getMessage(), gap)));
                 throw gap;
@@ -153,7 +158,7 @@ final class LiftedViews {
                 // and every edition at the first query that needs the view's rows
                 ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
                 walls.put(view, own);
-                functions.put(view, function(owner, view, signature, List.of(), own));
+                functions.put(view, function(owner, view, signature, com.legend.model.FunctionBody.of(List.of()), own));
                 throw own;
             }
         } catch (NotImplementedException gap) {
@@ -171,7 +176,7 @@ final class LiftedViews {
     }
 
     private static FunctionDefinition function(ModelBuilder.ViewLift owner, DatabaseDefinition.ViewDefinition view,
-            com.legend.compiler.element.type.Type.RelationType signature, List<ValueSpecification> body,
+            com.legend.compiler.element.type.Type.RelationType signature, com.legend.model.FunctionBody body,
             @com.legend.base.Nullable RuntimeException wall) {
         FunctionDefinition.Synthesized from =
                 new FunctionDefinition.Synthesized(SynthHat.VIEW, owner.ownerDb(), view.name()).ofRelationalLanguage();
