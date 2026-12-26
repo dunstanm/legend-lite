@@ -174,8 +174,8 @@ final class XStorePureEnds {
     static FunctionDefinition synthesize(ResolvedMapping md,
             AssociationMapping.Cross xs, AssociationDefinition ad,
             String classA, String classB, XEnd endA, XEnd endB) {
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
+        SetNode.Row srcRow = SetNode.Row.own("srcRow");
+        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         List<SetNode.Pure> conds = new ArrayList<>();
         for (AssociationMapping.Cross.XStoreProperty cand

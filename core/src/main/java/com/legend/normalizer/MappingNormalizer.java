@@ -1171,8 +1171,8 @@ public final class MappingNormalizer {
             throw MappingReferences.missedByRecord(
                     MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
+        SetNode.Row srcRow = SetNode.Row.own("srcRow");
+        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         // ORIENTATION (the resolver's associationJoin contract): for
         // DISTINCT end classes the cond binds (srcRow=classA-row,
@@ -1265,8 +1265,8 @@ public final class MappingNormalizer {
                 classA, classB, p0, p1, t0, t1);
         String aVar = pair[0];
         String bVar = pair[1];
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
+        SetNode.Row srcRow = SetNode.Row.own("srcRow");
+        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         Map<String, ClassMapping.RelationFunction> rfByVar = Map.of(aVar, rfA, bVar, rfB);
         ModelJoinNesting.Composed nh = ModelJoinNesting.compose(md, model,
                 mj, ad2, classA, classB, aVar, bVar, rfByVar,

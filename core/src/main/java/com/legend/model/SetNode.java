@@ -181,8 +181,22 @@ public sealed interface SetNode {
 
     /** A variable, by the name its binder gives it: a row, nearly always. */
     record Row(String name) implements SetNode {
+        private static final String OWN = "'";
+
         public Row {
             Objects.requireNonNull(name, "name");
+        }
+
+        /** A row that an expression a person wrote reads by another name ({@link View}). Its name is one that no
+         *  binder of the expression takes, nor of a function written into it: Pure spells it in quotes alone, and a
+         *  scope that holds the row refuses to bind it again. */
+        public static Row own(String name) {
+            return new Row(name + OWN);
+        }
+
+        /** Whether {@code name} is spelled as a row's {@link #own}. */
+        public static boolean isOwn(String name) {
+            return name.endsWith(OWN);
         }
     }
 

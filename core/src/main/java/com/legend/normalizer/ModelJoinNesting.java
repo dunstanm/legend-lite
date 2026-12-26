@@ -111,8 +111,8 @@ final class ModelJoinNesting {
                     ? nn1.name() : null;
             String[] nPair = pairEndVars(nmj.associationName(), nad,
                     endCls, nestedCls, np0, np1, nt0, nt1);
-            SetNode.Row j0 = new SetNode.Row("_mj0");
-            SetNode.Row j1 = new SetNode.Row("_mj1");
+            SetNode.Row j0 = SetNode.Row.own("_mj0");
+            SetNode.Row j1 = SetNode.Row.own("_mj1");
             ValueSpecification written = nmj.lambda().body().get(nmj.lambda().body().size() - 1);
             SetNode nCond = SetNode.Pure.over(written,
                     nPair[0], RelationReads.view(nPair[0], j0, rf0, nmj.associationName(), md, null, model, written),
