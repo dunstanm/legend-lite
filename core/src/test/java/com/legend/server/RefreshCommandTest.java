@@ -122,6 +122,31 @@ class RefreshCommandTest {
                 refresh(Map.of(), views));
     }
 
+    /** What the batch says of itself is the command's {@code --attributes}, held to the class the views' ingest names. */
+    @Test
+    void aRefreshSaysWhatItsBatchIs() throws Exception {
+        file("model/noted.pure", """
+                ###Pure
+                Class desk::Info { day: StrictDate[1]; }
+
+                ###Lakehouse
+                Ingest desk::Noted batchAttributesType=desk::Info
+                [ SEEN( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+                Deployment desk::NotedOnFile { deploys: [ desk::Trades, desk::Noted ]; history: desk::File; }
+                """);
+        load("ID,VENUE,QTY\na,XLON,1\n");
+        List<String> none = args("desk::NotedOnFile", "desk::Noted");
+        none.addAll(List.of("--attributes", "{\"day\": \"24/12/2026\"}"));
+        refused(RefreshCommand.REFUSED, "day is \"24/12/2026\", which is no StrictDate", Map.of(), none);
+        List<String> text = args("desk::NotedOnFile", "desk::Noted");
+        text.addAll(List.of("--attributes", "monday"));
+        refused(RefreshCommand.NOT_UNDERSTOOD, "--attributes monday is no JSON", Map.of(), text);
+        List<String> monday = args("desk::NotedOnFile", "desk::Noted");
+        monday.addAll(List.of("--attributes", "{\"day\": \"2026-12-24\"}"));
+        assertEquals(new Answer(RefreshCommand.LANDED, "dataset,batch,already_landed,incoming,inserted,updated,terminated,"
+                + "read\r\nSEEN,1,false,1,1,0,0,desk::Trades 1\r\n", ""), refresh(Map.of(), monday));
+    }
+
     @Test
     void whyARefreshLandsNothing() throws Exception {
         refused(RefreshCommand.REFUSED, "desk::Nowhere", Map.of(), args("desk::Nowhere", "desk::Views"));
