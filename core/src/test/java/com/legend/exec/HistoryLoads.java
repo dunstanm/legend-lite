@@ -102,9 +102,15 @@ abstract class HistoryLoads {
         }
     }
 
-    /** An ingest of a model: its name, how it lands, and its datasets. */
-    record Declared(String name, String lands, String datasets) {
+    /** An ingest of a model: how it is tagged, its name, how it lands, and its datasets. */
+    record Declared(String tagged, String name, String lands, String datasets) {
+        Declared(String name, String lands, String datasets) {
+            this("", name, lands, datasets);
+        }
     }
+
+    /** The profile an ingest's tag {@code lake::landing.keepAtLeast} is of, which is the model's own. */
+    static final String LANDING = "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n";
 
     /** How a schema of a test's own begins ({@link Db#own}); its number follows, in hexadecimal. */
     static final String OWN = "LITE_HL_";
@@ -163,7 +169,7 @@ abstract class HistoryLoads {
                     ###Connection
                     RelationalDatabaseConnection t::History { store: t::DB; %s }
                     %s
-                    """.formatted(ingests.stream().map(i -> "Ingest " + i.name() + " " + i.lands() + " " + database.placed(
+                    """.formatted(ingests.stream().map(i -> "Ingest " + i.tagged() + i.name() + " " + i.lands() + " " + database.placed(
                             i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
                                     Collectors.joining(", ")), database.body(), more));
             this.database = database;

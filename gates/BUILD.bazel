@@ -500,6 +500,10 @@ test_suite(
         "//python:notebook_test",
         # the one send: a statement no plan carries refused by name (the total wall's C3, 2026-11-12)
         "//python:planned_test",
+        # a query from Python on its runtime's own database, held to the values that every runner of one answers alike, on the
+        # embedded Postgres 16 and on DuckDB (docs/designs/2026-12-26-query-from-anywhere.md)
+        "//python:queries_postgres_test",
+        "//python:queries_test",
         "//python:tools_build_test",
         # #TS's Python builders: gs-quant's names over core's catalog, every Show Python fixture read back (item 13;
         # found in no lane by CI's lane guard on #81, 2026-11-09)

@@ -76,21 +76,21 @@ public final class RaisedErrors {
     /**
      * The site a raise's text names (phase D's Phase 2, raises as SITES, 2026-11-16): a text that is a site's token
      * ({@code LG#<n>}, {@link com.legend.sql.RaiseKind#token}) is site {@code n} of the statement that raised it, read
-     * from the sites its plan declares for it; null for any other text -- a user's {@code fail} message. A token the
-     * statement does not declare is refused by name: the database
-     * reported what the plan did not plan.
+     * from the sites its plan declares for it, its last operands the counts the raise sent; null for any other text -- a
+     * user's {@code fail} message. A token the statement does not declare, or one with other counts than its kind sends,
+     * is refused by name: the database reported what the plan did not plan.
      */
     static ExecutionPlan.@com.legend.base.Nullable Site siteOf(String text, List<ExecutionPlan.Site> sites) {
-        int n = com.legend.sql.RaiseKind.siteNumber(text);
-        if (n < 0) {
+        com.legend.sql.RaiseKind.Sent sent = com.legend.sql.RaiseKind.sent(text);
+        if (sent == null) {
             return null;
         }
-        if (n > sites.size()) {
+        if (sent.site() > sites.size() || sites.get(sent.site() - 1).kind().counts() != sent.counts().size()) {
             throw new IllegalStateException("the database raised " + text + ", which the statement does not declare"
                     + " (it declares " + sites.stream().map(s -> com.legend.sql.RaiseKind.token(s.n()) + " "
                     + s.kind()).toList() + ")");
         }
-        return sites.get(n - 1);
+        return sites.get(sent.site() - 1).counted(sent.counts());
     }
 
     /** A failure that IS a raise (pure's own error, its text the platform's: the sentinel envelope unwrapped), told by

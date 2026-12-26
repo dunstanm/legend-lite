@@ -178,6 +178,12 @@ public enum ErrorKind implements ErrorCode {
             + " last batches of %2$s (--ignore-barrier refreshes them all the same)")),
     /** [the dataset]: lite's own. */
     SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)")),
+    /** [the dataset, the share its ingest keeps, the rows it would leave, those it has], or, of a partitioned one, [the
+     *  dataset, the share, its partitions' columns, the rows it would leave, those its partitions have]: lite's own. */
+    SNAPSHOT_TOO_SMALL(Form.of(4, "the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at"
+            + " least %2$s: say that it may (--may-be-empty %1$s)"),
+            Form.of(5, "the snapshot of %1$s would leave %4$s of the %5$s rows that the partitions it replaces (by %3$s)"
+                    + " have now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)")),
     /** [the dataset]: lite's own. */
     FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
             + " it again, give it an id of its own (--request)")),

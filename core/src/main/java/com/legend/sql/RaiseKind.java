@@ -116,6 +116,10 @@ public enum RaiseKind {
     BARRIER_DOES_NOT_HOLD,
     /** A snapshot of no rows whose load does not say that it may be. Operand: its dataset. */
     SNAPSHOT_EMPTY,
+    /** A snapshot that would leave less than its ingest keeps of the rows its table has now, whose load does not say that
+     *  it may. Operands: its dataset, the share, its partitions' columns where it has any, and two counts
+     *  ({@link #counts}): the rows it would leave, and those it would replace. */
+    SNAPSHOT_TOO_SMALL,
     /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.
      *  Operand: the dataset. */
     FILE_LANDED_BEFORE,
@@ -169,18 +173,33 @@ public enum RaiseKind {
         return TOKEN + n;
     }
 
-    /** The site number {@code text} is the token of, or -1 where it is no token (the mark, {@code LG#} and digits,
-     *  nothing else: a user's {@code LG#1}, unmarked, is no token). */
-    public static int siteNumber(String text) {
-        if (!text.startsWith(TOKEN) || text.length() == TOKEN.length() || text.length() > TOKEN.length() + 9) {
-            return -1;
+    /** How many of a raise's operands, its last ones, the database counts as it raises and sends behind its site's token:
+     *  whole numbers, no row's data. A raise sends no other value the database computed (register S389), and no other
+     *  kind sends any. */
+    public int counts() {
+        return this == SNAPSHOT_TOO_SMALL ? 2 : 0;
+    }
+
+    /** What parts the counts a raise sends from its token and from one another. */
+    public static final char COUNT = ',';
+
+    private static final java.util.regex.Pattern SENT = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(
+            TOKEN) + "[1-9][0-9]{0,8}(?:" + COUNT + "[0-9]{1,18})*");
+
+    /** What a raise's text says: the site its token names, and the counts behind it. */
+    public record Sent(int site, java.util.List<Long> counts) {
+        public Sent {
+            counts = java.util.List.copyOf(counts);
         }
-        for (int i = TOKEN.length(); i < text.length(); i++) {
-            if (text.charAt(i) < '0' || text.charAt(i) > '9') {
-                return -1;
-            }
+    }
+
+    /** {@code text} read as a site's token and its counts; null where it is none (the mark, {@code LG#}, digits and
+     *  counts, nothing else: a user's {@code LG#1}, unmarked, is no token). */
+    public static @com.legend.base.Nullable Sent sent(String text) {
+        if (!SENT.matcher(text).matches()) {
+            return null;
         }
-        int n = Integer.parseInt(text.substring(TOKEN.length()));
-        return n < 1 ? -1 : n;
+        java.util.List<String> all = java.util.List.of(text.substring(TOKEN.length()).split(String.valueOf(COUNT)));
+        return new Sent(Integer.parseInt(all.getFirst()), all.stream().skip(1).map(Long::valueOf).toList());
     }
 }

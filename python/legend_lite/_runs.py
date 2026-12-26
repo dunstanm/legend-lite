@@ -17,13 +17,15 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
 from ._planned import Database, PlannedSql, PlanText, all_from_plan, from_plan, read_plan, send
-from ._plans import statement_params
+from ._plans import Plan, PlanParamsRefused, statement_params
 from ._raised import declare_sites
 from ._runframe import in_run, runs
+from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 
 # the plan format this host runs: the planner's (PlanJson.VERSION), as the tab's runner's is (plan-runner.ts PLAN_VERSION,
 # held equal by PlanVersionsAgreeTest); a stale one here refuses every fresh plan, which the shared conformance fixture
@@ -42,7 +44,8 @@ from ._runframe import in_run, runs
 # statement's sort keys; the statements as before
 # 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
 # a file the database reads where it is
-PLAN_VERSION = 68
+# 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (``_raised``)
+PLAN_VERSION = 69
 
 
 class LoadRefused(ValueError):
@@ -346,6 +349,48 @@ def run_command(
         # part of the pause is this run's own, so that two that clashed do not meet again
         time.sleep(0.005 * 2 ** (_RERUNS - left) * (1 + 3 * random.random()))
     return answer
+
+
+def constant_rows(plan: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The rows of a value that a plan holds itself, which no database is asked for: a String's cell is its text, a
+    Boolean's ``true`` or ``false``, and the planner writes no other. None where a database answers the plan."""
+    root = plan["root"]
+    if root["_type"] != "constant":
+        return None
+    (column,) = root["columns"]
+
+    def cell(text: str | None) -> str | bool | None:
+        if text is None or is_string(column["type"]):
+            return text
+        if is_boolean(column["type"]) and text in ("true", "false"):
+            return text == "true"
+        raise PlanParamsRefused(
+            f"a value of {column['type']} that a plan holds itself ({text!r}) is none a planner writes"
+        )
+
+    return [{column["name"]: cell(text)} for (text,) in root["cells"]]
+
+
+@runs("a query")
+def run_rows(plan: Plan, first: Sequence[PlannedSql], database: Database) -> list[dict[str, Any]]:
+    """A query's plan run on ``database``, a session of its own, after what such a session runs ``first``: its rows, each by
+    its columns' names. Its columns say which numbers are whole and which are decimals, since a database's driver may read
+    either as the other."""
+    for sql in first:
+        send(database, sql).fetchall()
+    rows = send(database, plan.sql, plan.params).fetchall()
+    columns = [(c.name, _number(c.type)) for c in plan.columns]
+    return [
+        {name: v if number is None or v is None else number(v) for (name, number), v in zip(columns, row, strict=True)}
+        for row in rows
+    ]
+
+
+def _number(column_type: str) -> type[int | Decimal] | None:
+    """What an exact number of ``column_type`` is in Python, or None where it is none."""
+    if is_model_type(column_type):
+        return None
+    return int if is_integer(column_type) else Decimal if is_decimal(column_type) else None
 
 
 @runs("a host's load")
