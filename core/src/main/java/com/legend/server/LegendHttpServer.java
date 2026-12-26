@@ -813,34 +813,25 @@ public class LegendHttpServer {
     private static final String NO_TICKET = "this request carried no Kerberos ticket that was read: send one (Authorization:"
             + " Negotiate), on a server started with --kerberos-keytab";
 
-    /** The person's own token for a database that takes one, in a header of its own beside its kind, or null. It is read
-     *  here, handed to the session it opens, and kept, logged and answered nowhere. */
+    /** The person's own token for a database, in a header of its own beside its kind, or null. It is read here, handed to
+     *  the session it opens, which says whether that database takes one, and kept, logged and answered nowhere. */
     private static com.legend.caller.@com.legend.base.Nullable DatabaseToken token(Exchange exchange) {
-        for (java.util.Map.Entry<String, List<String>> taken : TOKENS.entrySet()) {
-            String database = taken.getKey();
-            String inHeader = com.legend.caller.DatabaseToken.header(database);
-            String kindHeader = com.legend.caller.DatabaseToken.kindHeader(database);
-            String token = exchange.header(inHeader);
-            String kind = exchange.header(kindHeader);
+        for (com.legend.executionplan.DatabaseType type : com.legend.executionplan.DatabaseType.values()) {
+            String database = type.name();
+            String token = exchange.header(com.legend.caller.DatabaseToken.header(database));
+            String kind = exchange.header(com.legend.caller.DatabaseToken.kindHeader(database));
             if (token == null && kind == null) {
                 continue;
             }
             if (token == null || token.strip().isEmpty() || kind == null) {
-                throw new LiteV1Api.MalformedRequest("a " + database + " token is sent in " + inHeader + ", and its kind in "
-                        + kindHeader + ": one of them alone is no sign-in");
-            }
-            if (!taken.getValue().contains(kind)) {
-                throw new LiteV1Api.MalformedRequest(kindHeader + " says which kind of token is sent, "
-                        + String.join(" or ", taken.getValue()) + ", and the server signs in to " + database
-                        + " with no other");
+                throw new LiteV1Api.MalformedRequest("a " + database + " token is sent in "
+                        + com.legend.caller.DatabaseToken.header(database) + ", and its kind in "
+                        + com.legend.caller.DatabaseToken.kindHeader(database) + ": one of them alone is no sign-in");
             }
             return new com.legend.caller.DatabaseToken(database, kind, token.strip());
         }
         return null;
     }
-
-    /** The databases a request may carry a person's token for, and the kinds each takes. */
-    private static final java.util.Map<String, List<String>> TOKENS = com.legend.Execution.tokensTaken();
 
     /** {@code POST /api/lite/v1/deployment/run} ({@link CommandRun#answer}). */
     private final class CommandHandler implements RouteHandler {
@@ -978,8 +969,7 @@ public class LegendHttpServer {
         }
     };
 
-    /** The CORS answer for an ALLOWED origin (the route's check ran first): it names that origin, never {@code *}. A page
-     *  that asks may send a person's token to a route that opens a database, or keeps a file for its sender, alone. */
+    /** The CORS answer for an ALLOWED origin (the route's check ran first): it names that origin, never {@code *}. */
     private static void addCorsHeaders(Exchange exchange) {
         String origin = exchange.header("Origin");
         if (origin == null) {
@@ -988,14 +978,27 @@ public class LegendHttpServer {
         exchange.header("Access-Control-Allow-Origin", origin);
         exchange.header("Vary", "Origin");
         exchange.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        StringBuilder allowed = new StringBuilder("Content-Type");
-        if ("OPTIONS".equals(exchange.method()) && (exchange.path().startsWith(FILES) || RUNS.contains(exchange.path()))) {
-            for (String database : TOKENS.keySet()) {
-                allowed.append(", ").append(com.legend.caller.DatabaseToken.header(database)).append(", ")
-                        .append(com.legend.caller.DatabaseToken.kindHeader(database));
+        exchange.header("Access-Control-Allow-Headers", "Content-Type" + tokenHeadersAsked(exchange));
+    }
+
+    /** The headers of a person's token for a database that a page asks to send: on a route that opens one, or keeps a file
+     *  for its sender, and on no other. */
+    private static String tokenHeadersAsked(Exchange exchange) {
+        String asked = exchange.header("Access-Control-Request-Headers");
+        if (asked == null || !exchange.path().startsWith(FILES) && !RUNS.contains(exchange.path())) {
+            return "";
+        }
+        List<String> names = List.of(asked.toLowerCase(java.util.Locale.ROOT).split("[ ,]+"));
+        StringBuilder may = new StringBuilder();
+        for (com.legend.executionplan.DatabaseType type : com.legend.executionplan.DatabaseType.values()) {
+            for (String header : List.of(com.legend.caller.DatabaseToken.header(type.name()),
+                    com.legend.caller.DatabaseToken.kindHeader(type.name()))) {
+                if (names.contains(header.toLowerCase(java.util.Locale.ROOT))) {
+                    may.append(", ").append(header);
+                }
             }
         }
-        exchange.header("Access-Control-Allow-Headers", allowed.toString());
+        return may.toString();
     }
 
     /** The request's body as text, each line ended by a line feed (the LSP's and the diagram's routes: lite's own

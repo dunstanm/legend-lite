@@ -183,11 +183,12 @@ class SnowflakeTokenTest {
         refused(403, "signIn", "this request carried no Snowflake token of theirs", query("acme"));
         assertEquals(401, refresh().statusCode());
         refused(400, "request", "one of them alone is no sign-in", query("acme", "X-Snowflake-Token", SECRET));
-        refused(400, "request", "OAUTH or PROGRAMMATIC_ACCESS_TOKEN", query("acme", token("KEYPAIR_JWT")));
+        refused(403, "signIn", "a token of the kind OAUTH or PROGRAMMATIC_ACCESS_TOKEN, not KEYPAIR_JWT", query("acme",
+                token("KEYPAIR_JWT")));
         byte[] file = "ID\na\n".getBytes(StandardCharsets.UTF_8);
         String digest = HexFormat.of().formatHex(DataStores.sha256().digest(file));
         assertEquals(401, send("PUT", "deployment/files/" + digest, file).statusCode());
-        assertEquals(400, send("PUT", "deployment/files/" + digest, file, token("KEYPAIR_JWT")).statusCode());
+        assertEquals(400, send("PUT", "deployment/files/" + digest, file, "X-Snowflake-Token", SECRET).statusCode());
         assertEquals(200, send("PUT", "deployment/files/" + digest, file, token("OAUTH")).statusCode());
         assertEquals(List.of(), SNOWFLAKE.asked);
     }
@@ -200,7 +201,9 @@ class SnowflakeTokenTest {
                 "deployment/files/ab", ", X-Snowflake-Token, X-Snowflake-Token-Type",
                 "deployment/link", "", "model/check", "", "queries", "").entrySet()) {
             assertEquals("Content-Type" + route.getValue(), send("OPTIONS", route.getKey(), new byte[0], "Origin",
-                    "http://localhost:3000").headers().firstValue("Access-Control-Allow-Headers").orElseThrow(), route.getKey());
+                    "http://localhost:3000", "Access-Control-Request-Headers", "content-type,x-other,x-snowflake-token,"
+                            + "x-snowflake-token-type").headers().firstValue("Access-Control-Allow-Headers").orElseThrow(),
+                    route.getKey());
         }
     }
 

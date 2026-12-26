@@ -187,6 +187,10 @@ public final class PlanSessions {
                     + " one (" + com.legend.caller.DatabaseToken.header(database) + ", and its kind in "
                     + com.legend.caller.DatabaseToken.kindHeader(database) + ") to lite's own API", true);
         }
+        if (!connector.tokenKinds().contains(token.kind())) {
+            throw new com.legend.error.NotSignedIn(opens + "a person signs in to " + database + " with a token of the kind "
+                    + String.join(" or ", connector.tokenKinds()) + ", not " + token.kind(), true);
+        }
         if (!(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
             throw new IllegalStateException(database + " is opened with a token at no address");
         }

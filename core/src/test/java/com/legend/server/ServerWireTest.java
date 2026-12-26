@@ -267,7 +267,7 @@ final class ServerWireTest {
     @DisplayName("lite's operations: POST alone, the path decoded, a refusal in lite's shape")
     void liteOperations() throws IOException {
         pinned("""
-                OPTIONS /api/lite/v1/query/run, from an allowed page => 204 No Content |  | access-control-allow-headers: Content-Type, X-Snowflake-Token, X-Snowflake-Token-Type, access-control-allow-methods: GET, POST, PUT, DELETE, OPTIONS, access-control-allow-origin: http://localhost:5173, connection: close, vary: Origin | no body |\s
+                OPTIONS /api/lite/v1/query/run, from an allowed page => 204 No Content | cors | connection: close | no body |\s
                 POST /api/lite/v1/model/check, from an allowed page => 200 OK | cors | connection: close, content-type: application/json | length 13 | {"errors":[]}
                 POST /api/lite/v1/model%2Fcheck => 200 OK |  | connection: close, content-type: application/json | length 13 | {"errors":[]}
                 GET /api/lite/v1/query/run => 400 Bad Request |  | connection: close, content-type: application/json | length 91 | {"kind":"request","message":"lite's operations take POST, not GET: /api/lite/v1/query/run"}

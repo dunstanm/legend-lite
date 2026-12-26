@@ -102,12 +102,6 @@ public final class Execution {
                 java.util.UUID.randomUUID());
     }
 
-    /** Each database a request opens as the person asking, by a token of theirs, by its type's name, and the kinds of token
-     *  it takes. */
-    public static java.util.Map<String, java.util.List<String>> tokensTaken() {
-        return com.legend.exec.Connectors.tokensTaken();
-    }
-
     /** {@code command} done on {@code deployment}: planned ({@code planner.DeploymentCommand#plan}: a delivery's files
      *  landed, its access points deployed), then run where its plan says, the database opened as {@code signIn} says.
      *  {@code stores}: where each file the command names is, by its digest. */
