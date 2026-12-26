@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
+import { LiteServer } from '../src/doors/lite-server.ts';
 import { commandOnSnowflake, type FileLink, type PageSnowflake, type SnowflakeCommand } from '../src/doors/snowflake.ts';
 import { RAISE } from '../src/generated/lite-raise.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
@@ -286,12 +287,12 @@ describe("a file chosen on the person's computer, for Snowflake", () => {
     fetch: (to, init) => (String(to).startsWith('https://my_org-acme.') ? snowflake.fetch!(to, init) : fetch(to, init)) });
   const load = (ingest: string, dataset: string, name: string, text: string): SnowflakeCommand => ({ load: { ingest, files: [{ dataset, name, bytes: bytes(text) }] } });
   const TRADES = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,,\n';
+  const MOVES = 'ID,SKU,QTY\na,X,10\n';
 
   it('is sent once by its link as it is, and loaded from there by its SHA-256, by a load that takes it away', async () => {
     const { on: snowflake, asked } = standIn(0, { rows: [['MOVE', '1', '0', '1', '1', '0', '0']] });
     const { link, asked: links } = linking();
     const before = kept.size;
-    const MOVES = 'ID,SKU,QTY\na,X,10\n';
     const answered = await commandOnSnowflake(page(snowflake, link), planner, MODEL, FIXTURE.deployment, load('feed::Moves', 'MOVE', "the day's (1).csv", MOVES));
     assert.deepEqual(answered.rows, [['MOVE', 1, false, 1, 1, 0, 0]]);
     assert.deepEqual([answered.next.length, kept.size - before], [4, 1], 'what follows the load is sent no file');
@@ -305,6 +306,20 @@ describe("a file chosen on the person's computer, for Snowflake", () => {
     assert.ok(statement.endsWith(plan.root.steps[1].sql.statement));
     assert.equal(statement.split(`REMOVE '${address.replaceAll("'", "''")}'`).length, 3, 'taken away where the load ends, and where it fails');
     assert.ok(!JSON.stringify(asked).includes(SECRET), 'nobody but the store is sent the link');
+  });
+
+  it("is sent by a link of lite's own server, asked for by its name and its SHA-256", async () => {
+    const { link } = linking();
+    const asked: unknown[] = [];
+    const lite = new LiteServer('/api', async (route, init) => {
+      const file = JSON.parse(String(init!.body)) as { readonly name: string; readonly digest: string };
+      asked.push([route, file]);
+      return new Response(JSON.stringify(await link({ ...file, size: 0 })));
+    });
+    const { on: snowflake } = standIn(0, { rows: [['MOVE', '1', '0', '1', '1', '0', '0']] });
+    await commandOnSnowflake(page(snowflake, (file) => lite.deploymentLink(file)), planner, MODEL, FIXTURE.deployment, load('feed::Moves', 'MOVE', 'moves.csv', MOVES));
+    assert.deepEqual(asked, [['/api/lite/v1/deployment/link', { name: 'moves.csv', digest: createHash('sha256').update(MOVES).digest('hex') }]]);
+    assert.equal(String(kept.get(`/lake/lite/${given}/moves.csv`)), MOVES);
   });
 
   it('has its lines checked before it is sent, where databases do not all read them alike', async () => {
