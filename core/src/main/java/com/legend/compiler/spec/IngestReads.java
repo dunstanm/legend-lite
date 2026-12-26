@@ -47,6 +47,7 @@ import com.legend.protocol.Protocol;
 import com.legend.protocol.PureComposer;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.IngestAccessor;
+import com.legend.values.PureDateLiteral;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -236,7 +237,7 @@ final class IngestReads {
     }
 
     /** {@code relation->asOf(%2026-11-25)}: the rows that hold on that day, as known now: {@code LAKE_FROM} is no later,
-     *  {@code LAKE_THRU} is after it, and no batch has closed them. A relation that keeps no such dates is refused by
+     *  {@code LAKE_THRU} is after it, and no batch has closed them; {@code %latest}: those of them with no end. A relation that keeps no such dates is refused by
      *  name. */
     static TypedSpec holding(Typer t, AppliedFunction af, Env env) {
         Application a = t.checkGeneric(af, env);
@@ -257,10 +258,9 @@ final class IngestReads {
                         + type.typeName() + ", but " + row.columns().stream().map(Type.Column::name).toList());
             }
         }
-        if (day.info().type() == Type.Primitive.LATEST_DATE || day instanceof TypedCDate written
-                && written.value().strictDatePart() == null) {
-            throw new TypeInferenceException("asOf(...) takes a day or a time, as %2026-11-25: for the rows no batch has"
-                    + " closed, every period of them, write latest()");
+        if (day instanceof TypedCDate written && written.value().strictDatePart() == null) {
+            throw new TypeInferenceException("asOf(...) takes a day or a time, as %2026-11-25, or %latest for the rows with"
+                    + " no end: %" + written.value().canonicalText() + " names no day");
         }
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
         ExprType time = ExprType.one(Type.Primitive.DATE_TIME);
@@ -269,13 +269,20 @@ final class IngestReads {
         TypedSpec open = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(
                 new TypedPropertyAccess(r, IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(IngestWords.OPEN_BATCH_ID,
                         integer)), yes, null);
-        TypedSpec begun = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.LESS_THAN_EQUAL__DATE_1__DATE_1),
-                List.of(new TypedPropertyAccess(r, IngestWords.LAKE_FROM, time), day), yes, null);
-        TypedSpec lasts = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.GREATER_THAN__DATE_1__DATE_1),
-                List.of(new TypedPropertyAccess(r, IngestWords.LAKE_THRU, time), day), yes, null);
+        TypedPropertyAccess thru = new TypedPropertyAccess(r, IngestWords.LAKE_THRU, time);
         var and = CallNodes.platformFunction(t.model(), Pure.AND__BOOLEAN_1__BOOLEAN_1);
-        return filter(relation, row, new TypedNativeCall(and, List.of(open, new TypedNativeCall(and, List.of(begun, lasts), yes,
-                af.pos())), yes, null));
+        TypedSpec holds;
+        if (day.info().type() == Type.Primitive.LATEST_DATE) {
+            holds = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(thru,
+                    new TypedCDate(PureDateLiteral.parse(IngestDefinition.NO_END), time)), yes, af.pos());
+        } else {
+            TypedSpec begun = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.LESS_THAN_EQUAL__DATE_1__DATE_1),
+                    List.of(new TypedPropertyAccess(r, IngestWords.LAKE_FROM, time), day), yes, null);
+            TypedSpec lasts = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.GREATER_THAN__DATE_1__DATE_1),
+                    List.of(thru, day), yes, null);
+            holds = new TypedNativeCall(and, List.of(begun, lasts), yes, af.pos());
+        }
+        return filter(relation, row, new TypedNativeCall(and, List.of(open, holds), yes, null));
     }
 
     // ---- as of a batch

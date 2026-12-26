@@ -397,11 +397,12 @@ public final class DeploymentPlanner {
      * @param name        the dataset's name, or the access point's id
      * @param accessPoint whether it is an access point
      * @param view        whether it is a materialized view, which a refresh lands and no file is loaded into
+     * @param businessDates whether its rows say the days they hold for, so that a reader may ask it for one
      * @param on          the deployments a page reads it on: live, or, of one that keeps history alone, its history
      * @param why         why there is none; null where there is one
      */
-    public record Table(String of, String name, boolean accessPoint, boolean view, List<String> on,
-            @com.legend.base.Nullable String why) {
+    public record Table(String of, String name, boolean accessPoint, boolean view, boolean businessDates,
+            List<String> on, @com.legend.base.Nullable String why) {
     }
 
     /** Every dataset and access point of the model, each with the deployments that hold it live: those that load every
@@ -418,16 +419,17 @@ public final class DeploymentPlanner {
         model.deployments().toList().forEach(d -> deployments.put(d.qualifiedName(), landed(ctx, d.qualifiedName())));
         List<Table> tables = new ArrayList<>();
         model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
-                i.qualifiedName(), d.name(), false, new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(
-                        i.qualifiedName(), d.name())), List.of()), null, deployments))));
+                i.qualifiedName(), d.name(), false, i.keepsBusinessDates(d),
+                new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(i.qualifiedName(), d.name())), List.of()),
+                null, deployments))));
         model.dataProducts().toList().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints()
-                .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, DataProducts.datasets(ctx, p, ap),
-                        ap.targetEnvironment(), deployments)))));
+                .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, false,
+                        DataProducts.datasets(ctx, p, ap), ap.targetEnvironment(), deployments)))));
         return tables;
     }
 
-    private static Table table(ModelContext ctx, String of, String name, boolean accessPoint, DataProducts.Read read,
-            @com.legend.base.Nullable String target, Map<String, Landed> deployments) {
+    private static Table table(ModelContext ctx, String of, String name, boolean accessPoint, boolean businessDates,
+            DataProducts.Read read, @com.legend.base.Nullable String target, Map<String, Landed> deployments) {
         List<String> on = new ArrayList<>();
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
         if (why.isEmpty()) {
@@ -471,7 +473,7 @@ public final class DeploymentPlanner {
         }
         boolean view = !accessPoint && read.datasets().stream().allMatch(d -> deployments.values().stream()
                 .anyMatch(landed -> landed.views().contains(d)));
-        return new Table(of, name, accessPoint, view, on, on.isEmpty() ? String.join("; ", why) : null);
+        return new Table(of, name, accessPoint, view, businessDates, on, on.isEmpty() ? String.join("; ", why) : null);
     }
 
     /** The connection a page reads {@code deployment}'s tables on from its history: it has no live target, and its
