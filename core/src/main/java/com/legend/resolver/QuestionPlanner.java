@@ -122,6 +122,37 @@ final class QuestionPlanner {
                 ? planned(l, new Rows(rows, dates), context) : c);
     }
 
+    /** Refuses a value fetched objects hold, one of the planned {@code values}, made of a list other rows hold that no
+     *  question asks for: joined to those rows, an object would be as many as its list is long. */
+    void requireAskedLists(TypedSpec values, ClassSource rows, TemporalFrame dates, StoreResolver.Context context) {
+        for (TypedSpec c : values.children()) {
+            if (c instanceof TypedLambda l && l.parameters().size() == 1) {
+                Place own = new Place(new TypedVariable(l.parameters().get(0),
+                        ExprType.one(l.functionType().params().get(0).type())), new Rows(rows, dates), null, false);
+                l.body().forEach(b -> requireAskedLists(b, Map.of(l.parameters().get(0), own), false, context));
+            }
+        }
+    }
+
+    /** {@code ofItsRows}: {@code n} stands in a list, or in what a value is mapped to. A list told to be one value is
+     *  read as that value. */
+    private void requireAskedLists(TypedSpec n, Map<String, Place> row, boolean ofItsRows,
+            StoreResolver.Context context) {
+        if (n instanceof TypedSubQuery) {
+            return;
+        }
+        if (ofItsRows && Questions.isRead(n) && n.info().multiplicity().isMany()
+                && at(Questions.readOf(n), row, context) instanceof Place from && leads(from.of(), n, context) != null) {
+            throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a value a fetched object holds,"
+                    + " worked out of its list '" + Questions.propertyOf(n) + "' and of a value of its own, is not"
+                    + " supported yet");
+        }
+        boolean below = (ofItsRows || n instanceof TypedSerialize)
+                && !(n instanceof TypedNativeCall c && Pure.isToOneCall(c.callee().qualifiedName()));
+        n.children().forEach(c -> requireAskedLists(c, row, below || n instanceof TypedMap m && c == m.mapper(),
+                context));
+    }
+
     /** The projection {@code top} of rows whose object, which {@code last} leads to, may not be there: each value a
      *  function of it where it is. */
     TypedSpec whereThere(TypedSpec top, LastStep last) {

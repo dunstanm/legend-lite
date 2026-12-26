@@ -503,8 +503,7 @@ public final class StoreResolver {
                 .map(com.legend.builtin.NativeFn.ResolverForm::classWrite).orElse(false)) {
             return resolveNode(classWrite(cw, context), context);
         }
-        if (!n.children().isEmpty() && anchors.spaceOf(n) == Space.ANCHORED
-                && objectSpace(n instanceof TypedSerialize ? serializedChain(n) : n.children().get(0))) {
+        if (asksOfObjects(n)) {
             SourceQueries.Written over = SourceQueries.of(n, sources, assocMaterial, () -> freshVarCounter++,
                     this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
             if (over != null) {
@@ -515,6 +514,18 @@ public final class StoreResolver {
             case OBJECT -> objectNode(n, context);
             case ANCHORED -> anchoredNode(n, context);
             case INERT -> viewSlots(n);
+        };
+    }
+
+    /** Whether {@code n} is a query over a chain of objects, or such a chain itself. Each of two put together is a
+     *  query of its own. */
+    private boolean asksOfObjects(TypedSpec n) {
+        return switch (anchors.spaceOf(n)) {
+            case OBJECT -> !(n instanceof com.legend.compiler.spec.typed.TypedPackageableRef
+                    || n instanceof com.legend.compiler.spec.typed.TypedNewInstance || n instanceof TypedMap);
+            case ANCHORED -> !n.children().isEmpty() && !objectsPutTogether(n)
+                    && objectSpace(n instanceof TypedSerialize ? serializedChain(n) : n.children().get(0));
+            case INERT -> false;
         };
     }
 
@@ -3088,6 +3099,9 @@ public final class StoreResolver {
                 fctx, flattenAssocs, aRowForNone);
         cs = castGate == null ? stepped.rows() : stepped.rows().withCastGate(castGate);
         TypedSpec shown = questions.planned(top, cs, temporal, context);
+        if (objects) {
+            questions.requireAskedLists(shown, cs, temporal, context);
+        }
         shown = !aRowForNone || stepped.last() == null ? shown : questions.whereThere(shown, stepped.last());
         return cutFirst(new OpChain(shown, tree, implicitSerialize,
                 new ArrayList<>(questions.planned(ops, cs, temporal, context)), g, context, cs, flattenAssocs),

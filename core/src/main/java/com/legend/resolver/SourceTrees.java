@@ -71,6 +71,14 @@ final class SourceTrees {
                 tree.nodes(), s.config(), s.info(), s.readThroughExecuteValues());
     }
 
+    /** The objects {@code m}, each written with the values its set gives one. */
+    TypedSpec values(Mapped m) {
+        Tree tree = tree(values(m.set()), m.set(), null, null, m.at());
+        TypedSpec objects = m.base();
+        return new TypedSerialize(new TypedGraphFetch(objects, tree.nodes(), objects.info(), false, m.set().classFqn(),
+                null), tree.nodes(), Optional.empty(), ExprType.one(Type.Primitive.STRING));
+    }
+
     /** {@code nodes}, a tree of {@code objects}, the source's own: it is as it was. */
     private List<TypedGraphTree> ofTheSource(List<TypedGraphTree> nodes, TypedSpec objects) {
         if (Type.asClassType(objects.info().type()) instanceof Type.ClassType c) {

@@ -17,6 +17,8 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.spec.typed.TypedSubst;
 
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -88,8 +90,12 @@ record GraphValues(List<TypedGraphTree> tree, @Nullable List<TypedGraphTree.Rule
         if (!(f.body().get(0) instanceof TypedSerialize held)) {
             return node;
         }
-        if (!(held.source() instanceof TypedGraphFetch)) {
+        if (!(held.source() instanceof TypedGraphFetch fetch)) {
             return node.holding(new TypedLambda(f.parameters(), List.of(held.source()), f.info()), List.of(), null);
+        }
+        if (!GraphEmission.ownObject(new TypedLambda(f.parameters(), List.of(fetch.source()), f.info()))) {
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a graph child that is its owner's own"
+                    + " object, kept where a condition holds, is not supported yet");
         }
         GraphValues own = of(held).inPlace();
         TypedVariable row = new TypedVariable(f.parameters().get(0),

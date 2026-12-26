@@ -146,8 +146,9 @@ final class SourceQueries {
         this.trees = new SourceTrees(this, sources);
     }
 
-    /** {@code n}, a query that ends in rows or in values, over the source of the set its root class is mapped by; null
-     *  where that is no set mapped in Pure, or one read as it was. */
+    /** {@code n}, a query, over the source of the set its root class is mapped by: the objects it ends in, where it
+     *  ends in some, are written with the values their set gives one. Null where that is no set mapped in Pure, or one
+     *  read as it was. */
     static @com.legend.base.Nullable Written of(TypedSpec n, ClassSources sources, AssociationJoins joins,
             IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
             StoreResolver.Context context) {
@@ -169,7 +170,7 @@ final class SourceQueries {
                 throw new Cannot(CatalogFeature.M2M_NESTED_SET, "the objects that '" + Questions.propertyOf(step)
                         + "' leads to as its rows");
             }
-            return over instanceof Plain p ? new Written(p.n(), in) : null;
+            return new Written(over instanceof Mapped m ? queries.trees.values(m) : base(over), in);
         } catch (NotHere asItWas) {
             return null;
         } catch (Cannot why) {
@@ -182,6 +183,9 @@ final class SourceQueries {
      *  {@code people} in {@code Firm.all().people->filter(...)}; null where none does. A path to a value is read of the
      *  objects it starts from, but for what leads to the last list of it, where those are cut. */
     private @com.legend.base.Nullable TypedSpec stepOf(TypedSpec n) {
+        if (Type.asClassType(n.info().type()) instanceof Type.ClassType) {
+            return stepAmong(n);
+        }
         TypedSpec from = n instanceof TypedSerialize ? StoreResolver.serializedChain(n) : n.children().get(0);
         if (n instanceof TypedPropertyAccess) {
             TypedSpec start = from;
