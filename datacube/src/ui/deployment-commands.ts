@@ -2,18 +2,40 @@
 // Load a file, Refresh and Deploy, each asked for in the section's own list, and what it did said there. What a command
 // does, and which database it runs on, is the host's.
 
+import type { DeploymentCommands } from '../../../engine-client/src/doors/history.ts';
 import type { PickerParts } from './source-picker.ts';
 
-/** A command as a person gives it. */
-export type AskedCommand =
-  | { readonly load: { readonly ingest: string; readonly files: readonly { readonly dataset: string; readonly file: File }[]; readonly request?: string } }
-  | { readonly refresh: { readonly ingest: string } }
-  | { readonly deploy: Readonly<Record<string, never>> };
+type Given = DeploymentCommands extends { run(command: infer C): unknown } ? C : never;
+type Load = Extract<Given, { readonly load: unknown }>['load'];
 
-/** A line of what a command did; `bad`: something it did not do. */
+/** A command as a person gives it: a load's files as they chose them, `typed` what they typed of its batch's document. */
+export type AskedCommand =
+  | { readonly load: Omit<Load, 'files'> & { readonly files: readonly { readonly dataset: string; readonly file: File }[] }; readonly typed?: ReadonlyMap<string, string> }
+  | (Extract<Given, { readonly refresh: unknown }> & { readonly typed?: ReadonlyMap<string, string> })
+  | Extract<Given, { readonly deploy: unknown }>;
+
+/** A line of what a command did; `bad`: something it did not do; `anyway`: the command that does it all the same, where a
+ *  person may say so. */
 export interface SaidLine {
   readonly text: string;
   readonly bad?: true;
+  readonly anyway?: { readonly label: string; readonly command: AskedCommand };
+}
+
+/** A value a batch's document has: how it is asked for, by its type. */
+export interface DocumentField {
+  readonly name: string;
+  readonly type: string;
+  readonly as: 'text' | 'date' | 'datetime-local' | 'integer' | 'number' | 'choice';
+  readonly choices?: readonly string[];
+  readonly required: boolean;
+}
+
+/** What a batch of an ingest says of itself, asked for a field each; `left`, what is not asked for, which `blocks` the form
+ *  where the document must say it. */
+export interface DocumentForm {
+  readonly fields: readonly DocumentField[];
+  readonly left?: { readonly blocks: boolean; readonly text: string };
 }
 
 /** What a person may ask of a deployment, and how it is done. */
@@ -24,8 +46,10 @@ export interface DeploymentAsks {
   readonly refreshes: readonly string[];
   /** Whether it deploys a data product. */
   readonly deploys: boolean;
-  /** Done, and what to say of it; refused, nothing of it landed. */
-  run(command: AskedCommand): Promise<readonly SaidLine[]>;
+  /** What a batch of `ingest` says of itself, where its ingest names a class for it. */
+  document(ingest: string): DocumentForm | undefined;
+  /** What to say of it; `refused`, nothing of it landed. */
+  run(command: AskedCommand): Promise<{ readonly refused?: true; readonly lines: readonly SaidLine[] }>;
 }
 
 /** The buttons of what `asks` offers, in `bar`; each asks and answers in `list`, `taken` told as it takes it, and `back`
@@ -46,6 +70,8 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
     buttons.push(b);
   };
 
+  const unsaid = (at: HTMLElement): void => { for (const said of at.querySelectorAll('.dc-picker-note')) said.remove(); };
+
   /** `command` run, `doing` said meanwhile; what it did in place of what asked for it, or why not beneath it. */
   const run = async (command: AskedCommand, doing: string, form?: HTMLElement): Promise<void> => {
     // what is in the list now: a person who chose another deployment meanwhile is told nothing of this one
@@ -54,29 +80,46 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
       taken();
       list.replaceChildren(at);
     }
-    at.querySelector('.dc-picker-note')?.remove();
+    unsaid(at);
     const controls = [...buttons, ...at.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')];
     for (const c of controls) c.disabled = true;
     const now = add(at, 'p', 'dc-picker-fine', doing);
     now.setAttribute('role', 'status');
-    let lines: readonly SaidLine[];
-    let done = true;
-    try {
-      lines = await asks.run(command);
-    } catch (e) {
-      done = false;
-      lines = [{ text: `Nothing landed: ${e instanceof Error ? e.message : String(e)}`, bad: true }];
-    }
+    const { refused, lines } = await asks.run(command);
     now.remove();
     for (const c of controls) c.disabled = false;
     if (!at.isConnected) return;
-    if (done) at.replaceChildren();
-    for (const l of lines) add(at, 'div', `dc-picker-note${l.bad ? ' dc-bad' : ''}`, l.text);
-    if (done || form === undefined) p.button(add(at, 'div', 'dc-picker-actions'), 'Back', 'dc-quiet').addEventListener('click', back);
+    if (!refused) at.replaceChildren();
+    for (const l of lines) {
+      const note = add(at, 'div', `dc-picker-note${l.bad ? ' dc-bad' : ''}`, l.text);
+      const { anyway } = l;
+      if (anyway) p.button(add(note, 'div', 'dc-picker-actions'), anyway.label, 'dc-quiet').addEventListener('click', () => void run(anyway.command, 'refresh' in anyway.command ? `Refreshing ${anyway.command.refresh.ingest}…` : doing, refused ? form : undefined));
+    }
+    // beneath a long form it would not be seen
+    at.querySelector('.dc-picker-note')?.scrollIntoView?.({ block: refused ? 'end' : 'nearest' });
+    if (!refused || form === undefined) p.button(add(at, 'div', 'dc-picker-actions'), 'Back', 'dc-quiet').addEventListener('click', back);
+  };
+
+  /** One value of a batch's document, asked for by its type; one it need not have may be left blank. */
+  const documentInput = (host: HTMLElement, d: DocumentField): HTMLInputElement | HTMLSelectElement => {
+    const label = `${d.name} (${d.type}${d.type === 'DateTime' ? ', in UTC' : ''}${d.required ? '' : ', optional'})`;
+    if (d.as !== 'choice') {
+      const input = p.field(host, label, d.as === 'integer' ? 'number' : d.as);
+      if (d.as === 'number') input.step = 'any';
+      if (d.as === 'datetime-local') input.step = '1';
+      input.required = d.required;
+      return input;
+    }
+    const field = add(host, 'label', 'dc-picker-field');
+    add(field, 'span', 'dc-picker-field-label', label);
+    const select = add(field, 'select', 'dc-picker-input');
+    for (const c of ['', ...d.choices!]) add(select, 'option', '', c).value = c;
+    select.required = d.required;
+    return select;
   };
 
   /** A form in the list: `fields` painted for the ingest chosen among `ingests`; `go` told of it. */
-  const form = (title: string, ingests: readonly string[], fields: (host: HTMLElement, ingest: string) => void, go: (ingest: string, form: HTMLElement) => void): void => {
+  const form = (title: string, ingests: readonly string[], fields: (host: HTMLElement, ingest: string) => void, go: (ingest: string, form: HTMLElement, typed: ReadonlyMap<string, string>) => void): void => {
     taken();
     list.replaceChildren();
     const f = add(list, 'form', 'dc-picker-form');
@@ -86,13 +129,24 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
     const ingest = add(field, 'select', 'dc-picker-input');
     for (const i of ingests) add(ingest, 'option', '', i).value = i;
     const its = add(f, 'div', 'dc-picker-form');
-    const paint = (): void => { its.replaceChildren(); fields(its, ingest.value); };
+    const actions = add(f, 'div', 'dc-picker-actions');
+    const submit = p.button(actions, title.split(' ')[0]!, 'dc-primary');
+    submit.type = 'submit';
+    let typed: ReadonlyMap<string, HTMLInputElement | HTMLSelectElement> = new Map();
+    const paint = (): void => {
+      its.replaceChildren();
+      fields(its, ingest.value);
+      const document = asks.document(ingest.value);
+      typed = new Map((document?.fields ?? []).map((d) => [d.name, documentInput(its, d)]));
+      if (document?.left) add(its, 'p', 'dc-picker-fine', document.left.text);
+      submit.disabled = document?.left?.blocks ?? false;
+    };
     ingest.addEventListener('change', paint);
     paint();
-    const actions = add(f, 'div', 'dc-picker-actions');
-    p.button(actions, title.split(' ')[0]!, 'dc-primary').type = 'submit';
     p.button(actions, 'Back', 'dc-quiet').addEventListener('click', back);
-    f.addEventListener('submit', (e) => { e.preventDefault(); go(ingest.value, f); });
+    // a refusal, and going on in spite of it, are of what was asked: another file or value is asked anew
+    f.addEventListener('input', () => unsaid(f));
+    f.addEventListener('submit', (e) => { e.preventDefault(); go(ingest.value, f, new Map([...typed].map(([name, input]) => [name, input.value.trim()]))); });
     ingest.focus();
   };
 
@@ -108,15 +162,15 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
         });
         request = p.field(host, 'Delivery id');
         request.placeholder = 'blank: made from the files';
-      }, (ingest, f) => {
+      }, (ingest, f, typed) => {
         const id = request.value.trim();
-        void run({ load: { ingest, files: files.map(({ dataset, input }) => ({ dataset, file: input.files![0]! })), ...(id === '' ? {} : { request: id }) } },
+        void run({ load: { ingest, files: files.map(({ dataset, input }) => ({ dataset, file: input.files![0]! })), ...(id === '' ? {} : { request: id }) }, typed },
           `Loading into ${ingest}…`, f);
       });
     });
   }
   if (asks.refreshes.length > 0) {
-    offer('Refresh…', () => form('Refresh views', asks.refreshes, () => undefined, (ingest, f) => void run({ refresh: { ingest } }, `Refreshing ${ingest}…`, f)));
+    offer('Refresh…', () => form('Refresh views', asks.refreshes, () => undefined, (ingest, f, typed) => void run({ refresh: { ingest }, typed }, `Refreshing ${ingest}…`, f)));
   }
   if (asks.deploys) offer('Deploy', () => void run({ deploy: {} }, 'Deploying its data products…'));
 }

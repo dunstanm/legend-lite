@@ -376,13 +376,13 @@ describe("what a deployment's command did, in the window's words", () => {
   it('each table, each view that followed, each that did not and why, and how long it is kept', () => {
     const answer = {
       columns, rows: [['MOVE', 3, false, 2, 1, 1, 0]], kept: 'Gone with the tab.',
-      next: [{ name: 'f::Stock', answer: { columns: [...columns, { name: 'read' }], rows: [['STOCK', 4, true, 2, 0, 0, 0, 'f::Moves 3']] } },
-        { name: 'f::Low', failed: 'the snapshot of LOW is empty' }, { failed: 'f::Left and f::Right read each other' }],
+      next: [{ name: 'f::Stock', command: { refresh: { ingest: 'f::Stock' } }, answer: { columns: [...columns, { name: 'read' }], rows: [['STOCK', 4, true, 2, 0, 0, 0, 'f::Moves 3']] } },
+        { name: 'f::Low', command: { refresh: { ingest: 'f::Low' } }, failed: 'the key is there twice', cause: new Error('the key is there twice') }, { failed: 'f::Left and f::Right read each other' }],
     } as unknown as Parameters<typeof commandSaid>[0];
     assert.deepEqual(commandSaid(answer), [
       { text: 'MOVE: batch 3 landed. Rows: 2 read, 1 added, 1 changed, 0 ended.' },
       { text: 'STOCK was up to date, as batch 4: nothing changed.' },
-      { text: 'The views of f::Low were not refreshed: the snapshot of LOW is empty', bad: true },
+      { text: 'The views of f::Low were not refreshed: the key is there twice', bad: true },
       { text: 'No views were refreshed after it: f::Left and f::Right read each other', bad: true },
       { text: 'Gone with the tab.' },
     ]);

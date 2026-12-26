@@ -21,11 +21,14 @@ import { RAISE, RAISE_COUNTS, RAISE_FORMS } from './generated/lite-raise.ts';
  *  2026-11-21: a site's facts are its operands.) */
 export class PlanRaise extends QueryError {
   readonly kind: string;
+  /** What its words are of, as its site and the database gave them. */
+  readonly operands: NonNullable<RaiseSiteFacts['operands']>;
 
-  constructor(kind: string, words: string, sql: string, options?: { cause?: unknown }) {
+  constructor(kind: string, words: string, sql: string, options?: { cause?: unknown }, operands: PlanRaise['operands'] = []) {
     super(words, sql, options);
     this.name = 'PlanRaise';
     this.kind = kind;
+    this.operands = operands;
   }
 }
 
@@ -70,7 +73,7 @@ export function failure(message: string, sql: string, options: { cause?: unknown
   // the counts a raise sent are its site's last operands
   const planned = site.operands ?? [];
   const operands = [...planned.slice(0, planned.length - counts.length), ...counts.map((integer) => ({ integer }))];
-  return new PlanRaise(site.kind, sentence({ ...site, operands }), sql, options);
+  return new PlanRaise(site.kind, sentence({ ...site, operands }), sql, options, operands);
 }
 
 /** A site of a plan's statement as the tab reads it (PlanJson v60): its kind and its operands, each one key -- a literal
