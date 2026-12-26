@@ -1476,7 +1476,7 @@ public final class PlanMaker {
      *  dialect decided it, the typed tree kept (the judges' plans take it too, JudgePlans, step 6), its raise sites
      *  planned. */
     public static ExecutionPlan.Sql sql(SqlQuery statement, SqlDialect dialect, ExecutionPlan.Target target) {
-        return sql(dialect.renderStatement(statement), dialect, target, statement);
+        return sql(dialect.renderAlone(statement), dialect, target, statement);
     }
 
     /** A placeholder's binding, as the dialect decided it, in the plan's own terms. */

@@ -220,8 +220,13 @@ public class Snowflake extends AnsiSqlRenderer {
      *  for none of them itself, but a table it reads may be a view that asks what day it is: the time zone goes beside it,
      *  the one setting that a request can give and that an account leaves otherwise. */
     @Override
-    protected @com.legend.base.Nullable Map<String, String> alone(SqlQuery written) {
-        return SnowflakeLoneStatements.keptBy(written, this).isEmpty() ? Map.of("TIMEZONE", "UTC") : null;
+    public RenderedStatement renderAlone(SqlQuery query) {
+        roots.push(query.outputs());
+        try {
+            return alone(query, written -> SnowflakeLoneStatements.keptBy(written, this).isEmpty(), Map.of("TIMEZONE", "UTC"));
+        } finally {
+            roots.pop();
+        }
     }
 
     @Override

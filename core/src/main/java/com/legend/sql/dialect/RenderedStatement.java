@@ -20,7 +20,7 @@ import java.util.Objects;
  *               the one place a raise's text is written; phase D's Phase 2, raises as SITES, 2026-11-16): each token
  *               {@code LG#<n>} the text can raise is site {@code n} here, typed at the render, never read back out of
  *               the text
- * @param alone what it is sent beside where it goes alone ({@code AnsiSqlRenderer.alone}): each setting its request
+ * @param alone what it is sent beside where it goes alone ({@code SqlDialect.renderAlone}): each setting its request
  *               gives, by name; null where it does not
  */
 public record RenderedStatement(String sql, List<Bind> binds, List<Region> regions,
@@ -74,9 +74,9 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
         return new RenderedStatement(sql, binds, regions, sites.isEmpty() ? written : sites, alone);
     }
 
-    /** This statement, going alone {@code beside} those settings; as it is where they are null. */
-    RenderedStatement alone(@com.legend.base.Nullable Map<String, String> beside) {
-        return beside == null ? this : new RenderedStatement(sql, binds, regions, sites, beside);
+    /** This statement, going alone {@code beside} those settings. */
+    RenderedStatement alone(Map<String, String> beside) {
+        return new RenderedStatement(sql, binds, regions, sites, beside);
     }
 
     /**

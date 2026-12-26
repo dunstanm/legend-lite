@@ -85,12 +85,23 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     public String render(SqlQuery query) {
         // a text a caller reads, never a statement a run sends: its raises numbered as a statement's are, the sites
         // dropped (a run's statement is renderStatement's, which keeps them)
-        return collectingSites(() -> write(query, (writer, beside) -> writer.text()), (text, sites) -> text);
+        return collectingSites(() -> query(newWriter(), written(query), 0).text(), (text, sites) -> text);
     }
 
     @Override
     public RenderedStatement renderStatement(SqlQuery query) {
-        return collectingRaises(() -> write(query, (writer, beside) -> writer.statement().alone(beside)));
+        return collectingRaises(() -> query(newWriter(), written(query), 0).statement());
+    }
+
+    /** {@code query}'s statement; where it {@code goes} alone, as this dialect's passes leave it, written for a stranger's
+     *  session and sent {@code beside} those settings of its request. */
+    protected final RenderedStatement alone(SqlQuery query, java.util.function.Predicate<SqlQuery> goes,
+            java.util.Map<String, String> beside) {
+        return collectingRaises(() -> {
+            SqlQuery written = written(query);
+            return goes.test(written) ? forAStranger(null, () -> query(newWriter(), written, 0).statement().alone(beside))
+                    : query(newWriter(), written, 0).statement();
+        });
     }
 
     /** The raise sites the render under way wrote ({@link #raiseMessage}), numbered as written, or null outside a
@@ -120,33 +131,40 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
-    /** What the text under way is written with where the database keeps it (a view's, a function's), or null in a
-     *  statement a run sends. One render at a time, as {@link #raiseSites}. */
-    private @com.legend.base.Nullable Kept kept;
+    /** Set while the text under way is one that a stranger reads, a session that lite did not set up; else null. One render at
+     *  a time, as {@link #raiseSites}. */
+    private @com.legend.base.Nullable Stranger stranger;
+
+    /** A text that a stranger reads: what it is written with where the database keeps it (a view's, a function's), and null in
+     *  a statement that goes alone ({@link #renderAlone}). */
+    private record Stranger(@com.legend.base.Nullable Kept kept) {
+    }
 
     private record Kept(List<com.legend.sql.SqlDdl.Parameter> parameters, List<com.legend.sql.SqlDdl.Worded> raises) {
     }
 
+    private <T> T forAStranger(@com.legend.base.Nullable Kept kept, java.util.function.Supplier<T> text) {
+        stranger = new Stranger(kept);
+        try {
+            return text.get();
+        } finally {
+            stranger = null;
+        }
+    }
+
+    private @com.legend.base.Nullable Kept kept() {
+        return stranger == null ? null : stranger.kept();
+    }
+
     /** Whether the text under way is one the database keeps. */
     protected final boolean keptText() {
-        return kept != null;
+        return kept() != null;
     }
 
-    /** What the statement under way is sent beside, where it is one that goes alone ({@link #alone}); else null. One
-     *  render at a time, as {@link #raiseSites}. */
-    private java.util.@com.legend.base.Nullable Map<String, String> beside;
-
-    /** Whether the text under way is read by a session that lite did not set up, one the database keeps or a statement
-     *  that goes alone: it then says what any other leaves to its session's settings. */
+    /** Whether a session that lite did not set up reads the text under way, one the database keeps or a statement that goes
+     *  alone: it then says what any other leaves to its session's settings. */
     protected final boolean anySession() {
-        return kept != null || beside != null;
-    }
-
-    /** What {@code written}, a query after this dialect's passes, is sent beside where it goes alone, without the
-     *  statements that a session of lite's runs first: the settings its request gives, by name. Null where those
-     *  statements decide something else in it too, and on a database that no host sends one request a statement. */
-    protected java.util.@com.legend.base.Nullable Map<String, String> alone(SqlQuery written) {
-        return null;
+        return stranger != null;
     }
 
     /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
@@ -255,7 +273,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  raise its words, a table named with no schema in {@link #keptSchema}. Refused where it would bind a value. */
     protected final KeptText keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
             List<com.legend.sql.SqlDdl.Worded> raises) {
-        if (kept != null) {
+        if (stranger != null) {
             throw new IllegalStateException("a kept text written inside another");
         }
         KeptForms forms = KeptForms.of(body);
@@ -265,18 +283,13 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
                     + " runs " + (beyond.size() == 1 ? "it" : "them"));
         }
-        kept = new Kept(parameters, raises);
-        try {
-            RenderedStatement written = renderStatement(body);
-            if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
-                throw new DialectCapability("a view's or a function's text holds every value it reads, and this one would"
-                        + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
-                        + " when it runs");
-            }
-            return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
-        } finally {
-            kept = null;
+        RenderedStatement written = forAStranger(new Kept(parameters, raises), () -> renderStatement(body));
+        if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
+            throw new DialectCapability("a view's or a function's text holds every value it reads, and this one would"
+                    + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
+                    + " when it runs");
         }
+        return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
     }
 
     /** A function's argument where its body reads it: the {@code position}th, from 1. */
@@ -303,19 +316,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
-    /** The query after this dialect's passes, its result's columns labeled, written: what {@code made} makes of the
-     *  writer, and of what the query is sent beside where it goes alone. */
-    private <T> T write(SqlQuery query, java.util.function.BiFunction<SqlWriter,
-            java.util.@com.legend.base.Nullable Map<String, String>, T> made) {
+    /** The query after this dialect's passes, its result's columns labeled: what is written. */
+    private SqlQuery written(SqlQuery query) {
         com.legend.base.RunScope.planning("render a query");
-        SqlQuery written = labeled(passed(query));
-        java.util.Map<String, String> around = beside;
-        beside = around != null || kept != null ? around : alone(written);
-        try {
-            return made.apply(query(newWriter(), written, 0), beside);
-        } finally {
-            beside = around;
-        }
+        return labeled(passed(query));
     }
 
     /**
@@ -852,7 +856,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "Dual renders as FROM-clause omission — caller bug");
             case SqlSource.Table t -> {
                 // a tabular function is CALLED (upstream: schema.fn())
-                String schema = kept == null || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
+                String schema = !keptText() || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
                         ? null : keptSchema();
                 writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
                         .append(t.call() ? "()" : "");
@@ -1506,6 +1510,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (r.kind() == com.legend.sql.RaiseKind.USER_FAIL) {
             return r.operands().get(0);
         }
+        Kept kept = kept();
         if (kept != null) {
             for (com.legend.sql.SqlDdl.Worded worded : kept.raises()) {
                 if (worded.kind() == r.kind() && worded.operands().equals(r.operands())) {
@@ -2551,10 +2556,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * answering as its literal does: docs/execution-plan-boundary-2026-10-05/probes/literal-results.txt).
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
-        if (kept != null) {
-            for (int i = 0; i < kept.parameters().size(); i++) {
-                if (kept.parameters().get(i).name().equals(p.name())) {
-                    return writer.append(argument(i + 1, kept.parameters().get(i)));
+        Kept body = kept();
+        if (body != null) {
+            for (int i = 0; i < body.parameters().size(); i++) {
+                if (body.parameters().get(i).name().equals(p.name())) {
+                    return writer.append(argument(i + 1, body.parameters().get(i)));
                 }
             }
             throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");

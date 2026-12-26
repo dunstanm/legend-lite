@@ -759,7 +759,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * request is a session's number, never a typed value).
      * {@code alone}: where a session that ran none of its target's statements answers it the same, the settings that a
      * request gives beside it, by name; else null. A host whose every request is a session of its own sends such a
-     * statement by itself, where it is its plan's only one ({@code sql.dialect.AnsiSqlRenderer.alone}); one that keeps a
+     * statement by itself, where it is its plan's only one ({@code sql.dialect.SqlDialect.renderAlone}); one that keeps a
      * session has set it up already, and passes this by.
      */
     public record Sql(String statement, List<Slot> slots, Target target,

@@ -153,13 +153,23 @@ class SnowflakeLoneStatementsTest {
                 new Snowflake()));
     }
 
+    /** A query inside another text, a load's or a refresh's, is as it was: that text's session is set up first. */
+    @Test
+    void aQueryInsideAnotherTextIsWrittenAsItWas() {
+        SqlQuery query = one(table("t0"), SqlExpr.Call.of(SqlFn.EQUAL, column("DAY", SqlType.Scalar.DATE), new SqlExpr.DateLit("2026-12-10")));
+        assertTrue(new Snowflake().renderAlone(query).sql().contains("= TO_DATE('2026-12-10', 'YYYY-MM-DD')"));
+        for (String inside : List.of(new Snowflake().renderStatement(query).sql(), new Snowflake().renderInline(query))) {
+            assertTrue(inside.contains("= DATE '2026-12-10'"), inside);
+        }
+    }
+
     /** No other database is sent a statement alone. */
     @Test
     void everyOtherDatabasesStatementsAreAsTheyWere() {
         SqlQuery query = one(table("t0"), null);
-        assertNull(new DuckDb().renderStatement(query).alone());
-        assertNull(new Postgres().renderStatement(query).alone());
-        assertEquals(Map.of("TIMEZONE", "UTC"), new Snowflake().renderStatement(query).alone());
+        assertNull(new DuckDb().renderAlone(query).alone());
+        assertNull(new Postgres().renderAlone(query).alone());
+        assertEquals(Map.of("TIMEZONE", "UTC"), new Snowflake().renderAlone(query).alone());
     }
 
     private static List<String> kept(SqlExpr where) {
