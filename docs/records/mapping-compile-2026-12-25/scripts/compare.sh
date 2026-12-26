@@ -2,8 +2,8 @@
 # Holds the working tree's compiler to a commit's (docs/records/mapping-compile-2026-12-25/HANDOVER.md).
 #
 #   compare.sh [<commit>]          the commit defaults to HEAD: what is not committed yet against what is
-#   compare.sh --time [<commit>]   times a model check of both instead, alternating (about 15 minutes, nothing else
-#                                  running: `bazel shutdown` first)
+#   compare.sh --time [<commit>]   times a model check of both instead, one run of each in turn in one process (about
+#                                  7 minutes, nothing else running: `bazel shutdown` first)
 #
 # On the two large models (every project's text; the trading model), every generated function must type to the same
 # result and every failure at every edition must read the same; on three probes of good and refused sets, every answer
@@ -67,10 +67,14 @@ compiled tree "$PWD" & b=$!
 wait_both $a $b
 
 if [ $timing = yes ]; then
-  for door in engine lite; do for model in trading projects; do for round in 1 2 3; do
-    echo "$door door, $model, $base: $(run "$of" "$work/$of/src" 6g com.legend.compiler.spec.Timed "$work/$model.pure" $door 160)"
-    echo "$door door, $model, tree: $(run tree "$PWD" 6g com.legend.compiler.spec.Timed "$work/$model.pure" $door 160)"
-  done; done; done
+  classpath() { echo "$work/$1/classes:$2/core/src/main/resources:$2/core/src/main/edge:$jars"; }
+  paired() { "$java/java" -Xss256m -Xmx6g -Duser.timezone=GMT -cp "$work/tree/programs" Paired "$@"; }
+  before="$(classpath "$of" "$work/$of/src")"
+  # the control: the commit against itself, which reads the machine's noise
+  echo "engine door, projects, $base against itself: $(paired "$before" "$before" "$work/projects.pure" engine 140)"
+  for door in engine lite; do for model in trading projects; do
+    echo "$door door, $model, $base against the tree: $(paired "$before" "$(classpath tree "$PWD")" "$work/$model.pure" $door 140)"
+  done; done
   exit 0
 fi
 

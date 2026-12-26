@@ -10,23 +10,24 @@ The places that need the user's word are marked **your word**.
 
 ## Where we are (2026-12-26)
 
-**Counts: 15 done, 2 in progress, 9 not started, 2 waiting on the user, 6 parked.** Nothing of it is on `main` yet:
-it is four draft pull requests, each on top of the one before (601, 628, 633, 662), all held by one question to the
-user (item 4.1).
+**Counts: 16 done, 4 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+Nothing of it is on `main` yet: it is four draft pull requests, each on top of the one before (601, 628, 633, 662).
+Their CI is green. The first three were reviewed on 2026-12-26: 633 passed, 601 and 628 each have faults, which are
+being fixed.
 
 **Part 1: 14 of its 17 items are done.** What is left of it, in order:
 
 1. Item 1.15, in progress. Where a line of a mapping points at another set, that set and its table are found once,
-   when the model is loaded, and kept with the line (step 6: the first half is `69af868b`, the second is being
-   written). Then the same for an association mapping's lines (step 5), and the step that adds implied sets stops
+   when the model is loaded, and kept with the line (step 6: `69af868b`, `8e827216`; two
+   parts are left). Then the same for an association mapping's lines (step 5), and the step that adds implied sets stops
    collecting every set's routes a second time (step 7).
 2. Item 1.16: a set over a view gets the same treatment.
 3. Item 1.17: a test that fails if the code that writes a mapping's functions looks anything up by name again.
 4. The timing: `main` against the end of part 1, on the JVM and in Chromium (rule 4).
 5. Landing the four pull requests, in order, each reviewed (part 4).
 
-**Timing owed:** everything since item 1.13 (item 1.14, and item 1.15's steps so far) has been checked for the same
-answers and has not been timed.
+**Timing:** everything built so far is timed against `main` on the JVM, and nothing is slower (the last two rows of the
+numbers table). Chromium is owed for what came after item 1.13.
 
 ## How this plan is kept
 
@@ -98,18 +99,19 @@ last guard): each of those is one of the rows below, and "one walk at load" need
 | 3 | A union's and an inheritance set's member sets, found at load and read by the build and by the routes' classifier (which found an inheritance set's members again for every routed property that goes to its class). Measured: 1.7 to 2.5 ms of a check of the trading model at lite's door went to finding members, 77 times; none on the projects model | done `0e867861` |
 | 4 | A Pure set's and a Relation set's lines: what their class declares of each is found at load (the check runs the build's own walk in a deciding mode today, and the build runs it again) | done: Pure sets `ed4da934` (the two-mode walk `m2mBindings` deleted); Relation sets and bound documents `04f336e7` (the two-mode walk `relationCols` and the instance builder that read the model deleted; what a line reads through its JSON Binding is a shape found once, for a relational set's line too). Left for item 1.17's count: a Relation set another set's line references still finds that set's function where it is asked (`ResolvedRelation.rows`, two callers), and the record's typing programs look their lines up themselves (`M2mTypings`) |
 | 5 | The structure rules read a filter's chain and an association line's from the resolved set (`filterJoinFromItsTable`, `associationChainsFromTheirTables`) | **in progress**: the filter's chain is found once, in the set's frame, and its rule reads it there (`db102d1c`). Left: an association line's chain is still resolved by its rule |
-| 6 | A set's main table is found once (`inferMainTableQuiet`, eight call sites), and so is the set a line names | **in progress**, with step 5: the check, the set's resolution and both structure rules read the table from the set's frame (`db102d1c`); every set's frame is made before anything asks for a table, and six of the eight call sites read it (`69af868b`). Left: the set each routed line goes to, found once at load with its table, which takes the last two; then the places that still work a table out from a set's columns |
-| 7 | The implied-inheritance step reads the routes the set's resolution gathered (`collectRoutedJoins`) | not started; see the findings below |
+| 6 | A set's main table is found once (`inferMainTableQuiet`, eight call sites), and so is the set a line names | **in progress**, with step 5: the check, the set's resolution and both structure rules read the table from the set's frame (`db102d1c`); every set's frame is made before anything asks for a table, and six of the eight call sites read it (`69af868b`); the set each routed line goes to, with its table, is found once at load and kept with the line (`8e827216`), which took the last two, and `inferMainTableQuiet` is deleted. Left: the writing of a set still works a table out from its columns for a few readers (part C), and a cross-store's and a model join's ends are found where their function is written (part D); `HANDOVER.md` has both |
+| 7 | The implied-inheritance step reads the routes the set's resolution gathered (`collectRoutedJoins`) | not started; how it is to be built is in `HANDOVER.md` |
 
 **Why steps 5 and 6 are one piece of work (2026-12-26).** The structure rules are asked of a set the record refused
 too, so what they read must be kept whether or not the set's rules hold. A set's frame (`SetFrame`) is that: its main
 table, or why its columns name none, and the chain of a filter it reads through joins, found once for each relational
 set of the mapping's view.
 
-**What step 7 needs (2026-12-26).** The implied sets decide which lines are read, and the sets are resolved after
-them. So the resolution has to be split: each set's lines and its routes as written before the implied sets, the
-injected lines and the read or unread decision after the view. What the implied step costs is measured under the
-numbers below; `HANDOVER.md` lists what can go wrong.
+**What step 7 needs (2026-12-26, corrected the same day).** The implied sets decide which lines are read, and the sets
+are resolved after them, so a set's resolution cannot feed the step. What can is the check of the lines' names, which
+already finds each line's property and its class: it moves before the implied step, which then goes over the lines the
+check kept as going to a named set. The first writing of this finding split the resolution of a set in two; that was
+larger and gained nothing over this. What the implied step costs is measured under the numbers below.
 
 **A finding for steps 6 and 7 (2026-12-25, corrected 2026-12-26).** Both are asked before a set is resolved: the
 pre-pass gives a set its ancestor's lines by its main table, and adds the implied inheritance sets from the routes,
@@ -177,9 +179,9 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 
 | # | Item | Status |
 |---|---|---|
-| 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **your word** (asked, not answered) |
-| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | waits on 4.1 |
-| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | waits on 4.1. Corrected 2026-12-26: its CI was not red on 4.1's guard alone. The same test target also failed the count of catches that return a value (34 on 628, 35 on 633, 33 pinned); CI names the target, not the test, so the scoreboard's red hid it until the target was run whole on each branch. Each site keeps a failure the load step met beside what it found and raises it where it is read; the count is recorded on each branch with its dated note. Run whole again: on 601, 628, 633 and the fourth branch the target fails the scoreboard's two tests and nothing else |
+| 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
+| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **in progress**: `main` merged, CI green (`3100dacf`); the review found two faults, being fixed |
+| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **in progress**: CI green (`b78d61d3`); the review of its own commits found one fault and two smaller points, being fixed; then it waits on 601. Corrected 2026-12-26: its CI was not red on 4.1's guard alone. The same test target also failed the count of catches that return a value (34 on 628, 35 on 633, 33 pinned); CI names the target, not the test, so the scoreboard's red hid it until the target was run whole on each branch. Each site keeps a failure the load step met beside what it found and raises it where it is read; the count is recorded on each branch with its dated note. Run whole again: on 601, 628, 633 and the fourth branch the target fails the scoreboard's two tests and nothing else |
 | 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633, a draft, holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The rest of 1.15, then 1.16 and 1.17, are a fourth pull request stacked on it, so that what is done can land without waiting for them (the user, 2026-12-26: "Let's try to wrap up phase one and get it to main"): it holds step 4's Relation half, and steps 5 and 6 in part, so far. `main` merged into all four branches twice on 2026-12-26 (clean, the focused tests green) |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
@@ -207,6 +209,12 @@ A model check, median. JVM: 160 runs, the later half, three pairs. Chromium: int
 | Item 1.11's first three commits against item 1.11 (`6a9da4db`), pairs interleaved | 116 to 120 against 114 to 117 ms (means) | 119 to 122 against 116 to 124 ms (means) | 209 to 220 against 210 to 228 ms | 204 to 210 against 200 to 203 ms | not run | not run |
 | `main` at the merge base (`3327010c`) against item 1.13 (`950cc6bb`), pairs interleaved, on a machine about 15% slower and far noisier than the rows above (the fastest runs in brackets) | 116 to 161 against 123 to 140 ms (99 to 125 against 97 to 110) | 125 to 140 against 116 to 138 ms (102 to 107 against 102 to 107) | 247 to 276 against 206 to 239 ms (207 to 239 against 166 to 181) | 240 to 252 against 214 to 238 ms (192 to 205 against 180 to 192) | 836, 883 against 695, 697 ms | 719, 708 against 632, 679 ms |
 | Item 1.11 against item 1.12 (`33e61881`), pairs interleaved | 102 to 107 against 103 to 104 ms | 108 to 110 against 108 to 109 ms | 187 to 197 against 187 to 193 ms | 192 to 218 against 204 to 218 ms (the machine restarted before these three pairs; the fastest runs 177 to 192 against 179 to 191 ms) | not run | not run |
+| `main` (`b9cdb686`) against pull request 633's head (`ec59f02b`: items 1.1 to 1.14, part of 1.15), the two builds in one process, one run of each in turn (`scripts/Paired.java`), 70 pairs, 100 at the second door | 116.8 against 112.4 ms; of a pair -3.6%, the head faster in 62 of 70 | 136.9 against 136.6 ms; -0.6%, 59 of 100 | 255.5 against 206.2 ms; -19.5%, 69 of 70 | 236.5 against 223.0 ms; -5.5%, 62 of 70 | not run | not run |
+| The same `main` against item 1.15 as far as the routes' target sets (`8e827216` and the commit after it) | 117.7 against 114.1 ms; -3.2%, 56 of 70 | 137.8 against 137.7 ms; 0.0%, 50 of 100 | 257.2 against 204.1 ms; -20.5%, 70 of 70 | 235.9 against 219.7 ms; -7.1%, 68 of 70 | not run | not run |
+
+The last two rows' control, `main` against itself at legend-engine's door on the projects model: 137.5 against 137.3
+ms, 0.0%, the second faster in 50 of 100. Three rounds of separate processes in the same hour, in both orders, agree
+with them and are noisier: one build's medians there differ by up to 9% from round to round.
 
 Item 1.10's reading: the resolved sets cost a compile at legend-engine's door nothing that the pairs can tell
 (the fastest runs: 112 to 114 against 112 to 117 ms on the trading model, 112 to 115 against 113 to 115 ms on the
