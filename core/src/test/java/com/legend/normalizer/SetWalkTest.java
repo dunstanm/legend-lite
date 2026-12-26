@@ -5,6 +5,7 @@ package com.legend.normalizer;
 
 import com.legend.Compiler;
 import com.legend.compiler.spec.edition.Edition;
+import com.legend.error.MappingResolutionException;
 import com.legend.error.ModelException;
 import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
@@ -132,6 +133,7 @@ class SetWalkTest {
                   Filter C(V.c = 'x')
                   Filter D(V.d = 'x')
                   Filter E(W.d = 'x')
+                  Filter G(T.N = 'g')
                 )
                 Database m::D2
                 (
@@ -165,6 +167,23 @@ class SetWalkTest {
         // a set with no line of its own is read from the set it extends, but for a filter that joins
         assertEquals(filtered, sql(filtered("C", lines).replace("*m::P: Relational { ~filter [m::D1] C ~mainTable",
                 "*m::P[q] extends [p]: Relational { ~filter [m::D1] C } m::P[p]: Relational { ~mainTable")));
+    }
+
+    /** A row of the table has no value in such a view: legend-engine writes the view's alias, which nothing joins. */
+    @Test
+    void aFilterOverAViewThatFiltersOrAggregatesIsAGapOfTheQueryAlone() {
+        String lines = "a: [m::D1] @J | T1.C, b: [m::D0] T.N", plain = "( id: T.ID PRIMARY KEY, c: @J | T1.C,";
+        for (List<String> view : List.of(
+                List.of("( ~filter G id: T.ID PRIMARY KEY, c: @J | T1.C,", "has a ~filter of its own"),
+                List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"))) {
+            String model = filtered("C", lines).replace(plain, view.get(0));
+            assertEquals(List.of(), refusals(model));
+            var refused = assertThrows(MappingResolutionException.class, () -> sql(model));
+            assertTrue(refused.getMessage().contains("reads column 'c' of view 'V', which " + view.get(1)),
+                    refused::getMessage);
+        }
+        assertThrows(MappingResolutionException.class, () -> sql(filtered("E", lines).replace(plain,
+                "( ~filter G id: T.ID PRIMARY KEY, c: @J | T1.C,")));
     }
 
     @Test

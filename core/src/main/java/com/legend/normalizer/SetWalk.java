@@ -207,7 +207,7 @@ final class SetWalk {
                         condition = MappingNormalizer.directCondition(direct, java.util.Objects.requireNonNull(directDb),
                                 mainDb, mainTable, md, model);
                     } catch (NotImplementedException gap) {
-                        unread = gap;   // the set's view has no column for one the filter reads
+                        unread = gap;   // raised where the set is written
                     }
                 }
                 JoinChainEmission.collectJoinNavigations(condition != null ? condition : direct.condition(), nested);

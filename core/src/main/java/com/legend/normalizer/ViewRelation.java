@@ -5,6 +5,7 @@ import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
@@ -297,7 +298,10 @@ final class ViewRelation {
      * join condition written against a VIEW of {@code db}) substituted by
      * the view column's underlying expression, recursively (a view on a
      * view): the flattened set reads the base tables, so its filter must
-     * too. Non-view references pass through. */
+     * too. Non-view references pass through. A view with a filter of its
+     * own, and a column that aggregates a group, have no value for a row of
+     * the base table: refused, as a join over such a view is
+     * ({@link MappingNormalizer#resolveViewRefsInJoin}). */
     static RelationalOperation inlineViewRefs(RelationalOperation op, String db,
             ModelBuilder model) {
         if (op instanceof RelationalOperation.ColumnRef cr) {
@@ -305,6 +309,14 @@ final class ViewRelation {
             if (view != null) {
                 for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
                     if (vc.name().equals(cr.column())) {
+                        if (view.filter() != null || !view.groupByColumns().isEmpty()
+                                && vc.expression() instanceof RelationalOperation.FunctionCall fc
+                                && GroupBySynthesis.isGroupReducer(fc)) {
+                            throw new NotImplementedException(CatalogFeature.FILTER, "a ~filter of a table's set that"
+                                    + " reads column '" + cr.column() + "' of view '" + cr.table() + "', which "
+                                    + (view.filter() != null ? "has a ~filter of its own" : "aggregates it")
+                                    + ", is not supported yet");
+                        }
                         return inlineViewRefs(vc.expression(), db, model);
                     }
                 }
