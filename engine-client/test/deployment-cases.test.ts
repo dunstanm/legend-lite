@@ -89,7 +89,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     const [csv] = MODEL.match(/CSV\([^)]*\)/)!;
     for (const [format, why] of [["CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", 'names an escape character'],
       ["CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", 'leaves lines out at its top']] as const) {
-      const plan = await planner.deploymentPlan(MODEL.replace(csv, format), DEPLOYMENT, { load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', size: 1, digest: 'a'.repeat(64) }] } });
+      const { plan } = await planner.deploymentPlan(MODEL.replace(csv, format), DEPLOYMENT, { load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', size: 1, digest: 'a'.repeat(64) }] } });
       await assert.rejects(runPlanRows(plan, { databaseType: 'DuckDB', run: async () => assert.fail('nothing is sent') }, { files: { located: async () => 'a file' } }),
         new PlanRefusal(`the file 'trades.csv': its format ${why}, and this runner does not check such lines: the load command does`));
     }

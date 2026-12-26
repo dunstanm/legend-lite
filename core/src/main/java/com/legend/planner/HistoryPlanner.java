@@ -490,8 +490,7 @@ public final class HistoryPlanner {
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
          *  table made where it is missing, its ingest's last batch held where it is another's. */
         private void reading(IngestDefinition.View view, TypedTableReference table, Set<String> after) {
-            DataProducts.Dataset dataset = Objects.requireNonNull(DataProducts.datasetOf(ctx, table.connectedStore(),
-                    table.historyOf() != null ? table.historyOf() : table.table()));
+            DataProducts.Dataset dataset = Objects.requireNonNull(DataProducts.datasetOf(ctx, table));
             IngestDefinition of = ctx.findIngest(dataset.ingest()).orElseThrow();
             Protocol.PIngestDataset d = of.ingest().datasets().stream().filter(x -> x.name().equals(dataset.name()))
                     .findFirst().orElseThrow();

@@ -100,6 +100,14 @@ class ErrorShapeGuardrailTest {
             // call; a non-honest failure is a BUG, logged whole and answered 500 in the
             // engine's error shape, the split /engine/plan's handler made before it
             Map.entry("LiteV1Api.java", 1),
+            // 0 -> 1 each (2026-12-25, materialized views' step 3, the trigger, PR #646; its review's two must-fixes),
+            // reviewed. CommandRun: a run of several commands, each one's failure its own whatever it is -- named with
+            // why, and the rest run, as the page's runner and Python's do; a narrowed list left the run at the first
+            // view that lite's SQL refuses with an IllegalStateException. AutoTrigger: what a view reads, asked beside
+            // the plan of a load -- whatever its typing raises is its own refresh's to say, never that load's, so the
+            // names in its text say whether that refresh is gone on to, and nothing is swallowed
+            Map.entry("CommandRun.java", 1),
+            Map.entry("AutoTrigger.java", 1),
             // 1 = the pure/v1 call boundary's engine half (2026-11-17, lite's API v1 J18): legend-engine's envelope
             // and its catch moved byte for byte from LiteV1Api to the edge; LiteV1Api's one catch above is now lite's
             // own boundary, answering {kind, message, where?, raise?} (a bug logged whole, kind internal, 500)

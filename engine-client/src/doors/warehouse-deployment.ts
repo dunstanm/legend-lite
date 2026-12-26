@@ -1,7 +1,8 @@
 // THE DOOR TO A DEPLOYMENT'S COMMANDS ON LITE'S WAREHOUSE, FROM A PAGE
 // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a load, a refresh or a deploy asked of the planner outside any
-// run, then its plan run in a session of its own on a catalog of the warehouse, by the person who is signed in. A load's
-// files are sent for that session alone. The plan holds all the SQL; the warehouse says who may.
+// run, then its plan run in a session of its own on a catalog of the warehouse, by the person who is signed in; then each
+// command that follows it, the same way. A load's files are sent for its session alone. The plan holds all the SQL; the
+// warehouse says who may.
 
 import { runPlanRows, type PlanRows, type PlanSession } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
@@ -9,16 +10,17 @@ import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
 import { inRun } from '../run-frame.ts';
 import { clashed, Unreachable } from '../warehouse.ts';
 import type { LiveWarehouse } from '../warehouse-session.ts';
-import { filesOf, planned, type HeldFile, type PageCommand } from './deployment.ts';
+import type { RunAnswer } from './command-run.ts';
+import { filesOf, pageCommandRun, type HeldFile, type PageCommand } from './deployment.ts';
 
 /** A catalog of the warehouse, as the person signed in to it (doors/warehouse.ts opens one). */
 export type PageWarehouse = Pick<LiveWarehouse, 'databaseType' | 'inSession'>;
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on `on`: all of it, or none. */
+/** `command` on `deployment` of `model`, planned by `planner` and run on `on`, all of it or none; then what follows it, each
+ *  command the same way. */
 export async function commandOnWarehouse(on: PageWarehouse, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: PageCommand): Promise<PlanRows> {
-  const { plan, files } = await planned(planner, model, deployment, command);
-  return runOnWarehouse(on, planner, plan, files);
+  command: PageCommand): Promise<RunAnswer<PlanRows>> {
+  return pageCommandRun(planner, model, deployment, command, (plan, files) => runOnWarehouse(on, planner, plan, files));
 }
 
 /** A command's `plan` run on a catalog of the warehouse, each file it loads found among `files` by its SHA-256, its lines

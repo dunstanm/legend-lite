@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { heldFile, planned, type HeldFile, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
+import type { RunAnswer } from '../src/doors/command-run.ts';
+import { heldFile, type HeldFile, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
 import type { PlanRows } from '../src/plan-runner.ts';
 import type { PlanText } from '../src/planned-sql.ts';
 import type { DeploymentSource } from '../src/planner-sources.ts';
@@ -18,6 +19,8 @@ interface Step {
   readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
   readonly answer?: readonly (readonly unknown[])[];
   readonly refused?: string;
+  readonly next?: readonly { readonly name?: string; readonly answer?: readonly (readonly unknown[])[]; readonly refused?: string }[];
+  readonly failed?: true;
   readonly tables: readonly { readonly sql: string; readonly rows: readonly (readonly unknown[])[] }[];
 }
 interface Fixture {
@@ -41,7 +44,7 @@ export const TWO = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n';
 /** An empty database of a case's own, reached by one of the page's doors. */
 export interface Place {
   /** A command given to the door whole. */
-  command(deployment: string, command: PageCommand): Promise<PlanRows>;
+  command(deployment: string, command: PageCommand): Promise<RunAnswer<PlanRows>>;
   /** A command's plan, and the files its run is handed. */
   run(plan: PlanText, files: readonly HeldFile[]): Promise<PlanRows>;
   rows(sql: string): Promise<readonly (readonly unknown[])[]>;
@@ -53,15 +56,26 @@ const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
   (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
 
 /** What a step's command answers, given to the door as a page gives it. */
-async function answer(at: Place, planner: DeploymentSource, deployment: string, command: Step['command']): Promise<PlanRows> {
+async function answer(at: Place, planner: DeploymentSource, deployment: string, command: Step['command']): Promise<RunAnswer<PlanRows>> {
   if (!('load' in command)) return at.command(deployment, command);
   const { files, ...asked } = command.load;
   const file = (f: CaseFile, text = f.text): PageFile => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, text) });
-  const load = { load: { ...asked, files: files.map((f) => file(f)) } };
-  if (files.every((f) => f.handed === undefined)) return at.command(deployment, load);
+  if (files.every((f) => f.handed === undefined)) return at.command(deployment, { load: { ...asked, files: files.map((f) => file(f)) } });
   // the run handed another file than its plan names: the door plans what it hands, so its two halves are asked apart
-  const { plan } = await planned(planner, MODEL, deployment, load);
-  return at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text)))));
+  const said = (await Promise.all(files.map((f) => heldFile(file(f))))).map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
+  const { plan } = await planner.deploymentPlan(MODEL, deployment, { load: { ...asked, files: said } });
+  return { ...await at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text))))), next: [] };
+}
+
+/** What the run went on to is what the step says: what each answered, or words its failure holds. */
+function wentOn(went: RunAnswer<PlanRows>['next'], step: Step): void {
+  assert.deepEqual(went.map((n) => n.name), (step.next ?? []).map((n) => n.name), step.says);
+  for (const [i, n] of went.entries()) {
+    const says = step.next![i]!;
+    if ('answer' in n) assert.deepEqual(n.answer.rows, says.answer, `${step.says}: ${n.name}`);
+    else assert.ok(says.refused !== undefined && n.failed.includes(says.refused), `${step.says}: ${n.name}: ${n.failed}`);
+  }
+  assert.equal(went.some((n) => 'failed' in n), step.failed ?? false, step.says);
 }
 
 /** Every case, by the runner that `by` names, each on a database `opened` for it. */
@@ -79,7 +93,9 @@ export function sharedCases(by: string, planner: () => DeploymentSource, opened:
               return true;
             });
           } else {
-            assert.deepEqual((await answer(at, planner(), deployment, step.command)).rows, step.answer, step.says);
+            const answered = await answer(at, planner(), deployment, step.command);
+            assert.deepEqual(answered.rows, step.answer, step.says);
+            wentOn(answered.next, step);
           }
           for (const t of step.tables) assert.deepEqual(await at.rows(t.sql), t.rows, `${step.says}: ${t.sql}`);
           assert.deepEqual(at.kept(), [], `${step.says}: no file is kept`);

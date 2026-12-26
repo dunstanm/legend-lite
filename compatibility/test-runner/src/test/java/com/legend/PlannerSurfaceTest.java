@@ -1244,6 +1244,17 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand.Refresh#new(String, Set<String>)", List.of(NAME, NAME)),
             Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
             Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
+            // what follows a command (2026-12-25, step 3 of the same page, the trigger): the refreshes a run goes on to,
+            // read from the model alone, or why it goes on to none; each its name, its command and the names it is after
+            Map.entry("DeploymentCommand#next(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
+            Map.entry("DeploymentCommand.Next#new(List<DeploymentCommand.Follower>, String)", List.of(OBJECT, VALUE)),
+            Map.entry("DeploymentCommand.Next#commands()", List.of()),
+            Map.entry("DeploymentCommand.Next#refused()", List.of()),
+            Map.entry("DeploymentCommand.Follower#new(String, DeploymentCommand.Refresh, List<String>)",
+                    List.of(NAME, OBJECT, NAME)),
+            Map.entry("DeploymentCommand.Follower#name()", List.of()),
+            Map.entry("DeploymentCommand.Follower#command()", List.of()),
+            Map.entry("DeploymentCommand.Follower#after()", List.of()),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries

@@ -10,15 +10,18 @@ Ingest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='"')> write
   LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];
 ]
 
-Ingest feed::Views
+Ingest feed::Views autoTrigger=true
 [
   BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )
     pk=[ SYMBOL ] writeMode=BatchMilestoned;
 ]
 
-Deployment feed::OnFile { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Desk ]; history: feed::File; }
-Deployment feed::OnServer { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Desk ]; history: feed::Server; }
-Deployment feed::OnCloud { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Desk ]; history: feed::Cloud; }
+Ingest feed::Large autoTrigger=true
+[ LARGE( |#I{feed::Views.BY_SYMBOL}#->latest()->filter(v|$v.QTY > 100)->select(~[SYMBOL]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]
+
+Deployment feed::OnFile { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Large, feed::Desk ]; history: feed::File; }
+Deployment feed::OnServer { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Large, feed::Desk ]; history: feed::Server; }
+Deployment feed::OnCloud { deploys: [ feed::Trades, feed::Positions, feed::Views, feed::Large, feed::Desk ]; history: feed::Cloud; }
 
 ###DataProduct
 DataProduct feed::Desk
