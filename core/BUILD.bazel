@@ -1172,7 +1172,9 @@ junit_test(
 # the root package's own classes: com.legend, less every package above
 junit_test(
     name = "core_tests_root",
-    memory_mb = _CORE_TEST_MEMORY_MB,
+    # 2026-12-25: ArchitectureTest imports every class of core, and ran out of 512 MB on CI (PR #652); live peak measured
+    # 437 MB, and half again
+    memory_mb = 768,
     size = "medium",
     select = ["--select-package=com.legend"] + ["--exclude-package=com.legend." + p for p in _CORE_TEST_PACKAGES],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
