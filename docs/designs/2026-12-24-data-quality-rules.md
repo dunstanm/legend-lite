@@ -44,9 +44,6 @@ What lite lacks:
   small change put in to try it, and taken out again, Postgres gave DuckDB's answers.
 - **The defects of an object below the rule's own,** where that object's class has constraints: refused by name on
   Postgres and Snowflake.
-- **A comparison on Postgres whose every key may be missing:** Postgres refuses a full join with no equality it can
-  hash. With the keys joined as one text it gave DuckDB's rows; such a join of 1,000,000 rows a side took 1.8 to 2.0 s,
-  and one on keys that are never missing 0.7 to 1.1 s.
 - **A Binary column:** "no SQL type for Pure primitive BYTE". legend-engine cannot compile a rule over one.
 - **The 15 helper functions rules are written with:** refused by name.
 
@@ -141,8 +138,9 @@ FX,351613850f42230bed1801f0d8e5f5f4,quantityIsPositive,6,
 
 The command is not built: this is what it would print over five trades, 1 (10, RATES), 2 (-5, FX), 3 (7, no desk), 4 (0,
 RATES) and 6 (no quantity, FX). The rows are from one run each of legend-engine, on DuckDB, and of lite's query by hand,
-on DuckDB and Postgres: all three gave these. The ids are lite's own (decided, 1), the same on both. The second rule
-shows the ID alone, so its row has no quantity. `trades::OnPostgres` is the deployment of the signed page's example.
+on DuckDB and Postgres: all three gave these. The ids are lite's own (decided, 1), the same on both; the first is what
+`printf '\x1e\x1f\x1d%s' DESK FX DQ_RULE_NAME quantityIsPositive ID 2 QTY -5 | md5sum` gives. The second rule shows the
+ID alone, so its row has no quantity. `trades::OnPostgres` is the deployment of the signed page's example.
 
 - **A rule is checked** by edition, as every element is (`docs/decisions/check-what-is-asked.md`). Legend-engine's
   edition checks at compile all that its compiler checks (`DataQualityCompilerExtension`, `DataQualityValidationUtils`):
@@ -170,11 +168,11 @@ shows the ID alone, so its row has no quantity. `trades::OnPostgres` is the depl
 - **What it asks of the database.** A relation rule, or a comparison, is one query for the counts and the rows together
   (tried on DuckDB and Postgres). A rule on a class is two: its count, then its objects. Which rows are shown is the
   database's choice, as under upstream's limit: nothing sorts them.
-- **A comparison** is upstream's query, both sides in one database, with two things of lite's own (decided, 4 and 5),
-  and its rows carry both sides' compared values beside the digests, so that they say what changed. A Float's text is
-  upstream's, 16 digits and a power of ten, each worked out once in a column of its own. The digests are
-  legend-engine's, but where two scales are brought to one; the SQL is 4,232 characters where upstream's expression
-  makes it 17,784; and 1,000,000 rows took 0.4 s and not 1.4 (DuckDB, without 5).
+- **A comparison** digests each row as upstream does, and counts the rows of both sides, in one database, by their keys
+  and digest (decided, 4 and 5). Its rows are upstream's, with both sides' compared values beside the digests, so that
+  they say what changed, and how many rows each side has. A Float's text is upstream's, 16 digits and a power of ten,
+  each worked out once in a column of its own. The digests are legend-engine's, but where two scales are brought to one;
+  the SQL is 3,882 characters where upstream's makes it 17,784; and 1,000,000 rows took 0.4 s and not 1.4 (DuckDB).
 - **The 15 helpers** (`rowsWithEmptyColumn`, `rowsWithValueOutsideRange`, `rowCountGreaterThan`, `relationEmpty`, the
   two `assert…` and the rest) become platform functions with upstream's signatures, verified against the pin, and but
   for one its meaning (decided, 6).
@@ -212,13 +210,14 @@ shows the ID alone, so its row has no quantity. `trades::OnPostgres` is the depl
   request, and on Snowflake with its label:** the 30 runs above, legend-engine's answers the expected ones, and each
   that differs naming its register row; and for each kind, nothing when the data is clean. For what is decided: two ids
   for two rows whose values read as one text; a rule on a class with no constraint refused by `check`, its query
-  answering every object; trade 6 a break of `$this.qty > 0`; `1.00` against `1.0000` none; every second copy of a
-  target loaded twice a break, by key, by a key that may be missing and with no key; zero not negative.
+  answering every object; trade 6 a break of `$this.qty > 0`; `1.00` against `1.0000` none; a target loaded twice, by
+  key, by a key that may be missing and with no key; source {A, B} against {A, A, B, B} under one key, two breaks, each
+  one row against two; {A, B, C} against {B, C}, one break; {A, B} against itself, none; zero not negative.
 - **On a history target:** after a load a rule over `latest()` sees a bad row; after the corrected batch it does not.
 - **The command:** its three exit codes, its counts, its rows, and each refusal by name.
-- **Speed:** over 1,000,000 rows on DuckDB, written by hand, a row rule's count took 10 to 15 ms, and a comparison with
-  its rows paired 0.42 to 0.52 s by key, of a decimal column or of a Float one, and 0.74 to 0.82 s with no keys. Those
-  are the target; each pull request shows its own beside them.
+- **Speed:** over 1,000,000 rows on DuckDB, written by hand, a row rule's count took 10 to 15 ms, and a comparison of a
+  decimal column 0.22 to 0.27 s, by key or with none, and of a Float column 0.37 to 0.44 s. Those are the target; each
+  pull request shows its own beside them.
 - **Tests whose answer could move:** none found. No model in the repository's projects holds a rule; the parser's
   fixtures do, and are only parsed. Any that a compile newly refuses goes to the user with its pull request.
 
@@ -232,15 +231,20 @@ back from a bad batch is a watermark, which a rule with a break holds (step 6, t
 ## Decided
 
 1 to 3 stand as recommended to the user. The logical id in 1, the second half of 3, and 4 to 6 came from the runs since,
-by the measure of the user's answer. Each of the six is a difference from legend-engine, a register row.
+by the measure of the user's answer. Each of the six is a register row and holds in every edition: 2 to 6 are bugs of
+legend-engine's (a rule that checks nothing, a run that breaks off, amounts compared as texts, rows matched with the
+wrong ones, zero called negative), and 1 is the form of lite's own answer.
 
 1. **What a run gives:** for each rule the count of all its breaks and, when asked for, up to that many of the rows, as
    upstream shapes them but without `DQ_DEFECT_ID`: that id is random, so nothing can be looked up by it (and G10), and
    upstream's own second shape leaves it out too. The rows alone would send a million rows for a million breaks, or with
-   a limit hide how many there are. **A row's logical id is lite's own:** the MD5 of the text a comparison digests (each
-   value after its column's name, in the order of the names), with the rule's name as one more column. Upstream's runs
-   the values together: row 1 with a quantity of 0 and row 10 with none, both of FX, are one text, `10FX`, and one id.
-   Downsides: a tool that reads `DQ_DEFECT_ID` finds none, and breaks kept from legend-engine do not match by id.
+   a limit hide how many there are. **A row's logical id is lite's own:** the MD5 of the text a comparison digests, the
+   rule's name in it as one more column, `DQ_RULE_NAME`. In the order of the names it is each column's name and its
+   value, three control characters before each (U+001E, U+001F, U+001D: upstream's, unseen in its source); a missing
+   value is left out with its name. Two different rows are two texts, but where a value holds those three itself.
+   Upstream's id runs the bare values together: row 1 with a quantity of 0 and row 10 with none, both of FX, are one
+   text, `10FX`, and one id. Downsides: a tool that reads `DQ_DEFECT_ID` finds none, and breaks kept from legend-engine
+   do not match by id.
 2. **A rule on a class that names no constraint, or one its class does not have, does not pass in silence.**
    legend-engine accepts both and then checks nothing: over five valid trades each of the two rules answered all five,
    with no defect. A name the class does not have is an error: when the model is compiled in lite's edition, and when
@@ -258,11 +262,13 @@ by the measure of the user's answer. Each of the six is a difference from legend
    so `1.00` and `1.0000` are a break there. Lite writes both at the wider scale first (tried on both databases: only
    the amount that changed was left). Two columns lite's `==` never compares, a text and a number or a Float and an
    exact number, are refused by name: at compile in lite's edition, at the first run in legend-engine's.
-5. **Rows are paired one to one.** A target loaded twice shows no break in legend-engine, with keys or without, since
-   each source row meets both copies. Lite numbers the rows under one key (with no keys, under one digest) in the order
-   of their digests, and joins on the number too: every second copy is a break, only in the target. Where a key is on
-   one row a side, no answer changes. What it costs, over 1,000,000 rows on DuckDB: 0.42 to 0.51 s and not 0.20 to 0.30
-   by key, and 0.74 to 0.82 s and not 0.19 to 0.27 with no keys.
+5. **Every row is counted on both sides.** legend-engine joins the sides by key, so each row meets every row of its key:
+   a target loaded twice shows no break, and a table compared with itself, two rows under one key, shows two. Lite
+   counts the rows of each key and digest on both sides: where the two counts differ is one break, which says both. A
+   row on one side only is shown beside one of its key on the other side only, in the order of their digests, as changed
+   (with no keys, alone). Where a key is on one row a side, the breaks are legend-engine's. There is no join, so every
+   key may be missing, where Postgres refuses legend-engine's query. 1,000,000 rows a side took 0.22 to 0.27 s on DuckDB
+   where few differ (upstream's 0.21 to 0.29), and 0.41 to 0.46 where all do (0.22 to 0.31).
 6. **`rowsWithNegativeValue` gives the rows below zero.** Upstream's gives those at zero too.
 
 ## Tier and landing
@@ -270,5 +276,5 @@ by the measure of the user's answer. Each of the six is a difference from legend
 This page lands on the user's word. Its pull requests are tier 2, each with `Design:` this page, on DuckDB and Postgres,
 in order: (a) rules checked at compile, and the helpers; (b) the relation rule's query, the entry point and `check`; (c)
 rules on classes, with what a checked fetch lacks today: all of it on Postgres, and on Snowflake the defects of an
-object below; (d) comparisons. `run-cloud` on (b) to (d), since MD5, a full join and a checked fetch are each database's
-own. Six new register rows, 1 to 6 above, each with the pull request that builds it.
+object below; (d) comparisons. `run-cloud` on (b) to (d), since MD5, a number's text and a checked fetch are each
+database's own. Six new register rows, 1 to 6 above, each with the pull request that builds it.
