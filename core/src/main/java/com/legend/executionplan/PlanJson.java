@@ -211,8 +211,10 @@ public final class PlanJson {
      *  has two whole numbers behind its site's token ({@code LG#<n>,<count>,<count>}), its site's last two operands, which a
      *  v68 reader would take for a user's own message.
      *  70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement that a session set up by nothing
-     *  answers the same says so ({@code alone}: the settings that a request gives beside it). */
-    public static final int VERSION = 70;
+     *  answers the same says so ({@code alone}: the settings that a request gives beside it).
+     *  71 the same day (the same page): a file's delivery may be {@code text}, the file's text the one value of its
+     *  {@code statement}, with what takes the file {@code away}. */
+    public static final int VERSION = 71;
 
     private PlanJson() {
     }
@@ -224,6 +226,8 @@ public final class PlanJson {
     enum OutputTag { fixed, perKey }
 
     enum SetupTag { statement, statements, file, located, bound, stream, attach }
+
+    enum DeliveryTag { reads, copies, text }
 
     enum BindTag { value, held }
 
@@ -1131,7 +1135,7 @@ public final class PlanJson {
                 Map<String, Object> delivery = new LinkedHashMap<>();
                 switch (f.delivery()) {
                     case LoadStep.Delivery.Reads r -> {
-                        delivery.put("_type", "reads");
+                        delivery.put("_type", DeliveryTag.reads.name());
                         delivery.put("statements", r.statements());
                         delivery.put("after", r.after());
                         if (!r.sites().isEmpty()) {
@@ -1139,12 +1143,17 @@ public final class PlanJson {
                         }
                     }
                     case LoadStep.Delivery.Copies c -> {
-                        delivery.put("_type", "copies");
+                        delivery.put("_type", DeliveryTag.copies.name());
                         delivery.put("statement", c.statement());
                         delivery.put("then", c.then());
                         if (!c.sites().isEmpty()) {
                             delivery.put("sites", sitesJson(c.sites()));
                         }
+                    }
+                    case LoadStep.Delivery.AsText t -> {
+                        delivery.put("_type", DeliveryTag.text.name());
+                        delivery.put("statement", t.statement());
+                        delivery.put("away", t.away());
                     }
                 }
                 o.put("delivery", delivery);
@@ -1806,13 +1815,12 @@ public final class PlanJson {
                 DataRef data = new DataRef(DataRef.Namespace.valueOf(ref.getString("namespace")), ref.getString("name"),
                         ref.getString("digest"), ref.getLong("size"), formatOf(ref.getObj("format")));
                 Json.Obj d = o.getObj("delivery");
-                LoadStep.Delivery delivery = switch (d.getString("_type")) {
-                    case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
+                LoadStep.Delivery delivery = switch (tag(DeliveryTag.class, d, "file load's delivery")) {
+                    case reads -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
                             d.getStringArray("after"), readSites(d));
-                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"),
+                    case copies -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"),
                             readSites(d));
-                    default -> throw new IllegalArgumentException("a file load's delivery is the database's reading of"
-                            + " it: " + d.getString("_type"));
+                    case text -> new LoadStep.Delivery.AsText(d.getString("statement"), d.getString("away"));
                 };
                 yield new LoadStep.File(data, delivery, o.getInt("sizeLimitMegabytes"));
             }

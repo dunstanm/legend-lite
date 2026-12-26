@@ -147,7 +147,12 @@ text, goes by the link that lite's server gives, and is off where the page is gi
 of its own,** by a random name, inside one folder of lite's, so two tabs that send files of one name do not touch each
 other's. What no load takes away the page removes itself, after a refusal or where the person gives up. What a closed
 tab leaves, the person's next upload clears once it is a day old: from lite's folder alone, so what else the person
-keeps in their storage is never touched.
+keeps in their storage is never touched. (Amended 2026-12-26: a page that is given a link sends every file by it, whatever
+its kind, and one that is given none sends a CSV or a JSON file as text: the page's setting decides, and lite never tries
+the other. A file of fewer than two bytes is refused by name too: Snowflake says that it wrote one, and there is none. And
+a downside: an administrator can forbid their people to write to any storage of Snowflake's own, by its setting
+`PREVENT_UNLOAD_TO_INTERNAL_STAGES`, which is off unless set. Snowflake then refuses the file in its own words, and the page
+needs a link.)
 
 **The page's first download does not grow.** The new code is fetched when a model on such a database is first read.
 

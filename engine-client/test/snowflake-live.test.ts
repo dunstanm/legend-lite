@@ -1,8 +1,8 @@
 // A PAGE'S QUERIES AND COMMANDS ON A SNOWFLAKE ACCOUNT (doors/snowflake.ts), by the account whose properties file the run
 // names, as //core:history_loads_snowflake_test has it: the values that every runner of a query answers alike, an answer in
 // parts, a query stopped; a load of a file on a stage, the same again, a refresh, a deploy, a load of a file the person
-// chose, and what is refused, each sent by the page's own door over HTTPS. Everything is made in two schemas of the test's
-// own, dropped after.
+// chose, by a link and as a text, and what is refused, each sent by the page's own door over HTTPS. Everything is made in two
+// schemas of the test's own, dropped after, and in the user's own storage under names of the test's own, taken away after.
 // By hand and with the label run-cloud: a run needs the account and costs money.
 
 import assert from 'node:assert/strict';
@@ -22,11 +22,15 @@ Ingest ${OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode
 [ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
 Ingest ${OWN}::Notes Delta<CSV(parseHeader=true, quoteCharacter='"', escapeCharacter='\\\\')> writeMode=BatchMilestoned datasetGroup=${OWN}
 [ NOTE( ID: Varchar(20)[1], SAID: Varchar(12) ) pk=[ ID ]; ]
+Ingest ${OWN}::Lines Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly datasetGroup=${OWN}
+[ LINE( ID: Varchar(20)[1], SAID: Varchar(40), N: BigInt ) pk=[ ID ]; ]
+Ingest ${OWN}::Things Delta<JSON> writeMode=AppendOnly datasetGroup=${OWN}
+[ THING( ID: Varchar(20)[1], SAID: Varchar(40), N: BigInt ) pk=[ ID ]; ]
 Ingest ${OWN}::Views datasetGroup=${OWN}
 [ BY_SYMBOL( |#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]
 Ingest ${OWN}::Follows datasetGroup=${OWN} autoTrigger=true
 [ LARGE( |#I{${OWN}::Trades.TRADE}#->filter(t|$t.QTY > 1)->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
-Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Notes, ${OWN}::Views, ${OWN}::Follows, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
+Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Notes, ${OWN}::Lines, ${OWN}::Things, ${OWN}::Views, ${OWN}::Follows, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
 ###DataProduct
 DataProduct ${OWN}::Desk
 {
@@ -127,6 +131,7 @@ describe("a page's commands on a Snowflake account", () => {
   after(async () => {
     await asked(`DROP DATABASE ROLE IF EXISTS ${OWN}_OWNER`);
     for (const [, name] of await asked(`SHOW TERSE SCHEMAS LIKE '${OWN}%'`)) await asked(`DROP SCHEMA "${name}"`);
+    for (const folder of [`legend-lite/${OWN}`, OWN]) await asked(`REMOVE '@~/${folder}'`);
   });
 
   it('land a file where it is, once, refresh the views of it, and deploy them for any tool to read', async () => {
@@ -196,6 +201,41 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await there(), others, 'landed before, it is gone');
     await assert.rejects(load('ID,SAID\nc,longer than twelve\n'), /too long .*\n {2}File 'lite\/notes \(1\)\.csv', line 2/);
     assert.deepEqual(await there(), others, 'refused, it is gone');
+  });
+
+  it("land a file the person chose, sent as a text where the page has no link, and leave nothing of it in the person's storage", async () => {
+    // what else is there: a file that a closed page left in lite's folder, and one of the person's own beside it
+    const [left, theirs] = [`legend-lite/${OWN}/left/trades.csv`, `${OWN}/it's mine.csv`];
+    for (const path of [left, theirs]) await asked(`COPY INTO '@~/${path.replaceAll("'", "\\'")}' FROM (SELECT 'ID,N') SINGLE = TRUE FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE)`);
+    // a file that is sent is called by this name of the test's own there, so what other runs send is not looked at
+    const name = `${OWN} the day's (1) naïve?.csv`;
+    const there = async (): Promise<(string | null)[]> => (await asked("LIST '@~/'")).map(([path]) => path!).filter((path) => path.includes(OWN));
+    const sent = (ingest: string, dataset: string, text: string, called = name) => ({ load: { ingest: `${OWN}::${ingest}`, files: [{ dataset, name: called, bytes: new TextEncoder().encode(text) }] } });
+    const load = (...of: Parameters<typeof sent>) => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, sent(...of));
+    const text = '\ufeffID,SAID,N\r\na,"say ""hi"", é 😀 \\N",9007199254740993\r\nb,,\r\n';
+    assert.deepEqual((await load('Lines', 'LINE', text)).rows, [['LINE', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual(await asked(`SELECT ID, SAID, N FROM ${OWN}.LINE ORDER BY 1`), [['a', 'say "hi", é 😀 \\N', '9007199254740993'], ['b', null, null]]);
+    assert.deepEqual(await asked(`SELECT "BATCH_SOURCE_INFO":file_paths[0]::VARCHAR, "BATCH_SOURCE_INFO":file_digest::VARCHAR FROM ${OWN}.BATCH_METADATA WHERE "TABLE_NAME" ILIKE '%.LINE'`),
+      [[name, createHash('sha256').update(text).digest('hex')]], 'the batch is known by the file that the person chose');
+    assert.deepEqual(await there(), [left, theirs], 'landed, it is gone; what is not a day old stays');
+    assert.deepEqual((await load('Lines', 'LINE', text)).rows, [['LINE', 1, true, 2, 2, 0, 0]]);
+    await assert.rejects(load('Lines', 'LINE', `ID,SAID,N\nc,${'x'.repeat(41)},1\n`), (e: Error) => /too long/.test(e.message) && e.message.includes(`/${OWN} the day_s (1) na_ve_.csv', line 2`));
+    assert.deepEqual((await load('Things', 'THING', '{"ID": "a", "SAID": "é", "N": 9007199254740993}\n{"ID": "b"}\n', `${OWN}.json`)).rows, [['THING', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual(await asked(`SELECT ID, SAID, N FROM ${OWN}.THING ORDER BY 1`), [['a', 'é', '9007199254740993'], ['b', null, null]]);
+    // stopped while its load runs, which then takes nothing away: the load's plan, with a wait before its rows are read
+    const slow = but({ deploymentPlan: async (...of) => {
+      const planned = await planner.deploymentPlan(...of);
+      return { ...planned, plan: unplannedPlan(planned.plan.replace(/COPY INTO (?!'@~)/, 'CALL SYSTEM$WAIT(60); COPY INTO ')) };
+    } });
+    await assert.rejects(runsOnSnowflake(on, slow).deploymentRun(MODEL, `${OWN}::OnSnowflake`, sent('Lines', 'LINE', 'ID,SAID,N\nd,,\n'), AbortSignal.timeout(8000)), { name: 'TimeoutError' });
+    assert.deepEqual(await there(), [left, theirs], 'landed before, refused, landed of another kind and stopped, it is gone');
+    // a day later, by the statement each of these loads sent first: over this test's files alone, and a day ahead
+    const { plan } = await planner.deploymentPlan(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Lines`, files: [{ dataset: 'LINE', name, size: 9, digest: 'a'.repeat(64), folder: randomUUID() }] } });
+    const cleared = (JSON.parse(plan) as { root: { steps: { steps: { sql: string }[] }[] } }).root.steps[0]!.steps[0]!.sql;
+    const later = cleared.replace("LIST '@~/legend-lite/'", `LIST '@~/legend-lite/${OWN}/'`).replace('DATEADD(DAY, -1,', 'DATEADD(DAY, 1,');
+    assert.equal(later.length - cleared.length, OWN.length);
+    await asked(later);
+    assert.deepEqual(await there(), [theirs]);
   });
 
   it('leave a sent file where Snowflake may not delete it: what landed stands, and a refusal is in its own words', async () => {

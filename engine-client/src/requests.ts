@@ -184,6 +184,8 @@ export type DeploymentCommand =
         | { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }
         | { readonly dataset: string; readonly address: string; readonly digest?: string }
         | { readonly dataset: string; readonly address: string; readonly digest: string; readonly sent: true }
+        /** One sent as a statement's text, written into `folder`, a name that no other sending has. */
+        | { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string; readonly folder: string }
       )[];
       /** The datasets whose snapshot may be empty, or have fewer rows than their ingest keeps. */
       readonly mayBeEmpty?: readonly string[];

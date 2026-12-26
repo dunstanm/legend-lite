@@ -21,18 +21,31 @@ function written(type, column) {
 }
 
 /** The stand-in, taking the tokens in `tokens`. `command`: what it answers a deployment's
- *  command. `held`: a new statement is waited for and not answered, as one that runs long
- *  is, until the page has it stopped. */
+ *  command. `stored`: the person's own storage, each file's text by where it is; a load
+ *  takes away what it reads there, and `landed` is told its text. `held`: a new statement
+ *  is waited for and not answered, as one that runs long is, until the page has it stopped. */
 export async function standIn() {
   const duck = (await openDatabase()).connection;
   const rows = (sql) => duck.query(sql).toArray().map((r) => r.toJSON());
-  const it = { tokens: new Set(), held: false, asked: [], command: undefined, run: (sql) => rows(sql.replaceAll('NUMBER(', 'DECIMAL(')) };
+  const it = { tokens: new Set(), held: false, asked: [], command: undefined, stored: new Map(), landed: undefined, run: (sql) => rows(sql.replaceAll('NUMBER(', 'DECIMAL(')) };
   const running = new Map();
-  const answer = (statement) => {
+  const typed = (types, data) => ({ code: '090001', statementHandle: randomUUID(), data, resultSetMetaData: { rowType: types.map((type) => ({ name: 'C', type, scale: type === 'fixed' ? 0 : null })), partitionInfo: [{}] } });
+  const answer = (statement, bindings) => {
+    // a file written of a statement's one value: how many rows, and the bytes before and after
+    const at = /^COPY INTO '@~\/([^']*)' FROM \(SELECT \?\)/.exec(statement)?.[1];
+    if (at !== undefined) {
+      it.stored.set(at, bindings[1].value);
+      const size = String(Buffer.byteLength(bindings[1].value));
+      return typed(['fixed', 'fixed', 'fixed'], [['1', size, size]]);
+    }
     // a command's text is Snowflake's own, which no DuckDB runs: what the account answered of the same
     if (/^(?:DECLARE|CREATE) /m.test(statement)) {
-      const { types, rows: data } = it.command;
-      return { code: '090001', statementHandle: randomUUID(), data, resultSetMetaData: { rowType: types.map((type) => ({ name: 'C', type, scale: type === 'fixed' ? 0 : null })), partitionInfo: [{}] } };
+      for (const [path, text] of it.stored) {
+        if (!statement.includes(`'@~/${path}'`)) continue;
+        it.stored.delete(path);
+        it.landed(text);
+      }
+      return typed(it.command.types, it.command.rows);
     }
     const sql = statement.split('\n;\n').at(-1).replaceAll('NUMBER(', 'DECIMAL(');
     const columns = rows(`DESCRIBE ${sql}`).map((c) => ({ name: c.column_name, is: written(c.column_type, `"${c.column_name}"`) }));
@@ -54,7 +67,7 @@ export async function standIn() {
         return undefined;
       }
       try {
-        return [200, answer(body.statement)];
+        return [200, answer(body.statement, body.bindings)];
       } catch (e) {
         const [, lacks] = /Table with name (\S+) does not exist/.exec(e.message) ?? [];
         return [422, lacks ? { code: '002003', message: `SQL compilation error:\nObject 'LAKE.${lacks}' does not exist or not authorized.` } : { code: '001003', message: e.message }];

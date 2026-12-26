@@ -47,7 +47,8 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (``_raised``)
 # 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may say that it asks nothing of its
 # session; a session here is set up before it all the same
-PLAN_VERSION = 70
+# 71 the same day (the same page): a file's delivery may be its ``text``, which a page alone is planned; refused by name here
+PLAN_VERSION = 71
 
 
 class LoadRefused(ValueError):

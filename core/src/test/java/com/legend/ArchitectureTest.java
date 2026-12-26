@@ -1221,6 +1221,10 @@ final class ArchitectureTest {
             // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
             "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String, boolean)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): or one that a page sends as a statement's
+            // text, by the reader of deployment/plan's request alone
+            "planner.DeploymentCommand$DatasetFile$AsText#<init>(com.legend.executionplan.DataRef, java.lang.String)",
+            "com.legend.server.CommandRequest",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Deploy#<init>()",
@@ -1259,6 +1263,8 @@ final class ArchitectureTest {
             // by what keeps those people sent to the server, so that a load is run with its caller's own
             "planner.DeploymentCommand$Load#files()", "com.legend.server.SentFiles",
             "planner.DeploymentCommand$DatasetFile$Handed#ref()", "com.legend.server.SentFiles",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): one sent as a text is refused there by name
+            "planner.DeploymentCommand$DatasetFile$AsText#ref()", "com.legend.server.SentFiles",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
