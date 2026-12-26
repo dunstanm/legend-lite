@@ -12,6 +12,7 @@ import org.ietf.jgss.GSSName;
 import org.ietf.jgss.Oid;
 
 import javax.security.auth.Subject;
+import java.io.IOException;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionException;
 
@@ -22,6 +23,10 @@ import java.util.concurrent.CompletionException;
  * ticket is then gone. Its text names neither.
  */
 public final class Caller implements AutoCloseable {
+
+    /** How Java writes the login server's answer that this account may not act for this person at this service: Kerberos's
+     *  KDC_ERR_BADOPTION, by its number. */
+    private static final String MAY_NOT = "(13)";
 
     private final String principal;
     private final @Nullable GSSCredential ticket;
@@ -63,8 +68,9 @@ public final class Caller implements AutoCloseable {
     }
 
     /** Why no session can be opened as them at {@code service} ({@code postgres/db.example.com}), as the login server says
-     *  when asked for a ticket to it in their name; null where one can, and where they handed their own on. */
-    public @Nullable String refusedAt(String service) {
+     *  when asked for a ticket to it in their name; null where one can, and where they handed their own on.
+     *  @throws IOException where it gave none for another reason, in its words: it is down, or knows no such service */
+    public @Nullable String refusedAt(String service) throws IOException {
         if (!asked) {
             return null;
         }
@@ -84,8 +90,13 @@ public final class Caller implements AutoCloseable {
             if (!(e.getCause() instanceof GSSException)) {
                 throw e;
             }
-            return "the company's login server gave this server no ticket to " + service + " in the name of " + principal
-                    + ": have an administrator put " + service + " on the list of services this server's account may act for"
+            String none = "the company's login server gave this server no ticket to " + service + " in the name of "
+                    + principal + ": ";
+            String said = String.valueOf(e.getCause().getMessage());
+            if (!said.contains(MAY_NOT)) {
+                throw new IOException(none + said, e.getCause());
+            }
+            return none + "have an administrator put " + service + " on the list of services this server's account may act for"
                     + " people towards; it gives none for a person marked as never to be acted for";
         }
     }

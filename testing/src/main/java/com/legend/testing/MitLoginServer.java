@@ -31,13 +31,15 @@ final class MitLoginServer implements AutoCloseable {
     private final Path conf;
     private final String directoryAt;
     private Process directory;
-    private final Process kdc;
+    private final int port;
+    private Process kdc;
 
     /** Started, its accounts made, for the realm {@code conf} (a krb5.conf) names; the keys it gives in {@code keys}. */
     MitLoginServer(Path dir, Path conf, int kdcPort, int directoryPort, Path keys) throws Exception {
         root = Runfile.property("mit.kerberos.root").toRealPath().getParent();
         this.dir = Files.createDirectory(dir.resolve("mit"));
         this.conf = conf;
+        this.port = kdcPort;
         directoryAt = "ldap://127.0.0.1:" + directoryPort;
         written();
         Files.writeString(this.dir.resolve("kdc.conf"), String.format(Locale.ROOT, """
@@ -82,8 +84,21 @@ final class MitLoginServer implements AutoCloseable {
         stopped(directory);
         ran("", "slapd", "-T", "modify", "-f", file("slapd.conf"), "-l", file("list.ldif"));
         directory = directory(directoryPort);
-        kdc = started("krb5kdc", "-n");
-        answers(kdc, kdcPort);
+        kdc = kdc();
+    }
+
+    private Process kdc() throws Exception {
+        Process started = started("krb5kdc", "-n");
+        answers(started, port);
+        return started;
+    }
+
+    void down() throws Exception {
+        stopped(kdc);
+    }
+
+    void up() throws Exception {
+        kdc = kdc();
     }
 
     private String file(String name) {

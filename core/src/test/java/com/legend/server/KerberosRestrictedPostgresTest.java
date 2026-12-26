@@ -176,6 +176,37 @@ class KerberosRestrictedPostgresTest {
         assertEquals(before, opened());
     }
 
+    /** Its silence is said as that, never as its refusal, for a ticket handed on too; and lite goes on once it is back. */
+    @Test
+    void aLoginServerThatIsDownIsNamed() throws Exception {
+        List<String> tickets = List.of(ticket(alice), EmbeddedKerberosPostgres.ticket(alice, "HTTP", true), ticket(alice));
+        long before = opened();
+        realm.withNoLoginServer(() -> {
+            for (String ticket : tickets.subList(0, 2)) {
+                HttpResponse<String> answer = send(ask(lite, "localhost", ticket));
+                assertEquals(500, answer.statusCode(), answer.body());
+                assertTrue(answer.body().contains("Connection refused"), answer.body());
+                assertFalse(answer.body().contains("on the list"), answer.body());
+            }
+            Thread.sleep(11_000);
+            HttpResponse<String> later = send(ask(lite, "localhost", tickets.get(2)));
+            assertEquals(403, later.statusCode(), later.body());
+            assertTrue(later.body().contains("this server's own account is not signed in"), later.body());
+            return null;
+        });
+        assertEquals(before, opened());
+        assertItems(send(ask(lite, "localhost", ticket(alice))), "a1", "a2");
+    }
+
+    /** A ticket handed on needs no list, and a host the login server does not know is on none. */
+    @Test
+    void aHostTheLoginServerDoesNotKnowIsNamed() throws Exception {
+        HttpResponse<String> answer = send(ask(lite, "nowhere.invalid", EmbeddedKerberosPostgres.ticket(alice, "HTTP", true)));
+        assertEquals(500, answer.statusCode(), answer.body());
+        assertTrue(answer.body().contains("Server not found in Kerberos database"), answer.body());
+        assertItems(send(ask(lite, "127.0.0.1", EmbeddedKerberosPostgres.ticket(alice, "HTTP", true))), "a1", "a2");
+    }
+
     @Test
     void aServerWithNoAccountAsksForNobody() throws Exception {
         Served.Carried keyed = served(null);

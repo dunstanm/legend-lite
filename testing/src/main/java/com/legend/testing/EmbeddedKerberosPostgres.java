@@ -139,6 +139,17 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
         return kdc::stop;
     }
 
+    /** {@code work} while MIT's login server ({@link #restricted}) is down. */
+    public void withNoLoginServer(java.util.concurrent.Callable<?> work) throws Exception {
+        MitLoginServer mit = (MitLoginServer) loginServer;
+        mit.down();
+        try {
+            work.call();
+        } finally {
+            mit.up();
+        }
+    }
+
     /** The file of the server's own key. */
     public String keytab() {
         return dir.resolve("lite.keytab").toString();

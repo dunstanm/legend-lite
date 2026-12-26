@@ -158,7 +158,12 @@ public final class PlanSessions {
             throw new com.legend.error.NotSignedIn(opens + unproven, caller.known());
         }
         refuseFill(target, d, "a database reached by a URL");
-        String refused = caller.refusedAt(connector.callerService(d.connection()));
+        String refused;
+        try {
+            refused = caller.refusedAt(connector.callerService(d.connection()));
+        } catch (java.io.IOException e) {
+            throw RaisedErrors.connectionError(new java.sql.SQLException(opens + e.getMessage(), "08001", e));
+        }
         if (refused != null) {
             throw new com.legend.error.NotSignedIn(opens + refused, true);
         }
