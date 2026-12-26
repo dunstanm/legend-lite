@@ -65,8 +65,18 @@ describe("a deployment's commands through lite's server", () => {
     assert.deepEqual([raised.message, raised.kind, raised.operands], [empty, 'SNAPSHOT_EMPTY', [{ string: 'STOCK' }]]);
     assert.equal((await refusal(run(inTurn([200, {}], [422, { kind: 'data', message: 'ERROR: permission denied for table stock' }]).server))).message,
       'ERROR: permission denied for table stock');
-    assert.match((await refusal(run(inTurn([200, {}], new TypeError('fetch failed')).server))).message,
-      /^how the command ended is not known \(lite's server .* did not answer: fetch failed\): it may have landed\. The same command again lands nothing twice$/);
+    // no answer, something between them that gave up, and a server whose database was lost: the command may have landed
+    for (const [ended, why] of [[new TypeError('fetch failed'), "lite's server .* did not answer: fetch failed"],
+      [[504, {}], '.*504.*'], [[500, { kind: 'internal', message: 'the connection was lost' }], 'the connection was lost']] as const) {
+      const lost = await refusal(run(inTurn([200, {}], ended).server));
+      assert.equal(lost.kind, 'OUTCOME_UNKNOWN');
+      assert.match(lost.message, new RegExp(`^How the command ended is not known \\(${why}\\): it may have landed\\. The same command again lands nothing twice\\.$`));
+    }
+    assert.deepEqual([(await refusal(run(inTurn([200, {}], [503, { kind: 'busy', message: 'in use' }]).server))).message], ['in use']);
+    const other = await refusal(run(inTurn([200, {}], [200, { rows: [ROW], next: [{ name: 'feed::New', rows: [] }] }]).server));
+    assert.deepEqual([other.kind, /^The command landed\. What followed it is not known/.test(other.message)], ['OUTCOME_UNKNOWN', true]);
+    // a file larger than the server takes
+    assert.match((await refusal(run(inTurn([413, {}]).server))).message, /^lite's server takes no file as large as this one, of 1 MiB: its --max-body/);
     // a file that did not arrive: nothing ran
     assert.match((await refusal(run(inTurn(new TypeError('fetch failed')).server))).message, /^lite's server .* did not answer: fetch failed$/);
   });

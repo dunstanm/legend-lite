@@ -22,7 +22,7 @@ export interface HistoryHost extends ProjectHost {
 /** A deployment's commands as a page gives them, whichever database is behind them. */
 export interface DeploymentCommands {
   /** The command, all of it or none, then what follows it; `kept`, how long its database keeps what it wrote, where that
-   *  needs saying. */
+   *  needs saying. What it throws landed nothing, unless its `kind` is `OUTCOME_UNKNOWN`. */
   run(command: PageCommand): Promise<RunAnswer<CommandRows & { readonly kept?: string }>>;
 }
 
