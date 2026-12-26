@@ -169,6 +169,11 @@ MergeOperationIntegrationTest#aConstraintOverItsRows	measured 2026-12-24: LIST_F
 MergeOperationIntegrationTest#aConstraintOverWhatEverySetMaps	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
+PricingFitTest#aPointItsNodeDoesNotPlaceIsNamed	measured 2026-12-26: UNNEST reached a dialect without an unnest placement
+PricingFitTest#aQuoteTheFitCannotTakeIsRefusedByNameAndItsBlockIsNotFitted	measured 2026-12-26: UNNEST reached a dialect without an unnest placement
+PricingFitTest#aQuoteThatReadsACurveOfAnotherBlockIsNamed	measured 2026-12-26: UNNEST reached a dialect without an unnest placement
+PricingFitTest#curvesAreFittedToTheirQuotesARoundAStatement	measured 2026-12-26: UNNEST reached a dialect without an unnest placement
+PricingFitTest#itsSqlOnlyGetsShorter	measured 2026-12-26: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aCalendarsDaysFollowItsWeekendsAndItsHolidays	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aContractStillPaysWhatQuantLibSaysOnTheDaysItSays	measured 2026-12-24: UNNEST reached a dialect without an unnest placement

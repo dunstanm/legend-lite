@@ -197,7 +197,7 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
 | A spike at 100 unknowns in one block, by `recurse` | a fit in 21 to 26 ms; its inverse in 610 ms |
 | The library's fit by statements in core's test (`PricingFitTest`: 12 quotes, blocks of 4 and 8, three passes) | 7 s on DuckDB, 9 s on the embedded Postgres 16, all of it |
 | Its equations (12 contracts) read | 0.3 to 0.5 s on DuckDB, 0.8 to 1.0 s on Postgres |
-| The same equations under a `write` to a table, on DuckDB | 210 s and 29 million characters: a write lowers its rows without the step-sharing a read gets. So they are read, then written as rows (`WISH_LIST.md`, 10). **PR #688** fixes this (`Lowerer.lowerLean(TypedSpec)` shared by `lower(List)` and `writtenRows`; measured on the fit's working tables, row counts 1,307 and 882: DuckDB equations `210 s → 0.6 s` from 28.9 MB before, Postgres 16 equations `0.6 s`, Postgres 16 solver's terms `about 54 s → 3.3 s`, Postgres 16 solver's matrix `about 51 s → 7.0 s`) |
+| The same equations under a `write` to a table, on DuckDB | 210 s and 29 million characters: a write lowers its rows without the step-sharing a read gets. So they were first read, then written as rows (`WISH_LIST.md`, 10); with **PR #688** they are written straight from their query, which fixes this (`Lowerer.lowerLean(TypedSpec)` shared by `lower(List)` and `writtenRows`; measured on the fit's working tables, row counts 1,307 and 882: DuckDB equations `210 s → 0.6 s` from 28.9 MB before, Postgres 16 equations `0.6 s`, Postgres 16 solver's terms `about 54 s → 3.3 s`, Postgres 16 solver's matrix `about 51 s → 7.0 s`) |
 
 ## Currencies (added 2026-12-26; proposed, and built only as far as it says)
 

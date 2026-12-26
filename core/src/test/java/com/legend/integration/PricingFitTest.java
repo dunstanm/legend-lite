@@ -26,7 +26,6 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Curves fitted to what a market quotes (docs/designs/2026-12-23-curves-fitted-to-quotes.md), a round a statement: a quote's
  *  contract is stated once and dated from the market's day, the pricing library rolls it out as it does a trade, and the
@@ -34,6 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *  a euro overnight curve with the six-month curve whose swaps are discounted on it, and the three-month curve, each
  *  point of it set by a tenor basis swap: the three-month rate and a quoted spread against the six-month rate. The
  *  dollar block holds a second curve too, the euro's under dollar collateral, set by the points of FX swaps. */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class PricingFitTest {
     private static final String MODEL = "FIT";
     private static final String MARKETS = "['NOON']";
@@ -213,7 +213,6 @@ class PricingFitTest {
     void curvesAreFittedToTheirQuotesARoundAStatement() throws Exception {
         // a round is a query written to a table, and lite writes a query's rows on DuckDB, H2 and Postgres alone; the pricing
         // library's SQL is not H2's
-        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         try (Desk desk = new Desk(fitted(s -> s))) {
             desk.seedKnots();
             assertEquals(21, desk.knots().size(), "a point for each quote, dated from the market's day");
@@ -272,7 +271,6 @@ class PricingFitTest {
     /** What the fit cannot take is refused by name, and a block short of an equation is not fitted round it. */
     @Test
     void aQuoteTheFitCannotTakeIsRefusedByNameAndItsBlockIsNotFitted() throws Exception {
-        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         // the dollar five-year's fixed leg marked with a word that is not on the list, and both the euro overnight and
         // six-month curves draw a line between discount factors, whose logs do not add: every euro quote reads EUR_OIS,
         // and the 6M swaps and 3M basis swaps read both, checking that MM_FIT_PART keeps one refusal row per quote
@@ -310,7 +308,6 @@ class PricingFitTest {
     /** A node whose rule is not on the list has no point: it is named, and its curve is fitted to the quotes that have one. */
     @Test
     void aPointItsNodeDoesNotPlaceIsNamed() throws Exception {
-        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         String unplaced = fitted(s -> s.replace("MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,G2,TENOR,", "MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,G2,SWAP_END,"));
         try (Desk desk = new Desk(unplaced)) {
             desk.seedKnots();
@@ -325,7 +322,6 @@ class PricingFitTest {
     /** An equation reads the points of its own block alone: a quote whose contract reads a curve solved elsewhere is named. */
     @Test
     void aQuoteThatReadsACurveOfAnotherBlockIsNamed() throws Exception {
-        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         // the curve for euros under dollar collateral solved apart from the dollar and euro curves its quotes read
         String apart = fitted(s -> s.replace(",USD_SOFR,G2,TENOR,,TARGET+USNY,", ",USD_SOFR,APART,TENOR,,TARGET+USNY,"));
         try (Desk desk = new Desk(apart)) {
@@ -347,7 +343,6 @@ class PricingFitTest {
      */
     @Test
     void theGenericSolverTakesACustomResidualFunctionAndSurvivesTheProtocol() throws Exception {
-        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         String fullModel = model(LaneFloor.backend(), "");
         assertTrue(com.legend.door.Parse.documentJson(fullModel, false).contains("\"_type\":\"functionType\""),
                 "documentJson must emit lite's functionType shape");
@@ -385,7 +380,6 @@ class PricingFitTest {
     @Test
     void itsSqlOnlyGetsShorter() throws Exception {
         TestBackend backend = LaneFloor.backend();
-        assumeTrue(!backend.name().equals("h2"), "the pricing library's SQL is not H2's");
         String pins;
         try (InputStream in = PricingFitTest.class.getResourceAsStream("/pricing/sizes.tsv")) {
             pins = new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8);
