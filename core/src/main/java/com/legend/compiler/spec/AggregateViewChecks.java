@@ -3,7 +3,6 @@ package com.legend.compiler.spec;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.MappingExpansion;
-import com.legend.protocol.spec.LambdaFunction;
 
 /**
  * An AggregationAware set's views' specifications, typed as both upstream compilers type them (legend-engine's
@@ -20,10 +19,10 @@ final class AggregateViewChecks {
     /** Refuse the mapping's first specification the typer refuses, its refusal the mapping's, each judged on its own
      *  ({@link SpecCompiler#program}: one the check sets aside hides no other). */
     static void check(MappingExpansion record, SpecCompiler specs) {
-        for (LambdaFunction program : record.aggregateTypings()) {
+        for (MappingExpansion.Program program : record.aggregateTypings()) {
             specs.program(() -> {
                 try {
-                    specs.typeQueryBody(program);
+                    specs.typeProgram(program);
                 } catch (LegendCompileException e) {
                     throw ModelException.attributed(e, record.mappingFqn());
                 }
