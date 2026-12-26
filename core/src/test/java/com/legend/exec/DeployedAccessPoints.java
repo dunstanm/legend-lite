@@ -567,7 +567,7 @@ abstract class DeployedAccessPoints {
      *  {@link #columns}; groups with a count, a sum, an average, the least and the most; the trades told apart; a sort
      *  with a limit, by a day and by a venue that one trade has none of; a function of one argument; a member of a
      *  document a column holds; every column of a table with one more, none of them named; and two tables joined. */
-    private static Map<String, List<String>> read() {
+    static Map<String, List<String>> read() {
         Map<String, List<String>> out = new java.util.LinkedHashMap<>();
         out.put("each", new java.util.ArrayList<>(columns().keySet()));
         out.put("grouped", List.of("OK_TEXT", "N_TEXT", "SUM_TEXT", "MEAN_TEXT", "LEAST_TEXT", "MOST_TEXT"));
@@ -581,7 +581,7 @@ abstract class DeployedAccessPoints {
         return out;
     }
 
-    private static String points() {
+    static String points() {
         String trades = "#I{%1$s::Trades.TRADE}#->latest()";
         String text = "->extend(~[ID_TEXT: t|$t.ID->toOne()->toString()])->select(~[ID_TEXT])";
         return ("each: LH(|" + trades + "->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])->extend(~["
@@ -645,21 +645,19 @@ abstract class DeployedAccessPoints {
         Set<Object> read = new java.util.LinkedHashSet<>();
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
-        for (com.legend.sql.dialect.KeptForms forms : held) {
-            read.addAll(forms.functions());
-            read.addAll(forms.aggregates());
-            read.addAll(forms.kinds());
-            read.addAll(forms.casts());
-            read.addAll(forms.units());
-            read.addAll(forms.shapes());
-        }
-        Set<Object> named = new java.util.LinkedHashSet<>(may.functions());
-        named.addAll(may.aggregates());
-        named.addAll(may.kinds());
-        named.addAll(may.casts());
-        named.addAll(may.units());
-        named.addAll(may.shapes());
-        assertEquals(Set.of(), difference(named, read), "a form a view's text may hold that no stranger reads here");
+        held.forEach(forms -> read.addAll(all(forms)));
+        assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
+    }
+
+    /** Each form of {@code forms}. */
+    static Set<Object> all(com.legend.sql.dialect.KeptForms forms) {
+        Set<Object> out = new java.util.LinkedHashSet<>(forms.functions());
+        out.addAll(forms.aggregates());
+        out.addAll(forms.kinds());
+        out.addAll(forms.casts());
+        out.addAll(forms.units());
+        out.addAll(forms.shapes());
+        return out;
     }
 
     private static List<String> inOrder(List<String> rows) {
@@ -668,7 +666,7 @@ abstract class DeployedAccessPoints {
         return out;
     }
 
-    private static <T> Set<T> difference(Set<T> of, Set<T> less) {
+    static <T> Set<T> difference(Set<T> of, Set<T> less) {
         Set<T> out = new java.util.LinkedHashSet<>(of);
         out.removeAll(less);
         return out;
