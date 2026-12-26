@@ -502,6 +502,7 @@ node_test(
     name = "deployment_cases_test",
     size = "medium",
     data = [
+        "test/deployment-cases.ts",
         "test/fixtures/deployment-cases.json",
         "test/unplanned.ts",
         ":engine_client",
@@ -511,6 +512,31 @@ node_test(
     ],
     entry_point = "test/deployment-cases.test.ts",
     env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
+    wasm = True,
+)
+
+# the same on lite's warehouse, by its HTTP API (doors/warehouse-deployment.ts): the native server, as DataCube's
+# live_snap_test starts it
+node_test(
+    name = "warehouse_deployment_test",
+    size = "medium",
+    data = [
+        "test/deployment-cases.ts",
+        "test/fixtures/deployment-cases.json",
+        "test/planner.ts",
+        "test/unplanned.ts",
+        ":engine_client",
+        "//warehouse:duckdb_library",
+        "//warehouse:server_native",
+        "//warehouse:sqlapi_page_dir",
+    ],
+    entry_point = "test/warehouse-deployment.test.ts",
+    env = {
+        "DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)",
+        "SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)",
+        "WAREHOUSE_BINARY": "$(rlocationpath //warehouse:server_native)",
+        "WAREHOUSE_DUCKDB_LIBRARY": "$(rlocationpath //warehouse:duckdb_library)",
+    },
     wasm = True,
 )
 
@@ -964,6 +990,7 @@ test_suite(
         # two generated sources since 2026-11-15 (lite-raise.ts, #104's raise envelope): one diff test each, their suite
         ":update_generated_tests",
         ":warehouse_corpus_test",
+        ":warehouse_deployment_test",
     ],
 )
 guards_package()

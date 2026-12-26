@@ -707,7 +707,7 @@
   },
   {
    "key": "shard-09",
-   "title": "shard-09: datacube 16, ui 5, checks 4",
+   "title": "shard-09: datacube 16, ui 5, checks 5",
    "stage": "late",
    "noc": false,
    "est_s": 398,
@@ -722,7 +722,7 @@
    "lanes": {
     "datacube": 16,
     "ui": 5,
-    "checks": 4
+    "checks": 5
    },
    "targets": [
     "//datacube:config_test",
@@ -746,6 +746,7 @@
     "//query:build_test",
     "//studio:engine_test",
     "//studio:split_test",
+    "//tools/ci:heavy_groups_test",
     "//tools/deps:kerberos_closure_test",
     "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
     "//tools/guards:compile_only_test",
@@ -868,7 +869,7 @@
   },
   {
    "key": "shard-12",
-   "title": "shard-12: datacube 21, ui 7, checks 5",
+   "title": "shard-12: datacube 21, ui 7, checks 4",
    "stage": "late",
    "noc": false,
    "est_s": 341,
@@ -879,7 +880,7 @@
    "lanes": {
     "datacube": 21,
     "ui": 7,
-    "checks": 5
+    "checks": 4
    },
    "targets": [
     "//datacube:adhoc_query_test",
@@ -901,6 +902,7 @@
     "//datacube:warehouse_session_http_test",
     "//datacube:window_columns_test",
     "//engine-client:warehouse_corpus_test",
+    "//engine-client:warehouse_deployment_test",
     "//query-store:wasm_test",
     "//query:load_test",
     "//query:saved_queries_test",
@@ -909,7 +911,6 @@
     "//studio:rename_test",
     "//studio:run_test",
     "//studio:tools_build_test",
-    "//tools/ci:heavy_groups_test",
     "//tools/deps:query_store_page_closure_test",
     "//tools/deps:wasm_planner_closure_test",
     "//wasm:product_module_test",
@@ -1022,6 +1023,7 @@
     "//duckdb:duckdb_test",
     "//python:bindings_test",
     "//python:deployment_postgres_test",
+    "//python:deployment_snowflake_test",
     "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
@@ -1802,6 +1804,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//engine-client:warehouse_deployment_test",
    "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",
@@ -1833,6 +1836,7 @@
    "//duckdb:duckdb_test",
    "//python:bindings_test",
    "//python:deployment_postgres_test",
+   "//python:deployment_snowflake_test",
    "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",

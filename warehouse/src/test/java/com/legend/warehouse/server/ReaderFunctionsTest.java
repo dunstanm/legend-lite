@@ -77,7 +77,7 @@ class ReaderFunctionsTest {
         DuckLibrary.load(Runfile.property("warehouse.duckdb.library"));
         // as the server reads them: its system database, locked down (WarehouseServer)
         db = Database.open(null);
-        db.lockDown(null);
+        db.lockDown();
         conn = db.connect(Statements.SERVER);
     }
 

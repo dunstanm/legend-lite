@@ -240,11 +240,9 @@ public final class Boundary {
     public static String fileLines(String request, java.io.InputStream bytes) {
         com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
         only(in, "a file's lines", "databaseType", "name", "format");
-        com.legend.json.Json.Obj format = in.getObj("format");
-        only(format, "a file's format", "_type", "delimiter", "quote", "escape", "header", "skipped");
         java.io.InputStream checked = com.legend.executionplan.CsvAsWritten.readBy(
                 com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.named(in.getString("databaseType"))),
-                in.getString("name"), com.legend.executionplan.PlanJson.formatOf(format), bytes);
+                in.getString("name"), fileFormat(in), bytes);
         if (checked != bytes) {
             byte[] passed = new byte[1 << 16];
             try {
@@ -256,6 +254,37 @@ public final class Boundary {
             }
         }
         return "";
+    }
+
+    /** The {@code format} a request says a file is in, as a plan writes it. */
+    private static com.legend.executionplan.DataRef.Format fileFormat(com.legend.json.Json.Obj in) {
+        com.legend.json.Json.Obj format = in.getObj("format");
+        only(format, "a file's format", "_type", "delimiter", "quote", "escape", "header", "skipped");
+        return com.legend.executionplan.PlanJson.formatOf(format);
+    }
+
+    /**
+     * WHERE A LARGE CSV FILE IS CUT, as Java's runner cuts one for a database that reads many files at once, each on one
+     * processor ({@link com.legend.executionplan.CsvParts}; docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step
+     * 9), for Python's runner to send its parts: {@code request} is {@code {"format"}}, the file's as its plan says it, and
+     * {@code file} is read here. {@code {"top", "parts"}} out: how many bytes of the file's top each part after the first
+     * begins with, and each part's first byte, its end, and how many of the file's lines its own come after. Nothing is
+     * planned here.
+     */
+    public static String fileParts(String request, java.nio.file.Path file) {
+        com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
+        only(in, "a file's parts", "format");
+        if (!(fileFormat(in) instanceof com.legend.executionplan.DataRef.Csv csv)) {
+            throw new IllegalArgumentException("a file that is no CSV's is not cut");
+        }
+        try (com.legend.executionplan.CsvParts parts = com.legend.executionplan.CsvParts.of(file, csv)) {
+            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+            out.put("top", parts.top());
+            out.put("parts", parts.all().stream().map(p -> java.util.List.of(p.from(), p.to(), p.after())).toList());
+            return com.legend.json.Json.toCompact(out);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /**

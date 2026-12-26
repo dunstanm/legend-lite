@@ -1,0 +1,124 @@
+// A page's runner of a deployment's commands on lite's warehouse (doors/warehouse-deployment.ts;
+// docs/designs/2026-12-25-load-and-refresh-from-anywhere.md), on the native server itself: the runners' shared cases
+// (deployment-cases.ts), each on a catalog of its own, and what is a warehouse's own.
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { runfileDirUrl, runfileFromEnv } from '../../tools/js/runfiles.mts';
+import { commandOnWarehouse, runOnWarehouse } from '../src/doors/warehouse-deployment.ts';
+import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
+import type { PlanRows } from '../src/plan-runner.ts';
+import { BINDING_OPTIONS, signIn, WarehouseBinding, WarehouseEngine, type SqlApiModule } from '../src/warehouse.ts';
+import { DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
+import { loadPlanner } from './planner.ts';
+import { asTest, unplanned } from './unplanned.ts';
+
+const CATALOGS = Array.from({ length: 16 }, (_, n) => `lake${n}`);
+const data = mkdtempSync(join(process.env.TEST_TMPDIR ?? tmpdir(), 'warehouse-deployment-'));
+const server = spawn(runfileFromEnv('WAREHOUSE_BINARY'), ['--port', '0', '--data', data, ...CATALOGS.flatMap((c) => ['--catalog', c]),
+  '--user', 'alice:alice-pw', '--user', 'rita:rita-pw', '--owner', 'alice', '--duckdb-library', runfileFromEnv('WAREHOUSE_DUCKDB_LIBRARY')],
+{ stdio: ['ignore', 'ignore', 'pipe'] });
+const stopped = new Promise((done) => { server.once('exit', done); });
+let url: string;
+let binding: WarehouseBinding;
+let planner: WasmGrammar;
+
+before(async () => {
+  let said = '';
+  url = await new Promise((done, fail) => {
+    server.stderr.on('data', (b) => {
+      said += String(b);
+      const port = /listening on 127\.0\.0\.1:(\d+)/.exec(said);
+      if (port) done(`http://127.0.0.1:${port[1]}`);
+    });
+    server.on('error', fail);
+    server.on('exit', (code) => { fail(new Error(`the warehouse exited (${code}): ${said}`)); });
+  });
+  const dir = runfileDirUrl('SQLAPI_PAGE');
+  const runtime = await import(new URL('wasm-gc-module-runtime.js', dir).href) as { load(src: string, options?: unknown): Promise<SqlApiModule> };
+  binding = new WarehouseBinding(await runtime.load(fileURLToPath(new URL('classes.wasm', dir)), BINDING_OPTIONS));
+  planner = await loadPlanner();
+});
+
+after(async () => {
+  server.kill();
+  await stopped;
+});
+
+let taken = 0;
+/** A catalog nothing has written to. */
+const empty = (): string => CATALOGS[taken++]!;
+
+const as = async (user: string, catalog: string): Promise<WarehouseEngine> =>
+  new WarehouseEngine(binding, await signIn(binding, url, user, `${user}-pw`), catalog, 'DuckDB');
+
+async function rows(on: WarehouseEngine, sql: string): Promise<unknown[][]> {
+  const t = await asTest(on).run(unplanned(sql), 0);
+  return Array.from({ length: t.rowCount }, (_, r) => t.columns.map((c) => c.values[r]));
+}
+
+/** What the server keeps of the files it was sent. */
+const kept = (): string[] => readdirSync(join(data, 'sent'));
+
+sharedCases("the page's runner on lite's warehouse", () => planner, async () => {
+  const on = await as('alice', empty());
+  return {
+    command: (deployment, command) => commandOnWarehouse(on, planner, MODEL, deployment, command),
+    run: (plan, files) => runOnWarehouse(on, planner, plan, files),
+    rows: (sql) => rows(on, sql),
+    kept,
+  };
+});
+
+describe("a deployment's commands on lite's warehouse", () => {
+  it('lands every one of the loads that come at once, each from a session of its own', async () => {
+    const catalog = empty();
+    await commandOnWarehouse(await as('alice', catalog), planner, MODEL, DEPLOYMENT, trades(TWO));
+    const landed = await Promise.all([1, 2, 3, 4].map(async (n) =>
+      (await commandOnWarehouse(await as('alice', catalog), planner, MODEL, DEPLOYMENT, trades(`ID,SYMBOL,QTY,PX,AT\nn${n},AAPL,1,,\n`))).rows[0]![1]));
+    assert.deepEqual(landed.toSorted(), [2, 3, 4, 5]);
+    assert.deepEqual(kept(), []);
+  });
+
+  it('refuses a reader, and says why', async () => {
+    const catalog = empty();
+    const reader = await as('rita', catalog);
+    await assert.rejects(commandOnWarehouse(reader, planner, MODEL, DEPLOYMENT, trades(TWO)), /only an owner may send a file/);
+    await assert.rejects(commandOnWarehouse(reader, planner, MODEL, DEPLOYMENT, { deploy: {} }), /not allowed|only|may not/);
+    assert.deepEqual(await rows(await as('alice', catalog), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);
+  });
+
+  it('says that a load may have landed where the answer to its COMMIT is lost, and not where an earlier one is', async () => {
+    const on = await as('alice', empty());
+    const load = (): Promise<PlanRows> => commandOnWarehouse(on, planner, MODEL, DEPLOYMENT, trades(TWO));
+    /** `run`, the answer to the statement that has `words` in it lost: on its way, or `cut` while it is read. */
+    const losing = async (words: string, run: () => Promise<unknown>, cut = false): Promise<void> => {
+      const fetch = globalThis.fetch;
+      globalThis.fetch = async (to, init) => {
+        const answer = await fetch(to, init);
+        if (typeof init?.body !== 'string' || !init.body.includes(words)) return answer;
+        if (!cut) throw new TypeError('fetch failed');
+        return new Response(new ReadableStream({ start: (c) => { c.error(new TypeError('terminated')); } }), { status: answer.status });
+      };
+      try {
+        await run();
+      } finally {
+        globalThis.fetch = fetch;
+      }
+    };
+    await losing('read_csv', () => assert.rejects(load(), (e: Error) => {
+      assert.match(e.message, /^the file 'trades\.csv': cannot reach the warehouse at .* — fetch failed$/);
+      return true;
+    }));
+    const unknown = /^Error: how the command ended is not known \(cannot reach the warehouse at .*\): it may have landed\. The same command again lands nothing twice$/;
+    await losing('COMMIT', () => assert.rejects(load(), unknown));
+    await losing('COMMIT', () => assert.rejects(load(), unknown), true);
+    assert.deepEqual((await load()).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);
+  });
+});
