@@ -5,9 +5,9 @@
 const RECORD = 'batch_metadata';
 
 /** That `table`, which the database says it lacks, holds nothing yet, where `deployment` is what lands it (`lands`, its
- *  datasets and views); undefined where it does not. No `table`: it lacks the schema they are made in. */
-export function nothingLanded(table: string | undefined, deployment: string, lands: readonly { readonly of: string; readonly name: string }[]): string | undefined {
-  const lacks = table === undefined || table.toLowerCase() === RECORD ? [deployment]
+ *  datasets and views); undefined where it does not. */
+export function nothingLanded(table: string, deployment: string, lands: readonly { readonly of: string; readonly name: string }[]): string | undefined {
+  const lacks = table.toLowerCase() === RECORD ? [deployment]
     : lands.filter((t) => t.name.toLowerCase() === table.toLowerCase()).map((t) => `${t.of}.${t.name}`);
   return lacks.length === 0 ? undefined : `${lacks.join(' or ')} holds nothing yet: no load or refresh of ${deployment} has landed in it.`;
 }

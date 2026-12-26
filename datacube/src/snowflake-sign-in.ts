@@ -3,26 +3,27 @@
 // person. It is in this tab's memory and nowhere else, so a reload asks again.
 
 import type { SnowflakePerson, SnowflakeToken } from '../../engine-client/src/doors/snowflake.ts';
-
-/** What a person who gives no token is told. */
-export const NOT_SIGNED_IN = 'You are not signed in to Snowflake. The next query asks for your token again.';
+import { NotSignedIn } from '../../engine-client/src/warehouse-session.ts';
 
 /** The person at this page, their tokens asked for once an account and again where Snowflake refuses one: every query that
- *  waits takes the one answer. */
+ *  waits takes the one answer, and where that is none, a page is told how to ask again. */
 export function snowflakePerson(service: string | undefined, ask: (account: string, why?: string) => Promise<SnowflakeToken> = pasted): SnowflakePerson {
   const held = new Map<string, { readonly given: Promise<SnowflakeToken>; token?: string }>();
-  return {
+  const person: SnowflakePerson = {
     signIn: ({ account, refused }) => {
       const has = held.get(account);
       if (has !== undefined && (refused === undefined || has.token !== refused.token)) return has.given;
       const now: { readonly given: Promise<SnowflakeToken>; token?: string } = {
-        given: service === undefined ? ask(account, refused?.why) : served(service, account),
+        given: (service === undefined ? ask(account, refused?.why) : served(service, account)).catch((e: unknown) => {
+          throw new NotSignedIn(e instanceof Error ? e.message : String(e), 'Snowflake', () => person.signIn({ account }), e);
+        }),
       };
       held.set(account, now);
       now.given.then(({ token }) => { now.token = token; }, () => { if (held.get(account) === now) held.delete(account); });
       return now.given;
     },
   };
+  return person;
 }
 
 /** The token that the company's `service` gives for the person whose browser asks, as OAuth writes one (`access_token`). */
@@ -53,6 +54,9 @@ function pasted(account: string, why?: string): Promise<SnowflakeToken> {
     return e;
   };
   return new Promise((given, not) => {
+    // it is on top of every other window, some of which close by Escape as soon as they hear of it
+    const itsOwn = (e: KeyboardEvent): void => { if (e.key === 'Escape') e.stopPropagation(); };
+    window.addEventListener('keydown', itsOwn, true);
     const dialog = put('dialog', 'dc-picker dc-app-floating', doc.body);
     dialog.style.cssText = 'width: fit-content; height: fit-content; padding: 16px 20px';
     dialog.setAttribute('aria-label', 'Sign in to Snowflake');
@@ -79,8 +83,9 @@ function pasted(account: string, why?: string): Promise<SnowflakeToken> {
     });
     // Escape closes it too; a token given by then stays given
     dialog.addEventListener('close', () => {
+      window.removeEventListener('keydown', itsOwn, true);
       dialog.remove();
-      not(new Error(NOT_SIGNED_IN));
+      not(new Error('You are not signed in to Snowflake.'));
     });
     dialog.showModal();
   });

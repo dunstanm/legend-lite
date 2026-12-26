@@ -256,19 +256,18 @@ try {
   said.check('a deployment that the page has no road to says why where a person chooses', true);
 
   if (stand) {
-    // A TOKEN THAT HAS ENDED, and nobody signs in: the grid keeps its rows, and the next click asks again
+    // A TOKEN THAT HAS ENDED, and nobody signs in: the grid keeps its rows, and offers to sign in
     stand.tokens.clear();
     await one.click(trades, { kind: 'group', rows: [] });
     await signIn(one, undefined, 'ended', 'did not take the last one');
-    await one.until(() => one.page.evaluate(() => document.body.innerText.includes('You are not signed in to Snowflake')), 'saying so');
+    const offered = one.page.getByRole('button', { name: 'Sign in to Snowflake' });
+    await offered.waitFor();
     await one.page.screenshot({ path: outPath('not-signed-in.png') });
     said.check('the grid keeps its rows', (await one.rowsOf(trades, ['DESK'])).length <= 6);
-    const alert = one.page.locator('.dc-alert');
-    while (await alert.count() > 0) await alert.last().getByRole('button', { name: 'OK' }).click();
     stand.tokens.add('another');
-    await one.click(trades, { kind: 'group', rows: [] });
+    await offered.click();
     await signIn(one, 'another', 'ended-again');
-    said.check('a new token goes on', (await one.until(async () => { const r = await one.rowsOf(trades, ['ID']); return r?.length === 1000 && r; }, 'the rows back')).length === 1000);
+    said.check('signed in there, what failed runs again', (await one.until(async () => { const r = await one.rowsOf(trades, ['ID']); return r?.length === 1000 && r; }, 'the rows back')).length === 1000);
 
     // A QUERY THE GRID HAS MOVED ON FROM is stopped
     stand.held = true;
@@ -279,6 +278,14 @@ try {
     await one.click(trades, { kind: 'clickSort', column: 'PRICE', first: 'desc', chained: false });
     await one.until(() => stand.asked.includes('POST cancel'), 'stopped');
     said.check('a query that the grid has moved on from is stopped', true);
+
+    // ESCAPE closes the window that asks for a token, and not the one beneath it
+    stand.tokens.clear();
+    same('a command with nobody signed in lands nothing, and says so', await one.asked('Refresh…', async (button) => {
+      await button('Refresh').click();
+      await one.window.filter({ hasText: 'did not take the last one' }).waitFor();
+      await one.page.keyboard.press('Escape');
+    }), ['Nothing landed: You are not signed in to Snowflake.']);
   }
 } catch (e) {
   said.check('the page did what a person asks of it', false, shown(e instanceof Error ? e.stack : String(e)));

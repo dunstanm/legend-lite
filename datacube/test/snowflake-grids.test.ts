@@ -76,11 +76,13 @@ describe("a grid's rows straight from Snowflake", () => {
     const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
     const query = await module.parse('|#I{desk::Trades.TRADE}#->select(~[ID])');
     answers = [json({ access_token: 'given' })];
-    for (const [lacks, holds] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE'], ["Schema 'LAKE.DESK'", 'desk::OnCloud']]) {
+    for (const [lacks, says] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE holds nothing yet: no load or refresh of desk::OnCloud has landed in it.'],
+      // the first load of one group of its ingests makes it: another may have landed
+      ["Schema 'LAKE.DESK'", 'No load or refresh of desk::OnCloud has landed in the schema LAKE.DESK yet.']]) {
       const said = `SQL compilation error:\n${lacks} does not exist or not authorized. Your primary role R must have a privilege.`;
       answers.push(json({ code: '002003', message: said }, 422));
       await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure',
-        message: `${holds} holds nothing yet: no load or refresh of desk::OnCloud has landed in it. Or you may not read it. Snowflake says: ${said}` });
+        message: `${says} Or you may not read it. Snowflake says: ${said}` });
     }
     // another table's is Snowflake's own words
     answers.push(json({ code: '002003', message: "SQL compilation error:\nObject 'LAKE.DESK.OTHER' does not exist or not authorized." }, 422));
