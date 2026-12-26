@@ -285,5 +285,7 @@ try {
   await browser.close();
   await close();
   await run(`DROP SCHEMA ${OWN} CASCADE`);
+  // where a deploy makes its product's functions
+  if (onAccount) await run(`DROP SCHEMA IF EXISTS ${OWN}__DESK CASCADE`);
 }
 said.done();
