@@ -107,10 +107,12 @@ server for that, as every page that uses tickets is.
 ### Choice 2: 2.4 seconds a click on Snowflake, or 1.0
 
 Lite sets fourteen of the session's settings before each query, since a company's own could change an answer.
-Snowflake's API has no session, so they go with every query, and take more than half of each click (measured below). I
-recommend a last step that sends a query alone where no setting can change its answer. Lite writes the views it deploys
-that way already, each form of SQL held to a check on the account; a grid's queries need some forms more. **Downside:**
-it is the longest step, and it touches how lite writes SQL for Snowflake. Without it all the rest works, slower.
+Snowflake's API has no session, so they go with every query, and take about half of each click (measured below). I
+recommend a last step that does without them. The request itself can carry five of the fourteen: the time zone, how a day,
+a time and a date-time are written, and the count of statements. Lite's plan says which of the other nine its own SQL
+depends on, and a query that depends on none is sent alone. No SQL is written differently. **Downside:** the plan has to be
+right about the nine, so each is held to a check on the account; and a query that does depend on one stays at 2.4
+seconds. Without the step all the rest works, slower.
 
 ## Tried by hand, 2026-12-26
 
@@ -123,6 +125,8 @@ again.
 | An access point through its deployment, and a class through its data space, on both | open; sorted, filtered, grouped, pivoted |
 | Postgres in Firefox, signed in by ticket as alice and as bob | alice's three regions and bob's one; no session left behind |
 | A click on Snowflake, the middle of 18, no query asked before | 2.4 s; 1.0 s without the settings. Opening: 3.3 s and 2.1 s |
+| The queries of the same clicks, sent as choice 2's step would, with no page around them | 0.9 s a click, and 1.6 s with the settings before them; one that is waited for this way can still be stopped |
+| Which of the fourteen settings a request can carry | five, and they hold in its query; the other nine are refused |
 | A click on Postgres, nine of them once | 0.8 s for rows; 2.9 to 5.0 s for groups, nearly all of it Postgres counting |
 | What lite itself adds to a query on Postgres, sign-in and planning | 24 ms with a small model, 0.2 s with one of 2.3 MB |
 | Every row of the million, as a grid alone on its page asks today | Snowflake: 24 s, and again at each sort. Postgres, by lite's server and no page: 3.8 s |
