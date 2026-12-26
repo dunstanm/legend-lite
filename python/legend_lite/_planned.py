@@ -503,8 +503,8 @@ class _NoRows:
 
 
 class Postgres(Database):
-    """A session of a deployment's command on a Postgres server: a psycopg connection its caller opened, as whoever runs
-    the command. Its transaction is the driver's own, begun with the first statement, and a file's bytes follow the
+    """A session of a deployment's command, or of a query, on a Postgres server: a psycopg connection its caller opened, as
+    whoever runs it. Its transaction is the driver's own, begun with the first statement, and a file's bytes follow the
     statement that takes them."""
 
     __slots__ = ()
@@ -526,10 +526,14 @@ class Postgres(Database):
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
         from psycopg.rows import tuple_row
+        from psycopg.types.string import TextLoader
 
         if params:
-            raise NotPlanned("a command's statement on Postgres takes no value: its plan writes each")
+            raise NotPlanned("a statement on Postgres takes no value from Python: its plan writes each")
         cursor = self._con.cursor(row_factory=tuple_row)
+        # a document is its text, as on every other database, whatever the connection makes of one
+        for document in ("json", "jsonb"):
+            cursor.adapters.register_loader(document, TextLoader)
         cursor.execute(sql)
         return cursor if cursor.description is not None else _NoRows()
 
@@ -547,9 +551,9 @@ class SnowflakeRefused(RuntimeError):
 
 
 class Snowflake(Database):
-    """A session of a deployment's command on a Snowflake account: a connection of Snowflake's own connector, which its caller
-    opened, as whoever runs the command. The transaction is the plan's own, inside its text, and a file's bytes go to the
-    stage its plan names, a large CSV file in parts, several at a time: a warehouse reads as many files at once as it has
+    """A session of a deployment's command, or of a query, on a Snowflake account: a connection of Snowflake's own connector,
+    which its caller opened, as whoever runs it. The transaction is the plan's own, inside its text, and a file's bytes go to
+    the stage its plan names, a large CSV file in parts, several at a time: a warehouse reads as many files at once as it has
     processors. ``cut``: where a file is cut, given its format and its path (``compiler.file_parts``)."""
 
     __slots__ = ("_cut",)
@@ -577,7 +581,7 @@ class Snowflake(Database):
         from snowflake.connector.cursor import SnowflakeCursor  # where every version of it has the name
 
         if params:
-            raise NotPlanned("a command's statement on Snowflake takes no value: its plan writes each")
+            raise NotPlanned("a statement on Snowflake takes no value from Python: its plan writes each")
         cursor = self._con.cursor(SnowflakeCursor)
         try:
             cursor.execute(sql)
@@ -628,7 +632,7 @@ class Snowflake(Database):
             self._con.cursor().upload_stream(sent, to)
 
 
-def connect(path: str | None = None) -> Database:
+def connect(path: str | None = None, *, read_only: bool = False) -> Database:
     """A database of the host's own (duckdb-python's, in memory unless ``path``), held as a :class:`Database`, opened
     as the Java binding opens one (``DuckDatabase.FIXED_SETTINGS``): a new file, its own or one it attaches, is written
     in DuckDB 1's storage format (version 64, which legend-engine's DuckDB and a user's DuckDB 1 read; DuckDB 2.0.1's
@@ -636,10 +640,10 @@ def connect(path: str | None = None) -> Database:
     term"); and DuckDB 2.0.1's ``projection_pullup`` optimizer is off, which loses rows of a query lite writes (the
     user, 2026-12-20: "Use the flag for cypher since that is a bug"), set as the database opens: DuckDB holds it for
     the whole database (docs/designs/2026-12-20-duckdb-2.md, J). A connection a person hands :class:`Frames` keeps
-    the settings they opened it with."""
+    the settings they opened it with. ``read_only``: a file that is there, to be read alone."""
     import duckdb
 
-    return Database(duckdb.connect(":memory:" if path is None else path, config=FIXED_SETTINGS))
+    return Database(duckdb.connect(":memory:" if path is None else path, read_only=read_only, config=FIXED_SETTINGS))
 
 
 FIXED_SETTINGS = {"storage_compatibility_version": "v0.10.2", "disabled_optimizers": "projection_pullup"}

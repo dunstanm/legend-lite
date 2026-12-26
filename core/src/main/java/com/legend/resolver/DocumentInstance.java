@@ -35,8 +35,8 @@ final class DocumentInstance {
     static TypedSpec notWhole(TypedSpec read, String property) {
         if (folded(read) instanceof TypedNewInstance instance && is(instance)) {
             throw new NotImplementedException(CatalogFeature.BINDING,
-                    "'" + SyntheticHeads.realHead(property) + "' is read through a Binding:"
-                    + " reading it whole, or whether it is there, is not supported yet -- read one of its properties");
+                    "'" + SyntheticHeads.realHead(property) + "' used as a whole value is read through a Binding:"
+                    + " that, or whether it is there, is not supported yet -- read one of its properties");
         }
         return read;
     }
