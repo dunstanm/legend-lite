@@ -1074,7 +1074,7 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
       const count = countName(s);
       if (count !== undefined) foreseen.set(count, { _type: 'none' });
     }
-    if (session.alone && sent.length > 1) throw new PlanRefusal("a query that writes is several statements of one session, and lite's warehouse takes each by itself");
+    if (session.alone && sent.length > 1) throw new PlanRefusal("this query is several statements that need one session, as one that writes is, and lite's warehouse takes each by itself");
     const changes = steps.some((s) => s._type === 'update' || s._type === 'effect' || isLoad(s)) && o.joined !== true;
     // the target's session statements: run by `establish` on a session established for it, else here
     if (o.established !== true && !session.alone) for (const statement of required(t.session, "its target's session")) await session.run(fromPlan(statement), []);

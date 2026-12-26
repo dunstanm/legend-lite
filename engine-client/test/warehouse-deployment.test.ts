@@ -97,7 +97,7 @@ describe("a query on lite's warehouse, as its owner and as a reader", () => {
     const write = '{n: Integer[1]|#>{values::DB.T}#->filter(r|$r.id > $n)->write(#>{values::DB.T}#)}';
     const model = modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;').replace('values::DB ( )', 'values::DB ( Table T ( id INTEGER PRIMARY KEY ) )');
     await assert.rejects(async () => runsOnWarehouse(await as('alice', CATALOGS[0]!), planner).queryRun(model, await planner.queryParse(write), runtime, { n: 1 }),
-      { message: "a query that writes is several statements of one session, and lite's warehouse takes each by itself" });
+      { message: "this query is several statements that need one session, as one that writes is, and lite's warehouse takes each by itself" });
   });
 });
 
