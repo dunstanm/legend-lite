@@ -1198,6 +1198,8 @@ own_corpus.rejected:src/test/java/com/legend/server/CreateClassServiceTest.java	
 
 own_corpus.rejected:src/test/java/com/legend/server/CreateClassTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/server/KerberosDataCubePostgresTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/ModelTextInjectionFuzzTest.java	2

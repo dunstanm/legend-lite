@@ -9,11 +9,8 @@ import { describe, it } from 'node:test';
 import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
 import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
 import type { Roads } from '../src/app/services.ts';
-import type { LitePlanner } from '../src/lite-planner.ts';
 import { roadTo, whereRuns } from '../src/roads.ts';
 import { RuntimeEngines } from '../src/runtime-engines.ts';
-import * as serverGrids from '../src/server-grids.ts';
-import { lambda, lit } from '../../pure-protocol/src/index.ts';
 
 const connection = (name: string, value: unknown): unknown => ({ _type: 'connection', package: 'p', name, connectionValue: value });
 const relational = (databaseType: string, spec: unknown, auth: unknown = { _type: 'test' }): unknown =>
@@ -186,40 +183,8 @@ describe('the road to a database outside the page', () => {
     assert.match(whereRuns(model, road({}))('p::OnServer').why ?? '', /^Postgres is not reached from this page/);
   });
 
-  it("asks lite's server the query and its model, and types the rows by the page's plan", async () => {
-    const asked: { url: string; body: unknown }[] = [];
-    const answers = [
-      () => new Response('{"kind":"connection","message":"alice@LITE.TEST was not handed on"}', { status: 403 }),
-      () => { throw new TypeError('fetch failed'); },
-    ];
-    const was = globalThis.fetch;
-    globalThis.fetch = (async (url: string, init: RequestInit) => {
-      asked.push({ url, body: JSON.parse(String(init.body)) });
-      return answers.shift()!();
-    }) as typeof fetch;
-    try {
-      const planner = {
-        plan: async () => ({ sql: 'SELECT 1', columns: [{ name: 'n', type: 'Integer' }] }), sent: (q: unknown) => q,
-      };
-      const module = { withModel: () => planner } as unknown as LitePlanner;
-      const engines = await new RuntimeEngines({
-        module, vault: {}, served: new Map(), deephaven: () => Promise.reject(new Error('none')), histories: () => Promise.reject(new Error('none')),
-        roads: road({ legendLite: `${lite}/` }), server: async () => serverGrids,
-      }).read(model);
-      const rows = engines.rows('the model', 'p::OnServer');
-      assert.ok(rows?.runner && rows.capped);
-      assert.equal(engines.rows('the model', 'p::Asks')?.runner !== undefined, true);
-      assert.throws(() => engines.rows('the model', 'p::Both'), /binds a Postgres database beside another: s::DB on Postgres, s::Other on DuckDB/);
-      const query = lambda([], lit.integer(1));
-      const refused = (reason: RegExp): Promise<void> => assert.rejects(rows.runner!.host.planAndRun(query, 0),
-        (e: Error & { sql?: string }) => reason.test(e.message) && e.name === 'QueryFailure' && e.sql === 'SELECT 1');
-      await refused(/alice@LITE\.TEST was not handed on/);
-      await refused(/^lite's server at http:\/\/lite\.example\/api did not answer: fetch failed$/);
-      assert.equal(asked[0]!.url, `${lite}/api/lite/v1/query/run`);
-      const { model: sent, runtime: at, format } = asked[0]!.body as Record<string, unknown>;
-      assert.deepEqual([sent, at, format], ['the model', 'p::OnServer', 'arrow']);
-    } finally {
-      globalThis.fetch = was;
-    }
+  it('refuses a runtime that binds one beside another database', () => {
+    const both = runtimesOf(model).get('p::Both');
+    assert.ok(both instanceof Error && /binds a Postgres database beside another: s::DB on Postgres, s::Other on DuckDB/.test(both.message));
   });
 });
