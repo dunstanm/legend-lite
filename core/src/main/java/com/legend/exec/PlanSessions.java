@@ -162,7 +162,8 @@ public final class PlanSessions {
         try {
             refused = caller.refusedAt(connector.callerService(d.connection()));
         } catch (java.io.IOException e) {
-            throw RaisedErrors.connectionError(new java.sql.SQLException(opens + e.getMessage(), "08001", e));
+            String said = opens + e.getMessage();
+            throw com.legend.error.DataError.database(com.legend.error.ErrorKind.CONNECTION_ERROR, null, said, said, e);
         }
         if (refused != null) {
             throw new com.legend.error.NotSignedIn(opens + refused, true);

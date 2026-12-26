@@ -111,7 +111,10 @@ views, functions and row policies need no change. A person who does hand their t
 never to be acted for: `403`, naming the person, the service asked for and the list to put it on. The driver says only
 that the connection could not be set up, so the server asks for the ticket itself before the database is reached: 24.1 ms
 a request in all, and 24.3 for a ticket handed on (medians of 40). A login server that is down, or knows no such database,
-is not a refusal: the run fails as a connection that could not be opened (`500`), in its words. A server that cannot sign in with its
+is not a refusal: the run fails as a connection that could not be opened (`500`), in its words. One that takes the
+call and never answers holds a request of either kind for 91 seconds (tried by hand, 2026-12-26), which then fails so:
+Java asks three times and waits 30 seconds each, unless the company's `krb5.conf` says less (`kdc_timeout`,
+`max_retries`). A server that cannot sign in with its
 name and key does not start; a running one signs in again when half its ticket's life is over. The session
 is opened with that one person's right and no other, so it can never open as lite's own account.
 

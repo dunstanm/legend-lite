@@ -143,8 +143,8 @@ final class KerberosKey {
                     has = signedInNow();
                     held.set(has);
                 } catch (LoginException e) {
-                    System.err.println("ERROR: --kerberos-principal " + principal + " is not signed in again: "
-                            + e.getMessage());
+                    System.getLogger(Transport.REQUESTS).log(System.Logger.Level.ERROR, "--kerberos-principal " + principal
+                            + " is not signed in again: " + e.getMessage());
                 }
             }
             return now < has.ends() ? has.subject() : null;
