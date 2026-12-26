@@ -788,7 +788,7 @@ try {
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
       histories: () => Promise.reject(new Error('no history here')),
-      roads: { legendLite: '', warehouse: '', by: {} },
+      roads: { legendLite: '', warehouse: '', by: {}, signIn: {} },
       warehouse: { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } },
     });
     const routed = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');
@@ -857,7 +857,7 @@ try {
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
       histories: () => Promise.reject(new Error('no history here')),
-      roads: { legendLite: '', warehouse: '', by: {} },
+      roads: { legendLite: '', warehouse: '', by: {}, signIn: {} },
       warehouse: { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } },
     });
     const rows = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');

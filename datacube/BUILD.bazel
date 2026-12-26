@@ -746,6 +746,8 @@ _WASM_TESTS = [
     "saved-queries",
     # what a project offers a grid: a data space's classes and a deployment's tables, each planned where it runs
     "project-sources",
+    # a grid's rows straight from Snowflake: its queries planned for the account the model names
+    "snowflake-grids",
     # the value list's question and a date range's ends, as the compiler prints them (docs/DATACUBE_BI_EXCEL_PARITY_2026_10_24.md P2)
     "value-filter",
     # a page's model: classes over relation functions, related by a ModelJoin (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11)
@@ -3012,12 +3014,59 @@ browser_test(
     size = "large",
     data = _HARNESS_HELPERS + [
         "demo/index.html",
+        "test/page-driver.mjs",
         ":node_modules/playwright",
         ":site",
         ":src",
     ],
     entry_point = "test/history/history.mjs",
     env = _SITE_ENV,
+)
+
+# DATACUBE ON SNOWFLAKE WITH NO SERVER OF LITE'S (test/snowflake/snowflake.mjs), over a stand-in for its HTTPS API
+browser_test(
+    name = "browser_snowflake_test",
+    size = "large",
+    data = _HARNESS_HELPERS + [
+        "demo/index.html",
+        "test/host/node.ts",
+        "test/page-driver.mjs",
+        "test/snowflake/stand-in.mjs",
+        ":node_modules/playwright",
+        ":site",
+        ":src",
+        "//engine-client:duckdb_extensions",
+        "//engine-client:node_database",
+    ],
+    entry_point = "test/snowflake/snowflake.mjs",
+    env = _SITE_ENV | {"DUCKDB_EXTENSIONS": "$(rlocationpaths //engine-client:duckdb_extensions)"},
+    # what sets up the stand-in's database, as every test's is
+    wasm = True,
+)
+
+# the same on a Snowflake account, in a schema of the test's own, dropped after it. Manual, in //gates:heavy: a run needs the
+# account and costs money
+browser_test(
+    name = "snowflake_live_test",
+    size = "large",
+    data = _HARNESS_HELPERS + [
+        "demo/index.html",
+        "test/catalog-builder.ts",
+        "test/host/node.ts",
+        "test/page-driver.mjs",
+        ":node_modules/playwright",
+        ":site",
+        ":src",
+        "//engine-client:node_database",
+        "//engine-client:snowflake_account",
+    ],
+    entry_point = "test/snowflake/snowflake.mjs",
+    env = _SITE_ENV | {"ON": "account"},
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    tags = ["manual"],
+    visibility = ["//gates:__pkg__"],
+    # what plans the load that lands the trades
+    wasm = True,
 )
 
 # DATACUBE ON POSTGRES THROUGH LITE'S SERVER, as alice and as bob, in Firefox (//core:kerberos_datacube says how)
@@ -3060,6 +3109,7 @@ test_suite(
     tests = [
         ":browser_guard_test",
         ":browser_history_test",
+        ":browser_snowflake_test",
         ":verify_features_test",
         ":verify_remote_test",
         ":verify_smoke_test",
