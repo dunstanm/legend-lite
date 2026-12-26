@@ -134,6 +134,10 @@ changes: positions, ratings, limits, reference data.
   delivery it follows, whose day may be an old one put right.
 - **A view that names the start alone does not know that a key ended.** Over a dataset where one is deleted, it goes on
   showing it: nothing in its rows says that it ended. Over a dataset with ends, name both dates. (Amended 2026-12-26.)
+- **What a refresh takes** (measured 2026-12-26 on a DuckDB file, 4 cores: a new day of each of a million keys, six days
+  running). A view that reads `|incoming`: 1.2 to 1.5 s a day, however long its history. One that gives the whole timeline
+  grows with it: 1.1 s at one million periods and 3.2 s at six million where it names the start, 0.8 s and 2.6 s where
+  it names both dates. Postgres and Snowflake were not timed.
 - **Barriers and the trigger** do not change.
 
 ## Data products
