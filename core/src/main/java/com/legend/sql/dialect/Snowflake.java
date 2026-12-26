@@ -1699,9 +1699,8 @@ public class Snowflake extends AnsiSqlRenderer {
             // the shared spellings (the base's named helpers)
             case NOT -> notPrefix(writer, c.args(), parentPrec);
             case NEGATE -> negation(writer, c.args());
-            // IS binds tighter than a comparison here: 3 > 2 IS NULL is read as 3 > (2 IS NULL)
-            case IS_NULL -> writer.expr(c.args().get(0), 5).append(" IS NULL");
-            case IS_NOT_NULL -> writer.expr(c.args().get(0), 5).append(" IS NOT NULL");
+            case IS_NULL -> isNullTest(writer, c.args());
+            case IS_NOT_NULL -> isNotNullTest(writer, c.args());
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL, SAME_IN_ORDER, SAME_IN_ANY_ORDER -> nullSafe(writer, c);
             case XOR -> xorAsAndOr(writer, c.args(), parentPrec);
             case PI -> writer.append("pi()");
@@ -3123,6 +3122,10 @@ public class Snowflake extends AnsiSqlRenderer {
     private SqlWriter valueFn(SqlWriter writer, SqlAgg.ValueFn v, Window win) {
         boolean value = v.fn() == SqlAgg.Fn.FIRST_VALUE || v.fn() == SqlAgg.Fn.LAST_VALUE
                 || v.fn() == SqlAgg.Fn.NTH_VALUE;
+        if (!value && v.args().size() > 1 && v.args().get(1) instanceof SqlExpr.PlanParam p) {
+            throw new DialectCapability("the parameter " + p.name() + " as " + v.fn() + "'s offset reached Snowflake, which takes a"
+                    + " constant there");
+        }
         if (!value || !cumulative(win)) {
             writer.append(aggregateName(v.fn())).append("(").list(v.args()).append(")");
             return over(writer, win);

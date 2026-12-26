@@ -503,8 +503,8 @@ Snowflake	Snowflake	call	MOD	emulated	modFloored		23
 Snowflake	Snowflake	call	REM	emulated	modTruncated		14
 Snowflake	Snowflake	call	NEGATE	spelled	an operator (negation)		0
 Snowflake	Snowflake	call	ABS	spelled	abs		65
-Snowflake	Snowflake	call	IS_NULL	emulated	… IS NULL		519
-Snowflake	Snowflake	call	IS_NOT_NULL	emulated	… IS NOT NULL		89
+Snowflake	Snowflake	call	IS_NULL	spelled	an operator (isNullTest)		519
+Snowflake	Snowflake	call	IS_NOT_NULL	spelled	an operator (isNotNullTest)		89
 Snowflake	Snowflake	call	IN	emulated	inArm		6
 Snowflake	Snowflake	call	COALESCE	emulated	by its operands: coalesce(, PARSE_JSON(…)TO_VARIANT(…)…) / …coalesce		552
 Snowflake	Snowflake	call	NULLIF	spelled	nullif		0

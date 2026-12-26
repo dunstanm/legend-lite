@@ -436,6 +436,52 @@ abstract class DeployedAccessPoints {
         assertEquals(inOrder(p.query("|#P{" + p.point("firsts") + "(2)}#")), p.read(UTC, "ID, N", called(p.deployed("firsts"), "2")));
     }
 
+    /** A function's argument is read where a group and a window take one: in a group's key and in what is made of the key, as
+     *  the text between joined names, as how many tiles, which row back or forward and which row of all, and as the places
+     *  of a rounding. A row back or forward is a constant on Snowflake, refused there by name; and Snowflake refuses a
+     *  comparison as a key that is read again, in lite's own query too. */
+    @Test
+    void aFunctionsArgumentIsReadInAKeyAndAsAWindowsOffset() throws Exception {
+        String key = "->extend(~[K: x|$x.ID > $n])->groupBy(~[K], ~[T: x|$x.QTY : y|$y->sum()])";
+        String window = "->extend(over(~DESK, ascending(~ID)), ~[";
+        Map<String, String> points = new java.util.LinkedHashMap<>(Map.of(
+                "summed", "->extend(~[K: x|$x.ID + $n])->groupBy(~[K], ~[T: x|$x.QTY : y|$y->sum()])->extend(~[A: x|$x.K->toOne() * 2])"
+                        + "->select(~[K, T, A])",
+                "halves", window + "A: {p,w,r|$p->ntile($r, $n)}])->select(~[ID, A])",
+                "nths", window + "A: {p,w,r|$p->nth($w, $r, $n).PX}])->select(~[ID, A])",
+                "places", "->filter(x|$x.PX->isNotEmpty())->extend(~[A: x|round($x.PX->toOne()->toFloat(), $n)])->select(~[ID, A])"));
+        Map<String, String> compared = Map.of("worded", key + "->extend(~[A: x|if($x.K->toOne(), |'big', |'small')])->select(~[A, T])",
+                "kept", key + "->filter(x|$x.K->toOne())->select(~[T])");
+        Map<String, String> offsets = Map.of("back", window + "A: {p,w,r|$p->lag($r, $n).ID}])->select(~[ID, A])", "forward",
+                window + "A: {p,w,r|$p->lead($r, $n).ID}])->select(~[ID, A])");
+        if (type() == DatabaseType.Snowflake) {
+            for (String query : offsets.values()) {
+                Project refused = new Project(database(), "p: LH(n: Integer[1]|" + FILL + query + ")");
+                String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, refused::deploy).getMessage());
+                assertTrue(said.contains("which takes a constant there"), said);
+            }
+        } else {
+            points.putAll(offsets);
+            points.putAll(compared);
+        }
+        Project p = new Project(database(), String.join(", ", points.entrySet().stream().map(e -> e.getKey()
+                + ": LH(n: Integer[1]|" + FILL + e.getValue() + ")").toList()) + ", joined: LH(by: String[1]|" + FILL
+                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : points.keySet()) {
+            List<String> lites = inOrder(p.query("|#P{" + p.point(point) + "(2)}#"));
+            assertEquals(lites, inOrder(read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "2")).stream()
+                    .map(r -> r.replace("null", "")).toList()), point);
+        }
+        if (points.containsKey("back")) {
+            assertEquals(List.of("1,", "2,", "3,1", "4,2", "5,", "6,", "7,5", "8,6", "9,"), inOrder(p.query("|#P{" + p.point("back")
+                    + "(2)}#")));
+        }
+        assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
+                p.deployed("joined"), "'/'"))));
+    }
+
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
     @Test
     void whatIsNoNumberRaisesLitesWordsToAnyReader() throws Exception {
@@ -700,6 +746,10 @@ abstract class DeployedAccessPoints {
             out.put("join_" + kind.toLowerCase(Locale.ROOT), shape(FILL + "->join(" + MARK + ", JoinKind." + kind
                     + ", {f, m|$f.SYMBOL == $m.KEY})", "ID", "SYMBOL", "NO", "KEY", "PRICE"));
         }
+        out.put("join_numbers", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|$f.QTY == $m.PRICE})", "ID", "NO"));
+        out.put("join_beside", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|($f.SYMBOL == $m.KEY) && ($m.NO == 1)})",
+                "ID", "NO"));
+        out.put("join_every", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|true})", "ID", "NO"));
         out.put("as_of", shape(FILL + "->asOfJoin(" + MARK + ", {f, m|$f.DAY->toOne() > $m.MARKED->toOne()},"
                 + " {f, m|$f.SYMBOL->toOne() == $m.KEY->toOne()})", "ID", "NO", "MARKED", "PRICE"));
         out.put("on_or_after", shape(FILL + "->asOfJoin(" + MARK + ", {f, m|$f.DAY->toOne() <= $m.MARKED->toOne()},"

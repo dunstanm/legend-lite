@@ -278,36 +278,74 @@ public class Postgres extends AnsiSqlRenderer {
     }
 
 
-    /** {@inheritDoc} Postgres joins in full only on an equality it can hash or sort by, which {@code IS NOT DISTINCT FROM} is
-     *  not: two keys of which both may be missing are compared as arrays of one, equal where both elements are NULL. */
+    /** {@inheritDoc} A comparison is read first here. */
+    @Override
+    protected int ofIs() {
+        return 4;
+    }
+
+    /** {@inheritDoc} Postgres joins in full only on an equality of its two sides that it can hash or sort by, or on no
+     *  column at all. {@code IS NOT DISTINCT FROM} is no such equality: two keys of which both may be missing are compared as
+     *  arrays of one, equal where both elements are NULL. */
     @Override
     protected SqlExpr joinCondition(SqlSource.Join.Kind kind, SqlExpr on) {
-        if (kind != SqlSource.Join.Kind.FULL) {
+        if (kind != SqlSource.Join.Kind.FULL || sources(on).isEmpty()) {
             return on;
         }
-        List<SqlExpr> conjuncts = Conditions.andOperands(on);
-        if (conjuncts.stream().anyMatch(c -> calls(c, SqlFn.EQUAL))) {
+        List<SqlExpr> conjuncts = Conditions.conjuncts(on);
+        if (conjuncts.stream().anyMatch(c -> ofBothSides(c, SqlFn.EQUAL))) {
             return on;
         }
-        if (conjuncts.stream().noneMatch(c -> calls(c, SqlFn.NULL_SAFE_EQUAL))) {
-            throw new DialectCapability("a full join on no equality reached Postgres, which joins in full only on one it"
-                    + " can hash or sort by");
+        if (conjuncts.stream().noneMatch(c -> ofBothSides(c, SqlFn.NULL_SAFE_EQUAL))) {
+            throw new DialectCapability("a full join on no equality of its two sides reached Postgres, which joins in full"
+                    + " only on one it can hash or sort by");
         }
-        return conjuncts.stream().map(c -> !calls(c, SqlFn.NULL_SAFE_EQUAL) ? c : new SqlExpr.Call(SqlFn.NULL_SAFE_EQUAL,
-                ((SqlExpr.Call) c).args().stream().map(a -> (SqlExpr) new SqlExpr.ArrayLit(List.of(a))).toList()))
-                .reduce((a, b) -> SqlExpr.Call.of(SqlFn.AND, a, b)).orElseThrow();
+        return Conditions.allOf(conjuncts.stream().map(c -> !ofBothSides(c, SqlFn.NULL_SAFE_EQUAL) ? c
+                : new SqlExpr.Call(SqlFn.NULL_SAFE_EQUAL, ((SqlExpr.Call) c).args().stream().map(a ->
+                        (SqlExpr) new SqlExpr.ArrayLit(List.of(a))).toList())).toArray(SqlExpr[]::new));
+    }
+
+    /** Whether {@code e} is {@code fn} of a value of one source and a value of another. */
+    private static boolean ofBothSides(SqlExpr e, SqlFn fn) {
+        if (!(e instanceof SqlExpr.Call c) || c.fn() != fn) {
+            return false;
+        }
+        Set<String> left = sources(c.args().get(0));
+        Set<String> right = sources(c.args().get(1));
+        return !left.isEmpty() && !right.isEmpty() && java.util.Collections.disjoint(left, right);
+    }
+
+    /** The sources {@code e} reads columns of. */
+    private static Set<String> sources(SqlExpr e) {
+        Set<String> out = new java.util.HashSet<>();
+        if (e instanceof SqlExpr.Column c) {
+            out.add(String.valueOf(c.table()));
+        }
+        e.children().forEach(child -> out.addAll(sources(child)));
+        return out;
     }
 
     /** A null-safe comparison. Two arrays written out are never NULL: their plain equality is the same, and a full join can
-     *  hash it. */
+     *  hash it. Arrays of two kinds of number compare as NUMERIC's, which each is exactly. */
     private SqlWriter sameOrBothMissing(SqlWriter writer, SqlExpr.Call c) {
-        return c.fn() == SqlFn.NULL_SAFE_EQUAL && c.args().stream().allMatch(side -> side instanceof SqlExpr.ArrayLit)
-                ? writer.append("(").expr(c.args().get(0), 4).append(" = ").expr(c.args().get(1), 4).append(")")
-                : nullSafe(writer, c);
+        if (c.fn() != SqlFn.NULL_SAFE_EQUAL || !c.args().stream().allMatch(side -> side instanceof SqlExpr.ArrayLit)) {
+            return nullSafe(writer, c);
+        }
+        SqlExpr.ArrayLit left = (SqlExpr.ArrayLit) c.args().get(0);
+        SqlExpr.ArrayLit right = (SqlExpr.ArrayLit) c.args().get(1);
+        SqlType one = listElement(left);
+        SqlType other = listElement(right);
+        if (left.elements().size() == 1 && right.elements().size() == 1 && one != null && !one.equals(other) && exact(one)
+                && exact(other)) {
+            return writer.append("(ARRAY[CAST(").expr(left.elements().get(0), 0).append(" AS NUMERIC)] = ARRAY[CAST(")
+                    .expr(right.elements().get(0), 0).append(" AS NUMERIC)])");
+        }
+        return writer.append("(").expr(left, 4).append(" = ").expr(right, 4).append(")");
     }
 
-    private static boolean calls(SqlExpr e, SqlFn fn) {
-        return e instanceof SqlExpr.Call c && c.fn() == fn;
+    private static boolean exact(@com.legend.base.Nullable SqlType type) {
+        return type instanceof SqlType.Decimal || type == SqlType.Scalar.INTEGER || type == SqlType.Scalar.BIGINT
+                || type == SqlType.Scalar.HUGEINT;
     }
 
     /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
@@ -2663,6 +2701,17 @@ public class Postgres extends AnsiSqlRenderer {
                 && (isJson(r.args().get(0)) || structOf(r.args().get(0)) != null)) {
             throw new DialectCapability(r.fn() + " over a window of a value held as jsonb reached Postgres, where its"
                     + " least or greatest is an ordered array_agg's first element, which takes no OVER clause");
+        }
+        // an offset and a number of tiles are an INTEGER here, which a parameter's BIGINT is not taken for
+        if (w.fn() instanceof SqlAgg.ValueFn v && v.args().size() > 1 && v.args().get(1) instanceof SqlExpr.PlanParam p) {
+            List<SqlExpr> args = new java.util.ArrayList<>(v.args());
+            args.set(1, new SqlExpr.Cast(p, SqlType.Scalar.INTEGER, SqlExpr.Reason.DIALECT));
+            return super.windowCall(writer, new SqlExpr.WindowCall(new SqlAgg.ValueFn(v.fn(), args), w.partitionBy(), w.orderBy(),
+                    w.frame()));
+        }
+        if (w.fn() instanceof SqlAgg.RankingFn r && r.args().size() == 1 && r.args().get(0) instanceof SqlExpr.PlanParam p) {
+            return super.windowCall(writer, new SqlExpr.WindowCall(new SqlAgg.RankingFn(r.fn(), List.of(new SqlExpr.Cast(p,
+                    SqlType.Scalar.INTEGER, SqlExpr.Reason.DIALECT))), w.partitionBy(), w.orderBy(), w.frame()));
         }
         // a windowed avg or moment is numeric here too, and the pass sees only grouped ones
         return w.fn() instanceof SqlAgg.Reducer r && DOUBLE_AGGREGATES.contains(r.fn())

@@ -1663,14 +1663,21 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         };
     }
 
+    /** The precedence of an operand of {@code IS}: a comparison there is in parentheses, as {@link #inList}'s, since a database
+     *  may read {@code 3 > 2 IS NULL} as {@code 3 > (2 IS NULL)} (Snowflake), or refuse it. One that reads a comparison
+     *  first writes none. */
+    protected int ofIs() {
+        return 5;
+    }
+
     /** {@code x IS NULL}. */
     protected final SqlWriter isNullTest(SqlWriter writer, List<SqlExpr> a) {
-        return writer.expr(a.get(0), 4).append(" IS NULL");
+        return writer.expr(a.get(0), ofIs()).append(" IS NULL");
     }
 
     /** {@code x IS NOT NULL}. */
     protected final SqlWriter isNotNullTest(SqlWriter writer, List<SqlExpr> a) {
-        return writer.expr(a.get(0), 4).append(" IS NOT NULL");
+        return writer.expr(a.get(0), ofIs()).append(" IS NOT NULL");
     }
 
     /** {@code x IN (a, b, ...)}; a plan parameter as the WHOLE list is one array, bound once ({@link #anyOf}). */
@@ -1685,7 +1692,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** {@code (x IS DISTINCT FROM y)}: the null-safe inequality (the engine's nullSafeNotEqual DynaFunction). */
     protected final SqlWriter distinctFrom(SqlWriter writer, List<SqlExpr> a) {
-        return writer.append("(").expr(a.get(0), 4).append(" IS DISTINCT FROM ").expr(a.get(1), 4).append(")");
+        return writer.append("(").expr(a.get(0), ofIs()).append(" IS DISTINCT FROM ").expr(a.get(1), ofIs()).append(")");
     }
 
     /** The null-safe comparisons as ANSI spells them, one arm for the dialects that do (item 3's S4, 2026-11-22):
@@ -1750,7 +1757,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** {@code (x IS NOT DISTINCT FROM y)}: the null-safe equality (the engine's nullSafeEqual DynaFunction). */
     protected final SqlWriter notDistinctFrom(SqlWriter writer, List<SqlExpr> a) {
-        return writer.append("(").expr(a.get(0), 4).append(" IS NOT DISTINCT FROM ").expr(a.get(1), 4).append(")");
+        return writer.append("(").expr(a.get(0), ofIs()).append(" IS NOT DISTINCT FROM ").expr(a.get(1), ofIs()).append(")");
     }
 
     /**

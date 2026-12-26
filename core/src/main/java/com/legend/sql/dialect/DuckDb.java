@@ -63,6 +63,12 @@ public class DuckDb extends AnsiSqlRenderer {
         return out;
     }
 
+    /** {@inheritDoc} A comparison is read first here. */
+    @Override
+    protected int ofIs() {
+        return 4;
+    }
+
     /** The comparisons that are never TRUE for a NULL operand. */
     private static final Set<SqlFn> COMPARISONS = Set.of(SqlFn.EQUAL, SqlFn.NOT_EQUAL, SqlFn.LESS, SqlFn.LESS_EQUAL,
             SqlFn.GREATER, SqlFn.GREATER_EQUAL);
@@ -1337,7 +1343,9 @@ public class DuckDb extends AnsiSqlRenderer {
         // own answer, register duckdb-2-round-of-a-double
         return a.size() == 1
                 ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", 0)")
-                : writer.function("ROUND_EVEN", a);
+                // its places are an INTEGER, which a parameter's BIGINT is not taken for
+                : a.get(1) instanceof SqlExpr.PlanParam ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", CAST(")
+                        .expr(a.get(1), 0).append(" AS INTEGER))") : writer.function("ROUND_EVEN", a);
     }
 
     @Override

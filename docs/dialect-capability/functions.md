@@ -458,8 +458,8 @@ Database types planned with it: Snowflake.
 | `REM` | emulated | `modTruncated` |  | 14 |
 | `NEGATE` | spelled | `an operator (negation)` |  | 0 |
 | `ABS` | spelled | `abs` |  | 65 |
-| `IS_NULL` | emulated | `… IS NULL` |  | 519 |
-| `IS_NOT_NULL` | emulated | `… IS NOT NULL` |  | 89 |
+| `IS_NULL` | spelled | `an operator (isNullTest)` |  | 519 |
+| `IS_NOT_NULL` | spelled | `an operator (isNotNullTest)` |  | 89 |
 | `IN` | emulated | `inArm` |  | 6 |
 | `COALESCE` | emulated | `by its operands: coalesce(, PARSE_JSON(…)TO_VARIANT(…)…) / …coalesce` |  | 552 |
 | `NULLIF` | spelled | `nullif` |  | 0 |

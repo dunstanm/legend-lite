@@ -19,32 +19,58 @@ import java.util.List;
  */
 final class ArgumentsBesideGroups extends SqlRewriter {
 
-    /** Each parameter of an expression as a query of its own. */
+    /** Each parameter as a query of its own, but inside a group's key, which is read as it is grouped by, and inside an
+     *  aggregate, which takes a parameter as it is (a percentile's is written beside its aggregate: {@link QuantileOrder}). */
     private static final class Asked extends SqlRewriter {
+        private final List<SqlExpr> keys;
+
+        Asked(List<SqlExpr> keys) {
+            this.keys = keys;
+        }
+
         SqlExpr in(SqlExpr e) {
             return rewriteExpr(e);
         }
 
         @Override
         protected SqlExpr expr(SqlExpr e) {
+            SqlExpr was = GIVEN.in(e);
+            if (keys.contains(was) || e instanceof SqlAgg.Reducer r && r.fn() != SqlAgg.Fn.QUANTILE_CONT
+                    && r.fn() != SqlAgg.Fn.QUANTILE_DISC) {
+                return was;
+            }
             return e instanceof SqlExpr.PlanParam ? new SqlExpr.ScalarSubquery(new SqlSelect(List.of(new SqlSelect.Projection(e, null,
                     null)), false, new SqlSource.Dual(), null, List.of(), null, null, List.of(), null, null, List.of())) : e;
         }
     }
 
-    private static final Asked ASKED = new Asked();
+    /** What {@link Asked} made of a parameter, as the parameter again. */
+    private static final class Given extends SqlRewriter {
+        SqlExpr in(SqlExpr e) {
+            return rewriteExpr(e);
+        }
+
+        @Override
+        protected SqlExpr expr(SqlExpr e) {
+            return e instanceof SqlExpr.ScalarSubquery q && q.subquery() instanceof SqlSelect s && s.from() instanceof SqlSource.Dual
+                    && s.projections().size() == 1 && s.projections().get(0).expr() instanceof SqlExpr.PlanParam p ? p : e;
+        }
+    }
+
+    private static final Given GIVEN = new Given();
 
     @Override
     protected SqlQuery select(SqlSelect s) {
         if (s.groupBy().isEmpty() && s.having() == null && s.projections().stream().noneMatch(p -> aggregates(p.expr()))) {
             return s;
         }
-        List<SqlSelect.Projection> projections = s.projections().stream().map(p -> s.groupBy().contains(p.expr()) ? p
-                : new SqlSelect.Projection(ASKED.in(p.expr()), p.alias(), p.out())).toList();
-        List<SqlSelect.SortKey> keys = s.orderBy().stream().map(k -> s.groupBy().contains(k.expr()) ? k
-                : new SqlSelect.SortKey(ASKED.in(k.expr()), k.ascending(), k.nullOrder(), k.outputName())).toList();
+        Asked asked = new Asked(s.groupBy());
+        List<SqlSelect.Projection> projections = s.projections().stream().map(p -> new SqlSelect.Projection(asked.in(p.expr()),
+                p.alias(), p.out())).toList();
+        List<SqlSelect.SortKey> keys = s.orderBy().stream().map(k -> new SqlSelect.SortKey(asked.in(k.expr()), k.ascending(),
+                k.nullOrder(), k.outputName())).toList();
         return new SqlSelect(projections, s.distinct(), s.from(), s.where(), s.groupBy(),
-                s.having() == null ? null : ASKED.in(s.having()), s.qualify(), keys, s.limit(), s.offset(), s.outputs());
+                s.having() == null ? null : asked.in(s.having()), s.qualify(), keys, s.limit(), s.offset(), s.outputs());
     }
 
     private static boolean aggregates(SqlExpr e) {

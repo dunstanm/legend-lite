@@ -284,7 +284,11 @@ class PostgresDialectTest {
         assertTrue(plan(other + "LEFT, {a,b|$a.sym == $b.sym2})->select(~[id, sym2])").contains("IS NOT DISTINCT FROM"));
         var refused = org.junit.jupiter.api.Assertions.assertThrows(com.legend.sql.DialectCapability.class,
                 () -> plan(other + "FULL, {a,b|$a.qty > $b.qty2})->select(~[id, sym2])"));
-        assertTrue(refused.getMessage().contains("a full join on no equality reached Postgres"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("a full join on no equality of its two sides reached Postgres"),
+                refused.getMessage());
+        assertTrue(plan(other + "FULL, {a,b|true})->select(~[id, sym2])").contains("ON TRUE"));
+        String beside = plan(other + "FULL, {a,b|($a.sym == $b.sym2) && ($b.qty2 == 3)})->select(~[id, sym2])");
+        assertTrue(beside.contains("CAST(ARRAY[") && !beside.contains("IS NOT DISTINCT FROM"), beside);
     }
 
     @Test
