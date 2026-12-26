@@ -191,11 +191,16 @@ final class MappingClosures {
             return classFqn == null ? null : out.get(classFqn);
         }
 
+        /** The included mappings' Inheritance operation sets, by class. */
+        Map<String, ClassMapping.Inheritance> inheritances() {
+            union("");   // builds both
+            return java.util.Objects.requireNonNull(inheritances);
+        }
+
         /** The Inheritance operation set for {@code classFqn}, the same
          * last-wins rule. */
         ClassMapping.@com.legend.base.Nullable Inheritance inheritance(String classFqn) {
-            union("");   // builds both
-            return java.util.Objects.requireNonNull(inheritances).get(classFqn);
+            return inheritances().get(classFqn);
         }
 
         private void walkOps(LegacyMappingDefinition md, Map<String, ClassMapping.Union> out,

@@ -88,7 +88,7 @@ final class MappingLedger {
      * navigable here. */
     private final Set<String> mappedInClosure;
 
-    MappingLedger(Set<String> mappedInClosure, Set<MappingReferences.AssociationLine> associationLines) {
+    MappingLedger(Set<String> mappedInClosure, Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines) {
         this.mappedInClosure = mappedInClosure;
         this.associationLines = associationLines;
     }
@@ -103,11 +103,11 @@ final class MappingLedger {
         return mappedInClosure;
     }
 
-    private final Set<MappingReferences.AssociationLine> associationLines;
+    private final Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines;
 
     /** The closure's association lines through joins, which the expansion's view injects into their source
      *  sets. */
-    Set<MappingReferences.AssociationLine> associationLines() {
+    Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines() {
         return associationLines;
     }
 

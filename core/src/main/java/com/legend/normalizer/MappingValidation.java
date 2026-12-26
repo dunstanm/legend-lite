@@ -175,7 +175,7 @@ final class MappingValidation {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
         // the closure's association lines, which the view injects into their source sets: read once, for every set
-        Set<MappingReferences.AssociationLine> associationLines = MappingReferences.associationLines(view);
+        Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines = MappingReferences.associationLines(view);
         // each set as it was resolved, by the set
         Map<ClassMapping, Resolved> resolved = new java.util.IdentityHashMap<>();
         // the first column each set reads that its store lacks, found as the set was resolved, in the sets' order
@@ -196,12 +196,18 @@ final class MappingValidation {
         }
         // a line routed to a class goes to the members of the class's inheritance set, as this mapping sees them: of
         // a set the record refused too, and of an included mapping's
+        boolean unfound = !view.closure.inheritances().isEmpty();
         for (ClassMapping cm : view.classMappings()) {
-            if (resolved.get(cm) instanceof ResolvedSet set) {
-                for (String target : set.routedRead().targets().values()) {
-                    ClassMapping.Inheritance to = view.unionOf(target) == null ? view.inheritanceOf(target) : null;
-                    if (to != null && !resolved.containsKey(to)) {
-                        resolved.put(to, UnionSynthesis.membersOf(view, to, model));
+            unfound |= cm instanceof ClassMapping.Inheritance && !resolved.containsKey(cm);
+        }
+        if (unfound) {
+            for (ClassMapping cm : view.classMappings()) {
+                if (resolved.get(cm) instanceof ResolvedSet set) {
+                    for (String target : set.routedRead().targets().values()) {
+                        ClassMapping.Inheritance to = view.inheritanceOf(target);
+                        if (to != null && !resolved.containsKey(to) && view.unionOf(target) == null) {
+                            resolved.put(to, UnionSynthesis.membersOf(view, to, model));
+                        }
                     }
                 }
             }
@@ -403,10 +409,11 @@ final class MappingValidation {
         List<PropertyMapping> pms = rcm.propertyMappings();
         Declared extending = parent == null ? null : Declared.extending(cd, pms, parent, model);
         Declared declared = extending != null ? extending : new Declared(cd, pms);
-        for (int i = 0; i < pms.size(); i++) {
-            PropertyMapping pm = pms.get(i);
+        int at = 0;
+        for (PropertyMapping pm : pms) {
+            int i = at++;
             com.legend.protocol.TypeExpression type =
-                    extending != null ? declared.type(i) : declared.resolve(i, model);
+                    extending != null ? declared.type(i) : declared.resolve(i, pm, model);
             if (pm instanceof PropertyMapping.LocalProperty
                     || type != null && extending != null && parent != null && declared.inherits(parent, i)) {
                 continue;

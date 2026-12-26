@@ -22,6 +22,7 @@ import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -647,7 +648,7 @@ final class MappingReferences {
      * by the set's id (its own, else the first of its views'): the record raises it after every set's other rules.
      */
     static @com.legend.base.Nullable Resolved checkSet(ClassMapping cm, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped, boolean aggregateViews, Set<AssociationLine> associationLines,
+            Set<String> mapped, boolean aggregateViews, Map<String, List<List<JoinChainElement>>> associationLines,
             Map<ClassMapping, Resolved> resolvedSets, Map<String, ModelException> columns) {
         switch (cm) {
             case ClassMapping.Relational rcm -> {
@@ -707,21 +708,17 @@ final class MappingReferences {
         }
     }
 
-    /** An association line through joins: its property and its chain. */
-    record AssociationLine(String property, List<JoinChainElement> joins) {
-    }
-
     /** The lines through joins of the association mappings of {@code md}'s closure, which the expansion's view
-     *  injects into their source sets (AssociationSynthesis.injectMultiHopAssociationPMs): read once a record, for
-     *  every set its walk checks. */
-    static Set<AssociationLine> associationLines(ResolvedMapping md) {
-        Set<AssociationLine> lines = new HashSet<>();
+     *  injects into their source sets (AssociationSynthesis.injectMultiHopAssociationPMs): each one's chain, by the
+     *  property it maps. Read once a record, for every set its walk checks. */
+    static Map<String, List<List<JoinChainElement>>> associationLines(ResolvedMapping md) {
+        Map<String, List<List<JoinChainElement>>> lines = new HashMap<>();
         for (LegacyMappingDefinition m : md.closure()) {
             for (AssociationMapping am : m.associationMappings()) {
                 if (am instanceof AssociationMapping.Relational rel) {
                     for (AssociationPropertyMapping line : rel.propertyMappings()) {
                         if (line.body() instanceof PropertyMapping.Join lj) {
-                            lines.add(new AssociationLine(lj.propertyName(), lj.joins()));
+                            lines.computeIfAbsent(lj.propertyName(), property -> new ArrayList<>(1)).add(lj.joins());
                         }
                     }
                 }
@@ -785,7 +782,7 @@ final class MappingReferences {
      *  apart. {@code columns}: where the first column the set reads that its store lacks is kept under {@code id}
      *  once the set's rules hold, a gap of lite's among them; null where the set is checked for another's sake. */
     private static @com.legend.base.Nullable ResolvedSet relational(ClassMapping.Relational rcm, ResolvedMapping md,
-            ModelBuilder model, Set<String> mapped, Set<AssociationLine> associationLines,
+            ModelBuilder model, Set<String> mapped, Map<String, List<List<JoinChainElement>>> associationLines,
             @com.legend.base.Nullable ResolvedSet parent, @com.legend.base.Nullable String id,
             @com.legend.base.Nullable Map<String, ModelException> columns) {
         // the table a set writes as the set it extends wrote it was found for that set
