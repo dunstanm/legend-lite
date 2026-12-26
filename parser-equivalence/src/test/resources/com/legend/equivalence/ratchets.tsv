@@ -925,6 +925,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/DatesTypedByTheirColumnsTest.j
 
 own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPoints.java	1
 
+own_corpus.rejected:src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/exec/EmptySideEqualityTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
