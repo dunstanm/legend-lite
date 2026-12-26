@@ -3828,6 +3828,7 @@ button.dc-status-filtered:hover { background: var(--tw-sky-50); }
 .dc-picker-badge.dc-unknown { color: var(--tw-neutral-400); }
 
 .dc-picker-form { display: flex; flex-direction: column; gap: 12px; max-width: 520px; text-align: left; }
+.dc-picker-list > .dc-picker-form { padding: 12px; }
 .dc-picker-field { display: flex; flex-direction: column; gap: 4px; text-align: left; }
 .dc-picker-field-label { font-weight: 500; color: var(--tw-neutral-600); font-size: 12px; }
 .dc-picker-actions { display: flex; justify-content: flex-start; gap: 8px; margin-top: 4px; }

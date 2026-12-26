@@ -634,7 +634,9 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  table this page carries says why a delivery sent again with another document is refused and, with the step's second
  *  half, why the views of an ingest whose barrier does not hold are: two kinds more, and nothing else of the page's).
  *  Measured on Linux x86-64: 454,413 with the first and 454,496 with both; the rest is room for Linux arm64's 13 more
- *  and for the kinds the program's other steps add. */
+ *  and for the kinds the program's other steps add.
+ *  Unmoved by a deployment's commands in the source picker (2026-12-26: the grids on a deployment read again once one
+ *  lands; all else of them is fetched when first used): measured 454,508 on Linux x86-64 with the two together. */
 const BUDGET = 454_600;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its

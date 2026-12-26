@@ -105,8 +105,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
     databaseType: o.duckdb.engine.databaseType, engine: o.duckdb.engine, data: o.duckdb.db, connect: () => o.duckdb.connect(),
   };
   let historyKeeper: Promise<HistoryDoor> | undefined;
-  const histories = (): Promise<HistoryDoor> => (historyKeeper ??= lazily(() => import('../../../engine-client/src/doors/history.ts'))
-    .then((m) => new m.HistoryDoor(inTab, o.planner.module))
+  const histories = (): Promise<HistoryDoor> => (historyKeeper ??= lazily(() => import('./histories.ts')).then((m) => m.historiesIn(inTab, o.planner.module))
     .catch((e: unknown) => {
       historyKeeper = undefined;
       throw e;
@@ -136,7 +135,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
         // first saved query a page opens by name, never with the grid's start
         projects: () => (projectKeeper ??= lazily(() => import('../../../engine-client/src/doors/project-data.ts')).then(({ ProjectDoor: Keeper }) =>
           new Keeper(inTab, o.planner.projects))),
-        histories,
+        commands: async (model, deployment) => (await histories()).commands(model, deployment),
         engine: o.duckdb.engine,
         live: engines.live,
       },

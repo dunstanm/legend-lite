@@ -71,6 +71,8 @@ import type { FlowPoint, LineEnd } from '../layout/flow-board.ts';
 
 /** What the page needs of a grid on it (a CubeApp in a tile). */
 export interface PageGrid extends SpawnedGrid {
+  /** Its queries run again: the rows they read were changed where they are. */
+  refresh(): Promise<void>;
   /** The grid as a saved cube: its source, its view, its configuration; undefined when it cannot say its source. */
   cubeDocument(name: string, unknown?: Readonly<Record<string, unknown>>): CubeDocument | undefined;
   /** Why the grid cannot be saved now (an edit in progress, a source with no identity), if it cannot. */
