@@ -1080,6 +1080,7 @@
    "targets": [
     "//core:guardrails_edge",
     "//datacube:browser_history_test",
+    "//datacube:kerberos_datacube_test",
     "//datacube:cypher_spike_test",
     "//datacube:desk_model_test",
     "//datacube:drill_test",
@@ -1539,6 +1540,7 @@
  "lanes": {
   "browser": [
    "//datacube:browser_history_test",
+   "//datacube:kerberos_datacube_test",
    "//datacube:run_stress_test",
    "//datacube:verify_charts_test",
    "//datacube:verify_class_test",
@@ -2459,6 +2461,7 @@
   ]
  },
  "unmeasured": [
-  "//datacube:browser_history_test"
+  "//datacube:browser_history_test",
+  "//datacube:kerberos_datacube_test"
  ]
 }

@@ -30,6 +30,7 @@ import type {
   ModelWriting,
   PlaneService,
   QueryService,
+  Roads,
   Services,
   WarehouseService,
 } from '../app/services.ts';
@@ -63,7 +64,10 @@ export interface TabPlanner {
 
 /** What the tab's deployment says (demo/page-config.ts `PageConfig`): its servers, its store, its projects, its depot. */
 export interface TabConfig {
+  readonly legendLite: string;
   readonly warehouse: string;
+  /** The road each database outside the page goes by, where it says (page-config.ts `roads`). */
+  readonly roads: Readonly<Record<string, string>>;
   readonly queryStore: string;
   readonly user: string;
   /** The model home: where every project is found (docs/ONE_CONNECTION_DESK_2026_10_28.md D5), the site's released
@@ -110,7 +114,8 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       historyKeeper = undefined;
       throw e;
     }));
-  const engines = tabEngines(o, histories);
+  const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads };
+  const engines = tabEngines(o, histories, roads);
   return {
     engine: {
       plane: o.plane,
@@ -118,7 +123,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       // the page's own planner reads a saved query and its project's model -- and with it what each runtime runs on
       reading: {
         parse: (text) => o.planner.planner.parse(text), elements: (text, kinds) => engines.elements(text, kinds),
-        project: o.planner.module,
+        project: o.planner.module, roads,
         // a series' #TS text: legend-lite's module, beside whichever planner the page chose (the one reader, A3)
         tsItem: (text) => o.planner.tsItem(text),
       },
@@ -160,13 +165,13 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * reads its models: a model's elements read by the page's compiler once for the model read latest (the trading desk's
  * 2.3 MB: every saved query of its project asks for them) and, from them, what each of its runtimes runs on, kept for
  * every model read (runtime-engines.ts: a chunk of its own, fetched with the first model read). A runtime on a
- * Deephaven server runs there; one a source has made live in this tab (`live.serve`) follows the live engine; any other
+ * Deephaven server runs there; one on a database outside the page goes by the page's road to it; one a source has made live in this tab (`live.serve`) follows the live engine; any other
  * is planned here and run on this tab's DuckDB -- a model the page has not read among them, which is one the page wrote
  * itself (a file's, a join's, a flow's), on the tab's DuckDB as its connection says. A runtime's options (`how`: a saved
  * query's mapping and enumerations) reach the tab's planner; the live engines' planners hold the model as their
  * source's start or the server's first grid held it (as before step 5).
  */
-function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>): {
+function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>, roads: Roads): {
   elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
   readonly live: { serve(source: LiveSource): void };
@@ -179,8 +184,9 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
     const [elements, at] = await Promise.all([o.planner.models.elements(model, kinds),
       engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
         new m.RuntimeEngines({
-          module: o.planner.module, vault: o.config.vault, served, histories,
+          module: o.planner.module, vault: o.config.vault, served, histories, roads,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
+          server: () => lazily(() => import('../server-grids.ts')),
         }))]);
     known.set(model, await at.read(elements));
     return elements;
@@ -201,7 +207,7 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
     // its runtimes run on is the model's, the library adding none
     rows: (model, runtime, how) => {
       const of = how?.overLibrary?.model ?? model;
-      const on = known.get(of)?.(of, runtime);
+      const on = known.get(of)?.(of, runtime, how);
       return on?.runner ? on : { planner: o.planner.models.another(model, runtime, how), engine: on?.engine ?? o.duckdb.engine };
     },
     live: {

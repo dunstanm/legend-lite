@@ -1301,16 +1301,19 @@ class HistoryPlannerTest {
         assertEquals(sql(ctx, log + at("{\"t__Log\": {\"batchId\": 7}}")), sql(ctx, log + AT));
     }
 
-    /** A query on a deployment with a history target alone runs there, and a page lists its tables with why it opens
-     *  none. */
+    /** A query on a deployment with a history target alone runs there; a page opens its tables on Postgres, and on a
+     *  database it has no road to lists them with why it opens none. */
     @Test
     void aQueryOnADeploymentThatKeepsHistoryAloneRunsOnIt() {
         ModelContext ctx = model(appended(TRADES), "t::Trades", "t::Server");
         ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
         ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
         assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null)),
+                DeploymentPlanner.tables(ctx));
         assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of(),
-                "the deployment t::D keeps its history alone, with no live tables to open")), DeploymentPlanner.tables(ctx));
+                "the deployment t::D keeps its history alone, with no live tables to open")),
+                DeploymentPlanner.tables(model(appended(TRADES), "t::Trades", "t::Billed")));
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
         assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
                 "t::D")).getMessage()).contains("the deployment t::D has no live target"));

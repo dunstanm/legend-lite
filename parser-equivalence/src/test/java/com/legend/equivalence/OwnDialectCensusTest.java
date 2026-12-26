@@ -99,6 +99,11 @@ class OwnDialectCensusTest {
                     // docs/designs/2026-12-22-lakehouse-end-to-end.md, its step 1): its model's two ingests, the
                     // declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "IngestAccessorTest.java",
+                    // DataCube on Postgres through lite's server, 2026-12-26 (step 3 of
+                    // docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its model, an ingest
+                    // and the Deployment that lands it, the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "KerberosDataCubePostgresTest.java",
                     // the load command, 2026-12-22 (step 2 of the same page): its model, an ingest and the Deployments
                     // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LoadCommandTest.java",
@@ -284,6 +289,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
                     // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
                     java.util.Map.entry("LoadCommandTest.java", 1),
+                    // 0 -> 1 (2026-12-26, with the host's declaration above): its model's ingest and deployment
+                    // (OwnCorpusConformanceTest's lakehouse 18 -> 19)
+                    java.util.Map.entry("KerberosDataCubePostgresTest.java", 1),
                     // 0 -> 1 (2026-12-24, with the host's declaration above): its stores, a database that includes
                     // the ingests its views are in and read (OwnCorpusConformanceTest's lakehouse 15 -> 16)
                     java.util.Map.entry("MaterializedViewTest.java", 1),

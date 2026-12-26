@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  dayText, decimalText, exactInteger, exactSum, parseExact, timeText, timestampFromText, timestampText,
+  dayText, decimalText, exactInteger, exactSum, timeText, timestampFromText, timestampText,
 } from '../../engine-client/src/values.ts';
+import { parseExact } from '../../engine-client/src/exact-json.ts';
 
 describe('calendar days and timestamps, exactly', () => {
   it('a day is its calendar day: year 45 stays year 45, and before the epoch is fine', () => {

@@ -94,7 +94,9 @@ class DialectBoundaryTest {
     private static final Map<String, Integer> DATABASE_TYPE_DECISIONS = Map.of(
             // 2 -> 1 (2026-11-30, step 9's S7): REPLAY_REFEREE left for the test runner, RefereeCopy.DATABASE -- the
             // decision moved, not added: the referee's database is the test runner's to name
-            "Databases.java", 1,            // PLATFORM (S27)
+            // 1 -> 2 (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md step 3): the databases a page opens a
+            // history in name Postgres beside the platform's own
+            "Databases.java", 2,            // PLATFORM (S27), OPENED_FROM_A_PAGE
             // Sessions.java: 1 -> 3 (2026-10-13, the dialect program's Phase 0): not new lines -- the census counts
             // every declared type now, and Sessions also named the in-memory SQLite and, on one line, MariaDB and
             // MySQL (raisedMessage's product check); 3 -> 0, row deleted (2026-10-16, the program's Phase 5): each is
