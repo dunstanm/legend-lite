@@ -40,7 +40,7 @@ export const connection = (path: string, store: string): string => `RelationalDa
 
 const API = `https://${account}.${region}.${cloudType}.snowflakecomputing.com/api/v2/statements`;
 const headers = async (on: PageSnowflake): Promise<Record<string, string>> => {
-  const { token, kind } = await on.signIn();
+  const { token, kind } = await on.signIn({ account: new URL(API).host });
   return { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' };
 };
 

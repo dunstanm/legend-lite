@@ -591,6 +591,7 @@ test_suite(
         # class and join builders, cubes, features by section, the flow builder, layout (alone: a wall-clock budget),
         # the page, real data and remote, upload, the planner in the browser
         "//datacube:browser_history_test",
+        "//datacube:browser_snowflake_test",
         "//datacube:kerberos_datacube_test",
         "//datacube:run_stress_test",
         "//datacube:verify_charts_test",
@@ -962,6 +963,8 @@ test_suite(
         "//datacube:market_measure",
         # the DataCube model design's measurement (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11, 2026-10-10): manual
         "//datacube:model_scale_measure",
+        # DataCube on a Snowflake account with no server: its credentials and its cost
+        "//datacube:snowflake_live_test",
         # the timeseries SQL's measurement (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md, the SQL's size, 2026-10-30):
         # manual, its numbers printed
         "//datacube:timeseries_sql_measure",
@@ -1326,8 +1329,8 @@ test_suite(
     ],
 )
 
-# Snowflake's history loads, its data products' access points deployed as views there, and the same commands sent from a
-# page and from Python, their cases at once
+# Snowflake's history loads, its data products' access points deployed as views there, the same commands sent from a page
+# and from Python, and DataCube's grids, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1336,6 +1339,7 @@ test_suite(
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
         "//core:snowflake_exchange_live_test",
+        "//datacube:snowflake_live_test",
         "//engine-client:snowflake_live_test",
         "//python:deployment_snowflake_live_test",
     ],

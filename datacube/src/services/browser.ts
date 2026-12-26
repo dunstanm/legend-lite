@@ -70,6 +70,8 @@ export interface TabConfig {
   readonly warehouse: string;
   /** The road each database outside the page goes by, where it says (page-config.ts `roads`). */
   readonly roads: Readonly<Record<string, string>>;
+  /** What gives the page a person's token for a database, by its name (page-config.ts `signIn`). */
+  readonly signIn: Readonly<Record<string, string>>;
   readonly queryStore: string;
   readonly user: string;
   /** The model home: where every project is found (docs/ONE_CONNECTION_DESK_2026_10_28.md D5), the site's released
@@ -116,7 +118,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       historyKeeper = undefined;
       throw e;
     }));
-  const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads };
+  const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads, signIn: config.signIn };
   const warehouse = warehouseService(config, o.location);
   const engines = tabEngines(o, histories, roads, warehouse);
   return {
