@@ -1,7 +1,8 @@
 """A LOAD, A REFRESH AND A DEPLOY, from Python (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): each planned by
 the native library, the plan the server's `load`, `refresh` and `deploy` commands run, then run on a session of its own in
 the deployment's database, all of it or nothing. The plan holds all the SQL: this opens the session and hands it the
-files. DuckDB, and Postgres by a psycopg connection the caller opens; any other database is refused by name.
+files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector; any other
+database is refused by name.
 
 A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
 refreshes each: their rows come after its own.
@@ -25,7 +26,7 @@ from typing import Any
 
 from . import _host, compiler
 from ._extra import require_duckdb
-from ._planned import Database, Postgres, connect
+from ._planned import Database, Postgres, Snowflake, connect
 from ._runs import LoadRefused, command_connection, run_command
 
 Rows = list[dict[str, Any]]
@@ -46,26 +47,29 @@ def load(
     model: str,
     deployment: str,
     ingest: str,
-    files: Mapping[str, str | os.PathLike[str]],
+    files: Mapping[str, str | os.PathLike[str]] | None = None,
     *,
+    addresses: Mapping[str, str] | None = None,
     request: str | None = None,
     may_be_empty: Iterable[str] = (),
     attributes: Mapping[str, Any] | None = None,
     opens: Callable[[], Any] | None = None,
 ) -> Rows:
-    """A delivery of ``ingest`` landed as its next batch: ``files``, each of its datasets' file by its path. A row for each
+    """A delivery of ``ingest`` landed as its next batch: ``files``, each of its datasets' file by its path, or in its place
+    ``addresses``, by the address Snowflake reads one at itself, such as ``@LANDING/2026-12-22/fills.csv``. A row for each
     dataset: the batch it is, whether it had landed already, how many rows came and how many were added, changed or ended.
 
     ``request`` is the delivery's id: one that has landed lands nothing again, and is refused with other files. It is made
-    of the files' SHA-256 unless said. ``may_be_empty``: the datasets whose snapshot may have no rows.
-    ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say, a document of the class its
-    ingest names (``batchAttributesType``), kept in its record; refused where it does not fit, and where the delivery has
-    landed with another. ``opens`` opens a session, a connection of its own to the deployment's database as whoever loads,
-    for the load and for each refresh that follows it, closed when that ends: DuckDB's, without which the file the model
-    names is opened, or psycopg's."""
-    held = {dataset: Path(path) for dataset, path in files.items()}
+    of the files' SHA-256 unless said, and must be said where one is named by its address. ``may_be_empty``: the datasets
+    whose snapshot may have no rows. ``attributes``: what the batch says of itself, ``{"businessDate": "2026-12-24"}`` say,
+    a document of the class its ingest names (``batchAttributesType``), kept in its record; refused where it does not fit,
+    and where the delivery has landed with another. ``opens`` opens a session, a connection of its own to the deployment's
+    database as whoever loads, for the load and for each refresh that follows it, closed when that ends: DuckDB's, without
+    which the file the model names is opened, psycopg's, or that of Snowflake's connector."""
+    held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
-    asked: dict[str, Any] = {"ingest": ingest, "files": said, "mayBeEmpty": list(may_be_empty)}
+    there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]
+    asked: dict[str, Any] = {"ingest": ingest, "files": [*said, *there], "mayBeEmpty": list(may_be_empty)}
     if request is not None:
         asked["request"] = request
     if attributes is not None:
@@ -191,10 +195,31 @@ def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None) -> Databas
     return Postgres(opened)
 
 
+def _on_snowflake(at: dict[str, Any], opens: Callable[[], Any] | None) -> Database:
+    """The command's own session: the connection of Snowflake's connector that ``opens`` answers. Lite holds no key, so it
+    opens none."""
+    if opens is None:
+        raise ValueError(
+            "a deployment on Snowflake runs on a connection its caller opens, as whoever runs the command:"
+            f" opens=lambda: snowflake.connector.connect(database={at['databaseName']!r},"
+            f" warehouse={at['warehouseName']!r}, account=..., user=...)"
+        )
+    from snowflake.connector import SnowflakeConnection
+
+    opened = opens()
+    if not isinstance(opened, SnowflakeConnection):
+        raise TypeError(
+            "a deployment on Snowflake runs on a snowflake.connector.SnowflakeConnection, and opens answered a"
+            f" {type(opened).__name__}"
+        )
+    return Snowflake(opened, compiler.file_parts())
+
+
 # what opens a command's session, by its database: the place the model names, and the caller's own function
 _SESSIONS: dict[str, Callable[[dict[str, Any], Callable[[], Any] | None], Database]] = {
     "DuckDB": _on_duckdb,
     "Postgres": _on_postgres,
+    "Snowflake": _on_snowflake,
 }
 
 

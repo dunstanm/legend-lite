@@ -41,7 +41,7 @@ from ._runframe import in_run, runs
 # 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
 # statement's sort keys; the statements as before
 # 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
-# a file the database reads where it is; no Python session's database reads one, and such a step is refused by name
+# a file the database reads where it is
 PLAN_VERSION = 68
 
 
@@ -248,14 +248,11 @@ def _command(plan: dict[str, Any], database: Database) -> tuple[list[dict[str, A
             if step["cadence"] != "AT_STEP":
                 raise LoadRefused(f"a load among a plan's steps is AT_STEP, not {step['cadence']}")
             for part in step["steps"]:
-                if part["_type"] == "file":
-                    delivery = part["delivery"]["_type"]
-                    if delivery != database.delivery:
-                        raise LoadRefused(
-                            f"a file's delivery to this database is '{database.delivery}', not '{delivery}'"
-                        )
-                elif part["_type"] != "statement":
-                    raise LoadRefused(f"a delivery's step is a statement or a file, not a {part['_type']}")
+                delivery = part["delivery"]["_type"] if part["_type"] == "file" else part["_type"]
+                if delivery not in ("statement", *database.deliveries):
+                    raise LoadRefused(
+                        f"this database is delivered a file by {database.deliveries}, not by '{delivery}'"
+                    )
         elif kind not in ("effect", "check", "update", "tdsResult") or step.get("script") or step.get("count"):
             raise LoadRefused(f"a deployment's command has no step like this {kind}")
     if [s["_type"] for s in steps].count("tdsResult") != 1:
@@ -305,6 +302,8 @@ def run_command(
         if part["_type"] == "statement":
             send(database, from_plan(part["sql"])).fetchall()
             return
+        if part["_type"] == "located":
+            return  # the statements after it read the file where it is
         ref, delivery = part["ref"], part["delivery"]
         # the database reads the file by its path, or is sent its bytes, which the statements after it read
         copied = delivery["_type"] == "copies"
@@ -312,7 +311,7 @@ def run_command(
             lines(ref, path)
             try:
                 if copied:
-                    database.copy_in(from_plan(delivery["statement"]), path)
+                    database.copy_in(from_plan(delivery["statement"]), ref, path)
                 for sql in all_from_plan(delivery["then" if copied else "statements"]):
                     send(database, sql, None if copied else [path], delivery.get("sites")).fetchall()
             except Exception as refused:

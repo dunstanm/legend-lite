@@ -52,6 +52,15 @@ new one for the command and for each refresh that follows it, each closed after:
 ll.refresh(model_text, "trades::OnPostgres", "trades::Views", opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
 ```
 
+On Snowflake, `opens=` opens a connection of [Snowflake's own connector](https://pypi.org/project/snowflake-connector-python/)
+in the same way; sending it a file needs the connector's version 5.3 or later. A file that Snowflake can read where it is, on a
+stage for one, is named by its address in place of a path, and its load by an id of yours:
+
+```python
+ll.load(model_text, "trades::OnSnowflake", "trades::Trades", addresses={"TRADES": "@LANDING/2026-12-22/trades.csv"},
+        request="eod-2026-12-22", opens=lambda: snowflake.connector.connect(connection_name="lake"))
+```
+
 Any other database is refused by name: the server's commands run those.
 
 ## Dataframes as Legend tables
