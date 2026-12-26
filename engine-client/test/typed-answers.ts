@@ -19,8 +19,9 @@ export interface TypedCase {
   readonly shape: LiteAnswer['shape'];
   readonly columns: readonly (readonly [name: string, type: string])[];
   readonly rows: readonly (readonly (string | null)[])[];
-  /** Those that lite's server answers instead. */
+  /** Those that lite's server answers instead, and in Arrow alone, as a page asks it. */
   readonly server?: TypedCase['rows'];
+  readonly arrow?: TypedCase['rows'];
   /** What each request is answered; none where the plan holds the answer itself, and no database is asked; or in what words a
    *  page refuses it there. */
   readonly snowflake: readonly { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] }[] | string | null;
