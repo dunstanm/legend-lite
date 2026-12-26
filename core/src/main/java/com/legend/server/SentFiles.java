@@ -16,47 +16,41 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * THE FILES PEOPLE SENT TO THE SERVER FOR THEIR LOADS, each by the SHA-256 of its bytes and its sender's alone
  * (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10). One serves one run: the run takes it, and it is gone
- * when the run ends. One no run took is gone an hour after it came, once another comes, and all are when the server stops.
+ * when the run ends. One no run takes is gone once it has been here for as long as a file {@code lasts}, and all are when the
+ * server stops.
  */
 final class SentFiles implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(Transport.REQUESTS);
 
-    private static final Duration KEPT = Duration.ofHours(1);
-
     private record Key(String sender, String digest) {
     }
 
-    private record Kept(Path file, Instant since) {
+    private record Kept(Path file, Instant until) {
     }
 
-    private final Clock clock;
+    private final Duration lasts;
     private final Map<Key, Kept> kept = new ConcurrentHashMap<>();
 
-    SentFiles(Clock clock) {
-        this.clock = clock;
+    SentFiles(Duration lasts) {
+        this.lasts = lasts;
     }
 
     /** {@code bytes} kept as {@code who}'s, in place of the same sent before; not where they are not those of the SHA-256
      *  {@code digest}. */
     boolean keep(Caller who, String digest, InputStream bytes) throws IOException {
-        Instant now = clock.instant();
-        kept.forEach((key, each) -> {
-            if (each.since().isBefore(now.minus(KEPT)) && kept.remove(key, each)) {
-                delete(each.file());
-            }
-        });
         // a temporary file is the server's own user's alone to read
         Path file = Files.createTempFile("legend-lite-sent", null);
         boolean its = false;
@@ -67,38 +61,57 @@ final class SentFiles implements AutoCloseable {
             }
             its = HexFormat.of().formatHex(read.digest()).equals(digest);
         } finally {
-            Kept gone = its ? kept.put(new Key(who.principal(), digest), new Kept(file, now)) : new Kept(file, now);
-            if (gone != null) {
-                delete(gone.file());
+            if (!its) {
+                delete(file);
             }
+        }
+        if (its) {
+            Key key = new Key(who.principal(), digest);
+            Kept now = new Kept(file, Instant.now().plus(lasts));
+            Kept before = kept.put(key, now);
+            if (before != null) {
+                delete(before.file());
+            }
+            CompletableFuture.delayedExecutor(lasts.toMillis(), TimeUnit.MILLISECONDS).execute(() -> {
+                if (kept.remove(key, now)) {
+                    delete(file);
+                }
+            });
         }
         return its;
     }
 
-    /** The files {@code command} delivers, taken from those {@code who} sent, for one run of it: where they did not send
-     *  one it is refused by name, and nothing is taken. None where nobody knows who asks, whom the run then refuses. */
+    /** The files {@code command} delivers, taken from those {@code who} sent, for one run of it: one they did not send, or
+     *  sent too long ago, is refused by name. None where nobody knows who asks, whom the run then refuses. */
     Taken take(@Nullable Caller who, DeploymentCommand command) {
         Map<String, Path> taken = new LinkedHashMap<>();
         if (who != null && who.known() && command instanceof DeploymentCommand.Load load) {
-            Map<String, DataRef> wanted = new LinkedHashMap<>();
+            Map<Key, LiteV1Api.MalformedRequest> wanted = new LinkedHashMap<>();
             load.files().forEach((dataset, file) -> {
                 if (file instanceof DeploymentCommand.DatasetFile.Handed handed) {
                     DataRef ref = handed.ref();
-                    if (!kept.containsKey(new Key(who.principal(), ref.digest()))) {
-                        throw new LiteV1Api.MalformedRequest("the file " + ref.name() + " of " + dataset + " is not here: send"
-                                + " it first (PUT " + LegendHttpServer.FILES + ref.digest() + "), once for each load of it");
-                    }
-                    wanted.put(ref.digest(), ref);
+                    wanted.put(new Key(who.principal(), ref.digest()), new LiteV1Api.MalformedRequest("the file " + ref.name()
+                            + " of " + dataset + " is not here: send it first (PUT " + LegendHttpServer.FILES + ref.digest()
+                            + "), once for each load of it"));
                 }
             });
-            for (String digest : wanted.keySet()) {
-                Kept its = kept.remove(new Key(who.principal(), digest));
-                if (its != null) {
-                    taken.put(digest, its.file());
-                }
+            // none is taken where one is not here
+            wanted.forEach((key, notHere) -> held(kept.get(key), notHere));
+            try {
+                wanted.forEach((key, notHere) -> taken.put(key.digest(), held(kept.remove(key), notHere)));
+            } catch (LiteV1Api.MalformedRequest e) {
+                new Taken(taken).close();
+                throw e;
             }
         }
         return new Taken(taken);
+    }
+
+    private static Path held(@Nullable Kept its, LiteV1Api.MalformedRequest notHere) {
+        if (its == null || its.until().isBefore(Instant.now())) {
+            throw notHere;
+        }
+        return its.file();
     }
 
     /** What one run took: gone when it is closed. */

@@ -62,7 +62,7 @@ public class LegendHttpServer {
     /** The server's own Kerberos key, which reads who is asking, or null ({@code --kerberos-keytab}). */
     private final @com.legend.base.Nullable KerberosKey kerberos;
     /** The files people sent for their loads ({@link #FILES}). */
-    private final SentFiles sent = new SentFiles(java.time.Clock.systemUTC());
+    private final SentFiles sent = new SentFiles(java.time.Duration.ofHours(1));
     /**
      * A module of routes the server mounts beside lite's own (phase D's D1.0b, 2026-11-12): everything under its
      * {@link #prefix}, answered by {@link #answer}. Lite's own server mounts none; the shipped binary's root, the edge's
@@ -143,11 +143,12 @@ public class LegendHttpServer {
      * 2026-12-15).
      *
      * <p>{@code keytab}: the file of the server's own Kerberos key ({@code --kerberos-keytab}), or null: a connection
-     * that opens as the person asking is then refused.
+     * that opens as the person asking is then refused. {@code principal}: the account that key signs in as
+     * ({@code --kerberos-principal}), or null: only a ticket handed on is then used.
      */
     public LegendHttpServer(Origins origins, java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
             Mount mount, Transport.Binder transport, java.time.Duration busyWait,
-            @com.legend.base.Nullable String keytab) throws IOException {
+            @com.legend.base.Nullable String keytab, @com.legend.base.Nullable String principal) throws IOException {
         // the folders validated once, where the server starts: a folder that is none refuses the start, never every
         // query after it (the A delta audit's 5, 2026-11-11)
         validateSources(sources);
@@ -156,7 +157,7 @@ public class LegendHttpServer {
                     + ", not " + busyWait);
         }
         this.busyWait = busyWait;
-        this.kerberos = KerberosKey.in(keytab);
+        this.kerberos = KerberosKey.in(keytab, principal);
         this.liteSources = sources;
         this.lspServer = new PureLspServer();
         this.origins = origins;
@@ -981,7 +982,8 @@ public class LegendHttpServer {
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
                                 [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
                                 [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
-                                [--busy-wait SECONDS] [--kerberos-keytab FILE] [--duckdb-library FILE] [--help]
+                                [--busy-wait SECONDS] [--kerberos-keytab FILE] [--kerberos-principal NAME]
+                                [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -1030,6 +1032,12 @@ public class LegendHttpServer {
                                   Postgres connection that says auth: DelegatedKerberos runs as the person who sent it,
                                   signed in with the ticket their request hands on (Authorization: Negotiate). Without
                                   one such a query is refused
+              --kerberos-principal NAME
+                                  the account that key signs in as at the company's login server
+                                  (HTTP/lite.example.com@EXAMPLE.COM): a person who hands no ticket on is then served
+                                  too, on the databases the login server lists for this account (postgres/<its host>;
+                                  Windows: "Trust this user for delegation to specified services only"). Without it
+                                  the server signs in nowhere
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the
                                   native library DuckDB's JDBC jar carries for this platform
@@ -1084,6 +1092,9 @@ public class LegendHttpServer {
 
     public void start() {
         transport.start();
+        if (kerberos != null) {
+            kerberos.start();
+        }
         System.out.println("Legend HTTP server started on port " + transport.port());
     }
 
@@ -1091,6 +1102,9 @@ public class LegendHttpServer {
     public void stop() {
         transport.stop();
         sent.close();
+        if (kerberos != null) {
+            kerberos.close();
+        }
     }
 
     public int getPort() {
@@ -1199,6 +1213,7 @@ public class LegendHttpServer {
         String busyWait = null;
         String library = null;
         String keytab = null;
+        String principal = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -1242,6 +1257,8 @@ public class LegendHttpServer {
                 library = args[++i];
             } else if ("--kerberos-keytab".equals(args[i]) && i + 1 < args.length) {
                 keytab = args[++i];
+            } else if ("--kerberos-principal".equals(args[i]) && i + 1 < args.length) {
+                principal = args[++i];
             } else if ("--query-log".equals(args[i]) && i + 1 < args.length) {
                 // the query log (step 9's S11, 2026-11-30): the planner's typed observer heard by the server, which
                 // owns the file; off unless named
@@ -1284,7 +1301,7 @@ public class LegendHttpServer {
             server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
                     sources, mount,
                     transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),
-                            Transport.Listen.keepAlive(keepAlive), limits)), busy, keytab);
+                            Transport.Listen.keepAlive(keepAlive), limits)), busy, keytab, principal);
         } catch (IllegalArgumentException refused) {
             // a startup setting that names no folder, a --write-stall that is no whole number of seconds from 1 to
             // 29, a --keep-alive out of its range, a limit out of its range, or a --busy-wait out of its: refused by

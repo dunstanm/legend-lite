@@ -15,11 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
@@ -30,30 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** How long the server keeps a file sent for a load, by a clock the test moves, and whose it is. */
+/** How long the server keeps a file sent for a load, and whose it is. */
 class SentFilesTest {
 
     private static final Caller ALICE = Caller.unproven("alice@A.TEST", "it was not handed on");
     private static final Caller HER_NAMESAKE = Caller.unproven("alice@B.TEST", "it was not handed on");
-
-    private static final class Moved extends Clock {
-        private Instant now = Instant.parse("2026-01-01T00:00:00Z");
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    }
 
     private static String keep(SentFiles files, Caller who, String text) throws IOException {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
@@ -68,9 +45,8 @@ class SentFilesTest {
     }
 
     @Test
-    void aFileIsItsSendersUntilItsRunEndsOrAnHourHasPassed() throws Exception {
-        Moved clock = new Moved();
-        SentFiles files = new SentFiles(clock);
+    void aFileIsItsSendersUntilItsRunEnds() throws Exception {
+        SentFiles files = new SentFiles(Duration.ofHours(1));
         String one = keep(files, ALICE, "one");
         assertThrows(LiteV1Api.MalformedRequest.class, () -> files.take(HER_NAMESAKE, load(one)));
         Path at;
@@ -82,19 +58,34 @@ class SentFilesTest {
             assertEquals("one", Files.readString(at));
         }
         assertFalse(Files.exists(at), "the run has ended");
-        clock.now = clock.now.plus(Duration.ofMinutes(59));
-        String two = keep(files, ALICE, "two");
         try (SentFiles.Taken taken = files.take(ALICE, load(one))) {
             assertNotEquals(at, taken.files().get(one));
         }
-        clock.now = clock.now.plus(Duration.ofMinutes(61));
         String last = "sent after " + at;
-        String three = keep(files, ALICE, last);
-        assertThrows(LiteV1Api.MalformedRequest.class, () -> files.take(ALICE, load(two)), "an hour has passed");
-        assertEquals(Map.of(), files.take(null, load(three)).files(), "a run nobody signed in for is refused by the run");
+        String kept = keep(files, ALICE, last);
+        assertEquals(Map.of(), files.take(null, load(kept)).files(), "a run nobody signed in for is refused by the run");
         assertEquals(1, holding(at.getParent(), last));
         files.close();
         assertEquals(0, holding(at.getParent(), last), "nothing outlives the server");
+    }
+
+    /** With no other sent, and none asked for. */
+    @Test
+    void aFileNoRunTakesIsGoneByItself() throws Exception {
+        SentFiles files = new SentFiles(Duration.ofMillis(300));
+        Path temporary = Files.createTempFile("its-folder", null);
+        Files.delete(temporary);
+        String text = "kept for a moment, beside " + temporary;
+        String digest = keep(files, ALICE, text);
+        for (int i = 0; i < 400 && holding(temporary.getParent(), text) > 0; i++) {
+            Thread.sleep(25);
+        }
+        assertEquals(0, holding(temporary.getParent(), text));
+        assertThrows(LiteV1Api.MalformedRequest.class, () -> files.take(ALICE, load(digest)));
+        // past its time and not deleted yet, it is refused as well
+        SentFiles atOnce = new SentFiles(Duration.ofMillis(-1));
+        assertThrows(LiteV1Api.MalformedRequest.class, () -> atOnce.take(ALICE, load(keep(atOnce, ALICE, "one"))));
+        atOnce.close();
     }
 
     private static int holding(Path folder, String text) throws IOException {
