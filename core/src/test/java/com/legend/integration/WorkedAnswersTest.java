@@ -47,7 +47,7 @@ class WorkedAnswersTest {
             "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates",
             "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
-            "kept-row");
+            "kept-row", "mapped-names", "kept-lists");
 
     private record Asked(String file, String model, String name, String runtime, String query, String answer,
             boolean inOrder) {

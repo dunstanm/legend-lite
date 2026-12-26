@@ -2131,8 +2131,17 @@ final class TemporalFrame {
             // context per cursor, an explicit property-function date builds
             // a NEW context for ITS hop — MIL:846-868). A 1-hop access keys
             // by the bare property (chain of one).
-            state(chain, statedBy(ma), out);
+            TemporalSpec stated = statedBy(ma);
+            if (chain.indexOf('.') >= 0 && stated.dates().stream().anyMatch(TemporalFrame::readsARow)) {
+                throw new NotImplementedException(CatalogFeature.DATED_NAVIGATION, "navigation '" + shown(chain)
+                        + "', behind another one, at a date read off a row is not supported yet");
+            }
+            state(chain, stated, out);
         });
+    }
+
+    private static boolean readsARow(TypedSpec date) {
+        return date instanceof TypedVariable || date.children().stream().anyMatch(TemporalFrame::readsARow);
     }
 
     /** {@link #collectTemporalSpecs} of what a fetch's {@code tree} reads off its object's own row: the objects embedded
@@ -2188,10 +2197,14 @@ final class TemporalFrame {
     }
 
     static NotImplementedException twoDates(String chain) {
-        return new NotImplementedException("navigation '" + String.join(".",
-                java.util.Arrays.stream(chain.split("\\.")).map(SyntheticHeads::displayName).toList())
+        return new NotImplementedException("navigation '" + shown(chain)
                 + "' with two different milestoning dates in one query"
                 + " is not supported yet");
+    }
+
+    private static String shown(String chain) {
+        return String.join(".",
+                java.util.Arrays.stream(chain.split("\\.")).map(SyntheticHeads::displayName).toList());
     }
 
     /** What {@link #hops} gives each hop to: null for the chain of a dated one it cannot tie to the lambda's parameter. */

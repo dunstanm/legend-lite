@@ -1,0 +1,391 @@
+@@seed L
+S|1|a|2|20
+S|2|b|3|5
+S|3|c|1|30
+S|4|a|1|40
+S|5|a|1|50
+S|6|d|2|7
+G|1|1|x
+G|2|1|y
+G|3|2|x
+G|4|3|y
+G|5|3|y
+G|6|2|z
+@@model L
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; amt: Integer[1]; next: t::S[0..1]; backs: t::S[*]; tags: String[*]; }
+Class t::T { k: Integer[1]; kept: t::K[0..1]; }
+Class t::K { names: String[*]; tags: String[*]; loud: String[*]; backs: t::B[*]; next: t::B[0..1]; mate: t::K[0..1]; n: Integer[1]; }
+Class t::B { name: String[1]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, NXT INTEGER NOT NULL, AMT INTEGER NOT NULL)
+  Table G (ID INTEGER PRIMARY KEY, SK INTEGER NOT NULL, TAG VARCHAR(20) NOT NULL)
+  Join SN (S.NXT = {target}.K)
+  Join SB (S.K = {target}.NXT)
+  Join SG (S.K = G.SK)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, amt: [t::DB]S.AMT, next: [t::DB]@SN, backs: [t::DB]@SB, tags: [t::DB]@SG | G.TAG }
+  *t::T: Pure { ~src t::S k: $src.k, kept: $src }
+  *t::K: Pure { ~src t::S ~filter $src.amt > 10 names: $src.backs.name, tags: $src.tags, loud: $src.tags->map(t|$t + '!'), backs: $src.backs, next: $src.next, mate: $src.next, n: $src.backs->size() }
+  *t::B: Pure { ~src t::S name: $src.name }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q L mapped_list t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names])
+@@a
+[1, a]
+[1, a]
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L mapped_joined t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->sort()->joinStrings('')])
+@@a
+[1, aac]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L mapped_size t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L mapped_contains t::RT
+t::T.all()->filter(x|$x.kept.names->contains('a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L mapped_exists t::RT
+t::T.all()->filter(x|$x.kept.names->exists(t|$t == 'a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L mapped_is_empty t::RT
+t::T.all()->filter(x|$x.kept.names->isEmpty())->project(~[k: x|$x.k])
+@@a
+[2]
+[4]
+[5]
+[6]
+@@q L mapped_is_there t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->isNotEmpty()])
+@@a
+[1, true]
+[2, false]
+[3, true]
+[4, false]
+[5, false]
+[6, false]
+@@q L mapped_largest t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->max()])
+@@a
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L mapped_distinct t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->distinct()->size()])
+@@a
+[1, 2]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L mapped_root t::RT
+t::T.all()->map(x|$x.kept.names)
+@@a
+[a]
+[a]
+[b]
+[c]
+@@q L mapped_objects_list t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.backs.name])
+@@a
+[1, a]
+[1, a]
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L mapped_objects_size t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.backs.name->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L mapped_objects_contains t::RT
+t::T.all()->filter(x|$x.kept.backs.name->contains('a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L mapped_tags_size t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.tags->size()])
+@@a
+[1, 2]
+[2, 0]
+[3, 2]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L mapped_tags_contains t::RT
+t::T.all()->filter(x|$x.kept.tags->contains('y'))->project(~[k: x|$x.k])
+@@a
+[1]
+[3]
+@@q L mapped_tags_exists t::RT
+t::T.all()->filter(x|$x.kept.tags->exists(t|$t == 'y'))->project(~[k: x|$x.k])
+@@a
+[1]
+[3]
+@@q L mapped_loud_joined t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.loud->sort()->joinStrings('')])
+@@a
+[1, x!y!]
+[2, null]
+[3, y!y!]
+[4, null]
+[5, null]
+[6, null]
+@@q L plain_list t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10).backs.name])
+@@a
+[1, a]
+[1, a]
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L plain_size t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10).backs.name->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L plain_contains t::RT
+t::S.all()->filter(x|$x->filter(y|$y.amt > 10).backs.name->contains('a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L plain_exists t::RT
+t::S.all()->filter(x|$x->filter(y|$y.amt > 10).backs.name->exists(t|$t == 'a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L plain_is_there t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10).backs.name->isNotEmpty()])
+@@a
+[1, true]
+[2, false]
+[3, true]
+[4, false]
+[5, false]
+[6, false]
+@@q L plain_root t::RT
+t::S.all()->map(x|$x->filter(y|$y.amt > 10).backs.name)
+@@a
+[a]
+[a]
+[b]
+[c]
+@@q L plain_tags_size t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10).tags->size()])
+@@a
+[1, 2]
+[2, 0]
+[3, 2]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L plain_tags_contains t::RT
+t::S.all()->filter(x|$x->filter(y|$y.amt > 10).tags->contains('y'))->project(~[k: x|$x.k])
+@@a
+[1]
+[3]
+@@q L mapper_list t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10)->map(z|$z.backs.name)])
+@@a
+[1, a]
+[1, a]
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L mapper_size t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10)->map(z|$z.backs.name)->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L twice_list t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10)->filter(y|$y.amt < 40).backs.name])
+@@a
+[1, a]
+[1, a]
+[1, c]
+[2, null]
+[3, b]
+[4, null]
+[5, null]
+[6, null]
+@@q L twice_size t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10)->filter(y|$y.amt < 40).backs.name->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L one_name_size t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(x|$x.amt > 10).backs.name->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L mate_list t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.mate.names])
+@@a
+[1, null]
+[2, null]
+[3, a]
+[3, a]
+[3, c]
+[4, a]
+[4, a]
+[4, c]
+[5, a]
+[5, a]
+[5, c]
+[6, null]
+@@q L mate_size t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.mate.names->size()])
+@@a
+[1, 0]
+[2, 0]
+[3, 3]
+[4, 3]
+[5, 3]
+[6, 0]
+@@q L mate_is_empty t::RT
+t::T.all()->filter(x|$x.kept.mate.names->isEmpty())->project(~[k: x|$x.k])
+@@a
+[1]
+[2]
+[6]
+@@q L next_tags_list t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.mate.tags])
+@@a
+[1, null]
+[2, null]
+[3, x]
+[3, y]
+[4, x]
+[4, y]
+[5, x]
+[5, y]
+[6, null]
+@@q L next_exists t::RT
+t::S.all()->filter(x|$x->filter(y|$y.amt > 10).next.name->exists(t|$t == 'a'))->project(~[k: x|$x.k])
+@@a
+[3]
+[4]
+[5]
+@@q L two_questions t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.names->contains('a'), n: x|$x.kept.names->contains('b'), s: x|$x.kept.tags->size()])
+@@a
+[1, true, false, 2]
+[2, false, false, 0]
+[3, false, true, 2]
+[4, false, false, 0]
+[5, false, false, 0]
+[6, false, false, 0]
+@@q L objects_exists t::RT
+t::T.all()->filter(x|$x.kept.backs->exists(b|$b.name == 'a'))->project(~[k: x|$x.k])
+@@a
+[1]
+@@q L objects_size t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.backs->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L objects_kept t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.backs->filter(b|$b.name == 'a')->size()])
+@@a
+[1, 2]
+[2, 0]
+[3, 0]
+[4, 0]
+[5, 0]
+[6, 0]
+@@q L objects_empty t::RT
+t::T.all()->filter(x|$x.kept.backs->isEmpty())->project(~[k: x|$x.k])
+@@a
+[2]
+[4]
+[5]
+[6]
+@@q L counted_there t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x.kept.n])
+@@a
+[1, 3]
+[2, null]
+[3, 1]
+[4, 0]
+[5, 0]
+[6, null]
+@@q L n_exists t::RT
+t::T.all()->filter(x|$x.kept.n->exists(t|$t == 1))->project(~[k: x|$x.k])
+@@a
+[3]
+@@q L own_exists t::RT
+t::T.all()->filter(x|$x.kept.next.name->exists(t|$t == 'a'))->project(~[k: x|$x.k])
+@@a
+[3]
+[4]
+[5]
+@@q L plain_objects t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.amt > 10).backs->filter(b|$b.amt > $x.amt)->size()])
+@@a
+[1, 3]
+[2, 0]
+[3, 0]
+[4, 0]
+[5, 0]
+[6, 0]

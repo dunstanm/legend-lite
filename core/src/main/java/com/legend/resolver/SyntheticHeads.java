@@ -986,13 +986,14 @@ final class SyntheticHeads {
      * .person.name}: the member witness as the filter, the cast's slot as
      * the hop) — is {@code if(pred[$r], | $r.hops.leaf, | [])}, spelled so
      * every scan demands the hops on the instance and the substitution's
-     * plain arms serve the reads. One owner for every hop count, and for a
+     * plain arms serve the reads. One owner for every hop count, and for one
      * value worked out of the instance the filter keeps,
      * {@code filter($r, pred)->map(x|f)}. */
     private static @com.legend.base.Nullable TypedSpec instanceFilterNavRead(TypedSpec n) {
         if (n instanceof TypedMap m) {
             return m.mapper().parameters().size() != 1 || m.mapper().body().size() != 1
-                    || Type.asClassType(m.mapper().body().get(0).info().type()) instanceof Type.ClassType ? null
+                    || Type.asClassType(m.mapper().body().get(0).info().type()) instanceof Type.ClassType
+                    || m.mapper().body().get(0).info().multiplicity().isMany() ? null
                     : whereKept(m.source(), iv -> Substitution.inlineParam(m.mapper().body().get(0),
                             m.mapper().parameters().get(0), iv));
         }

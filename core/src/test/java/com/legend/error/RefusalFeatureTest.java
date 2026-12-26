@@ -11,6 +11,7 @@ import com.legend.Compiler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The feature a refusal names reaches whoever asks for it by its type, however far from the throw: a class's mapping
  *  withheld when it was normalized, a property refused where a query reads it. */
@@ -63,8 +64,39 @@ class RefusalFeatureTest {
             Runtime f::Over { mappings: [ f::Chained ]; connections: [ ModelStore: [ m: f::Chain ], f::DB: [ c: f::C ] ]; }
             """;
 
+    private static final String DATED = """
+            ###Pure
+            Class d::Item { id: Integer[1]; day: Date[1]; next: d::Item[0..1]; nexts: d::Item[*]; prices: d::Price[*]; }
+            Class <<temporal.businesstemporal>> d::Price { amount: Integer[1]; }
+            Class d::View { id: Integer[1]; day: Date[1]; next: d::View[0..1]; nexts: d::View[*]; prices: d::Shown[*]; }
+            Class <<temporal.businesstemporal>> d::Shown { amount: Integer[1]; }
+            ###Relational
+            Database d::DB
+            (
+              Table I (ID INTEGER PRIMARY KEY, DAY DATE NOT NULL, NXT INTEGER)
+              Table P ( milestoning( business(BUS_FROM = F, BUS_THRU = T) ) ID INTEGER PRIMARY KEY, IID INTEGER NOT NULL, AMOUNT INTEGER NOT NULL, F DATE PRIMARY KEY, T DATE )
+              Join IP(I.ID = P.IID) Join NX(I.NXT = {target}.ID)
+            )
+            ###Mapping
+            Mapping d::M
+            (
+              *d::Item: Relational { ~mainTable [d::DB] I id: [d::DB] I.ID, day: [d::DB] I.DAY, next: [d::DB] @NX, nexts: [d::DB] @NX, prices: [d::DB] @IP }
+              *d::Price: Relational { ~mainTable [d::DB] P amount: [d::DB] P.AMOUNT }
+              *d::View: Pure { ~src d::Item id: $src.id, day: $src.day, next: $src.next, nexts: $src.nexts, pricesAllVersions: $src.pricesAllVersions }
+              *d::Shown: Pure { ~src d::Price amount: $src.amount }
+            )
+            ###Connection
+            RelationalDatabaseConnection d::C { store: d::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime d::R { mappings: [ d::M ]; connections: [ d::DB: [ c: d::C ] ]; }
+            """;
+
     private static @com.legend.base.Nullable CatalogFeature of(String query, String runtime) {
-        var ctx = Compiler.compileModel(MODEL);
+        return of(MODEL, query, runtime);
+    }
+
+    private static @com.legend.base.Nullable CatalogFeature of(String model, String query, String runtime) {
+        var ctx = Compiler.compileModel(model);
         RuntimeException e = assertThrows(RuntimeException.class,
                 () -> Compiler.query(ctx, query).executionPlan(runtime), query);
         return NotImplementedException.featureOf(e);
@@ -98,6 +130,16 @@ class RefusalFeatureTest {
     @Test
     void aReadThatCannotBeAskedOfTheSourceNamesIt() {
         assertEquals(CatalogFeature.M2M_TRANSFORM, of("|f::View.all()->project(~[v: x|$x.routed])", "f::R"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"d::Item.all()->project(~[v: x|$x.next.prices($x.day).amount])",
+            "d::Item.all()->project(~[v: x|$x.next.prices($x.next.day).amount])",
+            "d::Item.all()->filter(x|$x.nexts.prices($x.day).amount == 1)->project(~[v: x|$x.id])",
+            "d::View.all()->project(~[v: x|$x.next.prices($x.day).amount])",
+            "d::View.all()->project(~[v: x|$x.nexts.prices($x.day).amount])"})
+    void aDateOfTheRowBehindAStepNamesIt(String query) {
+        assertEquals(CatalogFeature.DATED_NAVIGATION, of(DATED, "|" + query, "d::R"));
     }
 
     @Test

@@ -130,6 +130,14 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   the lists gathered through joins, a pull request of its own, since it needs no mapping to go wrong.)
   (Amended 2026-12-26: the planner answers the source's own query right since
   `2026-12-25-a-question-is-a-query-of-its-own.md` landed, so a table over the mapped class does too.)
+- **A dated step behind another step, at a date read off the row, shown as rows** (`$x.next.prices($x.day).amount`):
+  refused by name, over a class mapped in Pure or over tables. `main` reads every version there, a wrong answer with no
+  error. The steps need joining where both the object and the row that holds the date are at hand; until then there is
+  no answer rather than a wrong one. A question about the same list (its size, whether one exists, its joined text)
+  answers.
+- **A list of values of an object its set's own `~filter` may leave out, shown as rows** (`$x.kept.tags`): refused; a
+  question about it (`$x.kept.tags->size()`) answers. Read of a table's class through a filter, `main` shows an empty
+  row for each value of an object left out, where legend-engine shows one: the join needs the filter as its condition.
 - The parts marked "not" in the table. Out of this design: XML (12 tests), units of measure (6), a model connection
   of objects (7). 58 more fail on something else: 48 outside model to model, 10 small ones inside it, each listed in
   the record.
