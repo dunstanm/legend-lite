@@ -30,7 +30,7 @@ final class PostgresBatchLanding extends LandingInSteps {
     public List<String> locks(String ingest, List<SqlDdl.CreateTable> tables) {
         return List.of("SELECT pg_advisory_xact_lock(hashtextextended(" + literal(ingest) + ", " + LOCKS + "))",
                 "SELECT pg_advisory_xact_lock(" + LOCKS + ") WHERE " + tables.stream()
-                        .map(t -> "to_regclass(" + literal(named(t)) + ") IS NULL").collect(Collectors.joining(" OR ")));
+                        .map(t -> there(t) + " IS NULL").collect(Collectors.joining(" OR ")));
     }
 
     /** {@inheritDoc} The current rows have an index of their own: among many versions they are few. It is made on
@@ -43,8 +43,22 @@ final class PostgresBatchLanding extends LandingInSteps {
             all.add("CREATE INDEX ON " + named(made) + " (" + open.key().stream().map(this::declared).collect(
                     Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = " + open.never());
         }
-        all.add("CREATE TABLE IF NOT EXISTS " + named(table) + " (LIKE " + named(made) + " INCLUDING ALL)");
+        all.add(unless(there(table), "CREATE TABLE " + named(table) + " (LIKE " + named(made) + " INCLUDING ALL);"));
         return List.copyOf(all);
+    }
+
+    @Override
+    public String whereMissing(SqlDdl what) {
+        return unless(what instanceof SqlDdl.CreateSchema s ? "to_regnamespace(" + literal(dialect.storedName(s.schema(),
+                s.quoted())) + ")" : there((SqlDdl.CreateTable) what), dialect.render(what));
+    }
+
+    private String there(SqlDdl.CreateTable table) {
+        return "to_regclass(" + literal(named(table)) + ")";
+    }
+
+    private String unless(String there, String making) {
+        return "DO " + literal("BEGIN IF " + there + " IS NULL THEN " + making + " END IF; END");
     }
 
     /** {@inheritDoc} Its key is added once it is filled, as a file's is. */

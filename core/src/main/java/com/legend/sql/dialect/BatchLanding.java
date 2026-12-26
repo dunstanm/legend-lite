@@ -33,6 +33,13 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
+    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing, and asks for nothing where
+     *  it is there: a database may refuse {@code IF NOT EXISTS} to whoever may make none, though it is there, and whoever may
+     *  write to the tables that stand lands a delivery in them. */
+    public String whereMissing(SqlDdl what) {
+        return dialect.render(what);
+    }
+
     /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
      *  stands after its last. */
     public record Trim(boolean leading, boolean trailing) {
