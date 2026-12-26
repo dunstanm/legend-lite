@@ -13,6 +13,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/java_run:defs.bzl", "java_run")
+load("//tools/junit:defs.bzl", "junit_test")
 load("//tools/lint:linters.bzl", "ruff_test", "ty_test")
 load(
     "//tools/platforms:defs.bzl",
@@ -106,6 +107,7 @@ _COMPILER_SRCS = glob(
         "legend_lite/deployment.py",
         "legend_lite/projects.py",
         "legend_lite/queries.py",
+        "legend_lite/server.py",
         # the engine's seam for the edge's routes (:legend_lite's), and the edge itself (:edge) -- the edge program's
         # H5 groundwork, 2026-11-17
         "legend_lite/_edge_seam.py",
@@ -128,7 +130,7 @@ py_library(
 
 # THE HOST'S DOORS OVER BOTH SIDES (C5-P, 2026-11-15): a host's named operations (_host.py) and a project's own database
 # (projects.py), and a deployment's commands (deployment.py) and a query (queries.py) on a session of their own
-# (_sessions.py), each planned by the compiler, then handed to the run side
+# (_sessions.py), each planned by the compiler, then handed to the run side; or both asked of lite's server (server.py)
 py_library(
     name = "host",
     srcs = [
@@ -137,6 +139,7 @@ py_library(
         "legend_lite/deployment.py",
         "legend_lite/projects.py",
         "legend_lite/queries.py",
+        "legend_lite/server.py",
     ],
     imports = ["."],
     deps = [
@@ -454,6 +457,78 @@ py_test(
         ":legend_lite",
         "@rules_python//python/runfiles",
     ],
+)
+
+# lite's server asked from Python (legend_lite/server.py): the shipped one, held to the same values, and a stand-in for it
+py_test(
+    name = "server_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/test_queries.py",
+        "tests/test_server.py",
+    ],
+    args = ["test_server"],
+    data = [
+        _TYPED_ANSWERS,
+        "//core:server",
+        "//duckdb:library",
+        "//query-store:legend_server",
+    ],
+    env = _TYPED_ANSWERS_ENV | {
+        "LEGEND_LITE_SERVER": "$(rlocationpath //query-store:legend_server)",
+        "LEGEND_LITE_SERVER_DUCKDB": "$(rlocationpath //duckdb:library)",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONUTF8": "1",
+    },
+    main = "tests/main.py",
+    target_compatible_with = LINUX_AND_MACOS,
+    deps = [
+        ":legend_lite",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# the same on Postgres as each person who asks, by their Kerberos ticket: the runners' shared cases of a deployment's
+# commands (//core:kerberos_python starts the company and, as alice, this program)
+py_binary(
+    name = "server_kerberos_program",
+    testonly = True,
+    srcs = [
+        "tests/main.py",
+        "tests/test_deployment.py",
+        "tests/test_server_kerberos.py",
+    ],
+    main = "tests/main.py",
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":legend_lite",
+        "@kerberos_postgres//:python",
+        "@pypi//psycopg",
+        "@pypi//psycopg_binary",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+junit_test(
+    name = "server_kerberos_test",
+    memory_mb = 768,
+    size = "medium",
+    data = [
+        ":server_kerberos_program",
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+        "-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "-Dpython.program=$(rlocationpath :server_kerberos_program)",
+    ],
+    select = ["--select-class=com.legend.server.KerberosPythonPostgresTest"],
+    runtime_deps = ["//core:kerberos_python"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//gates:__pkg__"],
 )
 
 py_test(
@@ -1354,6 +1429,8 @@ _PYTHON_TARGETS = [
     ":run",
     ":run_closure_test",
     ":seam",
+    ":server_kerberos_program",
+    ":server_test",
     ":ts_builder_test",
     ":wheel_test",
 ]

@@ -1,0 +1,165 @@
+"""LITE'S SERVER, from Python (docs/designs/2026-12-26-query-from-anywhere.md): a query, a load, a refresh and a deploy asked
+of it, which plans each and runs it in the database as the person who asks. With nothing but Python's own library: no
+database's driver, and no compiler of this package's.
+
+    import legend_lite as ll
+
+    lite = ll.LiteServer("https://lite.example.com", signs_in=ticket)
+    ll.run_query(model, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres", server=lite)
+    ll.load(model, "trades::OnPostgres", "trades::Trades", {"TRADE": "trades.csv"}, server=lite)
+
+``ticket`` is the caller's own function. It answers the ``Authorization`` header of one request, which says who they are: a
+Kerberos ticket for the server, which has to be handed on, made with python-gssapi, say:
+
+    def ticket():
+        to = gssapi.Name("HTTP@lite.example.com", gssapi.NameType.hostbased_service)
+        flags = gssapi.RequirementFlag.mutual_authentication | gssapi.RequirementFlag.delegate_to_peer
+        spnego = gssapi.OID.from_int_seq("1.3.6.1.5.5.2")
+        asks = gssapi.SecurityContext(name=to, mech=spnego, flags=flags)
+        return "Negotiate " + base64.b64encode(asks.step()).decode()
+"""
+
+from __future__ import annotations
+
+import datetime
+import http.client
+import os
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping
+from decimal import Decimal
+from pathlib import Path
+from typing import IO, Any
+
+from . import _json
+from ._types import is_date, is_date_time, is_decimal, is_float, is_model_type, is_number, is_strict_date
+from .compiler import LegendError, Tree
+
+
+class NoAnswer(OSError):
+    """Lite's server was not reached, or its answer was cut short."""
+
+
+class _NotFollowed(urllib.request.HTTPRedirectHandler):
+    """A request that says who its sender is goes to the address they named and to no other."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
+class LiteServer:
+    """Lite's server at ``address``, its root (``https://lite.example.com``). ``signs_in`` answers a new ``Authorization``
+    header for each request that opens a database: a Kerberos ticket is good once. Without it nobody is said to ask, which
+    a database that opens as its caller refuses."""
+
+    def __init__(self, address: str, *, signs_in: Callable[[], str] | None = None) -> None:
+        if not address.startswith(("https://", "http://")):
+            raise ValueError(f"lite's server is named by its address, https://..., not {address!r}")
+        self.address = address.rstrip("/")
+        self._signs_in = signs_in
+        self._opener = urllib.request.build_opener(_NotFollowed)
+
+    def __repr__(self) -> str:
+        return f"LiteServer({self.address!r})"
+
+    def rows_of(self, model: str, query: str | Tree, runtime: str) -> list[dict[str, Any]]:
+        """``run_query``'s rows (queries.py), run there."""
+        tree = self._asked("query/parse", {"text": query}, signed=False)["query"] if isinstance(query, str) else query
+        answer = self._asked("query/run", {"model": model, "query": tree, "runtime": runtime, "format": "json"})
+        columns = [(c["name"], _reader(c["type"])) for c in answer["columns"]]
+        return [
+            {name: None if cell is None else read(cell) for (name, read), cell in zip(columns, row, strict=True)}
+            for row in answer["rows"]
+        ]
+
+    def command(
+        self, model: str, deployment: str, command: Mapping[str, Any], files: Mapping[str, Path]
+    ) -> dict[str, Any]:
+        """``command`` run there, each of the ``files`` it loads sent first by its SHA-256: ``{rows, next}``."""
+        for digest, path in files.items():
+            with path.open("rb") as given:
+                self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", True)
+        try:
+            return self._asked("deployment/run", {"model": model, "deployment": deployment, "command": command})
+        except NoAnswer as lost:
+            raise NoAnswer(
+                f"how the command ended is not known ({lost}): it may have landed. The same command again lands"
+                " nothing twice"
+            ) from lost
+
+    def _asked(self, operation: str, request: Mapping[str, Any], *, signed: bool = True) -> Any:
+        body = _json.dumps(request).encode()
+        text = self._send("POST", operation, body, "application/json", signed).decode()
+        try:
+            answer = _json.loads(text)
+        except ValueError:
+            # a run that fails once its rows are on their way ends them with why, and never closes the answer
+            _, ends, status = text.rpartition(',"status":')
+            failed = _read(status) if ends else None
+            if failed is not None and "error" in failed:
+                raise _refusal(failed["error"]) from None
+            raise NoAnswer(f"the answer of lite's server at {self.address} was cut short") from None
+        return answer
+
+    def _send(self, method: str, route: str, body: bytes | IO[bytes], kind: str, signed: bool) -> bytes:
+        headers = {"Content-Type": kind}
+        if not isinstance(body, bytes):
+            headers["Content-Length"] = str(os.fstat(body.fileno()).st_size)
+        request = urllib.request.Request(
+            f"{self.address}/api/lite/v1/{route}", data=body, headers=headers, method=method
+        )
+        if signed and self._signs_in is not None:
+            # not carried on by anything that follows this request
+            request.add_unredirected_header("Authorization", self._signs_in())
+        try:
+            with self._opener.open(request) as answer:
+                try:
+                    return answer.read()
+                except http.client.IncompleteRead as cut:
+                    return cut.partial
+        except urllib.error.HTTPError as refused:
+            with refused:
+                said = _read(refused.read().decode(errors="replace"))
+            if said is None or not isinstance(said.get("message"), str):
+                raise NoAnswer(
+                    f"lite's server at {self.address} answered {refused.code}, and not in its own words"
+                ) from None
+            raise _refusal(said) from None
+        except (OSError, http.client.HTTPException) as e:
+            raise NoAnswer(f"lite's server at {self.address} did not answer: {getattr(e, 'reason', e)}") from e
+
+
+def _read(text: str) -> dict[str, Any] | None:
+    try:
+        said = _json.loads(text)
+    except ValueError:
+        return None
+    return said if isinstance(said, dict) else None
+
+
+def _refusal(said: Mapping[str, Any]) -> LegendError:
+    return LegendError(said["message"], said.get("kind", ""), said.get("where"), said.get("raise"))
+
+
+def _reader(column_type: str) -> Callable[[Any], Any]:
+    """What makes a cell of ``column_type``, as the server writes one, the value a run on a connection answers."""
+    if column_type == "StrictTime":
+        return datetime.time.fromisoformat
+    if is_model_type(column_type):
+        return lambda cell: cell
+    if is_float(column_type):
+        return float
+    if is_decimal(column_type):
+        return Decimal
+    if is_number(column_type):
+        return lambda cell: Decimal(cell) if isinstance(cell, str) else cell
+    if is_strict_date(column_type) or is_date_time(column_type) or is_date(column_type):
+        return _date
+    return lambda cell: cell
+
+
+def _date(cell: str) -> datetime.date:
+    """A day, or an instant in UTC, whose nine digits of a second Python keeps six of."""
+    # a year before 1000 has the digits it has
+    said = "0" * (4 - cell.index("-")) + cell.removesuffix("Z")
+    return datetime.datetime.fromisoformat(said) if "T" in said else datetime.date.fromisoformat(said)
