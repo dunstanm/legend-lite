@@ -120,11 +120,25 @@ DataProduct shop::Desk { title: 'Desk' accessPoints: [ tables ('Its tables') [
   mine ('Its reader\\'s own'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())) ] ] }
 
 ###Relational
-Database shop::DB ( )
+Database shop::DB ( Table fill (id VARCHAR(8) PRIMARY KEY, qty BIGINT) )
 
 ###Connection
 RelationalDatabaseConnection shop::Lake
 { store: shop::DB; type: Postgres; specification: Static { name: 'shop'; host: '127.0.0.1'; port: ${port}; }; auth: Test; }
+
+###Pure
+Class shop::Fill { id: String[1]; qty: Integer[1]; }
+
+###Mapping
+Mapping shop::Mapping ( *shop::Fill: Relational { ~mainTable [shop::DB] fill id: [shop::DB] fill.id, qty: [shop::DB] fill.qty } )
+
+###Runtime
+Runtime shop::RT { mappings: [ shop::Mapping ]; connections: [ shop::DB: [ db: shop::Lake ] ]; }
+
+###DataSpace
+DataSpace shop::Space
+{ executionContexts: [ { name: 'pg'; title: 'Fills'; mapping: shop::Mapping; defaultRuntime: shop::RT; } ];
+  defaultExecutionContext: 'pg'; title: 'The shop'; }
 `;
   await page.route(`${site}/config.json`, async (route) => {
     const answer = await route.fetch();
@@ -145,8 +159,9 @@ RelationalDatabaseConnection shop::Lake
     await item('Data Source\u2026').click();
     await page.locator(`.dc-picker-tab[data-section="${section}"]`).click();
     await page.locator('.dc-picker select').nth(0).selectOption({ label: 'Shop' });
-    await page.locator(`.dc-picker select >> nth=1 >> option[value="${place}"]`).waitFor({ state: 'attached', timeout: 60_000 });
-    await page.locator('.dc-picker select').nth(1).selectOption(place);
+    const its = page.locator('.dc-picker select').nth(1).locator('option').filter({ hasText: place });
+    await its.waitFor({ state: 'attached', timeout: 60_000 });
+    await page.locator('.dc-picker select').nth(1).selectOption({ label: await its.textContent() });
   };
   /** Opens one offer of `section` on `place`: its grid. */
   const open = async (section, place, offer) => {
@@ -261,11 +276,11 @@ try {
     else ok(`the blank page says: ${said}`);
   }
 
-  // 7. A PROJECT'S LAKEHOUSE on that Postgres, read through the warehouse: a dataset and an access point; and an
+  // 7. A PROJECT'S LAKEHOUSE on that Postgres, read through the warehouse: a dataset, an access point and a class; and an
   // access point that asks who is querying, refused, for the answer would be the warehouse's one login (the test's own
   // Postgres holds the rows: demo/sample-shop.sql)
   if (postgres) {
-    const shown = { dataset: 'a1 10, b1 5, b1 50, r1 7', big: 'b1 50' };
+    const shown = { dataset: 'a1 10, b1 5, b1 50, r1 7', big: 'b1 50', class: 'a1 10, b1 5, b1 50, r1 7' };
     const { page: desk, open, menu } = await lakehouse(fresh, address);
     const holds = async (what, section, place, offer, columns) => {
       const tile = await open(section, place, offer);
@@ -277,12 +292,13 @@ try {
       }, [tile, columns], { timeout: 60_000 }).then((h) => h.jsonValue());
       if (rows === shown[what]) ok(`${offer}, through the warehouse: ${rows}`); else bad(`${offer} shows ${rows}, not ${shown[what]}`);
     };
-    await holds('dataset', 'tables', 'shop::OnPostgres', 'shop::Feed::FILL', ['ID', 'QTY']);
-    await holds('big', 'tables', 'shop::OnPostgres', 'shop::Desk::big', ['ID', 'QTY']);
-    const mine = await open('tables', 'shop::OnPostgres', 'shop::Desk::mine').then(() => desk.locator('.dc-alert').first().textContent({ timeout: 60_000 }), (e) => e.message);
+    await holds('dataset', 'tables', /OnPostgres/, 'shop::Feed::FILL', ['ID', 'QTY']);
+    await holds('big', 'tables', /OnPostgres/, 'shop::Desk::big', ['ID', 'QTY']);
+    await holds('class', 'models', /The shop: Fills/, 'shop::Fill', ['id', 'qty']);
+    const mine = await open('tables', /OnPostgres/, 'shop::Desk::mine').then(() => desk.locator('.dc-alert').first().textContent({ timeout: 60_000 }), (e) => e.message);
     if (/asks who is querying \(currentUserId\(\)\)/.test(mine)) ok(`shop::Desk::mine is refused: ${mine}`);
     else bad(`shop::Desk::mine, which asks who is querying, was not refused by that name: ${mine}`);
-    const commands = await menu('tables', 'shop::OnPostgres').then(() => desk.locator('.dc-picker button').allTextContents());
+    const commands = await menu('tables', /OnPostgres/).then(() => desk.locator('.dc-picker button').allTextContents());
     if (commands.some((c) => /Load a file|Refresh|Deploy/.test(c))) bad(`a road that only reads offers ${commands.join(', ')}`);
     else ok('no Load a file, Refresh or Deploy is offered there');
   }
