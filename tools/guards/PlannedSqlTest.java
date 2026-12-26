@@ -83,7 +83,11 @@ class PlannedSqlTest {
             // they are read -- until then a host's session asked the planner for them at run (hostSession, deleted); 21 ->
             // 22 (2026-12-25, step 6 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a command's plan sent
             // whole (wholePlan), its statements typed as they are read
-            "engine-client/src/plan-runner.ts", 22,
+            // 22 -> 24 (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 2): a plan's statement that writes a
+            // file of its text, and the plan's own that takes the file away (wholePlan)
+            // 24 -> 26 (2026-12-26, the same page, its last piece: a query's values): a statement as one request, with what
+            // sets its session up before it or with its values beside it (oneRequest)
+            "engine-client/src/plan-runner.ts", 26,
             // the planner clients: Query's and Studio's, DataCube's, and the reader of a server's generatePlan
             // 2026-11-12, 8 -> 14 (the re-audit's M1): its five plan answers (fileLoad, remoteMount, snapStream,
             // synthesize, authored) typed as read, and the mint's import; 14 -> 15 (the final audit's item 1(b),
@@ -357,6 +361,9 @@ class PlannedSqlTest {
             // request.md, amended 2026-12-18), the server's API and no SQL
             Map.entry("engine-client/src/deephaven.ts", List.of("fetch(input")),
             Map.entry("datacube/src/services/python-host.ts", List.of("fetch(`${link.baseUrl}${path}`", "fetch(`${link.baseUrl}/${at}&version=${version}${as}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/plan-and-run.json`", "fetch(`${link.baseUrl}/version.json?${query}`", "fetch(input")),
+            // 2026-12-26 (step 2 of docs/designs/2026-12-26-query-from-anywhere.md): the company's own service, asked for the
+            // token of the person at the page; no statement goes to it
+            Map.entry("datacube/src/snowflake-sign-in.ts", List.of("fetch(at")),
             Map.entry("datacube/src/ui/timeseries-view.ts", List.of("fetch(", "fetch(", "fetch(", "fetch(")),
             Map.entry("depot-client/src/client.ts", List.of("fetch(`${this.#api}${path}`")),
             // 2026-11-15 (C5-T, the TypeScript split of plan and run: the server's planning client split out of engine.ts,

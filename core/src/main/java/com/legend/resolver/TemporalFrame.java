@@ -563,7 +563,7 @@ final class TemporalFrame {
         requireOneDate(pipe, strat);
         var rt0 = rootTable(pipe);
         var ms0 = rt0 == null ? null
-                : ctx.findTableMilestoning(rt0.store(), rt0.table())
+                : DatedReads.dates(ctx, rt0)
                         .orElse(null);
         String f0 = null;
         String t0 = null;
@@ -789,7 +789,9 @@ final class TemporalFrame {
     TypedSpec fetched(TypedSpec rows, TypedGetAll g) {
         List<TypedSpec> dates = g.milestoning();
         if (dates.isEmpty()) {
-            return rows;
+            // every version of a class with a business date alone: every period known now
+            return DatedReads.dataset(ctx, rows) == null || temporalStrategy(g.classFqn()) != MilestoningStrategy.BUSINESS
+                    ? rows : settled(rows, MilestoningStrategy.BUSINESS, g.classFqn());
         }
         if (g.forEachDate()) {
             return forEachDatePipe(rows, dates.get(0), g.classFqn());
@@ -899,9 +901,14 @@ final class TemporalFrame {
         requireOneDate(right, MilestoningStrategy.BITEMPORAL);
         TypedTableReference rt = rootTable(right);
         var ms = rt == null ? null
-                : ctx.findTableMilestoning(rt.store(), rt.table()).orElse(null);
-        if (ms == null || ms.processing() == null || ms.business() == null
-                || ms.processing().snapshotDate() != null
+                : DatedReads.dates(ctx, rt).orElse(null);
+        // a dataset's rows are at their processing date already: one for all of them, whatever each asks of its business
+        boolean known = ms != null && ms.batches() != null;
+        if (known && pCol != null) {
+            throw DatedReads.manyDates(java.util.Objects.requireNonNull(rt));
+        }
+        if (ms == null || !known && ms.processing() == null || ms.business() == null
+                || !known && java.util.Objects.requireNonNull(ms.processing()).snapshotDate() != null
                 || ms.business().snapshotDate() != null) {
             throw new com.legend.error.NotImplementedException(
                     "outer-row bitemporal date: target table "
@@ -932,15 +939,19 @@ final class TemporalFrame {
                         ? col.apply(sv, outerCol) : unwrapToOne(literal);
         ExprType boolT = new ExprType(Type.Primitive.BOOLEAN,
                 Multiplicity.Bounded.ONE);
-        TypedSpec pd = dexpr.apply(pCol, dates.get(0));
-        TypedSpec bd = dexpr.apply(bCol, dates.get(1));
-        TypedSpec win = cmpCall("meta::pure::functions::boolean::and",
-                windowPair(col.apply(tv, ms.processing().in()),
-                        col.apply(tv, ms.processing().out()), pd,
-                        ms.processing().outIsInclusive(), boolT),
-                windowPair(col.apply(tv, ms.business().from()),
-                        col.apply(tv, ms.business().thru()), bd,
-                        ms.business().thruIsInclusive(), boolT), boolT);
+        TypedSpec win = bCol == null && unwrapToOne(dates.get(1)) instanceof TypedCLatestDate
+                ? withNoEnd(col.apply(tv, ms.business().thru()), ms.business().infinityDate(), java.util.Objects.requireNonNull(rt),
+                        target.classFqn(), boolT)
+                : windowPair(col.apply(tv, ms.business().from()), col.apply(tv, ms.business().thru()), dexpr.apply(bCol,
+                        dates.get(1)), ms.business().thruIsInclusive(), boolT);
+        var processing = known ? null : ms.processing();
+        if (processing != null) {
+            win = cmpCall("meta::pure::functions::boolean::and", pCol == null && unwrapToOne(dates.get(0))
+                    instanceof TypedCLatestDate ? withNoEnd(col.apply(tv, processing.out()), processing.infinityDate(),
+                            java.util.Objects.requireNonNull(rt), target.classFqn(), boolT) : windowPair(col.apply(tv,
+                                    processing.in()), col.apply(tv, processing.out()), dexpr.apply(pCol, dates.get(0)),
+                                    processing.outIsInclusive(), boolT), win, boolT);
+        }
         TypedSpec merged = cmpCall("meta::pure::functions::boolean::and",
                 cond.body().get(cond.body().size() - 1), win, boolT);
         return new TypedLambda(cond.parameters(), List.of(merged),
@@ -962,6 +973,21 @@ final class TemporalFrame {
             }
         }
         return r;
+    }
+
+    /** {@code %latest}: the row whose end {@code thru} is the date its {@code table} writes for none. */
+    private TypedSpec withNoEnd(TypedSpec thru, @com.legend.base.Nullable String infinity, TypedTableReference table,
+            String classFqn, ExprType boolT) {
+        if (infinity == null) {
+            // engine: getInfinityDate asserts the declaration; a constant of ours would answer no rows for a table
+            // milestoned with another
+            throw new MappingResolutionException("%latest usage for temporal fetch of '" + classFqn + "' requires table '"
+                    + table.table() + "' to specify a milestoning 'INFINITY_DATE'", classFqn);
+        }
+        // written both ways in the corpus, %9999-12-31 and 9999-12-31
+        return cmpCall("meta::pure::functions::boolean::equal", thru, new TypedCDate(PureDateLiteral.parse(
+                infinity.startsWith("%") ? infinity.substring(1) : infinity), new ExprType(Type.Primitive.DATE_TIME,
+                        Multiplicity.Bounded.ONE)), boolT);
     }
 
     /** {@code from <= d AND thru > d} (inclusive flips the pair). */
@@ -1044,7 +1070,7 @@ final class TemporalFrame {
                 && root.dateFor(temporalStrategy(cs.classFqn())) == null) {
             TypedTableReference rt = rootTable(cs.pipeline());
             var ms = rt == null ? null
-                    : ctx.findTableMilestoning(rt.store(), rt.table())
+                    : DatedReads.dates(ctx, rt)
                             .orElse(null);
             if (pa.property().equals("businessDate") && ms != null
                     && ms.business() != null
@@ -1189,7 +1215,7 @@ final class TemporalFrame {
             requireOneDate(hopRows, temporalStrategy(hopClass));
             TypedTableReference rt = rootTable(hopRows);
             var ms = rt == null ? null
-                    : ctx.findTableMilestoning(rt.store(), rt.table())
+                    : DatedReads.dates(ctx, rt)
                             .orElse(null);
             MilestoningStrategy strat = temporalStrategy(hopClass);
             String fromCol;
@@ -1308,7 +1334,7 @@ final class TemporalFrame {
         requireOneDate(right, strat);
         TypedTableReference rt = rootTable(right);
         var ms = rt == null ? null
-                : ctx.findTableMilestoning(rt.store(), rt.table()).orElse(null);
+                : DatedReads.dates(ctx, rt).orElse(null);
         String fromCol;
         String thruCol;
         boolean inclusive;
@@ -1468,11 +1494,9 @@ final class TemporalFrame {
                         + p0.property() + " cls=" + classFqn);
             }
         }
+        pipe = settled(pipe, strategy, classFqn);
         TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
-        if (dataset != null) {
-            if (strategy == MilestoningStrategy.BUSINESS) {
-                throw DatedReads.keepsNoBusinessDate(dataset, classFqn);
-            }
+        if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
             return DatedReads.known(ctx, pipe, date, table -> milestonedPipeByStrategy(table, date, strategy, classFqn));
         }
         // HYBRID union (across-tables milestoning): each member filters by
@@ -1488,7 +1512,7 @@ final class TemporalFrame {
         }
         TypedTableReference root = rootTable(pipe);
         var ms = root == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         return stampWithBlock(pipe, date, strategy, classFqn, root, ms);
     }
 
@@ -1660,34 +1684,8 @@ final class TemporalFrame {
             cond = cmpCall("meta::pure::functions::boolean::equal",
                     col.apply(snapCol), snapDate, boolT);
         } else if (date instanceof TypedCLatestDate) {
-            if (infinity == null) {
-                // engine: getInfinityDate ASSERTS the declaration — a
-                // defaulted constant would silently return zero rows for
-                // any table milestoned with a different infinity date
-                throw new MappingResolutionException("%latest usage for"
-                        + " temporal fetch of '" + classFqn + "' requires"
-                        + " table '" + java.util.Objects.requireNonNull(root).table() + "' to specify a"
-                        + " milestoning 'INFINITY_DATE'", classFqn);
-            }
-            ExprType dt =
-                    new ExprType(
-                            Type.Primitive.DATE_TIME,
-                            Multiplicity.Bounded.ONE);
-            cond = cmpCall("meta::pure::functions::boolean::equal",
-                    col.apply(java.util.Objects.requireNonNull(thruCol, "thruCol")),
-                    new TypedCDate(
-                            PureDateLiteral.parse(
-                                    // INFINITY_DATE reaches here in both
-                                    // corpus spellings (%-prefixed pure
-                                    // literal and bare ISO); tolerated at
-                                    // THE one consumption site (audit 23
-                                    // #75 — parser normalization would
-                                    // churn the model record for no
-                                    // second consumer)
-                                    infinity.startsWith("%")
-                                            ? infinity.substring(1) : infinity),
-                            dt),
-                    boolT);
+            cond = withNoEnd(col.apply(java.util.Objects.requireNonNull(thruCol, "thruCol")), infinity,
+                    java.util.Objects.requireNonNull(root), classFqn, boolT);
         } else if (inclusive) {
             // THRU/OUT_IS_INCLUSIVE=true: engine flips both boundary
             // operators — from < d AND thru >= d
@@ -1799,6 +1797,12 @@ final class TemporalFrame {
                     // :291 result4 the mixed literal+outer pair).
                     ClassSource navTarget =
                             sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, hop.alias()));
+                    TypedSpec settled = settled(right, temporalStrategy(navClass), navClass);
+                    if (settled != right) {
+                        right = settled;
+                        j = new TypedJoin(j.left(), right, j.kind(), j.condition(), j.prefix(), j.frameName(), j.info(),
+                                j.userCondition());
+                    }
                     if (navTarget != null && temporalStrategy(navClass)
                             == MilestoningStrategy.BITEMPORAL) {
                         TypedSpec biRight = temporalTargetPipe(cs, navTarget,
@@ -1914,13 +1918,29 @@ final class TemporalFrame {
                 : strategy == MilestoningStrategy.PROCESSING && (ms.processing() != null || ms.batches() != null);
     }
 
-    /** Refuses the rows {@code pipe} where they are a dataset's, asked at a date each row it is joined to gives. */
+    /** Refuses the rows {@code pipe} where they are a dataset's, asked at a processing date each row it is joined to gives,
+     *  or at a business date it does not keep. */
     private void requireOneDate(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy) {
         TypedTableReference dataset = strategy == null ? null : DatedReads.dataset(ctx, pipe);
-        if (dataset != null) {
-            throw strategy == MilestoningStrategy.BUSINESS ? DatedReads.keepsNoBusinessDate(dataset, dataset.table())
-                    : DatedReads.manyDates(dataset);
+        if (dataset == null) {
+            return;
         }
+        if (strategy == MilestoningStrategy.PROCESSING) {
+            throw DatedReads.manyDates(dataset);
+        }
+        if (!DatedReads.keepsBusinessDates(ctx, dataset)) {
+            throw DatedReads.keepsNoBusinessDate(dataset, dataset.table());
+        }
+    }
+
+    /** {@code pipe}, asked at a business date: a dataset's rows as known now, where no date says as known when. */
+    private TypedSpec settled(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy, String classFqn) {
+        TypedTableReference dataset = strategy == null || strategy == MilestoningStrategy.PROCESSING ? null
+                : DatedReads.dataset(ctx, pipe);
+        if (dataset != null && !DatedReads.keepsBusinessDates(ctx, dataset)) {
+            throw DatedReads.keepsNoBusinessDate(dataset, classFqn);
+        }
+        return strategy == MilestoningStrategy.BUSINESS ? DatedReads.settled(ctx, pipe) : pipe;
     }
 
     /** The pipe's TOP row carries the milestone columns the block needs. */
@@ -2034,11 +2054,9 @@ final class TemporalFrame {
 
     TypedSpec rangeScanPipe(TypedSpec pipe, TypedSpec start,
             TypedSpec end, MilestoningStrategy strategy, String classFqn) {
+        pipe = settled(pipe, strategy, classFqn);
         TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
-        if (dataset != null) {
-            if (strategy != MilestoningStrategy.PROCESSING) {
-                throw DatedReads.keepsNoBusinessDate(dataset, classFqn);
-            }
+        if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
             if (start instanceof TypedCLatestDate || end instanceof TypedCLatestDate) {
                 throw new MappingResolutionException("%latest is not a valid parameter for allVersionsInRange", classFqn);
             }
@@ -2047,7 +2065,7 @@ final class TemporalFrame {
         }
         TypedTableReference root = rootTable(pipe);
         var ms = root == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         String fromCol;
         String thruCol;
         String snapCol;
@@ -2483,7 +2501,7 @@ final class TemporalFrame {
                 // composes the window into the JOIN condition (form 1,
                 // outerDatedJoinCond) or the outer frame's WHERE (form 2,
                 // applyOuterNavDateFilters; engine :568/:569).
-                return pipe;
+                return settled(pipe, strat, target.classFqn());
             }
             return milestonedPipe(pipe, spec.dates().get(0), target.classFqn());
         }
@@ -2627,7 +2645,7 @@ final class TemporalFrame {
     /** Any table scan in the pipeline carrying a SNAPSHOT milestoning block. */
     boolean hasSnapshotScan(TypedSpec pipeline) {
         if (pipeline instanceof TypedTableReference tr) {
-            var ms = ctx.findTableMilestoning(tr.store(), tr.table()).orElse(null);
+            var ms = DatedReads.dates(ctx, tr).orElse(null);
             return ms != null
                     && ((ms.business() != null && ms.business().snapshotDate() != null)
                         || (ms.processing() != null
@@ -2696,8 +2714,11 @@ final class TemporalFrame {
         }
         if (ms.batches() != null) {
             // each is refused where it is read (Substitution.milestoneColumnRead)
-            for (String time : List.of("in", "from", "out", "thru", GEN_PROCESSING_DATE)) {
+            for (String time : List.of("in", "out", GEN_PROCESSING_DATE)) {
                 out.put(time, DatedReads.NO_TIME);
+            }
+            for (String time : List.of("from", "thru")) {
+                out.putIfAbsent(time, DatedReads.NO_TIME);
             }
         }
         if (strat != MilestoningStrategy.BUSINESS && ms.processing() != null) {
@@ -2862,6 +2883,7 @@ final class TemporalFrame {
                     + " ONE-column relation", classFqn);
         }
         requireOneDate(base, strategy);
+        base = settled(base, strategy, classFqn);
         Type.Column dCol = dRow.columns().get(0);
         Type.RelationType bRow = Type.requireRelationSchema(base.info().type());
         java.util.List<Type.Column> joinedCols =
@@ -2894,7 +2916,7 @@ final class TemporalFrame {
                 dCol.name(), new ExprType(dCol.type(), one));
         TypedTableReference baseRoot = rootTable(base);
         var baseMs = baseRoot == null ? null
-                : ctx.findTableMilestoning(baseRoot.store(), baseRoot.table())
+                : DatedReads.dates(ctx, baseRoot)
                         .orElse(null);
         if (baseMs == null) {
             throw new MappingResolutionException("getAllForEachDate of '"

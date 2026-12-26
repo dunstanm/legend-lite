@@ -46,6 +46,13 @@ public interface SqlDialect {
         return renderStatement(query);
     }
 
+    /** {@link #renderStatement}'s, rendered again beside it with each value it takes named once ({@link
+     *  RenderedStatement#named}), for a host whose driver or whose request takes one so; null where every host of this
+     *  database hands over one for each {@code ?}. */
+    default @com.legend.base.Nullable RenderedStatement renderNamed(SqlQuery query) {
+        return null;
+    }
+
     /** B6 (truthfulness burn) — SESSION SETUP IS DIALECT-OWNED as a
      * FACT: the statements a backend's session needs for the
      * platform's value contracts. The dialect DECIDES; the exec layer
@@ -70,7 +77,8 @@ public interface SqlDialect {
     /** What a session that writes the rows a table keeps (a load's, a refresh's) runs after {@link #sessionSetup}: how
      *  this database writes a value as text, where a server's, a role's or a database's own settings may say otherwise. A
      *  batch's digests are made of such texts, so on a session set another way a row nobody changed is a new one. A
-     *  query's session leaves them out: only Java's driver runs one, and it sets them itself. Default: none. */
+     *  query's session leaves them out where Java's driver runs it, which sets them itself, and has them where another host
+     *  does ({@code planner.HostPlans}): a pivot's columns are named by such texts. Default: none. */
     default java.util.List<String> landingSessionSetup() {
         return java.util.List.of();
     }

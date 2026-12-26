@@ -1,14 +1,20 @@
 // A DATABASE'S REFUSAL OF A DATASET NOTHING HAS LANDED IN YET, said by the dataset's name: Postgres's own words name a table
-// that the model's author never wrote. For a grid whose rows are outside the page.
+// that the model's author never wrote. Snowflake has one wording for what is not there and what a person may not read, so
+// there both are said; and of a schema that it lacks, which the first load of one group of ingests makes, that one alone.
+// For a grid whose rows are outside the page.
 
 import { nothingLanded } from '../../engine-client/src/nothing-landed.ts';
 import type { LitePlanner } from './lite-planner.ts';
 
 /** `e` said by the dataset of `model` that lands on `runtime`; undefined where `e` says anything else. */
 export async function neverLanded(e: unknown, module: LitePlanner, model: string, runtime: string): Promise<Error | undefined> {
-  const table = e instanceof Error ? /relation "(?:[^"]*\.)?([^".]+)" does not exist/.exec(e.message)?.[1] : undefined;
-  if (table === undefined) return undefined;
+  const words = e instanceof Error ? e.message : '';
+  const postgres = /relation "(?:[^"]*\.)?([^".]+)" does not exist/.exec(words)?.[1];
+  const [, kind, whole = ''] = /(Object|Schema) '([^']+)' does not exist or not authorized/.exec(words) ?? [];
+  if (postgres === undefined && kind === undefined) return undefined;
   const lands = (await module.tables(model)).filter((t) => !t.accessPoint && t.on.includes(runtime));
-  const said = lands.length === 0 ? undefined : nothingLanded(table, runtime, lands);
-  return said === undefined ? undefined : new Error(said, { cause: e });
+  if (lands.length === 0) return undefined;
+  const said = kind === 'Schema' ? `No load or refresh of ${runtime} has landed in the schema ${whole} yet.`
+    : nothingLanded(postgres ?? whole.slice(whole.lastIndexOf('.') + 1), runtime, lands);
+  return said === undefined ? undefined : new Error(kind === undefined ? said : `${said} Or you may not read it. Snowflake says: ${words}`, { cause: e });
 }

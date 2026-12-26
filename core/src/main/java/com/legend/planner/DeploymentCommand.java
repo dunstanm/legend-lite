@@ -28,6 +28,19 @@ public sealed interface DeploymentCommand {
         record Handed(DataRef ref) implements DatasetFile {
         }
 
+        /** One the run is handed and sends as the text of a statement, by which the deployment's database writes it into the
+         *  storage of whoever runs the load, in {@code folder}, a name of this sending's own: for a run that reaches its
+         *  database by statements alone (a page's). The load takes it away as it ends. */
+        record AsText(DataRef ref, String folder) implements DatasetFile {
+            public AsText {
+                Objects.requireNonNull(ref, "ref");
+                if (!folder.matches("[A-Za-z0-9-]{16,64}")) {
+                    throw new IllegalArgumentException("a file sent as a text is written into a folder of its own, named by"
+                            + " 16 to 64 letters, digits and hyphens that no other sending has: '" + folder + "'");
+                }
+            }
+        }
+
         /** One the deployment's database reads by itself, where it is. {@code digest}: the SHA-256 its caller says it has,
          *  or null where its caller has not read it. {@code sent}: whether its caller sent it there for this load alone,
          *  having checked its lines as a runner that sends one does: the load takes it away as it ends. */

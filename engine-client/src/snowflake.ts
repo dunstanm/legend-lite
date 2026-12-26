@@ -3,24 +3,15 @@
 // answer read part by part, each value by the type Snowflake gives its column. One request, since what a plan sets or makes
 // for its session lives as long as that request. A run module: it is handed a plan and asks no planner.
 
-import type { WholePlan, WholeStatement } from './plan-runner.ts';
+import type { OneRequest, WholeStatement } from './plan-runner.ts';
 import { failure } from './raised.ts';
 import type { Scalar } from './result.ts';
 import { sending } from './run-frame.ts';
+import type { SignInAsked, SnowflakePerson } from './snowflake-person.ts';
 import { dayText, exactInteger, timestampText, timeText } from './values.ts';
 
-/** A token a person is signed in to Snowflake with, and its kind as Snowflake names it. */
-export interface SnowflakeToken {
-  readonly token: string;
-  readonly kind: 'OAUTH' | 'KEYPAIR_JWT' | 'PROGRAMMATIC_ACCESS_TOKEN';
-}
-
-/** A person's Snowflake: their token, asked for at each request, since one ends; and what sends the requests, the page's own
- *  `fetch` unless said. */
-export interface SnowflakePerson {
-  signIn(): Promise<SnowflakeToken>;
-  readonly fetch?: typeof globalThis.fetch;
-}
+/** How many tokens one request is tried with. */
+const TRIES = 3;
 
 /** An account as the model's connection names it (ConnectionSpecification.Snowflake). */
 interface Account {
@@ -52,28 +43,41 @@ const longer = (wait: number): number => Math.min(wait * 1.25, 5000);
 const STOPPED = '000604';
 const WELL = '090001';
 
+/** What one request runs; `once` where it holds what is sent once and no more, a file's text. */
+export type SnowflakeAsk = OneRequest & { readonly once?: true };
+
 /** The rows that `plan` answers, a part at a time as Snowflake hands them over, each cell as a page has a value (values.ts).
  *  Stopped by `signal`, it has Snowflake stop what runs, and is answered as ever where that had ended by then. `lost` words
  *  its failure where how it ended cannot be learnt. */
-export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost: (why: string, cause?: unknown) => Error,
+export async function* snowflakeRows(on: SnowflakePerson, plan: SnowflakeAsk, lost: (why: string, cause?: unknown) => Error,
   signal?: AbortSignal): AsyncGenerator<Scalar[][]> {
   const account = plan.connection.specification as Account;
-  const api = `https://${address(plan.connection.name, account)}/api/v2/statements`;
+  const at = address(plan.connection.name, account);
+  const api = `https://${at}/api/v2/statements`;
   const fetch = on.fetch ?? globalThis.fetch;
   // whether Snowflake may have it: it then runs whether it is asked after or not
   let sent = false;
   const ask = async (method: 'GET' | 'POST', path: string, body?: object, until?: AbortSignal): Promise<Answer> => {
-    try {
-      const { token, kind } = await on.signIn();
-      until?.throwIfAborted();
-      sent = true;
-      // the person's token goes to the account's address alone
-      const answer = await fetch(api + path, { method, redirect: 'error',
-        headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(until && { signal: until }) });
-      return { status: answer.status, said: { message: `Snowflake answered ${answer.status}`, ...inJson(await answer.text()) } };
-    } catch (e) {
-      throw sent ? lost(e instanceof Error ? e.message : String(e), e) : e;
+    let no: { readonly refused: NonNullable<SignInAsked['refused']>; readonly answer: Answer } | undefined;
+    for (let tries = 1; ; tries++) {
+      const before = sent;
+      try {
+        const { token, kind } = await on.signIn({ account: at, ...(no && { refused: no.refused }) });
+        if (token === no?.refused.token) return no.answer;
+        until?.throwIfAborted();
+        sent = true;
+        // the person's token goes to the account's address alone
+        const answer = await fetch(api + path, { method, redirect: 'error',
+          headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(until && { signal: until }) });
+        const said = { message: `Snowflake answered ${answer.status}`, ...inJson(await answer.text()) };
+        if (answer.status !== 401 || tries === TRIES) return { status: answer.status, said };
+        // a token it takes no more: it ran nothing for it
+        sent = before;
+        no = { refused: { token, why: said.message }, answer: { status: answer.status, said } };
+      } catch (e) {
+        throw sent ? lost(e instanceof Error ? e.message : String(e), e) : e;
+      }
     }
   };
   // the person's stop, until Snowflake has taken it
@@ -101,16 +105,19 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost:
     }
   };
   const request = { statement: together(plan.statements), database: named(account.databaseName), warehouse: named(account.warehouseName),
-    ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0', ...plan.settings } };
-  const id = requestId();
+    ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0', ...plan.settings },
+    ...(plan.values && { bindings: Object.fromEntries(plan.values.map((value, i) => [i + 1, { type: 'TEXT', value }])) }) };
+  const id = ownId();
   signal?.throwIfAborted();
   sending("Snowflake's SQL API");
   let taken: Answer | undefined;
   try {
-    // Snowflake answers once it has ended, or names it after 45 seconds
-    taken = await ask('POST', `?requestId=${id}`, request, signal);
+    // Snowflake answers once it has ended, or names it after 45 seconds; and one with a text, which is not asked for by the
+    // same request again, as soon as it has it, so that it is stopped and waited for as any other
+    taken = await ask('POST', `?requestId=${id}${plan.once ? '&async=true' : ''}`, request, signal);
   } catch (e) {
-    if (!sent) throw e;
+    if (plan.once) signal?.throwIfAborted();
+    if (!sent || plan.once) throw e;
   }
   if (taken !== undefined && taken.status >= 300 && taken.status < 500) throw refused(taken.said.message, plan.statements);
   // stopped or cut off before then: the same request again is not run again, and names what the first one runs, of which a
@@ -147,8 +154,8 @@ function inJson(text: string): Partial<Said> {
   }
 }
 
-/** A new request's id, a UUID, made where a page on plain http makes one too. */
-function requestId(): string {
+/** A name that nothing else has, a UUID, made where a page on plain http makes one too. */
+export function ownId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6]! & 0x0f) | 0x40;
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
@@ -160,10 +167,14 @@ function together(statements: readonly WholeStatement[]): string {
   return statements.map((s) => s.sql).join('\n;\n');
 }
 
-/** A request's failure: Snowflake's own words of the statement that failed, without those of its splitter around them where
- *  it is one of several, which name the line of the text it begins on; a raise of lite's by that statement's own sites. */
+/** What Snowflake puts before the words of a statement that failed in a procedure. */
+const CALLED = /^Uncaught exception of type 'STATEMENT_ERROR' on line \d+ at position \d+ : /;
+
+/** A request's failure: Snowflake's own words of the statement that failed, without those of what ran it around them: a
+ *  procedure; or its splitter, where it is one of several, which name the line of the text it begins on; a raise of lite's by
+ *  that statement's own sites. */
 function refused(message: string, statements: readonly WholeStatement[]): Error {
-  if (statements.length === 1) return failure(message, statements[0]!.sql, {}, statements[0]!.sites);
+  if (statements.length === 1) return failure(message.replace(CALLED, ''), statements[0]!.sql, {}, statements[0]!.sites);
   const [, line, words] = /^JavaScript execution error: .*? \(at line (\d+), position \d+\)\.\n(.*) in SYSTEM\$MULTISTMT at '/s.exec(message) ?? [];
   let begins = 1;
   const failed = statements.find((s) => {

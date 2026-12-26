@@ -106,7 +106,7 @@ function connectionOf(elements: readonly unknown[], binds: string, store: string
 }
 
 /** The databases outside the page that its grids read a runtime's or a deployment's tables in. */
-const REACHED: readonly string[] = ['Postgres'];
+const REACHED: readonly string[] = ['Postgres', 'Snowflake'];
 
 /** Where a runtime's grids run: a Deephaven server -- every connection of it the same server's -- a database outside the
  *  page (`REACHED`), or the tab. A runtime binding one of the first two beside another database, or two Deephaven servers,

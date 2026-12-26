@@ -63,6 +63,8 @@ _RECORDS = [
     "src/requests.ts",
     "src/result.ts",
     "src/sha256.ts",
+    # who a page asks Snowflake as: the shapes a page's own sign-in fills
+    "src/snowflake-person.ts",
     # 2026-11-16 (claude/deephaven-3-browser; on main 2026-12-18): a step's time, measured where it ran and read by the
     # page that shows it -- no send, no plan
     "src/timeline.ts",

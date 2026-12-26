@@ -1264,16 +1264,20 @@ public final class PlanMaker {
                 slots.add(new ExecutionPlan.Slot(b.parameter(), binding(b.binding())));
             }
         }
-        List<ExecutionPlan.Region> regions = rendered.regions().stream()
-                .map(r -> new ExecutionPlan.Region(r.start(), r.end(), r.lead(), r.separator(), r.empty(),
-                        r.firstBind(), r.bindCount(), r.counters())).toList();
+        List<ExecutionPlan.Region> regions = regions(rendered.regions());
         // the typed tree carried beside the statement names each payload by its digest, never its text or rows (the
         // JSON pass: the bytes once in the plan -- a bound payload's the statement's content, an inline one's its text)
         SqlQuery carried = tree == null ? null : DataSources.byDigest(tree, content.keySet());
         // the raise sites its render wrote, planned: each token's kind, where and operands, no words (phase D's Phase 2,
         // 2026-11-16; stage B's B1, 2026-11-20)
         return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content,
-                sites(rendered.sites()), request, rendered.alone());
+                sites(rendered.sites()), request, rendered.alone(), null);
+    }
+
+    /** The per-key regions a dialect's render wrote, as the plan's. */
+    static List<ExecutionPlan.Region> regions(List<RenderedStatement.Region> written) {
+        return written.stream().map(r -> new ExecutionPlan.Region(r.start(), r.end(), r.lead(), r.separator(), r.empty(),
+                r.firstBind(), r.bindCount(), r.counters())).toList();
     }
 
     /** The raise sites a dialect's render wrote into a statement ({@code sql.dialect.RaiseSite}), PLANNED (phase D's

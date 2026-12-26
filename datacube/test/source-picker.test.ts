@@ -407,6 +407,12 @@ describe("what a deployment's command did, in the window's words", () => {
     assert.deepEqual(commandSaid(answer)[0]!.anyway, { label: 'Refresh it anyway', command: { refresh: { ingest: 'f::Low', mayBeEmpty: ['LOW'] } } });
   });
 
+  it('an empty file whose rows alone would say its day is offered no way on: loaded so, it is refused again', () => {
+    const cause = Object.assign(new Error('the snapshot of LOW is empty, and only its rows say its day (AS_OF)'), { kind: 'SNAPSHOT_EMPTY', operands: [{ string: 'LOW' }, { string: 'AS_OF' }] });
+    const answer = { columns: [], rows: [], next: [{ name: 'f::Low', command: { load: { ingest: 'f::Low', files: [] } }, failed: cause.message, cause }] } as unknown as Parameters<typeof commandSaid>[0];
+    assert.equal(commandSaid(answer)[0]!.anyway, undefined);
+  });
+
   it('a number of a batch is refused by its digits, not its size', () => {
     const fields = [{ name: 'n', type: 'Float', as: 'number', required: true }] as const;
     assert.deepEqual(documentOf(fields, new Map([['n', '100000000000000000']])), { n: 1e17 });
