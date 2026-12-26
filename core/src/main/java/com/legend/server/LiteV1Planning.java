@@ -139,15 +139,17 @@ public final class LiteV1Planning {
                 plans.plan(com.legend.Compiler.query(ctx, query), runtime)) + "}";
     }
 
-    /** {@code deployment/plan}: {@code {plan}}, the plan that does {@code command} on {@code deployment}, the one the
-     *  command line runs ({@code planner.DeploymentCommand#plan}). What the planner refuses of the command -- an ingest
+    /** {@code deployment/plan}: {@code {plan, next}}, the plan that does {@code command} on {@code deployment}, the one the
+     *  command line runs ({@code planner.DeploymentCommand#plan}), and what a run goes on to once it has landed. What the
+     *  planner refuses of the command -- an ingest
      *  the deployment does not land, a dataset with no file, a model it cannot land as asked -- is the request's fault,
      *  in the planner's words. */
     public static String deploymentPlan(com.legend.compiler.element.ModelContext ctx, String deployment,
             com.legend.planner.DeploymentCommand command) {
         try {
             return "{\"plan\":" + com.legend.executionplan.PlanJson.write(
-                    com.legend.planner.DeploymentCommand.plan(ctx, deployment, command)) + "}";
+                    com.legend.planner.DeploymentCommand.plan(ctx, deployment, command)) + ",\"next\":"
+                    + CommandRequest.write(com.legend.planner.DeploymentCommand.next(ctx, deployment, command)) + "}";
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }

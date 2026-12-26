@@ -1,6 +1,7 @@
 // THE DOOR TO A DEPLOYMENT'S COMMANDS IN A PAGE (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a load, a
 // refresh or a deploy asked of the planner outside any run, then its plan run on the page's own DuckDB, the files a load
-// delivers from the page's memory. The plan holds all the SQL; this hands it a connection and its files.
+// delivers from the page's memory; then each command that follows it, the same way. The plan holds all the SQL; this
+// hands it a connection and its files.
 
 import type { DuckDbEngine } from '../duckdb.ts';
 import type { FileSink } from '../model-data.ts';
@@ -9,6 +10,7 @@ import type { PlanText } from '../planned-sql.ts';
 import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
 import type { DeploymentCommand } from '../requests.ts';
 import { inRun } from '../run-frame.ts';
+import { commandRun, type RunAnswer } from './command-run.ts';
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
 type Handed = Extract<Load['files'][number], { readonly name: string }>;
@@ -46,13 +48,15 @@ export async function heldFile(file: PageFile): Promise<HeldFile> {
   return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB: all of it, or none. */
+/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
+ *  what follows it, each command the same way. */
 export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: PageCommand): Promise<CommandAnswer> {
-  if (!('load' in command)) return runInTab(on, planner, await planner.deploymentPlan(model, deployment, command), []);
-  const files = await Promise.all(command.load.files.map(heldFile));
+  command: PageCommand): Promise<RunAnswer<CommandAnswer>> {
+  const files = 'load' in command ? await Promise.all(command.load.files.map(heldFile)) : [];
   const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
-  return runInTab(on, planner, await planner.deploymentPlan(model, deployment, { load: { ...command.load, files: said } }), files);
+  return commandRun(planner, model, deployment, 'load' in command ? { load: { ...command.load, files: said } } : command,
+    // what follows a load is no load: it is handed no file
+    (plan, its) => runInTab(on, planner, plan, 'load' in its ? files : []));
 }
 
 /** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256, its lines checked

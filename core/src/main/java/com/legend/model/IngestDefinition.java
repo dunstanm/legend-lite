@@ -75,6 +75,11 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         return d.writeMode() != null ? d.writeMode() : ingest.writeMode();
     }
 
+    /** Whether a load or a refresh of what this ingest's views read goes on to refresh them. */
+    public boolean autoTriggers() {
+        return Boolean.TRUE.equals(ingest.autoTrigger());
+    }
+
     /** Whether {@code d} is a materialized view: made by a function other than a plain read of a table no ingest makes.
      *  {@code ingestMakes}: whether an ingest makes the table a read names, as the read's store finds it. A plain read
      *  of an ingest's table is a view, of every row. */

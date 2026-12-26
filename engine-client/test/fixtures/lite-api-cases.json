@@ -1177,10 +1177,10 @@
       }
     },
     {
-      "name": "a load planned: lite's plan, data, its file named by what is in it",
+      "name": "a load planned: lite's plan, data, its file named by what is in it, and the marked ingest that follows it named as a command to send back",
       "op": "deployment/plan",
       "request": {
-        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views autoTrigger=true\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
         "deployment": "t::OnFile",
         "command": {
           "load": {
@@ -1242,6 +1242,19 @@
               }
             ]
           }
+        },
+        "next": {
+          "commands": [
+            {
+              "name": "t::Views",
+              "command": {
+                "refresh": {
+                  "ingest": "t::Views"
+                }
+              },
+              "after": []
+            }
+          ]
         }
       }
     },
@@ -1348,7 +1361,7 @@
       "name": "a refresh planned: a load whose rows the database computes, so it names no file",
       "op": "deployment/plan",
       "request": {
-        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views autoTrigger=true\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
         "deployment": "t::OnFile",
         "command": {
           "refresh": {
@@ -1382,6 +1395,9 @@
               }
             ]
           }
+        },
+        "next": {
+          "commands": []
         }
       }
     },
@@ -1389,7 +1405,7 @@
       "name": "a deploy planned: a deployment's access points made views and functions",
       "op": "deployment/plan",
       "request": {
-        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views autoTrigger=true\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::File; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }\n",
         "deployment": "t::OnFile",
         "command": {
           "deploy": {}
@@ -1418,6 +1434,9 @@
               }
             ]
           }
+        },
+        "next": {
+          "commands": []
         }
       }
     },

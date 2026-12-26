@@ -9,12 +9,13 @@ import { before, describe, it } from 'node:test';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 
 import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
-import { commandInTab, heldFile, runInTab, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
+import type { RunAnswer } from '../src/doors/command-run.ts';
+import { commandInTab, heldFile, runInTab, type CommandAnswer, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
 import { openedInTab } from '../src/doors/tab-duckdb.ts';
 import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { TabEngine } from '../src/legend/browser-engine.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
-import { PlanRefusal, runPlanRows, type PlanRows } from '../src/plan-runner.ts';
+import { PlanRefusal, runPlanRows } from '../src/plan-runner.ts';
 import { startNodeDuckDb } from './node-database.ts';
 import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
@@ -25,6 +26,8 @@ interface Step {
   readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
   readonly answer?: readonly (readonly unknown[])[];
   readonly refused?: string;
+  readonly next?: readonly { readonly name?: string; readonly answer?: readonly (readonly unknown[])[]; readonly refused?: string }[];
+  readonly failed?: true;
   readonly tables: readonly { readonly sql: string; readonly rows: readonly (readonly unknown[])[] }[];
 }
 interface Fixture {
@@ -67,7 +70,7 @@ const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
   (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
 
 /** What the step's command answers, given to the door as a page gives it. */
-async function answer(tab: DuckDbInTab, deployment: string, command: Step['command']): Promise<PlanRows> {
+async function answer(tab: DuckDbInTab, deployment: string, command: Step['command']): Promise<RunAnswer<CommandAnswer>> {
   if (!('load' in command)) return commandInTab(tab, planner, MODEL, deployment, command);
   const files: PageFile[] = command.load.files.map((f) => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f) }));
   if (command.load.files.every((f) => f.handed === undefined)) {
@@ -75,10 +78,21 @@ async function answer(tab: DuckDbInTab, deployment: string, command: Step['comma
   }
   // the run handed another file than its plan names: the door plans what it hands, so its two halves are asked apart
   const said = await Promise.all(files.map(heldFile));
-  const plan = await planner.deploymentPlan(MODEL, deployment, {
+  const { plan } = await planner.deploymentPlan(MODEL, deployment, {
     load: { ...command.load, files: said.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest })) },
   });
-  return runInTab(tab, planner, plan, await Promise.all(command.load.files.map((f) => heldFile({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, f.handed ?? f.text) }))));
+  return { ...await runInTab(tab, planner, plan, await Promise.all(command.load.files.map((f) => heldFile({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, f.handed ?? f.text) })))), next: [] };
+}
+
+/** What the run went on to is what the step says: what each answered, or words its failure holds. */
+function wentOn(went: RunAnswer<CommandAnswer>['next'], step: Step): void {
+  assert.deepEqual(went.map((n) => n.name), (step.next ?? []).map((n) => n.name), step.says);
+  for (const [i, n] of went.entries()) {
+    const says = step.next![i]!;
+    if ('answer' in n) assert.deepEqual(n.answer.rows, says.answer, `${step.says}: ${n.name}`);
+    else assert.ok(says.refused !== undefined && n.failed.includes(says.refused), `${step.says}: ${n.name}: ${n.failed}`);
+  }
+  assert.equal(went.some((n) => 'failed' in n), step.failed ?? false, step.says);
 }
 
 async function rows(tab: DuckDbInTab, sql: string): Promise<unknown[][]> {
@@ -103,7 +117,9 @@ describe("the shared cases, by the page's runner", () => {
             return true;
           });
         } else {
-          assert.deepEqual((await answer(tab, deployment, step.command)).rows, step.answer, step.says);
+          const answered = await answer(tab, deployment, step.command);
+          assert.deepEqual(answered.rows, step.answer, step.says);
+          wentOn(answered.next, step);
         }
         for (const t of step.tables) assert.deepEqual(await rows(tab, t.sql), t.rows, `${step.says}: ${t.sql}`);
         assert.deepEqual([...registered], [], `${step.says}: no file is left registered`);
@@ -142,7 +158,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     const [csv] = MODEL.match(/CSV\([^)]*\)/)!;
     for (const [format, why] of [["CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", 'names an escape character'],
       ["CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", 'leaves lines out at its top']] as const) {
-      const plan = await planner.deploymentPlan(MODEL.replace(csv, format), FIXTURE.deployment, { load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', size: 1, digest: 'a'.repeat(64) }] } });
+      const { plan } = await planner.deploymentPlan(MODEL.replace(csv, format), FIXTURE.deployment, { load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', size: 1, digest: 'a'.repeat(64) }] } });
       await assert.rejects(runPlanRows(plan, { databaseType: 'DuckDB', run: async () => assert.fail('nothing is sent') }, { files: { located: async () => 'a file' } }),
         new PlanRefusal(`the file 'trades.csv': its format ${why}, and this runner does not check such lines: the load command does`));
     }

@@ -245,16 +245,19 @@ def plan(model: str, tree: Tree, runtime: str) -> Plan:
 
 
 def deployment_plan(model: str, deployment: str, command: dict[str, Any]) -> dict[str, Any]:
-    """The plan that does ``command`` on ``deployment`` (``deployment/plan``), as data: the one the command line runs.
+    """``deployment/plan``'s answer: ``plan``, the one the command line runs to do ``command`` on ``deployment``, as data;
+    and ``next``, what a run goes on to once it has landed: ``commands``, each ``{"name", "command", "after"}``, or
+    ``refused``, why it goes on to none.
     ``command`` is ``{"load": {"ingest", "files", "mayBeEmpty"?, "request"?}}``, each file ``{"dataset", "name", "size",
     "digest"}``, its digest the SHA-256 of its bytes in lowercase hex; ``{"refresh": {"ingest", "mayBeEmpty"?}}``; or
     ``{"deploy": {}}``."""
-    return operation("deployment/plan", {"model": model, "deployment": deployment, "command": command})["plan"]
+    return operation("deployment/plan", {"model": model, "deployment": deployment, "command": command})
 
 
-def command_plan(model: str, deployment: str, command: dict[str, Any]) -> PlanText:
-    """``deployment_plan``'s plan as the hosts' runner takes one (``_runs.run_command``)."""
-    return plan_from_answer(_json.dumps(deployment_plan(model, deployment, command)))
+def command_plan(model: str, deployment: str, command: dict[str, Any]) -> tuple[PlanText, dict[str, Any]]:
+    """``deployment_plan``'s answer as a runner takes it: the plan (``_runs.run_command``), and what its run goes on to."""
+    answer = deployment_plan(model, deployment, command)
+    return plan_from_answer(_json.dumps(answer["plan"])), answer["next"]
 
 
 def file_lines(database_type: str) -> Callable[[Mapping[str, Any], str], None]:
