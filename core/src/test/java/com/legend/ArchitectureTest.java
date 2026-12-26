@@ -1343,6 +1343,7 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
+            // 2026-12-26: which of them are materialized views, which DataCube offers a refresh and no file
             "planner.DeploymentPlanner$Table#view()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
             // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
