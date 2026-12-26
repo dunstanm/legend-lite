@@ -18,7 +18,7 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
 | 5 | Subtypes | **In part.** The prototype answers 12 of 28 tests; the rest needs design, and one decision |
 | 6 | Small gaps | The causes are known; no fix has been tried |
-| 7 | The edge-case list | Each has its query and its right answer; one fix is built |
+| 7 | The edge-case list | Most have their query and right answer, some are to be asked again first; one fix is built |
 
 ## Where it stands
 
@@ -87,6 +87,9 @@ itself writes, which breaks two old tests over plain tables. Only that part goes
   change taken out is step 7's, saved in that commit.
 - Tried: a set's own filter under `!`, `!=` and `||` 30 of 30 (`main` 23); lists behind an object its set's filter may
   leave out 22 of 22 (`main` none); the two old tests pass; the SQL over plain tables is `main`'s.
+- `main` is merged in first (`3f26bb835a`, 2026-12-26). One conflict: #628 moved the walk of a union's sets into
+  `UnionSynthesis.unionMembers`, so the condition `md.isRootOrSole(u)` moves there. Tried: the features and the mapped
+  stress tests over tables are as before, and step 2's trial applies on it cleanly with the same numbers.
 - Then its tests, as a new last file of `WorkedAnswersTest`, and both door-parity lists written again.
 
 ### Step 2. Objects inside JSON, and a property with no line
