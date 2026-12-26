@@ -4,13 +4,17 @@
 package com.legend.normalizer;
 
 import com.legend.Compiler;
+import com.legend.builtin.DynaFn;
 import com.legend.compiler.spec.edition.Edition;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.ModelException;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.model.RelationalOperation;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -179,7 +183,12 @@ class SetWalkTest {
         String lines = "a: [m::D1] @J | T1.C, b: [m::D0] T.N", plain = "( id: T.ID PRIMARY KEY, c: @J | T1.C,";
         for (List<String> view : List.of(
                 List.of("( ~filter G id: T.ID PRIMARY KEY, c: @J | T1.C,", "has a ~filter of its own"),
-                List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"))) {
+                List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"),
+                List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: concat(max(@J | T1.C), 'z'),", "aggregates it"),
+                List.of("( ~groupBy (T.ID) id: T.ID PRIMARY KEY, c: joinStrings(@J | T1.C, ','),", "aggregates it"),
+                List.of("( id: max(T.ID) PRIMARY KEY, c: max(@J | T1.C),", "aggregates it"),
+                List.of("( ~groupBy (T.X) id: T.X PRIMARY KEY, c: @J | T1.C,", "groups by other columns"),
+                List.of("( ~groupBy (T.X) id: T.X PRIMARY KEY, c: concat(T.X, T.N),", "groups by other columns"))) {
             String model = filtered("C", lines).replace(plain, view.get(0));
             assertEquals(List.of(), refusals(model));
             var refused = assertThrows(MappingResolutionException.class, () -> sql(model));
@@ -188,6 +197,38 @@ class SetWalkTest {
         }
         assertThrows(MappingResolutionException.class, () -> sql(filtered("E", lines).replace(plain,
                 "( ~filter G id: T.ID PRIMARY KEY, c: @J | T1.C,")));
+    }
+
+    @Test
+    void aFilterReadsAViewsColumnThatIsARowsOwnWhereTheViewGroups() {
+        String lines = "a: [m::D0] T.N, b: [m::D0] T.N", plain = "( id: T.ID PRIMARY KEY, c: @J | T1.C,";
+        String from = "SELECT t0.N AS n, t0.N AS a, t0.N AS b FROM T AS t0", joined = from
+                + " LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID";
+        for (List<String> view : List.of(
+                List.of("( ~groupBy (T.N, T.X, T.Y) id: T.N PRIMARY KEY,"
+                        + " c: case(and(isEmpty(T.N), equal(max(T.X, T.Y), 1)), 'x', 'y'),",
+                        from + " WHERE CASE WHEN t0.N IS NULL AND greatest(t0.X, t0.Y) = 1 THEN 'x' ELSE 'y' END = 'x'"),
+                List.of("( ~groupBy (T.N, @J | T1.C) id: T.N PRIMARY KEY, c: concat(@J | T1.C, 'z'),",
+                        joined + " WHERE concat(t1.C, 'z') = 'x'"),
+                List.of("( ~distinct id: T.ID PRIMARY KEY, c: @J | T1.C,", joined + " WHERE t1.C = 'x'"))) {
+            assertEquals(view.get(1), sql(filtered("C", lines).replace(plain, view.get(0))));
+        }
+    }
+
+    /** Of the engine's functions whose Pure function takes a collection, the ones whose SQL reduces rows. */
+    @Test
+    void theCallsThatAggregate() {
+        Set<String> aggregating = new TreeSet<>();
+        for (DynaFn fn : DynaFn.values()) {
+            if (GroupBySynthesis.aggregates(new RelationalOperation.FunctionCall("concat", List.of(
+                    new RelationalOperation.FunctionCall(fn.dynaName(), List.of(
+                            new RelationalOperation.ColumnRef(null, "T", "X"))))))) {
+                aggregating.add(fn.dynaName());
+            }
+        }
+        assertEquals("[average, corr, count, covarPopulation, covarSample, distinct, first, joinStrings, last, max,"
+                + " maxBy, median, min, minBy, mode, percentile, size, stdDevPopulation, stdDevSample, sum, variance,"
+                + " variancePopulation, varianceSample]", aggregating.toString());
     }
 
     @Test
