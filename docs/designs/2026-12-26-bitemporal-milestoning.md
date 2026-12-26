@@ -250,8 +250,9 @@ Snowflake. The file's own copy, the lock and the record come on top. The table i
 
 ## What it will not do
 
-Anything for BigQuery but those refusals. Databricks gets what the shared planner gives, in lite's tests only. Time-based
-retention. A table read by a processing date, for which Legend has no function. Nothing is built for a wrong key.
+Anything for BigQuery but those refusals. Databricks gets what the shared planner gives, in lite's tests only.
+Time-based retention. A table read by a processing date, for which Legend has no function. Nothing is built for a wrong
+key.
 
 ## The proof
 
