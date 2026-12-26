@@ -171,8 +171,8 @@ class SnowflakeTokenTest {
             Map.Entry<String, Properties> given = SNOWFLAKE.asked.getFirst();
             assertEquals("jdbc:snowflake://acme.us-east-2.aws.snowflakecomputing.com/?allowUnderscoresInHost=true&db=LAKE"
                     + "&warehouse=WH", given.getKey());
-            assertEquals(Map.of("authenticator", kind, "token", SECRET, "JDBC_QUERY_RESULT_FORMAT", "JSON",
-                    "disablePlatformDetection", "true"), given.getValue());
+            assertEquals(Map.of("authenticator", kind, "token", SECRET, "JDBC_QUERY_RESULT_FORMAT", "ARROW",
+                    "JDBC_USE_SESSION_TIMEZONE", "true", "disablePlatformDetection", "true"), given.getValue());
         }
     }
 

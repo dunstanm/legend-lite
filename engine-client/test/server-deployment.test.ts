@@ -111,6 +111,7 @@ describe("Snowflake through lite's server", () => {
     const asked: unknown[] = [];
     const server = new LiteServer(at, async (to, init) => {
       const headers = init!.headers as Record<string, string>;
+      assert.equal(init!.redirect, headers['X-Snowflake-Token'] && 'error', 'and to nobody that the server sends it on to');
       sent.push([String(to).slice(`${at}/lite/v1/`.length).replace(/[0-9a-f]{64}/, '…'), headers['X-Snowflake-Token'], headers['X-Snowflake-Token-Type']]);
       const [status, body] = answers[sent.length - 1]!;
       return new Response(JSON.stringify(body), { status });

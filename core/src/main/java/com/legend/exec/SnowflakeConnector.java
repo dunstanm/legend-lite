@@ -5,7 +5,8 @@ package com.legend.exec;
 
 import com.legend.base.Nullable;
 import com.legend.caller.DatabaseToken;
-import com.legend.error.NotImplementedException;
+import com.legend.error.DataError;
+import com.legend.error.ErrorKind;
 import com.legend.executionplan.AuthenticationSpec;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
@@ -121,8 +122,9 @@ final class SnowflakeConnector implements DatabaseConnector {
     @Override
     public Properties tokenAccess(DatabaseToken token) {
         if (!ByteBuffer.class.getModule().isOpen("java.nio", SnowflakeConnector.class.getModule())) {
-            throw new NotImplementedException("Snowflake's driver reads a query's rows only in a Java that was started with"
-                    + " --add-opens=java.base/java.nio=ALL-UNNAMED, and this server's was not");
+            String said = "Snowflake's driver reads a query's rows only in a Java that was started with"
+                    + " --add-opens=java.base/java.nio=ALL-UNNAMED, and this one was not";
+            throw DataError.database(ErrorKind.CONNECTION_ERROR, null, said, said, new IllegalStateException(said));
         }
         Properties signed = new Properties();
         signed.setProperty("authenticator", token.kind());

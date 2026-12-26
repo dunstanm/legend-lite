@@ -697,11 +697,16 @@ legend_java_binary(
 legend_java_binary(
     name = "server_with_snowflake",
     testonly = True,
+    # it carries legend-engine's module, as :server does
+    tags = ["edge_test"],
     main_class = "com.legend.server.jetty.Main",
     data = ["//duckdb:library"],
     # the driver's Arrow (SnowflakeConnector.tokenAccess)
     jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
-    visibility = ["//engine-client:__pkg__"],
+    visibility = [
+        "//datacube:__pkg__",
+        "//engine-client:__pkg__",
+    ],
     runtime_deps = [
         ":core",
         ":drivers",
@@ -1179,6 +1184,8 @@ _CORE_MANUAL_PROBES = {
         ["--exclude-classname=.*CorpusDifferentialTest"] if p == "integration" else []
     ) + ["--exclude-classname=" + c for c in _CORE_MANUAL_PROBES.get(p, [])],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
+    # what a server that opens Snowflake is started with (SnowflakeTokenTest)
+    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"] if p == "server" else [],
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",

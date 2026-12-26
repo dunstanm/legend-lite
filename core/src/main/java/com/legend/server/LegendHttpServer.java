@@ -1156,7 +1156,9 @@ public class LegendHttpServer {
             DuckDB's own memory limit, not the share an in-memory database is given.
             Snowflake is opened as the person asking, by a token of theirs that the request carries (X-Snowflake-Token,
             and its kind, OAUTH or PROGRAMMATIC_ACCESS_TOKEN, in X-Snowflake-Token-Type), and never by a key the model
-            names. It is kept and logged nowhere. Put https in front of a server that other machines reach.
+            names. It is kept and logged nowhere. Put https in front of a server that other machines reach. The server
+            needs Snowflake's JDBC driver beside its jar, and a Java started with
+            --add-opens=java.base/java.nio=ALL-UNNAMED.
 
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as

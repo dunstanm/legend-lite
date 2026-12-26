@@ -138,8 +138,9 @@ is refused in the server's words, as today. DataCube is served from the address 
 that uses tickets is.
 
 **Snowflake through lite's server** runs as the person whose own Snowflake token the request carries. (The user, 2026-12-26,
-of this road and of a one-day token that our tests make on our own test user: "Yes do snowflake stuff if it allows us to",
-and of trying one by hand: "Yes please". Snowflake's Java driver took it.)
+of this road and of a one-day token that our tests make on our own test user: "Yes do snowflake stuff if it allows us to";
+of trying one by hand: "Yes please"; and of tests that do so by themselves, at night too: "Do whatever you need to do to get
+snowflake working through server".)
 
 - **How it is carried:** in two headers of its own, `X-Snowflake-Token` and `X-Snowflake-Token-Type`
   (`PROGRAMMATIC_ACCESS_TOKEN`, or `OAUTH` for one of the company's own sign-in service, which goes to the driver the same
@@ -156,10 +157,13 @@ and of trying one by hand: "Yes please". Snowflake's Java driver took it.)
   to the page can name another server (`?legendLite=`); the token goes only to the one that `config.json` names.
 - **How the SQL is sent:** by the Java driver, as to every other database, and by the code that runs a query and a command
   there today. A file chosen on the computer goes to the server first and from there to Snowflake, of any format that a
-  load reads there.
-- **Downsides:** the server sees each token as it passes. A session is opened for each request, 0.1 to 0.4 seconds. A
-  file is kept for whoever holds the token, before Snowflake has judged it: so whoever reaches the server can leave a file
-  there, as large as `--max-body` allows, until it is loaded or its time is over.
+  load reads there. Whoever starts the server puts Snowflake's driver beside it and gives Java one option (README.md),
+  without which the driver cannot read a number with a fraction in all its digits; a server that lacks either says so.
+- **Downsides:** the server sees each token as it passes. A session is opened for each request: a small query takes 0.4
+  seconds, 0.3 of them to sign in, where one that the page sends itself takes 0.1 (measured on our account, 2026-12-26). A
+  date-time comes to a page in microseconds, so one with more digits is refused by name. A file is kept for whoever holds
+  the token, before Snowflake has judged it: so whoever reaches the server can leave a file there, as large as
+  `--max-body` allows, until it is loaded or its time is over.
 
 **Python** runs the plan on the connection its caller opens, as it runs a command, and answers rows as dictionaries of
 Python's own types. Given `server=` in place of `opens=`, each function asks lite's server instead, with nothing but

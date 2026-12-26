@@ -457,7 +457,12 @@ curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:
 On Snowflake it knows them by a token of their own, in place of the ticket, and needs no key: each request carries it in
 `X-Snowflake-Token`, and its kind, `OAUTH` or `PROGRAMMATIC_ACCESS_TOKEN`, in `X-Snowflake-Token-Type`. The server opens
 Snowflake with it for that request alone, keeps and logs it nowhere, and never uses the key that the model's connection
-names. Put https in front of a server that other machines reach.
+names. Put https in front of a server that other machines reach. Snowflake's JDBC driver is not in the jar, and reads its
+answers only in a Java that is started so:
+
+```bash
+java --add-opens=java.base/java.nio=ALL-UNNAMED -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main 8080
+```
 
 **Ask it a query** from a page's own code, or from Python, as whoever is signed in to that database, so that its own grants
 and row policies say what they see. A page asks Snowflake itself:

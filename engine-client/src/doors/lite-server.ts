@@ -37,19 +37,19 @@ export class LiteServer implements LiteEngine {
   readonly #base: string;
   readonly #fetch: typeof fetch;
   readonly #format: RunFormat;
-  readonly #signedIn: Readonly<Record<string, string>>;
+  readonly #token: Readonly<Record<string, string>> | undefined;
 
   constructor(baseUrl: string, fetcher: typeof fetch = globalThis.fetch.bind(globalThis), format: RunFormat = 'arrow',
-    signedIn: Readonly<Record<string, string>> = {}) {
+    token?: Readonly<Record<string, string>>) {
     this.#base = baseUrl.replace(/\/+$/, '');
     this.name = this.#base;
     this.#fetch = fetcher;
     this.#format = format;
-    this.#signedIn = signedIn;
+    this.#token = token;
   }
 
   /** The same server, asked as the person whose Snowflake token this is: it opens Snowflake with it, and keeps it nowhere. It
-   *  is sent to a server on this machine or over https, and to no other. */
+   *  is sent to a server on this machine or over https, and to no other, nor to one that this server sends a request on to. */
   withSnowflake({ token, kind }: SnowflakeToken): LiteServer {
     const { protocol, hostname } = new URL(this.#base, globalThis.location?.href);
     if (protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
@@ -65,7 +65,8 @@ export class LiteServer implements LiteEngine {
   }
 
   async #send(route: string, sent: RequestInit, signal?: AbortSignal): Promise<Response> {
-    const res = await this.#fetch(`${this.#base}/lite/v1/${route}`, { ...sent, headers: { ...sent.headers as Record<string, string>, ...this.#signedIn }, ...(signal ? { signal } : {}) }).catch((e: unknown) => {
+    const signed = this.#token && { headers: { ...sent.headers as Record<string, string>, ...this.#token }, redirect: 'error' as const };
+    const res = await this.#fetch(`${this.#base}/lite/v1/${route}`, { ...sent, ...signed, ...(signal ? { signal } : {}) }).catch((e: unknown) => {
       if (signal?.aborted) throw e;
       throw new Error(`lite's server at ${this.#base} did not answer: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     });

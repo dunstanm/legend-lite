@@ -148,11 +148,12 @@ public interface DatabaseConnector {
     }
 
     /** The unit a result column holds a timestamp in, where the driver names the column's type {@code typeName}
-     *  (upper case; empty where it is not asked, {@link #namesResultTypes}): the column's own unit as this database answers it (the serving path's D20, ruled 2026-12-15),
-     *  which the batch's column is held in. A connector that names one says too that its driver reads that type
-     *  exactly, from the first row, as a {@code java.time.LocalDateTime} or, where it re-reads none ({@link #decoding}),
-     *  as a {@code Timestamp} ({@code JdbcDecode.Reader}). Null where this connector names none: the column's cells are
-     *  then its carriers, which an answer in Arrow counts in nanoseconds, of the years 1678 to 2261 alone. */
+     *  (upper case; empty where it is not asked, {@link #namesResultTypes}): the column's own unit as this database
+     *  answers it (the serving path's D20, ruled 2026-12-15), which the batch's column is held in. A connector that names
+     *  one says too that its driver reads that type exactly, from the first row, as a {@code java.time.LocalDateTime} or,
+     *  where it re-reads none ({@link #decoding}), as a {@code Timestamp} ({@code JdbcDecode.Reader}). Null where this
+     *  connector names none: the column's cells are then its carriers, which an answer in Arrow counts in nanoseconds, of
+     *  the years 1678 to 2261 alone. */
     default com.legend.result.Batch.@com.legend.base.Nullable Unit timestampUnit(String typeName) {
         return null;
     }
