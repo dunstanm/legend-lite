@@ -1226,20 +1226,22 @@ final class AssociationJoins {
         return binding.ends().stream().map(line -> toFirst ? line.second() : line.first()).distinct().toList();
     }
 
-    /** The one set of {@code sets}, those that {@code property} of {@code classFqn} leads to; null for the root of
-     *  {@code targetClass}, of which they are all where it is a union. */
+    /** The one set, or the union with its sets, that {@code sets} are, those {@code property} of {@code classFqn} leads
+     *  to; null for the root of {@code targetClass}. */
     private @com.legend.base.Nullable String targetSet(String mappingFqn, String classFqn, String property,
             String targetClass, List<String> sets) {
-        if (sets.isEmpty() || sets.stream().anyMatch(s -> sources.isRootOrNone(mappingFqn, targetClass, s))) {
+        List<String> each = sources.withoutThoseOfUnions(mappingFqn, targetClass, sets);
+        List<String> others = each.stream().filter(s -> !sources.isRootOrNone(mappingFqn, targetClass, s)).toList();
+        if (others.isEmpty()) {
             return null;
         }
-        if (sets.size() > 1) {
+        if (each.size() > 1) {
             throw new NotImplementedException(CatalogFeature.SEVERAL_SETS, "property '" + property
-                    + "' of class '" + classFqn + "' leads to the sets '" + String.join("', '", sets) + "' of '"
+                    + "' of class '" + classFqn + "' leads to the sets '" + String.join("', '", each) + "' of '"
                     + targetClass + "', which no union of the mapping '" + mappingFqn + "' puts together: that is not"
                     + " supported yet");
         }
-        return sets.get(0);
+        return others.get(0);
     }
 
     /** The property that walks a self-association's join AS WRITTEN: the

@@ -395,11 +395,10 @@ public final class ClassSources {
             return set;
         }
         MappingDefinition.ClassBinding root = findBinding(mapping, classFqn, new LinkedHashSet<>());
-        // a union of mixed kinds has no binding: its class finds it, whatever its id; its members have theirs
+        // a root that is a union of mixed kinds has no binding: its class finds it; its members have theirs
         String mappingFqn = mapping.qualifiedName();
         List<String> mixed = root == null ? ctx.mixedUnionMembers(mappingFqn, classFqn) : null;
-        java.util.Optional<Withheld> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
-                : withheld(mapping, classFqn, setId, new LinkedHashSet<>());
+        java.util.Optional<Withheld> reason = withheld(mapping, classFqn, setId, new LinkedHashSet<>());
         if (reason.isPresent() || mixed != null && mixed.contains(setId)) {
             throw Withheld.refusing(new MappingResolutionException("class '" + classFqn + "' set '" + setId
                     + "' is not mapped in mapping '" + mappingFqn + "'"
@@ -990,6 +989,18 @@ public final class ClassSources {
         MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow();
         return Objects.equals(findSet(mapping, classFqn, setId),
                 findBinding(mapping, classFqn, new LinkedHashSet<>()));
+    }
+
+    /** {@code sets} of {@code classFqn} but those of a union that is one of them. */
+    List<String> withoutThoseOfUnions(String mappingFqn, String classFqn, List<String> sets) {
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow();
+        java.util.Set<String> put = new java.util.HashSet<>();
+        for (String id : sets) {
+            MappingDefinition.ClassBinding set = findSet(mapping, classFqn, id);
+            put.addAll(set instanceof MappingDefinition.ClassBinding.Operation union ? union.memberSetIds() : set != null
+                    ? List.of() : Objects.requireNonNullElse(setsOfUnionWithPure(mappingFqn, classFqn), List.of()));
+        }
+        return sets.stream().filter(id -> !put.contains(id)).toList();
     }
 
     /** A set mapped in Pure, as the function that realizes it: the objects of {@code from} it reads, and what each

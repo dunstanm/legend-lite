@@ -534,7 +534,9 @@ final class UnionSynthesis {
                 // synthesis and withhold the eager class function (the
                 // throw lands on the poison ledger; the resolver route
                 // recognizes the registry before the ledger surfaces).
-                ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
+                if (md.isRootOrSole(u)) {
+                    ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
+                }
                 throw new NotImplementedException(
                         "Operation union member set '" + setId + "' of class '"
                       + u.className() + "' is a Pure (M2M) set — the mixed-kind"

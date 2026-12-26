@@ -1103,3 +1103,244 @@ t::V.all(%2020-06-01)->graphFetchChecked(#{t::V{id}}#)->serialize(#{t::V{id}}#)
 @@a
 [{"defects":[],"value":{"id":1}}]
 [{"defects":[{"id":"one","externalId":null,"message":"Constraint :[one] violated in the Class V","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath":"t::V","path":[]}],"value":{"id":2}}]
+@@seed W1
+S|1|x|5
+S|2|y|null
+S|3|z|5
+S|4|x|9
+O|1|5|p
+O|2|null|q
+O|5|9|r
+O|6|5|s
+@@model W1
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
+Class t::O { id: Integer[1]; nm: String[1]; ref: Integer[0..1]; }
+Class t::U { uid: Integer[1]; unm: String[1]; }
+Class t::T { n: Integer[1]; lb: String[0..1]; }
+Association t::TU { t: t::T[*]; us: t::U[*]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
+  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
+  Filter LOW(O.ID < 3)
+  Filter HIGH(O.ID >= 3)
+  Filter SML(S.K < 3)
+  Filter BIG(S.K = 3)
+  Filter TOP(S.K = 4)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
+  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, nm: [t::DB]O.NM, ref: [t::DB]O.REF }
+  *t::U[u]: Pure { ~src t::O +ref: Integer[0..1]: $src.ref, uid: $src.id, unm: $src.nm }
+  t::T[a]: Pure { ~src t::S ~filter $src.k < 3 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'a' + $src.name }
+  t::T[b]: Pure { ~src t::S ~filter $src.k == 3 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'b' + $src.name }
+  t::T[c]: Pure { ~src t::S ~filter $src.k == 4 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'c' + $src.name }
+  *t::T[r]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, c) }
+  t::T[w]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }
+  t::TU: XStore { t: $this.ref == $that.ky }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q W1 all t::RT
+t::T.all()->project(~[n: t|$t.n, v: t|$t.lb])
+@@a
+[1, ax]
+[2, ay]
+[4, cx]
+@@q W1 fetch t::RT
+t::T.all()->graphFetch(#{t::T{lb}}#)->serialize(#{t::T{lb}}#)
+@@a
+[{"lb":"ax"}]
+[{"lb":"ay"}]
+[{"lb":"cx"}]
+@@q W1 t t::RT
+t::U.all()->project(~[u: u|$u.uid, v: u|$u.t.lb])
+@@a
+[1, ax]
+[2, null]
+[5, cx]
+[6, ax]
+@@q W1 t_fetch t::RT
+t::U.all()->graphFetch(#{t::U{uid,t{lb}}}#)->serialize(#{t::U{uid,t{lb}}}#)
+@@a
+[{"uid":1,"t":[{"lb":"ax"}]}]
+[{"uid":2,"t":[]}]
+[{"uid":5,"t":[{"lb":"cx"}]}]
+[{"uid":6,"t":[{"lb":"ax"}]}]
+@@seed W2
+S|1|x|5
+S|2|y|null
+S|3|z|5
+S|4|x|9
+O|1|5|p
+O|2|null|q
+O|5|9|r
+O|6|5|s
+@@model W2
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
+Class t::O { id: Integer[1]; nm: String[1]; ref: Integer[0..1]; }
+Class t::U { uid: Integer[1]; unm: String[1]; }
+Class t::T { n: Integer[1]; lb: String[0..1]; }
+Association t::TU { t: t::T[*]; us: t::U[*]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
+  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
+  Filter LOW(O.ID < 3)
+  Filter HIGH(O.ID >= 3)
+  Filter SML(S.K < 3)
+  Filter BIG(S.K = 3)
+  Filter TOP(S.K = 4)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
+  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, nm: [t::DB]O.NM, ref: [t::DB]O.REF }
+  *t::U[u]: Pure { ~src t::O +ref: Integer[0..1]: $src.ref, uid: $src.id, unm: $src.nm }
+  t::T[a]: Pure { ~src t::S ~filter $src.k < 3 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'a' + $src.name }
+  t::T[b]: Pure { ~src t::S ~filter $src.k == 3 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'b' + $src.name }
+  t::T[c]: Pure { ~src t::S ~filter $src.k == 4 +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'c' + $src.name }
+  *t::T[r]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, c) }
+  t::T[w]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }
+  t::TU: XStore { t[u, w]: $this.ref == $that.ky }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q W2 all t::RT
+t::T.all()->project(~[n: t|$t.n, v: t|$t.lb])
+@@a
+[1, ax]
+[2, ay]
+[4, cx]
+@@q W2 fetch t::RT
+t::T.all()->graphFetch(#{t::T{lb}}#)->serialize(#{t::T{lb}}#)
+@@a
+[{"lb":"ax"}]
+[{"lb":"ay"}]
+[{"lb":"cx"}]
+@@q W2 t t::RT
+t::U.all()->project(~[u: u|$u.uid, v: u|$u.t.lb])
+@@a
+!! MappingResolutionException: class 't::T' set 'w' is not mapped in mapping 't::M' (Operation union member set 'a' of class 't::T' is a Pure (M2M) set — the mixed-kind union extent synthesizes at the resolver; mapping=t::M)
+@@seed W3
+S|1|x|5
+S|2|y|null
+S|3|z|5
+S|4|x|9
+O|1|5|p
+O|2|null|q
+O|5|9|r
+O|6|5|s
+@@model W3
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
+Class t::O { id: Integer[1]; nm: String[1]; ref: Integer[0..1]; }
+Class t::U { uid: Integer[1]; unm: String[1]; }
+Class t::T { n: Integer[1]; lb: String[0..1]; }
+Association t::TU { t: t::T[*]; us: t::U[*]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
+  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
+  Filter LOW(O.ID < 3)
+  Filter HIGH(O.ID >= 3)
+  Filter SML(S.K < 3)
+  Filter BIG(S.K = 3)
+  Filter TOP(S.K = 4)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
+  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, nm: [t::DB]O.NM, ref: [t::DB]O.REF }
+  *t::U[u]: Pure { ~src t::O +ref: Integer[0..1]: $src.ref, uid: $src.id, unm: $src.nm }
+  t::T[a]: Relational { ~filter [t::DB]SML ~mainTable [t::DB]S +ky: Integer[0..1]: [t::DB]S.KY, n: [t::DB]S.K, lb: concat('a', [t::DB]S.NAME) }
+  t::T[b]: Relational { ~filter [t::DB]BIG ~mainTable [t::DB]S +ky: Integer[0..1]: [t::DB]S.KY, n: [t::DB]S.K, lb: concat('b', [t::DB]S.NAME) }
+  t::T[c]: Relational { ~filter [t::DB]TOP ~mainTable [t::DB]S +ky: Integer[0..1]: [t::DB]S.KY, n: [t::DB]S.K, lb: concat('c', [t::DB]S.NAME) }
+  *t::T[r]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, c) }
+  t::T[w]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }
+  t::TU: XStore { t[u, w]: $this.ref == $that.ky }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q W3 all t::RT
+t::T.all()->project(~[n: t|$t.n, v: t|$t.lb])
+@@a
+[1, ax]
+[2, ay]
+[4, cx]
+@@q W3 fetch t::RT
+t::T.all()->graphFetch(#{t::T{lb}}#)->serialize(#{t::T{lb}}#)
+@@a
+[{"lb":"ax"}]
+[{"lb":"ay"}]
+[{"lb":"cx"}]
+@@q W3 t t::RT
+t::U.all()->project(~[u: u|$u.uid, v: u|$u.t.lb])
+@@a
+[1, ax]
+[1, bz]
+[2, null]
+[5, null]
+[6, ax]
+[6, bz]
+@@seed W4
+S|1|x|5
+S|2|y|null
+S|3|z|5
+S|4|x|9
+O|1|5|p
+O|2|null|q
+O|5|9|r
+O|6|5|s
+@@model W4
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; key: Integer[0..1]; }
+Class t::O { id: Integer[1]; nm: String[1]; ref: Integer[0..1]; }
+Class t::U { uid: Integer[1]; unm: String[1]; }
+Class t::T { n: Integer[1]; lb: String[0..1]; }
+Association t::TU { t: t::T[*]; us: t::U[*]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER)
+  Table O (ID INTEGER PRIMARY KEY, REF INTEGER, NM VARCHAR(20) NOT NULL)
+  Filter LOW(O.ID < 3)
+  Filter HIGH(O.ID >= 3)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S[s]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, key: [t::DB]S.KY }
+  *t::O[o]: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, nm: [t::DB]O.NM, ref: [t::DB]O.REF }
+  *t::U[u]: Pure { ~src t::O ~filter $src.id < 3 +ref: Integer[0..1]: $src.ref, uid: $src.id, unm: $src.nm }
+  t::U[v]: Pure { ~src t::O ~filter $src.id >= 3 +ref: Integer[0..1]: $src.ref, uid: $src.id, unm: $src.nm }
+  *t::T[a]: Pure { ~src t::S +ky: Integer[0..1]: $src.key, n: $src.k, lb: 'a' + $src.name }
+  t::TU: XStore { us[a, u]: $this.ky == $that.ref, us[a, v]: $this.ky == $that.ref }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q W4 us t::RT
+t::T.all()->project(~[n: t|$t.n, v: t|$t.us.unm])
+@@a
+!! NotImplementedException: property 'us' of class 't::T' leads to the sets 'u', 'v' of 't::U', which no union of the mapping 't::M' puts together: that is not supported yet
+@@q W4 us_fetch t::RT
+t::T.all()->graphFetch(#{t::T{n,us{unm}}}#)->serialize(#{t::T{n,us{unm}}}#)
+@@a
+!! NotImplementedException: property 'us' of class 't::T' leads to the sets 'u', 'v' of 't::U', which no union of the mapping 't::M' puts together: that is not supported yet

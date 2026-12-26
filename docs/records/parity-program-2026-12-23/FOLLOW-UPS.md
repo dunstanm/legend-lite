@@ -140,9 +140,12 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
   `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
 - Refused by name: a list, or a step, after a cut of a union with a set in tables, where `main` doubled or lost rows; a
-  list a join gathers, of a union in tables, by a property-space link that only some of its sets have; `reverse()`,
-  `toOneMany()`, `distinct()`, `tail()` and `exists(…)` of two lists the query puts together; a checked fetch of every
-  version of a dated class whose rules read a dated property, which `main` answers wrong (every version's objects counted).
+  link from one set to its class's default set and to a further one, or to several, that no union puts together, where
+  `main` gives the default set's objects alone; a line that names a second union of a class, and a union of unions,
+  where a set of it is mapped in Pure; a list a join gathers, of a union in tables, by a property-space link that only
+  some of its sets have; `reverse()`, `toOneMany()`, `distinct()`, `tail()` and `exists(…)` of two lists the query puts
+  together; a checked fetch of every version of a dated class whose rules read a dated property, which `main` answers
+  wrong (every version's objects counted).
 - Refused in unclear words: `$o.ts->forAll(…)`, `ts` leading to a merged class; an inheritance union over sets mapped in
   Pure ("has 0 mappings binding class").
 - legend-engine matches two empty keys in a cross-store it reads in memory (null is null), lite none. It reads nothing by
