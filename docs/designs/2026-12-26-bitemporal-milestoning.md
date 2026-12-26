@@ -1,6 +1,7 @@
 # Bitemporal milestoning in the lakehouse: when a fact is true, and when we knew it (2026-12-26)
 
-Not yet signed off.
+**Signed off:** the user, 2026-12-26: "Yes go for bitemporal including whatever fixes or pins or changes needed to fix
+to make it super fast".
 
 ## The idea
 
@@ -214,6 +215,20 @@ Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Reading every key
 Snowflake. The file's own copy, the lock and the record come on top, and so does keeping those days, which these
 statements did not do yet. The table is kept sorted by its partitions, `LAKE_OUT_ID` and `LAKE_THRU`.
 
+**Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
+that do.
+
+- **Their shape is settled by trial before they are built,** over the same 99 million rows: where the 22 seconds go, and
+  whether others that leave the same rows take less. To try: the new timeline worked out inside the `MERGE`, with no
+  second private table; closing and adding apart; and, for news later than all that is known, the everyday kind, reading
+  only the rows with no end.
+- **A load names its file's earliest date and its partitions as values,** so that a database can pass over what cannot
+  change: whole files of the table on Snowflake, by the index of current rows on Postgres.
+- **The aim is today's history:** a new day, of changes or a whole file, lands in the time that takes for the same file,
+  and a question of one day reads only what can hold it. Each pull request gives its times beside today's, and what
+  stays slower is said, with its time.
+- **A size pin may rise where that buys speed,** each with its note of what it bought.
+
 ## The choices, with their downsides
 
 1. **What the three kinds of file mean.** Legend's words for it are not public, so this is read from the names and from
@@ -264,7 +279,8 @@ key.
 - Classes over a dataset held to the same classes over an ordinary table with the same dates, but for choice 4: one
   date, two, `%latest`, every version, a range, along links; through a function with `latest()` in it, and an access
   point.
-- Speed, in the pull request that brings Snowflake: the first and third rows of the table within half as much again.
+- Speed, in every pull request that lands or reads such rows: its times beside today's history over the same rows
+  (*Fast*, above).
 
 ## Tier and landing
 
