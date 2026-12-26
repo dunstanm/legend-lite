@@ -99,6 +99,10 @@ public final class HistoryPlanner {
     /** The SHA-256 of what a batch says of itself ({@link BatchDocument}), which its request again must say. */
     private static final String ATTRIBUTES_DIGEST = "batch_attributes_digest";
 
+    /** The day a delivery says its rows are of, beside its file's digest, where they say none: the same file of another
+     *  day is another. */
+    private static final String FILE_DAY = "file_day";
+
     /** A view's row of {@link #METADATA} says what its batch was computed from, where a file's says its file and how
      *  it was read: its function, by the SHA-256 of the statement that answers its rows; how its rows are landed, as one
      *  text; and the batch read of each ingest. */
@@ -157,6 +161,7 @@ public final class HistoryPlanner {
         String group = declared.ingest().datasetGroup();
         String kind = Objects.requireNonNull(Objects.requireNonNull(declared.ingest().readMode()).formatType());
         BatchLanding.Layout layout = kind.equals("CSV") ? WrittenLayout.of(declared) : null;
+        BatchDocument document = BatchDocument.of(ctx, ingest, attributes, "a load");
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
@@ -185,13 +190,13 @@ public final class HistoryPlanner {
                 }
                 landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
                         new Source.Delivered(delivered, written(file, format, kind), format), change(declared, d,
-                                mayBeEmpty.contains(d.name())), d.storageLayoutClusterColumns(), straight, cleaning));
+                                mayBeEmpty.contains(d.name()), dated(declared, d, document)), d.storageLayoutClusterColumns(), straight, cleaning));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
-                Objects.requireNonNull(l.sha256()) + " " + l.name()).sorted().toList())).hex();
-        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, BatchDocument.of(ctx, ingest, attributes, "a load"),
+                Objects.requireNonNull(l.sha256()) + " " + l.name() + (l.day() == null ? "" : " " + l.day())).sorted().toList())).hex();
+        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, document,
                 WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
         ExecutionPlan.Target target = Targets.landing(
                 new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
@@ -485,7 +490,7 @@ public final class HistoryPlanner {
             // whether its function reads the batches it has not read yet: it then gives a delta, as a Delta file does
             boolean[] incremental = new boolean[1];
             SqlDdl.CreateTable recorded = Batch.metadata(Ddl.createTable(IngestDefinition.table(d.name(), List.of(),
-                    d.primaryKey(), milestoned), view.ingest().ingest().datasetGroup()));
+                    d.primaryKey(), milestoned, false), view.ingest().ingest().datasetGroup()));
             String name = tableOf(view.ingest(), d, connection);
             // its function's body, every call in it inlined, each dataset it then reads as of the batch held
             PlanMaker.Read planned = PlanMaker.read(query, deployment, Set.of(), false, inlined -> {
@@ -542,7 +547,7 @@ public final class HistoryPlanner {
                 }
                 landed.add("incoming");
                 landed.add(deletes == null ? List.of() : List.of(deletes.deleteField(), deletes.deleteValues()));
-                change = milestoned ? Change.Milestoned.delta(d, deletes) : new Change.Append();
+                change = milestoned ? Change.Milestoned.delta(d, deletes, null) : new Change.Append();
             }
             return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
@@ -562,7 +567,7 @@ public final class HistoryPlanner {
             if (!ctx.isView(d)) {
                 declared = Ddl.createTable(ctx.findOwnTableDefinition(dataset.ingest(), d.name()).orElseThrow(),
                         of.ingest().datasetGroup());
-                laid = laid(declared, change(of, d, false), d.storageLayoutClusterColumns());
+                laid = laid(declared, change(of, d, false, null), d.storageLayoutClusterColumns());
             } else if (own) {
                 if (dataset.name().equals(view.dataset().name())) {
                     throw new IllegalStateException(view.name() + " reads itself, which its typing refuses");
@@ -576,7 +581,7 @@ public final class HistoryPlanner {
                 declared = anothers.table();
                 laid = anothers.laid();
             }
-            boolean milestoned = "batch_milestoned".equals(of.writeModeOf(d));
+            boolean milestoned = of.milestoned(d);
             read.putIfAbsent(tableOf(of, d, connection), new Kept(Batch.kept(declared, milestoned), laid, milestoned
                     ? openRows(declared) : null));
             if (!own) {
@@ -651,7 +656,7 @@ public final class HistoryPlanner {
                     c.name(), rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
         }
         SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
-                milestoned), view.ingest().ingest().datasetGroup());
+                milestoned, false), view.ingest().ingest().datasetGroup());
         all.addAll(added.columns());
         return new SqlDdl.CreateTable(added.schema(), added.table(), added.quoting(), all, false);
     }
@@ -714,19 +719,50 @@ public final class HistoryPlanner {
         /** The dataset's own columns. */
         List<SqlDdl.Column> own() {
             return table.columns().stream().filter(c -> change instanceof Change.Append
-                    || !IngestWords.MILESTONES.contains(c.name())).toList();
+                    || !IngestWords.MILESTONES.contains(c.name()) && (dated() == null || !IngestWords.HOLDS.contains(
+                            c.name()))).toList();
+        }
+
+        /** How its rows say the dates they hold for; null where they say none. */
+        @Nullable Dated dated() {
+            return change instanceof Change.Milestoned m ? m.dated() : null;
+        }
+
+        /** The day its delivery says its rows are of; null where they say their own. */
+        @Nullable String day() {
+            Dated dated = dated();
+            return dated == null ? null : dated.day();
+        }
+
+        /** What tells a row of its file from any other: its key, and the date it starts on where a row says one. */
+        List<SqlDdl.Column> once() {
+            Dated dated = dated();
+            return dated == null || dated.day() != null ? key() : own().stream().filter(c -> c.primaryKey() || c.name().equals(
+                    dated.holds().from())).toList();
+        }
+
+        /** What it changes among the periods its table keeps. */
+        Timeline timeline() {
+            Change.Milestoned m = (Change.Milestoned) change;
+            Dated dated = Objects.requireNonNull(m.dated());
+            boolean asWritten = dated.holds().thru() != null;
+            return new Timeline(Batch.kept(this), name, Batch.read(Batch.temporary(staged, List.of()), "s"), own(), key(),
+                    dated.holds(), dated.day(), m.deletes(), !asWritten && (dated.holds().joined() || m.deletes() != null)
+                            ? Batch.said(table) : null);
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
          *  A row it marks may bring its key alone, and with it its version where the highest of a key's is taken, which
          *  a row that has none cannot be told from: what another lacks is refused as it is added. */
         List<SqlDdl.Column> brought() {
+            List<String> once = once().stream().map(SqlDdl.Column::name).toList();
             if (!(change instanceof Change.Milestoned m) || m.deletes() == null) {
-                return own();
+                return own().stream().map(c -> new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(), c.notNull(),
+                        once.contains(c.name()))).toList();
             }
             String field = m.deletes().deleteField();
             Stream<SqlDdl.Column> its = own().stream().map(c -> new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(),
-                    c.primaryKey() || c.name().equals(cleaning.version()), c.primaryKey()));
+                    once.contains(c.name()) || c.name().equals(cleaning.version()), once.contains(c.name())));
             return (own().stream().anyMatch(c -> c.name().equals(field)) ? its : Stream.concat(its, Stream.of(
                     new SqlDdl.Column(field, true, new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR), false,
                             false)))).toList();
@@ -742,7 +778,14 @@ public final class HistoryPlanner {
         }
 
         BatchLanding.@Nullable Digest digest() {
-            return change.compares() ? new BatchLanding.Digest(column(IngestWords.LAKE_DIGEST), own()) : null;
+            return change.compares() ? new BatchLanding.Digest(column(IngestWords.LAKE_DIGEST), compared()) : null;
+        }
+
+        /** The columns that say whether two rows are alike: all but the dates they hold for, which are compared as dates. */
+        private List<SqlDdl.Column> compared() {
+            Dated dated = dated();
+            return dated == null ? own() : own().stream().filter(c -> !c.name().equals(dated.holds().from()) && !c.name()
+                    .equals(dated.holds().thru())).toList();
         }
 
         /** Its file's rows wait in the session, to be compared with those its table keeps or to be put in order, or since
@@ -768,6 +811,11 @@ public final class HistoryPlanner {
             List<Object> read = new ArrayList<>(List.of(m.scope()));
             if (m.deletes() != null) {
                 read.add(List.of(m.deletes().deleteField(), m.deletes().deleteValues()));
+            }
+            Dated dated = m.dated();
+            if (dated != null) {
+                read.add(Arrays.asList("dated", dated.holds().from(), dated.holds().thru(), dated.holds().joined(),
+                        dated.holds().never()));
             }
             if (cleaning.any()) {
                 read.add(Arrays.asList("cleaned", cleaning.alike(), cleaning.version(), cleaning.increasing(),
@@ -802,15 +850,24 @@ public final class HistoryPlanner {
             return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.kind(c)
                     == SqlDdl.ColumnType.Kind.TIMESTAMP)).toList();
         }
+        if (change instanceof Change.Milestoned m && m.dated() != null) {
+            // what has no end lies together whatever its partition: it is what the next batch closes
+            return Stream.concat(Stream.of(IngestWords.LAKE_OUT_ID, IngestWords.LAKE_THRU), m.partitions().stream()).map(c ->
+                    new BatchLanding.Part(column.apply(c), false)).toList();
+        }
         return change instanceof Change.Milestoned m && m.compares() ? Stream.concat(m.partitions().stream(), Stream.of(
                 IngestWords.LAKE_OUT_ID)).map(c -> new BatchLanding.Part(column.apply(c), false)).toList() : List.of();
     }
 
     /** How a milestoned table tells its current rows: by its key, and the column no batch has closed them in. */
     private static BatchLanding.OpenRows openRows(SqlDdl.CreateTable table) {
+        // the last column a table that keeps business dates has: a dataset of any other may have one of the name
+        SqlDdl.Column last = table.columns().getLast();
+        SqlDdl.Column until = last.name().equals(IngestWords.LAKE_THRU) ? last : null;
         return new BatchLanding.OpenRows(table.columns().stream().filter(c -> c.primaryKey()
-                && !IngestWords.MILESTONES.contains(c.name())).toList(), table.columns().stream().filter(c -> c.name().equals(
-                        IngestWords.LAKE_OUT_ID)).findFirst().orElseThrow(), IngestWords.OPEN_BATCH_ID);
+                && !IngestWords.MILESTONES.contains(c.name()) && (until == null || !IngestWords.HOLDS.contains(c.name())))
+                .toList(), table.columns().stream().filter(c -> c.name().equals(IngestWords.LAKE_OUT_ID)).findFirst()
+                .orElseThrow(), IngestWords.OPEN_BATCH_ID, until);
     }
 
     /** Where a landing's rows of a batch come from. */
@@ -831,6 +888,27 @@ public final class HistoryPlanner {
         }
     }
 
+    /** How a dataset's rows say the dates they hold for, and the {@code day} its delivery says they are of where they say
+     *  none. */
+    private record Dated(IngestDefinition.BusinessDates holds, @Nullable String day) {
+    }
+
+    private static @Nullable Dated dated(IngestDefinition ingest, Protocol.PIngestDataset d, @Nullable BatchDocument document) {
+        if (!ingest.keepsBusinessDates(d)) {
+            return null;
+        }
+        IngestDefinition.BusinessDates holds = ingest.businessDates(d);
+        if (!holds.ofTheBatch()) {
+            return new Dated(holds, null);
+        }
+        if (document == null) {
+            throw new IllegalArgumentException("a load of " + ingest.qualifiedName() + " says no day: the rows of " + d.name()
+                    + " are of the " + holds.from() + " of the batch attributes given with it, as {\"" + holds.from()
+                    + "\": \"2026-11-05\"}");
+        }
+        return new Dated(holds, ((Json.Str) ((Json.Obj) Json.parse(document.text())).get(holds.from())).value());
+    }
+
     /** What a batch does to the rows its table keeps. */
     private sealed interface Change {
 
@@ -849,10 +927,12 @@ public final class HistoryPlanner {
          *  table where it has none; a delta's, each key it has a row of. The open rows there that it does not hold just as
          *  they are are closed, and what it holds beside the others is added. {@code overwrite}: every open row there is
          *  closed and every one of its own added, none compared. {@code deletes}: what marks a row as one it does not
-         *  hold, or null. {@code partitions}: the columns its dataset is partitioned by. {@code keeps}: the least share, in
+         *  hold, or null. {@code dated}: how its rows say the dates they hold for, or null where they hold while they are
+         *  current. {@code partitions}: the columns its dataset is partitioned by. {@code keeps}: the least share, in
          *  percent, of the open rows there that it leaves open, 0 where nothing says one. */
         record Milestoned(List<String> partitions, List<String> scope, boolean overwrite,
-                Protocol.@Nullable PIngestDeleteIndicator deletes, boolean mayBeEmpty, int keeps) implements Change {
+                Protocol.@Nullable PIngestDeleteIndicator deletes, boolean mayBeEmpty, int keeps, @Nullable Dated dated)
+                implements Change {
             @Override
             public boolean compares() {
                 return !overwrite;
@@ -864,23 +944,26 @@ public final class HistoryPlanner {
                 Integer keeps = told ? Integer.valueOf(0) : ingest.keepsAtLeast(d);
                 return new Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), d.preprocessors().stream()
                         .anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, keeps != null && keeps == 0,
-                        keeps == null ? 0 : keeps);
+                        keeps == null ? 0 : keeps, null);
             }
 
             /** What says only what changed, each row told by the key of {@code d}. */
-            static Milestoned delta(Protocol.PIngestDataset d, Protocol.@Nullable PIngestDeleteIndicator deletes) {
-                return new Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, deletes, true, 0);
+            static Milestoned delta(Protocol.PIngestDataset d, Protocol.@Nullable PIngestDeleteIndicator deletes,
+                    @Nullable Dated dated) {
+                return new Milestoned(d.ingestPartitionColumns(), dated == null ? d.primaryKey() : d.primaryKey()
+                        .stream().filter(k -> !k.equals(dated.holds().from())).toList(), false, deletes, true, 0, dated);
             }
         }
     }
 
-    private static Change change(IngestDefinition ingest, Protocol.PIngestDataset d, boolean mayBeEmpty) {
+    private static Change change(IngestDefinition ingest, Protocol.PIngestDataset d, boolean mayBeEmpty,
+            @Nullable Dated dated) {
         if (appended(ingest, d)) {
             return new Change.Append();
         }
         Protocol.PIngestReadMode read = Objects.requireNonNull(ingest.ingest().readMode());
         return snapshot(read) ? Change.Milestoned.snapshot(ingest, d, mayBeEmpty)
-                : Change.Milestoned.delta(d, read.deleteIndicator());
+                : Change.Milestoned.delta(d, read.deleteIndicator(), dated);
     }
 
     private static boolean appended(IngestDefinition ingest, Protocol.PIngestDataset d) {
@@ -921,11 +1004,21 @@ public final class HistoryPlanner {
             return "is appended from snapshots, each the whole set: a snapshot keeps its history in a dataset declared"
                     + " BatchMilestoned (writeMode=BatchMilestoned)";
         }
-        if (!appended && !"batch_milestoned".equals(ingest.writeModeOf(d)) || read == null
+        if (!appended && !ingest.milestoned(d) || read == null
                 || !files(ingest, "CSV") && !files(ingest, "Parquet") && !files(ingest, "JSON")
                 || ingest.ingest().schedule() != null || !(d.source() instanceof Protocol.PIngestColumns columns)) {
             return "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
                     + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+        }
+        if (ingest.keepsBusinessDates(d)) {
+            if (!landingOn(type).keepsBusinessDates()) {
+                return "keeps business dates, which lite does not land on a " + type + " database"
+                        + (type == ConnectionDefinition.DatabaseType.BigQuery ? "" : " yet");
+            }
+            if (!read.kind().equals("Delta")) {
+                return "keeps business dates and is read from a " + read.kind() + ", which lite does not land yet: its changes"
+                        + " are a Delta";
+            }
         }
         String none = landingOn(type).noParquet();
         if (files(ingest, "Parquet") && none != null) {
@@ -956,6 +1049,10 @@ public final class HistoryPlanner {
                         + " writeMode=BatchMilestoned): " + (appended ? "an appended one keeps every row, and has no one"
                                 + " row of a key to be higher than" : "a snapshot is the whole set, each row its key's own");
             }
+            if (cleaning.increasing() && ingest.keepsBusinessDates(d)) {
+                return highest + " with requireIncreasingVersion=true, and keeps business dates: lite does not compare a"
+                        + " version with those kept of a day yet";
+            }
         }
         List<String> own = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
         String field = read.deleteIndicator() == null ? null : read.deleteIndicator().deleteField();
@@ -966,7 +1063,8 @@ public final class HistoryPlanner {
             }
         }
         List<String> names = Stream.concat(own.stream(), field == null ? Stream.of() : Stream.of(field)).toList();
-        List<String> added = appended ? IngestWords.BATCHES : IngestWords.MILESTONES;
+        List<String> added = appended ? IngestWords.BATCHES : !ingest.keepsBusinessDates(d) ? IngestWords.MILESTONES
+                : Stream.concat(IngestWords.MILESTONES.stream(), IngestWords.HOLDS.stream()).toList();
         for (String name : names) {
             if (added.stream().anyMatch(name::equalsIgnoreCase)) {
                 return "declares the column " + name + ", which its history adds";
@@ -1348,8 +1446,10 @@ public final class HistoryPlanner {
 
         /** The row {@code m} of {@link #METADATA} says that {@code l}'s file landed in its table. */
         private static SqlExpr itsFile(Landing l) {
-            return and(is("table_name", l.name()), EqSame.ofThePlansOwn(member("batch_source_info", l.told().getKey()),
+            SqlExpr its = and(is("table_name", l.name()), EqSame.ofThePlansOwn(member("batch_source_info", l.told().getKey()),
                     l.told().getValue()));
+            String day = l.day();
+            return day == null ? its : and(its, EqSame.ofThePlansOwn(member("batch_source_info", FILE_DAY), text(day)));
         }
 
         /** Whether a batch of {@code d}'s request has a row in {@link #METADATA} where {@code also}. */
@@ -1460,7 +1560,7 @@ public final class HistoryPlanner {
             } else {
                 SqlSelect ranked = select(arrived(l), null, Stream.concat(columns.stream(), Stream.of(value(HIGHEST,
                         SqlType.Scalar.BIGINT, new SqlExpr.WindowCall(new SqlAgg.RankingFn(SqlAgg.Fn.DENSE_RANK, List.of()),
-                                l.key().stream().map(k -> staged(k.name())).toList(), List.of(new SqlSelect.SortKey(
+                                l.once().stream().map(k -> staged(k.name())).toList(), List.of(new SqlSelect.SortKey(
                                         staged(version), false, null, null)), null)))).toList());
                 SqlExpr taken = EqSame.ofThePlansOwn(staged(HIGHEST), new SqlExpr.IntLit(1));
                 if (cleaning.increasing()) {
@@ -1492,7 +1592,7 @@ public final class HistoryPlanner {
             if (l.key().isEmpty()) {
                 return Stream.of();
             }
-            SqlSelect twice = select(staged(l), null, List.of(one())).withGroupBy(l.key().stream().map(c -> staged(c.name()))
+            SqlSelect twice = select(staged(l), null, List.of(one())).withGroupBy(l.once().stream().map(c -> staged(c.name()))
                     .toList()).withHaving(SqlExpr.Call.of(SqlFn.GREATER, new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false,
                             List.of()), new SqlExpr.IntLit(1)));
             // whose rows they are: the file's, by its name; a view's, by its table's
@@ -1505,7 +1605,7 @@ public final class HistoryPlanner {
                 case Source.View view -> l.table().table();
             };
             return Stream.of(new SqlExpr.Case.When(new SqlExpr.Exists(twice), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
-                    kind, List.of(text(whose), text(l.key().stream().map(SqlDdl.Column::name).collect(Collectors.joining(
+                    kind, List.of(text(whose), text(l.once().stream().map(SqlDdl.Column::name).collect(Collectors.joining(
                             ", "))))))));
         }
 
@@ -1538,7 +1638,9 @@ public final class HistoryPlanner {
             SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
                     not(open()));
             SqlExpr readOtherwise = and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m)))));
-            return Stream.concat(changed(l, m, or(added, ended)), Stream.of(select(last(l), readOtherwise, List.of(one()))))
+            Stream<SqlSelect> itsRows = m.dated() == null ? changed(l, m, or(added, ended)) : Stream.of(select(last(l),
+                    l.timeline().saysOtherwise(), List.of(one())));
+            return Stream.concat(itsRows, Stream.of(select(last(l), readOtherwise, List.of(one()))))
                     .map(q -> new SqlExpr.Case.When(new SqlExpr.Exists(q), SqlExpr.Call.of(SqlFn.ERROR,
                             new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table()))))));
         }
@@ -1620,6 +1722,9 @@ public final class HistoryPlanner {
                             text(l.told().getKey()), l.told().getValue()));
                     if (l.change() instanceof Change.Milestoned m) {
                         file.addAll(List.of(text(FILE_READ), text(l.read(m))));
+                    }
+                    if (l.day() != null) {
+                        file.addAll(List.of(text(FILE_DAY), text(l.day())));
                     }
                 }
                 case Source.View v -> {
@@ -1777,6 +1882,11 @@ public final class HistoryPlanner {
                     com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()), c.primaryKey())).toList());
         }
 
+        /** The table of the days something was said for ({@link Timeline#SAID}), beside {@code table}. */
+        static SqlDdl.CreateTable said(SqlDdl.CreateTable table) {
+            return own(table, Timeline.SAID, Timeline.saidColumns());
+        }
+
         /** A table of lite's own, in the schema of the ingest's tables, {@code beside} one of them: who may write there may
          *  load the ingest. */
         private static SqlDdl.CreateTable own(SqlDdl.CreateTable beside, String name, List<SqlDdl.Column> columns) {
@@ -1873,7 +1983,7 @@ public final class HistoryPlanner {
             return SqlExpr.Call.of(SqlFn.AND, a, b);
         }
 
-        private static SqlExpr or(SqlExpr a, SqlExpr b) {
+        static SqlExpr or(SqlExpr a, SqlExpr b) {
             return SqlExpr.Call.of(SqlFn.OR, a, b);
         }
 
@@ -2005,6 +2115,8 @@ public final class HistoryPlanner {
             }
             makeWhereMissing(lock);
             makeWhereMissing(metadata);
+            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline().said()).filter(Objects::nonNull).distinct()
+                    .forEach(this::makeWhereMissing);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
             }
@@ -2121,12 +2233,53 @@ public final class HistoryPlanner {
             }
             refuse(Stream.concat(empty(l), again(l)).toList());
             keep(l);
-            record(l);
-            merge(l);
+            if (l.dated() != null) {
+                time(l);
+            } else {
+                record(l);
+                merge(l);
+            }
             drop(l.staged());
             if (l.cleaning().ofRows()) {
                 drop(l.arrived());
             }
+        }
+
+        /** {@code l}'s periods put among those its table keeps: what changes is worked out once, and then closed, added and
+         *  counted. */
+        private void time(Landing l) {
+            Timeline timeline = l.timeline();
+            boolean asWritten = timeline.holds().thru() != null;
+            if (asWritten) {
+                refuse(List.of(new SqlExpr.Case.When(timeline.backwards(), raised(RaiseKind.FILE_PERIOD_BACKWARDS, l))));
+            }
+            SqlDdl.CreateTable changed = timeline.changed(l.staged() + "_changes");
+            settle(l.staged());
+            make(changed);
+            write(timeline.changes(changed, numbered()));
+            settle(changed.table());
+            write(timeline.close(changed, before()));
+            SqlSource changes = read(changed, "c");
+            write(timeline.add(beside(changes), number()));
+            if (asWritten && timeline.holds().checked()) {
+                refuse(List.of(new SqlExpr.Case.When(timeline.overlap(changed), raised(RaiseKind.FILE_PERIODS_OVERLAP, l))));
+            }
+            SqlDml says = timeline.says(beside(staged(l)), number());
+            if (says != null) {
+                write(says);
+            }
+            record(l);
+            drop(changed.table());
+        }
+
+        private static SqlExpr raised(RaiseKind why, Landing l) {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(why, List.of(text(l.delivered().name()), text(
+                    l.key().stream().map(SqlDdl.Column::name).collect(Collectors.joining(", "))))));
+        }
+
+        /** {@code temporary}, just filled, told to the database where it does not count such a table's rows by itself. */
+        private void settle(String temporary) {
+            landing.filled(temporary(temporary, List.of())).forEach(s -> effect("a table's counting", s));
         }
 
         @Override
@@ -2178,7 +2331,17 @@ public final class HistoryPlanner {
 
         @Override
         Counts counts(Landing l) {
-            return before(l);
+            if (l.dated() == null) {
+                return before(l);
+            }
+            // a period added where none was, one put in the place of another, and one that is gone
+            SqlExpr adds = Timeline.adds("c");
+            SqlExpr closes = Timeline.closes("c");
+            SqlSource did = tally("k", read(temporary(l.staged() + "_changes", List.of()), "c"), null, List.of(counted("added",
+                    oneWhere(and(adds, not(closes)))), counted("again", oneWhere(and(adds, closes))), counted("gone", oneWhere(
+                            and(closes, not(adds))))));
+            return new Counts(cross(tally("c", staged(l), null, List.of(counted("n"))), did), inner("c", "n"), inner("k",
+                    "added"), inner("k", "again"), inner("k", "gone"));
         }
 
         private void ddl(SqlDdl statement) {

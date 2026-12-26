@@ -157,6 +157,11 @@ public enum ErrorKind implements ErrorCode {
             + " digits than a double keeps")),
     /** [the file, the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(2, "the file '%1$s': two of its rows have the same %2$s")),
+    /** [the file, the key's columns]: lite's own. */
+    FILE_PERIOD_BACKWARDS(Form.of(2, "the file '%1$s': a row of some %2$s ends on the day it starts or before it")),
+    /** [the file, the key's columns]: lite's own. */
+    FILE_PERIODS_OVERLAP(Form.of(2, "the file '%1$s': two rows of one %2$s would hold on the same day, among its own or beside"
+            + " those kept: send the one that ends sooner with its new end")),
     /** [the address]: lite's own. */
     FILE_NOT_THERE(Form.of(1, "there is no file at '%1$s'")),
     /** [the address]: lite's own. */

@@ -788,6 +788,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/DataLoadsPostgresTest.java",
             # a batch landed on a history target is the history_loads targets' alone: they read legend-engine's own
             # cases, and one of them the embedded Postgres
+            "src/test/java/com/legend/exec/HistoryBusinessDates.java",
             "src/test/java/com/legend/exec/HistoryDates.java",
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
@@ -2340,6 +2341,7 @@ junit_test(
     shard_count = 2,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
@@ -2371,6 +2373,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
@@ -2413,6 +2416,7 @@ junit_test(
     shard_count = shards,
     size = "enormous",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",

@@ -40,11 +40,24 @@ final class PostgresBatchLanding extends LandingInSteps {
     public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
         List<String> all = new ArrayList<>(List.of(dialect.render(made)));
         if (open != null) {
-            all.add("CREATE INDEX ON " + named(made) + " (" + open.key().stream().map(this::declared).collect(
-                    Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = " + open.never());
+            SqlDdl.Column until = open.until();
+            all.add("CREATE INDEX ON " + named(made) + " (" + Stream.concat(Stream.ofNullable(until), open.key().stream())
+                    .map(this::declared).collect(Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = "
+                    + open.never());
+            if (until != null) {
+                // few of the rows with no end are current, which it takes for as many as in any others otherwise
+                all.add("CREATE STATISTICS (mcv) ON " + declared(open.closedBy()) + ", " + declared(until) + " FROM "
+                        + named(made));
+            }
         }
         all.add(unless(there(table), "CREATE TABLE " + named(table) + " (LIKE " + named(made) + " INCLUDING ALL);"));
         return List.copyOf(all);
+    }
+
+    /** {@inheritDoc} It guesses how many rows a new table of the session's own has until it is told to count them. */
+    @Override
+    public List<String> filled(SqlDdl.CreateTable temporary) {
+        return List.of("ANALYZE " + named(temporary));
     }
 
     @Override
@@ -104,6 +117,11 @@ final class PostgresBatchLanding extends LandingInSteps {
     @Override
     public @Nullable String noParquet() {
         return "which a Postgres database's own reader does not read";
+    }
+
+    @Override
+    public boolean keepsBusinessDates() {
+        return true;
     }
 
     @Override

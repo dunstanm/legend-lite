@@ -179,6 +179,12 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_KEY_TWICE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_PERIOD_BACKWARDS: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': a row of some %2$s ends on the day it starts or before it', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_PERIODS_OVERLAP: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two rows of one %2$s would hold on the same day, among its own or beside those kept: send the one that ends sooner with its new end', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_NOT_THERE: [
     { arity: 1, emptySlot: -1, template: 'there is no file at \'%1$s\'', slots: [], shape: 'TEMPLATE' },
   ],

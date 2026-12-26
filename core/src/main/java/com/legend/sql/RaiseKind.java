@@ -98,6 +98,12 @@ public enum RaiseKind {
     FILE_DOCUMENT_NOT_KEPT,
     /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
+    /** A delivered file that gives both dates of its rows, one of whose ends no later than it starts. Operands: the file,
+     *  the key's columns. */
+    FILE_PERIOD_BACKWARDS,
+    /** A delivered file that gives both dates of its rows, after which two of one key would hold on one day. Operands: the
+     *  file, the key's columns. */
+    FILE_PERIODS_OVERLAP,
     /** A delivery's file named by its address, and none there. Operand: the address. */
     FILE_NOT_THERE,
     /** A delivery's file named by its address, whose bytes there changed while it was read. Operand: the address. */

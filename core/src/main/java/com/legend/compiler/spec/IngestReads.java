@@ -16,6 +16,7 @@ import com.legend.compiler.spec.typed.FreeVars;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedAggregate;
+import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -234,6 +235,49 @@ final class IngestReads {
                 a.out(), TypedFilter.Stamp.NONE);
     }
 
+    /** {@code relation->asOf(%2026-11-25)}: the rows that hold on that day, as known now: {@code LAKE_FROM} is no later,
+     *  {@code LAKE_THRU} is after it, and no batch has closed them. A relation that keeps no such dates is refused by
+     *  name. */
+    static TypedSpec holding(Typer t, AppliedFunction af, Env env) {
+        Application a = t.checkGeneric(af, env);
+        TypedSpec relation = a.args().get(0);
+        TypedSpec day = a.args().get(1);
+        Type.RelationType row = Type.relationSchema(relation.info().type());
+        String keeps = "asOf(...) keeps the rows that hold on a day, by " + IngestWords.LAKE_FROM + " and "
+                + IngestWords.LAKE_THRU + ", of a dataset that keeps business dates"
+                + " (writeMode=BatchMilestonedBusinessTemporal): ";
+        if (row == null) {
+            throw new TypeInferenceException(keeps + "the columns of a " + relation.info().type().typeName()
+                    + " are not known");
+        }
+        for (String column : List.of(IngestWords.LAKE_OUT_ID, IngestWords.LAKE_FROM, IngestWords.LAKE_THRU)) {
+            Type type = column.equals(IngestWords.LAKE_OUT_ID) ? Type.Primitive.INTEGER : Type.Primitive.DATE_TIME;
+            if (row.columns().stream().noneMatch(c -> c.name().equals(column) && c.type().equals(type))) {
+                throw new TypeInferenceException(keeps + "this relation has no column " + column + " that is "
+                        + type.typeName() + ", but " + row.columns().stream().map(Type.Column::name).toList());
+            }
+        }
+        if (day.info().type() == Type.Primitive.LATEST_DATE || day instanceof TypedCDate written
+                && written.value().strictDatePart() == null) {
+            throw new TypeInferenceException("asOf(...) takes a day or a time, as %2026-11-25: for the rows no batch has"
+                    + " closed, every period of them, write latest()");
+        }
+        ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
+        ExprType time = ExprType.one(Type.Primitive.DATE_TIME);
+        ExprType integer = ExprType.one(Type.Primitive.INTEGER);
+        TypedVariable r = new TypedVariable("r", ExprType.one(row));
+        TypedSpec open = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(
+                new TypedPropertyAccess(r, IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(IngestWords.OPEN_BATCH_ID,
+                        integer)), yes, null);
+        TypedSpec begun = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.LESS_THAN_EQUAL__DATE_1__DATE_1),
+                List.of(new TypedPropertyAccess(r, IngestWords.LAKE_FROM, time), day), yes, null);
+        TypedSpec lasts = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.GREATER_THAN__DATE_1__DATE_1),
+                List.of(new TypedPropertyAccess(r, IngestWords.LAKE_THRU, time), day), yes, null);
+        var and = CallNodes.platformFunction(t.model(), Pure.AND__BOOLEAN_1__BOOLEAN_1);
+        return filter(relation, row, new TypedNativeCall(and, List.of(open, new TypedNativeCall(and, List.of(begun, lasts), yes,
+                af.pos())), yes, null));
+    }
+
     // ---- as of a batch
 
     /** {@code relation->forVectorJSON('{"pkg__Ingest": {"batchId": 102}}')}: the relation with each dataset it reads
@@ -377,7 +421,7 @@ final class IngestReads {
      *  the two batch columns after the dataset's own. */
     private static TypedTableReference kept(TypedTableReference table, IngestDefinition ingest,
             Protocol.PIngestDataset dataset, Type.RelationType row) {
-        if ("batch_milestoned".equals(ingest.writeModeOf(dataset))) {
+        if (ingest.milestoned(dataset)) {
             return table.readingHistoryOf(table.table());
         }
         // an appended table has no key there, since a later batch may bring one again
@@ -498,7 +542,7 @@ final class IngestReads {
     private static TypedSpec incoming(ModelContext model, TypedTableReference table, IngestDefinition ingest,
             Protocol.PIngestDataset dataset, Type.RelationType shown, TypedSpec after, TypedSpec upTo) {
         boolean appended = table.incoming() == TypedTableReference.Incoming.APPENDED;
-        boolean milestoned = "batch_milestoned".equals(ingest.writeModeOf(dataset));
+        boolean milestoned = ingest.milestoned(dataset);
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
         // the dataset's own columns and its digest: what the read shows before the two columns it or a batch adds
@@ -583,23 +627,26 @@ final class IngestReads {
     }
 
     /** {@code current}, a milestoned table's rows that were current at a batch, each shown open, as it then was: the
-     *  column a later batch closes a row by, the table's last, is the open batch's number in its place. */
+     *  column a later batch closes a row by is the open batch's number in its place. */
     private static TypedSpec open(TypedFilter current, Type.RelationType row) {
-        List<Type.Column> columns = row.columns();
-        Type.Column closedBy = columns.get(columns.size() - 1);
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
-        if (!closedBy.name().equals(IngestWords.LAKE_OUT_ID) || !closedBy.type().equals(integer.type())
-                || !closedBy.multiplicity().equals(integer.multiplicity())) {
-            throw new IllegalStateException("a milestoned table's last column is " + IngestWords.LAKE_OUT_ID
-                    + ", one Integer: " + columns);
+        Type.RelationType others = new Type.RelationType(row.columns().stream().filter(c -> !c.name().equals(
+                IngestWords.LAKE_OUT_ID)).toList());
+        if (others.columns().size() != row.columns().size() - 1) {
+            throw new IllegalStateException("a milestoned table has a column " + IngestWords.LAKE_OUT_ID + ": "
+                    + row.columns());
         }
-        Type.RelationType others = new Type.RelationType(columns.subList(0, columns.size() - 1));
         TypedLambda stillOpen = new TypedLambda(List.of("r"), List.of(new TypedCInteger(IngestWords.OPEN_BATCH_ID,
                 integer)), ExprType.one(new Type.FunctionType(List.of(new Type.Param(others, Multiplicity.Bounded.ONE)),
                         new Type.Param(integer.type(), integer.multiplicity()))));
-        return new TypedExtend(new TypedSelect(current, others.columns().stream().map(Type.Column::name).toList(),
+        TypedSpec shown = new TypedExtend(new TypedSelect(current, others.columns().stream().map(Type.Column::name).toList(),
                 ExprType.one(Type.relation(others))), List.of(new TypedFuncCol(IngestWords.LAKE_OUT_ID, stillOpen)),
-                ExprType.one(Type.relation(row)));
+                ExprType.one(Type.relation(row.columns().getLast().name().equals(IngestWords.LAKE_OUT_ID) ? row
+                        : new Type.RelationType(java.util.stream.Stream.concat(others.columns().stream(), row.columns().stream()
+                                .filter(c -> c.name().equals(IngestWords.LAKE_OUT_ID))).toList()))));
+        // a table that keeps business dates has two columns after it: each in its own place again
+        return row.columns().getLast().name().equals(IngestWords.LAKE_OUT_ID) ? shown : new TypedSelect(shown,
+                row.columns().stream().map(Type.Column::name).toList(), ExprType.one(Type.relation(row)));
     }
 
     /** Whether the row {@code r} was current at {@code batch}: it had come in, and no batch before had closed it. */

@@ -130,6 +130,25 @@ class HistoryPlannerTest {
         }
     }
 
+    /** Rows that say the dates they hold for: changes, on DuckDB and on Postgres. */
+    @Test
+    void whoKeepsBusinessDates() {
+        String dated = "Ingest t::Trades Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal"
+                + " [ TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1], QTY: BigInt ) pk=[ ID ]; ]";
+        for (String on : List.of("t::File", "t::Server")) {
+            assertEquals(List.of(), problems(dated, on));
+            refused(dated.replace("Delta", "Snapshot"), on, "is read from a Snapshot, which lite does not land yet");
+            refused(dated.replace("Delta", "TemporalSnapshot"), on, "is read from a TemporalSnapshot, which lite does not land");
+        }
+        refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database yet");
+        refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database yet");
+        List<String> billed = problems(dated, "t::Billed");
+        assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
+        String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";
+        refused(dated.replace("QTY: BigInt", "V: BigInt[1]").replace("pk=[ ID ]", "pk=[ ID ] " + version), "t::File",
+                "lite does not compare a version with those kept of a day yet");
+    }
+
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
         String only = "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
