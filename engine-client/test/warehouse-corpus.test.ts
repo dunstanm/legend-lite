@@ -24,6 +24,7 @@ import {
 import * as driver from '../src/warehouse.ts';
 import { loadWarehouseBinding } from '../src/doors/warehouse.ts';
 import { unplanned } from './unplanned.ts';
+import type { PlanValue } from '../src/requests.ts';
 import { inRun } from '../src/run-frame.ts';
 
 interface Exchange {
@@ -108,8 +109,8 @@ async function act(s: Scenario): Promise<Record<string, unknown>> {
       case 'run': return await inRun("a test's own statement", async () => {
         const chunks: string[] = [];
         let receipt: { statementId?: string; serverRows?: number } = {};
-        // a statement's values, bound at run by the server (the API's parameters, the orchestrator's ruling (a))
-        const params = a.parameters ?? [];
+        // a statement's values as the API takes them, a number among them: a page hands over none (PlanValue)
+        const params = (a.parameters ?? []) as readonly PlanValue[];
         for await (const bytes of engine().arrowChunks(unplanned(String(a.sql)), undefined, (r) => { receipt = r; }, params)) {
           chunks.push(Buffer.from(bytes).toString('base64'));
         }

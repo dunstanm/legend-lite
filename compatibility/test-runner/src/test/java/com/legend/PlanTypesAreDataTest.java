@@ -383,6 +383,8 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$Parameter.name",
                     // (2026-12-26, plan JSON v72) the parameter that a named value is of
                     "ExecutionPlan$Named$Value$Parameter.name",
+                    // (2026-12-26, plan JSON v73) the query's own rows that a named value is, by their digest
+                    "ExecutionPlan$Named$Value$Payload.digest",
                     // a store's table a request's operation reads, as its store declares it -- its name on the server,
                     // each column's name there and in the made table (2026-12-18, v63, the statement-request design)
                     "ExecutionPlan$Request$Declared.table", "ExecutionPlan$Request$DeclaredColumn.column",

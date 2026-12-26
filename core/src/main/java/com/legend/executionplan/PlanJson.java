@@ -215,8 +215,10 @@ public final class PlanJson {
      *  71 the same day (the same page): a file's delivery may be {@code text}, the file's text the one value of its
      *  {@code statement}, with what takes the file {@code away}.
      *  72 the same day (the same page): a statement that takes values may be there a second time, each value {@code named}
-     *  once, for a host that hands them over so. */
-    public static final int VERSION = 72;
+     *  once, for a host that hands them over so.
+     *  73 the same day (the same page): a named value may be the query's own rows ({@code payload}, by their digest), and a
+     *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number. */
+    public static final int VERSION = 73;
 
     private PlanJson() {
     }
@@ -235,7 +237,7 @@ public final class PlanJson {
 
     enum BindingTag { one, array, key, source, payload }
 
-    enum ValueTag { parameter, keys }
+    enum ValueTag { parameter, keys, payload }
 
     enum DatabaseTag { declared, platform, system }
 
@@ -364,6 +366,7 @@ public final class PlanJson {
 
     /** The field of a named value that only a per-key region reads. */
     private static final String PER_KEY = "perKey";
+    private static final String TYPED = "typed";
 
     /**
      * A PLAN AND ITS BUNDLE as they travel (L6c, 2026-11-10, decision 1 and the design's 2.1 {@code bundle}): the plan's
@@ -858,10 +861,17 @@ public final class PlanJson {
                     if (p.perKey()) {
                         v.put(PER_KEY, true);
                     }
+                    if (p.typed()) {
+                        v.put(TYPED, true);
+                    }
                 }
                 case ExecutionPlan.Named.Value.Keys k -> {
                     v.put("_type", ValueTag.keys.name());
                     v.put("cell", k.cell());
+                }
+                case ExecutionPlan.Named.Value.Payload rows -> {
+                    v.put("_type", ValueTag.payload.name());
+                    v.put("digest", rows.digest());
                 }
             }
             values.add(v);
@@ -879,8 +889,10 @@ public final class PlanJson {
         for (Json.Node n : o.getArr("values").items()) {
             Json.Obj v = (Json.Obj) n;
             values.add(switch (tag(ValueTag.class, v, "a named value")) {
-                case parameter -> new ExecutionPlan.Named.Value.Parameter(v.getString("name"), v.getBoolOr(PER_KEY, false));
+                case parameter -> new ExecutionPlan.Named.Value.Parameter(v.getString("name"), v.getBoolOr(PER_KEY, false),
+                        v.getBoolOr(TYPED, false));
                 case keys -> new ExecutionPlan.Named.Value.Keys(v.getInt("cell"));
+                case payload -> new ExecutionPlan.Named.Value.Payload(v.getString("digest"));
             });
         }
         return new ExecutionPlan.Named(o.getString("statement"), values, readRegions(o));
