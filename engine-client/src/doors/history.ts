@@ -5,7 +5,6 @@
 
 import type { FileSink } from '../model-data.ts';
 import type { HostOperationsSource, TablesSource } from '../planner-sources.ts';
-import type { PlannedSql } from '../planned-sql.ts';
 import { ProjectDatabases, type ProjectHost } from '../project-data.ts';
 import { QueryError, type QueryEngine } from '../query-engine.ts';
 import { inRun } from '../run-frame.ts';
@@ -60,7 +59,8 @@ export class HistoryDoor {
     if (database === undefined) throw new Error(`the deployment ${deployment} keeps no history a page reads`);
     const name = `__history_${sha256Hex(database).slice(0, 16)}`;
     const [open, use, close] = await this.#planner.hostOperations(databaseType,
-      (['open', 'use', 'close'] as const).map((step) => ({ op: 'ownDatabase', step, name }))) as [PlannedSql[], PlannedSql[], PlannedSql[]];
+      (['open', 'use', 'close'] as const).map((step) => ({ op: 'ownDatabase', step, name })));
+    if (open === undefined || use === undefined || close === undefined) throw new Error("a history's database lacks an operation");
     const lands = tables.filter((t) => !t.accessPoint && t.on.includes(deployment));
     const { held } = await inRun("a deployment's history", () =>
       this.#databases.engineFor(name, { name, open, use, close }, this.#host.engine, undefined, { own: true }));
