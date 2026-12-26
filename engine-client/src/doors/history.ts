@@ -4,7 +4,7 @@
 // nor a project's Data rows, is in it. A deployment's commands (doors/deployment.ts) and queries run on its connection.
 
 import type { FileSink } from '../model-data.ts';
-import type { PlanRows } from '../plan-runner.ts';
+import { nothingLanded } from '../nothing-landed.ts';
 import type { DeploymentSource, FileLinesCheck, HostOperationsSource, TablesSource } from '../planner-sources.ts';
 import { ProjectDatabases, type ProjectHost } from '../project-data.ts';
 import { QueryError, type QueryEngine } from '../query-engine.ts';
@@ -23,7 +23,13 @@ export interface HistoryHost extends ProjectHost {
 export interface DeploymentCommands {
   /** The command, all of it or none, then what follows it; `kept`, how long its database keeps what it wrote, where that
    *  needs saying. */
-  run(command: PageCommand): Promise<RunAnswer<PlanRows & { readonly kept?: string }>>;
+  run(command: PageCommand): Promise<RunAnswer<CommandRows & { readonly kept?: string }>>;
+}
+
+/** The rows a command answers, each its values by column. */
+export interface CommandRows {
+  readonly columns: readonly { readonly name: string }[];
+  readonly rows: readonly (readonly unknown[])[];
 }
 
 /** What a history asks of the planner. */
@@ -91,18 +97,14 @@ export class HistoryDoor {
   }
 }
 
-/** The table a history records its batches in (HistoryPlanner.METADATA), which `|metadata` reads: made by the first of them. */
-const RECORD = 'batch_metadata';
-
 /** `engine`, where DuckDB's refusal of a table it lacks, one `deployment` lands (`lands`), says that nothing has landed in
  *  it yet: the first load or refresh makes it. */
 function named(engine: QueryEngine, deployment: string, lands: readonly { readonly of: string; readonly name: string }[]): QueryEngine {
   const said = <T>(asked: Promise<T>): Promise<T> => asked.catch((e: unknown) => {
-    const table = e instanceof QueryError ? /Table with name (.+?) does not exist/.exec(e.message)?.[1]?.toLowerCase() : undefined;
-    const lacks = table === RECORD ? [deployment] : lands.filter((t) => t.name.toLowerCase() === table).map((t) => `${t.of}.${t.name}`);
-    if (lacks.length === 0) throw e;
-    throw new QueryError(`${lacks.join(' or ')} holds nothing yet: no load or refresh of ${deployment} has landed in it. ${IN_THIS_TAB}`,
-      (e as QueryError).sql, { cause: e });
+    const table = e instanceof QueryError ? /Table with name (.+?) does not exist/.exec(e.message)?.[1] : undefined;
+    const empty = table === undefined ? undefined : nothingLanded(table, deployment, lands);
+    if (empty === undefined) throw e;
+    throw new QueryError(`${empty} ${IN_THIS_TAB}`, (e as QueryError).sql, { cause: e });
   });
   return {
     name: engine.name,

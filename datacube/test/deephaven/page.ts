@@ -790,7 +790,7 @@ try {
       histories: () => Promise.reject(new Error('no history here')),
       roads: { legendLite: '', warehouse: '', by: {} }, server: () => Promise.reject(new Error('no server of lite here')),
     });
-    const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
+    const routed = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
     const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;
     if (routed?.runner === undefined || routed.live === undefined) return 'the runtime was not routed to its server';
@@ -858,7 +858,7 @@ try {
       histories: () => Promise.reject(new Error('no history here')),
       roads: { legendLite: '', warehouse: '', by: {} }, server: () => Promise.reject(new Error('no server of lite here')),
     });
-    const rows = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
+    const rows = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');
     if (rows?.runner === undefined || rows.live === undefined) throw new Error('the runtime was not routed to its server');
     // this routing's grids' harness, as it hangs it now (each routing's grids hang their own)
     const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;

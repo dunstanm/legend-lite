@@ -51,6 +51,7 @@ _RECORDS = [
     # 2026-11-17 (claude/deephaven-3-browser, main's app rule //tools/deps:app_runs_test; on main 2026-12-18): a column
     # a page makes, a shape an app names without reaching arrow-ipc.ts, which writes it
     "src/made-columns.ts",
+    "src/nothing-landed.ts",
     # a request deeper than the tab's stack, said as the server says a StackOverflowError: both modules' glue reads it
     # (the one-pass reader's follow-ups, 2026-12-16)
     "src/out-of-stack.ts",
@@ -126,6 +127,7 @@ _RUN = [
     "src/model-data.ts",
     "src/plan-runner.ts",
     "src/project-data.ts",
+    "src/raise-told.ts",
     # a send's failure worded (#104's M2(b)): the run side's
     "src/raised.ts",
     # Snowflake's SQL API, sent a plan whole by the person signed in, and its values read
@@ -547,6 +549,18 @@ node_test(
         "WAREHOUSE_BINARY": "$(rlocationpath //warehouse:server_native)",
         "WAREHOUSE_DUCKDB_LIBRARY": "$(rlocationpath //warehouse:duckdb_library)",
     },
+    wasm = True,
+)
+
+# the same asked of lite's server (doors/server-deployment.ts), a stand-in for it
+node_test(
+    name = "server_deployment_test",
+    size = "medium",
+    data = [
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/server-deployment.test.ts",
     wasm = True,
 )
 

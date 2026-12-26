@@ -42,6 +42,7 @@ class KerberosDataCubePostgresTest {
 
     private static final String MODEL = """
             ###Pure
+            Profile lake::landing { tags: [keepAtLeast]; }
             Class desk::Trade { id: Integer[1]; owner: String[1]; region: String[1]; qty: Integer[1]; }
 
             ###Relational
@@ -56,11 +57,19 @@ class KerberosDataCubePostgresTest {
             Ingest desk::Feed Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
             [ FILL( ID: Varchar(8)[1], OWNER: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
             Deployment desk::OnPostgres { deploys: [ desk::Feed, desk::Desk ]; history: desk::Lake; }
+            Ingest {lake::landing.keepAtLeast = '50%'} desk::Stock Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
+            [ STOCK( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]
+            Ingest {lake::landing.keepAtLeast = '50%'} desk::Held autoTrigger=true
+            [ HELD( |#I{desk::Stock.STOCK}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+            Deployment desk::Fresh { deploys: [ desk::Stock, desk::Held, desk::StockDesk ]; history: desk::Lake; }
 
             ###DataProduct
             DataProduct desk::Desk
             { title: 'Desk' accessPoints: [ tables ('Its tables') [
                 mine ('Its reader\\'s own'): LH(|#I{desk::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())) ] ] }
+
+            DataProduct desk::StockDesk
+            { title: 'Stock' accessPoints: [ tables ('Its tables') [ now ('The stock'): LH(|#I{desk::Stock.STOCK}#->latest()) ] ] }
 
             ###Connection
             RelationalDatabaseConnection desk::Lake
@@ -131,6 +140,32 @@ class KerberosDataCubePostgresTest {
                 return rows(window.__tile, columns);
               },
               async bar() { return [window.__dataPage.grid(window.__tile).view.receipts.at(-1).where, document.body.innerText]; },
+              async asks(place, opens, file, ...then) {
+                if (!document.querySelector('.dc-picker')) { await picker('tables'); await select(1, place); }
+                const press = async (name) => (await until(() => [...document.querySelectorAll('.dc-picker button')]
+                  .find((b) => b.textContent === name && !b.disabled), 'to press: ' + name)).click();
+                await press(opens);
+                if (file) {
+                  const given = new DataTransfer();
+                  given.items.add(new File([file], 'stock.csv', { type: 'text/csv' }));
+                  const input = await until(() => document.querySelector('.dc-picker-list input[type=file]'), 'a place for a file');
+                  input.files = given.files;
+                  input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                let said;
+                for (const name of then.length > 0 ? then : [undefined]) {
+                  if (name) await press(name);
+                  said = await until(() => { const notes = [...document.querySelectorAll('.dc-picker-list .dc-picker-note')];
+                    return notes.length > 0 && !document.querySelector('.dc-picker-list [role=status]')
+                      && notes.map((n) => n.firstChild.textContent); }, 'answered');
+                }
+                document.querySelector('.dc-picker-close').click();
+                return said;
+              },
+              async waits(columns, wanted) {
+                await until(() => JSON.stringify(rows(window.__tile, columns)) === wanted, 'reading again: ' + wanted);
+                return rows(window.__tile, columns);
+              },
               async places(section) {
                 await picker(section);
                 const s = await until(() => { const it = document.querySelectorAll('.dc-picker select')[1];
@@ -159,7 +194,7 @@ class KerberosDataCubePostgresTest {
                 "INSERT INTO trades VALUES (2001, 'bob', 'JP', 7), (2002, 'bob', 'JP', 8)",
                 "ALTER TABLE trades ENABLE ROW LEVEL SECURITY",
                 "CREATE POLICY own ON trades USING (owner = current_user)", "GRANT SELECT ON trades TO alice, bob",
-                "GRANT CREATE ON SCHEMA public TO alice");
+                "GRANT CREATE ON SCHEMA public TO alice", "GRANT CREATE ON DATABASE postgres TO alice");
         lite = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES, Transport.Listen.DEFAULT_STALL,
                 Transport.Listen.DEFAULT_KEEP_ALIVE,
                 new Transport.Limits(4, 4, 64L << 20, Duration.ofSeconds(5), Duration.ofMinutes(1)),
@@ -317,6 +352,35 @@ class KerberosDataCubePostgresTest {
     }
 
     @Test
+    void aFileIsLoadedItsViewsRefreshedAndItsProductDeployed() throws Exception {
+        String fresh = "desk::Fresh (Postgres, through lite's server)";
+        try (Firefox hers = browser("alice", true)) {
+            opened(hers, "");
+            assertTrue(does(hers, "open", "tables", fresh, "desk::Stock::STOCK", List.of("ID")).contains(
+                    "desk::Stock.STOCK holds nothing yet: no load or refresh of desk::Fresh has landed in it."));
+            assertEquals("[\"STOCK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.\",\"HELD: batch 1 landed. Rows: 4 read,"
+                    + " 4 added, 0 changed, 0 ended.\"]", does(hers, "asks", fresh, "Load a file\u2026",
+                            "ID,N\na,1\nb,2\nc,3\nd,4\n", "Load"));
+            assertEquals("[\"a 1\",\"b 2\",\"c 3\",\"d 4\"]", does(hers, "waits", List.of("ID", "N"),
+                    "[\"a 1\",\"b 2\",\"c 3\",\"d 4\"]"));
+            assertEquals("[\"now is deployed\"]", does(hers, "asks", fresh, "Deploy", "").replaceAll(
+                    "desk::StockDesk\\.now is deployed as the [^\"]*", "now is deployed"));
+            String few = "\"Nothing landed: the snapshot of STOCK would leave 1 of the 4 rows it has now, and its ingest keeps at"
+                    + " least 50%\"";
+            assertEquals("[" + few + "]", does(hers, "asks", fresh, "Load a file\u2026", "ID,N\na,1\n", "Load"));
+            assertEquals("[\"HELD: batch 2 landed. Rows: 1 read, 0 added, 0 changed, 3 ended.\"]", does(hers, "asks", fresh,
+                    "Load a file\u2026", "ID,N\na,1\n", "Load", "Load it anyway", "Refresh it anyway"));
+        }
+        try (Firefox his = browser("bob", true)) {
+            opened(his, "");
+            String said = does(his, "asks", fresh, "Load a file\u2026", "ID,N\na,1\nb,2\n", "Load");
+            assertTrue(said.startsWith("[\"Nothing landed: ") && said.contains("permission denied"), said);
+        }
+        assertEquals(List.of(List.of("1")), realm.asked("postgres", "SELECT count(*) FROM stock WHERE lake_out_id = 999999999"));
+        assertEquals(0, realm.sessions());
+    }
+
+    @Test
     void whoIsNotLetInIsToldWhy() throws Exception {
         try (Firefox hers = browser("alice", false)) {
             opened(hers, "");
@@ -329,8 +393,9 @@ class KerberosDataCubePostgresTest {
     void aPageWithNoServerSaysSoWherePeopleChoose() throws Exception {
         try (Firefox hers = browser("alice", true)) {
             opened(hers, "?alone");
-            assertEquals("[\"Choose a deployment\",\"desk::OnPostgres (Postgres is not reached from this page: it goes through lite's server, and"
-                    + " config.json names none (legendLite)) (off)\"]", does(hers, "places", "tables"));
+            String places = does(hers, "places", "tables");
+            assertTrue(places.contains("\"desk::OnPostgres (Postgres is not reached from this page: it goes through lite's server,"
+                    + " and config.json names none (legendLite)) (off)\""), places);
         }
     }
 }

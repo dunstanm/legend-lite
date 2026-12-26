@@ -133,13 +133,13 @@ describe('what a deployment runs on', () => {
     const model = [connection('Duck', relational('DuckDB', { _type: 'duckDB' })), connection('Server', relational('BigQuery', { _type: 'bigQuery' })),
       deployment('Kept', undefined, 'p::Duck'), deployment('Other', undefined, 'p::Duck'), deployment('OnServer', undefined, 'p::Server')];
     const engines = await at.read(model);
-    const kept = engines('model', 'p::Kept');
+    const kept = engines.rows('model', 'p::Kept');
     assert.ok(kept !== undefined && kept.runner === undefined);
     await assert.rejects(kept.engine.run('SELECT 1' as never, 0), /^Error: asked$/);
     assert.deepEqual(asked, ['model p::Kept']);
-    assert.equal((await at.read(model))('model', 'p::Kept')?.engine, kept.engine);
-    assert.notEqual(engines('model', 'p::Other')?.engine, kept.engine);
-    assert.throws(() => engines('model', 'p::OnServer'),
+    assert.equal((await at.read(model)).rows('model', 'p::Kept')?.engine, kept.engine);
+    assert.notEqual(engines.rows('model', 'p::Other')?.engine, kept.engine);
+    assert.throws(() => engines.rows('model', 'p::OnServer'),
       /^Error: the deployment p::OnServer has no live tables to read, and its history is on BigQuery: a page reads one on DuckDB or Postgres$/);
   });
 
@@ -151,11 +151,11 @@ describe('what a deployment runs on', () => {
       roads: road({}), server: () => Promise.reject(new Error('no server here')),
     }).read([connection('Duck', relational('DuckDB', { _type: 'duckDB' })), runtime('InTab', [['s::DB', 'p::Duck']]),
       runtime('Project', [['s::DB', 'p::Duck']]), deployment('Loaded', 'p::Duck'), deployment('Alone', 'p::Duck')]);
-    assert.ok(engines('model', 'p::InTab')?.live, 'a runtime the source serves');
-    assert.ok(engines('model', 'p::Loaded')?.live, 'the deployment the source loads');
-    assert.equal(engines('model', 'p::Project'), undefined, 'a runtime no source serves: the page plans and runs it');
-    assert.throws(() => engines('model', 'p::Alone'), /^Error: the deployment p::Alone lands its tables in this tab, and nothing here loads them$/);
-    assert.throws(() => engines('model', 'p::Nope'), /declares no runtime or deployment p::Nope/);
+    assert.ok(engines.rows('model', 'p::InTab')?.live, 'a runtime the source serves');
+    assert.ok(engines.rows('model', 'p::Loaded')?.live, 'the deployment the source loads');
+    assert.equal(engines.rows('model', 'p::Project'), undefined, 'a runtime no source serves: the page plans and runs it');
+    assert.throws(() => engines.rows('model', 'p::Alone'), /^Error: the deployment p::Alone lands its tables in this tab, and nothing here loads them$/);
+    assert.throws(() => engines.rows('model', 'p::Nope'), /declares no runtime or deployment p::Nope/);
   });
 });
 
@@ -206,10 +206,10 @@ describe('the road to a database outside the page', () => {
         module, vault: {}, served: new Map(), deephaven: () => Promise.reject(new Error('none')), histories: () => Promise.reject(new Error('none')),
         roads: road({ legendLite: `${lite}/` }), server: async () => serverGrids,
       }).read(model);
-      const rows = engines('the model', 'p::OnServer');
+      const rows = engines.rows('the model', 'p::OnServer');
       assert.ok(rows?.runner && rows.capped);
-      assert.equal(engines('the model', 'p::Asks')?.runner !== undefined, true);
-      assert.throws(() => engines('the model', 'p::Both'), /binds a Postgres database beside another: s::DB on Postgres, s::Other on DuckDB/);
+      assert.equal(engines.rows('the model', 'p::Asks')?.runner !== undefined, true);
+      assert.throws(() => engines.rows('the model', 'p::Both'), /binds a Postgres database beside another: s::DB on Postgres, s::Other on DuckDB/);
       const query = lambda([], lit.integer(1));
       const refused = (reason: RegExp): Promise<void> => assert.rejects(rows.runner!.host.planAndRun(query, 0),
         (e: Error & { sql?: string }) => reason.test(e.message) && e.name === 'QueryFailure' && e.sql === 'SELECT 1');
