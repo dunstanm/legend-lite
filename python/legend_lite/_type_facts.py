@@ -233,7 +233,7 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 2, 'emptySlot': -1, 'template': 'the table %1$s holds rows that no batch in %2$s brought', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'PERIODS_LANDED_OTHERWISE': [
-        {'arity': 1, 'emptySlot': -1, 'template': 'the periods %1$s keeps were landed while its model said their dates another way (its read mode, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a dataset of another name', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 1, 'emptySlot': -1, 'template': 'the periods %1$s keeps were landed while its model said their dates another way (its read mode, partitions, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a dataset of another name', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'REQUEST_LANDED_OTHERWISE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other files: another delivery needs an id of its own', 'slots': [], 'shape': 'TEMPLATE'},
@@ -246,6 +246,7 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     ],
     'SNAPSHOT_EMPTY': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 2, 'emptySlot': -1, 'template': 'the snapshot of %1$s is empty, and only its rows say its day (%2$s): a day with nothing in it lands where the delivery says the day (batchAttributesType)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'SNAPSHOT_TOO_SMALL': [
         {'arity': 4, 'emptySlot': -1, 'template': 'the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
