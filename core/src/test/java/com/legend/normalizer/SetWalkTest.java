@@ -339,6 +339,22 @@ class SetWalkTest {
                 """.replace("@LINES@", TO_EACH_MEMBER))));
     }
 
+    @Test
+    void aColumnOfAnInheritedPropertyAnAssociationsEndHidesIsReadAsThePropertyStoresIt() {
+        assertEquals("SELECT t0.N AS n, t0.N AS a FROM T AS t0", sql("""
+                Class m::Named { firm: String[1]; }
+                Class m::P extends m::Named { n: String[1]; }
+                Class m::Firm { a: String[1]; }
+                Association m::Works { firm: m::Firm[0..1]; staff: m::P[*]; }
+                ###Relational
+                Database m::D0 ( Table T (ID INTEGER PRIMARY KEY, N VARCHAR(10)) )
+                Database m::D1 ( include m::D0 )
+                Database m::D2 ( include m::D0 )
+                ###Mapping
+                Mapping m::M ( *m::P: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N, firm: [m::D0] T.N } )
+                """, "n: x|$x.n, a: x|$x.firm"));
+    }
+
     private static String overAFunction(String line) {
         return """
                 Class m::P { n: String[0..1]; a: String[0..1]; b: String[0..1]; p: m::P[0..1]; q: m::Q[0..1]; }
