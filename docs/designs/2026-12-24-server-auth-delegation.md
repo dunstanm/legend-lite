@@ -1,0 +1,133 @@
+# Lite's server runs each request in the database as the caller (2026-12-24)
+
+**Signed off:** the user, 2026-12-25: "For Postgres let's try the kerberos stuff". This signs Postgres. The section
+"Snowflake, next" is not signed, and nothing of it is built.
+
+## The problem
+
+The user, 2026-12-24: "Server needs to do auth delegation as the original user", and "I mean we need currentUserId in
+views and udtfs that how we do row level permissions no!". `currentUserId()` is the database's own answer, so a filter
+on it is right only where the session is the caller's. Lite's server knows no caller, and refuses a connection that
+needs a sign-in.
+
+## The rulings it rests on
+
+- The user, 2026-12-25: "Legend does kerberos delegation in real deploy"; "is there any real solution where the server
+  does not hold some God mode secret or that's like the standard expert way?"; "there is apache kerby as an in memory
+  kdc and built in to jdk native kerberos client - what do you think of going for it?"
+- A plan is SQL and data and names no user (G4, G11). Exec makes every session and takes no callbacks. A request that
+  cannot run as its caller is refused, never run as someone else (invariant 4).
+
+## The approach
+
+A model's Postgres connection says `auth: DelegatedKerberos;`, Legend's own spelling, which lite parses today.
+
+```
+java -jar server_deploy.jar --kerberos-keytab lite.keytab
+curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/query/run -d @positions.json
+```
+
+1. **The caller's ticket comes with the request,** the standard way (`Authorization: Negotiate`), handed on. The server
+   checks it with its own key, opens the database session with the ticket handed on, runs, closes, and keeps nothing.
+   Postgres itself decides who it is. The Java runtime's own Kerberos does all of it; no jar is added.
+   The driver opens the session on the thread that holds the ticket, with its own sign-in off and its login timeout
+   (which moves to a thread without the ticket, on Java 25) replaced by a bound of 10 seconds on each read of the
+   sign-in.
+2. **The server holds one secret, its own key,** which only checks tickets. Postgres refuses the server signing in with
+   it as anyone else. It holds no database password.
+3. **Refused by name, with nothing opened (`401`):** no ticket; one that is forged, ended or for another service; one
+   that was not handed on, saying what to set; a server started with no key. Never run as the server or as `anonymous`.
+   Any other connection behaves as today.
+4. **The session is encrypted by Kerberos,** always, so nobody between the two reads the rows or takes it over, and no
+   certificate is needed. It asks for Postgres 12 or later, whose `pg_hba.conf` takes such a session (a `host` or
+   `hostgssenc` line; one that takes only TLS sessions refuses it).
+5. **A model names the host and the database, and nothing else.** Each is one value: a database name cannot carry a
+   setting of the driver's, such as another role. A model that names a wrong host gains nothing: a ticket is good only
+   for the database it was made for, and there the caller has only their own rights. The model's `serverPrincipal`
+   changes nothing, as in legend-engine, where it only tells pooled connections apart.
+6. **Another site's page cannot use a caller's ticket.** A browser attaches one by itself to the sites its company
+   names, but it also names the page that asks (`Origin`), and the server refuses a page it was not told of before it
+   reads the ticket. A page it was told of, or one on the caller's own machine, is let through as today, but the server
+   never tells the browser that such a page may read an answer got with a ticket. So a page that uses tickets is served
+   from lite's own address, which the server is told of (`LEGEND_LITE_ALLOWED_ORIGINS`).
+7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
+
+**What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
+server could use it for anything that caller may do, so whoever took over the server could act as the people calling it
+then, and as nobody else. The narrower kind, where a company's login server lets lite act for a caller only towards
+services it names (constrained delegation), works another way: no ticket is handed on, and the server asks for one. It
+is not built: Kerby, the tests' login server, cannot do it, so nothing here could test it. A company that allows only
+that kind is refused as "not handed on" until it is built and tried against a login server that can. legend-engine takes
+both. The server speaks plain HTTP, as today, and goes behind the company's TLS.
+
+## A caller that does not come through lite's server
+
+Nothing more is needed. A query, a view and a function each ask the database who the session acts as, so Python or Java
+signed in to Postgres as themselves get their own rows. A browser page has no database connection of its own: it goes
+through lite's server.
+
+## Tried by hand, 2026-12-25
+
+Kerby 2.1.2 in the test's process, the pinned driver, Postgres 16.15:
+
+| What | What it answered |
+|---|---|
+| alice's request, then bob's, with a row policy on `current_user` | each their own rows, over a session Postgres reports as encrypted |
+| No ticket; a made-up one | `401` |
+| A ticket not handed on | the server had nothing to use |
+| alice's request asking to be bob; the server alone with its key, as alice | refused by Postgres |
+| All the server does for a request, not encrypted | 12 ms, 9 of it Postgres's sign-in (medians of 40; an earlier run, 9 to 11 ms) |
+
+## Snowflake, next (for the user's word; not signed)
+
+The user, 2026-12-25: "for snowflake I have another crazy idea - can we have a service that "exchanges" a users kerberos
+ticket for an oauth token?  In that service for test we can use the current snow test credential we have?  Is that a bad
+idea for testing?"
+
+**It is a good idea, and Legend's own shape.** The caller's ticket goes to a small service, a short-lived OAuth token
+comes out, and lite's server signs in to Snowflake with it. In legend-engine (read at 4.145.0) an `IntermediationRule`
+turns one credential a caller holds into another a database takes, a connection says `auth: OAuth` with an `oauthKey`,
+and an `OAuthProfile` of the server's says where that key's tokens come from. The service holds the powerful secret, the
+key that signs tokens, so lite's server still does not.
+
+**What the test credential can prove: not the last step.** Tried 2026-12-25, creating nothing: the pinned driver
+(4.4.0), given as its OAuth token the short-lived token our test key pair signs, answered "Invalid OAuth access token."
+The same token was taken by Snowflake's HTTPS API, and the key pair itself signs in by the driver. So with today's
+credential a test can show the exchange (a ticket in, the right person's token out, a bad ticket refused), and a query
+over the HTTPS API, but not lite's sign-in with an OAuth token. Nor can it show one person's rows: the account has one
+user.
+
+**What real use needs:** one integration, made once by an account administrator, that makes Snowflake trust the
+service's key, and a Snowflake user for each caller (its documents; not tried).
+
+**Recommended:** ask for that integration and two test users first, then build the service and the sign-in together.
+The downside: Snowflake through lite's server waits for an administrator.
+
+## What it will not do
+
+- Build anything for Snowflake, BigQuery or Databricks; show a sign-in page; serve TLS; decide who may read what.
+- Keep signed-in sessions between requests.
+- Sign a command in by Kerberos: `load`, `deploy` and `refresh` have no way in yet to a database that takes only that.
+  The natural next step is to sign them in with the ticket the person already holds.
+- Open such a connection from legend-engine's own route, which goes on refusing it by name.
+- Change a plan, or what `currentUserId()` writes: the views' page says that.
+
+## The proof
+
+With every pull request, on Linux, Kerby and a real Postgres:
+
+- one request as alice and as bob gives each their own rows, through `currentUserId()` in the query, a view, a function
+  and a row policy of the database's own; the two plans are the same bytes;
+- the two at the same time, many times over: neither ever gets the other's rows;
+- every refusal of item 3, by name, with nothing opened; a database name and a host that carry a setting; another
+  site's page; a request to DuckDB with no header runs as today;
+- after each request no session is left, and no ticket is in a plan, a log line or an error.
+
+The tests' Postgres is built without Kerberos, so this test has another, from conda-forge, by checksum: 28,840,363
+bytes to download, in no shipped artifact. Its licences are permissive but for two small libraries it loads, which are
+LGPL. Kerby (Apache-2.0) is the tests' alone too. Not tried: a browser or Python as the caller.
+
+## Tier and landing
+
+Tier 2. One pull request naming this page, with a register row (which connections sign in as the caller, and how, beside
+legend-engine's), and the phase's page and the views' page amended where they say the server is its own user.

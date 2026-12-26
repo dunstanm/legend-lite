@@ -6,12 +6,14 @@
 import type { QueryEngine } from './engine.ts';
 
 /** What the live side says: a followed result changed (`since`: when the first change since the last word arrived,
- *  `performance.now()`), the live connection ended (`ended`: why) -- the server went away; `reconnect` -- or a result
- *  read since the view could not be followed (`failed`: why): it will not tick. */
+ *  `performance.now()`), the live connection ended (`ended`: why) -- the server went away; `reconnect` -- a result
+ *  read since the view could not be followed (`failed`: why): it will not tick -- or the server holds a table, that it
+ *  did not, of a query of the reader's that it refused (`held`): asked again, it may answer. */
 export interface LiveEvent {
   readonly since: number;
   readonly ended: string | null;
   readonly failed?: string;
+  readonly held?: true;
 }
 
 /** A grid's reader of live results: it runs the grid's plans, follows those its view read, and says when they change. */
