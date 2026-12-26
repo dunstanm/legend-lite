@@ -26,7 +26,7 @@
 // upstream has.
 
 import { element, fn, lambda, readLambda, rewrite, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
-import { parseExact as parseExactValues } from './values.ts';
+import { parseExact as parseExactValues } from './exact-json.ts';
 
 /** A server's JSON answer with its numbers exact (values.ts): a SyntaxError names the answer. */
 function parseExact(raw: string): unknown {

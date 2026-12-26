@@ -148,6 +148,32 @@ class MappingLineCallsTest {
     }
 
     @Test
+    void aLetOfAModelFilterIsItsOwnWhateverItsName() {
+        String model = """
+                ###Pure
+                Class m::P { p: String[0..1]; }
+                Class m::S { v: String[0..1]; n: Integer[0..1]; }
+                ###Relational
+                Database m::DB ( Table T (ID INTEGER PRIMARY KEY, A VARCHAR(20), B INTEGER) )
+                ###Mapping
+                Mapping m::M
+                (
+                  *m::S: Relational { ~mainTable [m::DB] T  v: [m::DB] T.A, n: [m::DB] T.B }
+                  *m::P: Pure { ~src m::S  ~filter if($src.n == 1, |let k = 2; $k == 3;, |true)  p: $src.v }
+                )
+                ###Connection
+                RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
+                """;
+        String sql = sql(model);
+        assertTrue(sql.contains("WHERE CASE WHEN t0.B = 1 THEN 2 = 3 ELSE TRUE END"), sql);
+        for (String own : List.of("src", "row", "r", "x")) {
+            assertEquals(sql, sql(model.replace("let k", "let " + own).replace("$k", "$" + own)), own);
+        }
+    }
+
+    @Test
     void aSetOfAJsonArrayIsTyped() {
         assertEquals(List.of(), refusals("""
                 Class m::S { v: String[1]; }

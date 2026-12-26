@@ -72,6 +72,18 @@ rows = ll.run_query(model_text, "|#I{trades::Trades.TRADES}#->latest()->filter(t
 rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datetime in UTC, a document as its JSON
 ```
 
+Give lite's server in place of a connection, and it plans and runs each of these itself, in any database it reaches, as
+whoever asks. This package then needs no database driver:
+
+```python
+lite = ll.LiteServer("https://lite.example.com", signs_in=ticket)
+ll.run_query(model_text, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres", server=lite)
+ll.load(model_text, "trades::OnPostgres", "trades::Trades", {"TRADE": "trades.csv"}, server=lite)
+```
+
+`ticket` is a function of yours that answers the `Authorization` header of one request, which says who you are.
+`help(legend_lite.server)` has one for Kerberos.
+
 It runs on the database that the deployment or the runtime names, by a connection opened as for a load: DuckDB's file, which
 is opened to be read alone, and Postgres or Snowflake as whoever asks, so their own grants and row policies say what comes
 back. The query is Pure text or a protocol tree. One that takes parameters is refused, and so is a pivot whose columns only

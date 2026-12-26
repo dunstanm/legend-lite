@@ -56,12 +56,12 @@ export async function checkDeskSources(page, { ok, fail, outputs, context, deplo
     }, `${what} opened`);
     return until(async () => (await tiles()).find((t) => !before.includes(t)), `${what} on the page`);
   };
-  /** Opens one offer of `section`, at the place whose name `at` matches, `values` typed where asked. */
+  /** Opens one offer of `section`, at the place whose name or path `at` matches, `values` typed where asked. */
   const add = (section, at, offer, values = []) => added(section, offer, async () => {
     const choose = async (nth, wanted) => {
       const select = page.locator('.dc-picker select').nth(nth);
       const label = await until(() => select.evaluate((s, w) => (s.disabled ? undefined
-        : [...s.options].find((o) => !o.disabled && new RegExp(w).test(o.textContent))?.textContent), wanted), `offering ${wanted}`);
+        : [...s.options].find((o) => !o.disabled && (new RegExp(w).test(o.textContent) || new RegExp(w).test(o.value)))?.textContent), wanted), `offering ${wanted}`);
       await select.selectOption({ label });
     };
     await choose(0, '^The trader screens$');

@@ -88,9 +88,11 @@ export interface PlaneService {
  * never SQL (a Python host: R4).
  */
 export type GridRows =
-  | { readonly planner: Planner; readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined }
+  | { readonly planner: Planner; readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined; readonly capped?: undefined }
   | {
     readonly runner: PlanAndRun;
+    /** Its rows come from a database outside the page: a new grid opens on the first of them, up to the row limit. */
+    readonly capped?: true;
     /** Rows that change under the grid: each grid made over them (a copy too) takes its own (`LiveGrid`). */
     readonly live?: () => LiveGrid;
     readonly planner?: undefined;
@@ -156,6 +158,8 @@ export interface QueryReading {
   elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   /** What a project's model offers a grid; absent on a host that reads no deployment. */
   readonly project?: ProjectReading;
+  /** The page's ways to a database outside it; absent on a host that runs its grids itself. */
+  readonly roads?: Roads;
   /** A timeseries series' #TS text, read by core (A3 step 3: the one reader): its canonical text and tree, or why not. */
   tsItem(text: string): Promise<TsItemAnswer>;
 }
@@ -187,6 +191,14 @@ export interface EngineService {
    * test data, Snap. Absent on a Python host, where the page writes no SQL (R4): what needs it is not offered there.
    */
   readonly local?: LocalEngine;
+}
+
+/** The ways a page has to a database outside it, as its settings say (config.json): where lite's server and lite's
+ *  warehouse are, each empty where it names none, and `by`, the one each database goes by, where it says. */
+export interface Roads {
+  readonly legendLite: string;
+  readonly warehouse: string;
+  readonly by: Readonly<Record<string, string>>;
 }
 
 /** The page's own planner and database (the tab's: its module or a server, and DuckDB-WASM). */

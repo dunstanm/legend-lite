@@ -4,6 +4,7 @@
 package com.legend.planner;
 
 import com.legend.compiler.element.ModelContext;
+import com.legend.database.Databases;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.ConnectionSpecification;
 import com.legend.model.DeploymentDefinition;
@@ -407,7 +408,7 @@ public final class DeploymentPlanner {
      *  dataset it reads and, where the access point names the engine it is served on, whose live target is that engine --
      *  what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The tables a
      *  class is mapped to are known only then, so an access point that reads one is not held to them here. A deployment
-     *  that keeps history alone holds them where its history is on a database a page has one of its own of; any other is a
+     *  that keeps history alone holds them where its history is on a database a page opens one in; any other is a
      *  server's to read. */
     public static List<Table> tables(ModelContext ctx) {
         com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
@@ -431,7 +432,7 @@ public final class DeploymentPlanner {
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
-                boolean opensHistory = openedHistory(ctx, deployment) != null;
+                boolean opensHistory = openedHistory(ctx, deployment, Databases.OPENED_FROM_A_PAGE) != null;
                 // a view is held live where its deployment's live target lands views, and in any history it is refreshed in
                 if (!read.datasets().stream().allMatch(d -> landed.datasets().contains(d) || landed.views().contains(d)
                         && (opensHistory || landsViewsLive(ctx, deployment)))) {
@@ -474,20 +475,21 @@ public final class DeploymentPlanner {
     }
 
     /** The connection a page reads {@code deployment}'s tables on from its history: it has no live target, and its
-     *  history is on a database a page has one of its own of. Null where it reads none so. */
-    private static @com.legend.base.Nullable ConnectionDefinition openedHistory(ModelContext ctx, String deployment) {
+     *  history is on one of {@code databases}. Null where it reads none so. */
+    private static @com.legend.base.Nullable ConnectionDefinition openedHistory(ModelContext ctx, String deployment,
+            java.util.Set<ConnectionDefinition.DatabaseType> databases) {
         Protocol.PDeployment d = find(ctx, deployment).deployment();
         Protocol.PDeploymentTarget history = d.history();
         return d.live() != null || history == null ? null : ctx.findConnection(history.connection())
-                .filter(c -> com.legend.database.Databases.IN_A_PAGE.contains(c.databaseType())).orElse(null);
+                .filter(c -> databases.contains(c.databaseType())).orElse(null);
     }
 
-    /** Each deployment a page reads from its history, with the database that history is in: two of one database share it,
+    /** Each deployment whose history a page keeps in a database of its own, with the database that history is in: two of one database share it,
      *  as they do on a server ({@link #sameDatabase}). */
     public static Map<String, String> histories(ModelContext ctx) {
         Map<String, String> out = new LinkedHashMap<>();
         for (DeploymentDefinition d : ctx.deployments().toList()) {
-            ConnectionDefinition on = openedHistory(ctx, d.qualifiedName());
+            ConnectionDefinition on = openedHistory(ctx, d.qualifiedName(), Databases.IN_A_PAGE);
             if (on != null) {
                 out.put(d.qualifiedName(), on.specification().databaseIdentity().toString());
             }

@@ -687,11 +687,6 @@ final class Overloads {
         return alpha.apart(parameters, body);
     }
 
-    /** {@link AlphaRename#apartFrom}. */
-    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
-        return alpha.apartFrom(around, written);
-    }
-
     /** The generic application rule without emitting a node — the CHECK
      * half of the check/emit split ({@link Application}); calls with
      * deferred arguments take {@link #checkWithDeferred}. */

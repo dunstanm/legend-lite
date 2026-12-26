@@ -93,11 +93,14 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
       return;
     }
     const shown = offers.filter((f) => `${f.of}::${f.name}`.toLowerCase().includes(wanted));
-    if (shown.length === 0) {
+    // no place opens, so none can be chosen: each says why, where its tables would be
+    const off = place.disabled ? shelf.places : [];
+    if (shown.length === 0 && off.length === 0) {
       say(offers.length > 0 ? 'Nothing matches.' : place.value === '' && !place.disabled ? `Choose a ${o.place.toLowerCase()}.` : 'Nothing to open here.');
       return;
     }
     list.replaceChildren();
+    for (const at of off) el(doc, 'p', 'dc-picker-note', list, `${at.title}: ${at.why}`);
     for (const offer of shown) {
       const row = el(doc, 'button', 'dc-picker-row', list);
       row.type = 'button';
@@ -183,13 +186,16 @@ export function classSection<T>(p: PickerParts<T>,
   cls.focus();
 }
 
-/** The deployment a query's table is read on, of those that load it. */
-export function deploymentSection(p: PickerParts<string>, table: string, on: readonly string[]): void {
+/** The deployment a query's table is read on, of those that load it, each with where it runs or why nothing opens there. */
+export function deploymentSection(p: PickerParts<string>, table: string,
+  on: readonly { readonly id: string; readonly on?: string; readonly why?: string }[]): void {
   p.heading(p.host, 'Choose a deployment', `Each loads ${table}: its rows are read there.`);
   const list = el(p.doc, 'div', 'dc-picker-list', p.host);
-  for (const path of on) {
-    const row = el(p.doc, 'button', 'dc-picker-row', list, path);
+  for (const { id: path, on: where, why } of on) {
+    const said = where ?? why;
+    const row = el(p.doc, 'button', 'dc-picker-row', list, said === undefined ? path : `${path} (${said})`);
     row.type = 'button';
+    row.disabled = why !== undefined;
     row.dataset['deployment'] = path;
     row.addEventListener('click', () => void p.attempt(`Reading ${path}…`, () => Promise.resolve(path)));
   }

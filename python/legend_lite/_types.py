@@ -71,6 +71,11 @@ def is_strict_date(name: str) -> bool:
     return plain_type(name) == "StrictDate"
 
 
+def is_strict_time(name: str) -> bool:
+    """A StrictTime."""
+    return plain_type(name) == "StrictTime"
+
+
 def is_date_time(name: str) -> bool:
     """A DateTime (a precise ``Timestamp`` too)."""
     return plain_type(name) == "DateTime"

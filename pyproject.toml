@@ -90,12 +90,14 @@ python-version = "3.12"
 [tool.ty.analysis]
 allowed-unresolved-imports = [
     "duckdb",
+    "gssapi",
     "legend_lite.datacube",
     "legend_lite.engine",
     "legend_lite.frames",
     "legend_lite.notebook",
     "legend_lite.page",
     "legend_lite.queries",
+    "legend_lite.server",
     "legend_lite_engine",
     "marimo.**",
     "pandas",

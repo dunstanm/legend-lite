@@ -161,7 +161,7 @@ executable_of(
     name = "legend_server",
     testonly = True,
     binary = "//core:server",
-    visibility = ["//datacube:__pkg__", "//engine-client:__pkg__"],
+    visibility = ["//datacube:__pkg__", "//engine-client:__pkg__", "//python:__pkg__"],
 )
 
 # the page's query store's conformance run, which //datacube:one_api_ledger_test (L12) names as half of the proof that the two

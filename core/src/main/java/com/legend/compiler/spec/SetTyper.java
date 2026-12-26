@@ -21,6 +21,7 @@ import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.model.SetNode;
 import com.legend.platform.CoreFn;
+import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,10 +90,48 @@ final class SetTyper {
         for (Map.Entry<String, SetNode.View> view : user.views().entrySet()) {
             scope = scope.withView(view.getKey(), direct(t, view.getValue().row(), env).info(), view.getValue());
         }
-        // a name the expression binds itself is none of the scope's: the views read rows by their names there
-        Set<String> around = new java.util.LinkedHashSet<>(env.names());
-        around.removeAll(user.views().keySet());
-        return t.typeBody(t.apartFrom(around, user.written()), scope, Expected.infer());
+        return t.typeBody(apart(user), scope, Expected.infer());
+    }
+
+    /** {@code user}'s expression, with no name of its own that hides a row from a variable that stands for it. */
+    private static ValueSpecification apart(SetNode.Pure user) {
+        if (user.views().isEmpty() || SourceSubst.binders(user.written()).isEmpty()) {
+            return user.written();
+        }
+        Map<String, Set<String>> stands = new java.util.LinkedHashMap<>();
+        user.views().forEach((variable, view) -> {
+            Set<String> rows = new java.util.LinkedHashSet<>();
+            names(view, rows);
+            stands.put(variable, rows);
+        });
+        return SourceSubst.apart(user.written(), stands);
+    }
+
+    /** The names of the rows {@code view}'s variable reads. */
+    private static void names(SetNode.View view, Set<String> out) {
+        names(view.row(), out);
+        view.reads().values().forEach(read -> names(read, out));
+        view.through().values().forEach(end -> names(end, out));
+    }
+
+    /** The names {@code node} reads of the scope it stands in. */
+    private static void names(SetNode node, Set<String> out) {
+        switch (node) {
+            case SetNode.Row row -> out.add(row.name());
+            case SetNode.Pure user -> {
+                Set<String> own = SourceSubst.freeVars(user.written());
+                own.removeAll(user.views().keySet());
+                out.addAll(own);
+                user.views().values().forEach(view -> names(view, out));
+            }
+            case SetNode.Lambda lambda -> {
+                Set<String> inside = new java.util.LinkedHashSet<>();
+                lambda.body().forEach(statement -> names(statement, inside));
+                lambda.parameters().forEach(row -> inside.remove(row.name()));
+                out.addAll(inside);
+            }
+            default -> node.children().forEach(child -> names(child, out));
+        }
     }
 
     /** A call, by the rule of the form it names where it has the form's shape; any other is a function's
