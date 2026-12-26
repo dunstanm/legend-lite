@@ -388,7 +388,7 @@ await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, pla
 ```
 
 Snowflake takes no file from a page, so one that a person chose on their computer goes to S3 first, by a link that your own
-service gives the page (tried against a small stand-in for S3, not S3 itself yet):
+service gives the page:
 
 ```ts
 // {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it:
