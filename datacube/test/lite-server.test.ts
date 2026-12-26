@@ -97,7 +97,7 @@ describe("a grid's rows through lite's server", () => {
     }) as typeof fetch;
     try {
       const planner = { tables: async () => [], plan: async () => ({ sql: 'SELECT 1', columns: [{ name: 'n', type: 'Integer' }] }), sent: (q: unknown) => q };
-      const rows = serverGrids({ withModel: () => planner } as unknown as LitePlanner, 'http://lite.example/').rows('Postgres', 'the model', 'p::OnServer');
+      const rows = serverGrids({ withModel: () => planner } as unknown as LitePlanner, 'http://lite.example/', 'Postgres').rows('Postgres', 'the model', 'p::OnServer');
       assert.ok(rows.capped);
       const refused = (message: string): Promise<void> =>
         assert.rejects(rows.runner.host.planAndRun(lambda([], lit.integer(1)), 0), { name: 'QueryFailure', message, sql: 'SELECT 1' });

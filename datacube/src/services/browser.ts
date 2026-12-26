@@ -67,6 +67,7 @@ export interface TabPlanner {
 /** What the tab's deployment says (demo/page-config.ts `PageConfig`): its servers, its store, its projects, its depot. */
 export interface TabConfig {
   readonly legendLite: string;
+  readonly linked?: boolean;
   readonly warehouse: string;
   /** The road each database outside the page goes by, where it says (page-config.ts `roads`). */
   readonly roads: Readonly<Record<string, string>>;
@@ -118,7 +119,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       historyKeeper = undefined;
       throw e;
     }));
-  const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads, signIn: config.signIn };
+  const roads: Roads = { legendLite: config.legendLite, linked: config.linked, warehouse: config.warehouse, by: config.roads, signIn: config.signIn };
   const warehouse = warehouseService(config, o.location);
   const engines = tabEngines(o, histories, roads, warehouse);
   return {

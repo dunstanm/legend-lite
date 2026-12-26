@@ -11,6 +11,8 @@
 export interface PageConfig {
   /** legend-lite's server: the server-mode page plans there. Empty: not configured. */
   readonly legendLite: string;
+  /** Whether the page's own address named that server, and not config.json: a link's word, so no token of the person's goes there. */
+  readonly linked?: boolean;
   /** legend-engine: the engine-mode page runs there. Empty: not configured. */
   readonly legendEngine: string;
   /** The warehouse the Data window offers first. Empty: none. */
@@ -125,6 +127,7 @@ export async function pageConfig(location: Location = window.location): Promise<
   const q = new URLSearchParams(location.search);
   return {
     legendLite: text(q.get('legendLite')) || file.legendLite,
+    linked: !!text(q.get('legendLite')),
     legendEngine: text(q.get('engine')) || file.legendEngine,
     warehouse: text(q.get('warehouse')) || file.warehouse,
     queryStore: text(q.get('queryStore')) || file.queryStore,

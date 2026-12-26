@@ -95,13 +95,14 @@ class WhatIsAsked(unittest.TestCase):
     """A stand-in for the server: each request it is sent, and the next of ``answers`` for it."""
 
     def setUp(self):
-        self.asked, self.answers = [], []
+        self.asked, self.answers, self.tokens = [], [], []
         case = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def answered(self):
                 sent = self.rfile.read(int(self.headers["Content-Length"]))
                 case.asked.append((self.command, self.path, self.headers["Authorization"], sent))
+                case.tokens.append((self.headers["X-Snowflake-Token"], self.headers["X-Snowflake-Token-Type"]))
                 status, body, *headers = case.answers.pop(0)
                 self.send_response(status)
                 for name, value in headers:
@@ -207,6 +208,18 @@ class WhatIsAsked(unittest.TestCase):
         self.answers = [(502, b"")]
         with self.assertRaisesRegex(server.NoAnswer, "^trades.csv was not sent, and nothing landed: .*answered 502"):
             self.load()
+
+    def test_a_snowflake_token_goes_with_each_request_that_opens_a_database_and_never_in_the_clear(self):
+        self.lite = ll.LiteServer(self.address, snowflake=lambda: ("OAUTH", "the token"))
+        value = {"columns": [{"name": "value", "type": "Integer"}], "rows": [[1]]}
+        self.answers = [(200, {"query": {}}), (200, value), (200, {}), (200, {"rows": [], "next": []})]
+        ll.run_query("the model", "|1", "t::RT", server=self.lite)
+        self.load()
+        self.assertEqual(self.tokens, [(None, None)] + [("the token", "OAUTH")] * 3)
+        self.assertFalse(any(b"the token" in sent or "token" in path for _, path, _, sent in self.asked))
+        with self.assertRaisesRegex(ValueError, "the way is not https"):
+            ll.LiteServer("http://lite.example.com", snowflake=lambda: ("OAUTH", "the token"))
+        ll.LiteServer("https://lite.example.com", snowflake=lambda: ("OAUTH", "the token"))
 
     def test_nobodys_ticket_goes_where_the_server_points(self):
         self.answers = [(307, b"", ("Location", self.address + "/elsewhere"))]

@@ -17,6 +17,10 @@ Kerberos ticket for the server, which has to be handed on, made with python-gssa
         spnego = gssapi.OID.from_int_seq("1.3.6.1.5.5.2")
         asks = gssapi.SecurityContext(name=to, mech=spnego, flags=flags)
         return "Negotiate " + base64.b64encode(asks.step()).decode()
+
+On Snowflake it runs as whoever a token of theirs says they are, which each request carries and the server keeps nowhere:
+
+    lite = ll.LiteServer("https://lite.example.com", snowflake=lambda: ("PROGRAMMATIC_ACCESS_TOKEN", token))
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import os
 import socket
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from decimal import Decimal
@@ -97,14 +102,25 @@ class _NotFollowed(urllib.request.HTTPRedirectHandler):
 
 class LiteServer:
     """Lite's server at ``address``, its root (``https://lite.example.com``). ``signs_in`` answers a new ``Authorization``
-    header for each request that opens a database: a Kerberos ticket is good once. Without it nobody is said to ask, which
-    a database that opens as its caller refuses."""
+    header for each request that opens a database: a Kerberos ticket is good once. ``snowflake`` answers the kind of a
+    Snowflake token, ``OAUTH`` or ``PROGRAMMATIC_ACCESS_TOKEN``, and the token, for each such request too. Without them
+    nobody is said to ask, which a database that opens as its caller refuses."""
 
-    def __init__(self, address: str, *, signs_in: Callable[[], str] | None = None) -> None:
+    def __init__(
+        self,
+        address: str,
+        *,
+        signs_in: Callable[[], str] | None = None,
+        snowflake: Callable[[], tuple[str, str]] | None = None,
+    ) -> None:
         if not address.startswith(("https://", "http://")):
             raise ValueError(f"lite's server is named by its address, https://..., not {address!r}")
         self.address = address.rstrip("/")
         self._signs_in = signs_in
+        at = urllib.parse.urlsplit(address)
+        if snowflake is not None and at.scheme != "https" and at.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError(f"a Snowflake token is not sent to {address!r}: another machine, and the way is not https")
+        self._snowflake = snowflake
         self._opener = urllib.request.build_opener(_NotFollowed, _OverHttp, _OverHttps)
 
     def __repr__(self) -> str:
@@ -166,6 +182,10 @@ class LiteServer:
         if signed and self._signs_in is not None:
             # not carried on by anything that follows this request
             request.add_unredirected_header("Authorization", self._signs_in())
+        if signed and self._snowflake is not None:
+            kind, token = self._snowflake()
+            request.add_unredirected_header("X-Snowflake-Token", token)
+            request.add_unredirected_header("X-Snowflake-Token-Type", kind)
         try:
             with self._opener.open(request) as answer:
                 try:

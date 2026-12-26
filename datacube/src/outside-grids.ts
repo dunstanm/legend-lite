@@ -2,7 +2,7 @@
 // cut the page's start into more pieces, and make it larger for every page.
 
 import { LiteServer } from '../../engine-client/src/doors/lite-server.ts';
-import { runsOnServer } from '../../engine-client/src/doors/server-deployment.ts';
+import { runsOnServer, snowflakeOnServer } from '../../engine-client/src/doors/server-deployment.ts';
 import { runsOnSnowflake } from '../../engine-client/src/doors/snowflake.ts';
 import { WasmGrammar } from '../../engine-client/src/legend/wasm-grammar.ts';
 import { hostOf } from '../../engine-client/src/receipt.ts';
@@ -12,10 +12,12 @@ import { snowflakePerson } from './snowflake-sign-in.ts';
 
 export { WarehouseGrids } from './warehouse-grids.ts';
 
-/** Those through lite's server at `url`. */
-export function serverGrids(module: LitePlanner, url: string): RoadGrids {
+/** Those through lite's server at `url`; those on Snowflake as the person signed in there (`signIn`, as `snowflakeGrids` has it). */
+export function serverGrids(module: LitePlanner, url: string, database: string, signIn?: string): RoadGrids {
   const at = url.replace(/\/+$/, '');
-  return new RoadGrids(module, runsOnServer(new LiteServer(`${at}/api`), new WasmGrammar(module.port)), `through lite's server at ${hostOf(at)}`);
+  const server = new LiteServer(`${at}/api`);
+  const planner = new WasmGrammar(module.port);
+  return new RoadGrids(module, database === 'Snowflake' ? snowflakeOnServer(server, planner, snowflakePerson(signIn)) : runsOnServer(server, planner), `through lite's server at ${hostOf(at)}`);
 }
 
 /** Those straight from Snowflake as the person signed in there, by a token that `signIn` gives the page, else one of theirs. */

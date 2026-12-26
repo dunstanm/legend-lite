@@ -4,6 +4,7 @@
 // for its session lives as long as that request. A run module: it is handed a plan and asks no planner.
 
 import type { WholePlan, WholeStatement } from './plan-runner.ts';
+import type { PlanText } from './planned-sql.ts';
 import { failure } from './raised.ts';
 import type { Scalar } from './result.ts';
 import { sending } from './run-frame.ts';
@@ -186,6 +187,21 @@ function rest(ms: number, signal: AbortSignal | undefined): Promise<void> {
     const timer = setTimeout(end, signal?.aborted ? 0 : ms);
     signal?.addEventListener('abort', end);
   });
+}
+
+/** The address of the Snowflake account that `plan` runs on, which a person signs in to; none where it runs on none. */
+export function accountIn(plan: PlanText): string | undefined {
+  const find = (said: unknown): string | undefined => {
+    if (typeof said !== 'object' || said === null) return undefined;
+    const { databaseType, name, specification } = said as { readonly databaseType?: unknown; readonly name?: string; readonly specification?: Account };
+    if (databaseType === 'Snowflake' && specification !== undefined) return address(String(name), specification);
+    for (const inside of Object.values(said)) {
+      const its = find(inside);
+      if (its !== undefined) return its;
+    }
+    return undefined;
+  };
+  return find(JSON.parse(plan));
 }
 
 /** The account's own address, its parts put together as Java's runner puts them (exec.SnowflakeConnector). The person's

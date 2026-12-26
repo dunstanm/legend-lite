@@ -6,7 +6,7 @@ import { before, describe, it } from 'node:test';
 
 import type { PageCommand } from '../src/doors/deployment.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
-import { runsOnServer } from '../src/doors/server-deployment.ts';
+import { runsOnServer, snowflakeOnServer } from '../src/doors/server-deployment.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { sha256Hex } from '../src/plan-runner.ts';
 import { loadPlanner } from './planner.ts';
@@ -98,5 +98,48 @@ describe("a deployment's commands through lite's server", () => {
     const none = inTurn();
     await refusal(run(none.server, { load: { ...load.load, ingest: 'feed::Held' } }));
     assert.deepEqual(none.asked, []);
+  });
+});
+
+describe("Snowflake through lite's server", () => {
+  const CLOUD = MODEL.replace(/type: Postgres; .*auth: DelegatedKerberos;/, "type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; cloudType: 'aws'; }; auth: Test;");
+  const NO = { kind: 'signIn', message: 'Snowflake does not take the token: it has ended' };
+
+  /** A server that answers in turn; each request's token, and what the person was asked. */
+  const world = (at: string, tokens: readonly string[], ...answers: readonly (readonly [number, object])[]) => {
+    const sent: (readonly [string, string | undefined, string | undefined])[] = [];
+    const asked: unknown[] = [];
+    const server = new LiteServer(at, async (to, init) => {
+      const headers = init!.headers as Record<string, string>;
+      sent.push([String(to).slice(`${at}/lite/v1/`.length).replace(/[0-9a-f]{64}/, '…'), headers['X-Snowflake-Token'], headers['X-Snowflake-Token-Type']]);
+      const [status, body] = answers[sent.length - 1]!;
+      return new Response(JSON.stringify(body), { status });
+    }, 'json');
+    return { sent, asked, runs: snowflakeOnServer(server, planner, { signIn: async (whom) => {
+      asked.push(whom);
+      return { token: tokens[asked.length - 1]!, kind: 'OAUTH' };
+    } }) };
+  };
+
+  it('carries the token of whoever is signed in to the account, asked for again where it has ended', async () => {
+    const { runs, sent, asked } = world('https://lite.example/api', ['one', 'two'], [200, {}], [403, NO], [200, {}], [200, { rows: [ROW], next: [] }]);
+    assert.deepEqual((await runs.deploymentRun(CLOUD, 'feed::D', load)).rows, [Object.values(ROW)]);
+    assert.deepEqual(sent, [['deployment/files/…', 'one', 'OAUTH'], ['deployment/run', 'one', 'OAUTH'], ['deployment/files/…', 'two', 'OAUTH'], ['deployment/run', 'two', 'OAUTH']]);
+    const account = 'acme.us-east-2.aws.snowflakecomputing.com';
+    assert.deepEqual(asked, [{ account }, { account, refused: { token: 'one', why: NO.message } }]);
+  });
+
+  it('is refused in its words where the same token is given again, and no token leaves for another machine but by https', async () => {
+    const query = await planner.queryParse('|#I{feed::Stock.STOCK}#');
+    const same = world('http://localhost:8080/api', ['one', 'one'], [403, NO]);
+    await assert.rejects(same.runs.queryRun(CLOUD, query, 'feed::D'), { message: NO.message });
+    assert.equal(same.sent.length, 1);
+    const far = world('http://lite.example/api', ['one']);
+    await assert.rejects(far.runs.queryRun(CLOUD, query, 'feed::D'), /^Error: your Snowflake token is not sent to http:\/\/lite\.example\/api: that is another machine, and the way there is not https$/);
+    assert.deepEqual(far.sent, []);
+    // a value that the plan holds itself asks nobody who they are
+    const held = world('https://lite.example/api', [], [200, { shape: 'VALUE', columns: [{ name: 'value', type: 'Boolean' }], rows: [[true]] }]);
+    assert.deepEqual((await held.runs.queryRun(CLOUD, await planner.queryParse('|true'), 'feed::D')).rows, [[true]]);
+    assert.deepEqual([held.asked, held.sent], [[], [['query/run', undefined, undefined]]]);
   });
 });
