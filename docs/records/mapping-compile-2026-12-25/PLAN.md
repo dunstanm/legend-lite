@@ -12,7 +12,7 @@ The places that need the user's word are marked **your word**.
 
 **Counts: 17 done, 3 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
 Pull request 601 is on `main` (`76640d2e`). Pull request 628 is green and reviewed. Pull request 633 is green and
-waits on one thing: with it, legend-engine's door in the browser is about 4% slower on the projects model (the
+waits on one thing: with it, legend-engine's door in the browser is 4 to 5% slower on the projects model (the
 benchmark below), which rule 4 does not allow. Pull request 662 holds the rest of part 1, partly built.
 
 **Part 1: 14 of its 17 items are done.** What is left of it, in order:
@@ -199,46 +199,60 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 
 ### The benchmark of record (2026-12-26)
 
-Each number: the median of three rounds, in ms. A round is a fresh process or browser tab for every cell, one at a
-time on a quiet machine, the builds' order turned each round: 60 compiles on the JVM, the last 30 counted; 21 in
-Chromium, the last 15; 20 for legend-engine, the last 10. What is timed is the call into the compiler alone, from the
-request's text to the answer, at the same door on both hosts (`planner.Boundary.modelCheck`; `compilation/compile`),
-and for legend-engine 4.145.0 its own parse and compile. The rounds of a cell differ by 5% as a rule.
+**Legend-engine's door is measured on the model in JSON** (the user, 2026-12-26: "We have to measure against engine in
+json not grammar"): Studio sends it a model that way. Lite's door is measured on text, which its own pages send.
+Medians, in ms:
 
-| Model | Door | Host | Before this work (`b2525b6d`) | `main` (`34f8806f`) | With 628 and 633 (`37ca487d`) |
-|---|---|---|---|---|---|
-| Projects | legend-engine's | JVM | 143 | 126 | 127 |
-| Projects | legend-engine's | Chromium | 358 | 315 | 328, slower in all three rounds |
-| Projects | lite's | JVM | 320 | 215 | 216 |
-| Projects | lite's | Chromium | 993 | 573 | 569 |
-| Trading | legend-engine's | JVM | 154 | 129 | 129 |
-| Trading | legend-engine's | Chromium | 391 | 316 | 315 |
-| Trading | lite's | JVM | 406 | 232 | 221 |
-| Trading | lite's | Chromium | 1,340 | 627 | 558 |
+| Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`34f8806f`) | With 628 and 633 (`37ca487d`) |
+|---|---|---|---|---|---|---|
+| Projects | legend-engine's, JSON | JVM | 216 | 125 | 125 | 125 |
+| Projects | legend-engine's, JSON | Chromium | | 346 | 317 | 337, about 5% slower |
+| Trading | legend-engine's, JSON | JVM | 561 | 146 | 127 | 123 |
+| Trading | legend-engine's, JSON | Chromium | | 351 | 306 | 303 |
+| Projects | lite's, text | JVM | | 320 | 215 | 216 |
+| Projects | lite's, text | Chromium | | 993 | 573 | 569 |
+| Trading | lite's, text | JVM | | 406 | 232 | 221 |
+| Trading | lite's, text | Chromium | | 1,340 | 627 | 558 |
 
-legend-engine itself, on the JVM: projects 1,752 ms (1,546 of it parsing), trading 2,074 ms (1,368).
+What they say. On the JVM lite is 1.7 times faster than legend-engine on the projects model and 4.4 times on the
+trading model. In the browser it is 1.8 times faster on the trading model and **1.5 times slower on the projects
+model**: a third of that compile has to go before it is level. legend-engine's 216 ms are 60 reading the JSON and 154
+compiling; its 561 ms are 47 and 514. The network a client needs to send legend-engine the JSON is in no number.
 
-One text a model for every compiler. Projects: this repository's `projects/` as one file, 3.2 MB, as it is. Trading:
-the 2.4 MB stress model with the twenty tables its `###Lakehouse` section makes written out as plain tables, and the
-forty test suites whose data is not in the file blanked (`scripts/plain-trading.py`): legend-engine compiles its 3,181
-elements without an error, and lite answers it as it answers the original (five errors at lite's door, none at
-legend-engine's; the oldest build has eight at lite's). `scripts/bench.sh` runs it all.
+How they were taken: a round is a fresh process or browser tab for every cell, one at a time on a quiet machine, the
+builds' order turned each round; seven rounds on JSON, three on text. A round is 60 compiles on the JVM, the last 30
+counted, and 21 in Chromium, the last 15. The clock runs around the call into the compiler alone, at the same door on
+both hosts (`compilation/compile`; `planner.Boundary.modelCheck`); legend-engine reads the JSON with its server's
+mapper and compiles it, as its route does. 628 alone is level with `main` in Chromium on the projects model, on JSON
+(+0.1%, the middle of six rounds beside `main`) and on text (+0.5%); with 633 the same six rounds say +5.0%.
+
+One model for every compiler. Projects: this repository's `projects/` as one file, 3.2 MB, as it is. Trading: the 2.4 MB
+stress model with the twenty tables its `###Lakehouse` section makes written out as plain tables, and the forty test
+suites whose data is not in the file blanked (`scripts/plain-trading.py`): legend-engine compiles its 3,181 elements
+without an error, and lite answers it as it answers the original (five errors at lite's door, none at legend-engine's;
+the oldest build has eight at lite's). The JSON is legend-engine's own: its parser's elements by its server's mapper,
+without source information, 9.6 MB and 7.9 MB. `scripts/bench.sh` runs the text, `scripts/bench-json.sh` the JSON.
+
+The same door on text, for the record (three rounds): the projects model 143, 126 and 127 ms on the JVM, 358, 315 and
+328 in Chromium; the trading model 154, 129, 129 and 391, 316, 315. legend-engine takes 1,752 and 2,074 ms there,
+1,546 and 1,368 of them in its grammar's parser: no client of its compile route waits for that.
 
 **Where the time goes in Chromium, with 628 and 633** (CPU profiles, a sample to the innermost step; the two models'
 shares):
 
-| Step | Legend-engine's door | Lite's door |
+| Step | Legend-engine's door, JSON | Lite's door, text |
 |---|---|---|
-| Loading the mappings (part 1) | 17 and 21% | 10 and 11% |
+| Loading the mappings (part 1) | 18 and 23% | 10 and 11% |
 | Typing what the mappings are written as (part 2) | 0 and 3% | 20 and 23% |
 | Writing the mappings' functions (part 2) | none | 9 and 7% |
-| The garbage collector | 16 and 17% | 16 and 16% |
-| Parsing the text into records | 16 and 20% | 10 and 11% |
-| Checking every other function, and the walks after typing | 16 and 11% | 16 and 15% |
-| Building the model, then checking it whole in a second walk | 9 and 7% | 5 and 4% |
+| Reading the model's JSON into records | 21 and 21% | |
+| Parsing the text into records | | 10 and 11% |
+| The garbage collector | 16 and 15% | 16 and 16% |
+| Checking every other function, and the walks after typing | 18 and 12% | 16 and 15% |
+| Building the model, then checking it whole in a second walk | 10 and 7% | 5 and 4% |
 | Resolving names | 6 and 5% | 3 and 3% |
-| Copying the parsed records into the model's own elements | 5 and 5% | 2 and 3% |
-| Reading the request's JSON | 5 and 3% | 2 and 2% |
+| Copying the records into the model's own elements | 5 and 5% | 2 and 3% |
+| Reading the request around the text | | 2 and 2% |
 
 ### The rows before it
 
