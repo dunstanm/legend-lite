@@ -30,7 +30,9 @@ Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ db: t::On ] ]; }
 
 
 def value(column_type, text):
-    """The Python value that ``text`` says, of a column of ``column_type``."""
+    """The Python value that ``text`` says, of a column of ``column_type``; a list's, each of its own."""
+    if isinstance(text, list):
+        return [value(column_type, one) for one in text]
     if text is None or _types.is_string(column_type):
         return text
     if column_type == "StrictTime":
@@ -48,29 +50,31 @@ def value(column_type, text):
 class TheValues(unittest.TestCase):
     """What every database answers, for the test case of each."""
 
-    def said(self, connection, opens=None, **road):
+    def said(self, connection, opens=None, where="rows", **road):
         """Each case's rows as they were answered and as they should be, written alike: a type beside each value (a
-        decimal's digits and a NaN are in its text), and a document by what it holds; a Number by what it is worth, since
-        lite's server answers a whole one as a float. What a case is handed is what Python has for each type."""
+        decimal's digits and a NaN are in its text), and a document by what it holds. What a case is handed is what Python has
+        for each type. ``where``: the case's field for what is answered there instead of what every runner answers."""
         for case in TYPED["cases"]:
             with self.subTest(case["name"]):
                 params = {name: value(*typed) for name, typed in case.get("params", {}).items()}
-                rows = ll.run_query(
-                    TYPED["model"].replace("{CONNECTION}", connection),
-                    case["query"],
-                    RUNTIME,
-                    params,
-                    opens=opens,
-                    **road,
-                )
+
+                def asked(case=case, params=params):
+                    model = TYPED["model"].replace("{CONNECTION}", connection)
+                    return ll.run_query(model, case["query"], RUNTIME, params, opens=opens, **road)
+
+                should_be = case.get(where, case["rows"])
+                if isinstance(should_be, str):
+                    with self.assertRaises(ll.LegendError) as refused:
+                        asked()
+                    self.assertEqual(str(refused.exception), should_be)
+                    continue
+                rows = asked()
                 names, types = zip(*case["columns"], strict=True)
-                self.assertEqual([list(row) for row in rows], [list(names)] * len(case["rows"]))
-                for row, its in zip(rows, case["rows"], strict=True):
+                self.assertEqual([list(row) for row in rows], [list(names)] * len(should_be))
+                for row, its in zip(rows, should_be, strict=True):
                     for column_type, answered, text in zip(types, row.values(), its, strict=True):
                         if column_type == VARIANT:
                             self.assertEqual(json.loads(answered), json.loads(text))
-                        elif column_type == "Number":
-                            self.assertEqual(answered, value(column_type, text))
                         else:
                             self.assertEqual(repr(answered), repr(value(column_type, text)))
 
@@ -182,6 +186,14 @@ class OnDuckDb(TheValues):
             "specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; }; auth: GCPApplicationDefaultCredentials;"
         )
         refused("|1 + 1", "a query on a BigQuery database is not run from Python yet", f"type: BigQuery; {bigquery}")
+        ones = "1" * 39
+        with self.assertRaisesRegex(ValueError, rf"^the decimal 0\.{ones} has 39 digits; DuckDB's DECIMAL holds 38$"):
+            ll.run_query(
+                TYPED["model"].replace("{CONNECTION}", "type: DuckDB; specification: DuckDB { }; auth: Test;"),
+                "{d: Decimal[1]|$d}",
+                RUNTIME,
+                {"d": Decimal(f"0.{ones}")},
+            )
 
 
 if __name__ == "__main__":
