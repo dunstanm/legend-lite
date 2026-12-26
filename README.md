@@ -458,9 +458,13 @@ curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:
 and row policies say what they see. A page asks Snowflake itself:
 
 ```ts
-const query = await planner.queryParse("|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')");
-const { columns, rows } = await snowflake.queryRun(model, query, 'trades::OnSnowflake');
+const query = await planner.queryParse('{desk: String[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == $desk)}');
+const { columns, rows } = await snowflake.queryRun(model, query, 'trades::OnSnowflake', { desk: 'FX' });
 ```
+
+A value that a query takes goes to the database beside it, and is never written into it. A pivot may leave its columns to the
+data: it is two queries then. From a page, Snowflake takes no value declared a `Number`, since only the value itself says
+which kind it is: declare it an `Integer`, a `Decimal` or a `Float`.
 
 Each value comes back exact, as a page's own DuckDB and lite's server (`LiteServer.queryRun`, which a page asks for Postgres)
 give one: a whole number past 2^53 with every digit, a decimal's digits as they are, a day, a time and a date-time as their

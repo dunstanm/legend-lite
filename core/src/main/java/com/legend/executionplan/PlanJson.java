@@ -213,8 +213,10 @@ public final class PlanJson {
      *  70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement that a session set up by nothing
      *  answers the same says so ({@code alone}: the settings that a request gives beside it).
      *  71 the same day (the same page): a file's delivery may be {@code text}, the file's text the one value of its
-     *  {@code statement}, with what takes the file {@code away}. */
-    public static final int VERSION = 71;
+     *  {@code statement}, with what takes the file {@code away}.
+     *  72 the same day (the same page): a statement that takes values may be there a second time, each value {@code named}
+     *  once, for a host that hands them over so. */
+    public static final int VERSION = 72;
 
     private PlanJson() {
     }
@@ -232,6 +234,8 @@ public final class PlanJson {
     enum BindTag { value, held }
 
     enum BindingTag { one, array, key, source, payload }
+
+    enum ValueTag { parameter, keys }
 
     enum DatabaseTag { declared, platform, system }
 
@@ -354,6 +358,12 @@ public final class PlanJson {
 
     /** The field of a statement that goes alone, holding what a request gives beside it. */
     private static final String ALONE = "alone";
+
+    /** The field of a statement that takes values, holding it with each named once. */
+    private static final String NAMED = "named";
+
+    /** The field of a named value that only a per-key region reads. */
+    private static final String PER_KEY = "perKey";
 
     /**
      * A PLAN AND ITS BUNDLE as they travel (L6c, 2026-11-10, decision 1 and the design's 2.1 {@code bundle}): the plan's
@@ -787,20 +797,7 @@ public final class PlanJson {
         }
         o.put("slots", slots);
         if (!s.regions().isEmpty()) {
-            List<Object> regions = new ArrayList<>();
-            for (ExecutionPlan.Region r : s.regions()) {
-                Map<String, Object> ro = new LinkedHashMap<>();
-                ro.put("start", r.start());
-                ro.put("end", r.end());
-                ro.put("lead", r.lead());
-                ro.put("separator", r.separator());
-                ro.put("empty", r.empty());
-                ro.put("firstSlot", r.firstSlot());
-                ro.put("slotCount", r.slotCount());
-                ro.put("counters", r.counters());
-                regions.add(ro);
-            }
-            o.put("regions", regions);
+            o.put("regions", regionsJson(s.regions()));
         }
         o.put("target", target(s.target()));
         if (!s.sites().isEmpty()) {
@@ -822,9 +819,71 @@ public final class PlanJson {
             // what a request gives beside it, where it goes alone (v70)
             o.put(ALONE, new LinkedHashMap<String, Object>(s.alone()));
         }
+        if (s.named() != null) {
+            // the same with each value named once, for a host that hands them over so (v72)
+            o.put(NAMED, namedJson(s.named()));
+        }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
         return o;
+    }
+
+    private static List<Object> regionsJson(List<ExecutionPlan.Region> regions) {
+        List<Object> out = new ArrayList<>();
+        for (ExecutionPlan.Region r : regions) {
+            Map<String, Object> ro = new LinkedHashMap<>();
+            ro.put("start", r.start());
+            ro.put("end", r.end());
+            ro.put("lead", r.lead());
+            ro.put("separator", r.separator());
+            ro.put("empty", r.empty());
+            ro.put("firstSlot", r.firstSlot());
+            ro.put("slotCount", r.slotCount());
+            ro.put("counters", r.counters());
+            out.add(ro);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> namedJson(ExecutionPlan.Named named) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("statement", named.statement());
+        List<Object> values = new ArrayList<>();
+        for (ExecutionPlan.Named.Value value : named.values()) {
+            Map<String, Object> v = new LinkedHashMap<>();
+            switch (value) {
+                case ExecutionPlan.Named.Value.Parameter p -> {
+                    v.put("_type", ValueTag.parameter.name());
+                    v.put("name", p.name());
+                    if (p.perKey()) {
+                        v.put(PER_KEY, true);
+                    }
+                }
+                case ExecutionPlan.Named.Value.Keys k -> {
+                    v.put("_type", ValueTag.keys.name());
+                    v.put("cell", k.cell());
+                }
+            }
+            values.add(v);
+        }
+        o.put("values", values);
+        if (!named.regions().isEmpty()) {
+            o.put("regions", regionsJson(named.regions()));
+        }
+        return o;
+    }
+
+    private static ExecutionPlan.Named readNamed(Json.Obj o) {
+        only(o, "a statement's values by name", "statement", "values", "regions");
+        List<ExecutionPlan.Named.Value> values = new ArrayList<>();
+        for (Json.Node n : o.getArr("values").items()) {
+            Json.Obj v = (Json.Obj) n;
+            values.add(switch (tag(ValueTag.class, v, "a named value")) {
+                case parameter -> new ExecutionPlan.Named.Value.Parameter(v.getString("name"), v.getBoolOr(PER_KEY, false));
+                case keys -> new ExecutionPlan.Named.Value.Keys(v.getInt("cell"));
+            });
+        }
+        return new ExecutionPlan.Named(o.getString("statement"), values, readRegions(o));
     }
 
     /** {@code r}, a statement's request, as the plan's JSON writes it (v63): what a host that is handed one statement
@@ -1520,6 +1579,19 @@ public final class PlanJson {
             slots.add(new Slot(s.getString("parameter"), readBinding(s.getObj("binding"))));
         }
         Json.Node tree = o.getOr("tree", null);
+        if (o.getOr("raises", null) != null) {
+            throw new IllegalArgumentException("a statement's raises are its sites (v56), and this one carries"
+                    + " kinds");
+        }
+        List<ExecutionPlan.Site> raised = readSites(o);
+        return new Sql(o.getString("statement"), slots, readTarget(o.getObj("target")),
+                tree == null ? null : MirJson.readQuery((Json.Obj) tree), readRegions(o), o.getStringOr("stamp", null),
+                contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
+                o.has("request") ? readRequest(o.getObj("request")) : null,
+                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null, o.has(NAMED) ? readNamed(o.getObj(NAMED)) : null);
+    }
+
+    private static List<ExecutionPlan.Region> readRegions(Json.Obj o) {
         List<ExecutionPlan.Region> regions = new ArrayList<>();
         Json.Node rs = o.getOr("regions", null);
         if (rs != null) {
@@ -1534,16 +1606,7 @@ public final class PlanJson {
                         r.getInt("slotCount"), counters));
             }
         }
-        if (o.getOr("raises", null) != null) {
-            throw new IllegalArgumentException("a statement's raises are its sites (v56), and this one carries"
-                    + " kinds");
-        }
-        List<ExecutionPlan.Site> raised = readSites(o);
-        return new Sql(o.getString("statement"), slots, readTarget(o.getObj("target")),
-                tree == null ? null : MirJson.readQuery((Json.Obj) tree), regions, o.getStringOr("stamp", null),
-                contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
-                o.has("request") ? readRequest(o.getObj("request")) : null,
-                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null);
+        return regions;
     }
 
     private static Map<String, String> readAlone(Json.Obj beside) {

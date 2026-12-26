@@ -76,6 +76,12 @@ function declaredParameter(d: unknown): DeclaredParameter {
   };
 }
 
+/** The parameters a plan declares; none where it takes none. */
+function declarations(parameters: unknown): DeclaredParameter[] {
+  if (!Array.isArray(parameters)) throw new PlanRefusal('a plan whose parameters are not a list is not of this version');
+  return parameters.map(declaredParameter);
+}
+
 /** One parameter's checked value: one value as its slot binds it, a list's values, or none. */
 type CheckedParameter =
   | { readonly _type: 'one'; readonly value: PlanValue }
@@ -218,7 +224,12 @@ interface Sql {
   readonly sites?: readonly Site[];
   /** Where a session that nothing set up answers it the same: the settings a request gives beside it, by name. */
   readonly alone?: Readonly<Record<string, string>>;
+  /** The same with each value it takes named once, for a request that takes them beside one statement. */
+  readonly named?: { readonly statement: string; readonly values: readonly NamedValue[]; readonly regions?: readonly Region[] };
 }
+
+/** A value of a statement that names each once: a parameter's, or every key's text in one cell. */
+type NamedValue = { readonly _type: 'parameter'; readonly name: string } | { readonly _type: 'keys'; readonly cell: number };
 
 /** The execution plan's format this runner reads (core/.../executionplan/PlanJson.java VERSION): 18 since 2026-10-29
  *  (the result boundary program: a plan's answer is a `tdsResult` of typed columns, never a text result of a format;
@@ -328,7 +339,8 @@ interface Sql {
 // 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (raised.ts)
 // 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may go alone (`alone`: wholePlan)
 // 71 the same day (the same page): a file's delivery may be its `text`, the one value of a statement (wholePlan)
-const PLAN_VERSION = 71;
+// 72 the same day (the same page): a statement that takes values may have each `named` once beside it (oneRequest)
+const PLAN_VERSION = 72;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
@@ -809,43 +821,105 @@ export interface WholeStatement { readonly sql: PlannedSql; readonly sites: read
  *  what takes it from there, sent where that plan did not land. */
 export interface FileAsText { readonly ref: DataRef; readonly statement: PlannedSql; readonly away: PlannedSql }
 
-/** A plan to be sent whole: the connection it runs on, its statements in order, the settings its request gives beside one
- *  that goes alone, the files they have the database read where they are, those sent before it, each a request of its own,
- *  and the columns the last one answers. */
-export interface WholePlan {
+/** One request of a database whose session is one request's: the connection it goes to, its statements in order, the settings
+ *  it gives beside one that goes alone, and the values of one that takes any, each as its text. */
+export interface OneRequest {
   readonly connection: PlanConnection;
   readonly statements: readonly WholeStatement[];
-  readonly settings: Readonly<Record<string, string>> | undefined;
+  readonly settings?: Readonly<Record<string, string>>;
+  readonly values?: readonly (string | null)[];
+}
+
+/** A plan to be sent whole: its request, the files that its statements have the database read where they are, those sent before
+ *  it, each a request of its own, and the columns the last one answers. */
+export interface WholePlan extends OneRequest {
   readonly files: readonly FileAtAddress[];
   readonly texts: readonly FileAsText[];
   readonly columns: readonly Column[];
 }
 
+/** Every session of a database that is sent requests: a target is checked before anything is sent. */
+const none = (databaseType: string): PlanSession => ({ databaseType, run: async () => [] });
+
+/**
+ * A QUERY'S PLAN RUN ON A DATABASE WHOSE SESSION IS ONE REQUEST'S (Snowflake's SQL API), its `values` checked before anything
+ * is sent: the rows that `send` answers for its one request; or a pivot's whose columns only the data names, which is two, its
+ * keys' and then its body's.
+ */
+export async function askedRows(plan: PlanText, databaseType: string, values: Readonly<Record<string, ParameterValue>>,
+  send: (request: OneRequest) => Promise<readonly (readonly unknown[])[]>): Promise<PlanRows> {
+  const { root, parameters } = read(plan);
+  if (root?._type !== 'keyed') {
+    const whole = wholePlan(plan, databaseType, values);
+    return { columns: whole.columns, rows: await send(whole) };
+  }
+  const keyed = root as Keyed;
+  const target = checkTarget(keyed.keys, none(databaseType), {});
+  if (keyed.snapshot !== 'NONE') throw new PlanRefusal(`a pivot's keys and its body are two requests, which read no one snapshot (${keyed.snapshot})`);
+  const given = checkParameters(declarations(parameters), values);
+  for (const sql of [keyed.keys, keyed.body]) byName(sql, databaseType, given);
+  return keyedRows(keyed, (sql, keys) => send(oneRequest(sql, target, databaseType, keys, given)));
+}
+
+/** `sql` with each value it takes named once, none where it takes none; refused where one of them has no name there. */
+function byName(sql: Sql, databaseType: string, given: ReadonlyMap<string, CheckedParameter>): Sql['named'] {
+  if (sql.slots.length === 0 || sql.named) return sql.named;
+  for (const slot of sql.slots) if (slot.binding._type !== 'key') boundHere(slot, given);
+  throw new PlanRefusal(sql.slots.some((slot) => slot.binding._type === 'payload') ? `rows that the query itself holds are not handed over to ${databaseType} from here`
+    : `${databaseType} takes no Number from a page, whose own type it cannot tell: declare it an Integer, a Decimal or a Float`);
+}
+
+/** A statement of a plan as a request: by itself, where it asks nothing of its session; by the names of its values, where it
+ *  takes any, each handed over as its text; else after what sets its session up. */
+function oneRequest(sql: Sql, target: Target, databaseType: string, keys: readonly (readonly string[])[], given: ReadonlyMap<string, CheckedParameter>): OneRequest {
+  const { connection } = target.database as { readonly connection: PlanConnection };
+  const sites = sql.sites ?? [];
+  const by = byName(sql, databaseType, given);
+  if (!by) {
+    const first = sql.alone ? [] : required(target.session, "its target's session").map((text) => ({ sql: fromPlan(text), sites: [] }));
+    return { connection, statements: [...first, { sql: fromPlan(sql.statement), sites }], ...(sql.alone && { settings: sql.alone }) };
+  }
+  const values = by.values.map((v) => {
+    switch (v._type) {
+      case 'parameter': return textOfValue(v.name, given.get(v.name));
+      case 'keys': return JSON.stringify(keys.map((key) => key[v.cell]));
+      default: throw new PlanRefusal(`a statement's value is a parameter's or its keys', not a ${String((v as { readonly _type?: unknown })._type)}`);
+    }
+  });
+  const { statement } = expandKeyed({ statement: by.statement, slots: [], regions: by.regions ?? [] }, keys);
+  return { connection, statements: [{ sql: fromPlan(statement), sites }], values };
+}
+
+/** A parameter's value as the text that its database reads it of. */
+function textOfValue(name: string, value: CheckedParameter | undefined): string | null {
+  if (value === undefined) throw new PlanRefusal(`'${name}' is no parameter of the plan`);
+  if (value._type === 'many') throw new PlanRefusal(`'${name}' is a list, which a request does not hand over`);
+  return value._type === 'none' || value.value === null ? null : String(value.value);
+}
+
 /**
  * A PLAN AS ONE REQUEST, a query's or a deployment's command's, for a database asked over HTTPS, whose session is one
  * request's (Snowflake's): its target's session statements, then its steps' in order, the last one's rows its answer; or its
- * one statement alone, where the plan says that it asks nothing of its session. Refused by name, before anything is sent,
- * where it cannot go so: a file whose bytes its runner would send, a value bound but a file's text, columns that only the
- * data names, or a transaction its runner would open.
+ * one statement by itself, or by the names of the `values` it takes (oneRequest). Refused by name, before anything is sent,
+ * where it cannot go so: a file whose bytes its runner would send, a value bound by one of several statements, columns that
+ * only the data names (askedRows), or a transaction its runner would open.
  */
-export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
+export function wholePlan(plan: PlanText, databaseType: string, values: Readonly<Record<string, ParameterValue>> = {}): WholePlan {
   const { root, parameters } = read(plan);
-  if (!Array.isArray(parameters)) throw new PlanRefusal('a plan whose parameters are not a list is not of this version');
-  if (parameters.length > 0) {
-    throw new PlanRefusal(`the query takes ${parameters.map((p) => `'${declaredParameter(p).name}'`).join(', ')}, and a plan sent whole binds no value: write each into the query`);
-  }
+  const given = checkParameters(declarations(parameters), values);
   if (root === undefined) throw new PlanRefusal('a plan with no root');
-  if (root._type === 'keyed') throw new PlanRefusal('a pivot whose columns only the data names is not sent whole: name its columns in the query');
+  if (root._type === 'keyed') throw new PlanRefusal('a pivot whose columns only the data names is not one request');
   const steps = root._type === 'sequence' ? (root as { readonly steps: readonly Step[] }).steps : [root];
   const last = steps.at(-1) as Extract<Step, { _type: 'tdsResult' }> | undefined;
   if (last?._type !== 'tdsResult' || steps.some((s) => s._type === 'tdsResult' && s !== last)) {
     throw new PlanRefusal(`a plan sent whole answers one typed result, its last step's, not a ${String(last?._type)}`);
   }
-  const target = checkTarget(last.sql, { databaseType, run: async () => [] }, {});
+  const target = checkTarget(last.sql, none(databaseType), {});
   if (target.transaction !== undefined && target.transaction !== null) throw new PlanRefusal('a plan whose runner opens its transaction is not sent whole');
-  const settings = steps.length === 1 ? last.sql.alone : undefined;
-  const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = settings ? []
-    : required(target.session, "its target's session").map((text) => ({ text }));
+  if (steps.length === 1 && last.sql.stamp === undefined && (last.sql.regions ?? []).length === 0) {
+    return { ...oneRequest(last.sql, target, databaseType, [], given), files: [], texts: [], columns: last.columns };
+  }
+  const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = required(target.session, "its target's session").map((text) => ({ text }));
   const files: FileAtAddress[] = [];
   const texts: FileAsText[] = [];
   for (const step of steps) {
@@ -867,7 +941,7 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
     statements.push({ text: sql.statement, ...(sql.sites && { sites: sql.sites }) });
   }
   const { connection } = target.database as { readonly connection: PlanConnection };
-  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), settings, files, texts, columns: last.columns };
+  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), files, texts, columns: last.columns };
 }
 
 /** How `step` has a file sent as a text, where it does. */
@@ -888,6 +962,29 @@ function carried(load: LoadNode): string[] {
   });
 }
 
+/** A slot whose value this runner binds; any other is refused by name, before any statement is sent. */
+function boundHere(slot: Slot, parameters: ReadonlyMap<string, CheckedParameter>): void {
+  // a data: payload is the plan's own value, bound from the statement's content (plan-params.ts, M3)
+  if (slot.binding._type === 'payload') return;
+  if (slot.binding._type !== 'one') {
+    throw new PlanRefusal(`'${slot.parameter}' binds ${slot.binding._type === 'key' ? "a key's cell" : slot.binding._type === 'source' ? 'a file source' : 'a list'}, which is not run here`);
+  }
+  // a date or date-time bound as its text into its declared type's cast (P4): a run's parameter alone, its text
+  // checkParameters' (Java's PlanRunner.dateTimeText)
+  if (slot.binding.asText !== undefined && slot.binding.asText !== null && !parameters.has(slot.parameter)) {
+    throw new PlanRefusal(`'${slot.parameter}' is a date bound as its text and no parameter of the plan`);
+  }
+}
+
+/** What `s` binds at `slot` where the plan or its caller gives it: its payload's text, checked against its digest; or a
+ *  parameter's value, checked and converted (checkParameters), a typed null for none. */
+function givenValue(s: Sql, slot: Slot, parameters: ReadonlyMap<string, CheckedParameter>): PlanValue | undefined {
+  if (slot.binding._type === 'payload') return payloadValue(required(s.content, "a payload slot's statement content"), required(slot.binding.digest, "a payload slot's digest"));
+  const parameter = parameters.get(slot.parameter);
+  if (parameter?._type === 'many') throw new PlanRefusal(`'${slot.parameter}' binds one value, given a list`);
+  return parameter?._type === 'none' ? null : parameter?.value;
+}
+
 /** The run both share: the plan's steps run on `session`, its one answer handed to `answer`, which decides nothing. */
 async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
   answer: (columns: readonly Column[], rows: readonly (readonly unknown[])[]) => void): Promise<void> {
@@ -897,19 +994,23 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
       throw new PlanRefusal(`not a legend-lite execution plan of version ${PLAN_VERSION}: ${JSON.stringify({ format: read.format, version: read.version })}`);
     }
     declareSites(read, 'a plan');
-    if (!Array.isArray(read.parameters)) throw new PlanRefusal('a plan whose parameters are not a list is not of this version');
     // its parameters' values, checked and converted before any statement is sent (the orchestrator's Q2: bound at run)
-    const parameters = checkParameters(read.parameters.map(declaredParameter), o.parameters ?? {});
+    const parameters = checkParameters(declarations(read.parameters), o.parameters ?? {});
     const root = read.root;
     if (root === undefined) throw new PlanRefusal('a plan with no root');
     if (root._type === 'keyed') {
       // a pivot whose columns the data names: its keys read first, then its body per key (B3: the hosts run it)
       const keyed = root as Keyed;
-      checkTarget(keyed.keys, session, o);
-      if (parameters.size > 0) throw new PlanRefusal("a dynamic pivot that takes parameters is not run here: its keys and body bind none");
-      if (o.established !== true) for (const statement of required((keyed.keys.target as Target).session, "its target's session")) await session.run(fromPlan(statement), []);
-      const keyedAnswer = await keyedRows(keyed, session);
-      answer(keyedAnswer.columns, keyedAnswer.rows);
+      const its = checkTarget(keyed.keys, session, o);
+      for (const s of [keyed.keys, keyed.body]) s.slots.filter((slot) => slot.binding._type !== 'key').forEach((slot) => boundHere(slot, parameters));
+      if (o.established !== true) for (const statement of required(its.session, "its target's session")) await session.run(fromPlan(statement), []);
+      const keyedAnswer = (): Promise<PlanRows> => keyedRows(keyed, async (sql, keys) => {
+        const { statement, params } = expandKeyed(sql, keys, (slot) => givenValue(sql, slot, parameters));
+        return session.run(fromPlan(statement), params, sql.sites);
+      });
+      // the keys and the body read in one snapshot where the plan asks one: the target's transaction (version 50)
+      const { columns, rows } = keyed.snapshot === 'NONE' ? await keyedAnswer() : await inTransaction(its, session.run, keyedAnswer);
+      answer(columns, rows);
       return;
     }
     const steps = root._type === 'sequence' ? (root as { readonly steps: readonly Step[] }).steps
@@ -947,32 +1048,15 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
       // a statement's own execution-trace stamp (an activity's comment, the test-is-the-product plan's M3f): a host's
       // session sends no trace comment, so a plan that reads one is not run here
       if (s.stamp !== undefined) throw new PlanRefusal(`a statement binding its own execution-trace stamp ('${s.stamp}') is not run here: a host's session sends no trace comment`);
-      for (const slot of s.slots) {
-        // a data: payload is the plan's own value, bound from the statement's content (plan-params.ts, M3)
-        if (slot.binding._type === 'payload') continue;
-        if (slot.binding._type !== 'one') {
-          throw new PlanRefusal(`'${slot.parameter}' binds ${slot.binding._type === 'key' ? "a key's cell" : slot.binding._type === 'source' ? 'a file source' : slot.binding._type === 'payload' ? "a data: payload" : 'a list'}, which is not run here`);
-        }
-        // a date or date-time bound as its text into its declared type's cast (P4): a run's parameter alone, its text
-        // checkParameters' (Java's PlanRunner.dateTimeText)
-        if (slot.binding.asText !== undefined && slot.binding.asText !== null && !parameters.has(slot.parameter)) {
-          throw new PlanRefusal(`'${slot.parameter}' is a date bound as its text and no parameter of the plan`);
-        }
-      }
+      s.slots.forEach((slot) => boundHere(slot, parameters));
     }
     const changes = steps.some((s) => s._type === 'update' || s._type === 'effect' || isLoad(s)) && o.joined !== true;
     // the target's session statements: run by `establish` on a session established for it, else here
     if (o.established !== true) for (const statement of required(t.session, "its target's session")) await session.run(fromPlan(statement), []);
     const values = new Map<string, PlanValue>();
     const bound = (s: Sql): PlanValue[] => s.slots.map((slot) => {
-      // its payload's text from the statement's content, checked against its digest
-      if (slot.binding._type === 'payload') return payloadValue(required(s.content, "a payload slot's statement content"), required(slot.binding.digest, "a payload slot's digest"));
-      // a run's parameter, its value checked and converted (checkParameters): one value, or a typed null for none
-      const parameter = parameters.get(slot.parameter);
-      if (parameter !== undefined) {
-        if (parameter._type === 'many') throw new PlanRefusal(`'${slot.parameter}' binds one value, given a list`);
-        return parameter._type === 'one' ? parameter.value : null;
-      }
+      const given = givenValue(s, slot, parameters);
+      if (given !== undefined) return given;
       if (!values.has(slot.parameter)) throw new PlanRefusal(`'${slot.parameter}' is bound before any step gives it`);
       return values.get(slot.parameter)!;
     });
@@ -1049,18 +1133,24 @@ interface Keyed {
  * A keyed body written for `keys` (Java's PlanRunner.expand, the plan's one allowed edit at run, the charter's A3(a)):
  * the text outside its regions as it is; each region once per key (`lead` before the first copy, `separator` between
  * copies, the key's position at each counter; with no key `empty`, or the statement refused where it has none); each
- * slot inside a region bound in every copy, a key's cell to that key's text. A slot outside a region binds a declared
- * parameter, which a host's plan takes none of: refused by name.
+ * slot inside a region bound in every copy, a key's cell to that key's text, and any other to what is `given` for it.
  */
-export function expandKeyed(body: Sql & { readonly regions?: readonly Region[] }, keys: readonly (readonly string[])[]): { readonly statement: string; readonly params: PlanValue[] } {
+export function expandKeyed(body: Pick<Sql, 'statement' | 'slots'> & { readonly regions?: readonly Region[] }, keys: readonly (readonly string[])[],
+  given: (slot: Slot) => PlanValue | undefined = () => undefined): { readonly statement: string; readonly params: PlanValue[] } {
   const text = body.statement;
   let out = '';
   const params: PlanValue[] = [];
   let from = 0;
   let slot = 0;
+  const bind = (s: Slot, key?: readonly string[]): void => {
+    const { cell } = s.binding as { readonly cell?: number };
+    const value = s.binding._type === 'key' ? key?.[cell!] : given(s);
+    if (value === undefined) throw new PlanRefusal(s.binding._type === 'key' ? `a keys row has no cell ${cell}: the probe writes each key's text and names` : `'${s.parameter}' is bound, and nothing gives it a value`);
+    params.push(value);
+  };
   for (const r of body.regions ?? []) {
     out += text.slice(from, r.start);
-    if (slot < r.firstSlot) throw new PlanRefusal(`'${body.slots[slot]!.parameter}' is bound outside a per-key region: a host's plan binds no parameter`);
+    for (; slot < r.firstSlot; slot++) bind(body.slots[slot]!);
     if (keys.length === 0) {
       if (r.empty === null) throw new PlanRefusal('a dynamic pivot with no fixed column found no key: its relation has no column');
       out += r.empty;
@@ -1074,66 +1164,52 @@ export function expandKeyed(body: Sql & { readonly regions?: readonly Region[] }
           at = counter;
         }
         out += text.slice(at, r.end);
-        for (let s = r.firstSlot; s < r.firstSlot + r.slotCount; s++) {
-          const binding = body.slots[s]!.binding as { readonly _type: string; readonly cell?: number };
-          if (binding._type !== 'key') throw new PlanRefusal(`'${body.slots[s]!.parameter}' binds a ${binding._type} inside a per-key region: a host's plan binds a key's cell there alone`);
-          const cell = key[binding.cell!];
-          if (typeof cell !== 'string') throw new PlanRefusal(`a keys row's cell ${binding.cell} is ${String(cell)}: the probe writes each key's text and names`);
-          params.push(cell);
-        }
+        body.slots.slice(r.firstSlot, r.firstSlot + r.slotCount).forEach((s) => bind(s, key));
       });
     }
     slot = r.firstSlot + r.slotCount;
     from = r.end;
   }
-  if (slot < body.slots.length) throw new PlanRefusal(`'${body.slots[slot]!.parameter}' is bound outside a per-key region: a host's plan binds no parameter`);
+  body.slots.slice(slot).forEach((s) => bind(s));
   return { statement: out + text.slice(from), params };
 }
 
 /**
  * A KEYED RESULT run (Java's PlanRunner.keyedOn): the keys statement read (each row the key's text and each per-key
- * output's name), the body written for those keys and run, in one transaction where the plan asks a snapshot; its
- * answer the relation's columns in their own order -- the first `perKeyAt` fixed ones, every key's per-key ones, the
- * rest of the fixed ones -- as lite's JSON rows. A raw grid's keys (the columns its result reports) are a test body's,
- * refused by name.
+ * output's name), the body written for those keys and run, each by `run`; its answer the relation's columns in their own
+ * order -- the first `perKeyAt` fixed ones, every key's per-key ones, the rest of the fixed ones. A raw grid's keys (the
+ * columns its result reports) are a test body's, refused by name.
  */
-async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> {
+async function keyedRows(keyed: Keyed, run: (sql: Keyed['body'], keys: readonly (readonly string[])[]) => Promise<readonly (readonly unknown[])[]>): Promise<PlanRows> {
   if (keyed.keysOf !== 'ROWS') throw new PlanRefusal("a raw grid's keyed result (its keys the columns its result reports) is not run here: the planner runs it");
   const perKey = keyed.outputs.filter((o) => o._type === 'perKey').length;
-  const snapshot = keyed.snapshot !== 'NONE';
-  const read = async (): Promise<PlanRows> => {
-    if (keyed.keys.slots.length > 0) throw new PlanRefusal("a keys statement binding a value is not run here: a host's plan binds none");
-    const keys = (await session.run(fromPlan(keyed.keys.statement), [], keyed.keys.sites)).map((row) => row.slice(0, perKey + 1).map((cell) => {
-      if (typeof cell !== 'string') throw new PlanRefusal(`a keys row holds ${String(cell)}: the probe writes each key's text and names`);
-      return cell;
-    }));
-    const fixed = keyed.outputs.length - perKey;
-    const width = fixed + keys.length * perKey;
-    if (keyed.maxColumns !== null && width > keyed.maxColumns) {
-      throw new PlanRefusal(`a dynamic pivot of ${keys.length} keys answers ${width} columns, more than the database's ${keyed.maxColumns}`);
+  const keys = (await run(keyed.keys as Keyed['body'], [])).map((row) => row.slice(0, perKey + 1).map((cell) => {
+    if (typeof cell !== 'string') throw new PlanRefusal(`a keys row holds ${String(cell)}: the probe writes each key's text and names`);
+    return cell;
+  }));
+  const fixed = keyed.outputs.length - perKey;
+  const width = fixed + keys.length * perKey;
+  if (keyed.maxColumns !== null && width > keyed.maxColumns) {
+    throw new PlanRefusal(`a dynamic pivot of ${keys.length} keys answers ${width} columns, more than the database's ${keyed.maxColumns}`);
+  }
+  // the body's columns in its own order (its fixed ones first), then placed in the relation's
+  const answered: Column[] = keyed.outputs.filter((o) => o._type === 'fixed').map((o) => o.column);
+  keys.forEach((key) => {
+    for (const o of keyed.outputs) {
+      if (o._type === 'perKey') answered.push({ ...o.column, name: key[o.name!]! });
     }
-    // the body's columns in its own order (its fixed ones first), then placed in the relation's
-    const answered: Column[] = keyed.outputs.filter((o) => o._type === 'fixed').map((o) => o.column);
-    keys.forEach((key) => {
-      for (const o of keyed.outputs) {
-        if (o._type === 'perKey') answered.push({ ...o.column, name: key[o.name!]! });
-      }
-    });
-    const at = keyed.perKeyAt;
-    const place = answered.map((_c, i) => (i < at ? i : i < fixed ? i + (width - fixed) : i - (fixed - at)));
-    const inOrder: Column[] = new Array<Column>(width);
-    answered.forEach((c, i) => { inOrder[place[i]!] = c; });
-    const body = expandKeyed(keyed.body, keys);
-    // the copies' text raises the body's own sites: its regions copy its tokens
-    const rows = (await session.run(fromPlan(body.statement), body.params, keyed.body.sites)).map((row) => {
-      const placed = new Array<unknown>(width);
-      row.forEach((cell, i) => { placed[place[i]!] = cell; });
-      return placed;
-    });
-    return { columns: inOrder, rows };
-  };
-  // the keys and the body read in one snapshot where the plan asks one: the target's transaction (version 50)
-  return snapshot ? inTransaction(keyed.keys.target as Target, session.run, read) : read();
+  });
+  const at = keyed.perKeyAt;
+  const place = answered.map((_c, i) => (i < at ? i : i < fixed ? i + (width - fixed) : i - (fixed - at)));
+  const inOrder: Column[] = new Array<Column>(width);
+  answered.forEach((c, i) => { inOrder[place[i]!] = c; });
+  // the copies' text raises the body's own sites: its regions copy its tokens
+  const rows = (await run(keyed.body, keys)).map((row) => {
+    const placed = new Array<unknown>(width);
+    row.forEach((cell, i) => { placed[place[i]!] = cell; });
+    return placed;
+  });
+  return { columns: inOrder, rows };
 }
 
 /**

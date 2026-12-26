@@ -19,11 +19,11 @@ from legend_lite._planned import (
     NotPlanned,
     PlannedSql,
     Unframed,
-    _keyed_text,
     across_the_bridge,
     all_from_plan,
     connect,
     from_plan,
+    keyed_text,
     plan_from_answer,
     send,
 )
@@ -522,7 +522,7 @@ class TheAuthoredDoorIsNotPythonsTest(unittest.TestCase):
 
 class KeyedExpansionFixtureTest(unittest.TestCase):
     """THE KEYED EXPANSION'S ONE FIXTURE (the C final audit's H8, 2026-11-12; engine-client/test/fixtures/
-    keyed-expansion.json): the text Python's bridge holds a keyed statement to (_keyed_text) is the text Java's
+    keyed-expansion.json): the text Python's bridge holds a keyed statement to (keyed_text) is the text Java's
     PlanRunner.expand and the tab's expandKeyed write, case by case -- its text alone, the keys' cells being bound."""
 
     def test_each_case_is_written_as_the_other_runners_write_it(self):
@@ -533,7 +533,7 @@ class KeyedExpansionFixtureTest(unittest.TestCase):
         for case in cases:
             with self.subTest(case["name"]):
                 body = case["body"]
-                written = _keyed_text(body["statement"], tuple(body["regions"]), len(case["keys"]))
+                written = keyed_text(body["statement"], tuple(body["regions"]), len(case["keys"]))
                 self.assertEqual(written, case.get("statement"), "refused: no text" if "refused" in case else "")
 
 
@@ -1467,7 +1467,7 @@ class TheBridgeTest(unittest.TestCase):
             ).to_pylist()
         ]
         self.assertEqual(len(keys), 2, keys)
-        written = _keyed_text(body["statement"], tuple(body["regions"]), len(keys))
+        written = keyed_text(body["statement"], tuple(body["regions"]), len(keys))
         assert written is not None
         params = []
         for r in body["regions"]:
@@ -1483,7 +1483,7 @@ class TheBridgeTest(unittest.TestCase):
         # each year's total per city, the cities in the order the keys were read
         totals = {2000: {"NYC": 5, "LDN": 3}, 2011: {"NYC": 2}}
         self.assertEqual(sorted(rows), [(yr, *[totals[yr].get(key[0]) for key in keys]) for yr in (2000, 2011)])
-        again = _keyed_text(body["statement"], tuple(body["regions"]), len(keys))
+        again = keyed_text(body["statement"], tuple(body["regions"]), len(keys))
         assert again is not None
         for wrong in (
             written + " ",

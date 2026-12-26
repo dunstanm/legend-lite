@@ -1207,6 +1207,9 @@ final class ArchitectureTest {
             // deployment/plan, which plans a command and runs none; its reader makes each command, as the command line's
             "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values): query/plan answers a plan as a
+            // host with no driver of Java's takes it, each value named once; no plan that Java runs has that
+            "planner.HostPlans#of(com.legend.executionplan.ExecutionPlan)", "com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
             // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says of

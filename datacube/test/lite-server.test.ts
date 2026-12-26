@@ -84,11 +84,14 @@ describe("the planner's worker on legend-lite's server", () => {
 });
 
 describe("a grid's rows through lite's server", () => {
-  it('are asked by the query and its model; a refusal and a server that does not answer are said, with the SQL', async () => {
+  it('are asked by the query and its model; a refusal and a server that does not answer are said, with the SQL; and none are none', async () => {
     const asked: { url: string; body: Record<string, unknown> }[] = [];
+    // Arrow's stream of a whole number named n and no row
+    const empty = Buffer.from('/////wABAAAQAAAAAAAKAA4ADAAHAAgACgAAAAAAAAEQAAAABAAKAAwAAAAIAAQACgAAAAgAAAA8AAAAAQAAAAQAAACI////CAAAABQAAAAIAAAAUkVMQVRJT04AAAAADAAAAGxlZ2VuZC5zaGFwZQAAAAABAAAAGAAAAAAAEgAcAAgADwAXABgAAAAQAAQAEgAAACAAAAAUAAAAAAAAAUwAAAAAAAACUAAAAAEAAABuAAAAAQAAAAwAAAAIAAwACAAEAAgAAAAIAAAAEAAAAAcAAABJbnRlZ2VyAAsAAABsZWdlbmQudHlwZQAAAAAACAAMAAgABwAIAAAAAAAAAUAAAAAAAAAA/////wAAAAA=', 'base64');
     const answers = [
       () => new globalThis.Response('{"kind":"signIn","message":"alice was not handed on"}', { status: 403 }),
       () => { throw new TypeError('fetch failed'); },
+      () => new globalThis.Response(new Blob([empty, '{"end":"whole","rows":0}'])),
     ];
     const was = globalThis.fetch;
     globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -103,6 +106,8 @@ describe("a grid's rows through lite's server", () => {
         assert.rejects(rows.runner.host.planAndRun(lambda([], lit.integer(1)), 0), { name: 'QueryFailure', message, sql: 'SELECT 1' });
       await refused('alice was not handed on');
       await refused("lite's server at http://lite.example/api did not answer: fetch failed");
+      const { rows: found } = await rows.runner.host.planAndRun(lambda([], lit.integer(1)), 0);
+      assert.deepEqual([found.rowCount, found.columns.map((c) => [c.name, c.values.length])], [0, [['n', 0]]]);
       const [{ url, body }] = asked as [typeof asked[number]];
       assert.deepEqual([url, body['model'], body['runtime'], body['format']], ['http://lite.example/api/lite/v1/query/run', 'the model', 'p::OnServer', 'arrow']);
     } finally {
