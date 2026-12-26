@@ -39,11 +39,11 @@ input).
 |---|---|---:|---:|---:|---:|---:|
 | H2 ([functions](functions.md#h2), [aggregates](aggregates.md#h2)) | H2 | 82 | 90 | 50 | 20 | 40 |
 | Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 75 | 139 | 9 | 19 | 48 |
-| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 95 | 120 | 7 | 20 | 50 |
+| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 93 | 122 | 7 | 20 | 50 |
 | Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 131 | 6 | 19 | 51 |
 | BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 136 | 13 | 20 | 47 |
 | Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 101 | 113 | 8 | 20 | 48 |
-| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 147 | 74 | 0 | 21 | 56 |
+| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 146 | 75 | 0 | 21 | 56 |
 | ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 147 | 8 | 19 | 49 |
 | SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 154 | 8 | 20 | 50 |
 | MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 157 | 9 | 20 | 49 |
@@ -72,8 +72,8 @@ input).
 | `REM` | E | E | E | E | E | E | E | E | E | E | E | E· | S· |
 | `NEGATE` | S· | S· | S· | S· | E· | S· | S | S· | E· | E· | E· | E· | E· |
 | `ABS` | S | S | S | S | S | S | S | E | S | S | S | E· | E· |
-| `IS_NULL` | S | S | S | S | S | S | S | S | S | S | S | E· | E· |
-| `IS_NOT_NULL` | S | S | S | S | S | S | S | S | S | S | S | E· | E· |
+| `IS_NULL` | S | S | E | S | S | S | S | S | S | S | S | E· | E· |
+| `IS_NOT_NULL` | S | S | E | S | S | S | S | S | S | S | S | E· | E· |
 | `IN` | E | E | E | E | E | E | E | E | E | E | E | E· | E· |
 | `COALESCE` | S | E | E | E | E | S | S | S | E | E | E | E· | E· |
 | `NULLIF` | S· | S· | S· | S· | S· | S· | S· | S· | S· | S· | S· | E· | E· |
@@ -216,7 +216,7 @@ input).
 | `LIST_AVG` | R | E | E | E | E | E | S | E | E | E | E | E· | R |
 | `LIST_MEDIAN` | R | E | E | E | E | E | S | E | E | E | E | E· | R |
 | `LIST_MODE` | R | E | E | E | E | E | E | E | E | E | E | E· | R |
-| `LIST_SORT` | R | E | E | E | E | E | S | E | E | E | E | E· | R |
+| `LIST_SORT` | R | E | E | E | E | E | E | E | E | E | E | E· | R |
 | `LIST_SORT_DESC` | R | E | E | E | E | E | S | E | E | E | E | E· | R |
 | `LIST_TAIL` | R | E | E | E | E | E | E | E | E | E | E | E· | R |
 | `LIST_INIT` | R | E· | E· | E· | E· | E· | E· | E· | E· | E· | E· | E· | R |

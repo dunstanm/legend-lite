@@ -405,12 +405,12 @@ Database types planned with it: Postgres.
 | `REPEAT_VALUE` | emulated | `array_fill(…, ARRAY[CAST(… AS INTEGER)])` |  | 0 |
 | `LIST_BOOL_AND` | emulated | `overReduce: …bool_and()` | `via Postgres.listCall` | 0 |
 | `LIST_BOOL_OR` | emulated | `overReduce: …bool_or()` | `via Postgres.listCall` | 0 |
-| `IS_DISTINCT_FROM` | emulated | `nullSafe` |  | 7 |
+| `IS_DISTINCT_FROM` | emulated | `sameOrBothMissing` |  | 7 |
 | `ALL_DISTINCT` | emulated | `allDistinct` |  | 0 |
-| `NULL_SAFE_EQUAL` | emulated | `nullSafe` |  | 3 |
-| `NULL_SAFE_NOT_EQUAL` | emulated | `nullSafe` |  | 10 |
-| `SAME_IN_ORDER` | emulated | `nullSafe` |  | 0 |
-| `SAME_IN_ANY_ORDER` | emulated | `nullSafe` |  | 0 |
+| `NULL_SAFE_EQUAL` | emulated | `sameOrBothMissing` |  | 3 |
+| `NULL_SAFE_NOT_EQUAL` | emulated | `sameOrBothMissing` |  | 10 |
+| `SAME_IN_ORDER` | emulated | `sameOrBothMissing` |  | 0 |
+| `SAME_IN_ANY_ORDER` | emulated | `sameOrBothMissing` |  | 0 |
 | `STRFTIME` | emulated | `strftime` |  | 193 |
 | `STRPTIME` | refused | `to_timestamp(text, fmt) is lenient and zone-bound; not yet probed against the reference reached Postgres:` |  | 0 |
 | `PARSE_DATE` | emulated | `castAs: TIMESTAMP` |  | 4 |
@@ -458,8 +458,8 @@ Database types planned with it: Snowflake.
 | `REM` | emulated | `modTruncated` |  | 14 |
 | `NEGATE` | spelled | `an operator (negation)` |  | 0 |
 | `ABS` | spelled | `abs` |  | 65 |
-| `IS_NULL` | spelled | `an operator (isNullTest)` |  | 519 |
-| `IS_NOT_NULL` | spelled | `an operator (isNotNullTest)` |  | 89 |
+| `IS_NULL` | emulated | `… IS NULL` |  | 519 |
+| `IS_NOT_NULL` | emulated | `… IS NOT NULL` |  | 89 |
 | `IN` | emulated | `inArm` |  | 6 |
 | `COALESCE` | emulated | `by its operands: coalesce(, PARSE_JSON(…)TO_VARIANT(…)…) / …coalesce` |  | 552 |
 | `NULLIF` | spelled | `nullif` |  | 0 |
@@ -1434,7 +1434,7 @@ Database types planned with it: DuckDB.
 | `LIST_AVG` | spelled | `list_avg` | `via DuckDb.listCall` | 3 |
 | `LIST_MEDIAN` | spelled | `list_median` | `via DuckDb.listCall` | 6 |
 | `LIST_MODE` | emulated | `list_aggregate(…, 'mode')` | `via DuckDb.listCall` | 6 |
-| `LIST_SORT` | spelled | `list_sort` | `via DuckDb.listCall` | 15 |
+| `LIST_SORT` | emulated | `by its operands: list_sort(…, 'ASC', 'NULLS LAST') / …list_sort` | `via DuckDb.listCall` | 15 |
 | `LIST_SORT_DESC` | spelled | `list_reverse_sort` | `via DuckDb.listCall` | 5 |
 | `LIST_TAIL` | emulated | `…[2:]` | `via DuckDb.listCall` | 1 |
 | `LIST_INIT` | emulated | `…[:-2]` | `via DuckDb.listCall` | 0 |
