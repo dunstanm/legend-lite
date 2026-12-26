@@ -128,6 +128,8 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   pull request, with its test (`n_twostep.txt` in the record). (Corrected 2026-12-25: that pull request refuses it by
   name wherever a class mapped in Pure asks it, so there is no wrong answer there. The source's own query is fixed with
   the lists gathered through joins, a pull request of its own, since it needs no mapping to go wrong.)
+  (Amended 2026-12-26: the planner answers the source's own query right since
+  `2026-12-25-a-question-is-a-query-of-its-own.md` landed, so a table over the mapped class does too.)
 - The parts marked "not" in the table. Out of this design: XML (12 tests), units of measure (6), a model connection
   of objects (7). 58 more fail on something else: 48 outside model to model, 10 small ones inside it, each listed in
   the record.

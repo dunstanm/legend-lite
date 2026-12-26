@@ -4,6 +4,8 @@
 package com.legend.resolver;
 
 import com.legend.builtin.Pure;
+import com.legend.compiler.element.MilestoningStrategy;
+import com.legend.compiler.element.Temporal;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
@@ -82,10 +84,6 @@ final class SourceQueries {
     /** Objects of the class a set maps from, each seen through the set. {@code at}: the dates they are read at, which
      *  a dated property of theirs is read at where it names none. */
     record Mapped(TypedSpec base, ClassSources.PureSet set, List<TypedSpec> at) implements Val {
-        Mapped(TypedSpec base, ClassSources.PureSet set) {
-            this(base, set, List.of());
-        }
-
         /** {@code other} objects, seen as these are. */
         Mapped seen(TypedSpec other) {
             return new Mapped(other, set, at);
@@ -95,10 +93,11 @@ final class SourceQueries {
     /** What the variables of some code stand for. Where no query wrote the code ({@code ofAMapping}) its lambdas'
      *  parameters are named afresh, so that none is read as a variable of the query around it; {@code ofTheSource}, a
      *  class it reads is the source's own. */
-    private record Env(Map<String, Val> vars, boolean ofAMapping, boolean ofTheSource) {
+    record Env(Map<String, Val> vars, boolean ofAMapping, boolean ofTheSource) {
         static final Env QUERY = new Env(Map.of(), false, false);
+        /** A set's own extent. */
         static final Env SOURCE = new Env(Map.of(), true, true);
-        /** Code over the objects a mapping makes: a derived property's, a constraint's, an association's condition. */
+        /** The code of a mapping over the source's objects, which are given it. */
         static final Env MAPPING = new Env(Map.of(), true, false);
 
         Env with(String name, Val value) {
@@ -403,7 +402,7 @@ final class SourceQueries {
             return new Plain(c.withChildren(args));
         }
         String name = c.callee().qualifiedName();
-        if (name.equals(Pure.LEGACY_LOCAL_PROPERTY_FQN) && c.args().size() == 2
+        if (Pure.AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY.contains(id) && c.args().size() == 2
                 && c.args().get(1) instanceof com.legend.compiler.spec.typed.TypedCString local) {
             return read(m, local.value());
         }
@@ -499,13 +498,13 @@ final class SourceQueries {
     /** {@code e}, a line of {@code set}, of the source's {@code object}: objects it gives another set are seen through
      *  that. */
     private Val line(TypedSpec e, ClassSources.PureSet set, TypedSpec object) {
-        Env env = new Env(Map.of(set.srcVar(), new Plain(object)), true, false);
+        Env env = Env.MAPPING.with(set.srcVar(), new Plain(object));
         return Pipelines.unwrapToOne(e) instanceof TypedNewInstanceCast cast
                 && !(cast.source() instanceof TypedNewInstance)
                 ? given(plain(cast.source(), env), cast, set.mappingFqn()) : eval(e, env);
     }
 
-    /** {@code values}, the source's, given to the set or the union that maps {@code cast}'s class: seen through it. */
+    /** {@code values}, the source's, given to the set that maps {@code cast}'s class: seen through it. */
     private Val given(TypedSpec values, TypedNewInstanceCast cast, String mapping) {
         ClassSources.PureSet to = sources.pureSet(mapping, cast.classFqn(), cast.targetSetId());
         Type.ClassType of = Type.asClassType(values.info().type()) instanceof Type.ClassType c ? c : null;
@@ -581,7 +580,7 @@ final class SourceQueries {
         }
         TypedSpec extent = set.extent();
         mappings.add(mapping);
-        boolean datedClass = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), g.classFqn()) != null;
+        boolean datedClass = datesOf(g.classFqn()) != null;
         if (!g.milestoning().isEmpty() || g.versionSweep() || g.forEachDate()) {
             extent = dated(extent, g);
         } else if (!datedClass) {
@@ -595,7 +594,7 @@ final class SourceQueries {
     private TypedSpec everyVersion(TypedSpec extent) {
         return switch (extent) {
             case TypedGetAll s when s.milestoning().isEmpty() && !s.versionSweep() && !s.forEachDate()
-                    && com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), s.classFqn()) != null ->
+                    && datesOf(s.classFqn()) != null ->
                     new TypedGetAll(s.classFqn(), List.of(), true, false, s.info(), s.setId());
             case TypedFilter f -> new TypedFilter(everyVersion(f.source()), f.predicate(), f.info(), f.stamp());
             default -> extent;
@@ -607,11 +606,11 @@ final class SourceQueries {
     private TypedSpec dated(TypedSpec extent, TypedGetAll g) {
         return switch (extent) {
             case TypedGetAll s -> {
-                var kept = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), s.classFqn());
+                var kept = datesOf(s.classFqn());
                 if (kept == null) {
                     yield s;
                 }
-                if (kept != com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), g.classFqn())) {
+                if (kept != datesOf(g.classFqn())) {
                     throw new Cannot("a source that keeps other dates than its class");
                 }
                 yield new TypedGetAll(s.classFqn(), g.milestoning(), g.versionSweep(), g.forEachDate(), s.info(),
@@ -639,8 +638,8 @@ final class SourceQueries {
         if (of == from || !(of instanceof TypedVariable v) || !v.name().equals(set.srcVar())) {
             throw new Cannot("a dated read of a property that is not the source's own, passed on");
         }
-        if (com.legend.compiler.element.Temporal.strategyOf(sources.ctx(),
-                ((Type.ClassType) java.util.Objects.requireNonNull(Type.asClassType(from.info().type()))).fqn()) == null) {
+        Type.ClassType source = (Type.ClassType) java.util.Objects.requireNonNull(Type.asClassType(from.info().type()));
+        if (datesOf(source.fqn()) == null) {
             throw new NotHere();
         }
         String named = from instanceof TypedPropertyAccess pa ? pa.property() : ((TypedMilestonedAccess) from).property();
@@ -679,16 +678,16 @@ final class SourceQueries {
         if (p == null || !(Type.asClassType(p.type()) instanceof Type.ClassType c)) {
             return List.of();
         }
-        var target = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), c.fqn());
-        var own = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), set.classFqn());
+        var target = datesOf(c.fqn());
+        var own = datesOf(set.classFqn());
         if (target == null || own == null) {
             return List.of();
         }
         if (target == own) {
             return at;
         }
-        if (own == com.legend.compiler.element.MilestoningStrategy.BITEMPORAL && at.size() == 2) {
-            return List.of(at.get(target == com.legend.compiler.element.MilestoningStrategy.PROCESSING ? 0 : 1));
+        if (own == MilestoningStrategy.BITEMPORAL && at.size() == 2) {
+            return List.of(at.get(target == MilestoningStrategy.PROCESSING ? 0 : 1));
         }
         return List.of();
     }
@@ -704,6 +703,11 @@ final class SourceQueries {
         return of instanceof TypedVariable v && v.name().equals(set.srcVar());
     }
 
+    /** Which dates the objects of a class keep; null where none. */
+    private @com.legend.base.Nullable MilestoningStrategy datesOf(String classFqn) {
+        return Temporal.strategyOf(sources.ctx(), classFqn);
+    }
+
     private static boolean generatedDate(String property) {
         return property.equals("businessDate") || property.equals("processingDate");
     }
@@ -711,11 +715,11 @@ final class SourceQueries {
     /** The date {@code property}, one a dated class has of itself, is for the objects {@code m}; null where it is
      *  not such a property of theirs. */
     private @com.legend.base.Nullable TypedSpec ownDate(Mapped m, String property, ExprType info) {
-        var own = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), m.set().classFqn());
+        var own = datesOf(m.set().classFqn());
         if (!generatedDate(property) || own == null || m.set().ctor().properties().containsKey(property)) {
             return null;
         }
-        if (com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), m.set().from().fqn()) == own) {
+        if (datesOf(m.set().from().fqn()) == own) {
             return new TypedPropertyAccess(m.base(), property, through(m.base(), info));
         }
         if (m.at().isEmpty()) {
@@ -723,7 +727,7 @@ final class SourceQueries {
         }
         boolean processing = property.equals("processingDate");
         return m.at().size() == 2 ? m.at().get(processing ? 0 : 1)
-                : processing == (own == com.legend.compiler.element.MilestoningStrategy.PROCESSING) ? m.at().get(0)
+                : processing == (own == MilestoningStrategy.PROCESSING) ? m.at().get(0)
                 : null;
     }
 

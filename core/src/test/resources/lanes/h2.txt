@@ -379,4 +379,8 @@ WorkedAnswersTest#answers[#1066]	measured 2026-12-26 (a new test): cuts: Z/order
 WorkedAnswersTest#answers[#1067]	measured 2026-12-26 (a new test): cuts: Z/order.text-after-a-list answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
 WorkedAnswersTest#answers[#1068]	measured 2026-12-26 (a new test): cuts: Z/order.cut-twice answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, whe
 WorkedAnswersTest#answers[#1070]	measured 2026-12-26 (a new test): cuts: Z/order.not-asked answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, whe
+WorkedAnswersTest#answers[#1177]	measured 2026-12-26 (a new test): mapped-more: V/distinct_vals answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.
+WorkedAnswersTest#answers[#1239]	measured 2026-12-26 (a new test): mapped-computed: A/ts_each answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a l
+WorkedAnswersTest#answers[#1338]	measured 2026-12-26 (a new test): mapped-computed-lists: T/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without 
+WorkedAnswersTest#answers[#1344]	measured 2026-12-26 (a new test): mapped-computed-lists: T/p_d8 answers [1, r~] [1, r~] [1, z] [1, z] [2, z] [2, z] [2, z] [3, r~] [3, r~] [3, z] [3, z] [
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

@@ -3921,8 +3921,26 @@ public final class StoreResolver {
         return cs.bindings().entrySet().stream()
                 .filter(b -> ctx.findProperty(classFqn, b.getKey()).isPresent()
                         && (Pipelines.unwrapToOne(b.getValue()) instanceof com.legend.compiler.spec.typed.TypedNewInstance
-                                || com.legend.compiler.spec.typed.TypedRefusal.in(List.of(b.getValue())).isEmpty()))
+                                || com.legend.compiler.spec.typed.TypedRefusal.in(List.of(b.getValue())).isEmpty()
+                                || readByAQuery(classFqn, b.getKey(), c)))
                 .map(Map.Entry::getKey).toList();
+    }
+
+    /** Whether a query reads {@code property} of {@code classFqn}, whose set's composition refuses it: one that answers
+     *  values asks its line of the source ({@link SourceQueries}). */
+    private boolean readByAQuery(String classFqn, String property, Context c) {
+        var many = com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY;
+        TypedGetAll all = new TypedGetAll(classFqn, List.of(),
+                com.legend.compiler.element.Temporal.strategyOf(ctx, classFqn) != null, false,
+                new ExprType(new Type.ClassType(classFqn), many), null);
+        ExprType values = new ExprType(ctx.findProperty(classFqn, property).orElseThrow().type(), many);
+        try {
+            nested().resolve(List.of(new TypedPropertyAccess(all, property, values)), c.runtimeFqn(),
+                    c.explicitMapping());
+            return true;
+        } catch (NotImplementedException | MappingResolutionException refused) {
+            return false;
+        }
     }
 
     private String dispatch(Context context, String classFqn) {
