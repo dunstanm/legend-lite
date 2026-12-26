@@ -395,4 +395,49 @@ class MaterializedViewTest {
         RuntimeException e = assertThrows(RuntimeException.class, () -> sql("|#>{m::Landed.BY_SECTOR}#"));
         assertTrue(String.valueOf(e.getMessage()).contains("unknown table 'BY_SECTOR'"), e.getMessage());
     }
+
+    /** No mapping maps a view: one whose table is a view is refused when the model is loaded, however it reaches it,
+     *  so the typing of a mapping's sets reads tables and stores' own views alone. */
+    @Test
+    void aMappingOntoAViewIsRefusedAtLoad() {
+        refusedAtLoad("", "~mainTable [m::Mapped] DESK.BUSY  name: [m::Mapped] DESK.BUSY.SYMBOL",
+                "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("", "name: [m::Mapped] DESK.BUSY.SYMBOL", "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("Join Busy(DESKS.SYMBOL = DESK.BUSY.SYMBOL)",
+                "~mainTable [m::Mapped] DESKS  name: [m::Mapped]@Busy | DESK.BUSY.SYMBOL",
+                "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("View OF_BUSY (NAME: DESK.BUSY.SYMBOL)",
+                "~mainTable [m::Mapped] OF_BUSY  name: [m::Mapped] OF_BUSY.NAME",
+                "The table 'BUSY' can't be found in the schema 'DESK'");
+        assertEquals(List.of(), Compiler.compileErrors(
+                mapped("", "~mainTable [m::Mapped] DESKS  name: [m::Mapped] DESKS.SYMBOL")));
+    }
+
+    private static void refusedAtLoad(String store, String set, String words) {
+        List<String> errors = Compiler.compileErrors(mapped(store, set));
+        assertEquals(1, errors.size(), set + ": " + errors);
+        assertTrue(errors.get(0).contains(words), set + ": " + errors);
+    }
+
+    /** A class mapped by {@code set} from a store of the ingests' datasets, of its own table and of {@code store}. */
+    private static String mapped(String store, String set) {
+        return MODEL + """
+
+                ###Relational
+                Database m::Mapped
+                (
+                  include Ingest m::Feed
+                  include Ingest m::Ref
+                  include Ingest m::Views
+                  Table DESKS (SYMBOL VARCHAR(12) PRIMARY KEY)
+                  %s
+                )
+
+                ###Pure
+                Class m::Symbol { name: String[1]; }
+
+                ###Mapping
+                Mapping m::M ( *m::Symbol: Relational { %s } )
+                """.formatted(store, set);
+    }
 }

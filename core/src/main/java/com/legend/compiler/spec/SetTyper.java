@@ -26,8 +26,7 @@ import java.util.Optional;
 
 /**
  * A set's nodes ({@link SetNode}) typed as the nodes they are: each rule here makes what the general typing of the
- * node's Pure makes, from the node's operands typed, with no name resolved and no overload searched. A node no rule
- * here types yet is typed as the Pure it is written as.
+ * node's Pure makes, from the node's operands typed, with no name resolved and no overload searched.
  */
 final class SetTyper {
 
@@ -192,9 +191,9 @@ final class SetTyper {
                         || n == 3 && !(parameters.get(1) instanceof SetNode.Text)) {
                     yield null;
                 }
-                TableReferenceChecker.Named named = TableReferenceChecker.named(database.fullPath(),
-                        n == 3 ? ((SetNode.Text) parameters.get(1)).value() : null, table.value());
-                yield t.tableReference(named);
+                // a table or a relational view: the model's load refuses an ingest's materialized view here
+                yield TableReferenceChecker.check(t, TableReferenceChecker.named(database.fullPath(),
+                        n == 3 ? ((SetNode.Text) parameters.get(1)).value() : null, table.value()));
             }
             case IF -> {
                 // if(condition, |then, |else): each branch a function of no parameter

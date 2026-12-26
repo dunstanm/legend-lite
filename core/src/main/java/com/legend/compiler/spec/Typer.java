@@ -136,11 +136,7 @@ final class Typer {
     /** A table reference typed: a table's, or a relational view's, by its checker; an ingest's materialized view's here,
      *  where its function is typed, since the model keeps no table for one ({@link ViewReads}). */
     private TypedSpec tableReference(AppliedFunction af) {
-        return tableReference(TableReferenceChecker.named(af));
-    }
-
-    /** A read of the table, of the relational view or of an ingest's materialized view that {@code named} names. */
-    TypedSpec tableReference(TableReferenceChecker.Named named) {
+        TableReferenceChecker.Named named = TableReferenceChecker.named(af);
         com.legend.model.IngestDefinition.View view = TableReferenceChecker.view(ctx, named);
         if (view == null) {
             return TableReferenceChecker.check(this, named);
