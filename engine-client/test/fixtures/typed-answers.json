@@ -1,0 +1,108 @@
+{
+ "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked.",
+ "model": "###Relational\nDatabase values::DB ( )\n###Connection\nRelationalDatabaseConnection values::On { store: values::DB; {CONNECTION} }\n###Mapping\nMapping values::None ( )\n###Runtime\nRuntime values::RT { mappings: [ values::None ]; connections: [ values::DB: [ db: values::On ] ]; }\n",
+ "runtime": "values::RT",
+ "cases": [
+  {
+   "name": "each type, and a row with none of them",
+   "query": "|#TDS\n  id:Integer, whole:Integer, float:Float, text:String, yes:Boolean, day:StrictDate, at:DateTime\n  1, 42, 0.1, 'a, b', true, 2019-03-27, 2021-01-28T22:09:37\n  2, null, null, null, null, null, null\n#->extend(~[decimal: r|if($r.id == 1, |12.50D, |[])])->sort(~id->ascending())",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["whole", "Integer"], ["float", "Float"], ["text", "String"], ["yes", "Boolean"], ["day", "StrictDate"], ["at", "DateTime"], ["decimal", "Decimal"]],
+   "rows": [
+    ["1", "42", "0.1", "a, b", "true", "2019-03-27", "2021-01-28T22:09:37", "12.50"],
+    ["2", null, null, null, null, null, null, null]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "whole", "type": "fixed", "scale": 0}, {"name": "float", "type": "real", "scale": null}, {"name": "text", "type": "text", "scale": null}, {"name": "yes", "type": "boolean", "scale": null}, {"name": "day", "type": "date", "scale": null}, {"name": "at", "type": "timestamp_ntz", "scale": 9}, {"name": "decimal", "type": "fixed", "scale": 2}],
+    "data": [
+     ["1", "42", "0.10000000000000001", "a, b", "true", "17982", "1611871777.000000000", "12.50"],
+     ["2", null, null, null, null, null, null, null]
+    ]
+   }
+  },
+  {
+   "name": "the values that are easily lost",
+   "query": "|#TDS\n  id:Integer\n  1\n#->extend(~[past: r|9007199254740993, most: r|9223372036854775807, least: r|-9223372036854775807, digits: r|12345678901234567.890100D, below: r|-0.000001D,\n  whole: r|3.0, third: r|1.0 / 3.0, tiny: r|1.5e-10, vast: r|1.0e300, nan: r|'NaN'->parseFloat(), up: r|'Infinity'->parseFloat(), down: r|'-Infinity'->parseFloat(),\n  text: r|'it\\'s \\\\ é 漢 😀 \\n\\t \"q\"', empty: r|'', no: r|false, old: r|%0045-03-15, last: r|%9999-12-31, before: r|%1969-12-31T23:59:59.999999,\n  long: r|%0001-01-01T00:00:00.000001, time: r|%10:09:37.123456, midnight: r|%00:00:00])",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["past", "Integer"], ["most", "Integer"], ["least", "Integer"], ["digits", "Decimal"], ["below", "Decimal"], ["whole", "Float"], ["third", "Float"], ["tiny", "Float"], ["vast", "Float"], ["nan", "Float"], ["up", "Float"], ["down", "Float"], ["text", "String"], ["empty", "String"], ["no", "Boolean"], ["old", "StrictDate"], ["last", "StrictDate"], ["before", "DateTime"], ["long", "DateTime"], ["time", "StrictTime"], ["midnight", "StrictTime"]],
+   "rows": [
+    ["1", "9007199254740993", "9223372036854775807", "-9223372036854775807", "12345678901234567.890100", "-0.000001", "3.0", "0.3333333333333333", "1.5e-10", "1.0e300", "NaN", "Infinity", "-Infinity", "it's \\ é 漢 😀 \n\t \"q\"", "", "false", "0045-03-15", "9999-12-31", "1969-12-31T23:59:59.999999", "0001-01-01T00:00:00.000001", "10:09:37.123456", "00:00:00"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "past", "type": "fixed", "scale": 0}, {"name": "most", "type": "fixed", "scale": 0}, {"name": "least", "type": "fixed", "scale": 0}, {"name": "digits", "type": "fixed", "scale": 6}, {"name": "below", "type": "fixed", "scale": 6}, {"name": "whole", "type": "real", "scale": null}, {"name": "third", "type": "real", "scale": null}, {"name": "tiny", "type": "real", "scale": null}, {"name": "vast", "type": "real", "scale": null}, {"name": "nan", "type": "real", "scale": null}, {"name": "up", "type": "real", "scale": null}, {"name": "down", "type": "real", "scale": null}, {"name": "text", "type": "text", "scale": null}, {"name": "empty", "type": "text", "scale": null}, {"name": "no", "type": "boolean", "scale": null}, {"name": "old", "type": "date", "scale": null}, {"name": "last", "type": "date", "scale": null}, {"name": "before", "type": "timestamp_ntz", "scale": 9}, {"name": "long", "type": "timestamp_ntz", "scale": 9}, {"name": "time", "type": "time", "scale": 9}, {"name": "midnight", "type": "time", "scale": 9}],
+    "data": [
+     ["1", "9007199254740993", "9223372036854775807", "-9223372036854775807", "12345678901234567.890100", "-0.000001", "3", "0.33333333333333331", "1.5e-10", "1.0000000000000001e+300", "NaN", "inf", "-inf", "it's \\ é 漢 😀 \n\t \"q\"", "", "false", "-703018", "2932896", "-0.000001000", "-62135596799.999999000", "36577.123456000", "0.000000000"]
+    ]
+   }
+  },
+  {
+   "name": "documents, their numbers and nulls as they are",
+   "query": "|#TDS\n  id:Integer, document:meta::pure::metamodel::variant::Variant\n  1, '{\"b\":1,\"a\":[1.5,null,\"x y\"],\"n\":9007199254740993}'\n  2, 'null'\n  3, '[]'\n#->sort(~id->ascending())",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["document", "meta::pure::metamodel::variant::Variant"]],
+   "rows": [
+    ["1", "{\"b\":1,\"a\":[1.5,null,\"x y\"],\"n\":9007199254740993}"],
+    ["2", "null"],
+    ["3", "[]"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "document", "type": "variant", "scale": null}],
+    "data": [
+     ["1", "{\"a\":[1.5,null,\"x y\"],\"b\":1,\"n\":9007199254740993}"],
+     ["2", "null"],
+     ["3", "[]"]
+    ]
+   }
+  },
+  {
+   "name": "whole numbers summed stay whole",
+   "query": "|#TDS\n  n:Integer\n  9007199254740992\n  1\n  4\n#->groupBy(~[], ~[total: r|$r.n : y|$y->sum(), rows: r|$r.n : y|$y->count()])",
+   "shape": "RELATION",
+   "columns": [["total", "Integer"], ["rows", "Integer"]],
+   "rows": [
+    ["9007199254740997", "3"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "total", "type": "fixed", "scale": 0}, {"name": "rows", "type": "fixed", "scale": 0}],
+    "data": [
+     ["9007199254740997", "3"]
+    ]
+   }
+  },
+  {
+   "name": "a value alone",
+   "query": "|9007199254740992 + 1",
+   "shape": "VALUE",
+   "columns": [["value", "Integer"]],
+   "rows": [
+    ["9007199254740993"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "value", "type": "fixed", "scale": 0}],
+    "data": [
+     ["9007199254740993"]
+    ]
+   }
+  },
+  {
+   "name": "a text that the plan holds itself",
+   "query": "|'say \"hi\"'",
+   "shape": "VALUE",
+   "columns": [["value", "String"]],
+   "rows": [
+    ["say \"hi\""]
+   ],
+   "snowflake": null
+  },
+  {
+   "name": "a truth that the plan holds itself",
+   "query": "|true",
+   "shape": "VALUE",
+   "columns": [["value", "Boolean"]],
+   "rows": [
+    ["true"]
+   ],
+   "snowflake": null
+  }
+ ]
+}

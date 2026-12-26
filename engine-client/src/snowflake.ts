@@ -1,0 +1,215 @@
+// SNOWFLAKE'S SQL API, BY WHICH A PAGE RUNS A PLAN ON AN ACCOUNT (docs/designs/2026-12-26-query-from-anywhere.md): the plan's
+// statements sent whole by the person signed in there, asked after until they have ended or are stopped, and the last one's
+// answer read part by part, each value by the type Snowflake gives its column. One request, since what a plan sets or makes
+// for its session lives as long as that request. A run module: it is handed a plan and asks no planner.
+
+import type { WholePlan, WholeStatement } from './plan-runner.ts';
+import { failure } from './raised.ts';
+import type { Scalar } from './result.ts';
+import { sending } from './run-frame.ts';
+import { dayText, exactInteger, timestampText, timeText } from './values.ts';
+
+/** A token a person is signed in to Snowflake with, and its kind as Snowflake names it. */
+export interface SnowflakeToken {
+  readonly token: string;
+  readonly kind: 'OAUTH' | 'KEYPAIR_JWT' | 'PROGRAMMATIC_ACCESS_TOKEN';
+}
+
+/** A person's Snowflake: their token, asked for at each request, since one ends; and what sends the requests, the page's own
+ *  `fetch` unless said. */
+export interface SnowflakePerson {
+  signIn(): Promise<SnowflakeToken>;
+  readonly fetch?: typeof globalThis.fetch;
+}
+
+/** An account as the model's connection names it (ConnectionSpecification.Snowflake). */
+interface Account {
+  readonly accountName: string; readonly region?: string; readonly cloudType?: string; readonly accountType?: string; readonly organization?: string;
+  readonly databaseName: string; readonly warehouseName: string; readonly role?: string;
+}
+
+/** What Snowflake's SQL API says of a request: what it answers, or why not. */
+interface Said {
+  readonly message: string;
+  readonly code?: string;
+  readonly statementHandle?: string;
+  readonly statementHandles?: readonly string[];
+  readonly data?: readonly (readonly (string | null)[])[];
+  readonly resultSetMetaData?: { readonly rowType: readonly SnowflakeColumn[]; readonly partitionInfo: readonly unknown[] };
+}
+
+/** An answer's column as Snowflake describes it: its type, and the digits after a number's point. */
+export interface SnowflakeColumn { readonly name: string; readonly type: string; readonly scale: number | null }
+
+/** The code of a statement that ended because it was asked to. */
+const STOPPED = '000604';
+
+/** The rows that `plan` answers, a part at a time as Snowflake hands them over, each cell as a page has a value (values.ts).
+ *  Stopped by `signal`, it has Snowflake stop what runs, and is answered as ever where that had ended by then. `lost` words
+ *  its failure where how it ended cannot be learnt. */
+export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost: (why: string, cause?: unknown) => Error,
+  signal?: AbortSignal): AsyncGenerator<Scalar[][]> {
+  const account = plan.connection.specification as Account;
+  const api = `https://${address(plan.connection.name, account)}/api/v2/statements`;
+  const fetch = on.fetch ?? globalThis.fetch;
+  // whether Snowflake may have it: it then runs whether it is asked after or not
+  let sent = false;
+  const ask = async (method: 'GET' | 'POST', path: string, body?: object): Promise<{ readonly status: number; readonly said: Said }> => {
+    try {
+      const { token, kind } = await on.signIn();
+      sent = true;
+      // the person's token goes to the account's address alone
+      const answer = await fetch(api + path, { method, redirect: 'error',
+        headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: answer.status, said: { message: `Snowflake answered ${answer.status}`, ...inJson(await answer.text()) } };
+    } catch (e) {
+      throw sent ? lost(e instanceof Error ? e.message : String(e), e) : e;
+    }
+  };
+  signal?.throwIfAborted();
+  sending("Snowflake's SQL API");
+  const taken = await ask('POST', '?async=true', { statement: together(plan.statements), database: named(account.databaseName),
+    warehouse: named(account.warehouseName), ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0' } });
+  if (taken.status >= 500) throw lost(taken.said.message);
+  if (taken.status >= 300) throw refused(taken.said.message, plan.statements);
+
+  // the person's stop, until Snowflake has taken it
+  let stop = signal;
+  const ended = async (handle: string | undefined, part = ''): Promise<Said> => {
+    if (handle === undefined) throw lost('Snowflake named no statement to ask after');
+    // each wait a fifth of the time it has then taken
+    for (let wait = 100; ; wait = Math.min(wait * 1.25, 5000)) {
+      const { status, said } = await ask('GET', `/${handle}${part}`);
+      if (status === 200) return said;
+      if (status === 422 || status === 408) {
+        if (said.code === STOPPED) signal?.throwIfAborted();
+        throw refused(said.message, plan.statements);
+      }
+      // 429 is not done yet either: it was asked too often
+      if (status !== 202 && status !== 429) throw lost(said.message);
+      await rest(wait, stop);
+      if (stop?.aborted) {
+        const asked = await ask('POST', `/${handle}/cancel`, {});
+        if (asked.status < 300) stop = undefined;
+        // turned away: asked again, unless it has ended by then
+        else await rest(wait, undefined);
+      }
+    }
+  };
+  const last = (await ended(taken.said.statementHandle)).statementHandles?.at(-1);
+  const first = await ended(last);
+  const described = first.resultSetMetaData;
+  const read = described?.rowType.map(readerOf);
+  const rows = ({ data }: Said): Scalar[][] => {
+    if (data === undefined || read === undefined) throw lost('Snowflake said that it has ended, and answered no rows');
+    return data.map((row) => row.map((text, i) => (text === null ? null : read[i]!(text))));
+  };
+  yield rows(first);
+  for (let part = 1; part < described!.partitionInfo.length; part++) {
+    signal?.throwIfAborted();
+    yield rows(await ended(last, `?partition=${part}`));
+  }
+}
+
+/** An answer's JSON; none where it is a page of whatever stands before Snowflake. */
+function inJson(text: string): Partial<Said> {
+  try {
+    return JSON.parse(text) as Partial<Said>;
+  } catch {
+    return {};
+  }
+}
+
+/** The statements as the one text a request takes. */
+function together(statements: readonly WholeStatement[]): string {
+  return statements.map((s) => s.sql).join('\n;\n');
+}
+
+/** A request's failure: Snowflake's own words of the statement that failed, without those of its splitter around them,
+ *  which name the line of the text it begins on; a raise of lite's by that statement's own sites. */
+function refused(message: string, statements: readonly WholeStatement[]): Error {
+  const [, line, words] = /^JavaScript execution error: .*? \(at line (\d+), position \d+\)\.\n(.*) in SYSTEM\$MULTISTMT at '/s.exec(message) ?? [];
+  let begins = 1;
+  const failed = statements.find((s) => {
+    const here = begins === Number(line);
+    begins += s.sql.split('\n').length + 1;
+    return here;
+  });
+  return failure(words ?? message, failed?.sql ?? together(statements), {}, failed?.sites ?? []);
+}
+
+/** Some milliseconds, fewer where `signal` ends them. */
+function rest(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((done) => {
+    const end = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', end);
+      done();
+    };
+    const timer = setTimeout(end, signal?.aborted ? 0 : ms);
+    signal?.addEventListener('abort', end);
+  });
+}
+
+/** The account's own address, its parts put together as Java's runner puts them (exec.SnowflakeConnector). The person's
+ *  token goes there, so each part is a name and nothing that would make it another site's. */
+function address(connection: string, a: Account): string {
+  if (a.accountType !== undefined && a.accountType !== 'VPS' && a.accountType !== 'MultiTenant') {
+    throw new Error(`connection '${connection}' names the account type ${a.accountType}: Snowflake's are VPS and MultiTenant`);
+  }
+  const parts = a.accountType === 'VPS' ? [a.accountName, a.organization, a.region, a.cloudType, 'privatelink']
+    : a.accountType === 'MultiTenant' ? [a.accountName, a.region, 'privatelink'] : [a.accountName, a.region, a.cloudType];
+  const said = parts.filter((p) => p !== undefined);
+  const other = said.find((p) => !/^[\w-]+(\.[\w-]+)*$/.test(p));
+  if (other !== undefined) throw new Error(`'${other}' is no part of a Snowflake account's address`);
+  return [...said, 'snowflakecomputing.com'].join('.');
+}
+
+/** A name as the model writes it, which the API takes in its own case alone: in capitals unless in quotes, as Snowflake reads
+ *  one everywhere else. */
+function named(name: string): string {
+  return /^".*"$/s.test(name) ? name.slice(1, -1).replaceAll('""', '"') : name.toUpperCase();
+}
+
+const BOOLEANS = new Map([['true', true], ['1', true], ['false', false], ['0', false]]);
+
+/** How a column's values are read, which the API writes each as a text by the column's own type. */
+function readerOf({ type, scale }: SnowflakeColumn): (text: string) => Scalar {
+  const read = READ[type.toLowerCase()];
+  if (read === undefined) throw new Error(`Snowflake answers a ${type}, which a page does not read`);
+  return read(scale);
+}
+
+const asWritten = (text: string): string => text;
+const instant = (text: string): string => timestampText(micros(text));
+
+const READ: Readonly<Record<string, (scale: number | null) => (text: string) => Scalar>> = {
+  // a whole number where its column has no digits after the point, as DuckDB's decimals are read
+  fixed: (scale) => (scale === 0 ? (text) => exactInteger(BigInt(text)) : asWritten),
+  real: () => (text) => (text === 'inf' ? Infinity : text === '-inf' ? -Infinity : Number(text)),
+  // a word where a query answers it, a digit where a script does
+  boolean: () => (text) => BOOLEANS.get(text) ?? unread(text, 'Boolean'),
+  text: () => asWritten,
+  date: () => (text) => dayText(Number(text)),
+  time: () => (text) => timeText(micros(text)),
+  timestamp_ntz: () => instant,
+  timestamp_ltz: () => instant,
+  // the instant, then its zone's minutes
+  timestamp_tz: () => (text) => instant(text.split(' ')[0]!),
+  variant: () => asWritten,
+  object: () => asWritten,
+  array: () => asWritten,
+};
+
+/** A count of seconds and its fraction, as the API writes a time and a date-time, in microseconds: any digits past those
+ *  dropped, before 1970 too. */
+function micros(text: string): bigint {
+  const [, sign, seconds, fraction = ''] = /^(-?)(\d+)(?:\.(\d{1,9}))?$/.exec(text) ?? unread(text, 'time');
+  const nanos = BigInt(`${sign}${seconds}${fraction.padEnd(9, '0')}`);
+  return (nanos - ((nanos % 1000n) + 1000n) % 1000n) / 1000n;
+}
+
+function unread(text: string, what: string): never {
+  throw new Error(`Snowflake answered '${text}' for a ${what}`);
+}

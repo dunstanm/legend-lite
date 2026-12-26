@@ -15,6 +15,7 @@ import { liteServer } from '../../query-store/test/lite-server.ts';
 import { parseExact } from '../src/values.ts';
 import { liteError, LiteRefusal, type LiteErrorKind } from '../src/lite-error.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
+import { cases, holds, modelOn, runtime } from './typed-answers.ts';
 
 const server = liteServer();
 
@@ -211,6 +212,15 @@ RelationalDatabaseConnection late::Conn { store: late::DB; type: H2; specificati
 ###Runtime
 Runtime late::RT { mappings: []; connections: [ late::DB: [ db: late::Conn ] ]; }
 `;
+
+describe('query/run through the TS client, on the values that every runner answers alike', () => {
+  for (const its of cases) {
+    it(`answers ${its.name}`, async () => {
+      const lite = new LiteServer(server.api());
+      holds(its, await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse(its.query), runtime));
+    });
+  }
+});
 
 describe('deployment/link through the TS client', () => {
   it('is refused by name on a server that was told of nowhere to send a file', async () => {

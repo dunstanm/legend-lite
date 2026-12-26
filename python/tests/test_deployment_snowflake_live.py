@@ -1,6 +1,6 @@
-"""A load, a refresh and a deploy from Python on a Snowflake account, by the account whose properties file the run names, as
-//core:history_loads_snowflake_test has it. Everything is made in schemas of the test's own, dropped after. By hand and with
-the label run-cloud: a run needs the account and costs money."""
+"""A query, a load, a refresh and a deploy from Python on a Snowflake account, by the account whose properties file the run
+names, as //core:history_loads_snowflake_test has it. Everything is made in schemas of the test's own, dropped after. By
+hand and with the label run-cloud: a run needs the account and costs money."""
 
 import contextlib
 import os
@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 import snowflake.connector
+from test_queries import TheValues
 
 import legend_lite as ll
 
@@ -29,6 +30,9 @@ ACCOUNT, REGION, CLOUD, ROLE = _AT.groups()
 
 OWN = f"lite_python_{uuid.uuid4().hex[:8]}"
 AT = f"{OWN}::OnSnowflake"
+CONNECTION = f"""type: Snowflake;
+  specification: Snowflake {{ name: '{SAID["snowflake.database"]}'; account: '{ACCOUNT}'; warehouse: '{SAID["snowflake.warehouse"]}'; region: '{REGION}'; cloudType: '{CLOUD}'; role: '{ROLE}'; }};
+  auth: SnowflakePublic {{ publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; }};"""
 MODEL = f"""###Lakehouse
 Ingest {OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly datasetGroup={OWN}
 [ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
@@ -51,9 +55,7 @@ Database {OWN}::DB ( )
 ###Connection
 RelationalDatabaseConnection {OWN}::Cloud
 {{
-  store: {OWN}::DB; type: Snowflake;
-  specification: Snowflake {{ name: '{SAID["snowflake.database"]}'; account: '{ACCOUNT}'; warehouse: '{SAID["snowflake.warehouse"]}'; region: '{REGION}'; cloudType: '{CLOUD}'; role: '{ROLE}'; }};
-  auth: SnowflakePublic {{ publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; }};
+  store: {OWN}::DB; {CONNECTION}
 }}
 """
 
@@ -81,6 +83,12 @@ def asked(sql):
     """A statement of the test's own: its rows."""
     with contextlib.closing(opens()) as c:
         return c.cursor().execute(sql).fetchall()
+
+
+class AQueryOnAnAccount(TheValues):
+    def test_each_value_is_the_one_every_runner_answers_whatever_the_callers_connection_says(self):
+        self.said(CONNECTION, opens)
+        self.said(CONNECTION, opens_otherwise)
 
 
 class OnAnAccount(unittest.TestCase):
@@ -138,6 +146,8 @@ class OnAnAccount(unittest.TestCase):
             [[f"{OWN}::Desk.symbols", f"{desk}.SYMBOLS", "view"], [f"{OWN}::Desk.held", f"{desk}.HELD", "function"]],
         )
         self.assertEqual(asked(f"SELECT QTY FROM TABLE({desk}.HELD('S9'))"), [(7,)])
+        held = f"|#P{{{OWN}::Desk.symbols}}#->filter(r|$r.SYMBOL == 'S9')->select(~[SYMBOL, QTY])"
+        self.assertEqual(ll.run_query(MODEL, held, AT, opens=opens), [{"SYMBOL": "S9", "QTY": 7}])
         self.assertEqual(asked(f"SELECT COUNT(*), SUM(QTY) FROM {desk}.SYMBOLS"), [(6, many * 9 // 2 + 7)])
 
 
