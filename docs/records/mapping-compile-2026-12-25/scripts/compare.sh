@@ -4,9 +4,11 @@
 #   compare.sh [<commit>]          the commit defaults to HEAD: what is not committed yet against what is
 #   compare.sh --time [<commit>]   times a model check of both instead, one run of each in turn in one process (about
 #                                  7 minutes, nothing else running: `bazel shutdown` first)
+#   compare.sh --random <seed> <models> [<commit>]   asks both of random small models instead (random-models.py); 1,500
+#                                  take about two minutes
 #
 # On the two large models (every project's text; the trading model), every generated function must type to the same
-# result and every failure at every edition must read the same; on three probes of good and refused sets, every answer
+# result and every failure at every edition must read the same; on four probes of good and refused sets, every answer
 # must be the same. One line a comparison, IDENTICAL or DIFFERS with the first difference; exit 1 where one differs.
 # Core's main sources alone are compiled, by javac: Bazel's own build and tests are run beside this, never instead.
 set -euo pipefail
@@ -15,6 +17,8 @@ here="$PWD/docs/records/mapping-compile-2026-12-25/scripts"
 work="${COMPARE_DIR:-${TMPDIR:-/tmp}/legend-lite-compare}"
 timing=no
 if [ "${1:-}" = "--time" ]; then timing=yes; shift; fi
+random=""
+if [ "${1:-}" = "--random" ]; then random="$2 $3"; shift 3; fi
 base="$(git rev-parse --short=12 "${1:-HEAD}")"
 mkdir -p "$work"
 
@@ -76,6 +80,21 @@ if [ $timing = yes ]; then
     echo "$door door, $model, $base against the tree: $(paired "$before" "$(classpath tree "$PWD")" "$work/$model.pure" $door 140)"
   done; done
   exit 0
+fi
+
+if [ -n "$random" ]; then
+  models="$work/random-${random// /-}.txt"
+  # shellcheck disable=SC2086
+  python3 "$here/random-models.py" $random "$models"
+  random_answers() {
+    run "$1" "$2" 3g com.legend.compiler.spec.RandomAnswers "$models" "$work/$1/random.txt" > "$work/$1/random.log" 2>&1
+  }
+  echo "asking both of $(grep -c '^=== ' "$models") random models"
+  random_answers "$of" "$work/$of/src" & a=$!
+  random_answers tree "$PWD" & b=$!
+  wait_both $a $b
+  python3 "$here/random-compare.py" "$work/$of/random.txt" "$work/tree/random.txt"
+  exit $?
 fi
 
 echo "asking both"

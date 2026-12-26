@@ -31,28 +31,25 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-Pull request 601 is on `main` (`76640d2e`, 2026-12-26). The rest is a stack of three draft pull requests, each on the
-one above it.
+Pull requests 601 (`76640d2e`) and 628 (`adbb5548`) are on `main`. The rest is a stack of draft pull requests, each on
+the one above it.
 
 | Pull request | Branch | Holds |
 |---|---|---|
-| 628 | `claude/single-walk-1798220000` | items 1.1 to 1.8: the check and the build are one walk |
 | 633 | `claude/resolved-at-load-1798230000` | items 1.9 to 1.14, item 1.15's steps 1 to 3, the Pure half of step 4 |
-| 662 | `claude/resolved-at-load-rest-1798247679` | step 4's Relation half, step 6, step 5 in part (`db102d1c`); the rest of part 1 goes here |
+| 662 | `claude/resolved-at-load-rest-1798247679` | the rest of item 1.15 |
+| to be opened | | items 1.16 and 1.17 |
 
-What each is worth: `PLAN.md`, "Each pull request by itself". 628 and 633 are level with `main` or faster in every case.
-662 is not timed yet since it took 633's newest commits.
+What each is worth: `PLAN.md`, "Each pull request by itself". 662 is timed once 633 is on `main`.
 
-**What landing waits on.** 628 is green and has passed its reviews: the user's go. 633 is green: 628, then a merge of
-`main` and a review of its whole diff. The user's word on the one-seam scoreboard (2026-12-26, "Yes on scoreboard
-count") covered the count 601 raised and its three totals, nothing else on a strict ledger.
+**What landing waits on.** The user's go for 633 and 662 (2026-12-26): merge each when its tests pass, its head has a
+passing review, and its timing is better than `main`'s or level with it. Their word on the one-seam scoreboard
+(2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict
+ledger.
 
-**The order of landing:**
-
-1. Merge `main` into 628, point the pull request at `main`, have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the
-   report posted on the pull request), land it on a green CI. Push only when its CI is idle.
-2. Then 633 the same way. A pull request is timed by itself before its merge is asked for (rule 4 of the plan).
-3. 662 when part 1 is finished. Watch `main` after each.
+**The order of landing:** 633, then 662 the same way: merge `main`, point the pull request at `main`, time it by itself
+(rule 4 of the plan), have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request),
+land it on a green CI. Push only when its CI is idle. Watch `main` after each.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
 `bazel run //parser-equivalence:update_ratchets`.
@@ -61,9 +58,9 @@ Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it:
 own (`SetNode.Row.own`), which nothing the expression binds can take. A new place that gives such a row a name uses
 it: a name fresh against what has been seen so far misses what is written into the expression later.
 
-## The next work: the rest of item 1.15, on 662
+## The next work: items 1.16 and 1.17
 
-`PLAN.md` has the steps. How each is to be built, as worked out from the code; delete a paragraph when its code is in.
+`PLAN.md` has the items. How each is to be built, as worked out from the code; delete a paragraph when its code is in.
 
 **Kept true throughout.** A set of an included mapping is resolved in the including mapping's record, never read from
 its own mapping's (store substitutions change it, and a failing included mapping is walled without walling the one that
@@ -72,44 +69,42 @@ includes it). An inferred main table is never written into the set: code asks wh
 `MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution.
 A failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
 
-**Step 5, the rest: an association mapping's lines are resolved once a mapping.** One list on the record, made at the
-start of `MappingValidation.record`, before the view: every line of every Relational association mapping of the closure
-in its order, with its association, the classes it goes from and to, the id of the set it is written from, and whether
-it goes between the two classes' roots; an own line with its chain, resolved from its source set's table, its refusal
-kept. Read by the view (`injectMultiHopAssociationPMs`), `associationLines`, `keysFrom`, `predicateLine`, `ends`, the
-withheld reason, `predicate`'s check that every join is there, and legend-pure's rule
-(`associationChainsFromTheirTables`), each of which goes over the closure's lines itself today. A line of an
-association the model lacks is left out of an including mapping's list: today the tolerant build of such a model
-crashes ("F7.8: empty answer at AssociationSynthesis#1"). The rule is asked of refused associations too, so the chain
-lives on the line, not on `ResolvedAssociation`. `anchorTableOf` gives a set of an included mapping no parent's lines
-before the view and its parent's table after it: keep both answers.
+**Item 1.16: a set over a view.** The build rewrites the set through its view's frame (`ViewRelation.throughFrame`) and
+resolves the rewritten set again (`SetWalk`'s building constructor), the one place it still resolves a set. Instead the
+resolution keeps the main table's view, and the build derives the set over the view from the resolved one: only a
+column's, an expression's and a key's text change, never a join, so every line keeps what was found of it, and the
+view is in hand, so nothing is looked up. The kind of a view's column (`DeclaredCoercions.coerceColumnToDeclared` asks
+the model by name) is found where the view is lifted, at load (`LiftedViews`). Resolving the rewritten set at load would
+cost about a tenth of the resolution at legend-engine's door: 101 of the projects model's 1,583 main tables are views,
+8 of the trading model's 885. Its wrong answer on `main` is under "Faults of `main`'s" below.
 
-**Step 7: the implied sets are read off what the classes declare.** `Declared`, what a class declares of each of a
-set's lines, is made for every relational set before the implied step instead of inside the name rules after it; making
-it raises nothing. While it is made it keeps the lines that go to a named set, with the class each is under. The
-implied step goes over those alone; `MappingValidation.run` holds its rules to the declarations already made, its
-errors in today's order. `collectRoutedJoins`, `recordOwner` and `embeddedOwner` go. The implied step's own errors stay
-where they are raised (`MISSING association`; an Inline line that returns to itself; a property routed under two
-owners), so it still follows Inline lines into the mapping's sets. This replaces an earlier idea, splitting the
-resolution of a set in two around the implied sets, which was larger and gained nothing over it. What it can save: most
-of the implied step's 2.0 ms on the trading model and 2.6 ms on the projects model, of about 115, at legend-engine's
-door on the JVM.
+**Item 1.17: the guard at zero.** What the writing classes still look up, by the compiled calls (`javap -c`), without the
+load's own methods among them: `JoinChainEmission` (whether a hop's table is a view, eight places; a hop's columns),
+`MappingNormalizer` (views in a join's condition; a Pure set's target class), `UnionSynthesis` (a table's primary key, a
+key thread's column kind), `M2mTypings` (a Pure line's property, multiplicity and class), `ViewRelation`,
+`RelationReads`, `AssociationSynthesis`. Most of them ask of a join's hop what the join's resolution can keep: the
+table it lands on, and that table's view.
 
-**Then** 1.16 (a set over a view: the view and the set rewritten through its frame found at load, a gap kept), 1.17
-(the guard at zero; also the typing programs, which still look their lines up themselves: `M2mTypings`), the timing on
-both hosts. Then part 2, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how much of it goes is
-not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no mapping's functions.
+**Then** the timing on both hosts, and part 2, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how
+much of it goes is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no
+mapping's functions.
 
 ## How a change is checked
 
 `scripts/compare.sh [<commit>]` holds the working tree to a commit (`HEAD` unless one is given): both large models'
-generated functions typed, every failure at every edition, and three probes of good and refused sets, one line each,
+generated functions typed, every failure at every edition, and four probes of good and refused sets, one line each,
 IDENTICAL or DIFFERS. It builds what it needs from the repository, the two models too: the projects' text
 (`docs/records/pmcd-json-speed-2026-12-15/scripts/make-model.sh`) and `//scripts/corpus:trading_model`. About 100
 seconds on four cores once Bazel has built the libraries. `compare.sh --time [<commit>]` times both, on the JVM. Any
 difference is a defect or the user's decision. Neither large model has a set whose main table is inferred, an unread
 line, a property routed under two owners or a splice that returns to itself: a change to such a rule needs its cases
 added to the probes, refused ones included.
+
+**`scripts/compare.sh --random <seed> <models> [<commit>]`** holds the working tree to a commit on random small models:
+classes, associations, views, every kind of set, includes and operations over them, some with a mistake. Each model's
+failures at every edition, what its mappings say, its functions typed and a few queries' SQL are compared. 1,500 models
+take about two minutes. It found by itself both faults the second review of 633 found and the probes had missed (an included
+inheritance set's members, a property an association's end hides), so run it before a push, on a seed not used before.
 
 **What the stack is known to answer differently from `main`** (`compare.sh f546d6ed` on 662, 2026-12-26; anything
 else is new):
@@ -120,6 +115,8 @@ else is new):
   returns to itself overflowed the stack; it is a gap of lite's now, raised where the set's function is written. An
   enumeration mapping that does not exist, on a line read through a Binding, was an internal error; it is a model
   error now.
+- A third crashed `main`'s build that goes past an element's failure, and is answered from 662 on: a mapping that
+  includes one that maps an association the model lacks. The failure is the included mapping's alone.
 - The projects model and the probe of relational sets: nothing.
 - From 628 on, a table's direct filter that reads a view's column reads it through the joins the view takes, and only
   where the column is one row's own value. A view with a filter of its own, a column that aggregates at any depth, and
