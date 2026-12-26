@@ -483,8 +483,8 @@ class ModelToModelNavigationTest {
                 fetch("top::City", "name, folk { name, work { name } }"));
     }
 
-    /** A navigation of the source read inside a transform, a class reached through another set, an object embedded
-     *  in its owner's row, and a navigation taken as the query's own rows. */
+    /** A navigation of the source read inside a transform, a class reached through another set, and an object embedded
+     *  in its owner's row. */
     @Test
     void whatATransformReadsThroughANavigation() {
         asDirect("model::Person.all()->project(~[a: x | $x.name, b: x | $x.homeName])",
@@ -501,10 +501,7 @@ class ModelToModelNavigationTest {
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.address.city.name])",
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.card.place.name])",
                 "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.address.name])",
-                "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.card.name])",
-                "model::Person.all()->map(x | $x.home)->project(~[a: x | $x.name])",
-                "model::Person.all().home->project(~[a: x | $x.name, b: x | $x.country.name])",
-                "model::Person.all().home.country->project(~[a: x | $x.name])");
+                "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.card.name])");
     }
 
     /** What lite cannot read through a transform yet it refuses: the names it finds instead are other things here. */
@@ -512,6 +509,10 @@ class ModelToModelNavigationTest {
     void whatIsNotReadYetIsRefused() {
         refused("a model-to-model transform reads it through a navigation, inside an expression (H5b)",
                 fetch("model::Person", "name, homeName").replace(".all()", ".all()->filter(x | $x.home.name == 'ct1')"));
+        refused("leads to as its rows, which is not supported yet",
+                "model::Person.all()->map(x | $x.home)->project(~[a: x | $x.name])",
+                "model::Person.all().home->project(~[a: x | $x.name, b: x | $x.country.name])",
+                "model::Person.all().home.country->project(~[a: x | $x.name])");
     }
 
     private static void refused(String reason, String... queries) {

@@ -273,13 +273,11 @@ t::T.all()->sortBy(t|$t.n)->limit(3).o.nm
 @@q X cut_own t::RT
 t::T.all()->sortBy(t|$t.n)->limit(3).own.tag
 @@a
-[r!]
-[r!]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'own' leads to as its rows, which is not supported yet
 @@q X dropped_own t::RT
 t::T.all()->sortBy(t|$t.n)->drop(3).own.tag
 @@a
-[r!]
-[r!]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'own' leads to as its rows, which is not supported yet
 @@q X sliced_o t::RT
 t::T.all()->sortBy(t|$t.n)->slice(1, 4).o.nm
 @@a
@@ -292,15 +290,11 @@ t::T.all()->sortBy(t|$t.n)->first().own.tag
 @@q X first_owns t::RT
 t::T.all()->sortBy(t|$t.n)->first().owns->sortBy(x|$x.tag).tag
 @@a
-[p!]
-[s!]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X cut_owns_sorted t::RT
 t::T.all()->sortBy(t|$t.n)->limit(3).owns->sortBy(x|$x.tag).tag
 @@a
-[p!]
-[p!]
-[s!]
-[s!]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X os_sorted_cut t::RT
 t::T.all().os->sortBy(x|$x.nm)->limit(3).nm
 @@a
@@ -314,10 +308,7 @@ t::T.all().os->filter(x|$x.nm == 'p')->size()
 @@q X owns_kept t::RT
 t::T.all().owns->filter(x|$x.tag == 'p!').tag
 @@a
-[p!]
-[p!]
-[p!]
-[p!]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X o_computed t::RT
 t::T.all().o->filter(x|$x.nm == 'r')->map(x|$x.nm + '~')
 @@a
@@ -360,26 +351,12 @@ t::T.all().os->project(~[i: x|$x.id, v: x|$x.nm])->sort([~i->ascending(), ~v->as
 [null, null]
 @@q X rows_own t::RT
 t::T.all().own->project(~[i: x|$x.i, v: x|$x.tag])->sort([~i->ascending(), ~v->ascending()])
-@@a in order
-[5, r!]
-[5, r!]
-[5, r!]
-[5, r!]
-[null, null]
-[null, null]
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'own' leads to as its rows, which is not supported yet
 @@q X rows_owns t::RT
 t::T.all().owns->project(~[i: x|$x.i, v: x|$x.tag])->sort([~i->ascending(), ~v->ascending()])
-@@a in order
-[1, p!]
-[1, p!]
-[1, p!]
-[1, p!]
-[5, r!]
-[6, s!]
-[6, s!]
-[6, s!]
-[6, s!]
-[null, null]
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X cut_rows_os t::RT
 t::T.all()->sortBy(t|$t.n)->limit(3).os->project(~[i: x|$x.id, v: x|$x.nm])->sort([~i->ascending(), ~v->ascending()])
 @@a in order
@@ -390,12 +367,8 @@ t::T.all()->sortBy(t|$t.n)->limit(3).os->project(~[i: x|$x.id, v: x|$x.nm])->sor
 [null, null]
 @@q X cut_rows_owns t::RT
 t::T.all()->sortBy(t|$t.n)->limit(3).owns->project(~[i: x|$x.i, v: x|$x.tag])->sort([~i->ascending(), ~v->ascending()])
-@@a in order
-[1, p!]
-[1, p!]
-[6, s!]
-[6, s!]
-[null, null]
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X grouped_os t::RT
 t::T.all().os->groupBy([x|$x.nm], [agg(x|$x.id, y|$y->sum())], ['a','b'])->sort('a')
 @@a in order
@@ -405,17 +378,12 @@ t::T.all().os->groupBy([x|$x.nm], [agg(x|$x.id, y|$y->sum())], ['a','b'])->sort(
 [null, null]
 @@q X grouped_owns t::RT
 t::T.all().owns->groupBy([x|$x.tag], [agg(x|$x.i, y|$y->sum())], ['a','b'])->sort('a')
-@@a in order
-[p!, 4]
-[r!, 5]
-[s!, 24]
-[null, null]
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X cut_grouped_owns t::RT
 t::T.all()->sortBy(t|$t.n)->limit(3).owns->groupBy([x|$x.tag], [agg(x|$x.i, y|$y->sum())], ['a','b'])->sort('a')
-@@a in order
-[p!, 2]
-[s!, 12]
-[null, null]
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'owns' leads to as its rows, which is not supported yet
 @@q X distinct_made t::RT
 t::T.all()->distinct()->sortBy(t|$t.made).made
 @@a
@@ -794,5 +762,4 @@ t::T.all()->project(~[i: t|$t.n, v: t|$t.own.tag])->sort([~i->ascending(), ~v->a
 @@q R other_key_map t::RT
 t::T.all()->sortBy(t|$t.n).own->map(o|$o.tag + '?')
 @@a
-[p2!?]
-[r2!?]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'own' leads to as its rows, which is not supported yet

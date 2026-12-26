@@ -1,0 +1,176 @@
+# Model to model: what is left, so that none of it is lost (2026-12-26)
+
+Written when step 2's first piece landed (#665). The user, 2026-12-26: "Let's do nested json but let's not lose all the
+planner fixes as follow-up / Let's also not lose pure m2m and typed m2m/graph fetch as later follow-ups too".
+
+An item leaves this page in the pull request that settles it.
+
+## The order
+
+| | What | Its page |
+|---|---|---|
+| Next: step 2, second piece | a class mapped in Pure, asked for nested JSON | `docs/designs/2026-12-24-model-to-model-whole.md` |
+| Step 2, third piece | classes put together from two sources | the same |
+| Step 3 | a source that is nested JSON itself | the same |
+| Step 4 | the rest, one at a time: **section 1 first**, then checked fetches, merges and explosions, JSON in a table's column, computed properties in a table's mapping | the same |
+| Then | computed properties of an object that is not there | section 3; needs a design page |
+| Then | what only Pure has of model to model; typed objects in place of JSON text | sections 4 and 5 |
+
+## 1. The planner, after a step (step 4, first)
+
+`F.all().people->…` asks of other objects than it starts from. After such a step the planner has faults, and they are
+`main`'s: a query over plain tables shows each. In these rows firm 1 has Ann (1) and Bob (2), Ann the pets rex and tom
+and the tags x and y, Bob the pet rex and the tag x.
+
+| | The query | It answers | Right |
+|---|---|---|---|
+| a | `F.all().people->sortBy(p\|$p.id)->first()->project([y\|$y.id, y\|$y.pets.pn],['id','v'])` | `[1, rex]` | `[1, rex] [1, tom]` |
+| b | `F.all().people->sortBy(p\|$p.id)->take(2).tags` | `x, y` | `x, y, x` |
+| c | `F.all().people->sortBy(p\|$p.id)->drop(1)->project(…)`, the columns of a | from `[1, tom]` on | from `[2, rex]` on |
+| d | `P.all()->sortBy(p\|-$p.id)->take(5).pets.pn` | the pets in any order | in the order of the people |
+| e | `F.all().people->toOne()->project([y\|$y.id],['id'])` | every person | an error: there are several |
+| f | `V.all(%2020-06-01)->map(v\|$v.of)->project(~[a: s\|$s.vs(%2021-06-01).now])`, `now` being `$this.same($this.businessDate).txt` | the version of 2020 | the version of 2021 |
+| g | `$x.boss.nxt->filter(z\|$z.k > 1).nxt.name`, a column | an internal error, "converted-slot read in unrecognized shape" | an answer, or a refusal by name |
+| h | `$x.boss.nxt->filter(z\|$z.nxt.name == 'b').name`, a column | refused; before #665 the filter was dropped | an answer |
+
+- a to c: a cut after a step counts the rows of the joins above it. `StoreResolver.cutFirst` puts a cut beneath them, but
+  not after a step.
+- d: `FlattenOps.sortAboveCuts` does not state the sort again where the next thing is a step.
+- f: `TemporalFrame.inForceAt` gives an object reached by a step the query's own dates.
+- g is not of a step alone: `main` refused it by name over a class mapped in Pure, and since #665 it fails there as it
+  does over tables. The user was told and agreed that it waits.
+
+**Then lift the refusal.** Because of these, a query over a class mapped in Pure still refuses to take another mapped
+class's objects as its rows (`SourceQueries.stepOf`), as `main` does. The user, 2026-12-26, to putting it back: "First 2
+changes for sure". What it holds back is known to be right already: the 19 queries of `climb/steps-as-rows.txt`, each
+asked and refused in `WorkedAnswersTest` under the same name, three of
+`ModelToModelNavigationTest.whatIsNotReadYetIsRefused`, and 782 of the 5,100 random questions.
+
+## 2. The rest of what was found on the way
+
+All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss`, `firm`, `nick` and `age`, lists of `pets`,
+`friends`, `staff` and `tags`; Ann has no nick, the pets rex and tom, and the tags x and y.
+
+**Wrong, with no error.** Asked again on 2026-12-26, each as a column of `P.all()->project(…)`:
+
+| The query | It answers | Right |
+|---|---|---|
+| `$x.pets->filter(t\|$t.pn != 'rex')->first().pn` | every pet's: the `first()` is dropped | the first one's |
+| `if($x.id > 1, \|$x.pets.pn, \|[])->isEmpty()` | a row for each pet; on H2 and SQLite an error | one answer |
+| `$x.tags->concatenate('z')->joinStrings(',')` | a row for each tag: `x,z` and `y,z` | `x,y,z` |
+| `$x->filter(y\|$y.age > 35).tags` | for Ann, whom the filter leaves out, an empty row for each tag | one empty row, as legend-engine |
+| `$x->filter(y\|$y.age > 35).tags->size()` | a row for each tag, each 0 or 1 | one number |
+| `$x.pets.pn->sort()->tail()->isEmpty()`, and with `init()` | false for a list of one | true |
+| `$x.pets->distinct()->map(t\|1)` | 1, once for everybody | a row for each pet |
+| `$x.pets.pn->distinct()` | each name as a list of its own, `[rex]` | `rex` |
+| `$x.nick->contains('n')` | looks inside the text: true for the nick `ann` | no nick is `n`; ask legend-engine |
+| `$x.tags->map(t\|$t == 'x')->or()`, for nobody's tags | null | false |
+| `'<' + $x.nick->toOne() + '>'`, for Ann; `$x.pets->toOneMany()`, for no pets | `<>`; no pets | an error (S384) |
+| `$x.tags->plus()` on SQLite | 0 | the texts joined; DuckDB and H2: an error |
+| `P.all().nick->sort()` on H2 and SQLite | an empty row for each person without | none |
+
+And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
+where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
+
+**Refused, or an internal error.** Asked again the same day:
+
+- An internal error: `$x.friends->filter(c|$c.boss.boss.firm.nm == 'one').staff->size()`; `$x.tags->tail()->count()`, and
+  with `init()`; `$x.tags->sort()->reverse()`; `P.all()->distinct().tags`; `P.all()->exists(p|$p.id == 1)`, but on SQLite.
+- Refused: `$x.pets->sortBy(…).pn`, and with `first()`; `$x.pets->take(1).pn`; `$x.pets.pn->filter(…)` as rows;
+  `$x.tags->limit(1)->size()` and `$x.nick->take(1)`, with `limit`, `take`, `drop` and `slice` alike;
+  `$x.pets.w->concatenate(1)->sum()`; `P.all()->distinct().pets->…`.
+
+**Dates.** Asked again the same day:
+
+- A step at a date of the row, behind another step, shown as rows (`$x.next.prices($x.day).amount`), and one step at a date
+  worked out of the row (`$x.prices($x.day->adjust(…)).amount`): refused by name; `main` reads every version, or fails
+  inside. The step should join where the object and the row are both at hand. For the second,
+  `TemporalFrame.outerColumnDate` with a left row and a chain of one is the start.
+- `S.all()->map(x|$x.prices($x.day))`; a further step at the object's own date, under a root with no dates
+  (`$s.vs(%2021-06-01).now` of f above; legend-engine answers it); a dated list behind the row's own filtered object:
+  refused.
+
+**Noted while working and not asked again since: ask each before touching it.**
+
+- The date of an object of an all-versions step is taken as the query's. An embedded object read at another date in a filter,
+  its own list read after it: an internal error. A class's `~filter` through a dated table, under an embedded step at another
+  date.
+- A mapped class put together from sets whose members read a list through joins: a row for each of the list's. An association
+  with a line for each member of a union: only the first line's objects. Values "together … not reduced to one" over a union
+  (11 of the copied services); one object given to a to-one property of a union; a graph fetch's child through a union split
+  by a filter.
+- An association whose own side is read through a join: an internal error. A mapping's `~filter` through the same join as a
+  property: a type error. An embedded object's own step (`P.all().firm.addr.sites.id`): refused. Two columns through one
+  mapped step, one of them a count: an internal error.
+- JSON: `count()` of a list; a class's `groupBy` over a record's own list; a `map` over a written list whose function gives a
+  list; an object or a list inside a record, fetched. `average()` of an empty list in a transform.
+- A Pure class mapping that `extends`; a line to a class whose only set has an id; a one-table hierarchy that maps and
+  compares its key in both sets: refused.
+- Cypher: an `OPTIONAL MATCH` gives a null row for a dangling link beside a real match; a `MATCH` counts a junction row that
+  leads to nobody. `$y->first()` over a window ordered descending: 3 on DuckDB, 1 on SQLite. H2: a concatenate of a joined
+  value repeats rows (its floor, #1344).
+- A query's variable named `_o` could be taken for the planner's own (`Questions.each`).
+- SQL that is right but more than it needs to be: `7 IS NOT NULL` for a constant; `coalesce(x IN (…), FALSE)`; DuckDB lists
+  for a `+` of texts that may be absent; `ORDER BY 1` for `sortBy(x|1)`.
+- At a root, what a step after a sort or a cut leads to comes in no stated order.
+
+**The tests.** The 5,713 copied stress services (a Pure mapping put in front of each) and the 5,100 random questions are not
+in the repository. They found most of this page, and are worth keeping as tests.
+
+## 3. Computed properties of an object that is not there
+
+`$p.boss.fullName`, where there is no boss. Pure's own rule: the dot over anything but exactly one object is a `map`, so
+nobody gives nothing. The user, 2026-12-25: "Yes pure's answers"; delivered for `->map(…)`, not yet for the dot.
+
+- The type-checker's change is small (`Typer.derived`). What it needs is **one** normal form for "a map over one optional
+  object", made before any question is taken: a path where the body only walks on, a guarded value where it computes. A
+  first attempt gave four later places a special case each, and was taken out.
+- It makes four more of legend-engine's tests fail (all read a computed property of somebody who is not there), and the SQL
+  of ten groups longer. Both need the user's yes, with the design.
+
+## 4. Pure's richer model to model
+
+The user, 2026-12-24: "we should look at what pure does for model to model bc I think it let's users do richer things
+than engine and we actually want to bring those features into lite".
+
+What Pure's mapping language has and legend-engine keeps only in part. A trial of it on `claude/parity-corpus-growth`
+(`0fd6dc352a`, `climb/pure-extras-findings.md` there): each fits the same rewrite, and none needs a second mechanism.
+
+| | Of legend-engine's own tests, right in the trial | Not solved |
+|---|---|---|
+| A merge of sources | 4 of 4 | (what several matches give is ruled: 2026-12-25) |
+| One source object making many (`p*`) | 14 of 29 | two lists at once; a list written out; over tables |
+| Several lines for one property | 5 of 7 | as a column; for a property of one object |
+| Subtypes (`instanceOf`, a cast, `match`) | 12 | `typeName()`; a `match` that gives a list |
+| JSON held in a table's column | 41 of 156 (32 before) | a table with no single key; a column reached through a join; `extractFromSemiStructured` |
+
+Step 4 takes what legend-engine has of these. What only Pure has comes after it: the same over tables, and whatever else
+legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still to be read through for it.
+
+## 5. Typed objects in place of JSON text
+
+The user, 2026-12-24: "we want to see if makes sense to return typed objects from the database like structs instead of
+json strings from m2m and graph fetch - I'm not 100% sure it's possible or even the right thing to do".
+
+**Possible, and right for correct answers and for readers that want values; not faster for JSON.** Measured on DuckDB
+2.0.1, lite's own SQL, warm, in milliseconds:
+
+| | JSON from the database (today) | objects, JSON written in Java | objects, values read |
+|---|---|---|---|
+| 1,000,000 flat objects | 293 to 298 | 260 to 265 | 101 to 106 |
+| 200,000 people, a home and 5 addresses each | 350 to 356 | 395 to 402 | 280 to 326 |
+
+- The plan says what the object looks like; the SQL builds it with the node `Class.all()` already uses
+  (`SqlExpr.StructLit`); each format has one writer. Every JSON answer stays the same bytes: that is the test.
+- It takes the spelling of JSON out of the SQL (`Fold.jsonDateWrap`, `SnapshotEnvelope.mergePatchObject`, the cast to text),
+  and ends the reading again of a fetch's text at legend-engine's door (S465). A fetch asked for Arrow gets typed columns.
+- To measure first: H2 and Postgres, which hold an object as their own JSON.
+- Three pull requests: DuckDB and lite's JSON; the other databases; the options, the deletions and Arrow. A design page for
+  the user's signature comes before the first.
+
+## 6. Parked, on branches of their own
+
+- #603, chains of joins between sets: green and reviewed, a draft. Six answers move, each `main`'s and legend-engine's.
+- `claude/parity-union-direct-join` (`679460f73f`) and `claude/parity-gathered-lists`: no pull request.
+- #604, the first whole draft of model to model: steps 2 to 4 take parts from it. Not to be merged.
+- #495, #545, #586; and #486, #521, #565, #567, whose place JSON in a table's column takes (step 4).

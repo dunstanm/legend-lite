@@ -1004,7 +1004,8 @@ public final class StoreResolver {
         // hop-colliding below-ops HOIST above the materialization; their
         // tail heads extend the hop's own demand (leg slice 2)
         FlattenOps.BelowSplit bsp = FlattenOps.splitBelowOps(belowOps, src,
-                alias, Pipelines.navSteps(src.pipeline()).keySet());
+                alias, Pipelines.navSteps(src.pipeline()).keySet(),
+                end -> ctx.findAssociationOf(src.classFqn(), end).isPresent());
         Set<String> allHeads = new LinkedHashSet<>(downstreamHeads);
         allHeads.addAll(bsp.hopTailHeads());
         for (String h : allHeads) {
@@ -3239,7 +3240,7 @@ public final class StoreResolver {
 
     /** What {@code ops}, asked of {@code src}'s objects before a step is taken from them, read of each. */
     private static Set<List<String>> readsBelow(ClassSource src, List<TypedSpec> ops) {
-        return FlattenOps.splitBelowOps(ops, src, null, Pipelines.navSteps(src.pipeline()).keySet()).spliceFull();
+        return FlattenOps.splitBelowOps(ops, src).spliceFull();
     }
 
     /** The navigations of {@code src}'s own that {@code reads} go through, by their steps' aliases. */
@@ -3756,8 +3757,7 @@ public final class StoreResolver {
     private BelowScope belowScope(ClassSource src, List<TypedSpec> ops,
             Context context, Pipelines.Materialized rows,
             Map<String, AssociationJoins.AssocJoin> preJoins) {
-        FlattenOps.BelowSplit bsp = FlattenOps.splitBelowOps(ops, src,
-                null, Pipelines.navSteps(src.pipeline()).keySet());
+        FlattenOps.BelowSplit bsp = FlattenOps.splitBelowOps(ops, src);
         requireOneDateOfItsTables(src, bsp.spliceFull());
         // FULL paths (not heads): an exists/leaf over a multi-hop path
         // inside a below-op ($r.lr.a->exists(...)) registers its chain

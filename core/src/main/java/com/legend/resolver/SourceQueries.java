@@ -126,6 +126,10 @@ final class SourceQueries {
     private final Set<String> mappings = new java.util.LinkedHashSet<>();
     /** The variables the query calls its own. */
     private final Set<String> named = new java.util.LinkedHashSet<>();
+    /** What the sets' own filters ask, as they are written here. */
+    private final Set<TypedLambda> ofSets = new java.util.LinkedHashSet<>();
+    /** The reads that lead to objects mapped in Pure. */
+    private final Set<TypedSpec> toMapped = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceQueries(TypedSpec query, ClassSources sources, AssociationJoins joins, IntSupplier fresh,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
@@ -155,14 +159,58 @@ final class SourceQueries {
             return null;
         }
         try {
-            return new SourceQueries(n, sources, joins, fresh, dispatch, context, in).eval(n, Env.QUERY)
-                    instanceof Plain p ? new Written(p.n(), in) : null;
+            SourceQueries queries = new SourceQueries(n, sources, joins, fresh, dispatch, context, in);
+            Val over = queries.eval(n, Env.QUERY);
+            TypedSpec step = queries.stepOf(n);
+            if (step != null) {
+                throw new Cannot(CatalogFeature.M2M_NESTED_SET, "the objects that '" + Questions.propertyOf(step)
+                        + "' leads to as its rows");
+            }
+            return over instanceof Plain p ? new Written(p.n(), in) : null;
         } catch (NotHere asItWas) {
             return null;
         } catch (Cannot why) {
             throw new NotImplementedException(why.feature, "a query over a class mapped in Pure, '" + root.classFqn()
                     + "', reads " + why.what + ", which is not supported yet");
         }
+    }
+
+    /** The step by which the query {@code n} comes to ask of other objects mapped in Pure than its root's, as
+     *  {@code people} in {@code Firm.all().people->filter(...)}; null where none does. A path to a value is read of the
+     *  objects it starts from, but for what leads to the last list of it, where those are cut. */
+    private @com.legend.base.Nullable TypedSpec stepOf(TypedSpec n) {
+        TypedSpec from = n.children().get(0);
+        if (n instanceof TypedPropertyAccess) {
+            TypedSpec start = from;
+            while (Questions.isRead(start)) {
+                start = Questions.readOf(start);
+            }
+            boolean cut = FlattenOps.rowCountOpBelow(start);
+            while (from != start && !(cut && from.info().multiplicity().isMany())) {
+                from = Questions.readOf(from);
+            }
+        }
+        return stepAmong(from);
+    }
+
+    private @com.legend.base.Nullable TypedSpec stepAmong(@com.legend.base.Nullable TypedSpec objects) {
+        TypedSpec cur = objects;
+        while (cur != null && !toMapped.contains(cur)) {
+            TypedSpec each = cur instanceof TypedMap m ? stepAmong(m.mapper().body().get(0)) : null;
+            if (each != null) {
+                return each;
+            }
+            cur = cur instanceof TypedFrom f ? f.source() : Questions.stepFrom(cur);
+        }
+        return cur;
+    }
+
+    /** {@code to}, which {@code read} gives. */
+    private Val led(TypedSpec read, Val to) {
+        if (to instanceof Mapped) {
+            toMapped.add(read);
+        }
+        return to;
     }
 
     private static NotImplementedException refused(ClassSources.PureSet set, String property, Cannot why) {
@@ -252,10 +300,10 @@ final class SourceQueries {
                         .toList();
                 yield new Plain(new TypedGroupBy(base, keys, aggs, g.info()));
             }
-            case TypedPropertyAccess pa -> read(eval(pa.source(), env), pa);
+            case TypedPropertyAccess pa -> led(pa, read(eval(pa.source(), env), pa));
             case TypedMilestonedAccess ma -> {
                 List<TypedSpec> dates = ma.dates().stream().map(d -> plain(d, env)).toList();
-                yield read(eval(ma.source(), env), ma, dates);
+                yield led(ma, read(eval(ma.source(), env), ma, dates));
             }
             case TypedNewInstanceCast c when c.source() instanceof TypedNewInstance made ->
                     new Plain(c.withChildren(List.of(made.mapChildren(k -> plain(k, env)))));
@@ -330,7 +378,7 @@ final class SourceQueries {
 
     /** {@code to}, which only walks on from the object {@code each}, as the path it is from {@code objects}:
      *  {@code $x.boss->map(b|$b.next)} is {@code $x.boss.next}. Null where it does more. */
-    private static @com.legend.base.Nullable TypedSpec walkedOn(TypedSpec to, String each, TypedSpec objects) {
+    private @com.legend.base.Nullable TypedSpec walkedOn(TypedSpec to, String each, TypedSpec objects) {
         if (to instanceof TypedVariable v) {
             return v.name().equals(each) ? objects : null;
         }
@@ -348,18 +396,18 @@ final class SourceQueries {
     }
 
     /** {@code info}, a property's, read of {@code objects} ({@link #through}): no list, where they are one object of the
-     *  row's that a filter may leave out, or what is read behind it. */
-    private static ExprType of(TypedSpec objects, ExprType info) {
+     *  row's that its set's own filter may leave out, or what is read behind it. */
+    private ExprType of(TypedSpec objects, ExprType info) {
         if (info.multiplicity().isMany() && toOne(objects)
                 && isLeftOut(objects, f -> toOne(f.source()) && isPath(f.source()))) {
-            throw new Cannot("a list of an object that a filter may leave out");
+            throw new Cannot("a list of an object that its set's filter may leave out");
         }
         return through(objects, info);
     }
 
-    /** Whether {@code objects} are what {@code such} a filter leaves, or are read behind that. */
-    private static boolean isLeftOut(TypedSpec objects, java.util.function.Predicate<TypedFilter> such) {
-        return objects instanceof TypedFilter f && such.test(f)
+    /** Whether {@code objects} are what {@code such} a filter of a set's own leaves, or are read behind that. */
+    private boolean isLeftOut(TypedSpec objects, java.util.function.Predicate<TypedFilter> such) {
+        return objects instanceof TypedFilter f && ofSets.contains(f.predicate()) && such.test(f)
                 || !objects.children().isEmpty() && isLeftOut(objects.children().get(0), such);
     }
 
@@ -469,7 +517,8 @@ final class SourceQueries {
             throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);
         }
         if (!keeps && isLeftOut(m.base(), f -> f.source() instanceof TypedVariable)) {
-            throw new Cannot("whether the row's own object is there, or how many are, where a filter may leave it out");
+            throw new Cannot("whether the row's own object is there, or how many are, where its set's filter may leave it"
+                    + " out");
         }
         List<TypedSpec> args = new ArrayList<>(List.of(m.base()));
         c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l ? lambda(l, m, m.base(), env)
@@ -601,7 +650,9 @@ final class SourceQueries {
             throw new Cannot("a target set over " + extent.getClass().getSimpleName());
         }
         TypedSpec of = kept(values, f.source());
-        return new TypedFilter(of, lambda(f.predicate(), new Plain(of), of, Env.MAPPING), some(of), f.stamp());
+        TypedLambda keeps = lambda(f.predicate(), new Plain(of), of, Env.MAPPING);
+        ofSets.add(keeps);
+        return new TypedFilter(of, keeps, some(of), f.stamp());
     }
 
     // ---- the mapping -----------------------------------------------------

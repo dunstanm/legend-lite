@@ -33,11 +33,12 @@ import java.util.function.Function;
 final class FlattenOps {
 
     /** BELOW-OP SPLIT for a nav-slot flatten: ops whose reads pass
-     * through the HOP head hoist ABOVE the materialization
+     * through the HOP head, and through no other, hoist ABOVE the materialization
      * (row-equivalent under the INNER hop) with the hop's AssocSub for
      * dispatch; the rest splice below with factory materials. Collects
      * the non-colliding paths ({@code spliceFull}) and the colliding
-     * heads/tail-heads that extend the hop's own demand. */
+     * heads/tail-heads that extend the hop's own demand. {@code isAnEnd}
+     * tells an association's end among {@code src}'s properties. */
     record BelowSplit(List<TypedSpec> hoisted, List<TypedSpec> spliceOps,
             java.util.Set<List<String>> spliceFull,
             java.util.Set<String> hopHeads,
@@ -45,7 +46,7 @@ final class FlattenOps {
 
     static BelowSplit splitBelowOps(List<TypedSpec> belowOps,
             ClassSource src, @com.legend.base.Nullable String alias,
-            java.util.Set<String> navStepKeys) {
+            java.util.Set<String> navStepKeys, java.util.function.Predicate<String> isAnEnd) {
         List<TypedSpec> hoisted = new java.util.ArrayList<>();
         List<TypedSpec> spliceOps = new java.util.ArrayList<>();
         java.util.Set<List<String>> spliceFull = new java.util.LinkedHashSet<>();
@@ -71,24 +72,28 @@ final class FlattenOps {
                             bl.parameters().get(0), opPaths);
                 }
             }
-            boolean collides = false;
+            java.util.Set<List<String>> ofTheHop = new java.util.LinkedHashSet<>();
+            boolean ofAnother = false;   // whether it reads an object the hop does not join
             for (List<String> pp : opPaths) {
-                TypedSpec hb = src.bindings().get(
-                        SyntheticHeads.realHead(pp.get(0)));
+                String head = SyntheticHeads.realHead(pp.get(0));
+                TypedSpec hb = src.bindings().get(head);
+                String leads = InnerDemand.navSlotAlias(hb, src.rowVar(), navStepKeys);
                 // null alias = no hop to collide with (the assoc-route /
                 // re-root splices reuse this splitter for path collection)
-                if (alias != null && hb != null && !cut && !SyntheticHeads.isAtAnotherDate(pp.get(0))
-                        && alias.equals(InnerDemand.navSlotAlias(
-                                hb, src.rowVar(), navStepKeys))) {
-                    collides = true;
+                if (alias != null && !cut && !SyntheticHeads.isAtAnotherDate(pp.get(0)) && alias.equals(leads)) {
+                    ofTheHop.add(pp);
+                } else {
+                    ofAnother |= pp.size() > 1 && (hb == null ? isAnEnd.test(head) : leads != null);
+                }
+            }
+            if (!ofTheHop.isEmpty() && !ofAnother) {
+                hoisted.add(op);
+                for (List<String> pp : ofTheHop) {
                     hopHeads.add(pp.get(0));
                     if (pp.size() >= 2) {
                         hopTailHeads.add(pp.get(1));
                     }
                 }
-            }
-            if (collides) {
-                hoisted.add(op);
             } else {
                 spliceOps.add(op);
                 spliceFull.addAll(opPaths);
@@ -96,6 +101,11 @@ final class FlattenOps {
         }
         return new BelowSplit(hoisted, spliceOps, spliceFull,
                 hopHeads, hopTailHeads);
+    }
+
+    /** As {@link #splitBelowOps}, of ops that no nav-slot step follows. */
+    static BelowSplit splitBelowOps(List<TypedSpec> ops, ClassSource src) {
+        return splitBelowOps(ops, src, null, java.util.Set.of(), end -> false);
     }
 
     private FlattenOps() {

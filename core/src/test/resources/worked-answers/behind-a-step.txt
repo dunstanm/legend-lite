@@ -105,9 +105,7 @@ t::S.all()->map(x|$x.nxts)->project(~[k: n|$n.k, a: n|$n.nxt->filter(z|$z.k > 1)
 @@q D mapped_filtered_and_plain_after t::RT
 t::T.all()->map(x|$x.nxts)->project(~[k: n|$n.k, a: n|$n.nxt->filter(z|$z.k > 1).name, b: n|$n.nxt.name])
 @@a
-[1, b, b]
-[2, c, c]
-[3, null, a]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'nxts' leads to as its rows, which is not supported yet
 @@q D plain_two_filters_after t::RT
 t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.nxts->filter(z|$z.k > 1).name, b: n|$n.nxts->filter(z|$z.k < 3).name])
 @@a
@@ -117,9 +115,7 @@ t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.nxts->filter(z|$z.k > 1
 @@q D mapped_two_filters_after t::RT
 t::T.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.nxts->filter(z|$z.k > 1).name, b: n|$n.nxts->filter(z|$z.k < 3).name])
 @@a
-[1, b, b]
-[2, c, null]
-[3, null, a]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'boss' leads to as its rows, which is not supported yet
 @@q D plain_two_dates_after t::RT
 t::S.all()->map(x|$x.nxt)->project(~[k: n|$n.k, a: n|$n.vs(%2020-06-01).txt, b: n|$n.vs(%2024-06-01).txt])
 @@a
@@ -129,9 +125,7 @@ t::S.all()->map(x|$x.nxt)->project(~[k: n|$n.k, a: n|$n.vs(%2020-06-01).txt, b: 
 @@q D mapped_two_dates_after t::RT
 t::T.all()->map(x|$x.nxt)->project(~[k: n|$n.k, a: n|$n.vs(%2020-06-01).txt, b: n|$n.vs(%2024-06-01).txt])
 @@a
-[1, old, new]
-[2, two-old, two-new]
-[3, three-old, three-new]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'nxt' leads to as its rows, which is not supported yet
 @@q D plain_two_dates_of_a_link_after t::RT
 t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.avs(%2020-06-01).txt, b: n|$n.avs(%2024-06-01).txt])
 @@a
@@ -141,9 +135,7 @@ t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.avs(%2020-06-01).txt, b
 @@q D mapped_two_dates_of_a_link_after t::RT
 t::T.all()->map(x|$x.boss)->project(~[k: n|$n.k, a: n|$n.avs(%2020-06-01).txt, b: n|$n.avs(%2024-06-01).txt])
 @@a
-[1, old, new]
-[2, two-old, two-new]
-[3, three-old, three-new]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'boss' leads to as its rows, which is not supported yet
 @@q D plain_two_dates_one_in_a_filter_after t::RT
 t::S.all()->map(x|$x.nxts)->filter(n|$n.vs(%2020-06-01).txt != 'zz')->project(~[k: n|$n.k, b: n|$n.vs(%2024-06-01).txt])
 @@a
@@ -153,9 +145,7 @@ t::S.all()->map(x|$x.nxts)->filter(n|$n.vs(%2020-06-01).txt != 'zz')->project(~[
 @@q D mapped_two_dates_one_in_a_filter_after t::RT
 t::T.all()->map(x|$x.nxts)->filter(n|$n.vs(%2020-06-01).txt != 'zz')->project(~[k: n|$n.k, b: n|$n.vs(%2024-06-01).txt])
 @@a
-[1, new]
-[2, two-new]
-[3, three-new]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'nxts' leads to as its rows, which is not supported yet
 @@q D plain_its_own_date_of_a_link_after t::RT
 t::S.all()->map(x|$x.nxt)->project(~[k: n|$n.k, v: n|$n.avs($n.d).txt, w: n|$n.reports.name])
 @@a
@@ -165,9 +155,7 @@ t::S.all()->map(x|$x.nxt)->project(~[k: n|$n.k, v: n|$n.avs($n.d).txt, w: n|$n.r
 @@q D mapped_its_own_date_of_a_link_after t::RT
 t::T.all()->map(x|$x.nxt)->project(~[k: n|$n.k, v: n|$n.avs($n.d).txt, w: n|$n.reports.name])
 @@a
-[1, old, c]
-[2, two-new, a]
-[3, three-old, b]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'nxt' leads to as its rows, which is not supported yet
 @@q D plain_another_steps_date_after t::RT
 t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.vs($n.nxt.d->toOne()).txt])
 @@a
@@ -177,9 +165,7 @@ t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.vs($n.nxt.d->toOne()).t
 @@q D mapped_another_steps_date_after t::RT
 t::T.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.vs($n.nxt.d->toOne()).txt])
 @@a
-[1, new]
-[2, two-old]
-[3, three-old]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'boss' leads to as its rows, which is not supported yet
 @@q D plain_another_steps_date_of_a_link_after t::RT
 t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.avs($n.nxt.d->toOne()).txt])
 @@a
@@ -189,9 +175,7 @@ t::S.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.avs($n.nxt.d->toOne()).
 @@q D mapped_another_steps_date_of_a_link_after t::RT
 t::T.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.avs($n.nxt.d->toOne()).txt])
 @@a
-[1, new]
-[2, two-old]
-[3, three-old]
+!! NotImplementedException: a query over a class mapped in Pure, 't::T', reads the objects that 'boss' leads to as its rows, which is not supported yet
 @@q D plain_a_date_given_with_the_query t::RT day=2020-06-01
 {day:Date[1]|t::S.all()->project(~[k: x|$x.k, v: x|$x.nxt.vs($day).txt])}
 @@a
@@ -752,3 +736,33 @@ t::T.all()->project(~[k: x|$x.k, v: x|$x.next->map(n|$n.next)->map(o|'deal'), w:
 [1, deal, c!]
 [2, null, null]
 [3, null, null]
+@@q D plain_a_list_of_the_row_kept t::RT
+t::S.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.k > 1).nxts.name])
+@@a
+[1, null]
+[2, c]
+[3, a]
+@@q D mapped_a_list_of_the_row_kept t::RT
+t::T.all()->project(~[k: x|$x.k, v: x|$x->filter(y|$y.k > 1).nxts.name])
+@@a
+[1, null]
+[2, c]
+[3, a]
+@@q D mapped_a_list_of_the_row_kept_in_a_filter t::RT
+t::T.all()->filter(x|$x->filter(y|$y.k > 1).nxts.name->contains('a'))->project(~[k: x|$x.k])
+@@a
+[3]
+@@q D plain_a_filter_through_two_links_then_one_of_them t::RT
+t::S.all()->filter(x|$x.nxt.k > 1 && $x.boss.name != 'c').nxt->project(~[n: y|$y.name])
+@@a
+[b]
+@@q D plain_a_filter_through_two_links_in_a_question t::RT
+t::S.all()->filter(x|$x.nxts->filter(n|($n.name == $n.nxt.name) || ($n.boss.k > 1)).nxt->exists(d|$d.k > 0))->project(~[k: x|$x.k])
+@@a
+[1]
+[3]
+@@q D mapped_a_filter_through_two_links_in_a_question t::RT
+t::T.all()->filter(x|$x.nxts->filter(n|($n.name == $n.nxt.name) || ($n.boss.k > 1)).nxt->exists(d|$d.k > 0))->project(~[k: x|$x.k])
+@@a
+[1]
+[3]

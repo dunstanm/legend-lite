@@ -138,10 +138,17 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   about such a list (its size, whether one exists, its joined text) answers where `main` answers it.
 - **More than one value of the row's own object, where its set's `~filter` may leave it out** (`kept: $src`, given to a set
   with a `~filter`): a list of it (`$x.kept.tags`), shown or asked about, and whether it is there. Refused by name, once
-  for all of them. One value of it answers, and so does one value of an object it leads to. Over tables
-  (`$x->filter(y|$y.amt > 10).tags`) such a list stays as `main` reads it, which is wrong: an object left out has a row
-  for each of its values, where legend-engine gives it one, and a question about the list is asked a row at a time. The
-  list needs the filter as the condition of its join: a change of its own.
+  for all of them. One value of it answers, and so does one value of an object it leads to. Under a filter of the query's
+  own (`$x->filter(y|$y.amt > 10).tags`), over tables or over a mapped class, such a list stays as `main` reads it, which
+  is wrong: an object left out has a row for each of its values, where legend-engine gives it one, and a question about
+  the list is asked a row at a time. The list needs the filter as the condition of its join: a change of its own.
+- **Another mapped class's objects as a query's rows** (`Firm.all().people->filter(…)`, both classes mapped in Pure).
+  Refused by name, as `main` refuses it. The rewrite is right; the planner is not, after such a step: over plain tables,
+  on `main` too, a cut counts rows in place of objects, an order is lost, an object's own date is taken for the query's.
+  Step 4 fixes those first and then lets the step through
+  (`docs/records/parity-program-2026-12-23/FOLLOW-UPS.md`, section 1). What is read of such objects for the query's own
+  rows answers (`Firm.all().people.name`, or `$f.people->size()` in a column or a filter), and so does a step to a class
+  of the source's own. (Added 2026-12-26. The refusal is `main`'s, put back; the user: "First 2 changes for sure".)
 - The parts marked "not" in the table. Out of this design: XML (12 tests), units of measure (6), a model connection
   of objects (7). 58 more fail on something else: 48 outside model to model, 10 small ones inside it, each listed in
   the record.
@@ -202,13 +209,18 @@ line written before its code; the user was told so before the first: "split step
 on their own". Nothing is lost between them, because the old composition stays until the last, for what no piece has
 taken yet and for nothing else:
 
-1. A query that answers a table, over a class mapped in Pure from one class over tables, and mapping over mapping.
+1. A query that answers a table, over a class mapped in Pure from one class over tables, and mapping over mapping; but
+   for the step above, which waits for step 4.
 2. A graph fetch and a query that ends in objects, over the same; a source a JSON text gives; a dated class made of
    one that keeps no dates.
 3. A union one of whose sets is mapped in Pure, and an association between two such sets. The old composition goes.
 
 `SourceQueries.NotHere` is the list of what is still read as it was: what a piece takes leaves it, and with the third
-the list and the exception are gone.)
+the list and the exception are gone.
+
+Each piece is held to one rule, told to the user before the first landed: a query over a mapped class answers as the same
+query over its tables, and nothing `main` answers right is lost. What a query over plain tables gets wrong too is the
+planner's: it goes on the list of `FOLLOW-UPS.md` and does not hold a piece up.)
 
 ## For your decision
 
