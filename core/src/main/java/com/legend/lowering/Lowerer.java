@@ -451,9 +451,13 @@ public final class Lowerer {
         if (n.args().size() == 2 && n.args().get(1) instanceof TypedLambda test && !test.body().isEmpty()
                 && POSITIVE_LIST_PREDICATES.contains(n.callee().id())) {
             return asCondition(LambdaBinding.last(test), n,
-                    () -> LambdaBinding.lowerNativeArgs(n, columns, this::scalar));
+                    () -> LambdaBinding.lowerNativeArgs(n, columns, this::argument));
         }
-        return LambdaBinding.lowerNativeArgs(n, columns, this::scalar);
+        return LambdaBinding.lowerNativeArgs(n, columns, this::argument);
+    }
+
+    private SqlExpr argument(TypedSpec arg, ColumnResolver columns) {
+        return Coercions.asRead(scalar(arg, columns), arg);
     }
 
     /** The planner's answers for comparisons of two whole sides ({@link #withWholeComparisons}); null where no
