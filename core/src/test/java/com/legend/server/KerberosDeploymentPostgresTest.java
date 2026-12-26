@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -27,9 +28,11 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -55,12 +58,7 @@ class KerberosDeploymentPostgresTest {
         realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN");
         alice = EmbeddedKerberosPostgres.signIn("alice");
         bob = EmbeddedKerberosPostgres.signIn("bob");
-        lite = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES, Transport.Listen.DEFAULT_STALL,
-                Transport.Listen.DEFAULT_KEEP_ALIVE, new Transport.Limits(4, 4, 64L << 20, Duration.ofSeconds(1),
-                        Duration.ofMinutes(1)), LegendHttpServer.BUSY_WAIT, realm.keytab(), null, Files.writeString(Path.of(System.getenv(
-                                "TEST_TMPDIR"), "uploads"), "bucket=b\nregion=us-east-2\nfolder=callers\naddress=@LANDING\n"
-                                        + "keyId=its-id\nsecretKey=its-secret\n").toString());
-        lite.server().start();
+        lite = served(Duration.ofMinutes(1));
         client = HttpClient.newHttpClient();
         fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"), StandardCharsets.UTF_8));
     }
@@ -70,6 +68,17 @@ class KerberosDeploymentPostgresTest {
         client.close();
         lite.server().stop();
         realm.close();
+    }
+
+    /** A server whose runs may take {@code limit}, and which gives links to send a file to S3 by. */
+    private static Served.Carried served(Duration limit) throws Exception {
+        Path uploads = Files.writeString(Path.of(System.getenv("TEST_TMPDIR"), "uploads"), "bucket=b\nregion=us-east-2\n"
+                + "folder=callers\naddress=@LANDING\nkeyId=its-id\nsecretKey=its-secret\n");
+        Served.Carried made = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES, Transport.Listen.DEFAULT_STALL,
+                Transport.Listen.DEFAULT_KEEP_ALIVE, new Transport.Limits(4, 4, 64L << 20, Duration.ofSeconds(1), limit),
+                LegendHttpServer.BUSY_WAIT, realm.keytab(), null, uploads.toString());
+        made.server().start();
+        return made;
     }
 
     /** An empty database of alice's own. */
@@ -89,8 +98,13 @@ class KerberosDeploymentPostgresTest {
     }
 
     private static HttpResponse<String> send(String method, String path, byte[] body, String... headers) throws Exception {
+        return send(lite, method, path, body, headers);
+    }
+
+    private static HttpResponse<String> send(Served.Carried to, String method, String path, byte[] body, String... headers)
+            throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder().timeout(Duration.ofMinutes(1)).uri(URI.create(
-                "http://localhost:" + lite.transport().port() + path)).method(method,
+                "http://localhost:" + to.transport().port() + path)).method(method,
                         HttpRequest.BodyPublishers.ofByteArray(body));
         if (headers.length > 0) {
             request.headers(headers);
@@ -112,8 +126,12 @@ class KerberosDeploymentPostgresTest {
 
     private static HttpResponse<String> run(String model, String deployment, Object command, String... headers)
             throws Exception {
-        return send("POST", RUN, Json.toCompact(Map.of("model", model, "deployment", deployment, "command", command))
-                .getBytes(StandardCharsets.UTF_8), headers);
+        return send("POST", RUN, asked(model, deployment, command), headers);
+    }
+
+    private static byte[] asked(String model, String deployment, Object command) {
+        return Json.toCompact(Map.of("model", model, "deployment", deployment, "command", command)).getBytes(
+                StandardCharsets.UTF_8);
     }
 
     /** A load of {@code ingest} of the one file {@code bytes}, as a request says it. */
@@ -246,7 +264,7 @@ class KerberosDeploymentPostgresTest {
         assertEquals(200, run(model, "feed::Deployed", refresh, as(alice)).statusCode());
         for (String schema : List.of("desk", "views")) {
             realm.changeIn(database, "GRANT USAGE ON SCHEMA " + schema + " TO bob",
-                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA " + schema + " TO bob");
+                    "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA " + schema + " TO bob");
         }
         byte[] one = "ID,SYMBOL,QTY,PX,AT\nc,AAPL,1,,\n".getBytes(StandardCharsets.UTF_8);
         assertEquals(200, sendFile(one, as(bob)).statusCode());
@@ -266,6 +284,42 @@ class KerberosDeploymentPostgresTest {
                 as(bob)));
         refused(422, "permission denied", run(model, "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
         assertEquals(before, realm.asked(database, made));
+    }
+
+    /** A load past the server's time limit is stopped, and leaves nothing: here it waits for another's batch until then. */
+    @Test
+    void aLoadPastTheServersTimeLimitLeavesNothing() throws Exception {
+        String database = database();
+        assertEquals(200, sendFile(TWO, as(alice)).statusCode());
+        assertEquals(200, run(on(database), "feed::Deployed", TRADES, as(alice)).statusCode());
+        byte[] one = "ID,SYMBOL,QTY,PX,AT\nc,AAPL,1,,\n".getBytes(StandardCharsets.UTF_8);
+        CompletableFuture<Void> landing = CompletableFuture.runAsync(() -> {
+            try {
+                realm.changeIn(database, "DO 'BEGIN LOCK TABLE batch_lock; PERFORM pg_sleep(4); END'");
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        while (realm.asked(database, "SELECT 1 FROM pg_locks WHERE relation = 'batch_lock'::regclass AND granted").isEmpty()) {
+            assertFalse(landing.isDone(), "nobody holds the lock");
+            Thread.sleep(20);
+        }
+        Served.Carried brief = served(Duration.ofSeconds(1));
+        try {
+            assertEquals(200, send(brief, "PUT", LegendHttpServer.FILES + digest(one), one, as(alice)).statusCode());
+            refused(504, "ran past its deadline", send(brief, "POST", RUN, asked(on(database), "feed::Deployed", load(
+                    "feed::Trades", "TRADE", one)), as(alice)));
+        } finally {
+            brief.server().stop();
+        }
+        assertFalse(landing.isDone(), "the other's batch was to outlast the load");
+        landing.join();
+        assertEquals(0, realm.sessions());
+        assertEquals(List.of(List.of("2")), realm.asked(database, "SELECT count(*) FROM trade"));
+        assertEquals(200, sendFile(one, as(alice)).statusCode());
+        assertEquals("{\"rows\":[{\"dataset\":\"TRADE\",\"batch\":2,\"already_landed\":false,\"incoming\":1,\"inserted\":1,"
+                + "\"updated\":0,\"terminated\":0}],\"next\":[]}", run(on(database), "feed::Deployed", load("feed::Trades", "TRADE",
+                        one), as(alice)).body());
     }
 
     /** A file is its sender's alone, serves one run, and is what its SHA-256 says. */

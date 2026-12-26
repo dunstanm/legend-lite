@@ -176,14 +176,19 @@ curl --negotiate -u : --delegation always -d @load.json https://lite.example.com
 ```
 
 - **A file goes up first, by its SHA-256,** and is its sender's alone. It serves one run: the run takes it, and it is gone
-  when the run ends. One that no run takes is gone after an hour. Downside: a load that fails is sent its files again.
+  when the run ends. One that no run takes is gone after an hour, and all are when the server stops; one that is killed
+  leaves them in its temporary folder, where its own user alone may read them. Downside: a load that fails is sent its
+  files again.
 - **The server does nothing as itself.** A connection that does not open as the caller is refused by name: a DuckDB file,
   which has no users to grant to, and one that names a password.
 - **The ordinary caller makes no table** ("What a person is granted", below). Their load lands and is refreshed from; an
   ingest whose tables nobody has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays.
 - **What landed stays landed.** So an answer whose `next` holds `failed` is still an answer, `200`; a refusal of the
   command itself is a refusal, and nothing follows it.
-- **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set), and a run by `--run-deadline`.
+- **A run ends at the server's time limit** (`--run-deadline`, 10 minutes unless set), and where its caller leaves. A load
+  that is stopped leaves nothing, and is sent again, its files too; where it had landed by then, it stays, and what was to
+  follow it is named as failed. A load that needs longer goes by the command, which sets no limit.
+- **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set).
 
 ## What was tried, 2026-12-25
 
