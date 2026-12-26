@@ -424,9 +424,8 @@ public final class KnowledgeLayer {
 
     /**
      * Property {@code name} as seen from {@code cd}, into slot {@code at} of both arrays: {@link #propertyType}'s
-     * answer into {@code types}, and into {@code stored} the property itself where it is a stored one and no
-     * association's end; each left null where there is none. One walk of the class's ancestors answers both: a
-     * mapping asks both of every line it holds.
+     * answer into {@code types} and {@link #propertyDef}'s into {@code stored}; each left null where there is none.
+     * One walk of the class's ancestors answers both: a mapping asks both of every line it holds.
      */
     public void declared(ClassDefinition cd, String name,
             com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
@@ -434,7 +433,8 @@ public final class KnowledgeLayer {
         declared(cd, name, types, stored, at, null);
     }
 
-    /** Whether the property is found, which ends the walk: an ancestor's of the same name is another property. */
+    /** Whether a stored property of the name is met, which ends the walk. An association's end does not: it gives
+     *  the type, and an ancestor may store a property of its name. */
     private boolean declared(@com.legend.base.Nullable ClassDefinition cd, String name,
             com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
             ClassDefinition.@com.legend.base.Nullable PropertyDefinition[] stored, int at,
@@ -444,14 +444,14 @@ public final class KnowledgeLayer {
         }
         ClassDefinition.PropertyDefinition own = ownProperty(cd, name);
         if (own != null) {
-            types[at] = own.type();
+            if (types[at] == null) {
+                types[at] = own.type();
+            }
             stored[at] = own;
             return true;
         }
-        TypeExpression end = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
-        if (end != null) {
-            types[at] = end;
-            return true;
+        if (types[at] == null) {
+            types[at] = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
         }
         if (cd.superClasses().isEmpty()) {
             return false;
