@@ -280,7 +280,7 @@ class PlanJsonTest {
         // JSON array's keys in the tree are a statement's sort keys (docs/designs/2026-12-24-graph-fetch-order.md); 68
         // since 2026-12-25: a load's step says where a file is that its database reads by itself
         // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":68,"), json);
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":69,"), json);
     }
 
     /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
