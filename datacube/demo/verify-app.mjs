@@ -104,6 +104,79 @@ const dataDir = /warehouse data in (.+) \(temporary: removed when the warehouse 
 if (dataDir) ok(`its data is temporary: ${dataDir}`);
 else bad(`the app did not say its data is temporary:\n${printed}`);
 
+/** A page signed in at `address`, where a project whose lakehouse is on that Postgres is released; and what opens its data. */
+async function lakehouse(fresh, address) {
+  const page = await fresh();
+  const site = new URL(address).origin;
+  const { port } = new URL(PG);
+  const model = `###Lakehouse
+Ingest shop::Feed Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
+[ FILL( ID: Varchar(8)[1], OWNER: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
+Deployment shop::OnPostgres { deploys: [ shop::Feed, shop::Desk ]; history: shop::Lake; }
+
+###DataProduct
+DataProduct shop::Desk { title: 'Desk' accessPoints: [ tables ('Its tables') [
+  big ('The big ones'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.QTY > 20)),
+  mine ('Its reader\\'s own'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())) ] ] }
+
+###Relational
+Database shop::DB ( Table fill (id VARCHAR(8) PRIMARY KEY, qty BIGINT) )
+
+###Connection
+RelationalDatabaseConnection shop::Lake
+{ store: shop::DB; type: Postgres; specification: Static { name: 'shop'; host: '127.0.0.1'; port: ${port}; }; auth: Test; }
+
+###Pure
+Class shop::Fill { id: String[1]; qty: Integer[1]; }
+
+###Mapping
+Mapping shop::Mapping ( *shop::Fill: Relational { ~mainTable [shop::DB] fill id: [shop::DB] fill.id, qty: [shop::DB] fill.qty } )
+
+###Runtime
+Runtime shop::RT { mappings: [ shop::Mapping ]; connections: [ shop::DB: [ db: shop::Lake ] ]; }
+
+###DataSpace
+DataSpace shop::Space
+{ executionContexts: [ { name: 'pg'; title: 'Fills'; mapping: shop::Mapping; defaultRuntime: shop::RT; } ];
+  defaultExecutionContext: 'pg'; title: 'The shop'; }
+`;
+  await page.route(`${site}/config.json`, (route) => route.fulfill({ json: { warehouse: site, depot: { sdlc: 'page', releases: './releases/' } } }));
+  await page.route(`${site}/releases/**`, (route) => (route.request().url().endsWith('index.json')
+    ? route.fulfill({ json: { versions: [{ groupId: 'test', artifactId: 'shop', versionId: '1.0.0', title: 'Shop', files: ['shop.pure'] }] } })
+    : route.fulfill({ contentType: 'text/plain', body: model })));
+  page.setDefaultTimeout(20_000);
+  await page.goto(`${address}&table=${TABLE}`);
+  await page.waitForFunction(() => document.querySelectorAll('.dc-row').length > 0, undefined, { timeout: 120_000 });
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('[data-tile]')].map((t) => t.dataset.tile));
+  /** The picker at `section`, on `place`. */
+  const menu = async (section, place) => {
+    await page.click('.dc-titlebar-menu');
+    const item = (label) => page.locator(`.dc-menu-item:has(> .dc-menu-label:text-is("${label}"))`).first();
+    if (!(await item('Data Source\u2026').isVisible())) await item('Create').hover();
+    await item('Data Source\u2026').click();
+    await page.locator(`.dc-picker-tab[data-section="${section}"]`).click();
+    await page.locator('.dc-picker select').nth(0).selectOption({ label: 'Shop' });
+    const its = page.locator('.dc-picker select').nth(1).locator('option').filter({ hasText: place });
+    await its.waitFor({ state: 'attached', timeout: 60_000 });
+    await page.locator('.dc-picker select').nth(1).selectOption({ label: await its.textContent() });
+  };
+  /** Opens one offer of `section` on `place`: its grid. */
+  const open = async (section, place, offer) => {
+    const before = await tiles();
+    await menu(section, place);
+    await page.locator(`.dc-picker-row[data-offer="${offer}"]`).click({ timeout: 60_000 });
+    const refused = page.locator('.dc-picker-status.dc-failed');
+    await page.waitForFunction(() => !document.querySelector('.dc-picker') || document.querySelector('.dc-picker-status.dc-failed'), undefined, { timeout: 60_000 });
+    if (await refused.count()) {
+      const said = await refused.first().textContent();
+      await page.locator('.dc-picker-close').click();
+      throw new Error(said);
+    }
+    return (await tiles()).find((t) => !before.includes(t));
+  };
+  return { page, open, menu };
+}
+
 let browser;
 try {
   // inside the try: a launch failure still stops the warehouse below
@@ -198,6 +271,33 @@ try {
     const said = await refused.locator('.dc-blank-reason').textContent({ timeout: 60_000 }).catch(() => '');
     if (!why.test(said ?? '')) bad(`${url.replace(/key=[^&]*/, 'key=…')}: the blank page said "${said}"`);
     else ok(`the blank page says: ${said}`);
+  }
+
+  // 7. A PROJECT'S LAKEHOUSE on that Postgres, read through the warehouse: a dataset, an access point and a class; and an
+  // access point that asks who is querying, refused, for the answer would be the warehouse's one login (the test's own
+  // Postgres holds the rows: demo/sample-shop.sql)
+  if (postgres) {
+    const shown = { dataset: 'a1 10, b1 5, b1 50, r1 7', big: 'b1 50', class: 'a1 10, b1 5, b1 50, r1 7' };
+    const { page: desk, open, menu } = await lakehouse(fresh, address);
+    const holds = async (what, section, place, offer, columns) => {
+      const tile = await open(section, place, offer);
+      const rows = await desk.waitForFunction(([t, names]) => {
+        const v = window.__dataPage?.grid(t)?.view;
+        if (!v || v.rows.rowCount === 0) return document.querySelector('.dc-alert')?.textContent;
+        const of = names.map((n) => v.rows.columns.find((c) => c.name === n));
+        return Array.from({ length: v.rows.rowCount }, (_, i) => of.map((c) => String(c?.values[i])).join(' ')).sort().join(', ');
+      }, [tile, columns], { timeout: 60_000 }).then((h) => h.jsonValue());
+      if (rows === shown[what]) ok(`${offer}, through the warehouse: ${rows}`); else bad(`${offer} shows ${rows}, not ${shown[what]}`);
+    };
+    await holds('dataset', 'tables', /OnPostgres/, 'shop::Feed::FILL', ['ID', 'QTY']);
+    await holds('big', 'tables', /OnPostgres/, 'shop::Desk::big', ['ID', 'QTY']);
+    await holds('class', 'models', /The shop: Fills/, 'shop::Fill', ['id', 'qty']);
+    const mine = await open('tables', /OnPostgres/, 'shop::Desk::mine').then(() => desk.locator('.dc-alert').first().textContent({ timeout: 60_000 }), (e) => e.message);
+    if (/asks who is querying \(currentUserId\(\)\)/.test(mine)) ok(`shop::Desk::mine is refused: ${mine}`);
+    else bad(`shop::Desk::mine, which asks who is querying, was not refused by that name: ${mine}`);
+    const commands = await menu('tables', /OnPostgres/).then(() => desk.locator('.dc-picker button').allTextContents());
+    if (commands.some((c) => /Load a file|Refresh|Deploy/.test(c))) bad(`a road that only reads offers ${commands.join(', ')}`);
+    else ok('no Load a file, Refresh or Deploy is offered there');
   }
 } finally {
   await browser?.close();

@@ -1,17 +1,17 @@
 // WHAT A PERSON MAY ASK OF A DEPLOYMENT IN THE SOURCE PICKER (ui/deployment-commands.ts), from its model, and what a command
-// answers in plain words. The commands are the page's (services.ts `LocalEngine.commands`): this knows no database.
+// answers in plain words. The commands are the page's (services.ts `LocalEngine.runs`): this knows no database.
 
-import type { DeploymentCommands } from '../../../engine-client/src/doors/history.ts';
+import type { PageCommand } from '../../../engine-client/src/doors/deployment.ts';
+import type { LiteRuns } from '../../../engine-client/src/doors/runs.ts';
 import type { ProjectTable } from '../lite-planner.ts';
 import type { AskedCommand, DeploymentAsks, SaidLine } from '../ui/deployment-commands.ts';
 import { documentForm, documentOf } from './batch-document.ts';
 
-type Given = Parameters<DeploymentCommands['run']>[0];
-type Answer = Awaited<ReturnType<DeploymentCommands['run']>>;
+type Answer = Awaited<ReturnType<LiteRuns['deploymentRun']>>;
 type Rows = Pick<Answer, 'columns' | 'rows'>;
 
-/** `deployment`'s, over the `elements` and `tables` of its model; `landed` told once a command has. */
-export function deploymentAsks(deployment: string, elements: readonly unknown[], tables: readonly ProjectTable[], commands: DeploymentCommands, landed: () => void): DeploymentAsks {
+/** `deployment`'s, over the `elements` and `tables` of its `model`; `landed` told once a command has. */
+export function deploymentAsks(model: string, deployment: string, elements: readonly unknown[], tables: readonly ProjectTable[], runs: LiteRuns, landed: () => void): DeploymentAsks {
   const its = tables.filter((t) => !t.accessPoint && t.on.includes(deployment));
   const ingests = (view: boolean): string[] => [...new Set(its.filter((t) => t.view === view).map((t) => t.of))];
   const all = elements as readonly { readonly _type: string; readonly package?: string; readonly name: string; readonly deploys?: readonly string[]; readonly batchAttributesType?: string }[];
@@ -28,7 +28,7 @@ export function deploymentAsks(deployment: string, elements: readonly unknown[],
     document,
     run: async (command) => {
       try {
-        const answer = await commands.run(await given(command, document));
+        const answer = await runs.deploymentRun(model, deployment, await given(command, document));
         landed();
         return { lines: commandSaid(answer) };
       } catch (e) {
@@ -43,7 +43,7 @@ export function deploymentAsks(deployment: string, elements: readonly unknown[],
   };
 }
 
-async function given(command: AskedCommand, document: DeploymentAsks['document']): Promise<Given> {
+async function given(command: AskedCommand, document: DeploymentAsks['document']): Promise<PageCommand> {
   if ('deploy' in command) return command;
   const { typed = new Map<string, string>(), ...its } = command;
   const attributes = documentOf(document('load' in its ? its.load.ingest : its.refresh.ingest)?.fields ?? [], typed);

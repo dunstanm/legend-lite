@@ -3,17 +3,23 @@
 // delivers from the page's memory; then each command that follows it, the same way. The plan holds all the SQL; this
 // hands it a connection and its files.
 
+import { queryRunOn } from '../legend/browser-engine.ts';
 import type { FileSink } from '../model-data.ts';
 import { runPlanRows, sha256Hex, type HostFiles, type PlanRows } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
-import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
+import type { DeploymentSource, FileLinesCheck, QuerySource } from '../planner-sources.ts';
+import type { QueryEngine } from '../query-engine.ts';
 import type { DeploymentCommand } from '../requests.ts';
 import type { HeldEngine } from '../project-data.ts';
 import { inRun } from '../run-frame.ts';
 import { commandRun, type RunAnswer } from './command-run.ts';
+import type { LiteRuns } from './runs.ts';
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
 type Handed = Extract<Load['files'][number], { readonly name: string }>;
+
+/** What a page's runs ask of the planner. */
+export type PagePlanner = QuerySource & DeploymentSource & FileLinesCheck;
 
 /** A file a load delivers, as the page holds it: one a person chose is its name and its bytes. */
 export interface PageFile {
@@ -33,12 +39,6 @@ export interface PageDuckDb {
   readonly data: Pick<FileSink, 'registerFileBuffer' | 'dropFile'>;
 }
 
-/** What a command answers: a row for each dataset, view or access point, and what to say of where it is kept. */
-export interface CommandAnswer extends PlanRows {
-  /** How long the database keeps what the command wrote: shown wherever its answer is. */
-  readonly kept: string;
-}
-
 export const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
 
 /** A file ready for the run that loads it: its bytes, and the name, size and SHA-256 its plan names it by. */
@@ -51,12 +51,15 @@ export async function heldFile(file: PageFile): Promise<HeldFile> {
 /** `command` on `deployment` of `model`, planned by `planner` and run by `run`, which is handed the files it loads; then what
  *  follows it, each command the same way. */
 export async function pageCommandRun<A extends PlanRows>(planner: DeploymentSource, model: string, deployment: string, command: PageCommand,
-  run: (plan: PlanText, files: readonly HeldFile[]) => Promise<A>): Promise<RunAnswer<A>> {
+  run: (plan: PlanText, files: readonly HeldFile[]) => Promise<A>, signal?: AbortSignal): Promise<RunAnswer<A>> {
   const files = 'load' in command ? await Promise.all(command.load.files.map(heldFile)) : [];
   const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
   return commandRun(planner, model, deployment, 'load' in command ? { load: { ...command.load, files: said } } : command,
     // what follows a load is no load: it is handed no file
-    (plan, its) => run(plan, 'load' in its ? files : []));
+    async (plan, its) => {
+      signal?.throwIfAborted();
+      return run(plan, 'load' in its ? files : []);
+    });
 }
 
 /** `files` as a run finds the ones its plan names, by their SHA-256: where its database reads each (`at`), its lines checked
@@ -68,16 +71,16 @@ export function filesOf(files: readonly HeldFile[], at: ReadonlyMap<string, stri
   };
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
- *  what follows it, each command the same way. */
-export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: PageCommand): Promise<RunAnswer<CommandAnswer>> {
-  return pageCommandRun(planner, model, deployment, command, (plan, files) => runInTab(on, planner, plan, files));
-}
+/** The page's own DuckDB as what runs lite's queries and commands, planned by `planner`; `queries`, what reads there. */
+export const runsInTab = (on: PageDuckDb, queries: Pick<QueryEngine, 'run'>, planner: PagePlanner): LiteRuns => ({
+  queryRun: (...asked) => queryRunOn(queries, on.engine.databaseType, planner, ...asked),
+  deploymentRun: (model, deployment, command, signal) =>
+    pageCommandRun(planner, model, deployment, command, (plan, files) => runInTab(on, planner, plan, files), signal),
+});
 
 /** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256, its lines checked
  *  by `check`. */
-export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: PlanText, files: readonly HeldFile[]): Promise<CommandAnswer> {
+export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: PlanText, files: readonly HeldFile[]): Promise<PlanRows & { readonly kept: string }> {
   return inRun("a deployment's command", async () => {
     // each under a name of this run's own: DuckDB reads a name as a pattern, and two runs may load one file at once
     const registered = new Map(files.map((f) => [f.digest, `load-${globalThis.crypto.randomUUID()}`]));
