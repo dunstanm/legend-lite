@@ -123,6 +123,19 @@ describe("the histories a page's own DuckDB keeps", () => {
   const TWIN = `${MODEL}\n###Lakehouse\nDeployment feed::Twin { deploys: [ feed::Trades ]; history: feed::Elsewhere; }\nDeployment feed::Again { deploys: [ feed::Trades ]; history: feed::Same; }\n###Connection\n${FILE('Elsewhere', 'elsewhere.duckdb')}${FILE('Same', './history.duckdb')}`;
   const trade = (id: string): ReturnType<typeof trades> => trades(`ID,SYMBOL,QTY,PX,AT\n${id},AAPL,10,190.25,\n`);
 
+  it('with what a batch says of itself, which a query on the deployment reads', async () => {
+    const { tab } = await opened();
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },
+      { hostOperations: (type, ops) => planner.hostOperations(type, ops), landed });
+    const { commands, queries } = await door.of(MODEL, DEPLOYMENT);
+    await commandInTab(commands, planner, MODEL, DEPLOYMENT, { load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
+      files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
+    const day = "->extend(~DAY: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).businessDate)->select(~[table_batch_id, DAY])";
+    const read = async (dataset: string): Promise<unknown> =>
+      (await new TabEngine(planner, queries, 'DuckDB').queryRun(MODEL, await planner.queryParse(`|#I{${dataset}|metadata}#${day}`), DEPLOYMENT)).rows;
+    assert.deepEqual([await read('feed::Fills.FILL'), await read('feed::Filled.FILLED')], [[[1, '2026-12-24']], [[1, '2026-12-24']]]);
+  });
+
   it('each in the database its connection names, as on a server: another file shares nothing, one file is shared, and an edited model finds its rows', async () => {
     const { tab, registered } = await opened();
     const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },
