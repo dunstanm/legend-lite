@@ -237,7 +237,7 @@ its label.
 ```sql
 SELECT "t7"."firm" AS "firm", "t7"."city" AS "city", "t7"."headcount" AS "headcount", "t7"."avgAge" AS "avgAge", "t7"."youngest" AS "youngest", "t7"."oldest" AS "oldest", CASE WHEN "t7"."avgAge" >= 32 THEN 'seasoned' ELSE 'young' END AS "band"
 FROM (
-  SELECT "t3"."p_legalname" AS "firm", "t3"."HQ_p_name" AS "city", COUNT(1) AS "headcount", CAST(AVG(CAST(1.0 AS NUMBER(2,1)) * "t0"."P_AGE") AS DOUBLE) AS "avgAge", MIN("t0"."P_AGE") AS "youngest", MAX("t0"."P_AGE") AS "oldest"
+  SELECT "t3"."p_legalname" AS "firm", "t3"."HQ_p_name" AS "city", COUNT(1) AS "headcount", AVG(CAST("t0"."P_AGE" AS DOUBLE)) AS "avgAge", MIN("t0"."P_AGE") AS "youngest", MAX("t0"."P_AGE") AS "oldest"
   FROM "N_PERSON" AS "t0"
   LEFT OUTER JOIN (
     SELECT "t1"."ID" AS "id", "t1"."P_LEGALNAME" AS "p_legalname", "t2"."P_NAME" AS "HQ_p_name"
