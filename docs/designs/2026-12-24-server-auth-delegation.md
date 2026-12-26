@@ -4,8 +4,9 @@
 2026-12-26, asked "Shall I [...] (3) merge Kerberos for Postgres and then build the Windows version and the tests-only
 Snowflake exchange" beside four other questions: "Yes to everything except instead of 50% hard coded maybe a tag value or
 something that let's users choose the threshold including empty?  What do you think" (the exception is another
-question's). So this is merged as built, a `403` for a ticket not handed on and all; the Windows kind is built next; and
-of the section on Snowflake only the exchange, for tests alone. The Windows kind is built, below; the exchange is not.
+question's). Beside the question they were told, of the kind this page builds first: "Windows 11 Enterprise blocks it by
+default, so the Windows version comes next". The Windows version is constrained delegation, "The restricted kind" below,
+and is built. Of the section on Snowflake only the exchange is signed, for tests alone; it is not built.
 
 ## The problem
 
@@ -90,13 +91,14 @@ Kerby 2.1.2 in the test's process, the pinned driver, Postgres 16.15:
 | alice's request asking to be bob; the server alone with its key, as alice | refused by Postgres |
 | All the server does for a request, not encrypted | 12 ms, 9 of it Postgres's sign-in (medians of 40; an earlier run, 9 to 11 ms) |
 
-## The restricted kind, as Windows companies use it
+## The restricted kind, as Windows companies use it: constrained delegation
 
 **Signed off:** the user, 2026-12-25: "Will we also fix windows?"; and 2026-12-26, asked to "build the Windows version"
 (the whole question is at the top): "Yes to everything". The downside as told to them: "Someone who took over lite's
 server could act as anyone who had used it, on those databases, until that person's ticket ends".
 
-**How it works.** The person signs in to lite with a ticket for lite alone and hands nothing on. lite signs in to the
+**How it works.** This is the Windows version the user asked for, and what Kerberos calls constrained delegation. The
+person signs in to lite with a ticket for lite alone and hands nothing on. lite signs in to the
 company's login server as its own account, shows it that ticket, and asks for one to Postgres in the person's name. The
 login server gives it only for the services on a list it keeps for lite's account. Postgres sees the person, as today:
 views, functions and row policies need no change. A person who does hand their ticket on is served as today.
@@ -149,10 +151,12 @@ back; a ticket handed on is served as before; without the setting nothing is ask
 other is Postgres's own answer, tried by hand above: lite's server only ever asks for the name on the ticket.
 
 Its login server is MIT's, unmodified, its accounts in OpenLDAP: Debian 12's packages with every library they load but
-the C library's own, each by checksum, 9,195,592 bytes, used by tests alone (`tools/postgres/mit_kerberos.bzl`, with each
-one's licence: MIT, BSD, OpenLDAP's, Apache-2.0, and LGPL for some libraries). Kerby cannot do this kind, and Heimdal 7.8
-checks the person's ticket against the server's name. **It is not a real Windows login server:** that is shown only by a
-trial at a company that has one. Such a trial may find that the account's name there is not `HTTP/<its name>`.
+the C library's own, each by checksum, 9,195,592 bytes, used by tests alone and in nothing that ships
+(`tools/postgres/mit_kerberos.bzl`, with each one's licence: 24 of the 35 packages are permissive, MIT, BSD, OpenLDAP's
+and Apache-2.0 among them, and 11 are LGPL libraries that MIT's or OpenLDAP's programs load). Kerby cannot do this kind,
+and Heimdal 7.8 checks the person's ticket against the server's name. **It is not a real Windows login server:** that is
+shown only by a trial at a company that has one. Such a trial may find that the account's name there is not
+`HTTP/<its name>`.
 
 ## Snowflake, next (signed 2026-12-26 for tests only; not built)
 

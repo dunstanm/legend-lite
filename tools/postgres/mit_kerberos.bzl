@@ -6,14 +6,15 @@ artifact. The dated archive keeps each file for good; Debian's own mirror drops 
 
 ARCHIVE = "https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/"
 
-# Debian's package -> its sha256, and the licence of what is run of it, read in the package
+# Debian's package -> its sha256, and the licence of what is run of it, read in the package's own file or, where that
+# speaks of a whole project (e2fsprogs, libtool), in the library's source
 PACKAGES = {
     "c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg-10_amd64.deb": "11ee190ad39f8d7af441d2c8347388b9449434c73acc67b4b372445ac4152efa",  # BSD-4-Clause (CMU)
     "e/e2fsprogs/libcom-err2_1.47.0-2+b2_amd64.deb": "a2bac7015e78fbc0c504df3e441f3a22292f1d2d77f9ccda760057f3690e22f2",  # MIT (libcom_err, libss)
     "e/e2fsprogs/libss2_1.47.0-2+b2_amd64.deb": "24115749c09b4e259acff1f799faccd1748ff322bd638b09d820729cb3b24579",  # MIT (libcom_err, libss)
     "g/gmp/libgmp10_6.2.1+dfsg1-1.1_amd64.deb": "187aedef2ed763f425c1e523753b9719677633c7eede660401739e9c893482bd",  # LGPL-3.0-or-later or GPL-2.0-or-later
     "g/gnutls28/libgnutls30_3.7.9-2+deb12u7_amd64.deb": "30abec8c824feb1d2d7e9000a34083cccd19d139625e1b21547e3ac53b922f8e",  # LGPL-2.1-or-later
-    "k/keyutils/libkeyutils1_1.6.3-2_amd64.deb": "cfac89e6a7a54ff3c6a4f843310e25efeddaa771baeae470bd98bd588c373563",  # LGPL-2.1-or-later
+    "k/keyutils/libkeyutils1_1.6.3-2_amd64.deb": "cfac89e6a7a54ff3c6a4f843310e25efeddaa771baeae470bd98bd588c373563",  # LGPL-2.0-or-later
     "k/krb5/krb5-admin-server_1.20.1-2+deb12u5_amd64.deb": "6f7f8e908b04ce606a8d12df19c223d692ef50d62729ca196b131c3c68c613ff",  # MIT
     "k/krb5/krb5-kdc-ldap_1.20.1-2+deb12u5_amd64.deb": "31e7f4bf057dfda2ede4da0dfebc43f1b25ce09b188c060d831ab2a8f71db358",  # MIT
     "k/krb5/krb5-kdc_1.20.1-2+deb12u5_amd64.deb": "7d4da7d00a9f3f4d7b08e7361b70e7d65630ab71b1af83a090841e919f4b3656",  # MIT
@@ -28,7 +29,7 @@ PACKAGES = {
     "libe/libev/libev4_4.33-1_amd64.deb": "1b35aebfabf4f1dba891c9cc0b7352e8402dac4efef1e34a41359ce5bd68aacf",  # BSD-2-Clause
     "libf/libffi/libffi8_3.4.4-1_amd64.deb": "6d9f6c25c30efccce6d4bceaa48ea86c329a3432abb360a141f76ac223a4c34a",  # MIT
     "libi/libidn2/libidn2-0_2.3.3-1+b1_amd64.deb": "d50716d5824083d667427817d506b45d3f59dc77e1ca52de000f3f62d4918afa",  # LGPL-3.0-or-later or GPL-2.0-or-later
-    "libn/libnsl/libnsl2_1.3.0-2_amd64.deb": "c0d83437fdb016cb289436f49f28a36be44b3e8f1f2498c7e3a095f709c0d6f8",  # LGPL-2.1-or-later
+    "libn/libnsl/libnsl2_1.3.0-2_amd64.deb": "c0d83437fdb016cb289436f49f28a36be44b3e8f1f2498c7e3a095f709c0d6f8",  # LGPL-2.1
     "libt/libtasn1-6/libtasn1-6_4.19.0-2+deb12u1_amd64.deb": "2c27c613b69be248d09432839ea3d3382f6ee27fabaa65987aa2d884cd00afda",  # LGPL-2.1-or-later
     "libt/libtirpc/libtirpc3_1.3.3+ds-1_amd64.deb": "2a46d5a5e9486da11ffeff5740931740d6deae4f92cd6098df060dc5dff1e1c7",  # BSD-3-Clause
     "libt/libtool/libltdl7_2.4.7-7~deb12u1_amd64.deb": "8070b550321d4bd1c298f52f75374898d39112b709026d2ea5362ef1277b775a",  # LGPL-2.0-or-later
