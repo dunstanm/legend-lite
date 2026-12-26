@@ -151,8 +151,6 @@ final class SourceQueries {
     private final StoreResolver.Context sourceContext;
     /** The variables the query calls its own. */
     private final Set<String> named = new java.util.LinkedHashSet<>();
-    /** What the sets' own filters ask, as they are written here. */
-    private final Set<TypedLambda> ofSets = new java.util.LinkedHashSet<>();
     /** The reads that lead to objects of another set of the mapping. */
     private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The dates the query's root class is read at. */
@@ -198,7 +196,7 @@ final class SourceQueries {
         if (root == null || QuestionPlanner.holds(root)) {
             return null;
         }
-        String mapping = mappingOf(root, dispatch, context);
+        String mapping = mappingOf(root.classFqn(), dispatch, context);
         ClassSources.PureSet set = mapping == null ? null : sources.pureSet(mapping, root.classFqn(), root.setId());
         StoreResolver.Context in = set != null ? sources.contextOf(set, context)
                 : mapping != null && (!among.isEmpty() || !sources.links().none() || sources.mayLeadToPure(mapping))
@@ -467,19 +465,31 @@ final class SourceQueries {
         return to.withChildren(parts).withInfo(to instanceof TypedFilter ? some(from) : of(from, to.info()));
     }
 
-    /** {@code info}, a property's, read of {@code objects} ({@link #through}): no list, where they are one object of the
-     *  row's that its set's own filter may leave out, or what is read behind it. */
+    /** {@code info}, a property's, read of {@code objects} ({@link #through}): no list, where they are one object that
+     *  the row holds itself and its set's own filter may leave out, or what is read behind it. */
     private ExprType of(TypedSpec objects, ExprType info) {
         if (info.multiplicity().isMany() && toOne(objects)
-                && isLeftOut(objects, f -> toOne(f.source()) && isPath(f.source()))) {
+                && isLeftOut(objects, f -> toOne(f.source()) && inTheRow(f.source()))) {
             throw new Cannot("a list of an object that its set's filter may leave out");
         }
         return through(objects, info);
     }
 
+    /** Whether {@code object} is the row's own, or one that a property leads to within its owner's row. */
+    private boolean inTheRow(TypedSpec object) {
+        TypedSpec of = Pipelines.unwrapToOne(object);
+        if (!Questions.isRead(of)) {
+            return of instanceof TypedVariable;
+        }
+        String owner = ((Type.ClassType) java.util.Objects.requireNonNull(
+                Type.asClassType(Questions.readOf(of).info().type()))).fqn();
+        String mapping = mappingOf(owner, dispatch, sourceContext);
+        return mapping == null || sources.embeds(mapping, owner, Questions.propertyOf(of), sourceContext);
+    }
+
     /** Whether {@code objects} are what {@code such} a filter of a set's own leaves, or are read behind that. */
     private boolean isLeftOut(TypedSpec objects, java.util.function.Predicate<TypedFilter> such) {
-        return objects instanceof TypedFilter f && ofSets.contains(f.predicate()) && such.test(f)
+        return objects instanceof TypedFilter f && f.stamp() == TypedFilter.Stamp.OF_A_SET && such.test(f)
                 || !objects.children().isEmpty() && isLeftOut(objects.children().get(0), such);
     }
 
@@ -819,22 +829,20 @@ final class SourceQueries {
             throw new Cannot("a target set over " + extent.getClass().getSimpleName());
         }
         TypedSpec of = kept(values, f.source());
-        TypedLambda keeps = lambda(f.predicate(), new Plain(of), of, Env.MAPPING);
-        ofSets.add(keeps);
-        return new TypedFilter(of, keeps, some(of), f.stamp());
+        return new TypedFilter(of, lambda(f.predicate(), new Plain(of), of, Env.MAPPING), some(of), f.stamp());
     }
 
     // ---- the mapping -----------------------------------------------------
 
-    /** The mapping {@code g} reads its class by; null where no one mapping is the class's here, which whatever reads
+    /** The mapping {@code classFqn} is read by; null where no one mapping is the class's here, which whatever reads
      *  it there says. */
-    static @com.legend.base.Nullable String mappingOf(TypedGetAll g,
+    static @com.legend.base.Nullable String mappingOf(String classFqn,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context) {
         if (context.isNone()) {
             return null;
         }
         try {
-            return dispatch.apply(context, g.classFqn());
+            return dispatch.apply(context, classFqn);
         } catch (MappingResolutionException unmapped) {
             return null;
         }
@@ -844,7 +852,7 @@ final class SourceQueries {
         if (QuestionPlanner.holds(g)) {
             return new Plain(g);
         }
-        String mapping = mappingOf(g, dispatch, context);
+        String mapping = mappingOf(g.classFqn(), dispatch, context);
         if (mapping == null) {
             return new Plain(g);
         }

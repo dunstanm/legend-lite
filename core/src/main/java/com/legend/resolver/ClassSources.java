@@ -1040,11 +1040,17 @@ public final class ClassSources {
                         CatalogFeature.M2M_TRANSFORM, "its model-to-model set in '" + mappingFqn
                                 + "' maps it by more than one line, whose values together are the property's"), v.info())
                 : callsInlined(v)));
-        return new PureSet(mappingFqn, classFqn, setIdOf(set), callsInlined(extent),
+        return new PureSet(mappingFqn, classFqn, setIdOf(set), ofItsSet(callsInlined(extent)),
                 map.mapper().parameters().get(0),
                 new TypedNewInstance(ctor.classFqn(), lines, ctor.info(), ctor.evaluation()),
                 (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())),
                 java.util.Set.of(), List.of());
+    }
+
+    /** {@code extent}, its filters a set's own. */
+    private static TypedSpec ofItsSet(TypedSpec extent) {
+        return extent instanceof TypedFilter f ? new TypedFilter(ofItsSet(f.source()), f.predicate(), f.info(),
+                TypedFilter.Stamp.OF_A_SET) : extent;
     }
 
     /** A constraint's function over {@code $this}, its calls inlined. */
@@ -1214,6 +1220,17 @@ public final class ClassSources {
             return false;   // no one set is the class's: the line a value is read by names its set
         }
         return !hasLine(mapping, classFqn, null, property, in);
+    }
+
+    /** Whether the object {@code property} of {@code classFqn} leads to is held in its owner's row; so is any of an
+     *  owner that has no set of its own. Not of a class mapped in Pure, whose source tells. */
+    boolean embeds(String mappingFqn, String classFqn, String property, StoreResolver.Context context) {
+        if (unionWithPure(mappingFqn, classFqn)) {
+            return false;
+        }
+        MappingDefinition.ClassBinding set = findSet(ctx.findMapping(mappingFqn).orElseThrow(), classFqn, null);
+        return set == null || !mapsFromAClass(set) && Substitution.embeddedPartialOf(
+                get(mappingFqn, classFqn, context).bindings().get(property)) != null;
     }
 
     /** Whether {@code set} is a model-to-model one, which maps from a class. */

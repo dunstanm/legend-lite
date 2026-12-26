@@ -220,7 +220,7 @@ final class ListsTogether {
 
     /** The union with a set mapped in Pure whose objects {@code g} reads; null where it reads another's. */
     private @Nullable Union unionOf(TypedGetAll g, StoreResolver.Context spine) {
-        String mapping = g.setId() == null ? SourceQueries.mappingOf(g, dispatch, spine) : null;
+        String mapping = g.setId() == null ? SourceQueries.mappingOf(g.classFqn(), dispatch, spine) : null;
         if (mapping == null) {
             return null;
         }
