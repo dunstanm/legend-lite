@@ -1767,6 +1767,7 @@ final class TemporalFrame {
             return n;
         }
         return switch (n) {
+            case TypedJoin j when dated(j) -> j;
             case TypedJoin j when dates.settled().contains(j.prefix()) -> {
                 if (j.prefix().isPresent() && joinedOnto(j.left()).contains(j.prefix())) {
                     throw new NotImplementedException(CatalogFeature.DATED_NAVIGATION, "two navigations of one query,"
@@ -2577,6 +2578,9 @@ final class TemporalFrame {
      * {@link #stampForClassOrDefer}).
      */
     TypedSpec filterMilestonedJoinTargets(TypedSpec n, JoinDates dates) {
+        if (n instanceof TypedJoin j && dated(j)) {
+            return j;
+        }
         if (n instanceof TypedJoin j) {
             TypedSpec right = j.right();
             if (right instanceof TypedTableReference && j.prefix().filter(dates.hops()::containsKey).isEmpty()) {
@@ -2716,12 +2720,13 @@ final class TemporalFrame {
             }
         }
         if (ms.batches() != null) {
-            // named so that a read of one is refused where it is made (Substitution.milestoneColumnRead)
-            out.put("in", ms.batches().in());
-            out.put("out", ms.batches().out());
-            out.putIfAbsent("from", ms.batches().in());
-            out.putIfAbsent("thru", ms.batches().out());
-            out.put(GEN_PROCESSING_DATE, ms.batches().in());
+            // each is refused where it is read (Substitution.milestoneColumnRead)
+            for (String time : List.of("in", "out", GEN_PROCESSING_DATE)) {
+                out.put(time, DatedReads.NO_TIME);
+            }
+            for (String time : List.of("from", "thru")) {
+                out.putIfAbsent(time, DatedReads.NO_TIME);
+            }
         }
         if (strat != MilestoningStrategy.BUSINESS && ms.processing() != null) {
             var pr = ms.processing();
@@ -2825,7 +2830,16 @@ final class TemporalFrame {
         return out;
     }
 
+    /** Whether {@code join} is one a function makes of a dataset's rows: a part of the rows its class is mapped to, all of
+     *  which are read at the class's own date ({@link DatedReads}), and no table the mapping joins to them. */
+    private boolean dated(TypedJoin join) {
+        return join.userCondition() && DatedReads.dataset(ctx, join) != null;
+    }
+
     private boolean containsJoinToMilestoned(TypedSpec n, Set<Optional<String>> settled) {
+        if (n instanceof TypedJoin j && dated(j)) {
+            return false;
+        }
         if (n instanceof TypedJoin j && settled.contains(j.prefix())) {
             return containsJoinToMilestoned(j.left(), settled);
         }

@@ -3,6 +3,7 @@
 
 package com.legend.testing;
 
+import com.legend.normalizer.PureWriter;
 import com.legend.compiler.NameResolver;
 import com.legend.compiler.NameUniverse;
 import com.legend.compiler.element.ModelContext;
@@ -50,7 +51,7 @@ public final class ResolvedAgain {
                 }
                 written++;
                 ImportScope imports = parsed.elementImports().getOrDefault(fd.synthesizedFrom().ownerFqn(), none);
-                for (ValueSpecification statement : fd.body()) {
+                for (ValueSpecification statement : PureWriter.body(fd)) {
                     if (NameResolver.resolveQueryIn(statement, imports, universe) != statement) {
                         changed.add(fqn);
                         break;

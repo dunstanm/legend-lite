@@ -183,6 +183,7 @@ class HistoryPlannerTest {
                     + " reads, but Gone, the same name to a database: write the field as the column is");
             assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
         }
+        refused(appended(TRADES.replace("TRADES", "BATCH_DATES")), "t::File", "is named as a table of lite's own");
         for (String group : List.of("", " datasetGroup=main")) {
             refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
                     "is named as a table of lite's own");

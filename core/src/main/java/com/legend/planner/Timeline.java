@@ -173,10 +173,13 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
             return or(new SqlExpr.Exists(select(file, not(stands), List.of(one()))), new SqlExpr.Exists(select(holding(),
                     not(new SqlExpr.Exists(select(file, there, List.of(one())))), List.of(one()))));
         }
-        SqlExpr stands = new SqlExpr.Exists(select(read(kept, "t"), and(and(open(), same(key, "s", "t")), and(covers(at()),
-                digests("t"))), List.of(one())));
-        SqlExpr some = new SqlExpr.Exists(select(read(kept, "t"), and(and(open(), same(key, "s", "t")), covers(at())),
-                List.of(one())));
+        boolean asWritten = holds.thru() != null;
+        SqlExpr its = and(and(open(), same(key, "s", "t")), !asWritten ? covers(at()) : EqSame.ofThePlansOwn(kept(
+                IngestWords.LAKE_FROM), at()));
+        SqlExpr asItSays = !asWritten ? digests("t") : and(digests("t"), EqSame.ofThePlansOwn(kept(IngestWords.LAKE_THRU),
+                until()));
+        SqlExpr stands = new SqlExpr.Exists(select(read(kept, "t"), and(its, asItSays), List.of(one())));
+        SqlExpr some = new SqlExpr.Exists(select(read(kept, "t"), its, List.of(one())));
         return new SqlExpr.Exists(select(file, deletes == null ? not(stands) : or(and(gone(), some), and(not(gone()),
                 not(stands))), List.of(one())));
     }
@@ -184,7 +187,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
     /** The days the file says something for that no row may show, added to {@link #SAID}; null where there are none. */
     @Nullable SqlDml says(java.util.function.UnaryOperator<SqlSource> beside, SqlExpr number) {
         SqlDdl.CreateTable said = this.said;
-        if (said == null) {
+        if (said == null || says == Says.CHANGES && deletes == null && !holds.joined()) {
             return null;
         }
         if (says == Says.DAYS) {

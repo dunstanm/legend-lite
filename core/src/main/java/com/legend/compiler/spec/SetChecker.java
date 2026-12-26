@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * A relational set's function typed from its record ({@link SetBody}): the instance one of its rows builds, and the
- * rows mapped to it. The typing is the one its body written as Pure, {@code rows->map(row | ^Class(...))}, has.
+ * rows mapped to it: {@code rows->map(row | ^Class(...))}.
  */
 final class SetChecker {
 

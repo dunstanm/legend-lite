@@ -185,6 +185,11 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
      *  day from which on an end is none, as ISO 8601. */
     public record BusinessDates(String from, @com.legend.base.Nullable String thru, boolean ofTheBatch, boolean joined,
             boolean checked, String never) {
+
+        /** Whether {@code column} says one of a row's dates, which tell no key from another. */
+        public boolean names(String column) {
+            return column.equals(from) || column.equals(thru);
+        }
     }
 
     /** How {@code d}, which {@link #keepsBusinessDates}, says them. Refused by name where it does not, or in two ways. */
@@ -413,7 +418,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 }
             }
             // a key that names the day a row starts is the key of its periods, as in Legend's loader
-            List<String> keyOf = holds == null ? key : key.stream().filter(k -> !k.equals(holds.from())).toList();
+            List<String> keyOf = holds == null ? key : key.stream().filter(k -> !holds.names(k)).toList();
             if (holds != null) {
                 dates(where, read, holds, "Snapshot".equals(kind), d);
             }

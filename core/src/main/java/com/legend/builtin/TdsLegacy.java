@@ -79,11 +79,14 @@ public enum TdsLegacy {
     /** Whether a call names any of these functions: what {@link #matches} asks of one, asked of them all at once,
      *  so that a call that names none is asked once and not of each. */
     public static boolean names(com.legend.protocol.spec.AppliedFunction af) {
-        String name = af.function();
+        return names(af.function(), af.referents());
+    }
+
+    /** {@link #names(com.legend.protocol.spec.AppliedFunction)} of a call known by its names alone. */
+    public static boolean names(String name, java.util.List<String> referents) {
         if (FQNS.contains(name)) {
             return true;
         }
-        java.util.List<String> referents = af.referents();
         if (referents.isEmpty()) {
             return BARES.contains(name);
         }
