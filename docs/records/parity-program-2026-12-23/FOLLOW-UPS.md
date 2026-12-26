@@ -78,6 +78,7 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 | `'<' + $x.nick->toOne() + '>'`, for Ann; `$x.pets->toOneMany()`, for no pets | `<>`; no pets | an error (S384) |
 | `$x.tags->plus()` on SQLite | 0 | the texts joined; DuckDB and H2: an error |
 | `P.all().nick->sort()` on H2 and SQLite | an empty row for each person without | none |
+| `P.all()->filter(x\|$x.nick->isEmpty()).nick->isEmpty()`: the only rows hold no value | false | true |
 
 And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
 where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
@@ -130,15 +131,28 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   (`$s.vs(%2021-06-01).now` of f above; legend-engine answers it); a dated list behind the row's own filtered object:
   refused.
 
+**Classes merged from two sets, and links.** Found with step 2's third piece, 2026-12-26, and `main`'s too:
+
+- Wrong, with no error. A union one of whose sets maps a subclass leaves that set's objects out of `T.all()` (the subtypes
+  step). A cross-store association between two classes in tables, its line written for one set of a union, gives the
+  other set's objects the link too.
+- A raw error: a list of values read through a link, after a sort or a cut of a union all of whose sets are mapped in Pure
+  ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
+  `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
+- Refused by name: a list, or a step, after a cut of a union with a set in tables, where `main` doubled or lost rows; a
+  list a join gathers, of a union in tables, by a property-space link that only some of its sets have; `reverse()`,
+  `toOneMany()`, `distinct()`, `tail()` and `exists(…)` of two lists the query puts together; a checked fetch of every
+  version of a dated class whose rules read a dated property, which `main` answers wrong (every version's objects counted).
+- Refused in unclear words: `$o.ts->forAll(…)`, `ts` leading to a merged class; an inheritance union over sets mapped in
+  Pure ("has 0 mappings binding class").
+- legend-engine matches two empty keys in a cross-store it reads in memory (null is null), lite none. It reads nothing by
+  the direction an association's lines leave out; lite reads that direction from the other's line, as `main` does.
+
 **Noted while working and not asked again since: ask each before touching it.**
 
 - The date of an object of an all-versions step is taken as the query's. An embedded object read at another date in a filter,
   its own list read after it: an internal error. A class's `~filter` through a dated table, under an embedded step at another
   date.
-- A mapped class put together from sets whose members read a list through joins: a row for each of the list's. An association
-  with a line for each member of a union: only the first line's objects. Values "together … not reduced to one" over a union
-  (11 of the copied services); one object given to a to-one property of a union; a graph fetch's child through a union split
-  by a filter.
 - An association whose own side is read through a join: an internal error. A mapping's `~filter` through the same join as a
   property: a type error. An embedded object's own step (`P.all().firm.addr.sites.id`): refused. Two columns through one
   mapped step, one of them a count: an internal error.

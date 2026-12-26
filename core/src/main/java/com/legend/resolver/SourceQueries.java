@@ -70,9 +70,10 @@ final class SourceQueries {
     }
 
     /** What is read as it was, each until its own step of the design
-     *  (docs/designs/2026-12-24-model-to-model-whole.md, "Tier and landing"): objects of a union whose sets may keep the
-     *  same one, a source a JSON text gives, a dated class made of one that keeps no dates, and, of the objects of a
-     *  set in tables, a question about another class's extent and a checked fetch. */
+     *  (docs/designs/2026-12-24-model-to-model-whole.md, "Tier and landing"): a property several lines map; a union that
+     *  {@link ListsTogether} does not take apart; what leads to a union whose sets may keep the same object, or are not
+     *  all mapped in Pure; a source a JSON text gives; a dated class made of one that keeps no dates; and, of the objects
+     *  of a set in tables, a question about another class's extent and a checked fetch. */
     static final class NotHere extends RuntimeException {
         NotHere() {
             super(null, null, false, false);

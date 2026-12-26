@@ -111,7 +111,9 @@ relational corpus as its judge, and is a step of its own after the rest lands.
 **Asked.** Two tests of `main` expect a refusal and would get an answer: a constraint that reads a property with no
 line (`GraphFetchCheckedIntegrationTest.aConstraintOnAnUnmappedPropertyIsRefused`: the defect is reported, as
 legend-engine's tests expect) and a union's object projected (`LineSetRowsTest.aUnionsMembersRouteApart`: the same
-values its graph fetch gives; legend-engine has not been asked this one yet, and is before the test changes).
+values its graph fetch gives; legend-engine has not been asked this one yet, and is before the test changes). (Asked
+2026-12-26: its graph fetch gives those values, and its projection fails with an internal error; register
+`union-object-projected`.)
 
 ## What it will not do: not solved, or not this design's
 
@@ -218,7 +220,10 @@ taken yet and for nothing else:
 1. A query that answers a table, over a class mapped in Pure from one class over tables, and mapping over mapping; but
    for the step above, which waits for step 4.
 2. A graph fetch and a query that ends in objects, over the same.
-3. A union one of whose sets is mapped in Pure, and an association between two such sets.
+3. A union one of whose sets is mapped in Pure, and an association between two such sets. Left as they were: the whole
+   objects of a sorted or cut union with no tree given; after a sort or a cut, `distinct()`, a cast or another function,
+   and a step to objects of tables from sets all mapped in Pure; what leads to a union whose sets are not told apart, or
+   are partly in tables. A list or a step after a cut that no row holds is refused by name.
 
 A source a JSON text gives, and a dated class made of one that keeps no dates, come with step 3, the sources that are
 nested JSON: both are read there in the one way a record is. The second needs an answer first, because legend-engine has

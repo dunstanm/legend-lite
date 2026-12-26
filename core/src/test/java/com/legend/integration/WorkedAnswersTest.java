@@ -49,7 +49,7 @@ class WorkedAnswersTest {
             "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates",
             "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
-            "kept-row", "mapped-names", "behind-a-step", "mapped-fetched");
+            "kept-row", "mapped-names", "behind-a-step", "mapped-fetched", "mapped-unions", "mapped-links");
 
     /** {@code from}: the file that has the model. */
     private record Asked(String file, String from, String model, String name, String runtime,

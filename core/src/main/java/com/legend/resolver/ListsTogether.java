@@ -261,7 +261,7 @@ final class ListsTogether {
                 case TypedDrop d -> { }
                 case TypedSlice s -> { }
                 case TypedDistinct d -> {
-                    return "sorted or cut ones apart";
+                    return "each of their objects once";
                 }
                 case TypedNativeCall c -> {
                     return "'" + c.callee().qualifiedName() + "'";
