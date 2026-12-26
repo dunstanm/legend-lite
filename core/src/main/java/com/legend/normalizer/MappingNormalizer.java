@@ -1967,23 +1967,15 @@ public final class MappingNormalizer {
             return null;
         }
         var main = java.util.Objects.requireNonNull(rcm.mainTable(), "relational set without ~mainTable");
-        String mainDb = main.database();
-        String filterDb = switch (direct.filter()) {
-            case FilterPointer.Cross c -> c.db();
-            case FilterPointer.Local l -> mainDb;
-        };
         // the set's resolution found the filter; a set whose database lacks it is refused and never built
-        ResolvedSet.Direct found = (resolved != null ? resolved : ResolvedSet.of(rcm, main, md, model, null)).direct();
-        DatabaseDefinition.FilterDefinition filter = java.util.Objects.requireNonNull(
-                java.util.Objects.requireNonNull(found, "a direct filter resolved in no database").filter(),
+        ResolvedSet.Condition condition = java.util.Objects.requireNonNull(
+                (resolved != null ? resolved : ResolvedSet.of(rcm, main, md, model, null)).condition(),
                 "a set built with a filter its database lacks");
-        List<JoinChainEmission.JoinNavSpec> walked = new ArrayList<>();
-        JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
-        if (!walked.isEmpty()) {
+        if (!condition.joins().isEmpty()) {
             return null;
         }
-        SetNode rows = applyDirectFilter(parts.pipeline(), parts.rowBind(), mainDb,
-                canonicalTable(main.table()), parts.state(), model, filter, filterDb, md);
+        SetNode rows = applyDirectFilter(parts.pipeline(), parts.rowBind(), canonicalTable(main.table()),
+                parts.state(), condition.get());
         return new Built(rcm, new RelationalParts(rows, parts.rowBind(), parts.fields(), parts.again(),
                 parts.state(), parts.declared()), parent.lines(), resolved);
     }
@@ -2320,21 +2312,25 @@ public final class MappingNormalizer {
     // ~filter (Direct + JoinMediated)  —  doc §5.3.2, §5.3.3
     // ====================================================================
 
-    /** The walk's direct {@code ~filter}, the database's filter {@code fd} it found, over {@code source}. */
-    static SetNode applyDirectFilter(SetNode source, SetNode.Row rowBind, String mainDb, String mainTable,
-            Pipeline p, ModelBuilder model, DatabaseDefinition.FilterDefinition fd, String dbFqn,
-            ResolvedMapping md) {
+    /** The condition of the filter {@code fd} of the database {@code dbFqn} as a set filtered by it directly reads it,
+     *  which is the one whose joins the set's walk hoists. A set over a VIEW: the condition's references to the view's
+     *  root table resolve through the frame. A set over a TABLE whose filter names a view's columns reads the view's
+     *  expressions (the base table in scope). */
+    static RelationalOperation directCondition(DatabaseDefinition.FilterDefinition fd, String dbFqn, String mainDb,
+            String mainTable, ResolvedMapping md, ModelBuilder model) {
+        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
+        return model.findView(mainDb, mainTable).isPresent()
+                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
+                : ViewRelation.inlineViewRefs(written, dbFqn, model);
+    }
+
+    /** A direct {@code ~filter} over {@code source}: its {@code condition} is the one {@link #directCondition} gives. */
+    static SetNode applyDirectFilter(SetNode source, SetNode.Row rowBind, String mainTable, Pipeline p,
+            RelationalOperation condition) {
         Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(mainTable, rowBind);
         seedAliasScope(scope, p, rowBind, mainTable);
-        // a set over a VIEW: the filter's references to the view's root table
-        // resolve through the frame; a set over a TABLE whose filter names a
-        // view's columns reads the view's expressions (the base table in scope)
-        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
-        RelationalOperation fcond = model.findView(mainDb, mainTable).isPresent()
-                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(written, dbFqn, model);
-        SetNode cond = RelOpTranslator.translate(fcond, scope, null, rowBind, p.view());
+        SetNode cond = RelOpTranslator.translate(condition, scope, null, rowBind, p.view());
         return SetNodes.platform("filter", List.of(source,
                 new SetNode.Lambda(List.of(rowBind), List.of(cond))));
     }

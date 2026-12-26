@@ -1026,6 +1026,7 @@ public class Postgres extends AnsiSqlRenderer {
 
             // ---- temporal
             case NOW -> writer.append("(now() AT TIME ZONE 'UTC')");
+            case CLOCK -> writer.append("(clock_timestamp() AT TIME ZONE 'UTC')");
             case STRFTIME -> strftime(writer, c);
             case DAYNAME -> writer.append("to_char(").piece(naive(a.get(0))).append(", 'FMDay')");
             case MONTHNAME -> writer.append("to_char(").piece(naive(a.get(0))).append(", 'FMMonth')");

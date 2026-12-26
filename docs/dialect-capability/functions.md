@@ -149,6 +149,7 @@ Database types planned with it: H2.
 | `EXTRACT` | emulated | `datePart, part: extract(… FROM …)` |  | 24 |
 | `TODAY` | spelled | `current_date` |  | 0 |
 | `NOW` | spelled | `now` |  | 0 |
+| `CLOCK` | spelled | `now` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `make_date` |  | 2 |
 | `MAKE_TIMESTAMP` | refused | `a date-time constructor reached H2, which has no make_timestamp()` |  | 10 |
@@ -356,6 +357,7 @@ Database types planned with it: Postgres.
 | `EXTRACT` | emulated | `extractArm` |  | 24 |
 | `TODAY` | emulated | `keptText: CAST((now() AT TIME ZONE 'UTC') AS DATE)current_date` |  | 0 |
 | `NOW` | emulated | `(now() AT TIME ZONE 'UTC')` |  | 0 |
+| `CLOCK` | emulated | `(clock_timestamp() AT TIME ZONE 'UTC')` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | emulated | `make_date(, CAST(… AS INTEGER))` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -563,6 +565,7 @@ Database types planned with it: Snowflake.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | emulated | `anySession: CAST(SYSDATE() AS DATE)current_date` |  | 0 |
 | `NOW` | emulated | `anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
+| `CLOCK` | emulated | `anySession: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `date_from_parts` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -770,6 +773,7 @@ Database types planned with it: Trino.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | spelled | `current_date` |  | 0 |
 | `NOW` | emulated | `CAST(current_timestamp AS TIMESTAMP(6))` |  | 0 |
+| `CLOCK` | emulated | `CAST(current_timestamp AS TIMESTAMP(6))` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `CAST(… AS DATE)` |  | 4 |
 | `MAKE_DATE` | emulated | `date_add('day', … - 1, date_add('month', … - 1, date_add('year', … - 1970, DA...` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -977,6 +981,7 @@ Database types planned with it: BigQuery.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | spelled | `CURRENT_DATE` |  | 0 |
 | `NOW` | emulated | `typeOf: CURRENT_TIMESTAMP()CURRENT_DATETIME()` |  | 0 |
+| `CLOCK` | emulated | `typeOf: CURRENT_TIMESTAMP()CURRENT_DATETIME()` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | emulated | `DATE(, CAST(… AS INT64))` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -1184,6 +1189,7 @@ Database types planned with it: Databricks.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | spelled | `current_date` |  | 0 |
 | `NOW` | spelled | `current_timestamp` |  | 0 |
+| `CLOCK` | spelled | `current_timestamp` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `make_date` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -1391,6 +1397,7 @@ Database types planned with it: DuckDB.
 | `EXTRACT` | emulated | `stringLit, datePart, part: date_part(…, …)` |  | 24 |
 | `TODAY` | emulated | `keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date` |  | 0 |
 | `NOW` | emulated | `keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)` |  | 0 |
+| `CLOCK` | emulated | `keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `castAs: DATE` |  | 4 |
 | `MAKE_DATE` | spelled | `make_date` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -1598,6 +1605,7 @@ Database types planned with it: ClickHouse.
 | `EXTRACT` | emulated | `extract` | `via ClickHouse.temporal` | 24 |
 | `TODAY` | refused | `today() reached ClickHouse, which has no bare current_date` |  | 0 |
 | `NOW` | emulated | `now64(6, 'UTC')` | `via ClickHouse.temporal` | 0 |
+| `CLOCK` | emulated | `now64(6, 'UTC')` | `via ClickHouse.temporal` | 0 |
 | `DATE_TRUNC_DAY` | spelled | `toDate32` | `via ClickHouse.temporal` | 4 |
 | `MAKE_DATE` | spelled | `makeDate32` | `via ClickHouse.temporal` | 2 |
 | `MAKE_TIMESTAMP` | emulated | `composed in a block` | `via ClickHouse.temporal` | 10 |
@@ -1805,6 +1813,7 @@ Database types planned with it: SQLite.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | emulated | `date('now')` |  | 0 |
 | `NOW` | emulated | `strftime('%Y-%m-%d %H:%M:%f', 'now')` |  | 0 |
+| `CLOCK` | emulated | `strftime('%Y-%m-%d %H:%M:%f', 'now')` |  | 0 |
 | `DATE_TRUNC_DAY` | spelled | `date` |  | 4 |
 | `MAKE_DATE` | emulated | `printf('%04d-%02d-%02d', …)` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -2012,6 +2021,7 @@ Database types planned with it: MariaDB.
 | `EXTRACT` | emulated | `extract` |  | 24 |
 | `TODAY` | spelled | `UTC_DATE` |  | 0 |
 | `NOW` | emulated | `UTC_TIMESTAMP(6)` |  | 0 |
+| `CLOCK` | emulated | `UTC_TIMESTAMP(6)` |  | 0 |
 | `DATE_TRUNC_DAY` | spelled | `DATE` |  | 4 |
 | `MAKE_DATE` | emulated | `STR_TO_DATE(CONCAT_WS('-', …), '%Y-%m-%d')` |  | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` |  | 10 |
@@ -2219,6 +2229,7 @@ Database types planned with it: MySQL.
 | `EXTRACT` | emulated | `extract` | `as MariaDb` | 24 |
 | `TODAY` | spelled | `UTC_DATE` | `as MariaDb` | 0 |
 | `NOW` | emulated | `UTC_TIMESTAMP(6)` | `as MariaDb` | 0 |
+| `CLOCK` | emulated | `UTC_TIMESTAMP(6)` | `as MariaDb` | 0 |
 | `DATE_TRUNC_DAY` | spelled | `DATE` | `as MariaDb` | 4 |
 | `MAKE_DATE` | emulated | `STR_TO_DATE(CONCAT_WS('-', …), '%Y-%m-%d')` | `as MariaDb` | 2 |
 | `MAKE_TIMESTAMP` | emulated | `makeTimestamp` | `as MariaDb` | 10 |
@@ -2426,6 +2437,7 @@ Database types planned with it: MongoDB.
 | `EXTRACT` | emulated | `extract` |  | 0 |
 | `TODAY` | emulated | `{"$dateTrunc": {"date": "$$NOW", "unit": "day"}}` |  | 0 |
 | `NOW` | emulated | `"$$NOW"` |  | 0 |
+| `CLOCK` | emulated | `"$$NOW"` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `dateTrunc` |  | 0 |
 | `MAKE_DATE` | emulated | `dateFromParts` |  | 0 |
 | `MAKE_TIMESTAMP` | emulated | `dateFromParts` |  | 0 |
@@ -2633,6 +2645,7 @@ Database types planned with it: Deephaven.
 | `EXTRACT` | emulated | `extract` |  | 0 |
 | `TODAY` | refused | `the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...` |  | 0 |
 | `NOW` | refused | `the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...` |  | 0 |
+| `CLOCK` | refused | `the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...` |  | 0 |
 | `DATE_TRUNC_DAY` | emulated | `asDate: datePart` |  | 0 |
 | `MAKE_DATE` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `MAKE_TIMESTAMP` | refused | `function reached Deephaven: no shape yet` |  | 0 |

@@ -2,6 +2,7 @@
 
 package com.legend.normalizer;
 
+import com.legend.compiler.ModelBuilder;
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.model.DatabaseDefinition;
@@ -22,10 +23,9 @@ final class Pipeline {
     SetNode expr;
     final Map<String, String> aliasToTargetTable = new LinkedHashMap<>();
     final Set<String> classSlots = new HashSet<>();
-    /** The slot of each physical sub-row hop: chains that begin with the same joins share their hops. */
+    /** The slot of each physical sub-row hop: chains that begin with the same joins share their hops, and a chain is
+     *  read back through the joins it takes, however it is spelled ({@link JoinChainEmission#slotFor}). */
     final Map<Step, String> slotOfStep = new java.util.HashMap<>();
-    /** The slot each chain ends at, by the chain as it is written, which is how a line or an expression names it. */
-    final Map<Written, String> slotOfChain = new java.util.HashMap<>();
     /** The join of each physical sub-row slot. */
     final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
@@ -86,28 +86,31 @@ final class Pipeline {
         }
     }
 
-    /** A chain as it is written: the database it names before its first hop, and its hops. */
-    record Written(@com.legend.base.Nullable String db, List<JoinChainElement> hops) {
-    }
-
     /** The section the pipeline's text is written in: the mapping's, or a view's database's. */
     final SynthesizedNames.Section names;
 
-    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names) {
-        this(expr, ledger, false, views, names);
+    final ModelBuilder model;
+    /** The database a chain that names none is written from: the main table's. */
+    final String mainDb;
+
+    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names, String mainDb,
+            ModelBuilder model) {
+        this(expr, ledger, false, views, names, mainDb, model);
     }
 
     private Pipeline(SetNode expr, @com.legend.base.Nullable MappingLedger ledger,
-            boolean view, LiftedViews views, SynthesizedNames.Section names) {
+            boolean view, LiftedViews views, SynthesizedNames.Section names, String mainDb, ModelBuilder model) {
         this.expr = expr;
+        this.mainDb = mainDb;
+        this.model = model;
         this.ledgerOrNull = view ? null : java.util.Objects.requireNonNull(ledger, "ledger");
         this.views = java.util.Objects.requireNonNull(views, "views");
         this.names = java.util.Objects.requireNonNull(names, "names");
     }
 
     /** A VIEW's relation pipeline: physical hops only, no ledger. */
-    static Pipeline forView(SetNode expr, LiftedViews views, SynthesizedNames.Section names) {
-        return new Pipeline(expr, null, true, views, names);
+    static Pipeline forView(SetNode expr, LiftedViews views, String db, ModelBuilder model) {
+        return new Pipeline(expr, null, true, views, views.names(db), db, model);
     }
 
     MappingLedger ledger() {

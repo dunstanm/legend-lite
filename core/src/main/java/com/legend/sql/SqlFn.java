@@ -113,7 +113,11 @@ public enum SqlFn {
      *  of the call, not of the data, read once per row it is spelled in. */
     RANDOM,
     // Temporal: EXTRACT takes a part-name literal first (one entry, all parts)
-    EXTRACT, TODAY, NOW, DATE_TRUNC_DAY, MAKE_DATE, MAKE_TIMESTAMP,
+    EXTRACT, TODAY, NOW,
+    /** The time in UTC as the statement runs, where {@link #NOW} may be when its transaction began (Postgres): when a
+     *  batch is recorded, which may have waited for another. */
+    CLOCK,
+    DATE_TRUNC_DAY, MAKE_DATE, MAKE_TIMESTAMP,
     // Temporal (part-literal-first like EXTRACT): truncation, arithmetic,
     // bucketing, epoch conversion, calendar names
     DATE_TRUNC, ADD_INTERVAL, DATE_DIFF, TIME_BUCKET, TIMEZONE,

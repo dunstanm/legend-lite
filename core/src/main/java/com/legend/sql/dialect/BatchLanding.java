@@ -125,6 +125,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** What a Parquet file's text in a column of documents is refused for not being. */
     static final String DOCUMENT = "a JSON document";
 
+    /** Whether a class over what is landed here is asked as known on a date: not where nothing of it is tried. */
+    public boolean readsAtADate() {
+        return true;
+    }
+
     /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();

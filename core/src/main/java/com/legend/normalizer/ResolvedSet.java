@@ -6,6 +6,7 @@ package com.legend.normalizer;
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.ModelException;
+import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -117,6 +119,20 @@ final class ResolvedSet implements Resolved {
     record Direct(String db, DatabaseDefinition.@Nullable FilterDefinition filter) {
     }
 
+    /** A direct {@code ~filter}'s condition as the set reads it ({@link MappingNormalizer#directCondition}), and the
+     *  joins it takes. {@code read} is null where lite cannot read it, which {@code gap} says, and where the set has
+     *  no main table: the joins are then those of the condition as it is written. */
+    record Condition(@Nullable RelationalOperation read, @Nullable NotImplementedException gap, List<Chain> joins) {
+
+        /** The condition as a set that is built reads it, or lite's gap in reading it, raised. */
+        RelationalOperation get() {
+            if (gap != null) {
+                throw gap;
+            }
+            return Objects.requireNonNull(read, "a set that is built has its main table");
+        }
+    }
+
     private final ClassMapping.Relational set;
     private final LegacyMappingDefinition.@Nullable TableReference main;
     private final List<Line> lines;
@@ -124,7 +140,7 @@ final class ResolvedSet implements Resolved {
     private final List<Chain> inLines;
     private final List<Chain> inKeys;
     private final @Nullable Direct direct;
-    private final List<Chain> inFilter;
+    private final @Nullable Condition condition;
     private final @Nullable Chain throughFilter;
     private final @Nullable Direct joined;
     private final boolean innerMainMissing;
@@ -136,7 +152,7 @@ final class ResolvedSet implements Resolved {
 
     private ResolvedSet(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
             List<Line> lines, @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys,
-            @Nullable Direct direct, List<Chain> inFilter, @Nullable Chain throughFilter, @Nullable Direct joined,
+            @Nullable Direct direct, @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
             boolean innerMainMissing, Routed routed, Routed routedRead, boolean anyUnread,
             @Nullable ModelException lacks, DatabaseDefinition.@Nullable RelationColumn[] stored) {
         this.set = set;
@@ -146,7 +162,7 @@ final class ResolvedSet implements Resolved {
         this.inLines = inLines;
         this.inKeys = inKeys;
         this.direct = direct;
-        this.inFilter = inFilter;
+        this.condition = condition;
         this.throughFilter = throughFilter;
         this.joined = joined;
         this.innerMainMissing = innerMainMissing;
@@ -218,9 +234,9 @@ final class ResolvedSet implements Resolved {
         return direct;
     }
 
-    /** The join navigations inside the direct filter's condition. */
-    List<Chain> inFilter() {
-        return inFilter;
+    /** The direct filter's condition, null where there is no such filter. */
+    @Nullable Condition condition() {
+        return condition;
     }
 
     /** The chain of a {@code ~filter} through joins. */
@@ -259,7 +275,7 @@ final class ResolvedSet implements Resolved {
             throw new IllegalStateException("set '" + ResolvedMapping.idOf(same) + "' of " + same.className()
                     + " is not the set that was resolved");
         }
-        return new ResolvedSet(same, same.mainTable(), lines, declared, inLines, inKeys, direct, inFilter,
+        return new ResolvedSet(same, same.mainTable(), lines, declared, inLines, inKeys, direct, condition,
                 throughFilter, joined, innerMainMissing, routed, routedRead, anyUnread, lacks, stored);
     }
 
@@ -273,7 +289,7 @@ final class ResolvedSet implements Resolved {
         ClassMapping.Relational reads = new ClassMapping.Relational(set.className(), set.setId(),
                 set.extendsSetId(), set.root(), set.mainTable(), set.filter(), set.distinct(), set.groupBy(),
                 set.primaryKey(), read.pms(), set.propertyTargetSets(), set.aggregation());
-        return new ResolvedSet(reads, main, read.lines(), read.declared(), inLines, inKeys, direct, inFilter,
+        return new ResolvedSet(reads, main, read.lines(), read.declared(), inLines, inKeys, direct, condition,
                 throughFilter, joined, innerMainMissing, routed, routedRead, false, lacks,
                 java.util.Objects.requireNonNull(read.stored()));
     }
@@ -602,7 +618,7 @@ final class ResolvedSet implements Resolved {
                 }
             }
             Direct direct = null;
-            List<Chain> inFilter = List.of();
+            Condition condition = null;
             Chain throughFilter = null;
             Direct joined = null;
             boolean innerMainMissing = false;
@@ -615,8 +631,7 @@ final class ResolvedSet implements Resolved {
                     Optional<DatabaseDefinition.FilterDefinition> filter = model.findFilter(db, d.filter().name());
                     direct = new Direct(db, filter.isPresent() ? filter.get() : null);
                     if (filter.isPresent()) {
-                        inFilter = new ArrayList<>();
-                        navigations(filter.get().condition(), inFilter);
+                        condition = condition(filter.get(), db, main);
                     }
                 }
             } else if (set.filter() instanceof FilterMapping.JoinMediated jm) {
@@ -633,8 +648,26 @@ final class ResolvedSet implements Resolved {
                         && model.findView(main.database(), main.table()).isEmpty()
                         && model.knowledge().table(main.database(), main.table()).isEmpty();
             }
-            return new ResolvedSet(set, main, lines, declared, inLines, inKeys, direct, inFilter, throughFilter,
+            return new ResolvedSet(set, main, lines, declared, inLines, inKeys, direct, condition, throughFilter,
                     joined, innerMainMissing, routed, routedRead, anyUnread, columns, stored);
+        }
+
+        /** The condition of the filter {@code filter} of {@code db}, direct in a set over {@code main}. */
+        private Condition condition(DatabaseDefinition.FilterDefinition filter, String db,
+                LegacyMappingDefinition.@Nullable TableReference main) {
+            RelationalOperation read = null;
+            NotImplementedException gap = null;
+            if (main != null && mainDb != null) {
+                try {
+                    read = MappingNormalizer.directCondition(filter, db, mainDb,
+                            MappingNormalizer.canonicalTable(main.table()), md, model);
+                } catch (NotImplementedException e) {
+                    gap = e;    // the set's view has no column for one the filter reads
+                }
+            }
+            List<Chain> joins = new ArrayList<>();
+            navigations(read != null ? read : filter.condition(), joins);
+            return new Condition(read, gap, joins);
         }
 
         /** {@code table} of {@code db} as a column of it is found. */

@@ -111,14 +111,14 @@ final class ViewRelation {
                     + " neither declares nor includes, is not supported yet");
         }
         if (through != null && throughCondition != null && through.inner()) {
-            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, views.names(db)), through,
+            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, db, model), through,
                     throughCondition, db, phys, model, md);
         }
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves
         // them through the pipeline view (V1c).
-        Pipeline vp = Pipeline.forView(source, views, views.names(db));
+        Pipeline vp = Pipeline.forView(source, views, db, model);
         for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc0
                 : view.columnMappings()) {
             List<JoinChainEmission.JoinNavSpec> navs0 = new ArrayList<>();

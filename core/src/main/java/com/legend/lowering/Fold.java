@@ -1504,9 +1504,12 @@ final class Fold {
     }
 
     /** A fetched {@code leaf} as its object writes {@code e}; the one value a mapping gives a property declared a list
-     *  is the list of it. */
+     *  is the list of it, and no value the empty list. */
     static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.spec.typed.TypedFuncCol leaf) {
         com.legend.compiler.element.type.Type.Param declared = leaf.fn().functionType().result();
+        if (e instanceof SqlExpr.NullLit && declared.multiplicity().isMany()) {
+            return new SqlExpr.JsonArray(List.of());
+        }
         SqlExpr written = jsonDateWrap(e, declared.type());
         com.legend.sql.SqlType held = e.type() instanceof com.legend.sql.TypeFact.Typed known ? known.type() : null;
         boolean oneValue = held != null && !(held instanceof com.legend.sql.SqlType.Array)

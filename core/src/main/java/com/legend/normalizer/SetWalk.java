@@ -119,7 +119,7 @@ final class SetWalk {
         // the database is an element and the table a string, the shapes #>{db.TABLE}# produces
         this.p = new Pipeline(sourceOverride != null ? sourceOverride
                 : com.legend.compiler.spec.SetNodes.tableRead(main.database(), mainTable), ledger, md.views(),
-                md.names());
+                md.names(), main.database(), model);
     }
 
     /** One chain of a set whose main table is {@code main}, each hop held to read the table the chain has reached,
@@ -216,11 +216,10 @@ final class SetWalk {
     /** The ~filter: the navigations inside a direct one's condition, a join-mediated one's chain, then the filter
      *  itself, found and, with a pipeline, applied. */
     private void filter(com.legend.model.SetNode.Row rowBind) {
-        // a filter the database lacks is refused below, by its name
-        ResolvedSet.Direct found = tree.direct();
-        DatabaseDefinition.FilterDefinition direct = found == null ? null : found.filter();
-        String directDb = found == null ? null : found.db();
-        navigations(tree.inFilter(), false);
+        ResolvedSet.Condition condition = tree.condition();
+        if (condition != null) {
+            navigations(condition.joins(), false);
+        }
         // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
         // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
@@ -228,14 +227,17 @@ final class SetWalk {
                     null, mainDb, mainTable, model, md, false, null, false);
         }
         // the ~filter; a direct one's condition is translated with no join target
-        if (rcm.filter() instanceof FilterMapping.Direct d && directDb != null) {
-            if (direct == null) {
-                throw refused(filterNotFound(d.filter().name(), directDb, rcm.className(), md.qualifiedName()));
+        ResolvedSet.Direct direct = tree.direct();
+        if (rcm.filter() instanceof FilterMapping.Direct d && direct != null) {
+            if (condition == null) {
+                throw refused(filterNotFound(d.filter().name(), direct.db(), rcm.className(), md.qualifiedName()));
             }
-            directFilterTarget(direct, directDb);
+            if (condition.read() != null) {
+                noTarget(condition.read());
+            }
             if (p != null) {
-                p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind, java.util.Objects.requireNonNull(mainDb),
-                        java.util.Objects.requireNonNull(mainTable), p, model, direct, directDb, md);
+                p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind,
+                        java.util.Objects.requireNonNull(mainTable), p, condition.get());
             }
         }
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
@@ -336,23 +338,6 @@ final class SetWalk {
             throw refused(filterNotFound(jm.filter().name(), found.db(), rcm.className(), md.qualifiedName()));
         }
         return found.filter();
-    }
-
-    /** A direct ~filter's condition as applyDirectFilter translates it: through the set's view frame, or with
-     *  a view's columns read through to their expressions. */
-    private void directFilterTarget(DatabaseDefinition.FilterDefinition fd, String filterDb) {
-        if (mainDb == null || mainTable == null) {
-            return;
-        }
-        RelationalOperation condition;
-        try {
-            condition = model.findView(mainDb, mainTable).isPresent()
-                    ? ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model)
-                    : ViewRelation.inlineViewRefs(fd.condition(), filterDb, model);
-        } catch (NotImplementedException gap) {
-            return;
-        }
-        noTarget(condition);
     }
 
     /** The join navigations inside expressions, each walked from the set's table. */
@@ -623,7 +608,7 @@ final class SetWalk {
                 // a class's line reads its navigation's slot, any other its last hop's sub-row
                 String slot = JoinChainEmission.classTypedTarget(type(declared, at), model) != null
                         ? JoinChainEmission.navSlotFor(w.pipeline(), j.propertyName())
-                        : JoinChainEmission.slotFor(w.pipeline(), j.database(), j.joins());
+                        : JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
                 yield new MappingNormalizer.CtorField(j.propertyName(), new SetNode.Read(w.row(), slot), false);
             }
             case PropertyMapping.JoinTerminalColumn jtc -> {
@@ -632,7 +617,7 @@ final class SetWalk {
                 if (w == null) {
                     yield null;
                 }
-                String alias = JoinChainEmission.slotFor(w.pipeline(), jtc.database(), jtc.joins());
+                String alias = JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
                 Map<String, SetNode> scope = new LinkedHashMap<>(w.scope());
                 String terminalTable = w.pipeline().aliasToTargetTable.get(alias);
                 if (terminalTable != null) {

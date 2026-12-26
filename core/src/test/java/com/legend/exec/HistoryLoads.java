@@ -518,8 +518,21 @@ abstract class HistoryLoads {
         }
     }
 
+    @Nested
+    @Tag("milestoned")
+    class Dates extends HistoryDates {
+        Dates() {
+            super(HistoryLoads.this);
+        }
+    }
+
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
+        return true;
+    }
+
+    /** Whether a class over what is landed here is asked as known on a date. */
+    boolean datesAClass() {
         return true;
     }
 
@@ -1934,6 +1947,9 @@ abstract class HistoryLoads {
                 + " BY lake_in_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
         assertEquals(List.of(landed.size() + "," + landed.size()), p.rows("SELECT max(table_batch_id), count(*) FROM"
                 + " batch_metadata"));
+        // and each was recorded after the one before it, however long it had waited
+        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM batch_metadata a JOIN batch_metadata b ON a.table_batch_id <"
+                + " b.table_batch_id WHERE a.batch_end_ts_utc > b.batch_end_ts_utc"));
     }
 
     /** The same delivery sent several times at once lands once, and each sending that is not refused is answered with
