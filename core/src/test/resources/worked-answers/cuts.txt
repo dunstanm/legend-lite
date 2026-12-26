@@ -773,3 +773,29 @@ z::F.all()->project([x|$x.id, x|$x.people->sortBy(b|$b.id)->limit(2).pets.kind->
 [2, 0]
 [3, 0]
 [4, 0]
+@@q Z two-filters.a-plain-one-first z::RT
+z::P.all()->filter(a|$a.id > 1)->filter(b|$b.firm.people.id->min() < 3).pets->project([c|$c.id, c|$c.pn],['a','n'])
+@@a
+[3, rex]
+@@q Z two-filters.nobody-has-a-pet z::RT
+z::P.all()->filter(a|$a.id > 1)->filter(b|$b.firm.people.id->max() > 3).pets->project([c|$c.id],['a'])
+@@a
+[null]
+[null]
+[null]
+@@q Z two-filters.a-question-each z::RT
+z::P.all()->filter(a|$a.firm.sites->size() > 1)->filter(b|$b.pets->size() > 1).pets->project([c|$c.id],['a'])
+@@a
+[1]
+[2]
+@@q Z two-filters.and-a-question-after z::RT
+z::P.all()->filter(a|$a.firm.sites->size() > 1)->filter(b|$b.pets.id->max() > 1).pets->project([c|$c.id, c|$c.owner.boss.staff.age->max()],['a','n'])
+@@a
+[1, null]
+[2, null]
+[3, 41]
+@@q Z two-filters.one-name-twice z::RT
+z::P.all()->filter(a|$a.id < 4)->filter(b|$b.friends->exists(a|$a.id > $b.id)).pets->project([c|$c.id],['a'])
+@@a
+[1]
+[2]

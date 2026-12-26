@@ -1688,11 +1688,7 @@ final class SyntheticHeads {
                 && Integer.valueOf(1).equals(mb.upper())
                 && m.mapper().parameters().size() == 1
                 && m.mapper().body().size() == 1) {
-            String p = m.mapper().parameters().get(0);
-            TypedSpec b = m.mapper().body().get(0);
-            return canonNavChain(p.equals(v.name()) ? b
-                    : Pipelines.rewriteRowReads(b, p, Map.of(), Set.of(),
-                            vv -> new TypedVariable(v.name(), vv.info())));
+            return canonNavChain(readOf(v.name(), m.mapper()));
         }
         // a filter asks the object first() left, not each it was picked from
         if (s instanceof TypedFilter f && !picksTheFirst(f.source())
@@ -1726,15 +1722,27 @@ final class SyntheticHeads {
             throw new IllegalStateException("resolver bug: expected exactly"
                     + " one 2-arg boolean::and, found " + fns.size());
         }
-        String v = p1.parameters().get(0);
         TypedSpec b1 = p1.body().get(0);
-        TypedSpec b2 = p2.parameters().get(0).equals(v) ? p2.body().get(0)
-                : Pipelines.rewriteRowReads(p2.body().get(0),
-                        p2.parameters().get(0), Map.of(), Set.of(),
-                        vv -> new TypedVariable(v, vv.info()));
+        TypedSpec b2 = readOf(p1.parameters().get(0), p2);
         return new TypedLambda(p1.parameters(),
                 List.of(new TypedNativeCall(fns.get(0), List.of(b1, b2),
                         b1.info())), p1.info());
+    }
+
+    /** What {@code of} gives for the object named {@code v}: a question it asks of its own is asked of that one. */
+    private static TypedSpec readOf(String v, TypedLambda of) {
+        String own = of.parameters().get(0);
+        return own.equals(v) ? of.body().get(0) : renamed(of.body().get(0), own, v);
+    }
+
+    private static TypedSpec renamed(TypedSpec n, String from, String to) {
+        return com.legend.compiler.spec.typed.TypedSubst.renameBinders(n, Set.of(to), Set.of()).rewriteNodes(
+                e -> !(e instanceof TypedLambda l && l.parameters().contains(from)),
+                e -> e instanceof TypedVariable read && read.name().equals(from) ? new TypedVariable(to, read.info())
+                        : e instanceof com.legend.compiler.spec.typed.TypedSubQuery q && q.of().equals(from)
+                        ? new com.legend.compiler.spec.typed.TypedSubQuery(to, renamed(q.query(), from, to), q.holes(),
+                                q.reads(), q.info())
+                        : e);
     }
 
 
@@ -1796,6 +1804,11 @@ final class SyntheticHeads {
             return new TypedMilestonedAccess(
                     replaceDatedNodes(ma.source(), renames, strips), newName,
                     ma.dates(), ma.sweep(), ma.info());
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedSubQuery q) {
+            // the objects a question's lists are read of are the row's own
+            return new com.legend.compiler.spec.typed.TypedSubQuery(q.of(), replaceDatedNodes(q.query(), renames, strips),
+                    q.holes(), q.reads().stream().map(r -> replaceDatedNodes(r, renames, strips)).toList(), q.info());
         }
         return rebuildChildren(n, c -> replaceDatedNodes(c, renames, strips));
     }

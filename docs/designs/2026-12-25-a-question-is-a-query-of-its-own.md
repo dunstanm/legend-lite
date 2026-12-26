@@ -67,6 +67,8 @@ date stated on the way to it, else its owner's, else the query's. The stated dat
 class's dates and beneath every join but those that it, its sort or a filter before it reads:
 `P.all()->sortBy(x|$x.id)->take(1).tags` is every tag of the first person (`main` gives one of them). SQL keeps the order of
 such a cut only inside its own table, so where something is joined to what it leaves, its sorts are stated again above it.
+Not yet so, as on `main`: a cut made after a step in a plain query (`F.all().people->sortBy(p|$p.id)->take(2).tags`) counts
+rows, and the order a cut leaves is lost where the next thing is a step.
 
 One piece of lite's own had to say what it meant. `#Cypher{...}#` asked "is there a node" of a row's whole list of
 relationships, and relied on being answered row by row; it now asks it of the row's own node (`CypherToPure`). Its
@@ -188,13 +190,11 @@ three more queries, and its SQL is 637 longer. Of lite's own queries two groups 
 - Inside a question, a list read off the objects a cut leaves of those a step leads to.
 - Two dates of one join: an object kept in its owner's row, or reached through tables its owner's row joins, read at one
   date in a filter and at another in the step after it.
-- One object read at two dates with a question about a list of each, in one query:
-  `$p.box(%2020-06-01).labels->joinStrings(',')` beside `$p.box(%2021-06-01).labels->joinStrings(',')`. `main` answers it.
 - A function of an object whose table has no key and which no equality joins.
 
 ## The proof and its guards
 
-`WorkedAnswersTest`: 1,070 queries whose answers are worked out from the rows by Pure's rules, apart from any
+`WorkedAnswersTest`: 1,081 queries whose answers are worked out from the rows by Pure's rules, apart from any
 run, on DuckDB, H2 and SQLite. `StoreEscapees` refuses a question left unplanned. The stress corpus and legend-engine's
 own tests judge that nothing is lost.
 

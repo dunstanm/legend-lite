@@ -5,6 +5,7 @@ package com.legend.resolver;
 
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
 import com.legend.error.LakehouseFeature;
 
 /** POST-CONDITION (core/README rule 9): no {@code TypedGetAll} or
@@ -49,7 +50,7 @@ final class StoreEscapees {
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedSubQuery q) {
             throw new com.legend.error.NotImplementedException(
-                    com.legend.error.CatalogFeature.FUNCTION_OVER_A_LIST, "store resolution left a question about the objects of '"
+                    CatalogFeature.FUNCTION_OVER_A_LIST, "store resolution left a question about the objects of '"
                     + q.of() + "' unplanned — a question asked here is not supported by the resolver yet [at " + path
                     + "]");
         }
