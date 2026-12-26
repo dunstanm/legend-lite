@@ -1,14 +1,11 @@
-// A GRID'S ROWS THROUGH LITE'S SERVER (docs/designs/2026-12-26-query-from-anywhere.md): each query sent as Pure with its
-// model, planned and run there in the database as the person who asks, typed rows answered. The page's own planner types
-// a grid's columns, refuses what no grid runs before anything is sent, and shows the SQL: the server's compiler is the
-// same one. A deployment's load, refresh and deploy are asked of it too. Fetched when a model whose rows are reached so is first read.
+// A GRID'S ROWS THROUGH WHAT RUNS LITE'S QUERIES WHERE THEY ARE (docs/designs/2026-12-26-query-from-anywhere.md): each query
+// sent as Pure with its model to one of the page's `LiteRuns`, such as lite's server, which plans and runs it in the
+// database as the person who asks; typed rows answered. The page's own planner types a grid's columns, refuses what no grid
+// runs before anything is sent, and shows the SQL: the compiler is the same one.
 
-import { LiteServer } from '../../engine-client/src/doors/lite-server.ts';
 import type { LiteRuns } from '../../engine-client/src/doors/runs.ts';
-import { runsOnServer } from '../../engine-client/src/doors/server-deployment.ts';
-import { WasmGrammar } from '../../engine-client/src/legend/wasm-grammar.ts';
 import { typedByPlan } from '../../engine-client/src/query-engine.ts';
-import { hostOf, type Receipt } from '../../engine-client/src/receipt.ts';
+import type { Receipt } from '../../engine-client/src/receipt.ts';
 import type { Plan } from '../../engine-client/src/relation-type.ts';
 import type { ResultTable, Scalar } from '../../engine-client/src/result.ts';
 import type { Lambda } from '../../pure-protocol/src/index.ts';
@@ -19,24 +16,25 @@ import type { ModelOptions } from './planner.ts';
 import { callsLibrary, loadLibrary, withLibrary } from './pure-library.ts';
 import { PlanAndRun, QueryFailure } from './runner.ts';
 
-export class ServerGrids {
+export class RoadGrids {
   readonly #module: LitePlanner;
-  readonly #url: string;
+  readonly #where: string;
   /** Queries and commands, run there as they are. */
   readonly runs: LiteRuns;
   /** The planners of the models read here, by how each is read and its text: a page's grids over one share it. */
   readonly #planners = new Map<string, Map<string, LitePlanner>>();
 
-  constructor(module: LitePlanner, url: string) {
+  /** `runs`, what runs them; `where`, which place that is, as a grid's receipt says it after its database. */
+  constructor(module: LitePlanner, runs: LiteRuns, where: string) {
     this.#module = module;
-    this.#url = url.replace(/\/+$/, '');
-    this.runs = runsOnServer(new LiteServer(`${this.#url}/api`), new WasmGrammar(module.port));
+    this.runs = runs;
+    this.#where = where;
   }
 
   /** The rows of a grid over `model` on `runtime`, whose database is a `database`. */
   rows(database: string, model: string, runtime: string, how: ModelOptions = {}): Extract<GridRows, { readonly runner: object }> {
     const planner = this.#planner(model, runtime, how);
-    const receipt: Receipt = { plane: 'engine', where: `${database}, through lite's server at ${hostOf(this.#url)}` };
+    const receipt: Receipt = { plane: 'engine', where: `${database}, ${this.#where}` };
     const planAndRun = async (query: Lambda, epoch: number, signal?: AbortSignal): Promise<{ plan: Plan; rows: ResultTable }> => {
       let plan: Plan | undefined;
       try {
@@ -56,7 +54,7 @@ export class ServerGrids {
     return {
       capped: true,
       runner: new PlanAndRun({
-        name: "plan+lite's server",
+        name: 'plan+run',
         planner,
         planAndRun,
         stream: async (query, epoch, onChunk, signal) => { onChunk((await planAndRun(query, epoch, signal)).rows); },
