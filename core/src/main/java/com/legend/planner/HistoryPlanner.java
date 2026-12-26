@@ -81,6 +81,8 @@ public final class HistoryPlanner {
     /** What lite adds to a batch's row: whose rows its table holds, and the dataset by its own name. */
     private static final String INGEST = IngestDefinition.RECORDED_INGEST;
     private static final String DATASET = IngestDefinition.RECORDED_DATASET;
+    /** And how a file of it says the dates its rows hold for, where they do ({@link Timeline#way}). */
+    private static final String PERIODS = "periods";
 
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
     private static final int REQUEST_ID = 64;
@@ -1421,10 +1423,17 @@ public final class HistoryPlanner {
             SqlExpr nobodys = and(new SqlExpr.Exists(select(read(kept(l), "t"), null, List.of(one()))), not(
                     new SqlExpr.Exists(select(read(metadata, "m"), is("table_name", l.name()), List.of(one())))));
             String recorded = metadata.schema() == null ? METADATA : metadata.schema() + "." + METADATA;
-            return Stream.of(new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+            // each way remembers what it needs of what it was told, and no more
+            Stream<SqlExpr.Case.When> anotherWay = l.dated() == null ? Stream.of() : Stream.of(new SqlExpr.Case.When(
+                    new SqlExpr.Exists(select(read(metadata, "m"), and(is("table_name", l.name()), not(EqSame.ofThePlansOwn(
+                            SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", PERIODS), text("")), text(
+                                    l.timeline().way())))), List.of(one()))), SqlExpr.Call.of(SqlFn.ERROR,
+                                            new SqlExpr.RaiseText(RaiseKind.PERIODS_LANDED_OTHERWISE, List.of(text(
+                                                    l.table().table()))))));
+            return Stream.concat(Stream.of(new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
                     RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(l.name()))))), new SqlExpr.Case.When(nobodys,
                             SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(
-                                    text(l.name()), text(recorded))))));
+                                    text(l.name()), text(recorded)))))), anotherWay);
         }
 
         /** This request has landed, and not with these files: one of another dataset, or another file of one of these. */
@@ -1735,6 +1744,9 @@ public final class HistoryPlanner {
                 }
             }
             List<SqlExpr> more = new ArrayList<>(List.of(text(INGEST), text(ingest), text(DATASET), text(l.table().table())));
+            if (l.dated() != null) {
+                more.addAll(List.of(text(PERIODS), text(l.timeline().way())));
+            }
             BatchDocument document = asked.document();
             if (document != null) {
                 file.addAll(List.of(text(ATTRIBUTES_DIGEST), text(document.digest())));
@@ -2265,10 +2277,6 @@ public final class HistoryPlanner {
             SqlDml says = timeline.says(beside(staged(l)), number());
             if (says != null) {
                 write(says);
-            }
-            SqlDml joinedAway = timeline.joinedAway(beside(changes), number());
-            if (joinedAway != null) {
-                write(joinedAway);
             }
             record(l);
             drop(changed.table());

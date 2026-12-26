@@ -391,16 +391,17 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("a,1,2026-11-01,2026-11-05"), known(after));
     }
 
-    /** A day landed while each row kept its own period is remembered once the model joins them. */
+    /** Periods landed one way are not gone on with another way: what they do not say would be lost without a word. */
     @Test
-    void aDayStaysKnownOnceTheModelJoinsDays() throws Exception {
+    void periodsAreGoneOnWithTheWayTheyWereLanded() throws Exception {
         HistoryLoads.Project p = of("businessTemporalField=AS_OF", POSITION, "");
         p.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-02,100\na,2026-11-05,100\n");
-        HistoryLoads.Project after = on.new Project(p.database, List.of(new Declared("t::Feed", "Delta<" + HEADED
+        HistoryLoads.Project joined = on.new Project(p.database, List.of(new Declared("t::Feed", "Delta<" + HEADED
                 + "> businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline" + MODE, POSITION)), "");
-        after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,100\n");
-        after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,120\n");
-        assertEquals("a,120,2026-11-01,2026-11-02", known(after).getFirst());
+        String refused = refused(joined, "ID,AS_OF,QTY\na,2026-11-01,100\n");
+        assertTrue(refused.contains("were landed while its model said their dates another way"), refused);
+        p.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,120\n");
+        assertEquals("a,120,2026-11-01,2026-11-02", known(p).getFirst());
     }
 
     /** A dataset with no day of its own takes the delivery's, which is part of what tells one from another. */

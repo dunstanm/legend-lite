@@ -232,6 +232,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
         {'arity': 2, 'emptySlot': -1, 'template': 'the table %1$s holds rows that no batch in %2$s brought', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'PERIODS_LANDED_OTHERWISE': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the periods %1$s keeps were landed while its model said their dates another way (its read mode, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a dataset of another name', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'REQUEST_LANDED_OTHERWISE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other files: another delivery needs an id of its own', 'slots': [], 'shape': 'TEMPLATE'},
     ],

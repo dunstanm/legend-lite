@@ -68,6 +68,12 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
     private static final String DAY = "said_for";
     private static final String BATCH = "table_batch_id";
 
+    /** How its files say their dates, as one text. What a table keeps was worked out by it, and is what it needs alone: a
+     *  day told while days were joined may show in no row, and an end that was given is no other row's start. */
+    String way() {
+        return holds.thru() != null ? "changes, both dates given" : holds.joined() ? "changes, joined" : "changes";
+    }
+
     static List<SqlDdl.Column> saidColumns() {
         return List.of(HistoryPlanner.Batch.declared(TABLE, new SqlDdl.ColumnType.Sized("VARCHAR", 255), true),
                 HistoryPlanner.Batch.declared(ABOUT, new SqlDdl.ColumnType.Sized("VARCHAR", 64), true),
@@ -168,27 +174,13 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         if (said == null || deletes == null && !holds.joined()) {
             return null;
         }
-        return said(said, rows, "s", at(), holds.joined() ? null : gone(), number);
-    }
-
-    /** The starts of the kept rows that {@code changed} does away with where days are joined, added to {@link #SAID}: one
-     *  landed while each row kept its own period is remembered by that row alone. Null where they are not joined. */
-    @Nullable SqlDml joinedAway(SqlSource changed, SqlExpr number) {
-        return said == null || !holds.joined() ? null : said(said, changed, "c", changes("c", IngestWords.LAKE_FROM), and(
-                closes("c"), not(adds("c"))), number);
-    }
-
-    /** The day {@code on} of each key of {@code rows}, as {@code alias}, where {@code where}, added to {@code said} where it
-     *  is not there. */
-    private SqlDml said(SqlDdl.CreateTable said, SqlSource rows, String alias, SqlExpr on, @Nullable SqlExpr where,
-            SqlExpr number) {
         SqlExpr there = new SqlExpr.Exists(select(read(said, "k"), and(ofThis(), and(EqSame.ofThePlansOwn(column("k", ABOUT),
-                about(alias)), EqSame.ofThePlansOwn(column("k", DAY), on))), List.of(one())));
-        List<SqlSelect.Projection> values = List.of(plain(TABLE, text(name)), plain(ABOUT, about(alias)), plain(DAY, on),
+                about("s")), EqSame.ofThePlansOwn(column("k", DAY), at()))), List.of(one())));
+        List<SqlSelect.Projection> values = List.of(plain(TABLE, text(name)), plain(ABOUT, about("s")), plain(DAY, at()),
                 plain(BATCH, number));
         return new SqlDml.InsertSelect(said.schema(), said.table(), said.quoting(), values.stream().map(
-                SqlSelect.Projection::outputName).toList(), Set.of(), select(rows, where == null ? not(there)
-                        : and(where, not(there)), values));
+                SqlSelect.Projection::outputName).toList(), Set.of(), select(rows, holds.joined() ? not(there)
+                        : and(gone(), not(there)), values));
     }
 
     // ---- each row its own period
