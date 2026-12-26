@@ -44,7 +44,8 @@ from ._types import is_decimal, is_integer, is_model_type
 # statement's sort keys; the statements as before
 # 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
 # a file the database reads where it is
-PLAN_VERSION = 68
+# 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (``_raised``)
+PLAN_VERSION = 69
 
 
 class LoadRefused(ValueError):

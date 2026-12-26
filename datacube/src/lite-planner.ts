@@ -43,6 +43,7 @@ import { callsLibrary, loadLibrary, withLibrary } from './pure-library.ts';
 import type { PlannerWorker, RequestBody, Response } from '../../engine-client/src/legend/planner-protocol.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../../engine-client/src/planned-sql.ts';
 import { planning } from '../../engine-client/src/plan-guard.ts';
+import type { PlannerPort } from '../../engine-client/src/legend/wasm-grammar.ts';
 
 interface TeavmRuntime {
   load(
@@ -120,6 +121,8 @@ export interface ProjectTable {
   /** The dataset's name, or the access point's id. */
   readonly name: string;
   readonly accessPoint: boolean;
+  /** A materialized view: a refresh lands its rows, and no file is loaded into it. */
+  readonly view: boolean;
   /** The deployments a query on it runs on. */
   readonly on: readonly string[];
   /** Why there is none; null where there is one. */
@@ -690,6 +693,9 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<string> {
     return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
   }
+
+  /** This planner's module as a port of the planner protocol: what engine-client's own client of it asks (wasm-grammar.ts). */
+  readonly port: PlannerPort = { ask: (request) => this.#call(request) };
 
   /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
   async tables(model: string): Promise<readonly ProjectTable[]> {

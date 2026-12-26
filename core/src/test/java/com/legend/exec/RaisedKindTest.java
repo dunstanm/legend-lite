@@ -52,6 +52,13 @@ class RaisedKindTest {
                 + RaisedErrors.SENTINEL, new RuntimeException(), SITES).kind());
     }
 
+    /** A raise sends no value the database computed (register S389), but the two counts of one kind. */
+    @Test
+    void oneKindAloneSendsCounts() {
+        assertEquals(List.of(RaiseKind.SNAPSHOT_TOO_SMALL), java.util.Arrays.stream(RaiseKind.values()).filter(k ->
+                k.counts() > 0).toList());
+    }
+
     /** A raise's position in the query, its envelope's [line:col], reaches its DataError (the API's where) beside its
      *  record and never in its sentence -- through a statement's failure and a driver's text alike (MongoDB's); a raise
      *  whose envelope carries none has none (the BE audit 4's M3 and its SHOULD, 2026-11-21). */

@@ -323,7 +323,8 @@ interface Sql {
 // 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be `located`, a
 // file the database reads where it is: nothing is sent for it where the plan is sent whole (wholePlan), and a DuckDB, which
 // reads none, refuses one by name
-const PLAN_VERSION = 68;
+// 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (raised.ts)
+const PLAN_VERSION = 69;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
