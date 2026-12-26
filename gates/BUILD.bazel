@@ -101,6 +101,7 @@ test_suite(
         "//core:kerberos_callers_test",
         # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
         "//core:kerberos_postgres_test",
+        "//core:kerberos_restricted_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
