@@ -143,6 +143,20 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     assert.deepEqual(read.rows, [['a', 10], ['b', 5]]);
   });
 
+  it('reads each version it keeps, the current ones, and a table as it stood at an earlier batch', async () => {
+    const { tab } = await opened();
+    const quote = (bid: string): PageCommand => ({ load: { ingest: 'feed::Quotes', files: [{ dataset: 'QUOTE', name: 'quotes.json',
+      bytes: new TextEncoder().encode(`{"SYMBOL": "A", "BID": ${bid}, "OPEN": true, "GONE": "N"}\n`) }] } });
+    await commandInTab(tab, planner, MODEL, FIXTURE.deployment, quote('1.5'));
+    await commandInTab(tab, planner, MODEL, FIXTURE.deployment, quote('2.5'));
+    const lite = new TabEngine(planner, tab.engine, tab.engine.databaseType);
+    const read = async (query: string): Promise<unknown> =>
+      (await lite.queryRun(MODEL, await planner.queryParse(`|#I{feed::Quotes.QUOTE}#${query}`), FIXTURE.deployment)).rows;
+    assert.deepEqual(await read('->select(~[BID, LAKE_IN_ID, LAKE_OUT_ID])->sort(~LAKE_IN_ID->ascending())'), [['1.5000', 1, 1], ['2.5000', 2, 999999999]]);
+    assert.deepEqual(await read('->latest()->select(~[BID])'), [['2.5000']]);
+    assert.deepEqual(await read(`->latest()->forVectorJSON('{"feed__Quotes": {"batchId": 1}}')->select(~[BID])`), [['1.5000']]);
+  });
+
   it("leaves the caller's bytes as they were: the same file is loaded again", async () => {
     const { tab } = await opened();
     const again = trades(TWO);
