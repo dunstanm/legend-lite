@@ -68,6 +68,17 @@ class SentFilesTest {
         assertEquals(0, holding(at.getParent(), last), "nothing outlives the server");
     }
 
+    /** The server is sent a file's bytes, so a load that says a page sends it otherwise is refused. */
+    @Test
+    void aFileThatAPageSendsItsDatabaseItselfIsRefusedByName() {
+        DeploymentCommand load = new DeploymentCommand.Load("t::I", Map.of("D", new DeploymentCommand.DatasetFile.AsText(
+                new DataRef(DataRef.Namespace.HOST, "d.csv", "a".repeat(64), 1, DataRef.Csv.DEFAULT),
+                "0f8fad5b-d9cb-469f-a165-70867728950e")), Set.of(), null, null);
+        assertEquals("the file d.csv of D names a folder, which one that a page sends its database itself does: this server is"
+                + " sent its bytes", assertThrows(LiteV1Api.MalformedRequest.class, () -> new SentFiles(Duration.ofHours(1)).take(
+                        ALICE, load)).getMessage());
+    }
+
     /** With no other sent, and none asked for. */
     @Test
     void aFileNoRunTakesIsGoneByItself() throws Exception {

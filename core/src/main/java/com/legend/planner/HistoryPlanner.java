@@ -171,6 +171,7 @@ public final class HistoryPlanner {
                 DatasetFile file = Objects.requireNonNull(files.get(d.name()));
                 String named = switch (file) {
                     case DatasetFile.Handed handed -> handed.ref().name();
+                    case DatasetFile.AsText text -> text.ref().name();
                     case DatasetFile.Located located -> located.at().url();
                 };
                 Cleaning cleaning = cleaning(d);
@@ -191,7 +192,8 @@ public final class HistoryPlanner {
                     throw new IllegalArgumentException("the file of " + d.name() + " is at " + named + ", " + unread);
                 }
                 landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
-                        new Source.Delivered(delivered, written(file, format, kind), format), change(declared, d,
+                        new Source.Delivered(delivered, written(file, format, kind), format, file instanceof DatasetFile.AsText
+                                text ? put(text, format, connection.databaseType()) : null), change(declared, d,
                                 mayBeEmpty.contains(d.name()), dated(declared, d, document)), d.storageLayoutClusterColumns(), straight, cleaning));
             }
         }
@@ -217,15 +219,38 @@ public final class HistoryPlanner {
      *  that calls its file a CSV one is whoever names the file's, who has not read the model; one that calls it another
      *  kind than its ingest's is refused. */
     private static DatasetFile written(DatasetFile given, DataRef.Format format, String kind) {
-        if (!(given instanceof DatasetFile.Handed handed)) {
-            return given;
-        }
-        DataRef file = handed.ref();
+        return switch (given) {
+            case DatasetFile.Handed handed -> new DatasetFile.Handed(written(handed.ref(), format, kind));
+            case DatasetFile.AsText text -> new DatasetFile.AsText(written(text.ref(), format, kind), text.folder());
+            case DatasetFile.Located located -> located;
+        };
+    }
+
+    private static DataRef written(DataRef file, DataRef.Format format, String kind) {
         if (!(file.format() instanceof DataRef.Csv) && !file.format().equals(format)) {
             throw new IllegalArgumentException("the file " + file.name() + " is " + file.format().getClass().getSimpleName()
                     + ": its ingest's files are " + kind + " ones");
         }
-        return new DatasetFile.Handed(new DataRef(file.namespace(), file.name(), file.digest(), file.size(), format));
+        return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), format);
+    }
+
+    /** Where a database of {@code type} writes {@code file} of a statement's text; refused by name where it writes none, or
+     *  not this one. */
+    private static LandingInOneText.Put put(DatasetFile.AsText file, DataRef.Format format,
+            ConnectionDefinition.DatabaseType type) {
+        LandingInOneText.Put put = landingOn(type) instanceof LandingInOneText text ? text.put(file.folder(), file.ref().name())
+                : null;
+        if (put == null) {
+            throw new IllegalArgumentException("the file " + file.ref().name() + " is sent as a statement's text, of which a "
+                    + type + " database writes no file");
+        }
+        String not = format instanceof DataRef.Parquet ? "is a Parquet file, whose bytes are no text"
+                : ((LandingInOneText) landingOn(type)).notPut(file.ref().size());
+        if (not != null) {
+            throw new IllegalArgumentException("the file " + file.ref().name() + " " + not + ". Load it by the address " + type
+                    + " reads it at, from the command line or Python, or give the page a link to send it by");
+        }
+        return put;
     }
 
     /** Why no database of {@code type} is told to read {@code file} by itself, as the end of a sentence that says where it
@@ -696,14 +721,21 @@ public final class HistoryPlanner {
         @Nullable String sha256() {
             return switch (file()) {
                 case DatasetFile.Handed handed -> handed.ref().digest();
+                case DatasetFile.AsText text -> text.ref().digest();
                 case DatasetFile.Located located -> located.digest();
             };
+        }
+
+        /** What writes that file of a statement's text. */
+        LandingInOneText.Put put() {
+            return Objects.requireNonNull(((Source.Delivered) from).put());
         }
 
         /** That file, as a batch of one text has it. */
         LandingInOneText.Sent sent() {
             return switch (file()) {
                 case DatasetFile.Handed handed -> new LandingInOneText.Sent(arrived(), delivered(), brought(), null, false);
+                case DatasetFile.AsText text -> new LandingInOneText.Sent(arrived(), delivered(), brought(), put().at(), true);
                 case DatasetFile.Located located -> new LandingInOneText.Sent(arrived(), delivered(), brought(),
                         new HostOperation.Location.Url(located.at().url()), located.sent());
             };
@@ -892,8 +924,10 @@ public final class HistoryPlanner {
     /** Where a landing's rows of a batch come from. */
     private sealed interface Source {
 
-        /** A delivered file: how its ingest has it {@code read}, the file, and the {@code format} it is in. */
-        record Delivered(BatchLanding.Delivered read, DatasetFile file, DataRef.Format format) implements Source {
+        /** A delivered file: how its ingest has it {@code read}, the file, the {@code format} it is in, and what writes it
+         *  where it is sent as a text, or null. */
+        record Delivered(BatchLanding.Delivered read, DatasetFile file, DataRef.Format format,
+                LandingInOneText.@Nullable Put put) implements Source {
         }
 
         /** A view's function: {@code rows}, the statement that answers its rows, each dataset it reads as it was at the
@@ -2266,7 +2300,7 @@ public final class HistoryPlanner {
         private void compute(Landing l, Source.View view) {
             write(new SqlDml.CreateTempTableAs(ROWS, SqlSelect.starOf(new SqlSource.Subselect(view.rows(), "f", null))
                     .withWhere(numbered()), l.own().stream().map(SqlDdl.Column::name).toList(), false));
-            landing.staged(temporary(l.staged(), l.brought()), l.change().compares() ? l.digest() : null, temporary(ROWS,
+            landing.staged(temporary(l.staged(), staging(l)), l.change().compares() ? l.digest() : null, temporary(ROWS,
                     l.own()), l.table().table()).forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.sql(s, dialect,
                             target), null)));
             drop(ROWS);
@@ -2320,8 +2354,8 @@ public final class HistoryPlanner {
         /** {@code l}'s file read into a table of the session's own. */
         private void read(Landing l) {
             // rows that are cleaned arrive in a table with no key: a key two of them have is no error there
-            List<SqlDdl.Column> columns = !l.cleaning().ofRows() ? l.brought() : l.brought().stream().map(c ->
-                    new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(), c.notNull(), false)).toList();
+            List<SqlDdl.Column> columns = l.cleaning().ofRows() ? l.brought().stream().map(c -> new SqlDdl.Column(c.name(),
+                    c.declaredQuoted(), c.type(), c.notNull(), false)).toList() : staging(l);
             // no database that is sent a batch in steps reads a file by itself
             DataRef file = ((DatasetFile.Handed) l.file()).ref();
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(file, landing.staging(
@@ -2331,10 +2365,19 @@ public final class HistoryPlanner {
             }
         }
 
+        /** The columns {@code l}'s rows are staged in: its key's sure to hold a value, and an index of it where the
+         *  database keeps one. */
+        private List<SqlDdl.Column> staging(Landing l) {
+            return landing.indexesAKey() ? l.brought() : l.brought().stream().map(c -> new SqlDdl.Column(c.name(),
+                    c.declaredQuoted(), c.type(), c.notNull() || c.primaryKey(), false)).toList();
+        }
+
         /** {@code l}'s staged rows put with those its table keeps. */
         private void land(Landing l) {
             if (l.cleaning().ofRows()) {
                 clean(l);
+            }
+            if (l.cleaning().ofRows() || !landing.indexesAKey()) {
                 refuse(twice(l).toList());
             }
             refuse(Stream.concat(empty(l), again(l)).toList());
@@ -2506,13 +2549,15 @@ public final class HistoryPlanner {
             List<LandingInOneText.Act> asked;
             switch (this.asked) {
                 case Asked.Delivery d -> {
-                    landing.enters(schema(), List.of(), landings.stream().map(Landing::sent).toList()).forEach(
-                            entering::statement);
-                    landings.forEach(l -> entering.add(switch (l.file()) {
+                    List<LoadSteps> files = landings.stream().map(l -> switch (l.file()) {
                         case DatasetFile.Handed handed -> LoadSteps.sent(handed.ref(), landing.place(l.sent()));
+                        case DatasetFile.AsText text -> LoadSteps.text(text.ref(), l.put().statement(), l.put().away());
                         case DatasetFile.Located located -> LoadSteps.located(located.at().url(), located.digest(),
                                 ((Source.Delivered) l.from()).format());
-                    }));
+                    }).toList();
+                    landing.enters(schema(), List.of(), landings.stream().map(Landing::sent).toList()).forEach(
+                            entering::statement);
+                    files.forEach(entering::add);
                     if (!d.zones().isEmpty()) {
                         acts.add(new LandingInOneText.Act.Zones(d.zones()));
                     }
@@ -2624,7 +2669,7 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file checked, and its rows read into the session where they wait there. */
         private void read(Landing l) {
-            if (l.file() instanceof DatasetFile.Located) {
+            if (l.sent().at() != null) {
                 acts.add(new LandingInOneText.Act.Found(l.sent()));
             }
             if (l.delivered() instanceof BatchLanding.Delivered.Parquet

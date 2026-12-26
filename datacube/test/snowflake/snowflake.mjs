@@ -1,6 +1,7 @@
 // DATACUBE ON SNOWFLAKE WITH NO SERVER OF LITE'S, as a person uses it (docs/designs/2026-12-26-query-from-anywhere.md): a
 // deployment's table and access point and a data space's class opened, sorted, filtered and grouped, by a token the person
-// pastes and by one the company's service gives. In the pinned Chromium, on the site DataCube is served from: over a
+// pastes and by one the company's service gives; and a file of their computer loaded, the views refreshed and the data
+// product deployed by the deployment's buttons. In the pinned Chromium, on the site DataCube is served from: over a
 // stand-in for Snowflake (//datacube:browser_snowflake_test: stand-in.mjs), which can also be made to refuse a token and to
 // run long, and on an account, in a schema of the test's own, dropped after it (//datacube:snowflake_live_test).
 
@@ -175,7 +176,12 @@ async function opened() {
     }, [tile, columns]);
     return JSON.stringify(got) === JSON.stringify(like) && got;
   }, `${tile} showing ${like}`);
-  return { page, ...d, offer, asked, click, first, window: page.getByRole('dialog', { name: 'Sign in to Snowflake' }) };
+  /** What the page has said is read, and closed. */
+  const told = async () => {
+    const alert = page.locator('.dc-alert');
+    while (await alert.count() > 0) await alert.last().getByRole('button', { name: 'OK' }).click();
+  };
+  return { page, ...d, offer, asked, click, first, told, window: page.getByRole('dialog', { name: 'Sign in to Snowflake' }) };
 }
 
 /** What the window that asks for a token says, `like` among it, and `give` typed in it. */
@@ -232,16 +238,29 @@ try {
   const totals = await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Totals::BY_DESK`);
   await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK holds nothing yet: no load or refresh of ${OWN}::OnCloud has landed in it. Or you may not read it. Snowflake says: `), 'saying that nothing has landed');
   await one.page.screenshot({ path: outPath('nothing-landed.png') });
+  await one.told();
   if (stand) {
     stand.command = { types: ['text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed', 'text'], rows: [['BY_DESK', '1', '0', '4', '4', '0', '0', `${OWN}::Trades 1`]] };
     stand.run(`CREATE TABLE "${OWN.toUpperCase()}"."BY_DESK" AS SELECT "DESK", CAST(SUM("QTY") AS BIGINT) AS "QTY", CAST('d' AS VARCHAR(64)) AS "LAKE_DIGEST", CAST(1 AS BIGINT) AS "LAKE_IN_ID", CAST(${OPEN} AS BIGINT) AS "LAKE_OUT_ID" FROM "${OWN.toUpperCase()}"."TRADE" WHERE "DESK" IS NOT NULL GROUP BY "DESK"`);
   }
   same('its views are refreshed', await one.asked('Refresh…', (button) => button('Refresh').click()), ['BY_DESK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.']);
   same('the grid open on the view shows its rows', await one.filled(totals, ['DESK', 'QTY']), ['Credit 2245500', 'FX 2248500', 'Options 2251500', 'Rates 2242500']);
-  same('a file from the computer is not loaded, with why', await one.asked('Load a file…', async (button) => {
-    await one.page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'trades.csv', mimeType: 'text/csv', buffer: Buffer.from('ID,DESK,DAY,QTY,PRICE,PNL,HEDGED\n') });
+  const more = 'ID,DESK,DAY,QTY,PRICE,PNL,HEDGED\nT9000,Rates,2026-12-24,7,1.5,0.25,true\n';
+  if (stand) {
+    stand.command = { types: ['text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed'], rows: [['TRADE', '2', '0', '1', '1', '0', '0']] };
+    stand.landed = (text) => {
+      if (text !== more) throw new Error(`the file arrived as ${JSON.stringify(text)}`);
+      stand.run(`INSERT INTO "${OWN.toUpperCase()}"."TRADE" SELECT 'T9000', 'Rates', DATE '2026-12-24', 7, 1.5, 0.25, TRUE, 'd', 2, ${OPEN}`);
+    };
+  }
+  same('a file from the computer lands', await one.asked('Load a file…', async (button) => {
+    await one.page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: `${OWN}.csv`, mimeType: 'text/csv', buffer: Buffer.from(more) });
+    await one.page.screenshot({ path: outPath('load.png') });
     await button('Load').click();
-  }), ['Nothing landed: DataCube cannot send a file from this computer to Snowflake yet. Load it by the address Snowflake reads it at, from the command line or Python']);
+  }), ['TRADE: batch 2 landed. Rows: 1 read, 1 added, 0 changed, 0 ended.']);
+  // it is grouped: what its desk holds is seven more
+  said.check('the grid open on the table shows what landed', await one.until(async () => (await one.rowsOf(trades, ['QTY']))?.includes('2242507'), 'showing what landed'));
+  same("nothing of it is left in the person's storage", stand ? [...stand.stored.keys()] : (await run("LIST '@~/'")).map(([path]) => path).filter((path) => path.includes(OWN)), []);
   if (stand) stand.command = { types: ['text', 'text', 'text'], rows: [[`${OWN}::Desk.of_desk`, `${OWN.toUpperCase()}__DESK.OF_DESK`, 'function']] };
   same('its data product is deployed', await one.asked('Deploy'), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
   await one.page.screenshot({ path: outPath('page.png') });

@@ -240,15 +240,23 @@ Postgres, 100 thousand rows into 10 million: 9 to 10 s a new day and 8 s correct
 million into 99 million: **19 s a new day and 14 s corrections, where today's takes 11**. That stays slower because a new
 day writes two rows a key, the old one with its end and the new one, and DuckDB writes each new row into the table's
 primary key: about 8 of the 19 seconds, 0.1 without the key. One day of it is read in 0.4 s and 0.1 s.
+So DuckDB's tables have no index of their key any more, of both kinds of history: 6 to 7 s a new day and corrections, where
+today's takes 3 to 4 (amended 2026-12-26).
 
 **As built in step 3** (amended 2026-12-26), 1% of the file changed, beside today's full file of as many rows, 1%
-changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 10 and
-11 s on DuckDB where today's takes 6. One desk's whole timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on
-DuckDB.
+changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 4 and
+5 s on DuckDB where today's takes 3 (measured again without the index of the key; with it 10, 11 and 6). One desk's whole
+timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on DuckDB, with the index still.
 
 **As built in step 4** (amended 2026-12-26), on Snowflake (Small), a file of a million rows into 99 million, the whole
-command: 24 s a new day of every key and 29 s corrections in the last five days, where today's changes take 27 to 30; 24 s
-a file of a new day and 29 s one of a day gone by, 1% changed, where today's full file takes 19.
+command:
+
+| | as built | today's |
+|---|---|---|
+| Changes: a new day of every key, the first / the tenth in a row | 24 s / 24 s | 27 to 30 s |
+| Changes: corrections in the last five days, before / after those ten | 29 s / 26 s | not run |
+| A file of a day, 1% changed: a new one / one ten days gone | 24 s / 29 s | 19 s / not run |
+
 Ten new days in a row took 20 to 28 s each, the tenth 24 s as the first did. Snowflake's own background sorting is on for
 such a table (`CLUSTER BY` turns it on) and keeps up: a day is spread over 1.7 of its files on average before the ten and
 after them, 4.4 just after corrections on top, and 1.3 five minutes later. *Downside:* that sorting is paid for apart from
