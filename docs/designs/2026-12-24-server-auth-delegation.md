@@ -94,8 +94,9 @@ Kerby 2.1.2 in the test's process, the pinned driver, Postgres 16.15:
 ## The restricted kind, as Windows companies use it: constrained delegation
 
 **Signed off:** the user, 2026-12-25: "Will we also fix windows?"; and 2026-12-26, asked to "build the Windows version"
-(the whole question is at the top): "Yes to everything". The downside as told to them: "Someone who took over lite's
-server could act as anyone who had used it, on those databases, until that person's ticket ends".
+(the whole question and answer are at the top): "Yes to everything except [...]", the exception another question's. The
+downside as told to them: "Someone who took over lite's server could act as anyone who had used it, on those databases,
+until that person's ticket ends".
 
 **How it works.** This is the Windows version the user asked for, and what Kerberos calls constrained delegation. The
 person signs in to lite with a ticket for lite alone and hands nothing on. lite signs in to the
