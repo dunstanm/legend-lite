@@ -333,11 +333,11 @@ class KerberosDeploymentPostgresTest {
                 .replaceFirst("(Ingest feed::Sells [^\n]*)", "$1 datasetGroup=sells")
                 .replaceFirst("Ingest feed::Net", "Ingest feed::Net datasetGroup=net")
                 .replaceFirst("Ingest feed::Seen", "Ingest feed::Seen datasetGroup=seen");
-        for (String feed : List.of("Buys BUY", "Sells SELL")) {
-            String[] its = feed.split(" ");
-            assertEquals(200, loaded(model, alice, "feed::" + its[0], its[1], "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
-                    "2026-12-23").statusCode());
-        }
+        assertEquals(200, loaded(model, alice, "feed::Buys", "BUY", "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
+                "2026-12-23").statusCode());
+        String first = loaded(model, alice, "feed::Sells", "SELL", "ID,N\ns,1\n".getBytes(StandardCharsets.UTF_8), "2026-12-23")
+                .body();
+        assertTrue(first.contains("\"dataset\":\"SEEN\",\"batch\":1") && !first.contains("failed"), first);
         for (String schema : List.of("buys", "sells", "net", "seen")) {
             realm.changeIn(database, "GRANT USAGE ON SCHEMA " + schema + " TO bob", "GRANT SELECT" + (schema.equals("sells") ? ""
                     : ", INSERT, UPDATE") + " ON ALL TABLES IN SCHEMA " + schema + " TO bob");
