@@ -219,6 +219,10 @@ class PlanTypesAreDataTest {
                     // -- new components, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md signed by the user that
                     // day)
                     "ExecutionPlan$LoadStep$Delivery$Copies.statement", "ExecutionPlan$LoadStep$Delivery$Copies.then",
+                    // the statement whose one value is a file's text, and the one that takes away what it writes (2026-12-26,
+                    // plan JSON v71 -- new components, docs/designs/2026-12-26-query-from-anywhere.md signed by the user that
+                    // day, step 2's chosen file)
+                    "ExecutionPlan$LoadStep$Delivery$AsText.statement", "ExecutionPlan$LoadStep$Delivery$AsText.away",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",

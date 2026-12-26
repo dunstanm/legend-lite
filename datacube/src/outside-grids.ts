@@ -20,6 +20,5 @@ export function serverGrids(module: LitePlanner, url: string): RoadGrids {
 
 /** Those straight from Snowflake as the person signed in there, by a token that `signIn` gives the page, else one of theirs. */
 export function snowflakeGrids(module: LitePlanner, signIn: string | undefined): RoadGrids {
-  const link = (): Promise<never> => Promise.reject(new Error('DataCube cannot send a file from this computer to Snowflake yet. Load it by the address Snowflake reads it at, from the command line or Python'));
-  return new RoadGrids(module, runsOnSnowflake({ ...snowflakePerson(signIn), link }, new WasmGrammar(module.port)), 'straight from this page');
+  return new RoadGrids(module, runsOnSnowflake(snowflakePerson(signIn), new WasmGrammar(module.port)), 'straight from this page');
 }

@@ -166,6 +166,22 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);
 
+    /** A file that a statement writes of its one value, the file's text: {@code at}, where it is then read;
+     *  {@code statement}, that one; {@code away}, the one that takes the file from there. */
+    public record Put(HostOperation.Location.Url at, String statement, String away) {
+    }
+
+    /** How the text of the file {@code named} so is written into {@code folder}, a name no other file has, in the storage of
+     *  whoever runs the batch; or null where the database has no such storage. */
+    public @Nullable Put put(String folder, String named) {
+        return null;
+    }
+
+    /** Why no file of {@code size} bytes is {@link #put}, as the end of a sentence that begins with the file; or null. */
+    public @Nullable String notPut(long size) {
+        return null;
+    }
+
     /** {@code batch} as the one text that lands it and answers its rows. */
     public abstract RenderedStatement whole(Batch batch);
 }

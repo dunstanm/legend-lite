@@ -899,6 +899,8 @@ class PlannerSurfaceTest {
             // deployment -- an ingest and its datasets by name, each file by its name, size and SHA-256, a load's id
             // 2026-12-25, step 5 of the same page: or a file by the address its database reads it at
             // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): or the name of the folder that one its
+            // caller sends as a statement's text is written into
             "CommandRequest.java", new TreeMap<>(fields("load", OBJECT, "refresh", OBJECT, "deploy", OBJECT, "ingest",
                     NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE,
                     // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): what a batch says
@@ -906,7 +908,7 @@ class PlannerSurfaceTest {
                     // 2026-12-25, the same step: what a refresh does where its ingest's barrier does not hold
                     "barrier", OPTION, "attributes", VALUE, "dataset", NAME, "name",
                     DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE, "address", DATA_REFERENCE, "sent",
-                    OPTION)),
+                    OPTION, "folder", DATA_REFERENCE)),
             // 2026-12-26, step 10 of the same page: deployment/run's request, deployment/plan's own
             "CommandRun.java", new TreeMap<>(fields("model", MODEL_TEXT, "deployment", NAME, "command", OBJECT)),
             // 2026-12-26, the same step: a file by its name, its size and its SHA-256, which no plan holds
@@ -1260,6 +1262,11 @@ class PlannerSurfaceTest {
             // digest, or by the address its database reads it at, an address that carries no token
             Map.entry("DeploymentCommand.DatasetFile.Handed#new(DataRef)", List.of(DATA_REFERENCE)),
             Map.entry("DeploymentCommand.DatasetFile.Handed#ref()", List.of()),
+            // (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 2: or by its digest and the name of the folder
+            // it is written into, where it is sent as a statement's text)
+            Map.entry("DeploymentCommand.DatasetFile.AsText#new(DataRef, String)", List.of(DATA_REFERENCE, DATA_REFERENCE)),
+            Map.entry("DeploymentCommand.DatasetFile.AsText#ref()", List.of()),
+            Map.entry("DeploymentCommand.DatasetFile.AsText#folder()", List.of()),
             // (2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone)
             Map.entry("DeploymentCommand.DatasetFile.Located#new(LoadPlanner.PlainLocation, String, boolean)",
                     List.of(DATA_REFERENCE, DATA_REFERENCE, OPTION)),

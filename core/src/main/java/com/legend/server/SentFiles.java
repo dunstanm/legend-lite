@@ -87,6 +87,10 @@ final class SentFiles implements AutoCloseable {
         if (command instanceof DeploymentCommand.Load load) {
             Map<Key, LiteV1Api.MalformedRequest> wanted = new LinkedHashMap<>();
             load.files().forEach((dataset, file) -> {
+                if (file instanceof DeploymentCommand.DatasetFile.AsText text) {
+                    throw new LiteV1Api.MalformedRequest("the file " + text.ref().name() + " of " + dataset + " names a folder,"
+                            + " which one that a page sends its database itself does: this server is sent its bytes");
+                }
                 if (file instanceof DeploymentCommand.DatasetFile.Handed handed) {
                     DataRef ref = handed.ref();
                     wanted.put(new Key(who.principal(), ref.digest()), new LiteV1Api.MalformedRequest("the file " + ref.name()
