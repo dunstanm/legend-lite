@@ -172,4 +172,5 @@ python build in on client side / Server needs to do auth delegation as the origi
    as the text then asks.
 8. **Not yet.** Through lite's own server every caller is still lite's database user, until the server signs in as its
    caller, which is a design of its own. Until then each reader's own rows are for readers of the deployed views and
-   functions.
+   functions. (Amended 2026-12-25: on Postgres it now does, for a connection that says `auth: DelegatedKerberos`:
+   `2026-12-24-server-auth-delegation.md`.)

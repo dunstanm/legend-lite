@@ -210,7 +210,7 @@ class DuckDbClashedWritesTest {
         RunControl control = new RunControl();
         control.bound(Duration.ofMillis(200));   // less than its pauses take at the least
         RunControl.Stopped stopped = assertThrows(RunControl.Stopped.class, () -> ProductRun.onProjectDatabases(plan,
-                null, Map.of(), new Output.Csv(new StringWriter()), UUID.randomUUID(), control));
+                null, Map.of(), null, new Output.Csv(new StringWriter()), UUID.randomUUID(), control));
         assertEquals(RunControl.Reason.DEADLINE, stopped.reason());
     }
 
