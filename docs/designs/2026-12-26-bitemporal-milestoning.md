@@ -242,6 +242,10 @@ changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Post
 11 s on DuckDB where today's takes 6. One desk's whole timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on
 DuckDB.
 
+**As built in step 4** (amended 2026-12-26), on Snowflake (Small), a file of a million rows into 99 million, the whole
+command: 24 s a new day of every key and 29 s corrections in the last five days, where today's changes take 27 to 30; 24 s
+a file of a new day and 29 s one of a day gone by, 1% changed, where today's full file takes 19.
+
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.
 
