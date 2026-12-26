@@ -615,7 +615,7 @@ own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/planner/GraphAnswerTypeTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	9
+own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/planner/MappedPropertiesTest.java	10
 

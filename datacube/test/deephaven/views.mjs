@@ -8,8 +8,10 @@
 // rows, a view kept by key its three milestoning columns, a view over a view the rows of that view, and views of every
 // kind of function lite writes there are made of the columns their plan declares; they tick as the topic is written;
 // a page connects whatever became of the views, and the view that failed and the view that reads it refuse the queries
-// that read them, no other does, and the server's log says why; a restart makes them all again; and a server signed in
-// to with no pre-shared key makes none, and says so.
+// that read them, no other does, and the server's log says why; a restart makes them all again, a page left open over it
+// showing its grids again by itself; and a server signed in to with no pre-shared key makes none, and says so. The access
+// points of the data product deployed beside them (docs/designs/2026-12-23-access-points-as-views.md) are tables another
+// client opens by name, and tick as the views do.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -89,9 +91,22 @@ Ingest t::Views
 ]
 Deployment ${DEPLOYMENT}
 {
-  deploys: [ t::Seen, t::Views ];
+  deploys: [ t::Seen, t::Views, t::Desk ];
   sources: [ t::Brokers: [ t::Topics ] ];
   live: t::Server keep [ appended: all ];
+}
+
+###DataProduct
+DataProduct t::Desk
+{
+  accessPoints: [
+    tables ('What the desk reads') [
+      big ('The big trades, by desk'): LH(|#I{t::Seen.TRADES}#->filter(r|$r.QTY > 100)->select(~[DESK, ID, QTY])),
+      busy ('The busy desks'): LH(|#I{t::Views.BUSY}#->extend(~HALF: r|$r.QTY / 2)),
+      spoiled ('Of the view that fails'): LH(|#I{t::Views.SPOILED}#->select(~[ID])),
+      of_desk ('One desk'): LH(desk: String[1]|#I{t::Seen.TRADES}#->filter(r|$r.DESK == $desk))
+    ]
+  ]
 }
 
 ###Relational
@@ -136,11 +151,12 @@ for (const [id, desk, qty] of [['a', 'x', 120], ['b', 'x', 40], ['c', 'y', 90], 
 
 const planner = new LitePlanner({ model, runtime: 't::OnServer', assetBaseUrl: runfileDirUrl('WASM_PLANNER') });
 const plan = planOf(await planner.deephaven('plan', { model, deployment: DEPLOYMENT }));
-const names = plan.views.map((v) => v.name);
+const names = plan.views.map((v) => v.name).filter((n) => !n.startsWith('t__Desk__'));
 if (same([...names].sort(), ['BIG', 'BUSY', 'BY_DESK', 'OVER_SPOILED', 'PLACES', 'RUNNING', 'SCALARS', 'SPOILED',
   'TOTALS'])
+  && same(plan.views.slice(names.length).map((v) => v.name), ['t__Desk__big', 't__Desk__busy', 't__Desk__spoiled'])
   && names.indexOf('BUSY') > names.indexOf('BY_DESK') && names.indexOf('OVER_SPOILED') > names.indexOf('SPOILED')) {
-  ok(`the plan lists each view after the views it reads: ${names.join(', ')}`);
+  ok(`the plan lists each view after the views it reads, then the access points: ${plan.views.map((v) => v.name).join(', ')}`);
 } else {
   fail(`the plan's views: ${JSON.stringify(plan.views.map((v) => [v.name, v.reads]))}`);
 }
@@ -238,9 +254,10 @@ try {
   } else {
     fail(`the views whose queries are refused: ${JSON.stringify(await missing())}; the server's log: ${JSON.stringify(notMade())}`);
   }
-  const why = notMade();
-  if (why.length === 2 && why[0].includes('the view SPOILED is not made: java.lang.IllegalStateException: it was made as [[ID,')
-    && why[0].includes('not as its plan declares it') && why[1].endsWith('the view OVER_SPOILED is not made: it reads SPOILED, which is not made')) {
+  const why = await until(() => { const said = notMade(); return said.length === 3 ? said : null; }, 30_000) ?? notMade();
+  if (why.length === 3 && why[0].includes('the view SPOILED is not made: java.lang.IllegalStateException: it was made as [[ID,')
+    && why[0].includes('not as its plan declares it') && why[1].endsWith('the view OVER_SPOILED is not made: it reads SPOILED, which is not made')
+    && why[2].endsWith('the view t__Desk__spoiled is not made: it reads SPOILED, which is not made')) {
     ok(`the server's log says why each is not made: ${why[1]}`);
   } else {
     fail(`the server's log says of the views not made: ${JSON.stringify(why)}`);
@@ -261,16 +278,56 @@ try {
     fail(`a keyed view's milestoning columns: ${JSON.stringify(keyed)}`);
   }
 
+  // THE ACCESS POINTS, opened by name as a client that knows nothing of lite opens a table: each its function's rows;
+  // the one that takes a parameter is no table there, and the server's log says so
+  const table = (name) => page.evaluate((n) => window.__views.table(n), name);
+  /** What the two hold of the trades written so far, or null while they hold anything else. */
+  const served = async (more) => {
+    const got = await Promise.all(['t__Desk__big', 't__Desk__busy'].map(table)).catch((e) => String(e?.message ?? e));
+    const held = [more ? [['x', 'a', '120'], ['y', 'd', '200'], ['z', 'f', '500']] : [['x', 'a', '120'], ['y', 'd', '200']],
+      more ? [['x', '160', '80'], ['y', '290', '145'], ['z', '510', '255']] : [['x', '160', '80'], ['y', '290', '145']]];
+    return Array.isArray(got) && same(got.map((rows) => [...rows].sort()), held) ? got : null;
+  };
+  const points = await until(() => served(false), 30_000);
+  const unmade = readFileSync(config.log, 'utf8').split('\n').filter((l) => l.startsWith('the Legend loader: the access point '));
+  if (points !== null && same(unmade, ['the Legend loader: the access point t::Desk.of_desk is not made: it takes parameters,'
+    + " and a table on a Deephaven server takes none: lite's own read of it gives them"])) {
+    ok(`another client opens the data product's access points by name: t__Desk__busy ${JSON.stringify(points[1])}; and the log says of the one with a parameter that it is not made`);
+  } else {
+    fail(`the access points: ${JSON.stringify(await Promise.all(['t__Desk__big', 't__Desk__busy'].map(table)).catch(String))}; the log: ${JSON.stringify(unmade)}`);
+  }
+
   // THEY TICK: a trade written to the topic is in each view that reads it, and in the view over that one
   trade('f', 'z', 500);
   const wrote = Date.now();
-  const ticked = await until(() => made(true), 30_000);
-  if (ticked !== null) ok(`a trade written to the topic is in every view within ${((Date.now() - wrote) / 1000).toFixed(1)} s: BUSY ${JSON.stringify(ticked.busy)}`);
+  const ticked = await until(async () => { const got = await made(true); return got !== null && await served(true) !== null ? got : null; }, 30_000);
+  if (ticked !== null) ok(`a trade written to the topic is in every view and access point within ${((Date.now() - wrote) / 1000).toFixed(1)} s: BUSY ${JSON.stringify(ticked.busy)}`);
   else fail(`after one more trade: ${JSON.stringify(await read().catch((e) => String(e)))}, expected ${JSON.stringify(expected(true))}`);
 
-  // A RESTART MAKES THEM AGAIN: the server keeps nothing, and the loader runs at every start
+  // A RESTART MAKES THEM AGAIN: the server keeps nothing, and the loader runs at every start. A page left open over it
+  // shows its grids again by itself, one over a view too, which the server refuses until the loader has made it
+  const left = { TRADES: '|#I{t::Seen.TRADES}#->select(~[ID, DESK])->sort(~ID->ascending())', BUSY: `|${BUSY}` };
+  await page.evaluate((grids) => { for (const [name, query] of Object.entries(grids)) window.__views.open(name, query); }, left);
+  const opened = () => page.evaluate(() => window.__views.opened);
+  const holds = { TRADES: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => [id, ['x', 'x', 'y', 'y', 'z', 'z'][i]]), BUSY: expected(true).busy };
+  /** What the grids answered, once each has answered its rows in a run after its first `than` ones; else null. */
+  const shows = async (than) => {
+    const got = await opened();
+    return Object.entries(holds).every(([name, held]) => got[name].length > than[name] && same(got[name].at(-1), held)) ? got : null;
+  };
+  const before = await until(() => shows({ TRADES: 0, BUSY: 0 }), 30_000);
+  if (before === null) fail(`the grids of a page left open: ${JSON.stringify(await opened())}`);
   deephaven.restart();
   await deephaven.next('restarting');
+  const runs = Object.fromEntries(Object.entries(before ?? await opened()).map(([name, answers]) => [name, answers.length]));
+  const back = await until(() => shows(runs), 60_000) ?? await opened();
+  // the one over a view asked again once, when its view is there, whatever else the loader makes before it
+  const refused = back.BUSY.slice(runs.BUSY).filter((answer) => typeof answer === 'string');
+  if (same([back.TRADES.at(-1), back.BUSY.at(-1)], [holds.TRADES, holds.BUSY]) && refused.length <= 1) {
+    ok(`a page left open over a restart shows its grids again by itself, one over a view once it is there: ${refused[0] ?? 'never refused'}`);
+  } else {
+    fail(`a page left open over a restart, its grids' runs before it ${JSON.stringify(runs)}: ${JSON.stringify(back)}`);
+  }
   await open();
   const again = await until(() => made(true), 60_000);
   const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);

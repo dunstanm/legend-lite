@@ -27,6 +27,7 @@ import type {
 import { DeephavenSession } from './deephaven.ts';
 import { checkHeld, type HeldTable } from './deephaven-held.ts';
 import { LiveClient, type DhModule, type Followed } from './deephaven-live.ts';
+import { tablesRead } from './deephaven-requests.ts';
 import { byPosition, deephavenRows, followedTable } from './deephaven-rows.ts';
 import { QueryError, type QueryEngine, type RawTable, type ResultWindow, type WindowedResult } from './engine.ts';
 import { hostOf, type Receipt } from './receipt.ts';
@@ -127,6 +128,14 @@ interface EngineCore {
   holdWhole(plan: Plan, reader: DeephavenReader): Promise<void>;
   letGoWhole(sql: string, reader: DeephavenReader): void;
   forget(reader: DeephavenReader): void;
+  readonly named: Named;
+}
+
+/** What the server has said of the tables it holds by name: how many times it spoke, and at which of them it last said
+ *  each name. */
+interface Named {
+  words: number;
+  readonly said: Map<string, number>;
 }
 
 export class DeephavenEngine implements QueryEngine {
@@ -140,6 +149,7 @@ export class DeephavenEngine implements QueryEngine {
   readonly #readers = new Set<DeephavenReader>();
   readonly #counts: Counts = { queries: 0, planned: 0, sent: 0, fetched: 0, live: 0, remade: 0, made: 0, bases: 0, reads: 0,
     reconnects: 0 };
+  readonly #named: Named = { words: 0, said: new Map() };
   readonly #core: EngineCore;
   /** The reader of a page of one grid: the engine's own `execute`, `follow` and `onLive`. */
   readonly #own: DeephavenReader;
@@ -157,6 +167,7 @@ export class DeephavenEngine implements QueryEngine {
       holdWhole: (plan, reader) => this.#holdWhole(plan, reader),
       letGoWhole: (sql, reader) => this.#letGoWhole(sql, reader),
       forget: (reader) => { this.#readers.delete(reader); },
+      named: this.#named,
     };
     this.#own = this.reader();
   }
@@ -335,7 +346,12 @@ export class DeephavenEngine implements QueryEngine {
       // its end is the server gone while it is the engine's live reader: one a reconnect let go of ends as it closes
       const opening: Promise<LiveClient> = LiveClient.open(this.#server, (why) => {
         if (this.#live === opening) this.#ended(why);
-      }, this.#options.live);
+      }, this.#options.live, (names) => {
+        if (this.#live !== opening) return;
+        this.#named.words++;
+        for (const name of names) this.#named.said.set(name, this.#named.words);
+        for (const r of this.#readers) r.held(names);
+      });
       this.#live = opening;
       // one that failed to open is opened again by the next follow that needs it, never kept failing
       opening.catch(() => { if (this.#live === opening) this.#live = null; });
@@ -369,6 +385,8 @@ export class DeephavenEngine implements QueryEngine {
     this.#counts.bases += old.bases;
     this.#counts.reads += old.reads;
     this.#session = session;
+    // opened now, not at the next follow: what it says a refused grid waits for, and such a grid follows nothing
+    this.#liveClient().catch(() => { /* said by the follow that needs it */ });
     this.#counts.reconnects++;
     old.close().catch(() => { /* the server it was on is gone */ });
   }
@@ -416,6 +434,10 @@ export class DeephavenReader implements QueryEngine {
   #floor: number | null = null;
   /** The epoch each result was last read in, by its text. */
   readonly #readAt = new Map<string, number>();
+  /** The tables its refused queries read, until the server says it holds one of them (`held`), and how many times the
+   *  server had spoken when its listeners were last told so: a query asked before then is asked again already. */
+  readonly #lacking = new Set<string>();
+  #toldAt = 0;
 
   constructor(core: EngineCore) {
     this.#core = core;
@@ -443,6 +465,7 @@ export class DeephavenReader implements QueryEngine {
     }
     const started = performance.now();
     const session = this.#core.session();
+    const asked = this.#core.named.words;
     let kept: KeptResult;
     // the rows asked for as soon as the result's export is named: the server answers once it has made it (G1)
     let reading: Promise<Uint8Array> | null = null;
@@ -456,6 +479,7 @@ export class DeephavenReader implements QueryEngine {
         if (this.#follows(plan, epoch)) session.publishKept(exportId).catch(() => { /* its following asks again */ });
       });
     } catch (e) {
+      this.#refused(plan, asked);
       throw new QueryError(e instanceof Error ? e.message : String(e), plan.sql, { cause: e });
     }
     try {
@@ -509,6 +533,7 @@ export class DeephavenReader implements QueryEngine {
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
     this.#record(plan, epoch, window);
     const started = performance.now();
+    const asked = this.#core.named.words;
     let f = this.#windows.get(plan.sql);
     try {
       if (f === undefined) {
@@ -522,6 +547,7 @@ export class DeephavenReader implements QueryEngine {
         await waitFor(w);
       }
     } catch (e) {
+      this.#refused(plan, asked);
       throw new QueryError(e instanceof Error ? e.message : String(e), plan.sql, { cause: e });
     }
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
@@ -622,6 +648,25 @@ export class DeephavenReader implements QueryEngine {
     for (const l of this.#listeners) l({ since: performance.now(), ended: null, failed: why });
   }
 
+  /** The server holds tables by `names` (the engine's word): its listeners told, where a query of its own that reads
+   *  one of them was refused. A server makes its materialized views once it listens, so a page that signs in at once,
+   *  as each does after a restart, is refused what reads one until it is there. */
+  held(names: readonly string[]): void {
+    if (!names.some((name) => this.#lacking.has(name))) return;
+    this.#lacking.clear();
+    this.#toldAt = this.#core.named.words;
+    for (const l of this.#listeners) l({ since: performance.now(), ended: null, held: true });
+  }
+
+  /** `plan` refused, asked when the server had spoken `asked` times: its tables waited for, or held already where the
+   *  server said so meanwhile. */
+  #refused(plan: Plan, asked: number): void {
+    if (asked < this.#toldAt) return;
+    const tables = tablesRead(plan);
+    for (const table of tables) this.#lacking.add(table);
+    this.held(tables.filter((table) => (this.#core.named.said.get(table) ?? 0) > asked));
+  }
+
   /** Everything it followed let go, as of a session gone (the engine's reconnect): nothing until its next `follow`. */
   reset(): void {
     for (const f of this.#windows.values()) stopFollowing(f);
@@ -630,6 +675,7 @@ export class DeephavenReader implements QueryEngine {
     this.#executed.clear();
     this.#readAt.clear();
     this.#floor = null;
+    this.#lacking.clear();
   }
 
   /** Done: every result it follows let go, and the engine no longer counts it. */

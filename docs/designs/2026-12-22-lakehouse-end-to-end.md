@@ -55,8 +55,11 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
    others. The user: "We need to also run these on the cloud databases", "Append and snapshot too, everything we built
    needs to run on those".)
    (Amended 2026-12-25: nothing more is built for BigQuery; its loads, which had landed, stay as they are. The user:
-   "Stop doing anything on bigquery, who asked you to even do that?  Waste of time and energy and focus". Databricks
-   is not started.)
+   "Stop doing anything on bigquery, who asked you to even do that?  Waste of time and energy and focus".)
+   (Amended 2026-12-25: `load` on Databricks is built, for lite's own tests only: "On Databricks", in step 2. Whoever
+   asks for one is refused until a Unity Catalog table has shown that a broken load leaves nothing behind. The user:
+   "Databricks are you sure we don't have UC access?  If not can we build the unsafe version then wrap in UC transaction
+   later?  Or bad idea", and to the answer that it be built in the tests alone, "Yes Databricks test only".)
 6. **Barriers, availability and schedules.**
 7. **Data quality rules,** run as ordinary queries.
 
@@ -192,6 +195,9 @@ returns was open then, so its `LAKE_OUT_ID` reads 999999999 whatever batch has c
 read keeps every row, and the read gives the same rows before and after a later load. (Added 2026-12-24. The user:
 "5 okay", asked "Reading the past: `|milestoned` becomes another name for the plain read, and one sentence is added to
 your signed page (a read as of a batch shows each row as it stood then).")
+A class mapped over an append-only dataset needs nothing of lite's own: with a right key it already answers right, and
+nothing is built for a wrong one. (Added 2026-12-25. The user: "If the key is defined wrong there should be no
+expectation that lite works correctly".)
 
 **The load command** is `load`, in the server's own program. It takes the model, the deployment, the ingest, a file for
 each dataset and an optional request id, and prints the batch's number and its counts. The planner writes the plan, SQL
@@ -394,6 +400,33 @@ the program as shipped.)
   decimal, which gave the same digits wherever the two were compared (100,000 values one by one, and the digests of
   980,000 rows), and is not built.
 
+**On Databricks** the same deliveries leave the same rows, counts and records, in lite's own tests alone. (Added
+2026-12-25, tried by hand on the test account first. The account can make no Unity Catalog table, so its loads run on
+ordinary tables, `hive_metastore`'s, which can join no transaction. The user: "Yes Databricks test only".)
+- *Whoever asks for a load is refused,* by the command and by `deployment/plan`, by name: "a load there cannot yet be
+  undone when it breaks halfway". So are a refresh, a deploy and a query on such a deployment, which does not validate.
+- *The statements* are one text, in the order a transaction would hold them. First, outside it: each file is found, its
+  header read and its rows converted into a table of the session's own, and the tables that are missing are made. Then:
+  the batch's number is worked out and all that may refuse the batch is asked; each table is changed by one `MERGE`
+  (which closes and adds; an appended table by one `INSERT`); one `INSERT` records every dataset; the number is taken
+  last. So a batch that is refused leaves no row, though nothing undoes it, but in one case: an incremental's row that
+  brings its key alone and is not marked deleted is refused by its own table's `MERGE`, when the tables of the datasets
+  before it have landed. So has whatever the database itself breaks off between two statements.
+- *The file* is read where it is, by `read_files`, at the address the load is given (`dbfs:/...`). Lite sends it none:
+  the tests put theirs there. It is told from another by the SHA-256 of its bytes, which the database works out by
+  reading it whole, so a file above 2 GB is not read.
+- *Read there:* CSV files, append only, snapshots compared or overwritten, incrementals, and partitions. A format that
+  names an escape character or leaves out lines is refused, as everywhere a file is read where it is. Parquet and JSON
+  files, upstream's cleaning settings and materialized views are refused by name. A key is not kept with the table (only
+  Unity Catalog's tables say one), a changed size of a text is not noticed, and a table is not kept sorted by
+  `storageLayoutClusterColumns`.
+- *Not built, since the transaction will do both:* finding a batch that landed and was not recorded, where the load broke
+  between two of its statements; and a lock against two loads of an ingest at once.
+- *What is left:* the tables made as Unity Catalog's managed ones with `delta.feature.catalogManaged`, the text from the
+  batch's number on put between `BEGIN ATOMIC` and `END`, and the proof, on such a table, that a load broken halfway
+  leaves nothing behind and that two at once follow one another. Whether that transaction reads a session's own tables is
+  not tried. Then the refusal goes.
+
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. (Built 2026-12-25, on DuckDB, Postgres and Snowflake, but the
 last: a delivery's rows that are the same in every column are one; of a key's rows the one of the highest version is
@@ -413,7 +446,8 @@ and where lite goes beyond legend-engine's open loader, is the register's `inges
   (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it in one transaction. Databricks'
   ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its record is a second statement: a
   re-run must notice a batch that landed unrecorded. (BigQuery's loads are built, 2026-12-24: "On BigQuery", in step 2.
-  It needs a lock for each ingest too, since it refuses at once the second of two transactions that change one table.)
+  It needs a lock for each ingest too, since it refuses at once the second of two transactions that change one table.
+  Databricks' are built in lite's tests alone, 2026-12-25: "On Databricks", in step 2, which says what is left.)
 - **Step 6:** only the shape of a barrier and of an availability is public, not how they run. Watermarks, which
   `asReproducible` and `forWatermarkId` name, belong here.
 - **Step 7:** upstream has three kinds of rule: on classes, on relations, and a comparison of two relations.
