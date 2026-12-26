@@ -230,6 +230,12 @@ reads 2 of its 48 files, as known now or then. *Downside:* one key of one partit
 4 (0.2 s, not 0.1). Others used that warehouse meanwhile, so a time there is good to about a half. On Postgres the index of
 current rows begins with `LAKE_THRU`.
 
+**The whole command, as built in step 2** (amended 2026-12-26), beside today's of the same rows into its own history. On
+Postgres, 100 thousand rows into 10 million: 9 to 10 s a new day and 8 s corrections, where today's takes 10. On DuckDB, a
+million into 99 million: **19 s a new day and 14 s corrections, where today's takes 11**. That stays slower because a new
+day writes two rows a key, the old one with its end and the new one, and DuckDB writes each new row into the table's
+primary key: about 8 of the 19 seconds, 0.1 without the key. One day of it is read in 0.4 s and 0.1 s.
+
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.
 

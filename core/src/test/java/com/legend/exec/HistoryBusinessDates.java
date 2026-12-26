@@ -217,9 +217,10 @@ abstract class HistoryBusinessDates {
                 Class t::Trade { id: String[1]; day: StrictDate[1]; }
                 Association t::TradeBoth { both: t::Both[0..1]; its: t::Trade[*]; }
                 Association t::TradeTrue { is: t::True[0..1]; of: t::Trade[*]; }
-                function t::now(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{t::Feed.POSITION}#->latest() }
-                function t::plain(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{t::Plain.PLAIN_NOW}# }
                 """;
+        String relation = "meta::pure::metamodel::relation::Relation<Any>[1]";
+        String functions = "function t::now(): " + relation + " { #I{t::Feed.POSITION}#->latest() }\n"
+                + "function t::plain(): " + relation + " { #>{t::Plain.PLAIN_NOW}# }\n";
         String dated = "milestoning( processing(PROCESSING_IN = KNOWN_FROM, PROCESSING_OUT = KNOWN_UNTIL, INFINITY_DATE ="
                 + " %9999-12-31T00:00:00), business(BUS_FROM = LAKE_FROM, BUS_THRU = LAKE_THRU, INFINITY_DATE ="
                 + " %9999-12-31T23:59:59) ) ";
@@ -238,15 +239,18 @@ abstract class HistoryBusinessDates {
                 .replace("[T]", "POSITION").replace("[F]", "t::now");
         java.util.function.UnaryOperator<String> plain = t -> t.replace("[S]", "[t::Plain]").replace("[B]", "PLAIN_ALL")
                 .replace("[T]", "PLAIN_NOW").replace("[F]", "t::plain");
+        String runtime = "###Runtime\nRuntime t::RT { mappings: [ t::OverTable ]; connections: [ t::Plain: [ c: t::History ] ]; }\n";
+        String stores = "###Relational\nDatabase t::Lake ( include Ingest t::Feed include Ingest t::Log " + lake.apply(joins)
+                + " )\nDatabase t::Plain ( " + trade + "Table PLAIN_ALL(" + dated + its
+                + ", KNOWN_FROM TIMESTAMP, KNOWN_UNTIL TIMESTAMP) Table PLAIN_NOW(" + dated.replaceAll(
+                        "processing\\(.*?\\), business", "business") + its + ") " + plain.apply(joins) + " )\n";
+        String mappings = "###Mapping\nMapping t::OverDataset ( " + lake.apply(map) + ")\nMapping t::OverTable ( "
+                + plain.apply(map) + ")\n";
         HistoryLoads.Project p = on.new Project(on.database(), List.of(new Declared("t::Feed", "Delta<" + HEADED
                 + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])" + MODE,
                 POSITION), new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
-                        "[ TRADE( ID: Varchar(8), POS: Varchar(8), DAY: StrictDate ); ]")), classes
-                + "###Relational\nDatabase t::Lake ( include Ingest t::Feed include Ingest t::Log " + lake.apply(joins) + " )\nDatabase t::Plain ( " + trade + "Table PLAIN_ALL(" + dated + its
-                + ", KNOWN_FROM TIMESTAMP, KNOWN_UNTIL TIMESTAMP) Table PLAIN_NOW(" + dated.replaceAll(
-                        "processing\\(.*?\\), business", "business") + its + ") " + plain.apply(joins) + " )\n###Mapping\nMapping"
-                + " t::OverDataset ( " + lake.apply(map) + ")\nMapping t::OverTable ( " + plain.apply(map) + ")\n###Runtime\n"
-                + "Runtime t::RT { mappings: [ t::OverTable ]; connections: [ t::Plain: [ c: t::History ] ]; }\n");
+                        "[ TRADE( ID: Varchar(8), POS: Varchar(8), DAY: StrictDate ); ]")),
+                runtime + classes + functions + stores + mappings);
         String header = "ID,AS_OF,QTY,GONE\n";
         p.load(null, "POSITION", header + "a,2026-11-01,100,N\nb,2026-11-03,10,N\n");
         p.load(null, "POSITION", header + "a,2026-12-01,150,N\nb,2026-11-20,,Y\n");
