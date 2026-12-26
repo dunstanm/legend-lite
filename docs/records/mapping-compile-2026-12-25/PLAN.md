@@ -67,7 +67,7 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 
 | # | Item | Old mechanism that goes | Share of a lite-door check today (JVM profile, trading / projects) | Status |
 |---|---|---|---|---|
-| 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | done in pull request 601, not landed |
+| 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
 | 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
 | 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
 | 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | not started |
@@ -100,8 +100,8 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | # | Item | Status |
 |---|---|---|
 | 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 146, and one new chain end at the type-checker's table-reference method, for pull request 601 | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count"); 144 to 145 since `f4b893ab`, with no new chain end |
-| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | in progress: its review's findings are fixed at `5237bea4`, `main` merged at `f0423b35` |
-| 4.3 | Pull request 628 (items 1.1 to 1.7, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | in progress: the review of its own commits found one fault and two smaller points, fixed |
+| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` |
+| 4.3 | Pull request 628 (items 1.1 to 1.7, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | in progress: 601 landed and `main` merged; the review of its own commits found one fault and two smaller points, and the review of its whole diff one more fault, all fixed |
 | 4.4 | Items 1.8 to 1.14: pull request 633, stacked the same way, renumbers them | in progress |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |

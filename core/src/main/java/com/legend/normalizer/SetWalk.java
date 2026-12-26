@@ -121,7 +121,7 @@ final class SetWalk {
         // the database is an element and the table a string, the shapes #>{db.TABLE}# produces
         this.p = new Pipeline(sourceOverride != null ? sourceOverride
                 : com.legend.compiler.spec.SetNodes.tableRead(main.database(), mainTable), ledger, md.views(),
-                md.names());
+                md.names(), main.database(), model);
     }
 
     /** {@link MappingReferences#filterJoinFromItsTable}: the filter's chain, each hop from
@@ -192,6 +192,8 @@ final class SetWalk {
         }
         DatabaseDefinition.FilterDefinition direct = null;
         String directDb = null;
+        RelationalOperation condition = null;
+        NotImplementedException unread = null;
         if (rcm.filter() instanceof FilterMapping.Direct d) {
             directDb = switch (d.filter()) {
                 case FilterPointer.Cross c -> c.db();
@@ -200,7 +202,15 @@ final class SetWalk {
             // a filter the database lacks is refused below, by its name (the miss is the answer here)
             direct = directDb == null ? null : MissProbe.knownMiss(model.findFilter(directDb, d.filter().name()));
             if (direct != null) {
-                JoinChainEmission.collectJoinNavigations(direct.condition(), nested);
+                if (mainDb != null && mainTable != null) {
+                    try {
+                        condition = MappingNormalizer.directCondition(direct, java.util.Objects.requireNonNull(directDb),
+                                mainDb, mainTable, md, model);
+                    } catch (NotImplementedException gap) {
+                        unread = gap;   // the set's view has no column for one the filter reads
+                    }
+                }
+                JoinChainEmission.collectJoinNavigations(condition != null ? condition : direct.condition(), nested);
             }
         }
         for (int i = 0; i < nested.size(); i++) {
@@ -219,10 +229,16 @@ final class SetWalk {
             if (direct == null) {
                 throw refused(filterNotFound(d.filter().name(), directDb, rcm.className(), md.qualifiedName()));
             }
-            directFilterTarget(direct, directDb);
+            if (condition != null) {
+                noTarget(condition);
+            }
             if (p != null) {
-                p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind, java.util.Objects.requireNonNull(mainDb),
-                        java.util.Objects.requireNonNull(mainTable), p, model, direct, directDb, md);
+                if (unread != null) {
+                    throw unread;
+                }
+                p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind,
+                        java.util.Objects.requireNonNull(mainTable), p, java.util.Objects.requireNonNull(condition,
+                                "a set the walk builds has its main table, and its filter's condition is read"));
             }
         }
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
@@ -309,23 +325,6 @@ final class SetWalk {
         }
         return model.findFilter(db, jm.filter().name()).orElseThrow(
                 () -> refused(filterNotFound(jm.filter().name(), db, rcm.className(), md.qualifiedName())));
-    }
-
-    /** A direct ~filter's condition as applyDirectFilter translates it: through the set's view frame, or with
-     *  a view's columns read through to their expressions. */
-    private void directFilterTarget(DatabaseDefinition.FilterDefinition fd, String filterDb) {
-        if (mainDb == null || mainTable == null) {
-            return;
-        }
-        RelationalOperation condition;
-        try {
-            condition = model.findView(mainDb, mainTable).isPresent()
-                    ? ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model)
-                    : ViewRelation.inlineViewRefs(fd.condition(), filterDb, model);
-        } catch (NotImplementedException gap) {
-            return;
-        }
-        noTarget(condition);
     }
 
     /** One join chain ({@link JoinChainEmission#walkChain}, with no pipeline). {@code landings}: whether the

@@ -2029,13 +2029,14 @@ public final class MappingNormalizer {
         DatabaseDefinition.FilterDefinition filter = model.findFilter(filterDb, direct.filter().name())
                 .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.filterNotFound(
                         direct.filter().name(), filterDb, rcm.className(), md.qualifiedName())));
+        String mainTable = canonicalTable(main.table());
+        RelationalOperation condition = directCondition(filter, filterDb, mainDb, mainTable, md, model);
         List<JoinChainEmission.JoinNavSpec> walked = new ArrayList<>();
-        JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
+        JoinChainEmission.collectJoinNavigations(condition, walked);
         if (!walked.isEmpty()) {
             return null;
         }
-        SetNode rows = applyDirectFilter(parts.pipeline(), parts.rowBind(), mainDb,
-                canonicalTable(main.table()), parts.state(), model, filter, filterDb, md);
+        SetNode rows = applyDirectFilter(parts.pipeline(), parts.rowBind(), mainTable, parts.state(), condition);
         return new Built(rcm, new RelationalParts(rows, parts.rowBind(), parts.fields(), parts.again(),
                 parts.state()), parent.lines());
     }
@@ -2396,21 +2397,25 @@ public final class MappingNormalizer {
     // ~filter (Direct + JoinMediated)  —  doc §5.3.2, §5.3.3
     // ====================================================================
 
-    /** The walk's direct {@code ~filter}, the database's filter {@code fd} it found, over {@code source}. */
-    static SetNode applyDirectFilter(SetNode source, SetNode.Row rowBind, String mainDb, String mainTable,
-            Pipeline p, ModelBuilder model, DatabaseDefinition.FilterDefinition fd, String dbFqn,
-            ResolvedMapping md) {
+    /** The condition of the filter {@code fd} of the database {@code dbFqn} as a set filtered by it directly reads it,
+     *  which is the one whose joins the set's walk hoists. A set over a VIEW: the condition's references to the view's
+     *  root table resolve through the frame. A set over a TABLE whose filter names a view's columns reads the view's
+     *  expressions (the base table in scope). */
+    static RelationalOperation directCondition(DatabaseDefinition.FilterDefinition fd, String dbFqn, String mainDb,
+            String mainTable, ResolvedMapping md, ModelBuilder model) {
+        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
+        return model.findView(mainDb, mainTable).isPresent()
+                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
+                : ViewRelation.inlineViewRefs(written, dbFqn, model);
+    }
+
+    /** A direct {@code ~filter} over {@code source}: its {@code condition} is the one {@link #directCondition} gives. */
+    static SetNode applyDirectFilter(SetNode source, SetNode.Row rowBind, String mainTable, Pipeline p,
+            RelationalOperation condition) {
         Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(mainTable, rowBind);
         seedAliasScope(scope, p, rowBind, mainTable);
-        // a set over a VIEW: the filter's references to the view's root table
-        // resolve through the frame; a set over a TABLE whose filter names a
-        // view's columns reads the view's expressions (the base table in scope)
-        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
-        RelationalOperation fcond = model.findView(mainDb, mainTable).isPresent()
-                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(written, dbFqn, model);
-        SetNode cond = RelOpTranslator.translate(fcond, scope, null, rowBind, p.view());
+        SetNode cond = RelOpTranslator.translate(condition, scope, null, rowBind, p.view());
         return SetNodes.platform("filter", List.of(source,
                 new SetNode.Lambda(List.of(rowBind), List.of(cond))));
     }

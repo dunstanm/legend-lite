@@ -25,6 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 /**
  * Join-chain hop emission (Pass 1 structural, Pass 2 nested JoinNav): slot minting, path dedup, chain walking. Split from MappingNormalizer (the Doors split).
@@ -148,8 +149,7 @@ final class JoinChainEmission {
         boolean held = fromTable && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
             JoinChainElement hop = hops.get(i);
-            String hopDb = hop.databaseName() != null ? hop.databaseName()
-                    : (chainDb != null ? chainDb : mainDb);
+            String hopDb = databaseOf(hop, chainDb, mainDb);
             if (hopDb == null) {
                 return;     // no database to look in: the set has no main table, a gap the pipeline meets first
             }
@@ -196,8 +196,6 @@ final class JoinChainEmission {
             // it starts from. Class-instance hops dedup on the property name, since
             // their slot is the property, not a flattened chain.
             Pipeline.Step step = emitNavigate ? null : new Pipeline.Step(prevAlias, jd);
-            Pipeline.Written upToHere = emitNavigate ? null
-                    : new Pipeline.Written(chainDb, List.copyOf(hops.subList(0, i + 1)));
             String navAlias = emitNavigate
                     ? mintNavSlotAlias(p, model, setDb, setTable, Objects
                             .requireNonNull(propName, "nav hop needs propName")) : null;
@@ -220,7 +218,6 @@ final class JoinChainEmission {
             } else {
                 String existing = p.slotOfStep.get(step);
                 if (existing != null) {
-                    p.slotOfChain.put(upToHere, existing);
                     prevTable = p.aliasToTargetTable.get(existing);
                     prevAlias = existing;
                     continue;
@@ -324,7 +321,6 @@ final class JoinChainEmission {
                     column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
             if (!emitNavigate) {
                 p.slotOfStep.put(step, slotAlias);
-                p.slotOfChain.put(upToHere, slotAlias);
                 p.joined.put(slotAlias, joined);
             }
             prevTable = targetTable;
@@ -708,16 +704,33 @@ final class JoinChainEmission {
         return candidate;
     }
 
+    /** The database a hop's join is found in: the one it names, else the one its chain is written from, else the main
+     *  table's. Null where there is none to look in. */
+    private static @com.legend.base.Nullable String databaseOf(JoinChainElement hop,
+            @com.legend.base.Nullable String chainDb, @com.legend.base.Nullable String mainDb) {
+        return hop.databaseName() != null ? hop.databaseName() : chainDb != null ? chainDb : mainDb;
+    }
+
     /**
      * Recover the pipeline slot name a physical chain, written from the
-     * database {@code db}, was emitted under.
+     * database {@code db}, was emitted under: hop by hop, through the joins
+     * it takes, so that one chain has one slot however it is spelled (a view
+     * leaves its own database out of its expressions, a line names it).
      * A miss is LOUD: emitted chains are always registered, so a miss
      * means some translated expression navigates a join that was never
      * hoisted — the old flattened-name fallback let the terminal read
      * silently bind through ANOTHER chain's slot (audit 18 finding 2).
      */
     static String slotFor(Pipeline p, @com.legend.base.Nullable String db, List<JoinChainElement> hops) {
-        String slot = p.slotOfChain.get(new Pipeline.Written(db, hops));
+        String slot = null;
+        for (JoinChainElement hop : hops) {
+            Optional<DatabaseDefinition.JoinDefinition> join = p.model.findJoin(
+                    Objects.requireNonNull(databaseOf(hop, db, p.mainDb)), hop.joinName());
+            slot = join.isPresent() ? p.slotOfStep.get(new Pipeline.Step(slot, join.get())) : null;
+            if (slot == null) {
+                break;
+            }
+        }
         if (slot == null) {
             throw new NotImplementedException("join chain " + hops.stream().map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"
@@ -974,7 +987,8 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names()),
+        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names(),
+                        mainDb, model),
                 jm,
                 nullSafe(fd.condition(), dbFqn, model), rcm.className(), mainDb, mainTable, model, md);
     }

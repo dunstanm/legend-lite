@@ -115,6 +115,65 @@ class SetWalkTest {
 
     /** {@code firm: @GF} starts at another table than the set's, which no rule refuses beside a line that names a
      *  set; the named line goes to a subclass's set and is never read. */
+    /** The model's mapping under the filter {@code name} of {@code m::D1}, over a view whose columns join; a join of
+     *  {@code m::D2} has the name of one of them. */
+    private static String filtered(String name, String lines) {
+        return model("", lines, """
+                ###Relational
+                Database m::D1
+                (
+                  include m::D0
+                  Table T1 (ID INTEGER PRIMARY KEY, C VARCHAR(10), Z INTEGER)
+                  Table T3 (ID INTEGER PRIMARY KEY, C VARCHAR(10))
+                  Join J(T.X = T1.ID)
+                  Join K(T1.Z = T3.ID)
+                  View V ( id: T.ID PRIMARY KEY, c: @J | T1.C, d: @J > @K | T3.C )
+                  View W ( id: V.id PRIMARY KEY, d: V.d )
+                  Filter C(V.c = 'x')
+                  Filter D(V.d = 'x')
+                  Filter E(W.d = 'x')
+                )
+                Database m::D2
+                (
+                  include m::D0
+                  Table T2 (ID INTEGER PRIMARY KEY, C VARCHAR(10))
+                  Join J(T.Y = T2.ID)
+                )
+                """).replace("~mainTable", "~filter [m::D1] " + name + " ~mainTable");
+    }
+
+    @Test
+    void aFilterReadsAViewsColumnThroughTheJoinsALineTakes() {
+        String joined = " FROM T AS t0 LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID";
+        String both = joined + " LEFT OUTER JOIN T3 AS t2 ON t1.Z = t2.ID";
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t0.N AS b" + joined + " WHERE t1.C = 'x'",
+                sql(filtered("C", "a: [m::D1] @J | T1.C, b: [m::D0] T.N")));
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t0.N AS b" + both + " WHERE t2.C = 'x'",
+                sql(filtered("D", "a: [m::D1] @J | T1.C, b: [m::D0] T.N")));
+        assertEquals("SELECT t0.N AS n, t2.C AS a, t0.N AS b" + both + " WHERE t1.C = 'x'",
+                sql(filtered("C", "a: [m::D1] @J > @K | T3.C, b: [m::D0] T.N")));
+        assertEquals("SELECT t0.N AS n, t2.C AS a, t0.N AS b" + both + " WHERE t2.C = 'x'",
+                sql(filtered("E", "a: [m::D1] @J > @K | T3.C, b: [m::D0] T.N")));
+    }
+
+    @Test
+    void aFilterTakesTheJoinsOfAViewsColumnThatNoLineTakes() {
+        String lines = "a: [m::D0] T.N, b: [m::D0] T.N";
+        String filtered = "SELECT t0.N AS n, t0.N AS a, t0.N AS b FROM T AS t0 LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID"
+                + " WHERE t1.C = 'x'";
+        assertEquals(filtered, sql(filtered("C", lines)));
+        // a set with no line of its own is read from the set it extends, but for a filter that joins
+        assertEquals(filtered, sql(filtered("C", lines).replace("*m::P: Relational { ~filter [m::D1] C ~mainTable",
+                "*m::P[q] extends [p]: Relational { ~filter [m::D1] C } m::P[p]: Relational { ~mainTable")));
+    }
+
+    @Test
+    void aFilterTakesItsOwnDatabasesJoinBesideALinesOfTheSameName() {
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t0.N AS b FROM T AS t0 LEFT OUTER JOIN T2 AS t1 ON t0.Y = t1.ID"
+                        + " LEFT OUTER JOIN T1 AS t2 ON t0.X = t2.ID WHERE t2.C = 'x'",
+                sql(filtered("C", "a: [m::D2] @J | T2.C, b: [m::D0] T.N")));
+    }
+
     @Test
     void aLineThatIsNeverReadStillRoutesItsProperty() {
         assertEquals(List.of(), refusals("""
