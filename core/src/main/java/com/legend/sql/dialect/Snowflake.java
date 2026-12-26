@@ -1827,7 +1827,7 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
-            case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW, CLOCK -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds

@@ -231,8 +231,14 @@ public final class CrossStoreGuard {
             throw new com.legend.error.MappingResolutionException("the query reads " + String.join(" and ", missing)
                     + ": the deployment " + deployment + " does not load it", deployment);
         }
-        var live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
+        var on = ctx.findDeployment(deployment).orElseThrow().deployment();
+        var live = on.live();
         for (TypedTableReference t : tables) {
+            if (t.dated() && live == null && on.history() != null && ctx.findConnection(on.history().connection()).filter(c ->
+                    c.databaseType() == com.legend.model.ConnectionDefinition.DatabaseType.BigQuery).isPresent()) {
+                throw new com.legend.error.NotImplementedException("the query reads " + history(t) + ", which lite does"
+                        + " not do on BigQuery yet: read the dataset by a batch there, #I{...}#->forVectorJSON(...)");
+            }
             if (t.historyOf() != null && live != null) {
                 throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
                         + " history target keeps: a query on the deployment " + deployment + " runs on its live target "
@@ -243,6 +249,9 @@ public final class CrossStoreGuard {
 
     /** What {@code t}, a read of a dataset's history, reads, as a refusal names it. */
     private static String history(TypedTableReference t) {
+        if (t.dated()) {
+            return "the table " + t.historyOf() + " of " + t.store() + " as it was known at a date a class is asked with";
+        }
         return java.util.Objects.requireNonNull(t.historyOf()).equals(t.table())
                 ? "the table " + t.table() + " of " + t.store() + " as it was at a batch"
                 : "the record of the batches of the table " + t.historyOf() + " of " + t.store();

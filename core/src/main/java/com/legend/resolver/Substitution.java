@@ -2704,6 +2704,10 @@ final class Substitution {
     private static TypedSpec milestoneColumnRead(String column, String rowVar,
             Type.RelationType row, String prefix, TypedSpec original) {
         String name = prefix + column;
+        if (com.legend.compiler.spec.DatedReads.isABatch(column) && original instanceof TypedPropertyAccess read) {
+            throw com.legend.compiler.spec.DatedReads.noTimesOfItsOwn(read.source().info().type().typeName(),
+                    read.property());
+        }
         // EXACT match first; case-insensitive only when UNIQUE (audit 23
         // #75: two case-differing columns read whichever came first)
         Type.Column ci = null;

@@ -607,7 +607,7 @@ public class DuckDb extends AnsiSqlRenderer {
             // plain (session-local naive) TIMESTAMP, and DuckDB 1.5 refuses
             // implicit TIMESTAMP_NS<->TZ comparison — cast to the engine's
             // type (session TZ is pinned UTC).
-            case NOW -> writer.append(keptText() ? "make_timestamp(epoch_us(now()))" : "CAST(now() AS TIMESTAMP)");
+            case NOW, CLOCK -> writer.append(keptText() ? "make_timestamp(epoch_us(now()))" : "CAST(now() AS TIMESTAMP)");
             // the functions only DuckDB runs (DuckDbSpellings: the engine-H2 text names them too)
             case BIT_NOT -> DuckDbSpellings.bitNot(writer, a);
             case MAP_EMPTY -> DuckDbSpellings.mapEmpty(writer);
