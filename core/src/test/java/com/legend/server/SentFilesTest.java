@@ -41,7 +41,7 @@ class SentFilesTest {
 
     private static DeploymentCommand load(String digest) {
         return new DeploymentCommand.Load("t::I", Map.of("D", new DeploymentCommand.DatasetFile.Handed(new DataRef(
-                DataRef.Namespace.HOST, "d.csv", digest, 1, DataRef.Csv.DEFAULT))), Set.of(), null);
+                DataRef.Namespace.HOST, "d.csv", digest, 1, DataRef.Csv.DEFAULT))), Set.of(), null, null);
     }
 
     @Test
