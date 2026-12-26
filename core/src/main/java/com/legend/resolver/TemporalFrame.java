@@ -228,15 +228,32 @@ final class TemporalFrame {
     /** The dates in force at the hop {@code chain}, whatever they date: those it states, else those of the nearest hop
      * above it that states any, else the query's. A class takes its own of them ({@link TemporalContext#of}). */
     private TemporalContext inForceAt(String chain) {
-        TemporalSpec stated = specs.get(chain);
-        if (stated != null && stated.dates().size() == 2 && stated.dimension() != null) {
+        return inForce(specs.get(chain), handedDown(chain));
+    }
+
+    /** The dates in force at the objects {@code of}, by the same rule. */
+    private TemporalContext inForceAt(TypedSpec of) {
+        if (of instanceof com.legend.compiler.spec.typed.TypedMap m && m.mapper().body().size() == 1) {
+            return inForceAt(Questions.applied(m.mapper(), m.source()));
+        }
+        TypedSpec from = Questions.stepFrom(of);
+        if (from == null && of.anyNode(n -> n instanceof TypedGetAll
+                || n instanceof TypedMilestonedAccess dated && !dated.dates().isEmpty())) {
+            throw new NotImplementedException(CatalogFeature.DATED_NAVIGATION, "the date of an object that no path from"
+                    + " a row leads to is not supported yet");
+        }
+        TemporalContext above = from == null ? root : inForceAt(from);
+        return of instanceof TypedMilestonedAccess ma ? inForce(statedBy(ma), above) : above;
+    }
+
+    private static TemporalContext inForce(@com.legend.base.Nullable TemporalSpec stated, TemporalContext above) {
+        if (stated == null || stated.dates().isEmpty() || stated.dimension() == null) {
+            return above;
+        }
+        if (stated.dates().size() == 2) {
             return stated.dimension() == MilestoningStrategy.BITEMPORAL && !stated.sweep()
                     ? TemporalContext.bitemporal(stated.dates().get(0), stated.dates().get(1))
                     : TemporalContext.range(stated.dimension(), stated.dates().get(0), stated.dates().get(1));
-        }
-        TemporalContext above = handedDown(chain);
-        if (stated == null || stated.dates().isEmpty() || stated.dimension() == null) {
-            return above;
         }
         return stated.dimension() == MilestoningStrategy.PROCESSING
                 ? new TemporalContext(stated.dates().get(0), above.business(), null, null, null)
@@ -828,8 +845,8 @@ final class TemporalFrame {
         List<String> ch = singleVarChain(spec.dates().get(0));
         if (ch != null && ch.size() == 2) {
             for (String cand : new String[]{
-                    ch.get(0) + "_" + ch.get(1),
-                    ch.get(0) + "_nav_" + ch.get(1)}) {
+                    cs.composedPrefix() + ch.get(0) + "_" + ch.get(1),
+                    cs.composedPrefix() + ch.get(0) + "_nav_" + ch.get(1)}) {
                 if (leftRow.columns().stream()
                         .anyMatch(c -> c.name().equalsIgnoreCase(cand))) {
                     return cand;
@@ -975,8 +992,8 @@ final class TemporalFrame {
                 && pb2.source() instanceof
                         com.legend.compiler.spec.typed.TypedVariable) {
             for (String cand : new String[]{
-                    pb2.property() + "_" + pa2.property(),
-                    pb2.property() + "_nav_" + pa2.property()}) {
+                    cs.composedPrefix() + pb2.property() + "_" + pa2.property(),
+                    cs.composedPrefix() + pb2.property() + "_nav_" + pa2.property()}) {
                 if (cs.rowType().columns().stream()
                         .anyMatch(c -> c.name().equalsIgnoreCase(cand))) {
                     return cand;
@@ -1249,6 +1266,20 @@ final class TemporalFrame {
                     out.info(), com.legend.compiler.spec.typed.TypedFilter.Stamp.NONE /* temporal window */);
         }
         return out;
+    }
+
+    /** {@code cond}, by which {@code rows}, {@code of}'s objects with what is joined to them, are joined to the hop
+     * {@code chain}'s {@code target}, at the hop's date where that is read off an object another step leads to. */
+    TypedLambda atAnotherStepsDate(TypedLambda cond, String chain, ClassSource of, TypedSpec rows, TypedSpec target,
+            String targetClass) {
+        if (outerDateColumn(chain, of) != null || outerNavDate(chain, of) == null) {
+            return cond;
+        }
+        String date = outerColumnDate(specs.get(chain), of, Type.requireRelationSchema(rows.info().type()));
+        if (date == null) {
+            throw outOfReach(chain);
+        }
+        return outerDatedJoinCond(cond, rows, target, targetClass, date);
     }
 
     /** The join condition AND'd with the target's temporal window read
@@ -2188,10 +2219,93 @@ final class TemporalFrame {
     }
 
     static NotImplementedException twoDates(String chain) {
-        return new NotImplementedException("navigation '" + String.join(".",
-                java.util.Arrays.stream(chain.split("\\.")).map(SyntheticHeads::displayName).toList())
+        return new NotImplementedException("navigation '" + shown(chain)
                 + "' with two different milestoning dates in one query"
                 + " is not supported yet");
+    }
+
+    private static String shown(String chain) {
+        return String.join(".",
+                java.util.Arrays.stream(chain.split("\\.")).map(SyntheticHeads::displayName).toList());
+    }
+
+    /** Refuses what {@code of}, a function of {@code at}'s objects, reads behind a step that is joined at a date worked
+     * out of a row: the join to it is made of two rows, and neither need be the one the date is on. */
+    void requireDatesInReach(ClassSource at, TypedLambda of) {
+        of.body().forEach(b -> requireDatesInReach(at, b, of.parameters().get(0), List.of()));
+    }
+
+    private void requireDatesInReach(ClassSource at, TypedSpec n, String object, List<String> before) {
+        if (n instanceof TypedMilestonedAccess dated
+                && normalizeContextDates(dated.dates()).stream().anyMatch(TemporalFrame::isOfARow)) {
+            List<String> path = Substitution.pathOf(dated, object);
+            if (path != null && isBehindAJoin(at, joined(before, path))) {
+                throw outOfReach(String.join(".", joined(before, path)));
+            }
+        }
+        if (n instanceof TypedLambda l && l.parameters().contains(object)) {
+            return;
+        }
+        // the function of a step's objects reads them, and may read the object the step is of
+        List<String> to = n instanceof com.legend.compiler.spec.typed.TypedMap m
+                ? Substitution.pathOf(m.source(), object) : null;
+        for (TypedSpec c : Questions.readBy(n)) {
+            if (to != null && c instanceof TypedLambda l && l.parameters().size() == 1) {
+                l.body().forEach(b -> requireDatesInReach(at, b, l.parameters().get(0), joined(before, to)));
+            }
+            requireDatesInReach(at, c, object, before);
+        }
+    }
+
+    private static List<String> joined(List<String> path, List<String> on) {
+        List<String> all = new ArrayList<>(path);
+        all.addAll(on);
+        return all;
+    }
+
+    /** Whether one of the steps before the last of {@code path}, from {@code at}'s objects, leads to rows of its own, and
+     * is not kept in the row before it. */
+    private static boolean isBehindAJoin(ClassSource at, List<String> path) {
+        Map<String, TypedSpec> values = at.bindings();
+        for (String step : path.subList(0, path.size() - 1)) {
+            var kept = Substitution.embeddedPartialOf(values.get(SyntheticHeads.realHead(step)));
+            if (kept == null) {
+                return true;
+            }
+            values = kept.properties();
+        }
+        return false;
+    }
+
+    /** Whether {@code date} is worked out of what a row holds, and not of what the query is given. */
+    private static boolean isOfARow(TypedSpec date) {
+        List<List<String>> reads = new ArrayList<>();
+        collectVarChains(date, reads);
+        return !reads.isEmpty();
+    }
+
+    /** Refuses {@code asked} where what it was {@code resolved} to reads a row nothing around it gives: that of a date,
+     * which the rows it is asked of are not joined by. */
+    static void requireDatesInReach(TypedSpec asked, TypedSpec resolved, java.util.Set<String> given) {
+        List<String> dated = new ArrayList<>();
+        asked.eachNode(n -> {
+            if (n instanceof TypedMilestonedAccess ma && ma.dates().stream().anyMatch(TemporalFrame::isOfARow)) {
+                dated.add(ma.property());
+            }
+        });
+        if (!dated.isEmpty()) {
+            var read = com.legend.compiler.spec.typed.FreeVars.of(resolved);
+            read.removeAll(com.legend.compiler.spec.typed.FreeVars.of(asked));
+            read.removeAll(given);
+            if (!read.isEmpty()) {
+                throw outOfReach(dated.get(0));
+            }
+        }
+    }
+
+    static NotImplementedException outOfReach(String chain) {
+        return new NotImplementedException(CatalogFeature.DATED_NAVIGATION, "navigation '" + shown(chain)
+                + "', at a date worked out of a row that its join cannot read, is not supported yet");
     }
 
     /** What {@link #hops} gives each hop to: null for the chain of a dated one it cannot tie to the lambda's parameter. */
@@ -2567,8 +2681,8 @@ final class TemporalFrame {
 
     /** A DATE argument spelled as a temporal-context read
      * ({@code $this.businessDate} in a milestoned qualified property, or
-     * any instance's businessDate/processingDate) IS the context date —
-     * normalize to it so the literal-only filters apply. */
+     * any instance's businessDate/processingDate) IS the date in force at that
+     * instance — normalize to it so the literal-only filters apply. */
     List<TypedSpec> normalizeContextDates(List<TypedSpec> dates) {
         List<TypedSpec> out = new ArrayList<>(dates.size());
         for (TypedSpec d : dates) {
@@ -2607,8 +2721,9 @@ final class TemporalFrame {
                         instanceof Type.ClassType rc
                 && temporalStrategy(rc.fqn()) != null
                 ) {
+            TemporalContext at = inForceAt(pa.source());
             TypedSpec ctxD = pa.property().equals("businessDate")
-                    ? root.business() : root.processing();
+                    ? at.business() : at.processing();
             if (ctxD != null) {
                 return ctxD;
             }
