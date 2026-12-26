@@ -429,7 +429,8 @@ final class ListsTogether {
     /** {@code graphs}, each the whole objects of one list: those of a union's sets with the values that any of them maps,
      *  nothing where their own does not. */
     private List<TypedSpec> whole(List<TypedSpec> graphs, Together t) {
-        if (t.union() == null || !graphs.stream().allMatch(TypedSerializeGraph.class::isInstance)) {
+        Union union = t.union();
+        if (union == null || !graphs.stream().allMatch(TypedSerializeGraph.class::isInstance)) {
             return graphs;
         }
         Map<String, Type> all = new LinkedHashMap<>();
@@ -438,16 +439,16 @@ final class ListsTogether {
             g.nested().forEach(l -> all.putIfAbsent(l.property(), l.node().info().type()));
         });
         all.keySet().removeIf(name -> !SourceQueries.generatedDate(name)
-                && sources.ctx().findProperty(t.union().classFqn(), name).isEmpty());   // a name of its set's own
+                && sources.ctx().findProperty(union.classFqn(), name).isEmpty());   // a name of its set's own
         return graphs.stream().map(TypedSerializeGraph.class::cast).<TypedSpec>map(g -> {
             Map<String, TypedFuncCol> own = new HashMap<>();
             g.leaves().forEach(l -> own.put(l.name(), l));
             Set<String> lists = g.nested().stream().map(TypedSerializeGraph.Child::property).collect(Collectors.toSet());
             TypedVariable row = rowOf(g);
-            return g.withLeaves(all.keySet().stream().filter(name -> !lists.contains(name)).map(name ->
-                    Objects.requireNonNullElseGet(own.get(name), () -> new TypedFuncCol(name, over(row,
-                            new TypedCollection(List.of(), new ExprType(all.get(name), sources.ctx().findProperty(
-                                    t.union().classFqn(), name).filter(p -> p.multiplicity().isMany()).isPresent()
+            return g.withLeaves(all.entrySet().stream().filter(e -> !lists.contains(e.getKey())).map(e ->
+                    Objects.requireNonNullElseGet(own.get(e.getKey()), () -> new TypedFuncCol(e.getKey(), over(row,
+                            new TypedCollection(List.of(), new ExprType(e.getValue(), sources.ctx().findProperty(
+                                    union.classFqn(), e.getKey()).filter(p -> p.multiplicity().isMany()).isPresent()
                                     ? Multiplicity.Bounded.ZERO_MANY : Multiplicity.Bounded.ZERO_ONE)))))).toList());
         }).toList();
     }
