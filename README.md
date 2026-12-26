@@ -385,7 +385,8 @@ On Snowflake a page needs no server either: it sends the plan to Snowflake itsel
 already read:
 
 ```ts
-await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, planner, model, 'trades::OnSnowflake', {
+const snowflake = runsOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, planner);
+await snowflake.deploymentRun(model, 'trades::OnSnowflake', {
   load: { ingest: 'trades::Trades', request: 'eod-2026-12-22', files: [{ dataset: 'TRADES', address: '@LANDING/2026-12-22/trades.csv' }] },
 });
 ```
@@ -397,7 +398,8 @@ service gives the page:
 // {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it:
 // a new address each time, since a load takes away the file at its own
 const link = async (file) => (await fetch('/upload-link', { method: 'POST', body: JSON.stringify(file) })).json();
-await commandOnSnowflake({ signIn, link }, planner, model, 'trades::OnSnowflake', {
+const snowflake = runsOnSnowflake({ signIn, link }, planner);
+await snowflake.deploymentRun(model, 'trades::OnSnowflake', {
   load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
 });
 ```
@@ -423,7 +425,7 @@ a secret, so let the server's own user alone read it; another key put in it sign
 
 ```ts
 const lite = new LiteServer('/api');
-await commandOnSnowflake({ signIn, link: (file) => lite.deploymentLink(file) }, planner, model, 'trades::OnSnowflake', load);
+const snowflake = runsOnSnowflake({ signIn, link: (file) => lite.deploymentLink(file) }, planner);
 ```
 
 Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
@@ -448,12 +450,23 @@ and row policies say what they see. A page asks Snowflake itself:
 
 ```ts
 const query = await planner.queryParse("|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')");
-const { columns, rows } = await queryOnSnowflake({ signIn }, planner, model, 'trades::OnSnowflake', query);
+const { columns, rows } = await snowflake.queryRun(model, query, 'trades::OnSnowflake');
 ```
 
 Each value comes back exact, as a page's own DuckDB and lite's server (`LiteServer.queryRun`, which a page asks for Postgres)
 give one: a whole number past 2^53 with every digit, a decimal's digits as they are, a day, a time and a date-time as their
 text. Python's `ll.run_query` asks DuckDB, Postgres and Snowflake.
+
+**DataCube opens a deployment or a data space on Snowflake** with no server of lite's: its queries, Refresh and Deploy go
+from the page to Snowflake as the person signed in there. They paste a token of their own, which stays in the tab, or a
+service of your company's gives the page one, which `config.json` names beside the page:
+
+```json
+{ "signIn": { "Snowflake": "https://auth.example.com/snowflake" } }
+```
+
+The page asks that address with the person's cookies and `?account=<the account's address>`, and again when Snowflake no
+longer takes the token. It answers as OAuth does: `{"access_token": "..."}`.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
