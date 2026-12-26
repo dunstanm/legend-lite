@@ -1,7 +1,11 @@
 # Lite's server runs each request in the database as the caller (2026-12-24)
 
-**Signed off:** the user, 2026-12-25: "For Postgres let's try the kerberos stuff". This signs Postgres. The section
-"Snowflake, next" is not signed, and nothing of it is built.
+**Signed off:** the user, 2026-12-25: "For Postgres let's try the kerberos stuff". This signs Postgres. The user,
+2026-12-26, asked "Shall I [...] (3) merge Kerberos for Postgres and then build the Windows version and the tests-only
+Snowflake exchange" beside four other questions: "Yes to everything except instead of 50% hard coded maybe a tag value or
+something that let's users choose the threshold including empty?  What do you think" (the exception is another
+question's). So this is merged as built, a `403` for a ticket not handed on and all; the Windows kind is built next; and
+of the section on Snowflake only the exchange, for tests alone. Neither of those two is built here.
 
 ## The problem
 
@@ -86,7 +90,7 @@ Kerby 2.1.2 in the test's process, the pinned driver, Postgres 16.15:
 | alice's request asking to be bob; the server alone with its key, as alice | refused by Postgres |
 | All the server does for a request, not encrypted | 12 ms, 9 of it Postgres's sign-in (medians of 40; an earlier run, 9 to 11 ms) |
 
-## Snowflake, next (for the user's word; not signed)
+## Snowflake, next (signed 2026-12-26 for tests only; not built)
 
 The user, 2026-12-25: "for snowflake I have another crazy idea - can we have a service that "exchanges" a users kerberos
 ticket for an oauth token?  In that service for test we can use the current snow test credential we have?  Is that a bad
@@ -109,7 +113,9 @@ user.
 service's key, and a Snowflake user for each caller (its documents; not tried).
 
 **Recommended:** ask for that integration and two test users first, then build the service and the sign-in together.
-The downside: Snowflake through lite's server waits for an administrator.
+The downside: Snowflake through lite's server waits for an administrator. **The user's answer, 2026-12-26:** the exchange
+is built for tests alone, with the test user there is; its downside as told, "It can't show two people seeing different
+rows".
 
 ## What it will not do
 
