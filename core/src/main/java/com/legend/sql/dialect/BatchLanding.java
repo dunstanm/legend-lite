@@ -33,8 +33,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing, and asks for nothing where
-     *  it is there: a database may refuse {@code IF NOT EXISTS} to whoever may make none, though it is there, and whoever may
+    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing: here by {@code IF NOT EXISTS}.
+     *  A database that refuses even that to whoever may make none asks for nothing where it is there, so that whoever may
      *  write to the tables that stand lands a delivery in them. */
     public String whereMissing(SqlDdl what) {
         return dialect.render(what);
@@ -133,6 +133,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  there: a load that breaks halfway would leave some of what it did. Null where it leaves nothing. */
     public @Nullable String notWhole() {
         return null;
+    }
+
+    /** Whether a file that was sent there for one load is taken away by that load's own text as it ends: on none until its
+     *  landing says that it is, so such a file is refused by name there. */
+    public boolean takesAway() {
+        return false;
     }
 
     /** Whether a JSON file lands on the database: on none until its landing says that it does, so an ingest of such

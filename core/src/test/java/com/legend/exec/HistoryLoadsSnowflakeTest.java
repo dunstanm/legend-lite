@@ -94,13 +94,15 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         String role = account().texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
         account().execute("CREATE DATABASE ROLE " + owner);
         account().execute("GRANT DATABASE ROLE " + owner + " TO ROLE " + role);
-        MAY.forEach((group, what) -> {
-            String schema = group.isEmpty() ? own : own + "_" + group.toUpperCase(Locale.ROOT);
+        for (String schema : schemas(own)) {
             account().execute("GRANT OWNERSHIP ON ALL TABLES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT OWNERSHIP ON ALL STAGES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
             account().execute("GRANT OWNERSHIP ON SCHEMA " + schema + " TO DATABASE ROLE " + owner);
             account().execute("GRANT USAGE ON SCHEMA " + schema + " TO ROLE " + role);
-            account().execute("GRANT " + what + " ON ALL TABLES IN SCHEMA " + schema + " TO ROLE " + role);
-        });
+            account().execute("GRANT READ ON ALL STAGES IN SCHEMA " + schema + " TO ROLE " + role);
+            account().execute("GRANT " + MAY.get(schema.equals(own) ? "" : schema.substring(own.length() + 1)
+                    .toLowerCase(Locale.ROOT)) + " ON ALL TABLES IN SCHEMA " + schema + " TO ROLE " + role);
+        }
         account().execute("REVOKE DATABASE ROLE " + owner + " FROM ROLE " + role);
         return p.database;
     }
@@ -132,10 +134,16 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     void drop() {
         for (String own : made) {
             account().execute("DROP DATABASE ROLE IF EXISTS " + own + "_OWNER");
-            for (List<String> schema : account().texts("SHOW TERSE SCHEMAS LIKE '" + own + "%' ->> SELECT \"name\" FROM $1")) {
-                account().execute("DROP SCHEMA " + schema.getFirst());
+            for (String schema : schemas(own)) {
+                account().execute("DROP SCHEMA " + schema);
             }
         }
+    }
+
+    /** The schemas of the test whose own is {@code own}. */
+    private static List<String> schemas(String own) {
+        return account().texts("SHOW TERSE SCHEMAS LIKE '" + own + "%' ->> SELECT \"name\" FROM $1").stream().map(List::getFirst)
+                .toList();
     }
 
     @Override
@@ -450,6 +458,28 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n.toUpperCase(Locale.ROOT)
                     + "\", lake_in_id FROM t_" + kind + " ORDER BY 1"), at);
         }
+    }
+
+    /** Whoever may make no table lands a file they may read there too, its rows compared by a double's digits: the format its
+     *  header or its columns are read in, and the function that writes the digits, are their session's own. */
+    @Test
+    void whoeverMayMakeNoTableLandsAFileOnAStage() throws Exception {
+        Db database = database();
+        String lands = "> writeMode=BatchMilestoned";
+        Project parquet = new Project(database, "t::P", "Snapshot<Parquet" + lands, "datasetGroup=adds [ P( ID: BigInt[1],"
+                + " 'Last, First': BigInt ) pk=[ ID ]; ]", "");
+        Project csv = new Project(database, "t::C", "Snapshot<" + HEADED + lands, "datasetGroup=adds [ C( ID: BigInt[1],"
+                + " N: Double ) pk=[ ID ]; ]", "");
+        put(parquet, parquet("comma"), "day/");
+        put(csv, Files.writeString(dir.resolve("one.csv"), "ID,N\n1,0.1\n2,0.3\n"), "day/");
+        put(csv, Files.writeString(dir.resolve("two.csv"), "ID,N\n1,0.1\n2,0.30000000000000004\n"), "day/");
+        // in the test's own schema, which is not the tables'
+        String day = "@" + database.own() + ".LANDING/day/";
+        parquet.loadAt("one", "P", day + "comma.parquet");
+        csv.loadAt("one", "C", day + "one.csv");
+        toAWriter(parquet);
+        assertEquals(List.of("P,2,false,2,0,0,0"), parquet.loadAt("two", "P", day + "comma.parquet"));
+        assertEquals(List.of("C,2,false,2,0,1,0"), csv.loadAt("two", "C", day + "two.csv"));
     }
 
     /** A load waits for one of its own ingest that is landing, and for no other's, whatever schema they share. */

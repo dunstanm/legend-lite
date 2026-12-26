@@ -169,12 +169,12 @@ class FixtureWriteCensusTest {
      *  refresh is in the next one holds the refresh where it changes its first view's rows, in a session of its own, by
      *  an UPDATE that changes nothing and is rolled back (HistoryLoadsSnowflakeTest, 4 -> 5). 990 -> 992 (2026-12-25,
      *  history loads on Databricks, in lite's tests alone): each test's own schema on the account, made and dropped,
-     *  none of them a row (HistoryLoadsDatabricksTest, 2). 992 -> 1002 (2026-12-26, whoever may write and make no table
+     *  none of them a row (HistoryLoadsDatabricksTest, 2). 992 -> 1004 (2026-12-26, whoever may write and make no table
      *  loads and refreshes, docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): who that is and what they are
      *  granted, none of it a row and none of it a model's to say: on Postgres a role and its grants
-     *  (HistoryLoadsPostgresTest, 3), on Snowflake what is made handed to a role of the database's own, which is dropped
-     *  after (HistoryLoadsSnowflakeTest, 5 -> 12). */
-    private static final int CEILING = 1002;
+     *  (HistoryLoadsPostgresTest, 3), on Snowflake what is made, a stage too, handed to a role of the database's own, which
+     *  is dropped after (HistoryLoadsSnowflakeTest, 5 -> 14). */
+    private static final int CEILING = 1004;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -221,8 +221,8 @@ class FixtureWriteCensusTest {
             // 2026-12-26, whoever may write and make no table: the CEILING's note
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java", 3),
             // 4 -> 5 (2026-12-25, a refresh held in its middle: the CEILING's note)
-            // 5 -> 12 (2026-12-26, whoever may write and make no table: the CEILING's note)
-            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 12),
+            // 5 -> 14 (2026-12-26, whoever may write and make no table: the CEILING's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 14),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),

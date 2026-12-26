@@ -89,6 +89,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     @Override
+    public boolean takesAway() {
+        return true;
+    }
+
+    @Override
     public boolean readsJson() {
         return true;
     }
@@ -199,8 +204,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     /** How the file is written, its first {@code header} lines left out: an empty cell is an empty text, so that a value
      *  its line does not have is told from it, as NULL. */
     private String format(Sent sent, int header) {
-        // what lite sends is sent in parts of its own, each deflated
-        String compressed = " COMPRESSION = " + (sent.at() == null ? "DEFLATE" : "AUTO");
+        // what lite sends is sent in parts of its own, each deflated; what another sent for it, as the bytes it has read
+        String compressed = " COMPRESSION = " + (sent.at() == null ? "DEFLATE" : sent.own() ? "NONE" : "AUTO");
         if (sent.file() instanceof Delivered.Parquet parquet) {
             return parquet(parquet);
         }
@@ -218,19 +223,28 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     /** {@inheritDoc} Whatever in it fails, its one handler undoes the transaction and lets the refusal through. */
     @Override
     public RenderedStatement whole(Batch batch) {
+        List<Sent> found = batch.before().stream().filter(Act.Found.class::isInstance).map(f -> ((Act.Found) f).sent()).toList();
+        String gone = found.stream().filter(Sent::own).map(this::gone).collect(Collectors.joining());
         return dialect.collectingRaises(() -> new RenderedStatement("DECLARE n INTEGER; " + batch.held().stream().map(h ->
-                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + batch.before().stream().filter(
-                        Act.Found.class::isInstance).map(f -> ((Act.Found) f).sent().checksum().name() + " VARCHAR; ")
-                        .collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
+                h.as().name() + " INTEGER; ").collect(Collectors.joining()) + found.stream().map(s -> s.checksum().name()
+                        + " VARCHAR; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
                 + turns(batch.lock()) + "BEGIN TRANSACTION; "
                 + dialect.render(batch.turn()) + " " + batch.held().stream().map(h -> h.as().name() + " := ("
                         + dialect.renderInline(h.read()) + "); ").collect(Collectors.joining())
                 + "n := (" + dialect.renderInline(batch.number()) + "); "
                 + acts(batch.asked())
-                + "IF (n IS NOT NULL) THEN " + acts(batch.landed()) + "COMMIT; ELSE ROLLBACK; END IF; "
+                + "IF (n IS NOT NULL) THEN " + acts(batch.landed()) + "COMMIT; ELSE ROLLBACK; END IF; " + gone
                 + "answer := (" + dialect.renderInline(batch.answer()) + "); RETURN TABLE(answer);"
-                + " EXCEPTION WHEN OTHER THEN ROLLBACK; RAISE; END", List.of()));
+                + " EXCEPTION WHEN OTHER THEN ROLLBACK; " + gone + "RAISE; END", List.of()));
+    }
+
+    /** {@code sent} taken away: it, and no other whose name begins as its own does. Where the session may not delete there
+     *  it stays, and what was landed stands. */
+    private String gone(Sent sent) {
+        String name = name(Objects.requireNonNull(sent.at()));
+        return "BEGIN REMOVE " + literal(place(sent) + name) + " PATTERN = " + literal(".*" + name.replaceAll("[^A-Za-z0-9_-]",
+                ".")) + "; EXCEPTION WHEN OTHER THEN NULL; END; ";
     }
 
     /** An ingest's table of turns made with its row, where it is missing. */
