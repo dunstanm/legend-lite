@@ -44,6 +44,10 @@ export interface SnowflakeColumn { readonly name: string; readonly type: string;
 /** A request's answer: its status, and what it says. */
 interface Answer { readonly status: number; readonly said: Said }
 
+/** How long it is waited before it is asked again, in milliseconds: each wait a fifth of the time it has then taken. */
+const FIRST_WAIT = 100;
+const longer = (wait: number): number => Math.min(wait * 1.25, 5000);
+
 /** The codes of a statement that ended because it was asked to, and of one that ended well. */
 const STOPPED = '000604';
 const WELL = '090001';
@@ -88,8 +92,7 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost:
   };
   const ended = async (handle: string | undefined, part = ''): Promise<Said> => {
     if (handle === undefined) throw lost('Snowflake named no statement to ask after');
-    // each wait a fifth of the time it has then taken
-    for (let wait = 100; ; wait = Math.min(wait * 1.25, 5000)) {
+    for (let wait = FIRST_WAIT; ; wait = longer(wait)) {
       // turned away, it is asked for again, unless it has ended by then
       if (stop?.aborted && (await ask('POST', `/${handle}/cancel`, {})).status < 300) stop = undefined;
       const said = outcome(await ask('GET', `/${handle}${part}`));
@@ -102,16 +105,21 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost:
   const id = requestId();
   signal?.throwIfAborted();
   sending("Snowflake's SQL API");
-  let taken: Answer;
+  let taken: Answer | undefined;
   try {
     // Snowflake answers once it has ended, or names it after 45 seconds
     taken = await ask('POST', `?requestId=${id}`, request, signal);
   } catch (e) {
     if (!sent) throw e;
-    // stopped or cut off before then: the same request again is not run again, and names what the first one runs
-    taken = await ask('POST', `?requestId=${id}&retry=true&async=true`, request);
   }
-  if (taken.status >= 300 && taken.status < 500) throw refused(taken.said.message, plan.statements);
+  if (taken !== undefined && taken.status >= 300 && taken.status < 500) throw refused(taken.said.message, plan.statements);
+  // stopped or cut off before then: the same request again is not run again, and names what the first one runs, of which a
+  // refusal of this one says nothing
+  for (let wait = FIRST_WAIT; taken === undefined; wait = longer(wait)) {
+    const again = await ask('POST', `?requestId=${id}&retry=true&async=true`, request);
+    if (again.status === 429) await rest(wait, undefined);
+    else taken = again;
+  }
   const whole = outcome(taken) ?? await ended(taken.said.statementHandle);
   stop = undefined;
   // of several statements, the last one's rows

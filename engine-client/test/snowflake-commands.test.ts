@@ -159,6 +159,17 @@ describe("a page's query on Snowflake", () => {
     assert.deepEqual(cut.asked, ['POST ?requestId=ID', AGAIN]);
     // its failure is one in an answer of 200 too
     await assert.rejects(trades(unanswered(true, [200, { code: '002003', message: "Object 'TRADE' does not exist or not authorized." }]).on), { message: "Object 'TRADE' does not exist or not authorized." });
+    // Snowflake busy as it is asked again, it is asked once more; turned away otherwise, how the first one ended is not known
+    const BUSY = [429, { message: 'Too many requests' }] as const;
+    const busy = unanswered(false, BUSY, BUSY, [202, { statementHandle: 'one' }], [200, {}], [422, { code: '000604', message: 'SQL execution canceled' }]);
+    await assert.rejects(trades(busy.on, TRADES, stop()), { message: 'the grid moved on' });
+    assert.deepEqual(busy.asked, ['POST ?requestId=ID', AGAIN, AGAIN, AGAIN, 'POST /one/cancel', 'GET /one']);
+    assert.equal(busy.ids.size, 1);
+    for (const [status, message] of [[401, 'OAuth access token expired.'], [403, 'Forbidden'], [400, 'Bad request']] as const) {
+      await assert.rejects(trades(unanswered(true, [status, { message }]).on), { message: `how the query ended is not known (${message})` });
+    }
+    await assert.rejects(commandOnSnowflake(unanswered(true, [401, { message: 'OAuth access token expired.' }]).on, planner, MODEL, FIXTURE.deployment, AT),
+      { message: 'how the command ended is not known (OAuth access token expired.): it may still be running, or have landed. The same command again lands nothing twice' });
     const lost: PageSnowflake = { signIn: async () => ({ token: 't', kind: 'OAUTH' }), fetch: () => Promise.reject(new TypeError('Failed to fetch')) };
     await assert.rejects(trades(lost), { message: 'how the query ended is not known (Failed to fetch)' });
     // stopped as somebody signs in, nothing is sent
