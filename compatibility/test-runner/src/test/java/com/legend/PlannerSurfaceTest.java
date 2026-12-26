@@ -900,7 +900,10 @@ class PlannerSurfaceTest {
             // 2026-12-25, step 5 of the same page: or a file by the address its database reads it at
             // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
             "CommandRequest.java", new TreeMap<>(fields("load", OBJECT, "refresh", OBJECT, "deploy", OBJECT, "ingest",
-                    NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE, "dataset", NAME, "name",
+                    NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE,
+                    // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): what a batch says
+                    // of itself, values of the class its ingest names
+                    "attributes", VALUE, "dataset", NAME, "name",
                     DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE, "address", DATA_REFERENCE, "sent",
                     OPTION)),
             // 2026-12-26, step 10 of the same page: deployment/run's request, deployment/plan's own
@@ -1247,8 +1250,11 @@ class PlannerSurfaceTest {
             // as data -- a load's ingest by name, each file by its digest, the datasets whose snapshot may be empty by
             // name, the delivery's id as a value; a deploy has no field
             Map.entry("DeploymentCommand#plan(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
-            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String)",
-                    List.of(NAME, DATA_REFERENCE, NAME, VALUE)),
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says
+            // of itself, values of the class its ingest names
+            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String, Json.Obj)",
+                    List.of(NAME, DATA_REFERENCE, NAME, VALUE, VALUE)),
+            Map.entry("DeploymentCommand.Load#attributes()", List.of()),
             // a load's file (2026-12-25, step 5 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): by its
             // digest, or by the address its database reads it at, an address that carries no token
             Map.entry("DeploymentCommand.DatasetFile.Handed#new(DataRef)", List.of(DATA_REFERENCE)),
@@ -1268,7 +1274,9 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand.Deploy#new()", List.of()),
             // a refresh (2026-12-24, step 4 of the same page, docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): the ingest whose views land by name, and the views whose snapshot may be empty by name
-            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>)", List.of(NAME, NAME)),
+            // 2026-12-25: and what its batch says of itself, as a load's
+            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>, Json.Obj)", List.of(NAME, NAME, VALUE)),
+            Map.entry("DeploymentCommand.Refresh#attributes()", List.of()),
             Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
             Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
             // what follows a command (2026-12-25, step 3 of the same page, the trigger): the refreshes a run goes on to,

@@ -1718,13 +1718,14 @@ public final class NameResolver {
         return ks;
     }
 
-    /** An ingest's names are in its datasets' functions (the store a read names); its written columns' types are
-     *  primitives. */
+    /** An ingest's names are its batch attributes' class and those in its datasets' functions (the store a read names);
+     *  its written columns' types are primitives. */
     private static com.legend.model.IngestDefinition resolveIngest(com.legend.model.IngestDefinition ing,
             Scope scope) {
         com.legend.protocol.Protocol.PIngest g = ing.ingest();
         List<com.legend.protocol.Protocol.PIngestDataset> datasets = new java.util.ArrayList<>(g.datasets().size());
-        boolean changed = false;
+        String attributes = g.batchAttributesType() == null ? null : resolveName(g.batchAttributesType(), scope);
+        boolean changed = !java.util.Objects.equals(attributes, g.batchAttributesType());
         for (com.legend.protocol.Protocol.PIngestDataset d : g.datasets()) {
             if (d.source() instanceof com.legend.protocol.Protocol.PIngestFunction f) {
                 LambdaFunction r = resolveLambda(f.function(), scope);
@@ -1735,7 +1736,8 @@ public final class NameResolver {
             }
             datasets.add(d);
         }
-        return !changed ? ing : new com.legend.model.IngestDefinition(ing.qualifiedName(), g.withDatasets(datasets));
+        return !changed ? ing : new com.legend.model.IngestDefinition(ing.qualifiedName(), g.withNames(attributes,
+                datasets));
     }
 
     /** A data product names a mapping in each model group, and stores and classes in its access points' functions. */

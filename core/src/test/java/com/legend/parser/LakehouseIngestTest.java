@@ -173,7 +173,7 @@ class LakehouseIngestTest {
             [
               V( |#>{v::DB.T}#->filter(r|$r.X > 0) );
             ]
-            Ingest v::Fed Delta<CSV> writeMode=AppendOnly autoTrigger=false
+            Ingest v::Fed Delta<CSV> writeMode=AppendOnly autoTrigger=false batchAttributesType=v::BatchInfo
             [
               D( X: Int );
             ]
@@ -187,6 +187,22 @@ class LakehouseIngestTest {
         assertEquals(null, ingest(DESK, "desk::Feed").autoTrigger());
         String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Views"));
         assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,"), json);
+    }
+
+    /** The class of what a batch says of itself is upstream's field, a class's path, resolved as any name is. */
+    @Test
+    void anIngestNamesTheClassOfItsBatchAttributes() {
+        assertEquals("v::BatchInfo", ingest(TRIGGERED, "v::Fed").batchAttributesType());
+        assertEquals(null, ingest(TRIGGERED, "v::Views").batchAttributesType());
+        String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Fed"));
+        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":false,\"batchAttributesType\":"
+                + "\"v::BatchInfo\","), json);
+        String model = "###Pure\nClass a::Info { day: StrictDate[1]; }\n###Lakehouse\nimport a::*;\nIngest a::I Delta<CSV>"
+                + " writeMode=AppendOnly batchAttributesType=%s [ T( c: Int ); ]\n";
+        assertEquals("a::Info", com.legend.Compiler.compileModel(model.formatted("Info")).findIngest("a::I").orElseThrow()
+                .ingest().batchAttributesType());
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> com.legend.Compiler.compileModel(
+                model.formatted("a::Nowhere"))).getMessage()).contains("a::Nowhere"));
     }
 
     @Test
@@ -522,7 +538,8 @@ class LakehouseIngestTest {
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
         String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
                 feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
-                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), List.of(), null)));
+                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), feed.batchAttributesType(),
+                List.of(), null)));
         assertTrue(empty.contains("\"datasets\":[]"), empty);
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
                 () -> ModelReader.readElement(empty));
