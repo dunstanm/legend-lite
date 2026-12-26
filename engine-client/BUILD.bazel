@@ -1056,6 +1056,7 @@ test_suite(
         ":planned_sql_test",
         ":run_frame_test",
         ":snap_test",
+        ":server_deployment_test",
         ":snowflake_commands_test",
         # two generated sources since 2026-11-15 (lite-raise.ts, #104's raise envelope): one diff test each, their suite
         ":update_generated_tests",
