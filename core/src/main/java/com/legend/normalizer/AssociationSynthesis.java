@@ -497,7 +497,7 @@ final class AssociationSynthesis {
         ResolvedAssociation.Predicate resolved;
         switch (am) {
             case AssociationMapping.ModelJoin mj -> {
-                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, model);
+                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, resolved(md, position), model);
             }
             case AssociationMapping.Cross xs -> {
                 return MappingNormalizer.synthesizeXStoreMapping(md, xs, ad, resolved(md, position), model);
@@ -558,8 +558,7 @@ final class AssociationSynthesis {
             // WITHHELD, with the reason recorded: navigating this association
             // is loud at resolve time, and before audit 2026-09-15 P3-3 the
             // wall had NO reason to read — the binding simply was not there
-            recordWithheld(md, ad, ledger, "end class '"
-                    + (anchorTableOf(md, classA, model) == null ? classA : classB)
+            recordWithheld(md, ad, ledger, "end class '" + resolved.tableless()
                     + "' has no table to anchor a (source, target) predicate on"
                     + " (its properties live only as Join property mappings on the"
                     + " other end, or neither end's set is visible from this"

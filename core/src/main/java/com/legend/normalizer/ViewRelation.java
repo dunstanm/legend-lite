@@ -30,19 +30,10 @@ final class ViewRelation {
     private ViewRelation() {
     }
 
-    /** A class's MAIN SOURCE as a relation expression: the physical
-     * tableReference, or — when the ~mainTable is a VIEW — the view's
+    /** An already-resolved table reference as a relation expression: the physical
+     * tableReference, or — when the table is a VIEW — the view's
      * RELATION expression (the identity-carrying frame; a bare
      * tableReference would name an unknown physical table). */
-    static SetNode mainSourceRef(ResolvedMapping md,
-            String classFqn, ModelBuilder model) {
-        return sourceRefFor(MappingNormalizer.mainTableDefOf(md, classFqn, model),
-                model, md);
-    }
-
-    /** The relation expression for an already-resolved table reference —
-     * the tail of {@link #mainSourceRef} for callers that anchor a class
-     * on a table other than its own ~mainTable (embedded-owner anchors). */
     static SetNode sourceRefFor(
             LegacyMappingDefinition.TableReference ref, ModelBuilder model,
             ResolvedMapping md) {

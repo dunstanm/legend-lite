@@ -30,10 +30,15 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
     record Rows(@Nullable ValueSpecification written, @Nullable String gap) {
         /** The relation, as the set's function reads it. */
         com.legend.model.SetNode read() {
+            return new com.legend.model.SetNode.Pure(java.util.Objects.requireNonNull(orGap().written));
+        }
+
+        /** These rows, their gap raised. */
+        Rows orGap() {
             if (written == null) {
                 throw new NotImplementedException(java.util.Objects.requireNonNull(gap));
             }
-            return new com.legend.model.SetNode.Pure(written);
+            return this;
         }
     }
 

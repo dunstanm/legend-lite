@@ -1070,9 +1070,10 @@ public final class MappingNormalizer {
     }
 
     /**
-     * XStore association over two Relation-function class mappings: the end
-     * expression ({@code $this.id == $that.firmId}) rewrites property reads
-     * to the two relations' COLUMN reads (mapping-local {@code +} columns
+     * XStore association over two ends with rows (a Relation set's, or a
+     * table-backed set's column view): the end
+     * expression ({@code $this.id == $that.firmId}) reads the two relations'
+     * COLUMNS (mapping-local {@code +} columns
      * included — that is what they exist for) and rides the SAME
      * {@code legacyAssocPredicate(a, b, srcRel, tgtRel, {s,t|cond})}
      * emission the table-backed path uses: the relation args type the
@@ -1080,37 +1081,19 @@ public final class MappingNormalizer {
      * the oriented condition off the call.
      */
     static FunctionDefinition synthesizeXStoreMapping(ResolvedMapping md,
-            AssociationMapping.Cross xs, AssociationDefinition ad, ResolvedAssociation.Ends ends,
+            AssociationMapping.Cross xs, AssociationDefinition ad, ResolvedAssociation.Cross resolved,
             ModelBuilder model) {
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
-        // the line's [srcSet, tgtSet] ids select the sets: srcSet = the
-        // OWNING end's, tgtSet = the line's target end's (engine
-        // PropertyMappingBuilder uses them the same way)
-        String setA = null;
-        String setB = null;
-        if (!xs.propertyMappings2().isEmpty()) {
-            var l0 = xs.propertyMappings2().get(0);
-            boolean p1 = ends.first()[0];
-            setA = p1 ? l0.targetSetId() : l0.sourceSetId();
-            setB = p1 ? l0.sourceSetId() : l0.targetSetId();
+        ResolvedEnd endA = resolved.a().found();
+        SetNode rowsA = ResolvedEnd.rows(endA, md, model);
+        ResolvedEnd endB = resolved.b().found();
+        SetNode rowsB = ResolvedEnd.rows(endB, md, model);
+        Found<List<ResolvedAssociation.Condition>> conditions = resolved.conditions();
+        if (conditions == null) {
+            // route A (docs/XSTORE_LEG.md): property-space emission, sets pinned by id
+            return XStorePureEnds.synthesize(md, xs, resolved, classA, classB, endA, endB);
         }
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, setA, model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, setB, model);
-        if (endA.pure() || endB.pure() || endA.lossyView() || endB.lossyView()) {
-            // route A (docs/XSTORE_LEG.md): a Pure-set end has no relation
-            // at normalize time — property-space emission, sets pinned by id.
-            // A table-backed end whose column view is LOSSY takes the same
-            // route (batch 110): the view drops expression-bound and
-            // join-chain +props, while the resolver's substitution through
-            // the set's bindings carries them (the engine compiles the
-            // property mapping's own relational operation into the
-            // condition). An exact view keeps the column-space emission.
-            return XStorePureEnds.synthesize(md, xs, ends, classA, classB,
-                    endA, endB);
-        }
-        ClassMapping.RelationFunction rfA = endA.colsView();
-        ClassMapping.RelationFunction rfB = endB.colsView();
         SetNode.Row srcRow = new SetNode.Row("srcRow");
         SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         boolean selfAssoc = classA.equals(classB);
@@ -1122,9 +1105,9 @@ public final class MappingNormalizer {
         // destination on tgtRow" (the table-backed emission binds {target}
         // there), which is the INVERSE mapping (audit 8 S1).
         List<SetNode.Pure> conds = new ArrayList<>();
-        for (int at = 0; at < xs.propertyMappings2().size(); at++) {
-            AssociationMapping.Cross.XStoreProperty cand = xs.propertyMappings2().get(at);
-            boolean isProp1 = ends.first()[at];
+        List<ResolvedAssociation.Condition> lines = conditions.found();
+        for (int at = 0; at < lines.size(); at++) {
+            boolean isProp1 = resolved.first()[at];
             SetNode.Row thatRow;
             if (selfAssoc) {
                 thatRow = isProp1 ? tgtRow : srcRow;
@@ -1132,20 +1115,14 @@ public final class MappingNormalizer {
                 thatRow = isProp1 ? srcRow : tgtRow;
             }
             SetNode.Row thisRow = thatRow == srcRow ? tgtRow : srcRow;
-            ClassMapping.RelationFunction thatRf = java.util.Objects.requireNonNull(isProp1 ? rfA : rfB);
-            ClassMapping.RelationFunction thisRf = java.util.Objects.requireNonNull(isProp1 ? rfB : rfA);
             // the condition stays as it was written ($this.entityIdFk == $that.entityId, never re-ordered):
             // $this and $that are the oriented rows, each property the column its set binds it to
-            conds.add(SetNode.Pure.over(cand.expression(),
-                    "this", RelationReads.view("this", thisRow, thisRf, xs.associationName(), md, null, model,
-                            cand.expression()),
-                    "that", RelationReads.view("that", thatRow, thatRf, xs.associationName(), md, null, model,
-                            cand.expression())));
+            conds.add(lines.get(at).over(thisRow, thatRow));
         }
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 new SetNode.Row("a"), new SetNode.Row("b"),
-                java.util.Objects.requireNonNull(endA.pipeline(), "the first end's rows"),
-                java.util.Objects.requireNonNull(endB.pipeline(), "the second end's rows"),
+                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
+                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
                 new SetNode.Lambda(List.of(srcRow, tgtRow),
                         List.of(XStorePureEnds.agreed(conds, xs.associationName(), md.qualifiedName())))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
@@ -1164,65 +1141,44 @@ public final class MappingNormalizer {
     }
 
     /**
-     * ModelJoin association: the typed lambda's params name the two end
-     * classes; the condition rewrites property reads to the Relation
-     * mappings' columns and rides the legacyAssocPredicate emission (same
-     * contract as {@link #synthesizeXStoreMapping}). Param-to-end matching
-     * is by DECLARED TYPE (the corpus writes them fully qualified).
+     * ModelJoin association: the condition reads the columns of its two
+     * ends' rows and rides the legacyAssocPredicate emission (same
+     * contract as {@link #synthesizeXStoreMapping}).
      */
     static FunctionDefinition synthesizeModelJoinMapping(ResolvedMapping md,
-            AssociationMapping.ModelJoin mj, AssociationDefinition ad2, ModelBuilder model) {
+            AssociationMapping.ModelJoin mj, AssociationDefinition ad2, ResolvedAssociation.Joined resolved,
+            ModelBuilder model) {
         String classA = ad2.property1().targetClassFqn();
         String classB = ad2.property2().targetClassFqn();
-        // ends resolve like the XStore path: a Relation(~func) set
-        // directly, or a TABLE-backED Relational set converted to its
-        // column view (the testRelational*/mixed sub-family)
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, null, model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, null, model);
-        if (endA.pure() || endB.pure()) {
-            throw new NotImplementedException(
-                    "ModelJoin association '" + mj.associationName()
-                    + "' has a Pure-set end — the property-space route"
-                    + " covers XStore only so far (mapping="
-                    + md.qualifiedName() + ")");
+        SetNode rowsA = ResolvedEnd.rows(resolved.a().found(), md, model);
+        SetNode rowsB = ResolvedEnd.rows(resolved.b().found(), md, model);
+        ResolvedAssociation.Reading read = resolved.read().found();
+        for (Found<ResolvedAssociation.Nested> found : read.hops()) {
+            // a NESTED HOP ($employees.address.city): the nested end is joined in beside the row (the engine
+            // golden's side subselect: person ⟕ address on Person_Address's condition), the stock NAVIGATE step
+            // every @Join property emission uses, so demand/materialization/prefixing are the ONE slot machinery
+            ResolvedAssociation.Nested hop = found.found();
+            SetNode.Row from = new SetNode.Row("_mj0");
+            SetNode.Row to = new SetNode.Row("_mj1");
+            SetNode nested = java.util.Objects.requireNonNull(ResolvedEnd.rows(hop.end(), md, model),
+                    "the nested end's rows");
+            SetNode beside = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(
+                    java.util.Objects.requireNonNull(hop.fromFirst() ? rowsA : rowsB, "the end's rows"),
+                    new SetNode.Col(hop.property(), new SetNode.Lambda(List.of(), List.of(nested)), null, null),
+                    new SetNode.Lambda(List.of(from, to), List.of(hop.condition().found().over(from, to)))));
+            if (hop.fromFirst()) {
+                rowsA = beside;
+            } else {
+                rowsB = beside;
+            }
         }
-        ClassMapping.RelationFunction rfA = endA.colsView();
-        ClassMapping.RelationFunction rfB = endB.colsView();
-        if (mj.lambda().parameters().size() != 2) {
-            throw new NotImplementedException(
-                    "ModelJoin for '" + mj.associationName() + "' needs a"
-                    + " 2-param lambda; got " + mj.lambda().parameters().size());
-        }
-        Variable p0 = mj.lambda().parameters().get(0);
-        Variable p1 = mj.lambda().parameters().get(1);
-        String t0 = p0.type() instanceof TypeExpression.NameRef nr0 ? nr0.name() : null;
-        String t1 = p1.type() instanceof TypeExpression.NameRef nr1 ? nr1.name() : null;
-        String[] pair = ModelJoinNesting.pairEndVars(mj.associationName(), ad2,
-                classA, classB, p0, p1, t0, t1);
-        String aVar = pair[0];
-        String bVar = pair[1];
         SetNode.Row srcRow = new SetNode.Row("srcRow");
         SetNode.Row tgtRow = new SetNode.Row("tgtRow");
-        Map<String, ClassMapping.RelationFunction> rfByVar = Map.of(aVar, rfA, bVar, rfB);
-        ModelJoinNesting.Composed nh = ModelJoinNesting.compose(md, model,
-                mj, ad2, classA, classB, aVar, bVar, rfByVar,
-                endA.pipeline(), endB.pipeline());
-        SetNode pipeA = nh.pipeA();
-        SetNode pipeB = nh.pipeB();
-        Map<String, Map<String, Map<String, String>>> nestedCols =
-                nh.nestedCols();
-        // the body stays as it was written: its two parameters are the ends' rows, each property the column its
-        // set binds it to, a nested hop's the column of the end a join put beside the row
-        ValueSpecification written = mj.lambda().body().get(mj.lambda().body().size() - 1);
-        SetNode cond = SetNode.Pure.over(written,
-                aVar, RelationReads.view(aVar, srcRow, java.util.Objects.requireNonNull(rfA), mj.associationName(),
-                        md, nestedCols.get(aVar), model, written),
-                bVar, RelationReads.view(bVar, tgtRow, java.util.Objects.requireNonNull(rfB), mj.associationName(),
-                        md, nestedCols.get(bVar), model, written));
+        SetNode cond = read.condition().found().over(srcRow, tgtRow);
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 new SetNode.Row("a"), new SetNode.Row("b"),
-                java.util.Objects.requireNonNull(pipeA, "the first end's rows"),
-                java.util.Objects.requireNonNull(pipeB, "the second end's rows"),
+                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
+                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
                 new SetNode.Lambda(List.of(srcRow, tgtRow), List.of(cond))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
@@ -2272,23 +2228,6 @@ public final class MappingNormalizer {
     // ====================================================================
     // AssociationMapping → predicate function  —  doc §5.6.1
     // ====================================================================
-
-    /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). A gap of lite's where there is none
-     *  (the second audit of PR #323, M1(b), 2026-12-17: until then a model error, met at plan time): the record refuses
-     *  a relational set where both upstreams surely find no main table ({@link #upstreamsFindNoTable}), so one met here
-     *  is a set it does not refuse, whose table lite's inference does not find (an enumerated expression's column, a
-     *  column written with no database, a shape the record's reading is not certain of), a set that extends another, or
-     *  a class with no relational set of lite's own to name. */
-    static LegacyMappingDefinition.TableReference mainTableDefOf(
-            ResolvedMapping md, @com.legend.base.Nullable String classFqn, ModelBuilder model) {
-        LegacyMappingDefinition.TableReference mt = md.mainOf(classFqn);
-        if (mt != null) {
-            return mt;
-        }
-        throw new NotImplementedException(
-                "No ~mainTable lite can name or infer for class '" + classFqn + "' in mapping="
-              + md.qualifiedName() + " (required to synthesize AssociationMapping)");
-    }
 
     // ====================================================================
     // EnumeratedColumn  —  doc §5.4.2

@@ -9,11 +9,8 @@ import com.legend.compiler.SynthFqn;
 import com.legend.error.NotImplementedException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
-import com.legend.model.ClassMapping;
 import com.legend.model.FunctionDefinition;
-import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.Multiplicity;
-import com.legend.model.PropertyMapping;
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.model.SynthHat;
@@ -26,11 +23,9 @@ import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * XStore association ENDS and the PROPERTY-SPACE emission (route A,
@@ -52,118 +47,36 @@ final class XStorePureEnds {
     private XStorePureEnds() {
     }
 
-    /** An XStore END resolved against the mapping: a Relation(~func) set
-     * (pipeline + column view), a RELATIONAL set converted to its column
-     * view, or a PURE set (property space — no pipeline, no column view;
-     * {@code localProps} names its {@code +prop} lines). */
-    record XEnd(@com.legend.base.Nullable SetNode pipeline, 
-            ClassMapping.@com.legend.base.Nullable RelationFunction colsView, 
-            String setId, boolean pure, Set<String> localProps,
-            boolean lossyView, Map<String, TypeExpression> localTypes) {
-        XEnd(@com.legend.base.Nullable SetNode pipeline,
-                ClassMapping.@com.legend.base.Nullable RelationFunction colsView,
-                String setId, boolean pure, Set<String> localProps) {
-            this(pipeline, colsView, setId, pure, localProps, false, Map.of());
+    /** What the load step finds of a cross-store association mapping, {@code first} telling for each of its lines
+     *  whether it maps the association's first property: its two ends, by the sets its first line names, and each
+     *  line's condition over their rows, where both have rows that every property is a column of. */
+    static ResolvedAssociation.Cross resolve(AssociationMapping.Cross xs, AssociationDefinition ad, boolean[] first,
+            ResolvedMapping md, ModelBuilder model) {
+        // the line's [srcSet, tgtSet] ids select the sets: srcSet = the
+        // OWNING end's, tgtSet = the line's target end's (engine
+        // PropertyMappingBuilder uses them the same way)
+        AssociationMapping.Cross.XStoreProperty named = xs.propertyMappings2().get(0);
+        String setA = first[0] ? named.targetSetId() : named.sourceSetId();
+        String setB = first[0] ? named.sourceSetId() : named.targetSetId();
+        Found<ResolvedEnd> a = Found.of(() -> ResolvedEnd.of(md, ad.property1().targetClassFqn(), setA, model));
+        Found<ResolvedEnd> b = Found.of(() -> ResolvedEnd.of(md, ad.property2().targetClassFqn(), setB, model));
+        if (!(a.value() instanceof ResolvedEnd.OfRows endA) || !(b.value() instanceof ResolvedEnd.OfRows endB)
+                || endA instanceof ResolvedEnd.OfTable tableA && tableA.lossy()
+                || endB instanceof ResolvedEnd.OfTable tableB && tableB.lossy()) {
+            return new ResolvedAssociation.Cross(first, a, b, null);
         }
-    }
-
-    static XEnd xstoreEndOf(ResolvedMapping md,
-            String classFqn, @com.legend.base.Nullable String setId, ModelBuilder model) {
-        // the end sets may live in INCLUDED mappings (modelJoins:
-        // XStore lines over include LegalEntityMapping/TradesMapping) —
-        // the engine compiles the include closure as one mapping
-        List<LegacyMappingDefinition> closure = new ArrayList<>();
-        closure.addAll(md.closure());
-        List<ClassMapping> cms = new ArrayList<>();
-        for (LegacyMappingDefinition m : closure) {
-            cms.addAll(m.classMappings());
-        }
-        for (ClassMapping cm : cms) {
-            if (cm instanceof ClassMapping.RelationFunction rf
-                    && rf.className().equals(classFqn)
-                    && (setId == null
-                            || setId.equals(ResolvedMapping.idOf(rf)))) {
-                Set<String> locals = new LinkedHashSet<>();
-                for (ClassMapping.RelationFunction.Col c : rf.columns()) {
-                    if (c.local()) {
-                        locals.add(c.property());
-                    }
-                }
-                return new XEnd(
-                        MappingNormalizer.relationFunctionPipeline(rf, model),
-                        rf, ResolvedMapping.idOf(rf), false, locals);
+        return new ResolvedAssociation.Cross(first, a, b, Found.of(() -> {
+            List<ResolvedAssociation.Condition> conditions = new ArrayList<>();
+            for (int at = 0; at < first.length; at++) {
+                ValueSpecification written = xs.propertyMappings2().get(at).expression();
+                conditions.add(new ResolvedAssociation.Condition(written,
+                        "this", RelationReads.of("this", (first[at] ? endB : endA).columns(), xs.associationName(),
+                                md.qualifiedName(), Map.of(), model, written),
+                        "that", RelationReads.of("that", (first[at] ? endA : endB).columns(), xs.associationName(),
+                                md.qualifiedName(), Map.of(), model, written)));
             }
-        }
-        for (ClassMapping cm : cms) {
-            if (cm instanceof ClassMapping.Relational rcm
-                    && rcm.className().equals(classFqn)
-                    && (setId == null
-                            || setId.equals(ResolvedMapping.idOf(rcm)))) {
-                List<ClassMapping.RelationFunction.Col> cols = new ArrayList<>();
-                Set<String> locals = new LinkedHashSet<>();
-                Map<String, TypeExpression> localTypes = new LinkedHashMap<>();
-                // LOSSY: a property the column view cannot carry — an
-                // expression-bound or join-chain +prop, a join-mapped
-                // scalar, an embedded ctor. Such an end takes the
-                // property-space route, where the resolver substitutes the
-                // set's REAL bindings (the engine compiles each end's
-                // property mapping into the condition —
-                // relationalModelJoins.pure; batch 110). An EXACT view
-                // keeps the column-space emission verbatim.
-                boolean lossy = false;
-                for (PropertyMapping pm : rcm.propertyMappings()) {
-                    if (pm instanceof PropertyMapping.Column c) {
-                        cols.add(new ClassMapping.RelationFunction.Col(
-                                c.propertyName(), c.column(), false));
-                    } else if (pm instanceof PropertyMapping.LocalProperty lp) {
-                        if (lp.body() instanceof PropertyMapping.Column lc) {
-                            cols.add(new ClassMapping.RelationFunction.Col(
-                                    lp.propertyName(), lc.column(), true));
-                        } else {
-                            lossy = true;
-                        }
-                        locals.add(lp.propertyName());
-                        localTypes.put(lp.propertyName(), lp.type());
-                    } else {
-                        lossy = true;
-                    }
-                }
-                // TABLE-BACKED: the column view is LOSSY (a +prop bound to
-                // an expression or a join chain has no column here) — an
-                // XStore over such an end takes the property-space route,
-                // where the resolver substitutes the set's REAL bindings
-                // (the engine compiles each end's property mapping into the
-                // condition — relationalModelJoins.pure; batch 110)
-                return new XEnd(
-                        ViewRelation.mainSourceRef(md, classFqn, model),
-                        new ClassMapping.RelationFunction(classFqn,
-                                ResolvedMapping.idOf(rcm), null, rcm.root(),
-                                "<relational>", cols),
-                        ResolvedMapping.idOf(rcm), false, locals, lossy,
-                        localTypes);
-            }
-        }
-        for (ClassMapping cm : cms) {
-            if (cm instanceof ClassMapping.Pure pcm
-                    && pcm.className().equals(classFqn)
-                    && (setId == null
-                            || setId.equals(ResolvedMapping.idOf(pcm)))) {
-                Set<String> locals = new LinkedHashSet<>();
-                for (ClassMapping.Pure.PropertyBinding pb
-                        : pcm.propertyBindings()) {
-                    if (pb.local()) {
-                        locals.add(pb.propertyName());
-                    }
-                }
-                return new XEnd(null, null,
-                        ResolvedMapping.idOf(pcm), true, locals);
-            }
-        }
-        throw new NotImplementedException(
-                "XStore/ModelJoin association end class '" + classFqn
-                + "' resolves to no Relation or Relational set"
-                + (setId != null ? " for set id '" + setId + "'" : "")
-                + " in '" + md.qualifiedName() + "'");
+            return conditions;
+        }));
     }
 
     /**
@@ -172,15 +85,15 @@ final class XStorePureEnds {
      * kept over the end classes with set-local reads marked.
      */
     static FunctionDefinition synthesize(ResolvedMapping md,
-            AssociationMapping.Cross xs, ResolvedAssociation.Ends ends,
-            String classA, String classB, XEnd endA, XEnd endB) {
+            AssociationMapping.Cross xs, ResolvedAssociation.Cross resolved,
+            String classA, String classB, ResolvedEnd endA, ResolvedEnd endB) {
         SetNode.Row srcRow = new SetNode.Row("srcRow");
         SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         List<SetNode.Pure> conds = new ArrayList<>();
         for (int at = 0; at < xs.propertyMappings2().size(); at++) {
             AssociationMapping.Cross.XStoreProperty cand = xs.propertyMappings2().get(at);
-            boolean isProp1 = ends.first()[at];
+            boolean isProp1 = resolved.first()[at];
             // orientation mirrors synthesizeXStoreMapping (audit 8 S1)
             SetNode.Row thatRow;
             if (selfAssoc) {
@@ -189,8 +102,8 @@ final class XStorePureEnds {
                 thatRow = isProp1 ? srcRow : tgtRow;
             }
             SetNode.Row thisRow = thatRow == srcRow ? tgtRow : srcRow;
-            XEnd thatEnd = isProp1 ? endA : endB;
-            XEnd thisEnd = isProp1 ? endB : endA;
+            ResolvedEnd thatEnd = isProp1 ? endA : endB;
+            ResolvedEnd thisEnd = isProp1 ? endB : endA;
             // the condition stays as it was written, its AUTHORED operand order with it (the engine spells
             // `$this.entityIdFk == $that.entityId` verbatim — the modelJoins goldens, and
             // testPersonToFirmUsingFromProject's XStore plan equals its single-store plan): $this and $that are
@@ -227,12 +140,12 @@ final class XStorePureEnds {
 
     /** The view of an end's row in the property-space condition: the row itself, a property the end's SET declares
      *  as a local ({@code +p}) the {@code legacyLocalProperty} marker over it. */
-    private static SetNode.View view(SetNode.Row row, XEnd end) {
+    private static SetNode.View view(SetNode.Row row, ResolvedEnd end) {
         // NOTE (batch 110 probe): the marker is Any-typed, so an ORDERING comparison over a +prop on this route
         // does not type (lessThan(Any, Integer)); a cast to the declared local type was tried and regressed six
         // XStore Pure-end tests — the typed-local read is an open leg of route A
         Map<String, SetNode> locals = new LinkedHashMap<>();
-        for (String local : end.localProps()) {
+        for (String local : end.locals()) {
             locals.put(local, SetNodes.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY,
                     List.of(row, new SetNode.Text(local))));
         }

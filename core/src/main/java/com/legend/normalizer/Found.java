@@ -42,4 +42,9 @@ record Found<T>(@Nullable T value, @Nullable RuntimeException failure) {
         }
         return value;
     }
+
+    /** What was found, of a thing the model has or the finding refuses; its refusal, raised. */
+    T found() {
+        return java.util.Objects.requireNonNull(get(), "a thing the model has, or its refusal");
+    }
 }
