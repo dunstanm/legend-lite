@@ -2,16 +2,19 @@
 // model's elements, what each of its runtimes runs on (runtime-connections.ts `runtimesOf`) -- a Deephaven server's
 // runtime there, each grid its own reader (deephaven-grids.ts); one a source has made live in this tab on the live
 // engine (live-in-tab.ts); a deployment that keeps history alone on its history in the tab's DuckDB (engine-client's
-// doors/history.ts); any other on the tab's DuckDB, as the page plans and runs every grid (services/browser.ts).
+// doors/history.ts); one on a database outside the page by the road the page has to it (`roadTo`); any other on the tab's DuckDB, as the page plans and runs every grid (services/browser.ts).
 // This code is a chunk of its own, fetched with the first model the page reads; the Deephaven grids' code is fetched
 // when a model read names a server -- code, not work: a server is signed in to when a grid first reads its rows.
 
-import type { GridRows } from './app/services.ts';
+import type { GridRows, Roads } from './app/services.ts';
 import type { DeephavenGrids, DeephavenGridsOptions } from './deephaven-grids.ts';
 import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
 import type { QueryEngine } from '../../engine-client/src/query-engine.ts';
 import { LaterEngine, liveRows, type LiveSource } from './live-in-tab.ts';
+import type { ModelOptions } from './planner.ts';
 import { runtimesOf } from './runtime-connections.ts';
+import { roadTo } from './roads.ts';
+import type { ServerGrids } from './server-grids.ts';
 
 export interface RuntimeEnginesOptions extends DeephavenGridsOptions {
   /** The runtimes and deployments sources have made live in this tab (services/browser.ts `live.serve`), by their
@@ -21,19 +24,24 @@ export interface RuntimeEnginesOptions extends DeephavenGridsOptions {
   readonly deephaven: () => Promise<typeof import('./deephaven-grids.ts')>;
   /** The histories the tab's DuckDB keeps, their code fetched when one is first read. */
   readonly histories: () => Promise<HistoryDoor>;
+  /** What the page's settings say of its way to a database outside it. */
+  readonly roads: Roads;
+  /** The code of grids whose rows come through lite's server, fetched. */
+  readonly server: () => Promise<typeof import('./server-grids.ts')>;
 }
 
 /** A model's runtimes and deployments, read: a grid's rows where its runtime runs elsewhere than on the tab's DuckDB; the
  *  engine alone where the page plans them and a database of their own in that DuckDB runs them (a history); undefined
  *  where the tab's own connection does. A runtime the model does not declare, or cannot run (runtime-connections.ts), is
  *  refused by name, and so is a deployment of this tab's that nothing here loads. */
-export type ModelEngines = (model: string, runtime: string) =>
+export type ModelEngines = (model: string, runtime: string, how?: ModelOptions) =>
   Extract<GridRows, { readonly runner: object }> | { readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined } | undefined;
 
 export class RuntimeEngines {
   readonly #o: RuntimeEnginesOptions;
   #code: Promise<DeephavenGrids> | undefined;
   #grids: DeephavenGrids | undefined;
+  #server: Promise<ServerGrids> | undefined;
   /** One engine a history, by its deployment and its model's text, so grids on it are known to share it. */
   readonly #histories = new Map<string, Map<string, QueryEngine>>();
 
@@ -55,7 +63,12 @@ export class RuntimeEngines {
         unfetched = new Error(`the Deephaven grids' code was not fetched: ${e instanceof Error ? e.message : String(e)}`);
       });
     }
-    return (model, runtime) => {
+    let through: ServerGrids | Error | undefined;
+    if (this.#o.roads.legendLite && [...runtimes.values()].some((on) => !(on instanceof Error) && on.engine.kind === 'reached')) {
+      through = await this.#throughServer().catch((e: unknown) =>
+        new Error(`the code that reads through lite's server was not fetched: ${e instanceof Error ? e.message : String(e)}`));
+    }
+    return (model, runtime, how) => {
       const on = runtimes.get(runtime);
       if (on === undefined) throw new Error(`the model declares no runtime or deployment ${runtime}`);
       if (on instanceof Error) throw on;
@@ -64,6 +77,12 @@ export class RuntimeEngines {
           throw unfetched ?? new Error('unreachable: a model naming a Deephaven server fetches its grids\' code as it is read');
         }
         return this.#grids.rows(on.engine.server, model, runtime);
+      }
+      if (on.engine.kind === 'reached') {
+        const { why } = roadTo(on.engine.database, this.#o.roads);
+        if (why !== undefined) throw new Error(why);
+        if (through === undefined || through instanceof Error) throw through ?? new Error('unreachable: a road by a server fetches its code');
+        return through.rows(on.engine.database, model, runtime, how);
       }
       const source = this.#o.served.get(runtime);
       if (source !== undefined) return liveRows(source, model, runtime);
@@ -82,6 +101,12 @@ export class RuntimeEngines {
       of.set(model, engine);
     }
     return engine;
+  }
+
+  #throughServer(): Promise<ServerGrids> {
+    const code = (this.#server ??= this.#o.server().then((m) => new m.ServerGrids(this.#o.module, this.#o.roads.legendLite)));
+    code.catch(() => { if (this.#server === code) this.#server = undefined; });
+    return code;
   }
 
   #deephaven(): Promise<DeephavenGrids> {
