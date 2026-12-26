@@ -1295,7 +1295,7 @@ public final class ClassSources {
                     + pipeline.info().type().typeName() + ", expected a relation row");
         }
 
-        pipeline = onSubstitutedStores(pipeline, mapping.resolvedStores());
+        pipeline = onSubstitutedStores(toNamedSets(pipeline, mapping), mapping.resolvedStores());
 
         // Binding-table conformance: every ^Class key is a declared property.
         // (Full type/multiplicity conformance is G's guarantee — the body
@@ -1435,6 +1435,29 @@ public final class ClassSources {
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
+    }
+
+    /** {@code n}, a set's own rows, each step whose line names one set, of a mapping its own does not include, as the
+     *  step to that set: it reads the set's rows, a union of one set only the properties of its class. */
+    private TypedSpec toNamedSets(TypedSpec n, MappingDefinition mapping) {
+        if (n.children().isEmpty() || Type.relationSchema(n.info().type()) == null) {
+            return n;
+        }
+        TypedSpec in = toNamedSets(n.children().get(0), mapping);
+        TypedSpec out = in == n.children().get(0) ? n : StackBuilder.rechild0(n, in);
+        if (!(out instanceof TypedNavigate step) || step.routes().size() != 1
+                || !(step.target() instanceof TypedGetAll all)
+                || !(step.routes().get(0).target() instanceof TypedUserCall named)) {
+            return out;
+        }
+        TypedNavigate.Route route = step.routes().get(0);
+        MappingDefinition.ClassBinding set = findBindingByFunction(mapping, named.callee().qualifiedName(),
+                new LinkedHashSet<>());
+        return set == null || set instanceof MappingDefinition.ClassBinding.Operation
+                || !set.classFqn().equals(all.classFqn())
+                || !(route.rows().children().isEmpty() || viewProjection(route.rows())) ? step
+                : new TypedNavigate(step.source(), step.alias(), all.ofSet(setIdOf(set)), route.cond(),
+                        step.pairedPredicate(), step.frameName(), step.form(), step.info());
     }
 
     /** {@code n}, a set's own rows, each table read on the connection of the store the mapping substitutes for its
