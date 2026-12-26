@@ -132,6 +132,17 @@ orchestrator):**
 - **A server on another machine** cannot read the runner's file: unsupported, its read fails. Refusing it by name is a
   follow-up the user holds.
 
+**Amended 2026-12-26 (`docs/designs/2026-12-26-query-from-anywhere.md`, signed off by the user that day):** a file may reach
+its database as the one value of a statement, its text (`Delivery.AsText(statement, away)`).
+- **For whom:** a runner whose way to its database takes no file. Today that is a page, which asks Snowflake over HTTPS.
+- **What happens:** the statement, written at planning, has the database write the text, byte for byte, into the storage of
+  whoever runs the load, in a folder that no other sending has. The load's own statements read it there and take it away as
+  they end. A runner whose load did not land sends `away`, and what a closed page left there goes with that person's next such
+  load, once it is a day old.
+- **What is refused by name, before anything is sent:** by planning, a size that no value has (on Snowflake over 134,217,728
+  bytes, or under 2, of which it writes no file) and a Parquet file, whose bytes are no text; by the runner, a file that is
+  not UTF-8, which is never sent changed.
+
 ### 2.6 Where loads live in a plan
 
 - **A program's own loads are nodes at their place** (`ExecutionPlan.Load`, `BEFORE_STEP` and `AT_STEP`: L1; until
