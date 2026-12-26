@@ -95,6 +95,7 @@ allowed-unresolved-imports = [
     "legend_lite.frames",
     "legend_lite.notebook",
     "legend_lite.page",
+    "legend_lite.queries",
     "legend_lite_engine",
     "marimo.**",
     "pandas",

@@ -1,5 +1,5 @@
-// A PAGE'S COMMANDS ON SNOWFLAKE (doors/snowflake.ts), offline: the whole plan sent as one request to a stand-in for
-// Snowflake's SQL API, which answers as the real one was seen to (test/snowflake-live.test.ts asks the real one), and a
+// A PAGE'S QUERIES AND COMMANDS ON SNOWFLAKE (doors/snowflake.ts), offline: the whole plan sent as one request to a stand-in
+// for Snowflake's SQL API, which answers as the real one was seen to (test/snowflake-live.test.ts asks the real one), and a
 // person's file to a small server that takes it as AWS documents that S3 does. The planner is the page's own.
 
 import assert from 'node:assert/strict';
@@ -11,22 +11,29 @@ import { after, before, describe, it } from 'node:test';
 
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { LiteServer } from '../src/doors/lite-server.ts';
-import { commandOnSnowflake, type FileLink, type PageSnowflake, type SnowflakeCommand } from '../src/doors/snowflake.ts';
+import { commandOnSnowflake, queryOnSnowflake, type FileLink, type PageSnowflake, type SnowflakeCommand } from '../src/doors/snowflake.ts';
 import { RAISE } from '../src/generated/lite-raise.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { PlanRefusal } from '../src/plan-runner.ts';
 import type { DeploymentCommand } from '../src/requests.ts';
 import { loadPlanner } from './planner.ts';
+import { cases, holds, modelOn, runtime } from './typed-answers.ts';
 
 const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as { readonly model: string; readonly deployment: string };
 const on = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
-const cloud = (specification: string): string => on(`type: Snowflake; specification: Snowflake { ${specification} };`
-  + " auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };");
-const MODEL = cloud("name: 'lake'; account: 'my_org-acme'; warehouse: 'load_wh'; region: 'us-east-2'; cloudType: 'aws'; role: '\"Loader\"';");
+const snowflake = (specification: string): string => `type: Snowflake; specification: Snowflake { ${specification} };`
+  + " auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };";
+const cloud = (specification: string): string => on(snowflake(specification));
+const ACCOUNT = "name: 'lake'; account: 'my_org-acme'; warehouse: 'load_wh'; region: 'us-east-2'; cloudType: 'aws'; role: '\"Loader\"';";
+const MODEL = cloud(ACCOUNT);
 const AT: DeploymentCommand = { load: { ingest: 'feed::Trades', request: 'eod-2026-12-22', files: [{ dataset: 'TRADE', address: '@LANDING/2026-12-22/trades.csv' }] } };
 
 let planner: WasmGrammar;
 before(async () => { planner = await loadPlanner(); });
+
+/** An answer's columns as Snowflake describes them, a load's in order: a text, whole numbers, and a Boolean among them. */
+const described = (...types: readonly string[]): object => ({ rowType: types.map((type) => ({ name: 'C', type, scale: type === 'fixed' ? 0 : null })), partitionInfo: [{}] });
+const AS_A_LOAD = described('text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed', 'text');
 
 interface Asked { readonly method: string; readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly body?: { readonly statement: string } }
 
@@ -48,7 +55,7 @@ function standIn(waits: number, ends: { readonly rows?: readonly (readonly (stri
     if (ends.refused !== undefined) return { status: 422, body: { message: ends.refused } };
     if (path === '/whole') return { status: 200, body: { statementHandles: ['first', 'last'], data: [['Multiple statements executed successfully.']] } };
     assert.equal(path, '/last', "the plan's answer is its last statement's");
-    return { status: 200, body: { data: ends.rows, resultSetMetaData: { partitionInfo: [{ rowCount: ends.rows?.length }] } } };
+    return { status: 200, body: { data: ends.rows, resultSetMetaData: AS_A_LOAD } };
   };
   return { asked, on: {
     signIn: async () => ({ token: `token-${++signedIn}`, kind: 'OAUTH' }),
@@ -74,12 +81,78 @@ function inTurn(...answers: readonly (readonly [number, object | string])[]): { 
 }
 const TAKEN = [202, { statementHandle: 'whole' }] as const;
 const DONE = [200, { statementHandles: ['first', 'last'] }] as const;
-const ROWS = [200, { data: [['TRADE', '1', '0', '2', '2', '0', '0']] }] as const;
+const ROWS = [200, { data: [['TRADE', '1', '0', '2', '2', '0', '0']], resultSetMetaData: AS_A_LOAD }] as const;
 
 /** A failure of the statement that begins on `line`, among several, as Snowflake's splitter words it: a load's own is the
  *  third, each before it on one line and what parts them on one of its own. */
 const among = (own: string, line = 5): string => 'JavaScript execution error: Uncaught Execution of multiple statements failed on statement "DECLARE n INTEGER; ..."'
   + ` (at line ${line}, position 0).\n${own} in SYSTEM$MULTISTMT at '    throw \`Execution of multiple statements failed\`' position 4\nstackstrace: \nSYSTEM$MULTISTMT line: 10`;
+
+describe("a page's query on Snowflake", () => {
+  const VALUES = modelOn(snowflake(ACCOUNT));
+  const asks = async (on: PageSnowflake, text: string, signal?: AbortSignal) => queryOnSnowflake(on, planner, VALUES, runtime, await planner.queryParse(text), signal);
+
+  for (const its of cases) {
+    it(`answers ${its.name}`, async () => {
+      holds(its, await asks(inTurn(TAKEN, DONE, [200, { data: its.snowflake.data, resultSetMetaData: { rowType: its.snowflake.rowType, partitionInfo: [{}] } }]).on, its.query));
+    });
+  }
+
+  it("goes whole, its session's settings before it, and its answer is read part by part", async () => {
+    const { query } = cases[0]!;
+    const rows = (...numbers: readonly string[]): object => ({ data: numbers.map((n) => [n]) });
+    const { on, asked } = standIn(1, { rows: [] });
+    await asks(on, query);
+    const plan = JSON.parse(await planner.queryPlan(VALUES, await planner.queryParse(query), runtime)) as { root: { sql: { statement: string; target: { session: string[] } } } };
+    assert.deepEqual(asked[0]!.body, { statement: [...plan.root.sql.target.session, plan.root.sql.statement].join('\n;\n'), database: 'LAKE', warehouse: 'LOAD_WH', role: 'Loader',
+      parameters: { MULTI_STATEMENT_COUNT: '0' } });
+    const parts = inTurn(TAKEN, DONE, [200, { ...rows('1', '2'), resultSetMetaData: { ...described('fixed'), partitionInfo: [{}, {}, {}] } }], [200, rows('3')], [429, {}], [200, rows('4')]);
+    assert.deepEqual((await asks(parts.on, '|[1, 2, 3, 4]')).rows, [[1], [2], [3], [4]]);
+    assert.deepEqual(parts.asked.slice(2), ['GET /last', 'GET /last?partition=1', 'GET /last?partition=2', 'GET /last?partition=2']);
+    // a deployment is its runtime too
+    const kept = standIn(0, { rows: [] });
+    await queryOnSnowflake(kept.on, planner, MODEL, FIXTURE.deployment, await planner.queryParse('|#I{feed::Trades.TRADE}#'));
+    assert.match(kept.asked[0]!.body!.statement, /FROM "TRADE"/);
+  });
+
+  it('is stopped in Snowflake where the page stops it, and between the parts of its answer', async () => {
+    const { on, asked } = standIn(Infinity, {});
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Error('the grid moved on')), 150);
+    await assert.rejects(asks(on, '|1 + 1', stop.signal), { message: 'the grid moved on' });
+    assert.ok(asked.some((a) => a.method === 'POST' && a.url.endsWith('/whole/cancel')));
+    const reading = new AbortController();
+    const parts = inTurn(TAKEN, DONE, [200, { data: [['1']], resultSetMetaData: { ...described('fixed'), partitionInfo: [{}, {}] } }]);
+    await assert.rejects(asks({ ...parts.on, fetch: async (to, init) => {
+      if (String(to).endsWith('/last')) reading.abort(new Error('the grid moved on'));
+      return parts.on.fetch!(to, init);
+    } }, '|1 + 1', reading.signal), { message: 'the grid moved on' });
+    assert.equal(parts.asked.at(-1), 'GET /last');
+  });
+
+  it("fails in lite's words by the plan's own meaning, in Snowflake's, or says that how it ended is not known", async () => {
+    const said = (on: PageSnowflake, text = '|1 + 1'): Promise<string> => asks(on, text).then(() => 'answered', (e: Error) => e.message);
+    const raised = standIn(0, { refused: among(`Numeric value '${RAISE.SENTINEL}${RAISE.TOKEN}1${RAISE.SENTINEL}' is not recognized`, 3) });
+    assert.equal(await said(raised.on, '|#TDS\n  s:String\n  x\n#->extend(~n: r|$r.s->parseFloat())'), "Could not convert string '<computed>' to DOUBLE");
+    assert.equal(await said(standIn(0, { refused: among("SQL compilation error:\nObject 'T' does not exist or not authorized.", 3) }).on), "SQL compilation error:\nObject 'T' does not exist or not authorized.");
+    assert.equal(await said(inTurn([401, { code: '390303', message: 'Invalid OAuth access token.' }]).on), 'Invalid OAuth access token.');
+    assert.equal(await said(inTurn(TAKEN, [503, '<html>busy</html>']).on), 'how the query ended is not known (Snowflake answered 503)');
+    assert.equal(await said(inTurn(TAKEN, DONE, [200, { data: [['x']], resultSetMetaData: described('geography') }]).on), 'Snowflake answers a geography, which a page does not read');
+    // an answer cut short is never taken for whole, its first part or another
+    const short = 'how the query ended is not known (Snowflake said that it has ended, and answered no rows)';
+    assert.equal(await said(inTurn(TAKEN, DONE, [200, '{"data":[["1"],']).on), short);
+    assert.equal(await said(inTurn(TAKEN, DONE, [200, { data: [['1']], resultSetMetaData: { ...described('fixed'), partitionInfo: [{}, {}] } }], [200, '{"data":[["2"]']).on), short);
+  });
+
+  it('is refused by name, before anybody is signed in, where it takes a value or only the data names its columns', async () => {
+    const nobody: PageSnowflake = { signIn: () => assert.fail('no token is asked for'), fetch: () => assert.fail('nothing is sent') };
+    const refused = (text: string, message: string): Promise<void> => assert.rejects(asks(nobody, text), (e: unknown) => e instanceof PlanRefusal && e.message === message);
+    await refused('{n: Integer[1], s: String[1]|$n + $s->length()}', "the query takes 'n', 's', and a plan sent whole binds no value: write each into the query");
+    await refused('|#TDS\n  g:String, v:Integer\n  a, 1\n#->pivot(~[g], ~[total: x|$x.v : y|$y->sum()])', 'a pivot whose columns only the data names is not sent whole: name its columns in the query');
+    // a value that the plan holds itself is asked of nobody
+    assert.deepEqual(await asks(nobody, '|true'), { shape: 'VALUE', columns: [{ name: 'value', type: 'Boolean' }], rows: [[true]] });
+  });
+});
 
 describe("a page's commands on Snowflake", () => {
   it('go as one request, the plan whole, by the person signed in, and answer its rows by their types', async () => {
@@ -119,7 +192,7 @@ describe("a page's commands on Snowflake", () => {
         fetch: async (input, init) => {
           const [, whole, last] = /\/statements\/(?:whole(\d+)|last(\d+))/.exec(String(input)) ?? [];
           if (whole !== undefined) return ends[Number(whole)]?.() ?? new Response(JSON.stringify({ statementHandles: [`last${whole}`] }));
-          if (last !== undefined) return new Response(JSON.stringify({ data: [[`of ${last}`]] }));
+          if (last !== undefined) return new Response(JSON.stringify({ data: [[`of ${last}`]], resultSetMetaData: AS_A_LOAD }));
           sent.push((JSON.parse(String(init!.body)) as { readonly statement: string }).statement);
           return new Response(JSON.stringify({ statementHandle: `whole${sent.length}` }), { status: 202 });
         },

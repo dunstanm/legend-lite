@@ -808,20 +808,23 @@ export interface WholePlan {
 }
 
 /**
- * A DEPLOYMENT'S COMMAND AS ONE REQUEST, for a database asked over HTTPS, whose session is one request's (Snowflake's): its
- * target's session statements, then its steps' in order, the last one's rows its answer. Refused by name, before anything is
- * sent, where it cannot go so: a file whose bytes its runner would send, a value bound, or a transaction its runner would
- * open.
+ * A PLAN AS ONE REQUEST, a query's or a deployment's command's, for a database asked over HTTPS, whose session is one
+ * request's (Snowflake's): its target's session statements, then its steps' in order, the last one's rows its answer.
+ * Refused by name, before anything is sent, where it cannot go so: a file whose bytes its runner would send, a value bound,
+ * columns that only the data names, or a transaction its runner would open.
  */
 export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   const { root, parameters } = read(plan);
-  const steps = root?._type === 'sequence' ? (root as { readonly steps: readonly Step[] }).steps : undefined;
-  if (steps === undefined || !Array.isArray(parameters) || parameters.length > 0) {
-    throw new PlanRefusal(`a deployment's command is a sequence of steps with no parameters, not a ${String(root?._type)}`);
+  if (!Array.isArray(parameters)) throw new PlanRefusal('a plan whose parameters are not a list is not of this version');
+  if (parameters.length > 0) {
+    throw new PlanRefusal(`the query takes ${parameters.map((p) => `'${declaredParameter(p).name}'`).join(', ')}, and a plan sent whole binds no value: write each into the query`);
   }
+  if (root === undefined) throw new PlanRefusal('a plan with no root');
+  if (root._type === 'keyed') throw new PlanRefusal('a pivot whose columns only the data names is not sent whole: name its columns in the query');
+  const steps = root._type === 'sequence' ? (root as { readonly steps: readonly Step[] }).steps : [root];
   const last = steps.at(-1) as Extract<Step, { _type: 'tdsResult' }> | undefined;
   if (last?._type !== 'tdsResult' || steps.some((s) => s._type === 'tdsResult' && s !== last)) {
-    throw new PlanRefusal("a deployment's command answers one typed result, its last step's");
+    throw new PlanRefusal(`a plan sent whole answers one typed result, its last step's, not a ${String(last?._type)}`);
   }
   const target = checkTarget(last.sql, { databaseType, run: async () => [] }, {});
   if (target.transaction !== undefined && target.transaction !== null) throw new PlanRefusal('a plan whose runner opens its transaction is not sent whole');

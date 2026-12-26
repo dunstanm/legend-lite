@@ -127,6 +127,8 @@ _RUN = [
     "src/project-data.ts",
     # a send's failure worded (#104's M2(b)): the run side's
     "src/raised.ts",
+    # Snowflake's SQL API, sent a plan whole by the person signed in, and its values read
+    "src/snowflake.ts",
     "src/warehouse.ts",
 ]
 
@@ -384,6 +386,13 @@ exports_files(
     visibility = ["//core:__pkg__", "//python:__pkg__"],
 )
 
+# the values that every runner of a query answers alike (docs/designs/2026-12-26-query-from-anywhere.md): a page's and
+# Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake
+exports_files(
+    ["test/fixtures/typed-answers.json"],
+    visibility = ["//python:__pkg__"],
+)
+
 # The host's plan runner as a source the census reads (P7 of docs/DATA_IN_THE_PLAN_2026_11_09.md, 2026-11-09: its plan
 # version equals the Java planner's, PlanVersionsAgreeTest)
 filegroup(
@@ -540,18 +549,23 @@ node_test(
     wasm = True,
 )
 
-# a load, a refresh and a deploy on Snowflake from a page (doors/snowflake.ts), each plan sent whole to a stand-in for its
-# SQL API
+# a query, a load, a refresh and a deploy on Snowflake from a page (doors/snowflake.ts), each plan sent whole to a stand-in
+# for its SQL API
 node_test(
     name = "snowflake_commands_test",
     size = "medium",
     data = [
         "test/fixtures/deployment-cases.json",
+        "test/fixtures/typed-answers.json",
         ":engine_client",
         "test/planner.ts",
+        "test/typed-answers.ts",
     ],
     entry_point = "test/snowflake-commands.test.ts",
-    env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
+    env = {
+        "DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)",
+        "TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)",
+    },
     wasm = True,
 )
 
@@ -583,12 +597,15 @@ node_test(
     name = "snowflake_live_test",
     size = "large",
     data = [
+        "test/fixtures/typed-answers.json",
+        "test/typed-answers.ts",
         "test/unplanned.ts",
         ":engine_client",
         "test/planner.ts",
         "test/snowflake-account.ts",
     ],
     entry_point = "test/snowflake-live.test.ts",
+    env = {"TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)"},
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
     tags = ["manual"],
     visibility = ["//gates:__pkg__"],
@@ -845,6 +862,8 @@ node_test(
         "test/fixtures/run-load-conformance.json",
         "test/fixtures/keyed-expansion.json",
         "test/fixtures/raise-envelopes.json",
+        "test/fixtures/typed-answers.json",
+        "test/typed-answers.ts",
         "test/planner.ts",
         "test/node-database.ts",
         # legend-engine's routes, the engine module's (the user's K2 ruling, 2026-11-18)
@@ -856,6 +875,8 @@ node_test(
         "RUN_LOAD_FIXTURE": "$(rlocationpath test/fixtures/run-load-conformance.json)",
         "KEYED_FIXTURE": "$(rlocationpath test/fixtures/keyed-expansion.json)",
         "RAISE_FIXTURE": "$(rlocationpath test/fixtures/raise-envelopes.json)",
+        # the values that every runner of a query answers alike: the tab's
+        "TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)",
     },
     wasm = True,
     # the tab's pure/v1 execute asks the engine module beside the planner (the user's K2 ruling, 2026-11-18)
@@ -912,6 +933,8 @@ node_test(
     data = [
         ":engine_client",
         "test/fixtures/lite-api-cases.json",
+        "test/fixtures/typed-answers.json",
+        "test/typed-answers.ts",
         "//query-store:lite_server",
         "//query-store:legend_server",
         "//duckdb:library",
@@ -921,6 +944,7 @@ node_test(
         "LITE_API_CASES": "$(rlocationpath test/fixtures/lite-api-cases.json)",
         "LEGEND_DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
         "LEGEND_SERVER": "$(rlocationpath //query-store:legend_server)",
+        "TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)",
     },
 )
 
