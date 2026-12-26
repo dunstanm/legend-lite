@@ -244,7 +244,7 @@ class SnowflakeDialectTest {
     @Test
     void anAverageIsOfNoNumberOfAFixedScale() {
         assertEquals("AVG(\"t\".\"X\")", averageOf(SqlType.Scalar.DOUBLE, false));
-        assertEquals("AVG(CAST(\"t\".\"X\" AS DOUBLE))", averageOf(SqlType.Scalar.BIGINT, false));
+        assertEquals("CAST(AVG(CAST(\"t\".\"X\" AS DECFLOAT)) AS DOUBLE)", averageOf(SqlType.Scalar.BIGINT, false));
         assertEquals("CAST(AVG(CAST(\"t\".\"X\" AS DECFLOAT)) AS DOUBLE)", averageOf(new SqlType.Decimal(10, 2), false));
         assertEquals("CAST(AVG(DISTINCT CAST(\"t\".\"X\" AS DECFLOAT)) AS DOUBLE)", averageOf(new SqlType.Decimal(10, 2), true));
     }
@@ -252,12 +252,34 @@ class SnowflakeDialectTest {
     @Test
     void anAverageInAWindowIsTheSameOverTheWindow() {
         SqlExpr k = SqlExpr.Column.of("t", "k", SqlType.Scalar.BIGINT, true, OutputCol.Origin.PHYSICAL);
-        assertEquals("AVG(CAST(\"t\".\"X\" AS DOUBLE)) OVER (PARTITION BY \"t\".\"K\")",
-                written(SqlType.Scalar.BIGINT, x -> new SqlExpr.WindowCall(average(x, false), List.of(k), List.of(), null,
-                        com.legend.sql.SqlTyping.UNKNOWN)));
-        assertEquals("CAST(AVG(CAST(\"t\".\"X\" AS DECFLOAT)) OVER (PARTITION BY \"t\".\"K\") AS DOUBLE)",
-                written(new SqlType.Decimal(10, 2), x -> new SqlExpr.WindowCall(average(x, false), List.of(k), List.of(), null,
-                        com.legend.sql.SqlTyping.UNKNOWN)));
+        java.util.function.UnaryOperator<SqlExpr> average = x -> new SqlExpr.WindowCall(average(x, false), List.of(k),
+                List.of(), null, com.legend.sql.SqlTyping.UNKNOWN);
+        assertEquals("AVG(\"t\".\"X\") OVER (PARTITION BY \"t\".\"K\")", written(SqlType.Scalar.DOUBLE, average));
+        for (SqlType exact : List.of(SqlType.Scalar.BIGINT, new SqlType.Decimal(10, 2))) {
+            assertEquals("CAST(AVG(CAST(\"t\".\"X\" AS DECFLOAT)) OVER (PARTITION BY \"t\".\"K\") AS DOUBLE)",
+                    written(exact, average));
+        }
+    }
+
+    @Test
+    void anAverageInAPivotIsTheSameOfEachValuesRows() {
+        String ofOne = "CASE WHEN \"t\".\"k\" = 1 THEN \"t\".\"x\" END";
+        assertEquals("AVG(" + ofOne + ")", averageInAPivotOf(SqlType.Scalar.DOUBLE));
+        for (SqlType exact : List.of(SqlType.Scalar.BIGINT, new SqlType.Decimal(10, 2))) {
+            assertEquals("CAST(AVG(CAST(" + ofOne + " AS DECFLOAT)) AS DOUBLE)", averageInAPivotOf(exact));
+        }
+    }
+
+    /** What the average of a table's column {@code x} of {@code type}, over the rows whose {@code k} is 1, is written as. */
+    private static String averageInAPivotOf(SqlType type) {
+        OutputCol x = new OutputCol("x", type, true);
+        OutputCol k = new OutputCol("k", SqlType.Scalar.BIGINT, true);
+        SqlSource t = new SqlSource.Table("t", "t", List.of(x, k), false, Map.of(), com.legend.sql.NameQuoting.BARE);
+        OutputCol a = new OutputCol("1__|__a", SqlType.Scalar.DOUBLE, true);
+        SqlSource pivot = new SqlSource.Pivot(t, List.of(SqlExpr.Column.of("t", k)), List.of(new SqlExpr.IntLit(1)), List.of(),
+                List.of(new SqlSource.Pivot.Using(average(SqlExpr.Column.of("t", x), false), "a", SqlType.Scalar.DOUBLE)), "p",
+                List.of(a));
+        return asked(rendered(pivot, SqlExpr.Column.of("p", a), List.of()));
     }
 
     /** The average the lowering asks of every database: of the value times 1.0. */
@@ -274,7 +296,11 @@ class SnowflakeDialectTest {
     private static String written(SqlType type, java.util.function.UnaryOperator<SqlExpr> of) {
         SqlSource t = new SqlSource.Table("t", "t", List.of(new OutputCol("x", type, true),
                 new OutputCol("k", SqlType.Scalar.BIGINT, true)), false, Map.of(), com.legend.sql.NameQuoting.BARE);
-        String sql = rendered(t, of.apply(SqlExpr.Column.of("t", "x", type, true, OutputCol.Origin.PHYSICAL)), List.of());
+        return asked(rendered(t, of.apply(SqlExpr.Column.of("t", "x", type, true, OutputCol.Origin.PHYSICAL)), List.of()));
+    }
+
+    /** The one value {@code sql} asks for. */
+    private static String asked(String sql) {
         return sql.substring("SELECT ".length(), sql.indexOf(" AS \"p\"")).strip();
     }
 

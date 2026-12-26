@@ -71,16 +71,16 @@
   },
   {
    "name": "averages of all their digits",
-   "query": "|#TDS\n  id:Integer, whole:Integer\n  1, 1\n  2, 2\n  3, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->groupBy(~[], ~[whole: r|$r.whole : y|$y->average(), cents: r|$r.cents : y|$y->average()])",
+   "query": "|#TDS\n  id:Integer, whole:Integer, large:Integer\n  1, 1, 1152921504606846976\n  2, 2, 1\n  3, 4, -1152921504606846976\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->groupBy(~[], ~[whole: r|$r.whole : y|$y->average(), large: r|$r.large : y|$y->average(), cents: r|$r.cents : y|$y->average()])",
    "shape": "RELATION",
-   "columns": [["whole", "Float"], ["cents", "Float"]],
+   "columns": [["whole", "Float"], ["large", "Float"], ["cents", "Float"]],
    "rows": [
-    ["2.3333333333333335", "2.6666666666666665"]
+    ["2.3333333333333335", "0.3333333333333333", "2.6666666666666665"]
    ],
    "snowflake": {
-    "rowType": [{"name": "whole", "type": "real", "scale": null}, {"name": "cents", "type": "real", "scale": null}],
+    "rowType": [{"name": "whole", "type": "real", "scale": null}, {"name": "large", "type": "real", "scale": null}, {"name": "cents", "type": "real", "scale": null}],
     "data": [
-     ["2.3333333333333335", "2.6666666666666665"]
+     ["2.3333333333333335", "0.33333333333333331", "2.6666666666666665"]
     ]
    }
   },

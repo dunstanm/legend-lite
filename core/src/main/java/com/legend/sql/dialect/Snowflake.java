@@ -2920,23 +2920,23 @@ public class Snowflake extends AnsiSqlRenderer {
         return writer;
     }
 
-    /** An average, over {@code win} where there is one: the double nearest to it, as DuckDB answers. Snowflake's average
-     *  of a NUMBER is cut to a fixed scale (2.333333 of 1, 2 and 4, measured). A whole number is a DOUBLE before it is
-     *  averaged; a decimal, which a DOUBLE only comes near, is averaged in 38 digits. */
+    /** An average, over {@code win} where there is one: the double nearest to it. Snowflake cuts its average of a NUMBER to
+     *  a fixed scale (2.333333 of 1, 2 and 4, measured), and doubles round their sum as it grows (0 of 2^60, 1 and -2^60,
+     *  measured): anything but a DOUBLE is averaged in 38 digits. */
     private SqlWriter avg(SqlWriter writer, SqlAgg.Reducer r, @com.legend.base.Nullable Window win) {
         SqlExpr value = averaged(r.args().get(0));
-        boolean decimal = typeOf(value) instanceof SqlType.Decimal;
-        writer.append(decimal ? "CAST(AVG(" : "AVG(").append(r.distinct() ? "DISTINCT " : "");
-        if (isDouble(value)) {
+        boolean asItIs = isDouble(value);
+        writer.append(asItIs ? "AVG(" : "CAST(AVG(").append(r.distinct() ? "DISTINCT " : "");
+        if (asItIs) {
             writer.expr(value, 0);
         } else {
-            writer.append("CAST(").expr(value, 0).append(decimal ? " AS DECFLOAT)" : " AS DOUBLE)");
+            writer.append("CAST(").expr(value, 0).append(" AS DECFLOAT)");
         }
         writer.append(")");
         if (win != null) {
             over(writer, win);
         }
-        return decimal ? writer.append(" AS DOUBLE)") : writer;
+        return asItIs ? writer : writer.append(" AS DOUBLE)");
     }
 
     /** What an average is of. The lowering multiplies it by 1.0, for the databases whose average of whole numbers is a
