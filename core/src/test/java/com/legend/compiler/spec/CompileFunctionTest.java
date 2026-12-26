@@ -219,18 +219,39 @@ class CompileFunctionTest {
         // so eval types from the declared function type's result (engine EvalChecker's
         // Variable branch). Exercises the element-side classify of Function<{…}> params
         // AND EvalChecker.variableEval end-to-end.
-        CompiledFunction cf = compile(
-                "function test::apply(f: Function<{Integer[1]->Integer[1]}>[1]): Integer[1] { $f->eval(2) }",
-                "test::apply");
+        String model =
+                "function test::apply(f: Function<{Integer[1]->Integer[1]}>[1]): Integer[1] { $f->eval(2) }";
+        CompiledFunction cf = compile(model, "test::apply");
         assertEquals(Type.Primitive.INTEGER, cf.result().info().type());
         assertEquals(Multiplicity.Bounded.ONE, cf.result().info().multiplicity());
+
+        // THROUGH THE PROTOCOL (docs/designs/2026-12-26-a-wire-shape-for-function-types.md): the model as the server's
+        // routes write it (door.Parse, the calls of ModelChanges and LiteV1Planning), printed from that JSON and
+        // compiled again, is the same function
+        String printed = throughTheProtocol(model);
+        assertTrue(printed.contains("Function<{Integer[1]->Integer[1]}>[1]"), printed);
+        CompiledFunction again = compile(printed, "test::apply");
+        assertEquals(cf.result().info().type(), again.result().info().type());
+        assertEquals(cf.result().info().multiplicity(), again.result().info().multiplicity());
+    }
+
+    /** A model's text as the server's two model routes write its JSON, a function type in each, and that JSON's print. */
+    private static String throughTheProtocol(String model) {
+        String json = com.legend.door.Parse.documentJson(model, false);
+        assertTrue(json.contains("\"_type\":\"functionType\""), json);
+        assertTrue(com.legend.door.Parse.elementsJson(model, null).contains("\"_type\":\"functionType\""));
+        return com.legend.protocol.ModelComposer.model((com.legend.json.Json.Obj) com.legend.json.Json.parse(json,
+                new com.legend.json.Json.Config(1024)));
     }
 
     @Test
     void evalOnFunctionTypedParameterRejectsWrongArgType() {
-        assertThrows(TypeInferenceException.class, () -> compile(
-                "function test::apply(f: Function<{Integer[1]->Integer[1]}>[1]): Integer[1] { $f->eval('x') }",
-                "test::apply"));
+        String model =
+                "function test::apply(f: Function<{Integer[1]->Integer[1]}>[1]): Integer[1] { $f->eval('x') }";
+        assertThrows(TypeInferenceException.class, () -> compile(model, "test::apply"));
+        // and through the protocol the declared type still refuses the argument
+        String printed = throughTheProtocol(model);
+        assertThrows(TypeInferenceException.class, () -> compile(printed, "test::apply"));
     }
 
     @Test
