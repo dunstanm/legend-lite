@@ -46,7 +46,7 @@ export async function runOnWarehouse(on: PageWarehouse, check: FileLinesCheck, p
       if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
       return answered;
     } catch (e) {
-      // after a statement of its transaction that is not the COMMIT a run sends one more, to take back what it did
+      // after a statement between its BEGIN and its COMMIT a run sends one more, to take back what it did
       if (lost === undefined || e !== lost) throw e;
       throw new Error(`how the command ended is not known (${lost.message}): it may have landed. The same command again lands nothing twice`, { cause: e });
     }

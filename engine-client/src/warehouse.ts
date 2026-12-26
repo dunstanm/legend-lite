@@ -132,17 +132,19 @@ const refused = (said: unknown): said is Refusal => typeof said === 'object' && 
   && !('step' in said);
 const words = (r: Refusal): string => `${r.error.code}: ${r.error.message}`;
 
-/** `fetch`, with a refused connection said as what it is: the browser's own words ("Failed to fetch") name neither
- *  the server nor the fact it could not be reached. */
-async function reach(baseUrl: string, call: HttpCall, signal?: AbortSignal, bytes?: Uint8Array): Promise<Response> {
+/** `fetch`, its answer read whole by `read`; with a connection refused, or lost before the answer was all there, said as
+ *  what it is: the browser's own words ("Failed to fetch") name neither the server nor the fact it could not be reached. */
+async function reach<T>(baseUrl: string, call: HttpCall, read: (r: Response) => Promise<T>, signal?: AbortSignal,
+  bytes?: Uint8Array): Promise<{ readonly status: number; readonly answer: T }> {
   const body = bytes === undefined ? call.body : bytes as Uint8Array<ArrayBuffer>;
   try {
-    return await fetch(baseUrl.replace(/\/+$/, '') + call.path, {
+    const r = await fetch(baseUrl.replace(/\/+$/, '') + call.path, {
       method: call.method,
       headers: call.headers,
       ...(body === null ? {} : { body }),
       ...(signal ? { signal } : {}),
     });
+    return { status: r.status, answer: await read(r) };
   } catch (error: unknown) {
     if (signal?.aborted) throw error;
     throw new Unreachable(`cannot reach the warehouse at ${baseUrl} — ${error instanceof Error ? error.message : String(error)}`,
@@ -153,8 +155,8 @@ async function reach(baseUrl: string, call: HttpCall, signal?: AbortSignal, byte
 /** One call the binding names, made, and its answer as the binding reads it. */
 async function exchange<T>(binding: WarehouseBinding, baseUrl: string, op: string, args: Readonly<Record<string, unknown>>,
   signal?: AbortSignal, bytes?: Uint8Array): Promise<T | Refusal> {
-  const r = await reach(baseUrl, binding.call(op, args), signal, bytes);
-  return binding.read<T>(op, r.status, await r.text());
+  const { status, answer } = await reach(baseUrl, binding.call(op, args), (r) => r.text(), signal, bytes);
+  return binding.read<T>(op, status, answer);
 }
 
 interface Token { readonly token: string; readonly expiresAt: string; readonly principal: string }
@@ -467,9 +469,10 @@ export class WarehouseEngine implements LiveWarehouse {
       });
       for (let index = 0; index < done.chunkCount; index++) {
         // a chunk's bytes are this driver's: only a failed chunk's answer is the binding's to read
-        const r = await reach(this.#session.baseUrl, this.#binding.call('fetchChunk', { statementId: done.statementId, index, ...this.#token() }), signal);
-        if (r.status !== 200) this.#refuse(this.#binding.read('fetchChunk', r.status, await r.text()));
-        yield new Uint8Array(await r.arrayBuffer());
+        const { status, answer } = await reach(this.#session.baseUrl, this.#binding.call('fetchChunk', { statementId: done.statementId, index, ...this.#token() }),
+          (r) => r.arrayBuffer(), signal);
+        if (status !== 200) this.#refuse(this.#binding.read('fetchChunk', status, new TextDecoder().decode(answer)));
+        yield new Uint8Array(answer);
       }
     } finally {
       // every chunk read, or the read ended early: the server may free the result now, not at expiry, and stop a

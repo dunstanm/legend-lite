@@ -175,9 +175,18 @@ public final class Statements implements AutoCloseable {
     public Run submit(String principal, StatementRequest request) throws QueueFull {
         Run run = new Run(principal, request, clock.instant());
         runs.put(run.id, run);
+        Sessions.Session session = request.sessionId() == null ? null : sessions.find(principal, request.sessionId());
+        if (session != null) session.unended.incrementAndGet();
         try {
-            workers.execute(() -> execute(run));
+            workers.execute(() -> {
+                try {
+                    execute(run);
+                } finally {
+                    if (session != null) session.unended.decrementAndGet();
+                }
+            });
         } catch (RejectedExecutionException full) {
+            if (session != null) session.unended.decrementAndGet();
             runs.remove(run.id);
             throw new QueueFull();
         }

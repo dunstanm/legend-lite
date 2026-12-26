@@ -70,10 +70,6 @@ public final class Catalogs implements AutoCloseable {
                 }
                 openAttached(e.getKey(), e.getValue().kind(), e.getValue().connection(), extensions);
             }
-            // no session outlives its process, so neither does what one was sent; emptied once the catalogs' files are
-            // this process's, which no other server's then are
-            WarehouseServer.deleteTree(sentDir);
-            Files.createDirectories(sentDir);
         } catch (IOException | DuckException | RuntimeException e) {
             close();
             throw e;

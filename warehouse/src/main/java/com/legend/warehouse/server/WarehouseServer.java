@@ -187,6 +187,8 @@ public final class WarehouseServer implements AutoCloseable {
         system.lockDown();
         history = new History(system);
         grants = new Grants(system);
+        // after `system`, which every server of a data folder opens and one at a time can: what a session was sent and is
+        // still there is then no running server's
         sessions = new Sessions(catalogs, Duration.ofMinutes(30), clock);
         results = new ResultStore(config.dataDir().resolve("results"), config.limits().resultMemory());
         Authorizer authorizer;
@@ -454,7 +456,8 @@ public final class WarehouseServer implements AutoCloseable {
         }
         Path file = sessions.keep(s, digest, ex.getRequestBody());
         if (file == null) {
-            throw Reply.error(400, ErrorCode.BAD_REQUEST, "the bytes sent are not those of the SHA-256 " + digest);
+            throw sessions.find(principal, sessionId) == null ? Reply.error(404, ErrorCode.NOT_FOUND, "no session " + sessionId)
+                    : Reply.error(400, ErrorCode.BAD_REQUEST, "the bytes sent are not those of the SHA-256 " + digest);
         }
         throw new Reply(200, ApiJson.file(file.toAbsolutePath().toString()));
     }

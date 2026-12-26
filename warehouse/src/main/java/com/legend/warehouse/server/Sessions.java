@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -44,6 +45,9 @@ public final class Sessions implements AutoCloseable {
         final Conn connection;
         final Duration idle;
         final ReentrantLock lock = new ReentrantLock(true);
+        /** The statements sent for it that have not ended, one that waits for its turn among them: it is in use while
+         *  there is any. */
+        final AtomicInteger unended = new AtomicInteger();
         volatile Instant lastUsed;
 
         Session(String principal, String catalog, Conn connection, Duration idle, Instant now) {
@@ -75,10 +79,13 @@ public final class Sessions implements AutoCloseable {
     private final Clock clock;
     private final Map<String, Session> open = new ConcurrentHashMap<>();
 
-    public Sessions(Catalogs catalogs, Duration idle, Clock clock) {
+    /** None yet; and no session outlives its process, so what any was sent goes too. */
+    public Sessions(Catalogs catalogs, Duration idle, Clock clock) throws IOException {
         this.catalogs = catalogs;
         this.idle = idle;
         this.clock = clock;
+        WarehouseServer.deleteTree(catalogs.sentDir());
+        Files.createDirectories(catalogs.sentDir());
     }
 
     /** A new session on the catalog, or null when there is no such catalog. {@code idle}: how long it is kept unused,
@@ -140,14 +147,18 @@ public final class Sessions implements AutoCloseable {
     void closeIdle() {
         for (Session s : open.values()) {
             Instant cutoff = clock.instant().minus(s.idle);
-            if (s.lastUsed.isBefore(cutoff) && s.lock.tryLock()) {
+            if (idleSince(s, cutoff) && s.lock.tryLock()) {
                 try {
-                    if (s.lastUsed.isBefore(cutoff)) close(s);
+                    if (idleSince(s, cutoff)) close(s);
                 } finally {
                     s.lock.unlock();
                 }
             }
         }
+    }
+
+    private static boolean idleSince(Session s, Instant cutoff) {
+        return s.unended.get() == 0 && s.lastUsed.isBefore(cutoff);
     }
 
     public int count() {

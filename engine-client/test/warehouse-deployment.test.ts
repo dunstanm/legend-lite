@@ -97,13 +97,14 @@ describe("a deployment's commands on lite's warehouse", () => {
   it('says that a load may have landed where the answer to its COMMIT is lost, and not where an earlier one is', async () => {
     const on = await as('alice', empty());
     const load = (): Promise<PlanRows> => commandOnWarehouse(on, planner, MODEL, DEPLOYMENT, trades(TWO));
-    /** `run`, the answer to the statement that has `words` in it lost on its way. */
-    const losing = async (words: string, run: () => Promise<unknown>): Promise<void> => {
+    /** `run`, the answer to the statement that has `words` in it lost: on its way, or `cut` while it is read. */
+    const losing = async (words: string, run: () => Promise<unknown>, cut = false): Promise<void> => {
       const fetch = globalThis.fetch;
       globalThis.fetch = async (to, init) => {
         const answer = await fetch(to, init);
-        if (typeof init?.body === 'string' && init.body.includes(words)) throw new TypeError('fetch failed');
-        return answer;
+        if (typeof init?.body !== 'string' || !init.body.includes(words)) return answer;
+        if (!cut) throw new TypeError('fetch failed');
+        return new Response(new ReadableStream({ start: (c) => { c.error(new TypeError('terminated')); } }), { status: answer.status });
       };
       try {
         await run();
@@ -115,8 +116,9 @@ describe("a deployment's commands on lite's warehouse", () => {
       assert.match(e.message, /^the file 'trades\.csv': cannot reach the warehouse at .* — fetch failed$/);
       return true;
     }));
-    await losing('COMMIT', () => assert.rejects(load(),
-      /^Error: how the command ended is not known \(cannot reach the warehouse at .*\): it may have landed\. The same command again lands nothing twice$/));
+    const unknown = /^Error: how the command ended is not known \(cannot reach the warehouse at .*\): it may have landed\. The same command again lands nothing twice$/;
+    await losing('COMMIT', () => assert.rejects(load(), unknown));
+    await losing('COMMIT', () => assert.rejects(load(), unknown), true);
     assert.deepEqual((await load()).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);
   });
 });
