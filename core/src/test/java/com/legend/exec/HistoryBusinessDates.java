@@ -331,8 +331,14 @@ abstract class HistoryBusinessDates {
         assertEquals("", String.join("\n", wrong));
         assertEquals(List.of("id,qty", "t1,120", "t2,150", "t3,", "t4,"), answered(p, asked.get(3), "t::OverDataset",
                 "t::Deployed"), "and not both wrong alike");
-        assertEquals(List.of("id,qty", "t1,120", "t2,150", "t3,", "t4,"), answered(p,
-                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(%latest, $x.day).qty])", "t::OverDataset", "t::Deployed"));
+        // %latest is what has no end, beside a date that is each row's own, whichever of the two it is
+        String latest = "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(DATES).qty])";
+        for (List<String> on : List.of(List.of("t::OverDataset", "t::Deployed"), List.of("t::OverTable", "t::RT"))) {
+            assertEquals(List.of("id,qty", "t1,120", "t2,150", "t3,", "t4,"), answered(p, latest.replace("DATES",
+                    "%latest, $x.day"), on.get(0), on.get(1)), on.get(0));
+        }
+        assertEquals(List.of("id,qty", "t1,150", "t2,150", "t3,", "t4,"), answered(p, latest.replace("DATES",
+                "$x.day, %latest"), "t::OverTable", "t::RT"));
     }
 
     private static List<String> answered(HistoryLoads.Project p, String query, String mapping, String where) {
