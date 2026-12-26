@@ -108,11 +108,11 @@ server for that, as every page that uses tickets is.
 
 Lite sets fourteen of the session's settings before each query, since a company's own could change an answer.
 Snowflake's API has no session, so they go with every query, and take about half of each click (measured below). I
-recommend a last step that does without them. The request itself can carry five of the fourteen: the time zone, how a day,
-a time and a date-time are written, and the count of statements. Lite's plan says which of the other nine its own SQL
-depends on, and a query that depends on none is sent alone. No SQL is written differently. **Downside:** the plan has to be
-right about the nine, so each is held to a check on the account; and a query that does depend on one stays at 2.4
-seconds. Without the step all the rest works, slower.
+recommend a last step that does without them. The request itself can carry five of the fourteen: the time zone, how a
+day, a time and a date-time are written, and the count of statements. Lite's plan says which of the other nine its own
+SQL depends on, and a query that depends on none is sent alone. No SQL is written differently. **Downside:** the plan
+has to be right about the nine, so each is held to a check on the account; and a query that does depend on one stays at
+2.4 seconds. Without the step all the rest works, slower.
 
 ## Tried by hand, 2026-12-26
 
