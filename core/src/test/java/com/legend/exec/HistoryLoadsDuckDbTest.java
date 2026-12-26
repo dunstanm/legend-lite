@@ -5,6 +5,8 @@ package com.legend.exec;
 
 import com.legend.error.DataError;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -133,5 +135,13 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         said = refused("a name its reader gives", this::aColumnNamedAsAReaderNamesAnother);
         assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
                 + " declares"), said);
+    }
+
+    @Nested
+    @Tag("milestoned")
+    class BusinessDates extends HistoryBusinessDates {
+        BusinessDates() {
+            super(HistoryLoadsDuckDbTest.this);
+        }
     }
 }

@@ -540,7 +540,7 @@ class LakehouseIngestTest {
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
         String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
                 feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
-                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), feed.barrier(), feed.batchAttributesType(),
+                feed.datasetGroup(), feed.writeMode(), feed.businessTime(), feed.autoTrigger(), feed.barrier(), feed.batchAttributesType(),
                 List.of(), null)));
         assertTrue(empty.contains("\"datasets\":[]"), empty);
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
@@ -657,7 +657,7 @@ class LakehouseIngestTest {
                 + " reads datasets, and a dataset read straight from a store's table is a plain read of it,"
                 + " |#>{db.table}#"), Compiler.compileErrors(view));
         modelRefused(topics + "Ingest t::I Delta<Parquet> writeMode=BatchMilestonedBusinessTemporal"
-                + " [ D( ID: Varchar(8) ) pk=[ ID ]; ]", "business temporal");
+                + " [ D( ID: Varchar(8) ) pk=[ ID ]; ]", "does not say where a row's come from");
         modelRefused(topics + "Ingest t::I Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE',"
                 + " deleteValues=['true']) [ D( |#>{t::Topics.T}# ) writeMode=BatchMilestoned; ]", "no column 'GONE'");
         modelRefused(topics + "Ingest t::I Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='V',"
@@ -666,6 +666,82 @@ class LakehouseIngestTest {
                 + " writeMode=BatchMilestoned; ]", "which its batch milestoning adds");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Integer ); ]", "names no table type");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Varchar(8)[*] ); ]", "more than one value");
+    }
+
+    private static final String DATED = """
+            ###Lakehouse
+            Ingest test::Dated Delta<CSV> writeMode=BatchMilestonedBusinessTemporal businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline
+            [
+              'THE POSITIONS'( ID: Varchar(8)[1], AS_OF: StrictDate[1], 'THE QTY': Int ) pk=[ ID, AS_OF ];
+              RATED( ID: Varchar(8)[1], SINCE: StrictDate[1], UNTIL: Timestamp ) pk=[ ID ] writeMode=BatchMilestonedBusinessTemporal temporalPassThrough=TemporalPassThrough(lakeFrom='SINCE', lakeThru='UNTIL', disableBusinessTimelineValidation=true, infinityDate=%2999-12-31, lakeThruInfinityCutoff='2900-01-01');
+              FROM_THEN( ID: Varchar(8)[1], THEN: Timestamp[1] ) pk=[ ID ] businessTemporalField=THEN;
+            ]
+            """;
+
+    /** What a write mode says of the dates its rows hold for, written, in Legend's JSON, and as a table: two columns after
+     *  its batches, a key's row told from its others by the date it starts on. */
+    @Test
+    void aWriteModeSaysTheDatesItsRowsHoldFor() {
+        Protocol.PIngest written = ingest(DATED, "test::Dated");
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
+        assertTrue(json.contains("\"writeMode\":{\"_type\":\"batch_milestoned_business_temporal\",\"businessTemporalField\":"
+                + "\"AS_OF\",\"coalesceTimelineMode\":\"CoalesceTimeline\"}"), json);
+        assertTrue(json.contains("\"temporalPassThrough\":{\"disableBusinessTimelineValidation\":true,\"infinityDate\":{"), json);
+        assertTrue(json.contains("{\"businessTemporalField\":\"THEN\",\"ingestPartitionColumns\""), json);
+        Protocol.PIngest again = (Protocol.PIngest) ModelReader.readElement(json);
+        assertEquals(json, SourceInformation.stripAll(ProtocolEmitter.emitElement(again)));
+        String text = "###Lakehouse\n" + com.legend.protocol.ModelComposer.element(again) + "\n";
+        assertTrue(text.contains("'THE POSITIONS'( ") && text.contains("'THE QTY': "), text);
+        assertEquals(json, SourceInformation.stripAll(ProtocolEmitter.emitElement(ingest(text, "test::Dated"))));
+        // legend-studio's dataset says its field in its write mode, or beside it
+        String inside = json.replace("{\"businessTemporalField\":\"THEN\",", "{").replaceFirst("(\"name\":\"THEN\".*?\"storageLayoutPartitionColumns\":\\[\\])",
+                "$1,\"writeMode\":{\"_type\":\"batch_milestoned_business_temporal\",\"businessTemporalField\":\"THEN\"}");
+        assertEquals("THEN", java.util.Objects.requireNonNull(((Protocol.PIngest) ModelReader.readElement(inside)).datasets()
+                .get(2).businessTime()).field());
+
+        ModelContext ctx = Compiler.compileModel(DATED);
+        DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition("test::Dated", "THE POSITIONS").orElseThrow();
+        assertEquals(List.of("ID", "AS_OF", "THE QTY", "LAKE_DIGEST", "LAKE_IN_ID", "LAKE_OUT_ID", "LAKE_FROM", "LAKE_THRU"),
+                table.columns().stream().map(c -> c.name()).toList());
+        assertEquals(List.of("ID", "LAKE_IN_ID", "LAKE_FROM"), table.columns().stream().filter(c -> c.primaryKey()).map(c ->
+                c.name()).toList(), "a key that names the date is read without it");
+        assertEquals(List.of("LAKE_FROM", "LAKE_THRU"), List.of(java.util.Objects.requireNonNull(table.milestoning()).business()
+                .from(), table.milestoning().business().thru()));
+    }
+
+    @Test
+    void whatSaysNoDatesOrSaysThemTwiceIsRefusedByName() {
+        String mode = " writeMode=BatchMilestonedBusinessTemporal ";
+        String d = "[ D( ID: Varchar(8)[1], AS_OF: StrictDate[1], AT: Timestamp[1], MAYBE: StrictDate, N: Int[1] ) pk=[ ID ]; ]";
+        String lake = "###Lakehouse\nIngest t::I Delta<CSV>";
+        String both = "temporalPassThrough=TemporalPassThrough(lakeFrom='AS_OF', lakeThru='MAYBE') ";
+        modelRefused(lake + mode + d, "does not say where a row's come from");
+        modelRefused(lake + mode + "businessTemporalField=AS_OF " + both + d, "says its rows' dates twice");
+        modelRefused(lake + mode + "businessTemporalField=NOPE " + d, "'NOPE', which is not one of its columns, and its ingest"
+                + " names no class for what a delivery says of itself");
+        modelRefused(lake + mode + "businessTemporalField=MAYBE " + d, "'MAYBE', may be empty: write the column [1]");
+        modelRefused(lake + mode + "businessTemporalField=N " + d, "'N', which is typed INT: a row's dates are days or times");
+        modelRefused(lake + mode + both + "coalesceTimelineMode=CoalesceTimeline " + d, "which are kept as written");
+        modelRefused(lake.replace("Delta", "Snapshot") + mode + "businessTemporalField=AT " + d, "a day says its day (StrictDate)");
+        modelRefused(lake.replace("Delta", "Snapshot") + mode + both + d, "a file of whole periods is a TemporalSnapshot or a Delta");
+        modelRefused(lake.replace("Delta", "TemporalSnapshot") + " writeMode=BatchMilestoned " + d, "is read from a"
+                + " TemporalSnapshot, everything true on every day, which only writeMode=BatchMilestonedBusinessTemporal keeps");
+        modelRefused(lake + mode + "businessTemporalField=AS_OF " + d.replace("pk=[ ID ]", "pk=[ ID, AS_OF ]"
+                + " ingestPartitionColumns=[ AS_OF ]"), "is partitioned by 'AS_OF', the day a row starts");
+        modelRefused(lake + mode + "businessTemporalField=AS_OF " + d.replace("N: Int[1]", "LAKE_THRU: Int"),
+                "which its batch milestoning adds");
+        modelRefused(lake + mode + "businessTemporalField=AS_OF " + d.replace("pk=[ ID ]", "pk=[ AS_OF ]"), "names no key");
+        String info = "###Pure\nClass t::Info { day: StrictDate[1]; note: String[1]; some: StrictDate[0..1]; }\n" + lake
+                + " batchAttributesType=t::Info" + mode;
+        assertTrue(Compiler.compileModel(info + "businessTemporalField=day " + d).findIngest("t::I").isPresent());
+        modelRefused(info + "businessTemporalField=nope " + d, "neither a column of a dataset nor a property of t::Info");
+        modelRefused(info + "businessTemporalField=note " + d, "a property of t::Info that is no day");
+        modelRefused(info + "businessTemporalField=some " + d, "that a delivery may leave out");
+        refused("Ingest t::I Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestoned [ T( c: Int ); ]", "which only"
+                + " writeMode=BatchMilestonedBusinessTemporal keeps");
+        refused("Ingest t::I Delta<CSV>" + mode + "temporalPassThrough=TemporalPassThrough(lakeFrom='A') [ T( c: Int ); ]",
+                "names the columns that hold a row's two dates");
+        refused("Ingest t::I Delta<CSV>" + mode + "coalesceTimelineMode=Yes [ T( c: Int ); ]", "unknown coalesceTimelineMode");
     }
 
     /** The tag {@code lake::landing.keepAtLeast}: the least share of a table's rows a snapshot leaves, of every dataset or

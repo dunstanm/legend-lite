@@ -113,6 +113,9 @@ public enum CoreFn {
     /** {@code forVectorJSON('{"pkg__Ingest": {"batchId": 102}}')} &mdash; a relation's datasets as they were at the
      *  batch the vector gives each one's ingest: a filter on the columns a batch writes. */
     FOR_VECTOR_JSON("forVectorJSON"),
+    /** {@code asOf(%2026-11-25)} &mdash; the rows of a relation that keeps business dates that hold on a day, as known
+     *  now ({@code IngestReads}). */
+    AS_OF("asOf"),
     /** Relation {@code extend(~newCol:x|…)} &mdash; adds computed columns ({@code T+Z}). */
     EXTEND("extend"),
     /** {@code groupBy(~keys, ~agg:map:reduce)} &mdash; grouped aggregation ({@code Z+R}); relation + class source. */
@@ -344,6 +347,8 @@ public enum CoreFn {
                 "meta::pure::functions::relation::slice"));
         m.put(LATEST, java.util.Set.of(
                 "meta::external::catalog::dataProduct::transformation::latest"));
+        m.put(AS_OF, java.util.Set.of(
+                "meta::external::catalog::dataProduct::transformation::asOf"));
         m.put(FOR_VECTOR_JSON, java.util.Set.of(
                 "meta::lakehouse::forVectorJSON"));
         m.put(EXTEND, java.util.Set.of(

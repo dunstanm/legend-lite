@@ -25,13 +25,28 @@ export class SessionExpired extends Error {
   }
 }
 
-/** Whether `error`, or anything in its cause chain, is a `SessionExpired`. */
-export function sessionExpired(error: unknown): SessionExpired | null {
+/** Nobody is signed in where a query goes: `signIn` asks again, and is done once somebody is. */
+export class NotSignedIn extends Error {
+  readonly where: string;
+  readonly signIn: () => Promise<unknown>;
+  constructor(message: string, where: string, signIn: () => Promise<unknown>, cause?: unknown) {
+    super(message, { cause });
+    this.name = 'NotSignedIn';
+    this.where = where;
+    this.signIn = signIn;
+  }
+}
+
+/** What of `type` is `error`, or in its cause chain. */
+export function causedBy<E extends Error>(error: unknown, type: abstract new (...of: never[]) => E): E | null {
   for (let e = error, depth = 0; e && depth < 10; e = (e as { cause?: unknown }).cause, depth++) {
-    if (e instanceof SessionExpired) return e;
+    if (e instanceof type) return e;
   }
   return null;
 }
+
+/** Whether `error`, or anything in its cause chain, is a `SessionExpired`. */
+export const sessionExpired = (error: unknown): SessionExpired | null => causedBy(error, SessionExpired);
 
 // ---- the warehouse's shapes (the C5-T last round's T1, 2026-11-15: out of warehouse.ts, the run side's driver, so an
 // app takes them as records and reaches the driver through its door alone, engine-client's doors/warehouse.ts) ----

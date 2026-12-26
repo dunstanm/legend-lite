@@ -1072,7 +1072,7 @@
     "product"
    ],
    "lanes": {
-    "datacube": 14,
+    "datacube": 15,
     "ui": 10,
     "checks": 5,
     "browser": 2
@@ -1080,6 +1080,7 @@
    "targets": [
     "//core:guardrails_edge",
     "//datacube:browser_history_test",
+    "//datacube:browser_snowflake_test",
     "//datacube:kerberos_datacube_test",
     "//datacube:cypher_spike_test",
     "//datacube:desk_model_test",
@@ -1088,6 +1089,7 @@
     "//datacube:kafka_door_test",
     "//datacube:offer_facts_test",
     "//datacube:project_sources_test",
+    "//datacube:snowflake_grids_test",
     "//datacube:query_test",
     "//datacube:run_stress_test",
     "//datacube:timeseries_code_test",
@@ -1543,6 +1545,7 @@
  "lanes": {
   "browser": [
    "//datacube:browser_history_test",
+   "//datacube:browser_snowflake_test",
    "//datacube:kerberos_datacube_test",
    "//datacube:run_stress_test",
    "//datacube:verify_charts_test",
@@ -2114,6 +2117,7 @@
    "//datacube:share_link_test",
    "//datacube:sheet_tabs_test",
    "//datacube:shell_test",
+   "//datacube:snowflake_grids_test",
    "//datacube:sorting_test",
    "//datacube:source_picker_test",
    "//datacube:state_guardrail_test",
@@ -2468,6 +2472,8 @@
  },
  "unmeasured": [
   "//datacube:browser_history_test",
-  "//datacube:kerberos_datacube_test"
+  "//datacube:browser_snowflake_test",
+  "//datacube:kerberos_datacube_test",
+  "//datacube:snowflake_grids_test"
  ]
 }

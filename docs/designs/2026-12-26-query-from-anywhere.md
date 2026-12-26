@@ -27,13 +27,17 @@ A page's own code asks Snowflake as the person signed in there, and Python asks 
 back:
 
 ```ts
-const { columns, rows } = await queryOnSnowflake({ signIn }, planner, model, 'trades::OnSnowflake', query);
+const { columns, rows } = await runsOnSnowflake({ signIn }, planner).queryRun(model, query, 'trades::OnSnowflake');
 ```
 ```python
 query = "|#I{trades::Trades.TRADE}#->latest()"
 rows = ll.run_query(model, query, "trades::OnPostgres", opens=lambda: psycopg.connect(...))  # by itself
 rows = ll.run_query(model, query, "trades::OnPostgres", server=lite)                         # through lite's server
 ```
+
+(Amended 2026-12-26: the page's first line was `queryOnSnowflake(...)`, a call of Snowflake's own. It is gone, and so is
+`commandOnSnowflake`: Snowflake, lite's server and the browser's own DuckDB are now asked by the same two calls,
+`queryRun` and `deploymentRun` (`LiteRuns`).)
 
 DataCube opens a deployment's datasets and access points there, and the classes of a data space whose rows are there.
 Its Load a file, Refresh and Deploy work there too.
@@ -96,13 +100,13 @@ company's own could change an answer. Snowflake's API has no session, so they go
 of each click. The request itself can carry five of the fourteen: the time zone, how a day, a time and a date-time are
 written, and the count of statements. Lite's plan says which of the other nine its own SQL depends on, and a query that
 depends on none is sent alone. In such a query a date is written with its format,
-`TO_DATE('2026-12-10', 'YYYY-MM-DD')`, which no setting changes; no other query is written differently. (Amended
-2026-12-26: this said that no SQL is written differently. The user, asked whether to "write dates the longer, safe way
-in the faster Snowflake queries": "Yes go for bitemporal including whatever fixes or pins or changes needed to fix to
-make it super fast".) **Downsides:** the plan has to be right about the nine, so each is held to a check on the account;
-and a query that does depend on one stays at 2.4 seconds. A table can also be a view of the company's own that leans on
-one of the fourteen: a query sent alone carries the time zone and no other, so it answers from that view as the account
-is set, where lite's Java and Python set all fourteen first.
+`TO_DATE('2026-12-10', 'YYYY-MM-DD')`, which no setting changes, and so it is in a load's own check queries that depend
+on none; no other query is written differently. (Amended 2026-12-26: this said that no SQL is written differently. The
+user, asked whether to "write dates the longer, safe way in the faster Snowflake queries": "Yes go for bitemporal
+including whatever fixes or pins or changes needed to fix to make it super fast".) **Downsides:** the plan has to be right
+about the nine, so each is held to a check on the account; and a query that does depend on one stays at 2.4 seconds. A
+table can also be a view of the company's own that leans on one of the fourteen: a query sent alone carries the time zone
+and no other, so it answers from that view as the account is set, where lite's Java and Python set all fourteen first.
 
 **One reader of Snowflake's values.** Its API writes each value as text, by its type. The reader makes of it what a page
 has for the browser's own DuckDB (`values.ts`): a whole number past 2^53 with every digit, a decimal's digits, a day, a
@@ -142,8 +146,13 @@ be, said before it is sent; a file that is not UTF-8 is refused by name, never c
 text, goes by the link that lite's server gives, and is off where the page is given none. **Each sending has a folder
 of its own,** by a random name, inside one folder of lite's, so two tabs that send files of one name do not touch each
 other's. What no load takes away the page removes itself, after a refusal or where the person gives up. What a closed
-tab leaves, the person's next upload clears once it is a day old: from lite's folder alone, so what else the person
-keeps in their storage is never touched.
+tab leaves, or a connection cut just as Snowflake takes the file, the person's next upload clears once it is a day old: from
+lite's folder alone, so what else the person keeps in their storage is never touched. (Amended 2026-12-26: a page that is given a link sends every file by it, whatever
+its kind, and one that is given none sends a CSV or a JSON file as text: the page's setting decides, and lite never tries
+the other. A file of fewer than two bytes is refused by name too: Snowflake says that it wrote one, and there is none. And
+a downside: an administrator can forbid their people to write to any storage of Snowflake's own, by its setting
+`PREVENT_UNLOAD_TO_INTERNAL_STAGES`, which is off unless set. Snowflake then refuses the file in its own words, and the page
+needs a link.)
 
 **The page's first download does not grow.** The new code is fetched when a model on such a database is first read.
 
@@ -221,8 +230,9 @@ Postgres each query is a sign-in of its own.
   bob.
 - **On the account** (`run-cloud`), in a schema of the test's own: the list of values, an answer in parts, a query
   stopped, a chosen file, and DataCube itself.
-- **Two tests' answers move:** `HistoryPlannerTest` and `runtime-connections.test.ts` hold that a page opens no
-  deployment kept on Postgres. It will.
+- **Three tests' answers move:** `HistoryPlannerTest` and `runtime-connections.test.ts` hold that a page opens no
+  deployment kept on Postgres. It will. And `snowflake-commands.test.ts` held that a page given no link refuses a file a
+  person chose. It sends it. (The third added 2026-12-26.)
 
 ## The order of work
 

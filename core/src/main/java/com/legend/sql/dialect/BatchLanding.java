@@ -146,6 +146,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return false;
     }
 
+    /** Whether a dataset whose rows say the dates they hold for lands on the database. */
+    public boolean keepsBusinessDates() {
+        return false;
+    }
+
     /** Whether a JSON file lands on the database: on none until its landing says that it does, so an ingest of such
      *  files is refused by name there. */
     public boolean readsJson() {
@@ -202,8 +207,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
-     *  {@code never}. */
-    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
+     *  {@code never}. {@code until}: where one says the day it holds up to, a key's current rows are one for each of its
+     *  periods, and a batch looks for those that end after a day; or null. */
+    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never, SqlDdl.@Nullable Column until) {
         public OpenRows {
             key = List.copyOf(key);
         }

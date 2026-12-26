@@ -669,6 +669,10 @@ public final class PlanRunner {
                                     }
                                 }
                             }
+                            // a session is sent a file's bytes: a page alone is planned its text
+                            case ExecutionPlan.LoadStep.Delivery.AsText text -> throw new IllegalStateException("the load "
+                                    + seeds.identity() + " sends the file '" + f.ref().name() + "' as a statement's text,"
+                                    + " which a runner with a session of its own does not");
                         }
                     } catch (java.io.IOException e) {
                         throw new java.io.UncheckedIOException(e);

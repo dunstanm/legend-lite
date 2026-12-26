@@ -73,6 +73,9 @@ final class ModelIntegrity {
                 throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                         com.legend.error.CompileKind.MISSING, List.of("class", attributes));
             }
+            ingest.ingest().datasets().stream().filter(ingest::keepsBusinessDates).map(ingest::businessDates).filter(
+                    com.legend.model.IngestDefinition.BusinessDates::ofTheBatch).forEach(holds -> requireADay(ingest,
+                            holds.from(), java.util.Objects.requireNonNull(attributes), model));
         }, wallSink));
         model.classes().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
                 () -> checkClass(cd, classifier, functions, model), wallSink));
@@ -1130,6 +1133,30 @@ final class ModelIntegrity {
     }
 
     /** Annotations carried as their protocol records (a derived property's, an ingest's), checked as any annotation is. */
+    /** The property of {@code document} that says the day a delivery of {@code ingest} is of: there, a day, in every one. */
+    private static void requireADay(com.legend.model.IngestDefinition ingest, String property, String document,
+            ModelBuilder model) {
+        ClassDefinition.PropertyDefinition day = null;
+        java.util.ArrayDeque<String> classes = new java.util.ArrayDeque<>(List.of(document));
+        while (day == null && !classes.isEmpty()) {
+            ClassDefinition of = model.findClass(classes.poll()).orElse(null);
+            if (of != null) {
+                day = of.properties().stream().filter(p -> p.name().equals(property)).findFirst().orElse(null);
+                of.superClasses().stream().filter(com.legend.protocol.TypeExpression.NameRef.class::isInstance).forEach(s ->
+                        classes.add(((com.legend.protocol.TypeExpression.NameRef) s).name()));
+            }
+        }
+        String why = day == null ? "which is neither a column of a dataset nor a property of " + document
+                : !(day.type() instanceof com.legend.protocol.TypeExpression.NameRef t) || !(t.name().equals("StrictDate")
+                        || t.name().endsWith("::StrictDate")) ? "a property of " + document + " that is no day (StrictDate)"
+                : !day.multiplicity().equals(com.legend.protocol.Multiplicity.range(1, 1)) ? "a property of " + document
+                        + " that a delivery may leave out (write it [1])" : null;
+        if (why != null) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, "the ingest '"
+                    + ingest.qualifiedName() + "' reads its rows' day from '" + property + "', " + why);
+        }
+    }
+
     private static void requireWrittenAnnotations(List<com.legend.protocol.Protocol.PStereotype> written,
             List<com.legend.protocol.Protocol.PTaggedValue> tagged, ModelBuilder model) {
         requireAnnotations(written.stream().map(st -> new com.legend.model.StereotypeApplication(st.profile(), st.value()))
