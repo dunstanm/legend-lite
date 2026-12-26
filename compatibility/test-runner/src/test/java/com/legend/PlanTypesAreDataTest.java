@@ -223,6 +223,9 @@ class PlanTypesAreDataTest {
                     // plan JSON v71 -- new components, docs/designs/2026-12-26-query-from-anywhere.md signed by the user that
                     // day, step 2's chosen file)
                     "ExecutionPlan$LoadStep$Delivery$AsText.statement", "ExecutionPlan$LoadStep$Delivery$AsText.away",
+                    // a statement with each value it takes named once, for a host that hands them over so (2026-12-26, plan
+                    // JSON v72 -- new components, the same page, its last piece: a query's values)
+                    "ExecutionPlan$Named.statement",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",
@@ -378,6 +381,8 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$LoadStep$Bind$Held.name", "ExecutionPlan$LoadStep$Stream.schema",
                     "ExecutionPlan$LoadStep$Stream.table", "ExecutionPlan$LoadStep$Statements.table",
                     "ExecutionPlan$Parameter.name",
+                    // (2026-12-26, plan JSON v72) the parameter that a named value is of
+                    "ExecutionPlan$Named$Value$Parameter.name",
                     // a store's table a request's operation reads, as its store declares it -- its name on the server,
                     // each column's name there and in the made table (2026-12-18, v63, the statement-request design)
                     "ExecutionPlan$Request$Declared.table", "ExecutionPlan$Request$DeclaredColumn.column",

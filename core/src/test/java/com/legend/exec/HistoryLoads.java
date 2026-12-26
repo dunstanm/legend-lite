@@ -537,6 +537,11 @@ abstract class HistoryLoads {
         }
     }
 
+    /** How many batches in turn a case of random files lands: fewer where each is a wait for a database far away. */
+    int batchesOfARun() {
+        return 8;
+    }
+
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
         return true;

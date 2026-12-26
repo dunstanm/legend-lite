@@ -85,7 +85,9 @@ class PlannedSqlTest {
             // whole (wholePlan), its statements typed as they are read
             // 22 -> 24 (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 2): a plan's statement that writes a
             // file of its text, and the plan's own that takes the file away (wholePlan)
-            "engine-client/src/plan-runner.ts", 24,
+            // 24 -> 26 (2026-12-26, the same page, its last piece: a query's values): a statement as one request, with what
+            // sets its session up before it or with its values beside it (oneRequest)
+            "engine-client/src/plan-runner.ts", 26,
             // the planner clients: Query's and Studio's, DataCube's, and the reader of a server's generatePlan
             // 2026-11-12, 8 -> 14 (the re-audit's M1): its five plan answers (fileLoad, remoteMount, snapStream,
             // synthesize, authored) typed as read, and the mint's import; 14 -> 15 (the final audit's item 1(b),

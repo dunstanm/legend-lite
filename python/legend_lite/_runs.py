@@ -21,8 +21,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
+from ._params import Given
 from ._planned import Database, PlannedSql, PlanText, all_from_plan, from_plan, read_plan, send
-from ._plans import Plan, PlanParamsRefused, statement_params
+from ._plans import PlanParamsRefused, statement_params
 from ._raised import declare_sites
 from ._runframe import in_run, runs
 from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
@@ -48,7 +49,8 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may say that it asks nothing of its
 # session; a session here is set up before it all the same
 # 71 the same day (the same page): a file's delivery may be its ``text``, which a page alone is planned; refused by name here
-PLAN_VERSION = 71
+# 72 the same day (the same page): a statement that takes values may have each ``named`` once beside it (``_params.Given``)
+PLAN_VERSION = 72
 
 
 class LoadRefused(ValueError):
@@ -375,16 +377,42 @@ def constant_rows(plan: dict[str, Any]) -> list[dict[str, Any]] | None:
 
 
 @runs("a query")
-def run_rows(plan: Plan, first: Sequence[PlannedSql], database: Database) -> list[dict[str, Any]]:
-    """A query's plan run on ``database``, a session of its own, after what such a session runs ``first``: its rows, each by
-    its columns' names. Its columns say which numbers are whole and which are decimals, since a database's driver may read
-    either as the other."""
-    for sql in first:
-        send(database, sql).fetchall()
-    rows = send(database, plan.sql, plan.params).fetchall()
-    columns = [(c.name, _number(c.type)) for c in plan.columns]
+def run_rows(plan: Mapping[str, Any], given: Given, database: Database) -> list[dict[str, Any]]:
+    """A query's ``plan`` run with the values it is ``given`` on ``database``, a session of its own: its rows, each by its
+    columns' names. A pivot whose columns only the data names reads its keys first, then its body written for them, as of one
+    moment where the plan asks for that. The columns say which numbers are whole and which are decimals, since a database's
+    driver may read either as the other."""
+    root = plan["root"]
+    keyed = root["_type"] == "keyed"
+    if keyed:
+        database.snapshot(root["snapshot"])
+    for first in all_from_plan(root["keys" if keyed else "sql"]["target"]["session"]):
+        send(database, first).fetchall()
+
+    def rows(sql: dict[str, Any], keys: Sequence[Sequence[str]] = ()) -> list[tuple[Any, ...]]:
+        text, values = given.sent(sql, keys, numbered=database.numbered)
+        return send(database, from_plan(text), values, sql.get("sites")).fetchall()
+
+    if not keyed:
+        return _by_name([(c["name"], c["type"]) for c in root["columns"]], rows(root["sql"]))
+    fixed = [(o["column"]["name"], o["column"]["type"]) for o in root["outputs"] if o["_type"] == "fixed"]
+    each = [o for o in root["outputs"] if o["_type"] == "perKey"]
+    keys = rows(root["keys"])
+    width = len(fixed) + len(keys) * len(each)
+    if root["maxColumns"] is not None and width > root["maxColumns"]:
+        raise PlanParamsRefused(
+            f"a dynamic pivot of {len(keys)} keys answers {width} columns, more than the database's {root['maxColumns']}"
+        )
+    # the body answers its fixed columns first, and the keys' stand among them
+    n, at = len(fixed), root["perKeyAt"]
+    named = [(key[o["name"]], o["column"]["type"]) for key in keys for o in each]
+    return _by_name(fixed[:at] + named + fixed[at:], [r[:at] + r[n:] + r[at:n] for r in rows(root["body"], keys)])
+
+
+def _by_name(columns: list[tuple[str, str]], rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
+    read = [(name, _number(column_type)) for name, column_type in columns]
     return [
-        {name: v if number is None or v is None else number(v) for (name, number), v in zip(columns, row, strict=True)}
+        {name: v if number is None or v is None else number(v) for (name, number), v in zip(read, row, strict=True)}
         for row in rows
     ]
 

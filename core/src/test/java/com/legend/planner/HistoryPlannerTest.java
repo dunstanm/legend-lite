@@ -130,19 +130,20 @@ class HistoryPlannerTest {
         }
     }
 
-    /** Rows that say the dates they hold for: on DuckDB and on Postgres. */
+    /** Rows that say the dates they hold for: on DuckDB, Postgres and Snowflake. */
     @Test
     void whoKeepsBusinessDates() {
         String dated = "Ingest t::Trades Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal"
                 + " [ TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1], QTY: BigInt ) pk=[ ID ]; ]";
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
             for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
                 assertEquals(List.of(), problems(dated.replace("Delta", read), on));
             }
         }
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, true, List.of("t::D"), null)),
-                DeploymentPlanner.tables(model(dated, "t::Trades", "t::File")));
-        refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database");
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, true, List.of("t::D"), null)),
+                    DeploymentPlanner.tables(model(dated, "t::Trades", on)), on);
+        }
         refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
         assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());

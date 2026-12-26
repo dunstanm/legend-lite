@@ -3435,9 +3435,6 @@
     {
       "name": "changes that keep business dates: each is true from its day until the next one known, a correction of a day gone by splits what it falls in, and nothing is forgotten",
       "deployment": "feed::OfLots",
-      "notOn": [
-        "Snowflake"
-      ],
       "steps": [
         {
           "says": "a lot of the first of November",
@@ -3692,9 +3689,6 @@
     {
       "name": "files of a day, the day said by the delivery: an empty Monday, a full Tuesday, an empty Wednesday, and Tuesday's bytes again on Thursday, none with an id",
       "deployment": "feed::OfLots",
-      "notOn": [
-        "Snowflake"
-      ],
       "steps": [
         {
           "says": "an empty Monday",

@@ -166,13 +166,13 @@ abstract class HistoryBusinessDates {
     private void newsInAnyOrder(boolean joined, int seed) throws Exception {
         Random random = new Random(seed);
         String marks = "deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])";
-        for (int run = 0; run < 3; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 3); run++) {
             HistoryLoads.Project p = of(marks + " businessTemporalField=AS_OF" + (joined
                     ? " coalesceTimelineMode=CoalesceTimeline" : ""), POSITION, "");
             Said said = new Said();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 Map<String, Integer> news = new LinkedHashMap<>();
                 for (int i = 0; i < 1 + random.nextInt(5); i++) {
                     news.put((random.nextBoolean() ? "a," : "b,") + random.nextInt(joined ? 5 : 8), random.nextInt(joined ? 3 : 4));
@@ -226,6 +226,23 @@ abstract class HistoryBusinessDates {
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-01,1,N\nb,2026-11-03,2,N\n");
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-03,1,N\n");
         assertEquals(List.of("a,100,2026-11-01,on", "b,1,2026-11-01,on"), known(p));
+    }
+
+    /** Rows cleaned before they are read, the newest version of a day and one of each two alike, are put among those kept
+     *  as a file of them would be. */
+    @Test
+    void aCleanedFileLandsAsItsRowsDo() throws Exception {
+        HistoryLoads.Project p = of("businessTemporalField=AS_OF", "[ POSITION( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY:"
+                + " Int, V: BigInt[1] ) pk=[ ID ] preprocessors=[ TakeMaxVersionFieldRecord(versionField='V'),"
+                + " FilterOutExactDuplicateRecords ]; ]", "");
+        String header = "ID,AS_OF,QTY,V\n";
+        p.load(null, "POSITION", header + "a,2026-11-01,90,1\na,2026-11-01,100,2\na,2026-11-01,100,2\nb,2026-11-01,5,1\n");
+        assertEquals(List.of("a,100,2026-11-01,on", "b,5,2026-11-01,on"), known(p));
+        String late = header + "a,2026-11-10,110,1\na,2026-11-10,120,2\na,2026-11-20,150,1\na,2026-11-20,150,1\n";
+        p.load(null, "POSITION", late);
+        p.load(null, "POSITION", header + "a,2026-11-05,106,3\na,2026-11-05,105,2\n");
+        assertEquals(List.of("a,100,2026-11-01,2026-11-05", "a,106,2026-11-05,2026-11-10", "a,120,2026-11-10,2026-11-20",
+                "a,150,2026-11-20,on", "b,5,2026-11-01,on"), known(p));
     }
 
     /** A view that adds a dataset's incoming rows, by either name of them, has every row it ever brought. */
@@ -306,8 +323,8 @@ abstract class HistoryBusinessDates {
         p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
         p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
                 + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
-                + " batch_metadata i ON i.table_name = 'position' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
-                + " o ON o.table_name = 'position' AND o.table_batch_id = r.lake_out_id + 1");
+                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
+                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
         p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
         List<String> days = List.of("%2026-11-01", "%2026-11-12", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00", "%latest",
                 "%2026-10-01");
@@ -550,14 +567,14 @@ abstract class HistoryBusinessDates {
 
     private void filesOfDaysInAnyOrder(boolean joined, boolean parted, int seed) throws Exception {
         Random random = new Random(seed);
-        for (int run = 0; run < 2; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 2); run++) {
             HistoryLoads.Project p = of("", "Snapshot", "businessTemporalField=AS_OF"
                     + (joined ? "" : " coalesceTimelineMode=NonCoalesceTimeline"), PARTED.replace("PARTITION", parted
                             ? "ingestPartitionColumns=[ P ]" : ""), "");
             Days said = new Days();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 StringBuilder file = new StringBuilder("P,ID,AS_OF,QTY\n");
                 for (int i = 0; i < 1 + random.nextInt(2); i++) {
                     int day = random.nextInt(6);
@@ -626,7 +643,7 @@ abstract class HistoryBusinessDates {
         Map<String, List<String>> kept = new TreeMap<>();
         List<List<String>> was = new ArrayList<>();
         StringBuilder told = new StringBuilder();
-        for (int batch = 1; batch <= 8; batch++) {
+        for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
             StringBuilder file = new StringBuilder(written ? "P,ID,AS_OF,UNTIL,QTY\n" : "P,ID,AS_OF,QTY\n");
             if (!parted) {
                 kept.clear();

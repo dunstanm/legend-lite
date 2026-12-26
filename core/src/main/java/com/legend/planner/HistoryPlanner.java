@@ -776,7 +776,7 @@ public final class HistoryPlanner {
         }
 
         /** What it changes among the periods its table keeps. */
-        Timeline timeline() {
+        Timeline timeline(@Nullable SqlExpr earliest) {
             Change.Milestoned m = (Change.Milestoned) change;
             Dated dated = Objects.requireNonNull(m.dated());
             boolean asWritten = dated.holds().thru() != null;
@@ -786,7 +786,7 @@ public final class HistoryPlanner {
                 case EVERYTHING -> false;
             };
             return new Timeline(Batch.kept(this), name, Batch.read(Batch.temporary(staged, List.of()), "s"), own(), key(),
-                    dated.holds(), dated.day(), m.deletes(), keepsDays ? Batch.said(table) : null, dated.says(), scope(m));
+                    dated.holds(), dated.day(), m.deletes(), keepsDays ? Batch.said(table) : null, dated.says(), scope(m), earliest);
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
@@ -1419,7 +1419,7 @@ public final class HistoryPlanner {
          *  by {@link #keep}. */
         final Stream<SqlExpr.Case.When> empty(Landing l) {
             Dated dated = l.dated();
-            if (dated != null && dated.says() == Timeline.Says.DAYS && dated.day() == null && l.timeline().scope().isEmpty()) {
+            if (dated != null && dated.says() == Timeline.Says.DAYS && dated.day() == null && l.timeline(null).scope().isEmpty()) {
                 return Stream.of(new SqlExpr.Case.When(and(numbered(), not(new SqlExpr.Exists(select(staged(l), null, List.of(
                         one()))))), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_EMPTY, List.of(text(
                                 l.table().table()), text(dated.holds().from()))))));
@@ -1451,10 +1451,10 @@ public final class HistoryPlanner {
                     SqlExpr.Call.of(SqlFn.TIMES, has, new SqlExpr.IntLit(m.keeps())));
             // a file of a day is asked of what is known of its day; any other, of all there is now
             Dated dated = l.dated();
-            SqlSource left = dated != null && dated.says() == Timeline.Says.EVERYTHING ? l.timeline().periodsOfTheFile(null)
+            SqlSource left = dated != null && dated.says() == Timeline.Says.EVERYTHING ? timeline(l).periodsOfTheFile(null)
                     : staged(l);
             SqlSource kept = dated != null && dated.says() == Timeline.Says.DAYS
-                    ? tally("k", l.timeline().holding(), null, List.of(counted("n")))
+                    ? tally("k", timeline(l).holding(), null, List.of(counted("n")))
                     : tally("k", read(kept(l), "t"), inScope(l, m, openBefore(l)), List.of(counted("n")));
             ask(select(cross(tally("c", left, null, List.of(counted("n"))), kept), numbered(), List.of(value("refused", SqlType.Scalar.VARCHAR,
                             new SqlExpr.Case(List.of(new SqlExpr.Case.When(small, SqlExpr.Call.of(SqlFn.ERROR,
@@ -1480,7 +1480,7 @@ public final class HistoryPlanner {
             Stream<SqlExpr.Case.When> anotherWay = l.dated() == null ? Stream.of() : Stream.of(new SqlExpr.Case.When(
                     new SqlExpr.Exists(select(read(metadata, "m"), and(is("table_name", l.name()), not(EqSame.ofThePlansOwn(
                             SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", PERIODS), text("")), text(
-                                    l.timeline().way())))), List.of(one()))), SqlExpr.Call.of(SqlFn.ERROR,
+                                    l.timeline(null).way())))), List.of(one()))), SqlExpr.Call.of(SqlFn.ERROR,
                                             new SqlExpr.RaiseText(RaiseKind.PERIODS_LANDED_OTHERWISE, List.of(text(
                                                     l.table().table()))))));
             return Stream.concat(Stream.of(new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
@@ -1522,6 +1522,63 @@ public final class HistoryPlanner {
          *  other datasets. */
         final SqlExpr named() {
             return landings.stream().map(l -> is("table_name", l.name())).reduce(Batch::or).orElseThrow();
+        }
+
+        /** The table of the session's own that what {@code l} changes is worked out in. */
+        static SqlDdl.CreateTable changed(Landing l) {
+            return l.timeline(null).changed(l.staged() + "_changes");
+        }
+
+        /** The date {@code l}'s file begins at, where the batch holds it; null where each statement asks the file. */
+        @Nullable SqlExpr earliest(Landing l) {
+            return null;
+        }
+
+        private Timeline timeline(Landing l) {
+            return l.timeline(earliest(l));
+        }
+
+        /** {@code temporary}, a table of the session's own, has just been filled. */
+        void filled(SqlDdl.CreateTable temporary) {
+        }
+
+        /** {@code l}'s periods put among those its table keeps: what changes is worked out once, into {@code changed}, and
+         *  then closed, added and counted. */
+        final void time(Landing l, SqlDdl.CreateTable changed) {
+            Timeline timeline = timeline(l);
+            boolean asWritten = timeline.holds().thru() != null;
+            if (asWritten) {
+                refuse(List.of(new SqlExpr.Case.When(timeline.backwards(), raised(RaiseKind.FILE_PERIOD_BACKWARDS, l))));
+            }
+            write(timeline.changes(changed, numbered()));
+            filled(changed);
+            write(timeline.close(changed, before()));
+            write(timeline.add(beside(read(changed, "c")), number()));
+            if (asWritten && timeline.holds().checked()) {
+                refuse(List.of(new SqlExpr.Case.When(timeline.overlap(changed), raised(RaiseKind.FILE_PERIODS_OVERLAP, l))));
+            }
+            SqlDml says = timeline.says(this::beside, number());
+            if (says != null) {
+                write(says);
+            }
+            record(l);
+        }
+
+        private static SqlExpr raised(RaiseKind why, Landing l) {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(why, List.of(text(l.delivered().name()), text(
+                    l.key().stream().map(SqlDdl.Column::name).collect(Collectors.joining(", "))))));
+        }
+
+        /** What this batch did to {@code l}'s periods: one added where none was, one put in the place of another, and one that
+         *  is gone. */
+        final Counts ofPeriods(Landing l) {
+            SqlExpr adds = Timeline.adds("c");
+            SqlExpr closes = Timeline.closes("c");
+            SqlSource did = tally("k", read(changed(l), "c"), null, List.of(counted("added",
+                    oneWhere(and(adds, not(closes)))), counted("again", oneWhere(and(adds, closes))), counted("gone", oneWhere(
+                            and(closes, not(adds))))));
+            return new Counts(cross(tally("c", staged(l), null, List.of(counted("n"))), did), inner("c", "n"), inner("k",
+                    "added"), inner("k", "again"), inner("k", "gone"));
         }
 
         /** {@code l}'s rows put with those its table keeps, where the batch has read them beside it. */
@@ -1699,7 +1756,7 @@ public final class HistoryPlanner {
                     not(open()));
             SqlExpr readOtherwise = and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m)))));
             Stream<SqlSelect> itsRows = m.dated() == null ? changed(l, m, or(added, ended)) : Stream.of(select(last(l),
-                    l.timeline().saysOtherwise(), List.of(one())));
+                    timeline(l).saysOtherwise(), List.of(one())));
             return Stream.concat(itsRows, Stream.of(select(last(l), readOtherwise, List.of(one()))))
                     .map(q -> new SqlExpr.Case.When(new SqlExpr.Exists(q), SqlExpr.Call.of(SqlFn.ERROR,
                             new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table()))))));
@@ -1798,7 +1855,7 @@ public final class HistoryPlanner {
             }
             List<SqlExpr> more = new ArrayList<>(List.of(text(INGEST), text(ingest), text(DATASET), text(l.table().table())));
             if (l.dated() != null) {
-                more.addAll(List.of(text(PERIODS), text(l.timeline().way())));
+                more.addAll(List.of(text(PERIODS), text(l.timeline(null).way())));
             }
             BatchDocument document = asked.document();
             if (document != null) {
@@ -2178,7 +2235,7 @@ public final class HistoryPlanner {
             }
             makeWhereMissing(lock);
             makeWhereMissing(metadata);
-            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline().said()).filter(Objects::nonNull).findFirst()
+            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull).findFirst()
                     .ifPresent(this::makeWhereMissing);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
@@ -2317,36 +2374,18 @@ public final class HistoryPlanner {
             }
         }
 
-        /** {@code l}'s periods put among those its table keeps: what changes is worked out once, and then closed, added and
-         *  counted. */
+        /** {@code l}'s periods put among those its table keeps, what changes in a table of the session's own. */
         private void time(Landing l) {
-            Timeline timeline = l.timeline();
-            boolean asWritten = timeline.holds().thru() != null;
-            if (asWritten) {
-                refuse(List.of(new SqlExpr.Case.When(timeline.backwards(), raised(RaiseKind.FILE_PERIOD_BACKWARDS, l))));
-            }
-            SqlDdl.CreateTable changed = timeline.changed(l.staged() + "_changes");
+            SqlDdl.CreateTable changed = changed(l);
             settle(l.staged());
             make(changed);
-            write(timeline.changes(changed, numbered()));
-            settle(changed.table());
-            write(timeline.close(changed, before()));
-            SqlSource changes = read(changed, "c");
-            write(timeline.add(beside(changes), number()));
-            if (asWritten && timeline.holds().checked()) {
-                refuse(List.of(new SqlExpr.Case.When(timeline.overlap(changed), raised(RaiseKind.FILE_PERIODS_OVERLAP, l))));
-            }
-            SqlDml says = timeline.says(this::beside, number());
-            if (says != null) {
-                write(says);
-            }
-            record(l);
+            time(l, changed);
             drop(changed.table());
         }
 
-        private static SqlExpr raised(RaiseKind why, Landing l) {
-            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(why, List.of(text(l.delivered().name()), text(
-                    l.key().stream().map(SqlDdl.Column::name).collect(Collectors.joining(", "))))));
+        @Override
+        void filled(SqlDdl.CreateTable temporary) {
+            settle(temporary.table());
         }
 
         /** {@code temporary}, just filled, told to the database where it does not count such a table's rows by itself. */
@@ -2406,14 +2445,7 @@ public final class HistoryPlanner {
             if (l.dated() == null) {
                 return before(l);
             }
-            // a period added where none was, one put in the place of another, and one that is gone
-            SqlExpr adds = Timeline.adds("c");
-            SqlExpr closes = Timeline.closes("c");
-            SqlSource did = tally("k", read(temporary(l.staged() + "_changes", List.of()), "c"), null, List.of(counted("added",
-                    oneWhere(and(adds, not(closes)))), counted("again", oneWhere(and(adds, closes))), counted("gone", oneWhere(
-                            and(closes, not(adds))))));
-            return new Counts(cross(tally("c", staged(l), null, List.of(counted("n"))), did), inner("c", "n"), inner("k",
-                    "added"), inner("k", "again"), inner("k", "gone"));
+            return ofPeriods(l);
         }
 
         private void ddl(SqlDdl statement) {
@@ -2524,6 +2556,8 @@ public final class HistoryPlanner {
                         }
                     });
                     asked = gathered();
+                    landings.stream().filter(l -> earliest(l) != null).forEach(l -> held.add(new LandingInOneText.Act.Held(
+                            began(l), l.timeline(null).begins(l.cleaning().ofRows() ? arrived(l) : staged(l)))));
                 }
                 case Asked.Refresh r -> {
                     // a table of another ingest, in the schema that ingest's first batch would make
@@ -2588,6 +2622,8 @@ public final class HistoryPlanner {
         /** Lite's own record of batches and each landing's table, made where it is missing. */
         private void makeTables() {
             acts.add(new LandingInOneText.Act.Own(metadata));
+            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull).findFirst()
+                    .ifPresent(this::make);
             landings.forEach(l -> acts.add(new LandingInOneText.Act.Kept(kept(l), l.laid(),
                     l.change() instanceof Change.Append ? null : l.open())));
         }
@@ -2627,11 +2663,29 @@ public final class HistoryPlanner {
                     refuse(twice(l).toList());
                 }
             }
+            if (l.dated() != null) {
+                make(changed(l));
+            }
+        }
+
+        /** {@inheritDoc} Its value: the database then leaves alone what ends before it, which it cannot tell of a query's. */
+        @Override
+        @Nullable SqlExpr earliest(Landing l) {
+            return l.dated() == null || l.day() != null || !(l.from() instanceof Source.Delivered) ? null : began(l);
+        }
+
+        private static SqlExpr.PlanParam began(Landing l) {
+            return new SqlExpr.PlanParam(l.staged() + "_from", SqlExpr.PlanParam.ValueType.OTHER, true, new TypeFact.Typed(
+                    SqlType.Scalar.TIMESTAMP, true), null);
         }
 
         /** {@code l}'s rows of this batch put with those its table keeps: a view's as its function gives them now, after
          *  the views it reads have landed. */
         private void land(Landing l) {
+            if (l.dated() != null) {
+                time(l, changed(l));
+                return;
+            }
             if (landing.countsBefore()) {
                 record(l);
                 merge(l);
@@ -2759,6 +2813,9 @@ public final class HistoryPlanner {
          *  on each it ended; or before it, where its database says so ({@link LandingInOneText#countsBefore}). */
         @Override
         Counts counts(Landing l) {
+            if (l.dated() != null) {
+                return ofPeriods(l);
+            }
             if (landing.countsBefore()) {
                 return before(l);
             }
