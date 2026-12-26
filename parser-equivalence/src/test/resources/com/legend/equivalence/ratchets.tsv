@@ -627,7 +627,7 @@ own_corpus.matched:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java
 
 own_corpus.matched:src/test/java/com/legend/planner/DateTimeFractionTest.java	4
 
-own_corpus.matched:src/test/java/com/legend/planner/DatedClassTest.java	5
+own_corpus.matched:src/test/java/com/legend/planner/DatedClassTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	12
 
@@ -816,6 +816,8 @@ own_corpus.matched:src/test/java/com/legend/sql/dialect/H2SplitPartTest.java	3
 own_corpus.matched:src/test/java/com/legend/sql/dialect/HostOperationsTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/MongoDbDialectTest.java	4
+
+own_corpus.matched:src/test/java/com/legend/sql/dialect/NamedValuesTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/PostgresCatalogTest.java	2
 

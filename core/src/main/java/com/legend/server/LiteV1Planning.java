@@ -132,11 +132,11 @@ public final class LiteV1Planning {
 
     /** {@code query/plan}: {@code {plan}}, lite's plan of the query on {@code runtime} -- data: its SQL, its parameters'
      *  slots and its columns ({@code PlanJson}) -- planned by {@code plans}, the plan the binding's run runs (the
-     *  server's {@code query/run} its project plan). */
+     *  server's {@code query/run} its project plan), as a host that runs it itself takes it ({@code planner.HostPlans}). */
     public static String queryPlan(com.legend.compiler.element.ModelContext ctx,
             com.legend.protocol.spec.LambdaFunction query, String runtime, LiteV1Api.Plans plans) {
-        return "{\"plan\":" + com.legend.executionplan.PlanJson.write(
-                plans.plan(com.legend.Compiler.query(ctx, query), runtime)) + "}";
+        return "{\"plan\":" + com.legend.executionplan.PlanJson.write(com.legend.planner.HostPlans.of(
+                plans.plan(com.legend.Compiler.query(ctx, query), runtime))) + "}";
     }
 
     /** {@code deployment/plan}: {@code {plan, next}}, the plan that does {@code command} on {@code deployment}, the one the

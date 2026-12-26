@@ -939,14 +939,18 @@ final class TemporalFrame {
                         ? col.apply(sv, outerCol) : unwrapToOne(literal);
         ExprType boolT = new ExprType(Type.Primitive.BOOLEAN,
                 Multiplicity.Bounded.ONE);
-        TypedSpec bd = dexpr.apply(bCol, dates.get(1));
-        TypedSpec win = windowPair(col.apply(tv, ms.business().from()), col.apply(tv, ms.business().thru()), bd,
-                ms.business().thruIsInclusive(), boolT);
+        TypedSpec win = bCol == null && unwrapToOne(dates.get(1)) instanceof TypedCLatestDate
+                ? withNoEnd(col.apply(tv, ms.business().thru()), ms.business().infinityDate(), java.util.Objects.requireNonNull(rt),
+                        target.classFqn(), boolT)
+                : windowPair(col.apply(tv, ms.business().from()), col.apply(tv, ms.business().thru()), dexpr.apply(bCol,
+                        dates.get(1)), ms.business().thruIsInclusive(), boolT);
         var processing = known ? null : ms.processing();
         if (processing != null) {
-            win = cmpCall("meta::pure::functions::boolean::and", windowPair(col.apply(tv, processing.in()),
-                    col.apply(tv, processing.out()), dexpr.apply(pCol, dates.get(0)), processing.outIsInclusive(), boolT),
-                    win, boolT);
+            win = cmpCall("meta::pure::functions::boolean::and", pCol == null && unwrapToOne(dates.get(0))
+                    instanceof TypedCLatestDate ? withNoEnd(col.apply(tv, processing.out()), processing.infinityDate(),
+                            java.util.Objects.requireNonNull(rt), target.classFqn(), boolT) : windowPair(col.apply(tv,
+                                    processing.in()), col.apply(tv, processing.out()), dexpr.apply(pCol, dates.get(0)),
+                                    processing.outIsInclusive(), boolT), win, boolT);
         }
         TypedSpec merged = cmpCall("meta::pure::functions::boolean::and",
                 cond.body().get(cond.body().size() - 1), win, boolT);
@@ -969,6 +973,21 @@ final class TemporalFrame {
             }
         }
         return r;
+    }
+
+    /** {@code %latest}: the row whose end {@code thru} is the date its {@code table} writes for none. */
+    private TypedSpec withNoEnd(TypedSpec thru, @com.legend.base.Nullable String infinity, TypedTableReference table,
+            String classFqn, ExprType boolT) {
+        if (infinity == null) {
+            // engine: getInfinityDate asserts the declaration; a constant of ours would answer no rows for a table
+            // milestoned with another
+            throw new MappingResolutionException("%latest usage for temporal fetch of '" + classFqn + "' requires table '"
+                    + table.table() + "' to specify a milestoning 'INFINITY_DATE'", classFqn);
+        }
+        // written both ways in the corpus, %9999-12-31 and 9999-12-31
+        return cmpCall("meta::pure::functions::boolean::equal", thru, new TypedCDate(PureDateLiteral.parse(
+                infinity.startsWith("%") ? infinity.substring(1) : infinity), new ExprType(Type.Primitive.DATE_TIME,
+                        Multiplicity.Bounded.ONE)), boolT);
     }
 
     /** {@code from <= d AND thru > d} (inclusive flips the pair). */
@@ -1665,34 +1684,8 @@ final class TemporalFrame {
             cond = cmpCall("meta::pure::functions::boolean::equal",
                     col.apply(snapCol), snapDate, boolT);
         } else if (date instanceof TypedCLatestDate) {
-            if (infinity == null) {
-                // engine: getInfinityDate ASSERTS the declaration — a
-                // defaulted constant would silently return zero rows for
-                // any table milestoned with a different infinity date
-                throw new MappingResolutionException("%latest usage for"
-                        + " temporal fetch of '" + classFqn + "' requires"
-                        + " table '" + java.util.Objects.requireNonNull(root).table() + "' to specify a"
-                        + " milestoning 'INFINITY_DATE'", classFqn);
-            }
-            ExprType dt =
-                    new ExprType(
-                            Type.Primitive.DATE_TIME,
-                            Multiplicity.Bounded.ONE);
-            cond = cmpCall("meta::pure::functions::boolean::equal",
-                    col.apply(java.util.Objects.requireNonNull(thruCol, "thruCol")),
-                    new TypedCDate(
-                            PureDateLiteral.parse(
-                                    // INFINITY_DATE reaches here in both
-                                    // corpus spellings (%-prefixed pure
-                                    // literal and bare ISO); tolerated at
-                                    // THE one consumption site (audit 23
-                                    // #75 — parser normalization would
-                                    // churn the model record for no
-                                    // second consumer)
-                                    infinity.startsWith("%")
-                                            ? infinity.substring(1) : infinity),
-                            dt),
-                    boolT);
+            cond = withNoEnd(col.apply(java.util.Objects.requireNonNull(thruCol, "thruCol")), infinity,
+                    java.util.Objects.requireNonNull(root), classFqn, boolT);
         } else if (inclusive) {
             // THRU/OUT_IS_INCLUSIVE=true: engine flips both boundary
             // operators — from < d AND thru >= d
