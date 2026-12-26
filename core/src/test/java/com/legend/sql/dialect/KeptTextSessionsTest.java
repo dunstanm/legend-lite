@@ -51,7 +51,11 @@ class KeptTextSessionsTest {
             DatabaseType.DuckDB, Map.of("SET TimeZone='UTC'", "today and now are written by their own forms; every other"
                     + " function is written over a date or a time that holds no zone, and an instant is refused"),
             DatabaseType.Postgres, Map.of("SET TimeZone='UTC'", "today is written by its own form and now names UTC; every"
-                    + " other function is written over a date or a time that holds no zone, and an instant is refused"),
+                            + " other function is written over a date or a time that holds no zone, and an instant is refused",
+                    "SET DateStyle='ISO'", "a date's and a date-time's text are written by a format in the text, to_char; a"
+                            + " text read as a date is refused",
+                    "SET extra_float_digits=3", "a double's text is that of a NUMERIC made of it, which no setting"
+                            + " changes; its text in every digit is no form a text may hold, refused by name"),
             DatabaseType.Snowflake, Map.ofEntries(
                     Map.entry("TIMEZONE = 'UTC'", "today and now are written by their own forms; every other function is"
                             + " written over a date or a time that holds no zone, and an instant is refused"),
@@ -85,7 +89,9 @@ class KeptTextSessionsTest {
     void whatASessionOfLitesSetsIsWrittenWithHowAKeptTextDoesWithoutIt() {
         deploying().forEach((type, dialect) -> {
             List<String> set = new ArrayList<>();
-            for (String statement : dialect.sessionSetup()) {
+            List<String> statements = new ArrayList<>(dialect.sessionSetup());
+            statements.addAll(dialect.landingSessionSetup());
+            for (String statement : statements) {
                 String settings = statement.startsWith("ALTER SESSION SET ") ? statement.substring("ALTER SESSION SET ".length())
                         : statement;
                 set.addAll(List.of(settings.split(", ")));

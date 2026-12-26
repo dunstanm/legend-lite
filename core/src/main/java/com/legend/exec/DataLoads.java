@@ -4,6 +4,7 @@
 package com.legend.exec;
 
 import com.legend.error.DataError;
+import com.legend.executionplan.CsvAsWritten;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 
@@ -74,13 +75,12 @@ final class DataLoads {
         }
     }
 
-    /** The bytes {@code file} loads, within its size limit: the model's own text from its load's bundle
-     *  ({@code content}), any other file's through {@code stores}, refused once the last of them has been read unless
-     *  their size and SHA-256 are the reference's (the design's P6: the plan loads what it was planned against, on
-     *  every machine), and where a line a CSV file leaves out at its top, or its escape character, would be read by one
-     *  database otherwise than by another. */
+    /** The bytes {@code file} loads into {@code database}, within its size limit: the model's own text from its load's
+     *  bundle ({@code content}), any other file's through {@code stores}, refused once the last of them has been read
+     *  unless their size and SHA-256 are the reference's (the design's P6: the plan loads what it was planned against, on
+     *  every machine), and at a line that database would read as another ({@link CsvAsWritten#readBy}). */
     static InputStream bytes(com.legend.executionplan.ExecutionPlan.LoadStep.File file,
-            java.util.Map<String, String> content, DataStores stores) {
+            com.legend.executionplan.DatabaseType database, java.util.Map<String, String> content, DataStores stores) {
         DataRef ref = file.ref();
         // the bundle's text: checked against its digest where a plan is read (PlanJson.read), or the planner's own
         InputStream bytes = ref.namespace() == DataRef.Namespace.CONTENT
@@ -96,7 +96,7 @@ final class DataLoads {
             // the edge's
             throw DataError.fileTooLarge(e.path(), e.bytes(), e.characters(), e.limitMegabytes(), e);
         }
-        return ref.format() instanceof DataRef.Csv csv ? CsvAsWritten.escapes(ref.name(), csv, bytes) : bytes;
+        return CsvAsWritten.readBy(database, ref.name(), ref.format(), bytes);
     }
 
     private static InputStream opened(DataRef ref, DataStores stores) {

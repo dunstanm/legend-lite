@@ -27,8 +27,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The server runs on THIS JVM's Java as its child, from its main class (its start script passes a flag Java 25
  * removed), with the JVM options its build ships for Java 25. Its certificate is made here by the JDK's own
- * {@code keytool} (a self-signed key pair for {@code localhost} and {@code 127.0.0.1}) and written as the PEM files the
- * server reads; a browser told to accept it is the test's. With {@code --identity=<a directory>}
+ * {@code keytool} (a self-signed key pair for {@code localhost} and {@code 127.0.0.1}, or for the names
+ * {@code --names} gives) and written as the PEM files the server reads; a browser told to accept it is the test's. With
+ * {@code --identity=<a directory>}
  * it serves that directory's {@code cert.pem} and {@code key.pem} instead: a hand tool's, made by mkcert and signed by
  * its local CA, so a browser on a machine that trusts that CA asks nothing (the user, 2026-10-26; the trading desk's
  * hand tool, which lands with phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, makes it). Its Groovy console is
@@ -79,29 +80,32 @@ public final class EmbeddedDeephaven implements AutoCloseable {
 
     /**
      * What a run asks of its server, every default here: the application it runs ({@code --app}), its update cycle
-     * ({@code --cycle-ms}), its heap ({@code --heap}), a TLS identity to serve ({@code --identity}) and the server's
-     * own extra flags ({@code --server-flags}); {@code app} and {@code identity} are null when not given.
+     * ({@code --cycle-ms}), its heap ({@code --heap}), a TLS identity to serve ({@code --identity}), the names its own
+     * certificate is issued to where it is given none ({@code --names}, keytool's: {@code dns:...,ip:...}) and the
+     * server's own extra flags ({@code --server-flags}); {@code app} and {@code identity} are null when not given.
      */
     public record Options(String app, int cycleMs, String heap,
-            String identity, String serverFlags) {
+            String identity, String names, String serverFlags) {
 
         /** A test's server: no application, a 100 ms cycle (the server's default is a second), a 1g heap. */
-        public static final Options DEFAULT = new Options(null, 100, "1g", null, "");
+        public static final Options DEFAULT = new Options(null, 100, "1g", null, "dns:localhost,ip:127.0.0.1", "");
 
         public Options {
             java.util.Objects.requireNonNull(heap, "a heap");
+            java.util.Objects.requireNonNull(names, "the certificate's names");
             java.util.Objects.requireNonNull(serverFlags, "the server's flags");
             if (cycleMs <= 0) {
                 throw new IllegalArgumentException("--cycle-ms must be positive, not " + cycleMs);
             }
         }
 
-        /** The program's arguments, each {@code --name=value}; an argument not one of the five is refused by name. */
+        /** The program's arguments, each {@code --name=value}; an argument not one of the six is refused by name. */
         public static Options parse(String... args) {
             String app = DEFAULT.app();
             int cycleMs = DEFAULT.cycleMs();
             String heap = DEFAULT.heap();
             String identity = DEFAULT.identity();
+            String names = DEFAULT.names();
             String serverFlags = DEFAULT.serverFlags();
             java.util.Set<String> seen = new java.util.HashSet<>();
             for (String arg : args) {
@@ -125,12 +129,13 @@ public final class EmbeddedDeephaven implements AutoCloseable {
                     }
                     case "heap" -> heap = value;
                     case "identity" -> identity = value;
+                    case "names" -> names = value;
                     case "server-flags" -> serverFlags = value.trim();
                     default -> throw new IllegalArgumentException("an argument the Deephaven fixture does not know: --"
-                            + name + " (it takes --app, --cycle-ms, --heap, --identity and --server-flags)");
+                            + name + " (it takes --app, --cycle-ms, --heap, --identity, --names and --server-flags)");
                 }
             }
-            return new Options(app, cycleMs, heap, identity, serverFlags);
+            return new Options(app, cycleMs, heap, identity, names, serverFlags);
         }
     }
 
@@ -172,7 +177,7 @@ public final class EmbeddedDeephaven implements AutoCloseable {
             }
             String identity = options.identity();
             if (identity == null) {
-                certificate(data);
+                certificate(data, options.names());
             } else {
                 given(Path.of(identity), data);
             }
@@ -260,14 +265,14 @@ public final class EmbeddedDeephaven implements AutoCloseable {
         throw new IllegalStateException("the Deephaven server did not start in 180 s:\n" + tail(read(log)));
     }
 
-    /** A self-signed key pair for localhost and 127.0.0.1, made by the JDK's keytool, written as cert.pem and key.pem. */
-    private static void certificate(Path data) throws IOException {
+    /** A self-signed key pair issued to {@code names}, made by the JDK's keytool, written as cert.pem and key.pem. */
+    private static void certificate(Path data, String names) throws IOException {
         Path store = data.resolve("identity.p12");
         String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
         String password = "deephaven-test";
         ProcessBuilder pb = new ProcessBuilder(keytool, "-genkeypair", "-alias", "deephaven", "-keyalg", "RSA",
                 "-keysize", "2048", "-validity", "2", "-dname", "CN=localhost",
-                "-ext", "san=dns:localhost,ip:127.0.0.1", "-keystore", store.toString(), "-storetype", "PKCS12",
+                "-ext", "san=" + names, "-keystore", store.toString(), "-storetype", "PKCS12",
                 "-storepass", password, "-keypass", password).redirectErrorStream(true);
         pb.environment().remove("JAVA_TOOL_OPTIONS");
         Process p = pb.start();

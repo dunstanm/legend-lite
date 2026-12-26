@@ -1,14 +1,16 @@
 // THE DOOR TO A DEPLOYMENT'S COMMANDS IN A PAGE (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a load, a
 // refresh or a deploy asked of the planner outside any run, then its plan run on the page's own DuckDB, the files a load
-// delivers from the page's memory. The plan holds all the SQL; this hands it a connection and its files.
+// delivers from the page's memory; then each command that follows it, the same way. The plan holds all the SQL; this
+// hands it a connection and its files.
 
 import type { DuckDbEngine } from '../duckdb.ts';
 import type { FileSink } from '../model-data.ts';
 import { runPlanRows, sha256Hex, type PlanRows } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
-import type { DeploymentSource } from '../planner-sources.ts';
+import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
 import type { DeploymentCommand } from '../requests.ts';
 import { inRun } from '../run-frame.ts';
+import { commandRun, type RunAnswer } from './command-run.ts';
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
 type Handed = Extract<Load['files'][number], { readonly name: string }>;
@@ -46,17 +48,20 @@ export async function heldFile(file: PageFile): Promise<HeldFile> {
   return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB: all of it, or none. */
-export async function commandInTab(on: PageDuckDb, planner: DeploymentSource, model: string, deployment: string,
-  command: PageCommand): Promise<CommandAnswer> {
-  if (!('load' in command)) return runInTab(on, await planner.deploymentPlan(model, deployment, command), []);
-  const files = await Promise.all(command.load.files.map(heldFile));
+/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
+ *  what follows it, each command the same way. */
+export async function commandInTab(on: PageDuckDb, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
+  command: PageCommand): Promise<RunAnswer<CommandAnswer>> {
+  const files = 'load' in command ? await Promise.all(command.load.files.map(heldFile)) : [];
   const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
-  return runInTab(on, await planner.deploymentPlan(model, deployment, { load: { ...command.load, files: said } }), files);
+  return commandRun(planner, model, deployment, 'load' in command ? { load: { ...command.load, files: said } } : command,
+    // what follows a load is no load: it is handed no file
+    (plan, its) => runInTab(on, planner, plan, 'load' in its ? files : []));
 }
 
-/** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256. */
-export async function runInTab(on: PageDuckDb, plan: PlanText, files: readonly HeldFile[]): Promise<CommandAnswer> {
+/** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256, its lines checked
+ *  by `check`. */
+export async function runInTab(on: PageDuckDb, check: FileLinesCheck, plan: PlanText, files: readonly HeldFile[]): Promise<CommandAnswer> {
   return inRun("a deployment's command", async () => {
     // each under a name of this run's own: DuckDB reads a name as a pattern, and two runs may load one file at once
     const registered = new Map(files.map((f) => [f.digest, { at: `load-${globalThis.crypto.randomUUID()}`, bytes: f.bytes }]));
@@ -70,7 +75,10 @@ export async function runInTab(on: PageDuckDb, plan: PlanText, files: readonly H
           const { columns, rowCount } = await held.table(sql, sites);
           return Array.from({ length: rowCount }, (_, r) => columns.map((c) => c.values[r]));
         },
-      }, { files: { located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)) } }));
+      }, { files: {
+        located: async (ref) => registered.get(ref.digest)?.at ?? anotherFile(ref, files.find((f) => f.name === ref.name)),
+        lines: (ref) => check.fileLines(on.engine.databaseType, ref, registered.get(ref.digest)!.bytes),
+      } }));
       if (answered === undefined) throw new Error("a deployment's command answers rows, and this plan answered none");
       return { ...answered, kept: IN_THIS_TAB };
     } finally {

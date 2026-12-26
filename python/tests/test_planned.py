@@ -513,7 +513,9 @@ class TheAuthoredDoorIsNotPythonsTest(unittest.TestCase):
         self.assertRegex(said["error"], "Studio's SQL playground alone")
         self.assertNotIn("authored", _planner.KINDS)
         self.assertFalse(library().exports("lite_authored"), "the native library exports no authored door")
-        _headless.check_interface([*_planner.KINDS, "authored"], library())
+        # and a page's file, which the page's own module checks (Python's runner asks the library by its path)
+        self.assertEqual(set(_planner.REFUSED), {"authored", "fileLines"})
+        _headless.check_interface([*_planner.KINDS, *_planner.REFUSED], library())
         with self.assertRaises(_headless.InterfaceMismatch):
             _headless.check_interface([*_planner.KINDS], library())
 

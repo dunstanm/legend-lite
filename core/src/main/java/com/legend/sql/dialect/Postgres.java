@@ -230,6 +230,12 @@ public class Postgres extends AnsiSqlRenderer {
         return List.of("SET TimeZone='UTC'");
     }
 
+    /** {@inheritDoc} A date as ISO writes it, and a double in every digit it has. */
+    @Override
+    public List<String> landingSessionSetup() {
+        return List.of("SET DateStyle='ISO'", "SET extra_float_digits=3");
+    }
+
     /** Postgres DDL is transactional: an effect segment is one transaction, so a
      * failing statement applies nothing (DuckDB's form). */
     @Override

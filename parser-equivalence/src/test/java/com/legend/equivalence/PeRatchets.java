@@ -225,6 +225,14 @@ public final class PeRatchets {
                     + " text of a second connection to that database, a piece of a string the test ends with each"
                     + " case's own settings, which no parser reads alone; the runtime the test reads by is counted with"
                     + " the matched",
+            "own_corpus.rejected:src/test/java/com/legend/planner/AutoTriggerTest.java 0 -> 1, a new test file (2026-12-25,"
+                    + " the trigger, step 3 of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by"
+                    + " the user 2026-12-24): its one model, a template whose ingests of views and whose deployment's list"
+                    + " are each a %s a test fills; lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/server/CommandRunTest.java 0 -> 1, a new test file (2026-12-25,"
+                    + " the same step): its one model, a template whose view's function, further ingests and database file"
+                    + " are each a %s the test fills; the same declared grammar",
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
@@ -271,6 +279,12 @@ public final class PeRatchets {
                     + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
                     + " in both files, and the sweep counts it in the first",
+            "own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java 6 -> 9 (2026-12-25, step 4"
+                    + " (f) of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user"
+                    + " 2026-12-24): its model of the materialized views a Deephaven server's plan makes, its three"
+                    + " sections each lite's own declared grammar (###Lakehouse ingests and a Deployment, a database"
+                    + " that includes them, a runtime over it), which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 2 -> 3 (2026-12-25, step 4"
                     + " (e) of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user"
                     + " 2026-12-24): its model of materialized views deployed on a live target, ###Lakehouse ingests"

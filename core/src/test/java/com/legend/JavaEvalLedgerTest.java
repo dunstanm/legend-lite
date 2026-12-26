@@ -574,13 +574,10 @@ class JavaEvalLedgerTest {
                     // a file's bytes are cut between two rows, for a database that reads many files at once -- line ends
                     // counted outside quotes; no value is read
                     "CsvParts.java",
-                    // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): a CSV file's bytes
-                    // as they pass, unchanged, refused where one database's reader would take them for other rows than
-                    // another's -- a line left out at the top that does not end where every reader ends it, an
-                    // escape character before any character but the quote or itself, a quote written twice beside one,
-                    // and what Postgres alone drops, which its driver's class checked until now; no value is read,
-                    // converted or compared
-                    "CsvAsWritten.java",
+                    // (CsvAsWritten.java, a CSV file's bytes as they pass, unchanged, refused where one database's reader
+                    // would take them for other rows than another's: moved 2026-12-25 to executionplan, unchanged but for
+                    // its one way in, so that a page's and Python's runner make the same check -- step 7 of
+                    // docs/designs/2026-12-25-load-and-refresh-from-anywhere.md; no value is read, converted or compared)
                     // a live source's admission (L6a, 2026-11-10, the user's ruling: a file: source is a pointer):
                     // the run's configured directories, a location's real path compared with them and its path
                     // handed to the binding, or the source refused by name; no value is computed and no session
@@ -887,6 +884,10 @@ class JavaEvalLedgerTest {
                     // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
                     // planner -- names and file digests in, no row and no value
                     "DeploymentCommand.java",
+                    // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what
+                    // a load or a refresh goes on to, the marked ingests in the order of what their views read -- model
+                    // text in, names out, no row and no value: whether one is behind is its own refresh's to find
+                    "AutoTrigger.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
@@ -1502,6 +1503,10 @@ class JavaEvalLedgerTest {
                             // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
                             // value computed
                             "RefreshCommand.java",
+                            // 2026-12-25, step 3 of the same page, the trigger: a load or a refresh run to its end, the
+                            // commands that follow it handed to Execution.command one after another, and which failed
+                            // kept by name -- no session, no JDBC, no value computed
+                            "CommandRun.java",
                             // 2026-12-25, lite's API's deployment/plan
                             // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): the command
                             // of its request read, each file by the name, size and digest its caller says -- no file
