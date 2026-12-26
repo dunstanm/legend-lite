@@ -8,6 +8,8 @@ other database is refused by name.
     ll.run_query(model, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres",
                  opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
     ll.run_query(model, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres", server=lite)
+    ll.run_query(model, "{least: Integer[1]|#I{trades::Trades.TRADE}#->filter(t|$t.QTY >= $least)}", "trades::OnPostgres",
+                 {"least": 100}, server=lite)
 
 Given lite's server (server.py), it is planned and run there instead, on any database the server reaches.
 """
@@ -19,6 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 from . import compiler
+from ._params import Given, plain
 from ._plans import PlanParamsRefused
 from ._runs import LoadRefused, constant_rows, run_rows
 from ._sessions import one_road, session
@@ -29,6 +32,7 @@ def run_query(
     model: str,
     query: str | compiler.Tree,
     runtime: str,
+    params: dict[str, Any] | None = None,
     *,
     opens: Callable[[], Any] | None = None,
     server: LiteServer | None = None,
@@ -37,22 +41,26 @@ def run_query(
     columns' names. A whole number is an ``int`` of any size, a decimal a ``Decimal`` with its digits, a date-time a
     ``datetime`` in UTC with no zone, and a document its JSON.
 
+    ``params`` are the query's parameters by their names, each as an answer has one of its type, or as its text: every one
+    that is missing or that its parameter does not take is named at once, and nothing is sent.
+
     ``opens`` opens a session, a connection of its own to the runtime's database as whoever asks, closed when the query has
-    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector. A query
-    that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into it.
+    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector.
     ``server`` in its place is lite's server, which runs the query as whoever asks it."""
     if server is not None:
         one_road(opens)
-        return server.rows_of(model, query, runtime)
+        return server.rows_of(model, query, runtime, {name: plain(v) for name, v in (params or {}).items()})
     tree = compiler.parse(query) if isinstance(query, str) else query
-    planned = compiler.operation("query/plan", {"model": model, "query": tree, "runtime": runtime})["plan"]
-    if planned["parameters"]:
-        names = ", ".join(f"'{p['name']}'" for p in planned["parameters"])
-        raise PlanParamsRefused(f"the query takes {names}, and this binds no value: write each into the query")
-    if (held := constant_rows(planned)) is not None:
+    plan = compiler.operation("query/plan", {"model": model, "query": tree, "runtime": runtime})["plan"]
+    given = Given(plan, params)
+    if (held := constant_rows(plan)) is not None:
         return held
-    plan = compiler.read_plan_data(planned)
-    if plan.on is None or plan.on.connection is None or plan.on.loads:
+    root = plan["root"]
+    if root["_type"] not in ("tdsResult", "keyed"):
+        raise PlanParamsRefused(f"a query's plan runs here as one typed result, not a {root['_type']}")
+    target = root["keys" if root["_type"] == "keyed" else "sql"]["target"]
+    connection = target["database"].get("connection")
+    if connection is None or target["loads"]:
         raise LoadRefused(f"{runtime} names no database that holds its rows already, and a query runs on one")
-    with contextlib.closing(session(plan.on.connection, opens, query=True)) as database:
-        return run_rows(plan, plan.on.session, database)
+    with contextlib.closing(session(connection, opens, query=True)) as database:
+        return run_rows(plan, given, database)

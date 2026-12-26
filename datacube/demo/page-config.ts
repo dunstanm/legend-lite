@@ -52,9 +52,10 @@ export interface PageConfig {
   readonly contexts: Readonly<Record<string, string>>;
   /**
    * The road a grid's queries take to a database outside the page, by the database's name: `{"Postgres": "server"}`, by
-   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse; `{"Snowflake": "direct"}`, straight there. A
-   * database it does not name goes by the only one the page has, Snowflake straight; one that fails is said, and the other
-   * never taken in its place (src/roads.ts).
+   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse; `{"Snowflake": "direct"}`, straight there, or
+   * `"server"`, by lite's server, which is sent the person's token, and so is the one this file names and never one that a
+   * link does. A database it does not name goes by the only one the page has, Snowflake straight; one that fails is said,
+   * and the other never taken in its place (src/roads.ts).
    */
   readonly roads: Readonly<Record<string, string>>;
   /**

@@ -70,6 +70,9 @@ Any other database is refused by name: the server's commands run those.
 rows = ll.run_query(model_text, "|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')", "trades::OnPostgres",
                     opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
 rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datetime in UTC, a document as its JSON
+
+ll.run_query(model_text, "{desk: String[1], day: StrictDate[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|($t.DESK == $desk) && ($t.DAY == $day))}",
+             "trades::OnPostgres", {"desk": "FX", "day": date(2026, 12, 26)}, opens=...)
 ```
 
 Give lite's server in place of a connection, and it plans and runs each of these itself, in any database it reaches, as
@@ -90,8 +93,12 @@ ll.run_query(model_text, query, "trades::OnSnowflake", server=lite)
 
 It runs on the database that the deployment or the runtime names, by a connection opened as for a load: DuckDB's file, which
 is opened to be read alone, and Postgres or Snowflake as whoever asks, so their own grants and row policies say what comes
-back. The query is Pure text or a protocol tree. One that takes parameters is refused, and so is a pivot whose columns only
-the data names: write their values into the query.
+back. The query is Pure text or a protocol tree.
+
+What a query takes is given by name after the runtime, each value as an answer has one of its type, or as its text. It goes to
+the database beside the query and is never written into it: to Postgres by psycopg 3.2 or later, to Snowflake by its connector's
+version 5 or later. A pivot may leave its columns to the data: it is two queries then, which on DuckDB and Postgres read as of
+one moment, and on Snowflake one after the other.
 
 ## Dataframes as Legend tables
 

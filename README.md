@@ -391,17 +391,26 @@ await snowflake.deploymentRun(model, 'trades::OnSnowflake', {
 });
 ```
 
-Snowflake takes no file from a page, so one that a person chose on their computer goes to S3 first, by a link that your own
-service gives the page:
+One that a person chose on their computer is given by its bytes. The page sends it as text, and Snowflake writes it into the
+person's own storage there (`@~`), which nobody else can read. The load reads it there and takes it away as it ends:
+
+```ts
+await snowflake.deploymentRun(model, 'trades::OnSnowflake', {
+  load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
+});
+```
+
+That is for a CSV or a JSON file in UTF-8, of 128 MB at most, on an account that lets its people write to their own storage:
+where an administrator has set `PREVENT_UNLOAD_TO_INTERNAL_STAGES`, Snowflake refuses it, in its own words. For those
+accounts, for larger files and for Parquet, give the page a `link`: a service of yours that answers where to send a file, on
+S3. A page that has one sends every file by it, whatever its kind; one that has none sends text, and refuses the others by
+name. Lite never tries the other way.
 
 ```ts
 // {name, size, digest} -> {link, headers, address}: S3's signed PUT, the headers it was signed with, where Snowflake reads it:
 // a new address each time, since a load takes away the file at its own
 const link = async (file) => (await fetch('/upload-link', { method: 'POST', body: JSON.stringify(file) })).json();
 const snowflake = runsOnSnowflake({ signIn, link }, planner);
-await snowflake.deploymentRun(model, 'trades::OnSnowflake', {
-  load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
-});
 ```
 
 The headers hold the file's SHA-256 (`x-amz-checksum-sha256`), so that S3 takes that file alone. Somebody sets the bucket up
@@ -445,20 +454,29 @@ curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:
 
 `load.json` is what `deployment/plan` takes: the model's text, the deployment and the command.
 
+On Snowflake it knows them by a token of their own, in place of the ticket, and needs no key: each request carries it in
+`X-Snowflake-Token`, and its kind, `OAUTH` or `PROGRAMMATIC_ACCESS_TOKEN`, in `X-Snowflake-Token-Type`. The server opens
+Snowflake with it for that request alone, keeps and logs it nowhere, and never uses the key that the model's connection
+names. Put https in front of a server that other machines reach.
+
 **Ask it a query** from a page's own code, or from Python, as whoever is signed in to that database, so that its own grants
 and row policies say what they see. A page asks Snowflake itself:
 
 ```ts
-const query = await planner.queryParse("|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')");
-const { columns, rows } = await snowflake.queryRun(model, query, 'trades::OnSnowflake');
+const query = await planner.queryParse('{desk: String[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == $desk)}');
+const { columns, rows } = await snowflake.queryRun(model, query, 'trades::OnSnowflake', { desk: 'FX' });
 ```
+
+A value that a query takes goes to the database beside it, and is never written into it. A pivot may leave its columns to the
+data: it is two queries then. From a page, Snowflake takes no value declared a `Number`, since only the value itself says
+which kind it is: declare it an `Integer`, a `Decimal` or a `Float`.
 
 Each value comes back exact, as a page's own DuckDB and lite's server (`LiteServer.queryRun`, which a page asks for Postgres)
 give one: a whole number past 2^53 with every digit, a decimal's digits as they are, a day, a time and a date-time as their
 text. Python's `ll.run_query` asks DuckDB, Postgres and Snowflake.
 
-**DataCube opens a deployment or a data space on Snowflake** with no server of lite's: its queries, Refresh and Deploy go
-from the page to Snowflake as the person signed in there. They paste a token of their own, which stays in the tab, or a
+**DataCube opens a deployment or a data space on Snowflake** with no server of lite's: its queries, Load a file (a CSV or a
+JSON one), Refresh and Deploy go from the page to Snowflake as the person signed in there. They paste a token of their own, which stays in the tab, or a
 service of your company's gives the page one, which `config.json` names beside the page:
 
 ```json
@@ -467,6 +485,9 @@ service of your company's gives the page one, which `config.json` names beside t
 
 The page asks that address with the person's cookies and `?account=<the account's address>`, and again when Snowflake no
 longer takes the token. It answers as OAuth does: `{"access_token": "..."}`.
+
+With `"roads": { "Snowflake": "server" }` beside `legendLite`, the same goes through lite's server, to which the page sends the
+person's token. The address of that server is then the one `config.json` names, and never one that a link to the page does.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

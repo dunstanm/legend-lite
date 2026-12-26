@@ -20,7 +20,6 @@ from ._plans import (
     Column,
     Plan,
     PlanParamsRefused,
-    Where,
     host_rows,  # noqa: F401 -- a name this module has carried: kept for whoever imports it from here
     plan_binding,
     plan_params,  # noqa: F401
@@ -305,9 +304,7 @@ def read_plan_data(plan: dict[str, Any]) -> Plan:
     declare_sites(plan, "a query plan")
     payloads, parameters, slots = plan_binding(plan)
     columns = tuple(Column(c["name"], c["type"], c) for c in root["columns"])
-    target = statement["target"]
-    on = Where(target["database"].get("connection"), tuple(all_from_plan(target["session"])), tuple(target["loads"]))
-    return Plan(from_plan(statement["statement"]), columns, payloads, parameters, slots, on)
+    return Plan(from_plan(statement["statement"]), columns, payloads, parameters, slots)
 
 
 def plan_text(model: str, text: str, runtime: str) -> Plan:

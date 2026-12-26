@@ -236,6 +236,11 @@ public class Postgres extends AnsiSqlRenderer {
         return List.of("SET DateStyle='ISO'", "SET extra_float_digits=3");
     }
 
+    @Override
+    public RenderedStatement renderNamed(com.legend.sql.SqlQuery query) {
+        return named(query, new NumberedValues());
+    }
+
     /** Postgres DDL is transactional: an effect segment is one transaction, so a
      * failing statement applies nothing (DuckDB's form). */
     @Override

@@ -15,7 +15,7 @@ import { liteServer } from '../../query-store/test/lite-server.ts';
 import { parseExact } from '../src/exact-json.ts';
 import { liteError, LiteRefusal, type LiteErrorKind } from '../src/lite-error.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
-import { cases, holds, modelOn, runtime } from './typed-answers.ts';
+import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 
 const server = liteServer();
 
@@ -217,7 +217,7 @@ describe('query/run through the TS client, on the values that every runner answe
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
       const lite = new LiteServer(server.api());
-      holds(its, await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse(its.query), runtime));
+      holds(its, await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse(its.query), runtime, given(its)));
     });
   }
 });

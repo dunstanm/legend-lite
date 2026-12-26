@@ -16,6 +16,8 @@ import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -593,5 +595,18 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         File[] copies = new File(System.getProperty("java.io.tmpdir")).listFiles((folder, name) -> name.startsWith(
                 "legend-load-"));
         return copies != null && Arrays.stream(copies).anyMatch(f -> f.length() == size);
+    }
+
+    @Override
+    int batchesOfARun() {
+        return 4;
+    }
+
+    @Nested
+    @Tag("milestoned")
+    class BusinessDates extends HistoryBusinessDates {
+        BusinessDates() {
+            super(HistoryLoadsSnowflakeTest.this);
+        }
     }
 }

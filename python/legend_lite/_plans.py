@@ -7,6 +7,7 @@ of it calls the native library: Python's standard library alone, as the compiler
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -86,29 +87,18 @@ def declared(d: Any) -> Declared:
 
 
 @dataclass(frozen=True)
-class Where:
-    """Where a plan's statement runs: its connection as the model declares one (none on the platform's own database), what a
-    session of it runs first, and the loads its database is made with, by their identities."""
-
-    connection: dict[str, Any] | None
-    session: tuple[PlannedSql, ...]
-    loads: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Plan:
     """A query planned: the SQL to run, the compiler's type of what it returns, and the values its ``?``s bind, in
     order -- the plan's own data: payloads (``plan_params``: the tenets audit's M3); none for a text that runs alone.
     A plan that DECLARES parameters (``parameters``) binds them at RUN (the lite API spec's §4, 2026-11-17): its slots
     in placeholder order (``slots``), each a payload's text or a parameter's name, bound by the run side
-    (``_params.bind``). ``on``: where it runs, as lite's own plan says it."""
+    (``_params.bind``)."""
 
     sql: PlannedSql
     columns: tuple[Column, ...]
     params: tuple[str, ...] = ()
     parameters: tuple[Declared, ...] = ()
     slots: tuple[tuple[str, Any], ...] = ()
-    on: Where | None = field(default=None, hash=False, compare=False)
 
 
 class PlanParamsRefused(ValueError):
@@ -188,7 +178,6 @@ def statement_params(
             "this plan's statement is sent as its request, by a session of its database (one that reads a binary"
             " protocol): Python has no such session, and never sends the statement's text in its place"
         )
-    content = statement.get("content")
     out = []
     for slot in statement["slots"]:
         kind = slot["binding"].get("_type")
@@ -201,22 +190,25 @@ def statement_params(
             raise PlanParamsRefused(
                 f"'{slot['parameter']}' binds {what}, which a host running the plan's text does not bind"
             )
-        digest = slot["binding"].get("digest")
-        if digest is None or content is None:
-            raise PlanParamsRefused(f"'{slot['parameter']}' binds a payload its statement does not carry")
-        text = content.get(digest)
-        if text is None:
-            raise PlanParamsRefused(
-                f"the plan's statement binds the payload {digest}, which its content does not carry"
-            )
-        actual = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        if actual != digest:
-            raise PlanParamsRefused(
-                f"the data: source's payload is not the data it was planned against: its digest is "
-                f"{actual}, where the plan names {digest}"
-            )
-        out.append(text)
+        out.append(payload_of(statement, slot["parameter"], slot["binding"].get("digest")))
     return tuple(out)
+
+
+def payload_of(statement: Mapping[str, Any], name: str, digest: str | None) -> str:
+    """The payload that ``statement`` binds at ``name``, a text of its own content, held to its ``digest``."""
+    content = statement.get("content")
+    if digest is None or content is None:
+        raise PlanParamsRefused(f"'{name}' binds a payload its statement does not carry")
+    text = content.get(digest)
+    if text is None:
+        raise PlanParamsRefused(f"the plan's statement binds the payload {digest}, which its content does not carry")
+    actual = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    if actual != digest:
+        raise PlanParamsRefused(
+            f"the data: source's payload is not the data it was planned against: its digest is "
+            f"{actual}, where the plan names {digest}"
+        )
+    return text
 
 
 def host_rows(names: list[str], rows: list[tuple]) -> str:
