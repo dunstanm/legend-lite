@@ -121,6 +121,17 @@ own. What it costs: 50 million whole numbers in a thousand groups take 0.7 s for
 did; in 5 million groups either takes about 1.2 s for 0.7 s; an average of the last 20 rows, 2 million times, 0.9 s for
 0.4 s; and one of every row so far 3 s for 0.4 s.
 
+**A value that a query takes goes beside it, never into it.** A request of Snowflake's takes values beside one statement
+alone, and its session needs lite's settings first. So the planner writes such a query as one statement, the call of a
+procedure that has no name in the account and leaves nothing there: it takes the values, sets its session up, and answers
+the query's rows. Python hands Postgres each value once, by its number. A plan that a host asks for (`query/plan`) has
+that second text beside the first: the planner writes the same query once more, told how a value is spelled, and a test
+holds the two alike. A plan that Java runs has none of it. A pivot whose columns only the data names is two queries, its
+keys' and then its own; on DuckDB and Postgres both read as of one moment, and on Snowflake one reads after the other, as
+from lite's server. **Downside:** such a query is never sent without the settings, so it takes as long as one after them.
+(Added 2026-12-26: until then a page's own code on Snowflake, and Python on all three, refused a query that takes values and
+a pivot whose columns only the data names.)
+
 **Through lite's server** (`query/run`, `deployment/run`), a grid sends its query and not its SQL, and typed rows come
 back, which a page reads already. On Postgres the connection says `auth: DelegatedKerberos`; one that names a password
 is refused in the server's words, as today. DataCube is served from the address of lite's server for that, as every page
@@ -197,6 +208,11 @@ again.
 | A token that has ended | refused before anything ran, and a page may read the refusal |
 | The answer of Snowflake's own sign-in | a page may not read it |
 | A parameter sent beside the settings | a whole number past 2^53 came back one off, and Snowflake's documents allow none |
+| A query that takes values, as the call of a procedure with no name | each type exact; a small one 0.44 to 0.64 s, where one after its settings takes 0.44 to 0.76 s and one alone 0.15 to 0.63 s |
+| An answer of 200,000 rows from such a call | in 7 parts, all there and in order, 3.9 s |
+| Such a call stopped while its query ran | Snowflake stopped the query with it, in the same moment |
+| A plain query straight after one, with the same token | in the account's own time zone again: what the call sets ends with its request |
+| A pivot whose keys are handed over so: 100 of them, 400, and 1,500 | 0.4 to 0.9 s, 3.8 to 5.4 s, and 34 s |
 | A CSV file of 30.5 MB, chosen in Chromium, sent as text into the person's own storage | 4.0 s, its bytes and its 500,000 rows all there |
 | Larger ones, and a small CSV and a small JSON file loaded from there as any file is | 60 MB in 3.9 s, 127 MB in 7.2 s, 140 MB refused; every quote, line end, accent and digit past 2^53 as it was |
 | What a closed tab left there, cleared by its age | one statement, 0.9 s for two files, a quote and a space in one's name; a newer file stayed |
@@ -217,8 +233,9 @@ Postgres each query is a sign-in of its own.
 - No grid follows its table: it reads again when a person asks, or when a command from its own page has landed.
 - What needs the browser's own DuckDB stays refused there by name, as on Deephaven: a join of two grids, a copy into the
   browser (Snap), and an Output into a table.
-- A query that takes parameters, or a pivot whose columns only the data names, is refused by name by a page's own code
-  and by Python on these two, at first; the caller writes the values into the query, as DataCube does.
+- A page on Snowflake refuses, by name, a value declared a `Number`, since only the value itself says which kind it is:
+  declare it an `Integer`, a `Decimal` or a `Float`. (Amended 2026-12-26: this said that every query that takes values is
+  refused at first, and a pivot whose columns only the data names.)
 
 ## The proof
 
@@ -232,7 +249,9 @@ Postgres each query is a sign-in of its own.
   stopped, a chosen file, and DataCube itself.
 - **Three tests' answers move:** `HistoryPlannerTest` and `runtime-connections.test.ts` hold that a page opens no
   deployment kept on Postgres. It will. And `snowflake-commands.test.ts` held that a page given no link refuses a file a
-  person chose. It sends it. (The third added 2026-12-26.)
+  person chose. It sends it. (The third added 2026-12-26. And two more that day, since a query that takes values runs:
+  `snowflake-commands.test.ts` and `test_queries.py` held that one is refused, and a pivot whose columns only the data
+  names.)
 
 ## The order of work
 
@@ -254,4 +273,8 @@ Small pull requests, tier 2, each useful alone. The average on Snowflake is one 
 
 The sign-in facts are from Snowflake's documents, read 2026-12-26: programmatic access tokens, Snowflake OAuth for
 custom clients, External OAuth, the SQL API's responses and its several statements in a request, and what a warehouse
-costs.
+costs. So is what a request and a call may do: "Snowflake does not currently support variable binding in multi-statement
+SQL requests" (`developer-guide/sql-api/submitting-multiple-statements`); "The SQL API does not support certain types of
+stored procedures", which are those in Python, Java and Scala that answer in Arrow, and lite's is in SQL
+(`developer-guide/sql-api/intro`); and of a procedure with no name, "The procedure runs with caller's rights" and "You need
+not have a role with CREATE PROCEDURE schema privileges for this command" (`sql-reference/sql/call-with`).

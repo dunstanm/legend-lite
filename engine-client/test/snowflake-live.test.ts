@@ -13,7 +13,7 @@ import { runsOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
 import { ACCOUNT, asked as askedAs, connection, endOf, signedIn } from './snowflake-account.ts';
-import { cases, holds, modelOn, runtime } from './typed-answers.ts';
+import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 import { unplannedPlan } from './unplanned.ts';
 
 const OWN = `lite_page_${randomUUID().slice(0, 8)}`;
@@ -76,48 +76,73 @@ describe("a page's query on a Snowflake account", () => {
 
   for (const its of cases) {
     it(`answers ${its.name}, its API as test/fixtures/typed-answers.json has it`, async () => {
+      // the last answer to each request
       const said: { readonly data?: unknown; readonly resultSetMetaData?: { readonly rowType: readonly { readonly name: string; readonly type: string; readonly scale: number | null }[] } }[] = [];
-      const heard: PageSnowflake = { ...on, fetch: async (...sent) => {
-        const answer = await fetch(...sent);
-        said.push(await answer.clone().json() as (typeof said)[number]);
+      const heard: PageSnowflake = { ...on, fetch: async (to, init) => {
+        const answer = await fetch(to, init);
+        said.splice(init!.method === 'POST' ? said.length : -1, 1, await answer.clone().json() as (typeof said)[number]);
         return answer;
       } };
-      holds(its, await runsOnSnowflake(heard, planner).queryRun(model, await planner.queryParse(its.query), runtime));
-      const last = said.at(-1);
-      assert.deepEqual(last === undefined ? null : { rowType: last.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: last.data }, its.snowflake);
+      const answer = runsOnSnowflake(heard, planner).queryRun(model, await planner.queryParse(its.query), runtime, given(its));
+      if (typeof its.snowflake === 'string') {
+        await assert.rejects(answer, { message: its.snowflake });
+        return assert.deepEqual(said, []);
+      }
+      holds(its, await answer);
+      return assert.deepEqual(said.length === 0 ? null : said.map((s) => ({ rowType: s.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: s.data })), its.snowflake);
     });
   }
 
-  for (const alone of [true, false]) {
-    it(`is read whole where it comes in parts, and is stopped where the page stops it, sent ${alone ? 'alone' : 'after its settings'}`, async () => {
+  /** The planner, whose plan of a query has `statement` in place of its own, sent the `way` it is. */
+  const instead = (statement: string, way: Way) => but({ queryPlan: async (...asked) => {
+    const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string; alone?: object; named?: { statement: string } } } };
+    const { sql } = plan.root;
+    if (way === 'with its values') sql.named!.statement = sql.named!.statement.replace(/(?<=RESULTSET := \(\n)[^]*(?=\n\);\nRETURN)/, () => statement);
+    else sql.statement = statement;
+    if (way === 'alone') sql.alone = { TIMEZONE: 'UTC' };
+    return unplannedPlan(JSON.stringify(plan));
+  } });
+  type Way = 'alone' | 'after its settings' | 'with its values';
+  const asking = (way: Way): readonly [string, Readonly<Record<string, number>>] => (way === 'with its values' ? ['{n: Integer[1]|$n + 1}', { n: 1 }] : ['|1 + 1', {}]);
+
+  for (const way of ['alone', 'after its settings', 'with its values'] as const) {
+    it(`is read whole where it comes in parts, and is stopped where the page stops it, sent ${way}`, async () => {
       // a plan's statement changed to one of many rows, and to one that takes a minute
       const many = 400_000;
-      const instead = (statement: string) => but({ queryPlan: async (...asked) => {
-        const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string; alone?: object } } };
-        plan.root.sql.statement = statement;
-        if (alone) plan.root.sql.alone = { TIMEZONE: 'UTC' };
-        return unplannedPlan(JSON.stringify(plan));
-      } });
+      const mark = randomUUID().replaceAll('-', '');
       const sent: { readonly to: string; readonly handle?: string }[] = [];
       const heard: PageSnowflake = { ...on, fetch: async (to, init) => {
         const answer = await fetch(to, init);
         sent.push({ to: `${init!.method} ${String(to).replace(/^.*\/statements/, '')}`, handle: (await answer.clone().json() as { readonly statementHandle?: string }).statementHandle } as (typeof sent)[number]);
         return answer;
       } };
-      const number = await planner.queryParse('|1 + 1');
-      const { rows } = await runsOnSnowflake(heard, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`)).queryRun(model, number, runtime);
+      const [text, values] = asking(way);
+      const number = await planner.queryParse(text);
+      const { rows } = await runsOnSnowflake(heard, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`, way)).queryRun(model, number, runtime, values);
       assert.ok(sent.some((s) => s.to.includes('?partition=')), 'the answer comes in more parts than one');
       assert.deepEqual([rows.length, rows.every(([n], i) => n === i + 1)], [many, true]);
       const started = performance.now();
       sent.length = 0;
-      await assert.rejects(runsOnSnowflake(heard, instead('SELECT SYSTEM$WAIT(60) AS "value"')).queryRun(model, number, runtime, {}, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
+      await assert.rejects(runsOnSnowflake(heard, instead(`SELECT SYSTEM$WAIT(60) AS "value" /* ${mark} */`, way)).queryRun(model, number, runtime, values, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
       assert.ok(performance.now() - started < 30_000, 'and does not wait for its end');
       const [again, stopped] = sent;
       assert.match(again!.to, /&retry=true&async=true$/, 'the request that was given up is asked for again');
       assert.equal(stopped!.to, `POST /${again!.handle}/cancel`);
       assert.equal(await endOf(on, again!.handle!), 'SQL execution canceled', 'and what it ran is stopped');
+      const running = await asked(`SELECT QUERY_ID FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(END_TIME_RANGE_START => DATEADD('minute', -5, CURRENT_TIMESTAMP()), RESULT_LIMIT => 10000))
+        WHERE EXECUTION_STATUS = 'RUNNING' AND QUERY_TEXT LIKE '%${mark}%' AND QUERY_TEXT NOT LIKE '%QUERY_HISTORY%'`);
+      assert.deepEqual(running, [], 'and so is the query within it');
     });
   }
+
+  it("sets its session up where it takes values, and leaves the next request the account's own", async () => {
+    const hour = 'SELECT EXTRACT(TIMEZONE_HOUR FROM TO_TIMESTAMP_LTZ(0)) AS "value"';
+    const own = await asked(hour);
+    assert.notDeepEqual(own, [['0']], 'the account keeps another time zone than lite sets');
+    const [text, values] = asking('with its values');
+    assert.deepEqual((await runsOnSnowflake(on, instead(hour, 'with its values')).queryRun(model, await planner.queryParse(text), runtime, values)).rows, [[0]]);
+    assert.deepEqual(await asked(hour), own);
+  });
 });
 
 describe("a page's commands on a Snowflake account", () => {

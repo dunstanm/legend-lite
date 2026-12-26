@@ -41,6 +41,20 @@ class OnPostgres(TheValues):
 
         self.said(self.connection, otherwise)
 
+    def made(self, statements, gone):
+        with self.opens(autocommit=True) as admin:
+            admin.execute(statements)
+        self.addCleanup(self.opens(autocommit=True).execute, gone)
+
+    def test_what_a_query_is_handed_is_compared_as_it_is(self):
+        self.compared(self.connection, lambda statements: self.made(statements, "DROP TABLE T"), self.opens)
+
+    def test_a_pivots_keys_and_its_rows_are_read_as_of_one_moment(self):
+        self.made("CREATE VIEW T AS SELECT 1 AS ID, current_setting('transaction_isolation') AS S", "DROP VIEW T")
+        model = TABLE.replace("{CONNECTION}", self.connection)
+        seen = "{n: Integer[1]|#>{t::DB.T}#->filter(r|$r.ID == $n)->pivot(~[S], ~[n: r|$r.ID : y|$y->count()])}"
+        self.assertEqual(ll.run_query(model, seen, "t::RT", {"n": 1}, opens=self.opens), [{"repeatable read__|__n": 1}])
+
     def test_whoever_asks_sees_the_rows_postgres_lets_them_see_and_their_connection_is_closed(self):
         with self.opens(autocommit=True) as admin:
             admin.execute(

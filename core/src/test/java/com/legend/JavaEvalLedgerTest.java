@@ -886,6 +886,10 @@ class JavaEvalLedgerTest {
                     // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
                     // planner -- names and file digests in, no row and no value
                     "DeploymentCommand.java",
+                    // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values): a query's plan as a host
+                    // with no driver of Java's takes it -- its statement rendered once more by its dialect, with a name
+                    // where each value goes; a plan in and a plan out, no row and no value
+                    "HostPlans.java",
                     // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what
                     // a load or a refresh goes on to, the marked ingests in the order of what their views read -- model
                     // text in, names out, no row and no value: whether one is behind is its own refresh's to find

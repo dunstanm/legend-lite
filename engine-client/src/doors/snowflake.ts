@@ -8,7 +8,7 @@
 
 import type { Lambda } from '../../../pure-protocol/src/index.ts';
 import { stated, type LiteAnswer } from '../legend/browser-engine.ts';
-import { readUnlike, runPlanRows, wholePlan, type FileAsText, type PlanRows, type PlanSession, type WholePlan } from '../plan-runner.ts';
+import { askedRows, readUnlike, runPlanRows, wholePlan, type FileAsText, type OneRequest, type PlanRows, type PlanSession } from '../plan-runner.ts';
 import type { PlannedSql } from '../planned-sql.ts';
 import type { QuerySource } from '../planner-sources.ts';
 import type { DeploymentCommand, ParameterValue } from '../requests.ts';
@@ -54,8 +54,9 @@ export const runsOnSnowflake = (on: PageSnowflake, planner: QuerySource & PagePl
 });
 
 export interface SnowflakeRuns extends LiteRuns {
-  /** A query that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into
-   *  the query. Stopped by `signal`, it is stopped on Snowflake. */
+  /** A pivot whose columns only the data names is two requests, its keys' and then its body's. A parameter declared a Number is
+   *  refused, since its value's own type cannot be told there: declare it an Integer, a Decimal or a Float. Stopped by
+   *  `signal`, it is stopped on Snowflake. */
   queryRun: LiteRuns['queryRun'];
   /** Each command that follows is a request of its own. A file given by its bytes is there for its load alone, which takes it
    *  away as it ends. Stopped by `signal`, the one that runs has Snowflake stop it, and is answered as ever where it had
@@ -64,12 +65,13 @@ export interface SnowflakeRuns extends LiteRuns {
 }
 
 async function queried(on: SnowflakePerson, planner: QuerySource, model: string, query: Lambda, runtime: string,
-  _params?: Readonly<Record<string, ParameterValue>>, signal?: AbortSignal): Promise<LiteAnswer> {
+  parameters: Readonly<Record<string, ParameterValue>> = {}, signal?: AbortSignal): Promise<LiteAnswer> {
   const planned = await planner.queryPlan(model, query, runtime);
   const { shape, sql } = stated(planned);
   // a value that the plan holds itself is asked of no database
-  const { columns, rows } = sql === '' ? (await runPlanRows(planned, UNASKED))! : await inRun('a query', () =>
-    answered(on, wholePlan(planned, 'Snowflake'), (why, cause) => new Error(`how the query ended is not known (${why})`, { cause }), signal));
+  const { columns, rows } = sql === '' ? (await runPlanRows(planned, UNASKED, { parameters }))! : await inRun('a query', () =>
+    askedRows(planned, 'Snowflake', parameters, (request) =>
+      whole(on, request, (why, cause) => new Error(`how the query ended is not known (${why})`, { cause }), signal)));
   return { shape, columns: columns.map((c) => ({ name: c.name, type: c.type })), rows };
 }
 
@@ -95,8 +97,9 @@ async function commanded(on: PageSnowflake, planner: PagePlanner, model: string,
           sent.push(as.away);
           await write(by, { name, size, as, text }, plan.connection, signal);
         }
-        return await answered(by, plan, (why, cause) =>
+        const rows = await whole(by, plan, (why, cause) =>
           outcomeUnknown(`How the command ended is not known (${why}): it may still be running, or have landed. The same command again lands nothing twice.`, cause), signal);
+        return { columns: plan.columns, rows };
       } catch (e) {
         // a load that may be running reads them; and nobody is asked to sign in for this
         const { kind } = e as { readonly kind?: unknown };
@@ -107,11 +110,11 @@ async function commanded(on: PageSnowflake, planner: PagePlanner, model: string,
   });
 }
 
-/** `plan`'s answer, whole. */
-async function answered(on: SnowflakePerson, plan: WholePlan, lost: (why: string, cause?: unknown) => Error, signal: AbortSignal | undefined): Promise<PlanRows> {
+/** A request's answer, whole. */
+async function whole(on: SnowflakePerson, request: OneRequest, lost: (why: string, cause?: unknown) => Error, signal: AbortSignal | undefined): Promise<Scalar[][]> {
   const rows: Scalar[][] = [];
-  for await (const part of snowflakeRows(on, plan, lost, signal)) for (const row of part) rows.push(row);
-  return { columns: plan.columns, rows };
+  for await (const part of snowflakeRows(on, request, lost, signal)) for (const row of part) rows.push(row);
+  return rows;
 }
 
 /** A file a person chose, on its way to its load: how its load is `said` it, and the link it goes by where the page is given
@@ -141,8 +144,8 @@ function textOf({ name, bytes }: HeldFile): string {
 
 /** A file's `text` written there by its statement, and Snowflake held to its size. */
 async function write(on: SnowflakePerson, { name, size, as, text }: { readonly name: string; readonly size: number; readonly as: FileAsText; readonly text: string },
-  connection: WholePlan['connection'], signal: AbortSignal | undefined): Promise<void> {
-  const ask: SnowflakeAsk = { connection, statements: [{ sql: as.statement, sites: [] }], settings: undefined, text };
+  connection: OneRequest['connection'], signal: AbortSignal | undefined): Promise<void> {
+  const ask: SnowflakeAsk = { connection, statements: [{ sql: as.statement, sites: [] }], values: [text], once: true };
   try {
     for await (const [row] of snowflakeRows(on, ask, (why, cause) => new Error(why, { cause }), signal)) {
       if (row?.[2] !== size) throw new Error(`Snowflake wrote ${String(row?.[2])} of its ${size} bytes`);
@@ -154,9 +157,9 @@ async function write(on: SnowflakePerson, { name, size, as, text }: { readonly n
 }
 
 /** What a sending may have left there gone, by its statement; where it cannot be now, a later load takes it. */
-async function takenAway(on: SnowflakePerson, connection: WholePlan['connection'], away: PlannedSql): Promise<void> {
+async function takenAway(on: SnowflakePerson, connection: OneRequest['connection'], away: PlannedSql): Promise<void> {
   try {
-    for await (const _ of snowflakeRows(on, { connection, statements: [{ sql: away, sites: [] }], settings: undefined }, (why) => new Error(why)));
+    for await (const _ of snowflakeRows(on, { connection, statements: [{ sql: away, sites: [] }] }, (why) => new Error(why)));
   } catch {
     // a day old, it goes as the person's next file is loaded
   }

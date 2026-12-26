@@ -1177,6 +1177,433 @@
       }
     },
     {
+      "name": "a pivot that takes a value planned on Postgres: each value named once beside the statement's own text, the keys' last, and the session told how a value is written as text",
+      "op": "query/plan",
+      "request": {
+        "model": "###Relational\nDatabase t::DB ( Table T ( ID BIGINT PRIMARY KEY, S VARCHAR(20) ) )\n###Connection\nRelationalDatabaseConnection t::C { store: t::DB; type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ ]; connections: [ t::DB: [ c: t::C ] ]; }\n",
+        "query": {
+          "_type": "lambda",
+          "parameters": [
+            {
+              "_type": "var",
+              "name": "n",
+              "genericType": {
+                "rawType": {
+                  "_type": "packageableType",
+                  "fullPath": "Integer"
+                },
+                "typeArguments": [],
+                "multiplicityArguments": [],
+                "typeVariableValues": []
+              },
+              "multiplicity": {
+                "lowerBound": 1,
+                "upperBound": 1
+              }
+            }
+          ],
+          "body": [
+            {
+              "_type": "func",
+              "function": "pivot",
+              "parameters": [
+                {
+                  "_type": "func",
+                  "function": "select",
+                  "parameters": [
+                    {
+                      "_type": "func",
+                      "function": "filter",
+                      "parameters": [
+                        {
+                          "_type": "classInstance",
+                          "type": ">",
+                          "value": {
+                            "path": [
+                              "t::DB",
+                              "T"
+                            ]
+                          }
+                        },
+                        {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "r"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "func",
+                              "function": "greaterThan",
+                              "parameters": [
+                                {
+                                  "_type": "property",
+                                  "property": "ID",
+                                  "parameters": [
+                                    {
+                                      "_type": "var",
+                                      "name": "r"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "_type": "var",
+                                  "name": "n"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "_type": "classInstance",
+                      "type": "colSpecArray",
+                      "value": {
+                        "colSpecs": [
+                          {
+                            "name": "S"
+                          },
+                          {
+                            "name": "ID"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "_type": "classInstance",
+                  "type": "colSpecArray",
+                  "value": {
+                    "colSpecs": [
+                      {
+                        "name": "S"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "_type": "classInstance",
+                  "type": "colSpecArray",
+                  "value": {
+                    "colSpecs": [
+                      {
+                        "name": "n",
+                        "function1": {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "r"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "property",
+                              "property": "ID",
+                              "parameters": [
+                                {
+                                  "_type": "var",
+                                  "name": "r"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "function2": {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "y"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "func",
+                              "function": "count",
+                              "parameters": [
+                                {
+                                  "_type": "var",
+                                  "name": "y"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "runtime": "t::RT"
+      },
+      "answerIncludes": {
+        "plan": {
+          "root": {
+            "_type": "keyed",
+            "keys": {
+              "named": {
+                "statement": "SELECT \"_pct_keys\".\"_pct_t\" AS \"_pct_t\", concat(\"_pct_keys\".\"_pct_t\", '__|__n') AS \"_pct_n0\"\nFROM (\n  SELECT DISTINCT \"t0\".s AS \"_pct_k\", CAST(\"t0\".s AS VARCHAR) AS \"_pct_t\"\n  FROM t AS \"t0\"\n  WHERE \"t0\".id > CAST($1 AS BIGINT) AND \"t0\".s IS NOT NULL\n) AS \"_pct_keys\"\nORDER BY \"_pct_keys\".\"_pct_k\" NULLS LAST",
+                "values": [
+                  {
+                    "_type": "parameter",
+                    "name": "n"
+                  }
+                ]
+              }
+            },
+            "body": {
+              "statement": "SELECT COUNT(CASE WHEN \"t0\".s = ? THEN \"t0\".id END) AS \"_pk__u0\"\nFROM t AS \"t0\"\nWHERE \"t0\".id > ?",
+              "named": {
+                "statement": "SELECT COUNT(CASE WHEN \"t0\".s = (CAST($2 AS VARCHAR[]))[1 + ] THEN \"t0\".id END) AS \"_pk__u0\"\nFROM t AS \"t0\"\nWHERE \"t0\".id > CAST($1 AS BIGINT)",
+                "values": [
+                  {
+                    "_type": "parameter",
+                    "name": "n"
+                  },
+                  {
+                    "_type": "keys",
+                    "cell": 0
+                  }
+                ],
+                "regions": [
+                  {
+                    "start": 7,
+                    "end": 92,
+                    "lead": "",
+                    "separator": ", ",
+                    "empty": null,
+                    "firstSlot": 0,
+                    "slotCount": 0,
+                    "counters": [
+                      60,
+                      87
+                    ]
+                  }
+                ]
+              },
+              "target": {
+                "session": [
+                  "SET TimeZone='UTC'",
+                  "SET DateStyle='ISO'",
+                  "SET extra_float_digits=3"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "the same planned on Snowflake: a statement and its values as the one call that a request takes them beside",
+      "op": "query/plan",
+      "request": {
+        "model": "###Relational\nDatabase t::DB ( Table T ( ID BIGINT PRIMARY KEY, S VARCHAR(20) ) )\n###Connection\nRelationalDatabaseConnection t::C { store: t::DB; type: Snowflake; specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; }; }\n###Runtime\nRuntime t::RT { mappings: [ ]; connections: [ t::DB: [ c: t::C ] ]; }\n",
+        "query": {
+          "_type": "lambda",
+          "parameters": [
+            {
+              "_type": "var",
+              "name": "n",
+              "genericType": {
+                "rawType": {
+                  "_type": "packageableType",
+                  "fullPath": "Integer"
+                },
+                "typeArguments": [],
+                "multiplicityArguments": [],
+                "typeVariableValues": []
+              },
+              "multiplicity": {
+                "lowerBound": 1,
+                "upperBound": 1
+              }
+            }
+          ],
+          "body": [
+            {
+              "_type": "func",
+              "function": "pivot",
+              "parameters": [
+                {
+                  "_type": "func",
+                  "function": "select",
+                  "parameters": [
+                    {
+                      "_type": "func",
+                      "function": "filter",
+                      "parameters": [
+                        {
+                          "_type": "classInstance",
+                          "type": ">",
+                          "value": {
+                            "path": [
+                              "t::DB",
+                              "T"
+                            ]
+                          }
+                        },
+                        {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "r"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "func",
+                              "function": "greaterThan",
+                              "parameters": [
+                                {
+                                  "_type": "property",
+                                  "property": "ID",
+                                  "parameters": [
+                                    {
+                                      "_type": "var",
+                                      "name": "r"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "_type": "var",
+                                  "name": "n"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "_type": "classInstance",
+                      "type": "colSpecArray",
+                      "value": {
+                        "colSpecs": [
+                          {
+                            "name": "S"
+                          },
+                          {
+                            "name": "ID"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "_type": "classInstance",
+                  "type": "colSpecArray",
+                  "value": {
+                    "colSpecs": [
+                      {
+                        "name": "S"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "_type": "classInstance",
+                  "type": "colSpecArray",
+                  "value": {
+                    "colSpecs": [
+                      {
+                        "name": "n",
+                        "function1": {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "r"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "property",
+                              "property": "ID",
+                              "parameters": [
+                                {
+                                  "_type": "var",
+                                  "name": "r"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "function2": {
+                          "_type": "lambda",
+                          "parameters": [
+                            {
+                              "_type": "var",
+                              "name": "y"
+                            }
+                          ],
+                          "body": [
+                            {
+                              "_type": "func",
+                              "function": "count",
+                              "parameters": [
+                                {
+                                  "_type": "var",
+                                  "name": "y"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "runtime": "t::RT"
+      },
+      "answerIncludes": {
+        "plan": {
+          "root": {
+            "_type": "keyed",
+            "keys": {
+              "statement": "SELECT \"_pct_keys\".\"_pct_t\" AS \"_pct_t\", (COALESCE(\"_pct_keys\".\"_pct_t\", '') || '__|__n') AS \"_pct_n0\"\nFROM (\n  SELECT DISTINCT \"t0\".\"S\" AS \"_pct_k\", CAST(\"t0\".\"S\" AS VARCHAR) AS \"_pct_t\"\n  FROM \"T\" AS \"t0\"\n  WHERE \"t0\".\"ID\" > ? AND \"t0\".\"S\" IS NOT NULL\n) AS \"_pct_keys\"\nORDER BY \"_pct_keys\".\"_pct_k\" NULLS LAST",
+              "named": {
+                "statement": "WITH lite AS PROCEDURE (V0 NUMBER(38,0)) RETURNS TABLE () LANGUAGE SQL AS '\nBEGIN\nALTER SESSION SET TIMEZONE=''UTC'',WEEK_START=1,WEEK_OF_YEAR_POLICY=1,TIMESTAMP_TYPE_MAPPING=''TIMESTAMP_NTZ'',QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE,MULTI_STATEMENT_COUNT=0,JSON_INDENT=0,STRICT_JSON_OUTPUT=TRUE,DATE_INPUT_FORMAT=''AUTO'',TIME_INPUT_FORMAT=''AUTO'',TIMESTAMP_INPUT_FORMAT=''AUTO'',DATE_OUTPUT_FORMAT=''YYYY-MM-DD'',TIME_OUTPUT_FORMAT=''HH24:MI:SS'',TIMESTAMP_NTZ_OUTPUT_FORMAT=''YYYY-MM-DD HH24:MI:SS.FF3'';\nLET answer RESULTSET := (\nSELECT \"_pct_keys\".\"_pct_t\" AS \"_pct_t\", (COALESCE(\"_pct_keys\".\"_pct_t\", '''') || ''__|__n'') AS \"_pct_n0\"\nFROM (\n  SELECT DISTINCT \"t0\".\"S\" AS \"_pct_k\", CAST(\"t0\".\"S\" AS VARCHAR) AS \"_pct_t\"\n  FROM \"T\" AS \"t0\"\n  WHERE \"t0\".\"ID\" > :V0 AND \"t0\".\"S\" IS NOT NULL\n) AS \"_pct_keys\"\nORDER BY \"_pct_keys\".\"_pct_k\" NULLS LAST\n);\nRETURN TABLE(answer);\nEND' CALL lite(TO_NUMBER(?, 38, 0))",
+                "values": [
+                  {
+                    "_type": "parameter",
+                    "name": "n"
+                  }
+                ]
+              }
+            },
+            "body": {
+              "named": {
+                "values": [
+                  {
+                    "_type": "parameter",
+                    "name": "n"
+                  },
+                  {
+                    "_type": "keys",
+                    "cell": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "a load planned: lite's plan, data, its file named by what is in it, and the marked ingest that follows it named as a command to send back",
       "op": "deployment/plan",
       "request": {
