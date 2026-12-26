@@ -248,6 +248,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                         + " JoinKind.LEFT, {a, b|$a.ID == $b.other})",
                 trades + "->groupBy(~[OK], ~[ids: x|$x.ID : y|$y->sum(), px: x|$x.PX : y|$y->sum(), one: x|$x.VENUE : y|$y->uniqueValueOnly(),"
                         + " mid: x|$x.PX : y|$y->median(), q1: x|$x.QTY : y|$y->percentile(0.25), all: x|$x.VENUE : y|$y->joinStrings(',')])",
+                trades + "->groupBy(~[OK], ~[a: x|$x.ID : y|$y->average(), b: x|$x.PX : y|$y->average(), c: x|$x.QTY : y|$y->average()])",
                 trades + "->groupBy(~[OK], ~[a: x|$x.QTY : y|$y->stdDevSample(), b: x|$x.QTY : y|$y->stdDevPopulation(),"
                         + " c: x|$x.QTY : y|$y->varianceSample(), d: x|$x.QTY : y|$y->variancePopulation()])",
                 trades + "->groupBy(~[OK], ~[a: x|rowMapper($x.QTY, $x.ID) : y|$y->corr(), b: x|rowMapper($x.QTY, $x.ID) : y|$y->covarSample(),"
