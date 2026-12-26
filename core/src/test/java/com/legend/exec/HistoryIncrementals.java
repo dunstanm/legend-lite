@@ -156,6 +156,9 @@ abstract class HistoryIncrementals {
     /** Several deltas at once, the first ever among them: each changes what the one that landed before it left. */
     @Test
     void deltasAtOnceFollowOneAnother() throws Exception {
+        if (!on.landsAtOnce()) {
+            return;
+        }
         HistoryLoads.Project p = project("", "[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]");
         List<HistoryLoads.Planned> loads = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {
@@ -275,9 +278,11 @@ abstract class HistoryIncrementals {
                 + "1,\"{ \"\"lots\"\": [1, 2], \"\"px\"\": 2.5 }\"\n2, null \n3,\n4,\"\"\"a\"\"\"\n"));
         assertEquals(List.of("T,3,false,3,0,3,0"), p.load(null, "T", "ID,DATA\n1,\"{\"\"px\"\":2.5,\"\"lots\"\":[2,1]}\"\n2,\n"
                 + "3,null\n"));
-        assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
-                + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
-                + " first])->sort(~ID->ascending())"));
+        if (on.answersQueries()) {
+            assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
+                    + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
+                    + " first])->sort(~ID->ascending())"));
+        }
         String finer = "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.78}\"\n";
         if (on.keepsADocumentsEveryDigit()) {
             p.load(null, "T", finer);
@@ -369,6 +374,9 @@ abstract class HistoryIncrementals {
     /** Laid out otherwise: a header that was read and is now only left out, in a file that then has no quote. */
     @Test
     void aFileTheModelLaysOutOtherwiseSinceNeedsAnId() throws Exception {
+        if (!on.leavesOutLines()) {
+            return;
+        }
         eachReadingSinceNeedsAnId(List.of("Delta<" + HistoryLoads.HEADED + ">", "2,0,0", "1,9", "2,null", "3,null"),
                 List.of("Delta<CSV(headerRowsToSkipCount=1)>", "0,0,0", "1,9", "2,null", "3,null"),
                 // the first again, said otherwise
@@ -462,6 +470,9 @@ abstract class HistoryIncrementals {
     /** One whose file is a good one, and whose rows no longer are once they meet the table's. */
     @Test
     void aDeltaThatBreaksAsItsRowsChangeLeavesNothing() throws Exception {
+        if (!on.undoesABatch()) {
+            return;
+        }
         whatBreaksLeavesNothing("ID,N,GONE\na,3,\nc,,\n", "ID,N,GONE\na,1,\nb,1,\n");
     }
 

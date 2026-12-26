@@ -104,6 +104,15 @@ public interface TestBackend {
         }
     }
 
+    /** {@link #openSystem()} as a session its holder owns, a cloud's too: one of its own beside the suite's. */
+    default com.legend.exec.Sessions.Session openOwnSession() {
+        try {
+            return sessionOver(openSystem());
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** {@link #openWorkspace()} as a session its holder owns ({@link #openSession()}). */
     default com.legend.exec.Sessions.Session openWorkspaceSession() {
         try {
