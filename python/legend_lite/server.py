@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime
 import http.client
 import os
+import socket
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -49,6 +50,43 @@ class NoAnswer(OSError):
     """Lite's server was not reached, or its answer was cut short."""
 
 
+class _Failed(LegendError):
+    """A failure of the server's own, or of its way to its database: no refusal of what was asked."""
+
+
+class _Heard(http.client.HTTPConnection):
+    """A connection whose server may answer before it has read the whole of what it is sent, and stop reading: it refuses
+    who asks, or a file larger than it takes. The answer is there to be read, though the sending fails."""
+
+    def connect(self) -> None:
+        super().connect()
+        # a query may run long, so no time is set for its answer: a server that is gone is found by asking it is there
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+
+    def request(self, *args: Any, **more: Any) -> None:
+        try:
+            super().request(*args, **more)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            if self.sock is None:
+                raise
+
+
+class _HeardSecurely(_Heard, http.client.HTTPSConnection):
+    pass
+
+
+class _OverHttp(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_Heard, req)
+
+
+class _OverHttps(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_HeardSecurely, req)
+
+
 class _NotFollowed(urllib.request.HTTPRedirectHandler):
     """A request that says who its sender is goes to the address they named and to no other."""
 
@@ -66,7 +104,7 @@ class LiteServer:
             raise ValueError(f"lite's server is named by its address, https://..., not {address!r}")
         self.address = address.rstrip("/")
         self._signs_in = signs_in
-        self._opener = urllib.request.build_opener(_NotFollowed)
+        self._opener = urllib.request.build_opener(_NotFollowed, _OverHttp, _OverHttps)
 
     def __repr__(self) -> str:
         return f"LiteServer({self.address!r})"
@@ -90,7 +128,8 @@ class LiteServer:
                 self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", True)
         try:
             return self._asked("deployment/run", {"model": model, "deployment": deployment, "command": command})
-        except NoAnswer as lost:
+        except (NoAnswer, _Failed) as lost:
+            # a server that failed says nothing of the command: its database may have been lost as it landed
             raise NoAnswer(
                 f"how the command ended is not known ({lost}): it may have landed. The same command again lands"
                 " nothing twice"
@@ -127,13 +166,24 @@ class LiteServer:
                 except http.client.IncompleteRead as cut:
                     return cut.partial
         except urllib.error.HTTPError as refused:
+            if refused.code == http.HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
+                refused.close()
+                what = "request" if isinstance(body, bytes) else "file"
+                raise LegendError(
+                    f"lite's server at {self.address} takes no {what} as large as this one:"
+                    " its --max-body says how large one may be",
+                    "request",
+                ) from None
             with refused:
                 said = _read(refused.read().decode(errors="replace"))
             if said is None or not isinstance(said.get("message"), str):
                 raise NoAnswer(
                     f"lite's server at {self.address} answered {refused.code}, and not in its own words"
                 ) from None
-            raise _refusal(said) from None
+            refusal = _refusal(said)
+            if refused.code >= http.HTTPStatus.INTERNAL_SERVER_ERROR and refusal.kind != "busy":
+                raise _Failed(refusal.message, refusal.kind) from None
+            raise refusal from None
         except (OSError, http.client.HTTPException) as e:
             raise NoAnswer(f"lite's server at {self.address} did not answer: {getattr(e, 'reason', e)}") from e
 
@@ -167,8 +217,10 @@ def _reader(column_type: str) -> Callable[[Any], Any]:
     return lambda cell: cell
 
 
-def _date(cell: str) -> datetime.date:
-    """A day, or an instant in UTC, whose nine digits of a second Python keeps six of."""
+def _date(cell: str) -> datetime.date | str:
+    """A day, or an instant in UTC, whose nine digits of a second Python keeps six of; a year or a month alone, its text."""
+    if cell.count("-") < 2:
+        return cell
     # a year before 1000 has the digits it has
     said = "0" * (4 - cell.index("-")) + cell.removesuffix("Z")
     return datetime.datetime.fromisoformat(said) if "T" in said else datetime.date.fromisoformat(said)

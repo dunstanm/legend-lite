@@ -65,6 +65,31 @@ class TheServersValues(TheValues):
                 ll.run_query(model, pivot, RUNTIME, server=lite), [{"day": 1, "buy__|__n": 2, "sell__|__n": 3}]
             )
 
+    def test_a_year_or_a_month_alone_is_the_text_that_a_run_here_answers(self):
+        model = TYPED["model"].replace("{CONNECTION}", "type: DuckDB; specification: DuckDB { }; auth: Test;")
+        with lites_server() as lite:
+            for query, rows in (
+                ("|%2019", [{"value": "2019"}]),
+                (
+                    "|#TDS\n  a:Integer\n  1\n#->extend(~[m: r|%2019-03, y: r|%2019])",
+                    [{"a": 1, "m": "2019-03", "y": "2019"}],
+                ),
+            ):
+                self.assertEqual(ll.run_query(model, query, RUNTIME, server=lite), rows)
+
+    def test_a_file_that_it_refuses_before_it_is_read_is_refused_in_its_words(self):
+        with lites_server() as lite, tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "trades.csv")
+            # larger than what a connection holds unread; then larger than the server takes
+            for size, why in (
+                (20, "Authorization: Negotiate"),
+                (70, "takes no file as large as this one: its --max-body"),
+            ):
+                with path.open("wb") as file:
+                    file.truncate(size << 20)
+                with self.assertRaisesRegex(ll.LegendError, why):
+                    ll.load("the model", "t::D", "t::Trades", {"TRADE": path}, server=lite)
+
 
 class WhatIsAsked(unittest.TestCase):
     """A stand-in for the server: each request it is sent, and the next of ``answers`` for it."""
@@ -171,8 +196,13 @@ class WhatIsAsked(unittest.TestCase):
         ):
             with self.assertRaisesRegex(*said):
                 self.lite.rows_of("the model", {}, "t::RT")
-        self.answers = [(200, {}), (200, b'{"rows":')]
-        with self.assertRaisesRegex(server.NoAnswer, "how the command ended is not known .*it may have landed"):
+        # an answer cut short, and a server whose database was lost
+        for ended in ((200, b'{"rows":'), (500, {"kind": "internal", "message": "the connection was lost"})):
+            self.answers = [(200, {}), ended]
+            with self.assertRaisesRegex(server.NoAnswer, "how the command ended is not known .*it may have landed"):
+                self.load()
+        self.answers = [(200, {}), (503, {"kind": "busy", "message": "in use"})]
+        with self.assertRaisesRegex(ll.LegendError, "^in use$"):
             self.load()
 
     def test_nobodys_ticket_goes_where_the_server_points(self):
