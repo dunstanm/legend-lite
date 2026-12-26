@@ -599,7 +599,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	34
+own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
 
