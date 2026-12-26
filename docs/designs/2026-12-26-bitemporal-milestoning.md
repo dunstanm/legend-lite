@@ -250,8 +250,10 @@ DuckDB.
 command: 24 s a new day of every key and 29 s corrections in the last five days, where today's changes take 27 to 30; 24 s
 a file of a new day and 29 s one of a day gone by, 1% changed, where today's full file takes 19.
 Ten new days in a row took 20 to 28 s each, the tenth 24 s as the first did. Snowflake's own background sorting is on for
-such a table (`CLUSTER BY` turns it on), and in the forty minutes of the trial it had no work: of 399 files at most two
-held one value after ten days, and at most five after corrections on top of them. One day of it is read in 0.2 s.
+such a table (`CLUSTER BY` turns it on) and keeps up: a day is spread over 1.7 of its files on average before the ten and
+after them, 4.4 just after corrections on top, and 1.3 five minutes later. *Downside:* that sorting is paid for apart from
+the warehouse. What it costs our role cannot say: Snowflake's own list of it was still empty for this table.
+One day of it is read in 0.2 s.
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.
