@@ -111,7 +111,8 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
   document has it (`batchAttributesType`), as a barrier reads it today: `businessTemporalField=businessDate`, and
   `load … --attributes '{"businessDate": "2026-11-05"}'`. A daily file that does not say its day is landed so. So is a
   day with nothing in it, an empty file with `--may-be-empty`, which no column could date. The day is then part of the
-  delivery's own id: the same file again for the next day is a new delivery.
+  delivery's own id, so the same file again for another day is a new delivery: an empty Monday, a full Tuesday and an
+  empty Wednesday all land.
 - **With partitions** a full file is everything within each partition it has a row of. Another desk's rows and days are
   untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`).
 - **A day on which nothing changed** adds no row, from a file of a day. Among changes, each row sent keeps its own.
@@ -210,8 +211,8 @@ on the rule alone, in Python: up to five pieces of news on a key, in every order
 | A file of a day: a new one / one ten days back, 1% changed | 10 s / 22 s | not run |
 
 Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Reading every key on one day took 0.3 to 0.5 s on
-Snowflake. The file's own copy, the lock and the record come on top. The table is kept sorted by its partitions,
-`LAKE_OUT_ID` and `LAKE_THRU`.
+Snowflake. The file's own copy, the lock and the record come on top, and so does keeping those days, which these
+statements did not do yet. The table is kept sorted by its partitions, `LAKE_OUT_ID` and `LAKE_THRU`.
 
 ## The choices, with their downsides
 
