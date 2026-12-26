@@ -25,7 +25,6 @@ import com.legend.model.RelationalOperation;
 import com.legend.model.SetNode;
 import com.legend.protocol.TypeExpression;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,6 +59,8 @@ final class SetWalk {
 
     /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
     private final Set<AssociationLine> associationLines;
+    /** The sets being spliced, outermost first: none but under an Inline line. */
+    private final Set<String> splicing = new LinkedHashSet<>(0);
 
     /** What the mapping's expansion records into; none while the walk only decides. */
     private final @com.legend.base.Nullable MappingLedger ledger;
@@ -175,8 +176,7 @@ final class SetWalk {
         // the grouping, over the grouped rows, on the group's key columns
         boolean grouped = !rcm.groupBy().isEmpty();
         for (PropertyMapping pm : rcm.propertyMappings()) {
-            structural(pm, rcm.className(), new HashSet<>(), grouped && pm instanceof PropertyMapping.Join ? null : p,
-                    routes);
+            structural(pm, rcm.className(), grouped && pm instanceof PropertyMapping.Join ? null : p, routes);
         }
         // the lines' own joins: a ~distinct set is distinct by their keys and reads their slots
         Set<String> joinKeys = p == null ? Set.of() : new LinkedHashSet<>(p.joinKeys);
@@ -263,7 +263,7 @@ final class SetWalk {
                     noTarget(fc.args().get(0));
                 }
                 if (enumerated(pm)) {
-                    field(pm, rcm.className(), new LinkedHashSet<>(), null);
+                    field(pm, rcm.className(), null);
                 }
             }
             if (p != null) {
@@ -281,7 +281,7 @@ final class SetWalk {
                         throw new NotImplementedException("multi-hop Join PM '" + j.propertyName()
                                 + "' on a ~groupBy class is not supported yet; mapping=" + md.qualifiedName());
                     }
-                    structural(j, rcm.className(), new HashSet<>(), p, routes);
+                    structural(j, rcm.className(), p, routes);
                     p.expr = GroupBySynthesis.renameGroupedNavCond(p.expr, groupedNames, j.propertyName(), md);
                 }
             }
@@ -303,7 +303,7 @@ final class SetWalk {
         for (PropertyMapping pm : rcm.propertyMappings()) {
             Writing into = w != null && !w.pipeline().droppedRoutedProps.contains(pm.propertyName())
                     && !MappingNormalizer.notReadThroughItsBinding(pm, rcm.className(), grouped, model) ? w : null;
-            MappingNormalizer.CtorField cf = !grouped ? field(pm, rcm.className(), new LinkedHashSet<>(), into)
+            MappingNormalizer.CtorField cf = !grouped ? field(pm, rcm.className(), into)
                     : into == null ? null : groupedField(pm, rcm.className(), into);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(),
@@ -381,7 +381,7 @@ final class SetWalk {
      * classification dropped writes nothing; that an association's line starts at the set's table is legend-pure's
      * rule alone, an edition's check ({@link MappingReferences#associationChainsFromTheirTables}).
      */
-    private void structural(PropertyMapping pm, String owner, Set<String> splicing,
+    private void structural(PropertyMapping pm, String owner,
             @com.legend.base.Nullable Pipeline p, Routes routes) {
         switch (pm) {
             case PropertyMapping.Join j -> JoinChainEmission.walkChain(
@@ -390,8 +390,8 @@ final class SetWalk {
                     routes.held() && !routes.routed().contains(j.propertyName()) && !associationLine(j));
             case PropertyMapping.JoinTerminalColumn jtc -> JoinChainEmission.walkChain(p, jtc.joins(),
                     jtc.database(), null, owner, mainDb, mainTable, model, md, false, null, routes.held());
-            case PropertyMapping.LocalProperty lp -> structural(lp.body(), owner, splicing, p, routes);
-            case PropertyMapping.OtherwiseEmbedded oe -> otherwise(oe, owner, splicing, p, routes);
+            case PropertyMapping.LocalProperty lp -> structural(lp.body(), owner, p, routes);
+            case PropertyMapping.OtherwiseEmbedded oe -> otherwise(oe, owner, p, routes);
             case PropertyMapping.Embedded emb -> {
                 // the block's lines share the set's row, so their chains are the set's own; they map the
                 // embedded class's properties
@@ -400,7 +400,7 @@ final class SetWalk {
                     for (PropertyMapping sub : emb.propertyMappings()) {
                         subLine(sub, inner, "Embedded", "; distinct same-named class-typed joins across embedded"
                                 + " levels are a roadmap feature.", p);
-                        structural(sub, inner, splicing, p, routes);
+                        structural(sub, inner, p, routes);
                     }
                 }
             }
@@ -410,7 +410,7 @@ final class SetWalk {
                 if (referenced != null && classOf(owner, ie.propertyName()) != null && splicing.add(ie.setId())) {
                     for (PropertyMapping sub : referenced.propertyMappings()) {
                         subLine(sub, referenced.className(), "Inline-embedded", ".", p);
-                        structural(sub, referenced.className(), splicing, p, routes);
+                        structural(sub, referenced.className(), p, routes);
                     }
                     splicing.remove(ie.setId());
                 }
@@ -448,7 +448,7 @@ final class SetWalk {
 
     /** An Otherwise-embedded line: its fallback's chain, a navigation the pipeline writes under the property's
      *  name (the terminal reads it beside the partial instance), then the partial's own lines. */
-    private void otherwise(PropertyMapping.OtherwiseEmbedded oe, String owner, Set<String> splicing,
+    private void otherwise(PropertyMapping.OtherwiseEmbedded oe, String owner,
             @com.legend.base.Nullable Pipeline p, Routes routes) {
         if (!(oe.fallback() instanceof PropertyMapping.Join fallback)) {
             if (p != null) {
@@ -476,7 +476,7 @@ final class SetWalk {
                 routes.held() && !routes.routed().contains(oe.propertyName()) && targetMapped);
         for (PropertyMapping sub : oe.embedded()) {
             subLine(sub, nr.name(), "Otherwise-embedded", ".", p);
-            structural(sub, nr.name(), splicing, p, routes);
+            structural(sub, nr.name(), p, routes);
         }
     }
 
@@ -496,8 +496,8 @@ final class SetWalk {
      * holds, read through its Binding where it has one. Null where the walk only decides this line.
      */
     private MappingNormalizer.@com.legend.base.Nullable CtorField field(PropertyMapping pm, String owner,
-            Set<String> inlineStack, @com.legend.base.Nullable Writing w) {
-        MappingNormalizer.CtorField read = read(pm, owner, inlineStack, w);
+            @com.legend.base.Nullable Writing w) {
+        MappingNormalizer.CtorField read = read(pm, owner, w);
         return read == null ? null : throughBinding(read, pm, owner);
     }
 
@@ -552,7 +552,7 @@ final class SetWalk {
     }
 
     private MappingNormalizer.@com.legend.base.Nullable CtorField read(PropertyMapping pm, String owner,
-            Set<String> inlineStack, @com.legend.base.Nullable Writing w) {
+            @com.legend.base.Nullable Writing w) {
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> {
                 noTarget(ee.expression());
@@ -619,22 +619,22 @@ final class SetWalk {
                         false);
             }
             case PropertyMapping.LocalProperty lp -> {
-                MappingNormalizer.CtorField inner = field(lp.body(), owner, inlineStack, w);
+                MappingNormalizer.CtorField inner = field(lp.body(), owner, w);
                 yield inner == null ? null : new MappingNormalizer.CtorField(lp.propertyName(), inner.value(), true);
             }
             case PropertyMapping.Embedded emb -> {
-                SetNode instance = embedded(emb.propertyName(), emb.propertyMappings(), owner, null, inlineStack, w);
+                SetNode instance = embedded(emb.propertyName(), emb.propertyMappings(), owner, null, w);
                 yield instance == null ? null
                         : new MappingNormalizer.CtorField(emb.propertyName(), instance, false);
             }
             case PropertyMapping.InlineEmbedded ie -> {
-                SetNode instance = inline(ie, owner, inlineStack, w);
+                SetNode instance = inline(ie, owner, w);
                 yield instance == null ? null : new MappingNormalizer.CtorField(ie.propertyName(), instance, false);
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 // the partial instance beside the fallback's navigation, which pass 1 wrote under the property's
                 // name
-                SetNode partial = embedded(oe.propertyName(), oe.embedded(), owner, null, inlineStack, w);
+                SetNode partial = embedded(oe.propertyName(), oe.embedded(), owner, null, w);
                 yield partial == null || w == null ? null : new MappingNormalizer.CtorField(oe.propertyName(),
                         SetNodes.exact(Pure.Lite.OTHERWISE,
                                 List.of(partial, new SetNode.Read(w.row(), oe.propertyName()))), false);
@@ -646,8 +646,7 @@ final class SetWalk {
      *  {@code innerOverride}, the class of a spliced set (a subclass of the declared one, whose own properties the
      *  declared class lacks). Its lines' chains are the set's own (pass 1). */
     private @com.legend.base.Nullable SetNode embedded(String property, List<PropertyMapping> subs, String owner,
-            @com.legend.base.Nullable String innerOverride, Set<String> inlineStack,
-            @com.legend.base.Nullable Writing w) {
+            @com.legend.base.Nullable String innerOverride, @com.legend.base.Nullable Writing w) {
         ClassDefinition oc = model.knowledge().hierarchyClass(owner)
                 .orElseThrow(() -> refused(embeddedUnknownOwner(property, owner, md.qualifiedName())));
         String inner = innerOverride != null ? innerOverride
@@ -668,7 +667,7 @@ final class SetWalk {
                         + "' is a class-typed Join to an UNMAPPED target class \u2014 no instance to bind. Mapping="
                         + md.qualifiedName());
             }
-            MappingNormalizer.CtorField cf = field(sub, inner, inlineStack, into);
+            MappingNormalizer.CtorField cf = field(sub, inner, into);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, subs, sub, cf, inner, model);
             }
@@ -680,7 +679,7 @@ final class SetWalk {
      *  asserts it, "Found too many or not enough matches"), of the declared class or a subclass, never splicing
      *  itself: an Inline reference is the one way an embedded block can return to itself, told by set id. */
     private @com.legend.base.Nullable SetNode inline(PropertyMapping.InlineEmbedded ie, String owner,
-            Set<String> inlineStack, @com.legend.base.Nullable Writing w) {
+            @com.legend.base.Nullable Writing w) {
         List<ClassMapping.Relational> matches = new ArrayList<>();
         for (LegacyMappingDefinition m : md.closure()) {
             for (ClassMapping cm : m.classMappings()) {
@@ -704,14 +703,14 @@ final class SetWalk {
             throw refused(inlineNotSubtype(ie.propertyName(), ie.setId(), referenced.className(), dn.name(),
                     md.qualifiedName()));
         }
-        if (!inlineStack.add(ie.setId())) {
-            throw refused(inlineCycle(ie.setId(), ie.propertyName(), owner, inlineStack, md.qualifiedName()));
+        if (!splicing.add(ie.setId())) {
+            throw refused(inlineCycle(ie.setId(), ie.propertyName(), owner, splicing, md.qualifiedName()));
         }
         try {
             return embedded(ie.propertyName(), referenced.propertyMappings(), owner, referenced.className(),
-                    inlineStack, w);
+                    w);
         } finally {
-            inlineStack.remove(ie.setId());
+            splicing.remove(ie.setId());
         }
     }
 
