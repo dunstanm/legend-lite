@@ -761,7 +761,12 @@ export async function openDataCube(o: OpenDataCube): Promise<DataCubeApp> {
   {
     // THE PAGE'S SOURCES (src/app/sources.ts): each kind opened through the services, a grid's file and planners kept
     const sources = pageSources({
-      services, page, gridMaker, taken: o.taken, ask: (content) => library?.ask(content),
+      services, page, gridMaker, taken: o.taken,
+      // a deployment's command landed: the grids that read a deployment are read again, one kept for a detached chart too
+      landed: () => {
+        for (const id of page.cubes) if (sources.readsDeployment(id)) void page.grid(id)?.refresh();
+      },
+      ask: (content) => library?.ask(content),
       // Open With ▸'s code, fetched with the first saved query read over a data space
       readDataSpace: () => {
         void lazily(() => import('./open-with-menu.ts')).then((m) => { openWithCode = m; }, () => { /* offered at the next read */ });
