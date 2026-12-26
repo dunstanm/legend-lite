@@ -314,6 +314,10 @@ public final class PeRatchets {
                     + " of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user 2026-12-25): its"
                     + " model of a materialized view that reads a file, a ###Lakehouse ingest and a Deployment, lite's own"
                     + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/parser/LakehouseIngestTest.java 3 -> 4 (2026-12-26, the register's"
+                    + " ingest-keep-at-least): a model whose ingest is tagged with the share of its rows it keeps, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
                     + " LITE-DESIGN-lakehouse)");
 
     public static void main(String[] args) throws Exception {

@@ -651,8 +651,8 @@ class HistoryPlannerTest {
     }
 
     private static String keeping(String share, String ingest) {
-        return "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n###Lakehouse\n" + ingest.replace("Ingest ",
-                "Ingest {lake::landing.keepAtLeast = '" + share + "'} ");
+        String profile = "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n";
+        return profile + "###Lakehouse\n" + ingest.replace("Ingest ", "Ingest {lake::landing.keepAtLeast = '" + share + "'} ");
     }
 
     private static int times(String words, String text) {
