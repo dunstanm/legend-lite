@@ -106,7 +106,7 @@ abstract class DeploymentCases {
                 assertTrue(String.valueOf(refused.getMessage()).contains(words), says + ": " + refused.getMessage());
             } else {
                 Answer answer = answer(model, deployment, step.getObj("command"));
-                assertEquals(rows(step.getArr("answer")), answer.rows(), says);
+                assertEquals(answered(step.getArr("answer")), answer.rows(), says);
                 goesOn(model, deployment, answer.next(), step, says);
             }
             for (Json.Node t : step.getArr("tables").items()) {
@@ -145,7 +145,7 @@ abstract class DeploymentCases {
                 assertTrue(said.get(name) instanceof String why && why.contains(each.getString("refused")), says + ": "
                         + name + ": " + said.get(name));
             } else {
-                assertEquals(rows(each.getArr("answer")), said.get(name), says + ": " + name);
+                assertEquals(answered(each.getArr("answer")), said.get(name), says + ": " + name);
             }
         });
         assertEquals(step.has("failed"), !landed, says);
@@ -194,6 +194,14 @@ abstract class DeploymentCases {
             return Fixture.on(session, type()).texts(sql).stream().map(row -> String.join(",", row.stream()
                     .map(String::valueOf).toList())).toList();
         }
+    }
+
+    /** {@code rows} as a run's CSV answer writes them: nothing for a null, quotes round a text that holds a comma or one. */
+    private static List<String> answered(Json.Arr rows) {
+        return rows.items().stream().map(row -> String.join(",", ((Json.Arr) row).items().stream().map(cell ->
+                cell instanceof Json.Null ? "" : !(cell instanceof Json.Str s) ? Json.toCompact(cell)
+                        : s.value().contains(",") || s.value().contains("\"") ? '"' + s.value().replace("\"", "\"\"") + '"'
+                                : s.value()).toList())).toList();
     }
 
     private static List<String> rows(Json.Arr rows) {

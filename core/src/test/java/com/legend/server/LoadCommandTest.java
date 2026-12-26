@@ -125,6 +125,33 @@ class LoadCommandTest {
                 "ID,QTY\nc,3\n", "ID\n", "--request", "eod"));
     }
 
+    /** What a batch says of itself is the command's {@code --attributes}: the same again has landed, another is refused. */
+    @Test
+    void aDeliverySaysWhatItIs() throws Exception {
+        file("model/info.pure", "Class desk::Info { day: StrictDate[1]; }");
+        file("model/noted.pure", """
+                ###Lakehouse
+                Ingest desk::Noted Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
+                    batchAttributesType=desk::Info
+                [ NOTED( ID: Varchar(20)[1] ) pk=[ ID ]; ]
+                Deployment desk::NotedOnFile { deploys: [ desk::Noted ]; history: desk::File; }
+                """);
+        List<String> noted = List.of("--model", model.toString(), "--deployment", "desk::NotedOnFile", "--ingest",
+                "desk::Noted", "--file", "NOTED=" + file("noted.csv", "ID\na\n"));
+        String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\nNOTED,1,%s,1,1,0,0\r\n";
+        for (String landed : List.of("false", "true")) {
+            assertEquals(new Answer(LoadCommand.LANDED, said.formatted(landed), ""), load(Map.of(), and(noted,
+                    "--attributes", "{\"day\": \"2026-12-24\"}")));
+        }
+        refused(LoadCommand.REFUSED, "has landed with other batch attributes", Map.of(), and(noted, "--attributes",
+                "{\"day\": \"2026-12-25\"}"));
+        refused(LoadCommand.REFUSED, "has landed with other batch attributes", Map.of(), noted);
+        refused(LoadCommand.NOT_UNDERSTOOD, "--attributes 2026-12-24 is no JSON", Map.of(), and(noted, "--attributes",
+                "2026-12-24"));
+        refused(LoadCommand.NOT_UNDERSTOOD, "--attributes [1] is no JSON object", Map.of(), and(noted, "--attributes",
+                "[1]"));
+    }
+
     /** A snapshot without a row lands where the command says that its dataset may have none, each by its name. */
     @Test
     void anEmptySnapshotLandsWhereItMay() throws Exception {
@@ -166,6 +193,12 @@ class LoadCommandTest {
         refused(LoadCommand.REFUSED, "Duplicated element 'desk::Trades'", Map.of(), good);
         file("model/again.pure", "Class desk::Broken {\n  id Integer[1];\n}\n");
         refused(LoadCommand.REFUSED, "again.pure [2:", Map.of(), good);
+        // an ingest's tag is one its profile has, however the model was read before
+        file("model/again.pure", "Profile lake::landing { tags: [keepAtLeast]; }\n");
+        Path held = dir.resolve("model/history.pure");
+        Files.writeString(held, Files.readString(held).replace("Ingest desk::Held", "Ingest {lake::landing.keepAtLeest = '50%'}"
+                + " desk::Held"));
+        refused(LoadCommand.REFUSED, "Can't find tag 'keepAtLeest' in profile 'lake::landing'", Map.of(), good);
         for (String missing : List.of("nowhere", "empty")) {
             Files.createDirectories(dir.resolve("empty"));
             good.set(1, dir.resolve(missing).toString());

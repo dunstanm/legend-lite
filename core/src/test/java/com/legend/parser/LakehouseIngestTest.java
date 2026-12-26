@@ -5,6 +5,7 @@ package com.legend.parser;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.edition.Edition;
 import com.legend.error.ModelException;
 import com.legend.json.Json;
 import com.legend.model.DatabaseDefinition;
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -169,11 +171,11 @@ class LakehouseIngestTest {
 
     private static final String TRIGGERED = """
             ###Lakehouse
-            Ingest v::Views autoTrigger=true
+            Ingest v::Views autoTrigger=true barrier={latest | $latest->filter(r|!$r.is_new)->size() == 0 && {| true}->eval()}
             [
               V( |#>{v::DB.T}#->filter(r|$r.X > 0) );
             ]
-            Ingest v::Fed Delta<CSV> writeMode=AppendOnly autoTrigger=false
+            Ingest v::Fed Delta<CSV> writeMode=AppendOnly autoTrigger=false batchAttributesType=v::BatchInfo
             [
               D( X: Int );
             ]
@@ -186,7 +188,23 @@ class LakehouseIngestTest {
         assertEquals(false, ingest(TRIGGERED, "v::Fed").autoTrigger());
         assertEquals(null, ingest(DESK, "desk::Feed").autoTrigger());
         String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Views"));
-        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,"), json);
+        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,\"barrier\":{\"_type\":\"lambda\","), json);
+    }
+
+    /** The class of what a batch says of itself is upstream's field, a class's path, resolved as any name is. */
+    @Test
+    void anIngestNamesTheClassOfItsBatchAttributes() {
+        assertEquals("v::BatchInfo", ingest(TRIGGERED, "v::Fed").batchAttributesType());
+        assertEquals(null, ingest(TRIGGERED, "v::Views").batchAttributesType());
+        String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Fed"));
+        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":false,\"batchAttributesType\":"
+                + "\"v::BatchInfo\","), json);
+        String model = "###Pure\nClass a::Info { day: StrictDate[1]; }\n###Lakehouse\nimport a::*;\nIngest a::I Delta<CSV>"
+                + " writeMode=AppendOnly batchAttributesType=%s [ T( c: Int ); ]\n";
+        assertEquals("a::Info", com.legend.Compiler.compileModel(model.formatted("Info")).findIngest("a::I").orElseThrow()
+                .ingest().batchAttributesType());
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> com.legend.Compiler.compileModel(
+                model.formatted("a::Nowhere"))).getMessage()).contains("a::Nowhere"));
     }
 
     @Test
@@ -522,7 +540,8 @@ class LakehouseIngestTest {
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
         String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
                 feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
-                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), List.of(), null)));
+                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), feed.barrier(), feed.batchAttributesType(),
+                List.of(), null)));
         assertTrue(empty.contains("\"datasets\":[]"), empty);
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
                 () -> ModelReader.readElement(empty));
@@ -535,6 +554,7 @@ class LakehouseIngestTest {
         refused("Ingest a::I Snapshot<Xml> [ T( c: Int ); ]", "unknown format 'Xml'");
         refused("Ingest a::I Snapshot schedule=Every('15 minutes') [ T( c: Int ); ]", "an ISO 8601 duration");
         refused("Ingest a::I autoTrigger=yes [ T( c: Int ); ]", "expected true or false, got yes");
+        refused("Ingest a::I barrier=true [ T( c: Int ); ]", "a barrier is a function in braces, {latest | ");
         refused("Ingest a::I Snapshot schedule=Daily('6am', 'America/New_York') [ T( c: Int ); ]", "HH:MM");
         refused("Ingest a::I Snapshot schedule=Daily('06:00', 'Eastern') [ T( c: Int ); ]", "a named zone");
         refused("Ingest a::I Delta<JSON> schedule=Every('PT15M') [ T( c: Int ); ]", "not Snapshot");
@@ -646,6 +666,65 @@ class LakehouseIngestTest {
                 + " writeMode=BatchMilestoned; ]", "which its batch milestoning adds");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Integer ); ]", "names no table type");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Varchar(8)[*] ); ]", "more than one value");
+    }
+
+    /** The tag {@code lake::landing.keepAtLeast}: the least share of a table's rows a snapshot leaves, of every dataset or
+     *  of the one it names, its profile the model's own; and each way one says nothing lite can hold a load to. */
+    @Test
+    void anIngestSaysTheLeastShareOfItsRowsASnapshotLeaves() {
+        String profile = "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n";
+        String lakehouse = "###Lakehouse\n";
+        String half = "{lake::landing.keepAtLeast = '50%'} ";
+        String ingest = half + "t::I Snapshot<CSV> [ D( ID: BigInt[1] ) pk=[ ID ] writeMode=BatchMilestoned; 'THE BREACHES'( ID:"
+                + " BigInt[1] ) pk=[ ID ] writeMode=BatchMilestoned; ADDED( ID: BigInt[1] ) writeMode=AppendOnly; ]";
+        java.util.function.UnaryOperator<String> said = more -> profile + lakehouse + "Ingest " + ingest.replace("'50%'",
+                "'50%'" + more);
+        String every = ", lake::landing.keepAtLeast = ";
+        var read = Compiler.compileModel(said.apply(every + "'THE BREACHES 0%'")).findIngest("t::I").orElseThrow();
+        assertEquals(List.of(50, 0), read.ingest().datasets().stream().limit(2).map(read::keepsAtLeast).toList());
+        // Legend's JSON of one says the same, and so does its text again
+        Protocol.Element json = ModelReader.readElement(ProtocolEmitter.emitElement(ingest(said.apply(every
+                + "'BREACHES 0%'").replace("'THE BREACHES'(", "BREACHES("), "t::I")));
+        for (Protocol.Element again : List.of(json, ingest(lakehouse + ModelComposer.element(json) + "\n", "t::I"))) {
+            var same = new com.legend.model.IngestDefinition("t::I", (Protocol.PIngest) again);
+            assertEquals(List.of(50, 0), same.ingest().datasets().stream().limit(2).map(same::keepsAtLeast).toList());
+        }
+        // by an import, as any annotation; and an ingest that says none keeps no share
+        String imports = "import lake::*;\n";
+        var imported = Compiler.compileModel(profile + lakehouse + imports + "Ingest " + ingest.replace("{lake::", "{"))
+                .findIngest("t::I").orElseThrow();
+        assertEquals(50, imported.keepsAtLeast(imported.ingest().datasets().getFirst()));
+        var none = Compiler.compileModel(lakehouse + "Ingest " + ingest.replace(half, "")).findIngest("t::I").orElseThrow();
+        assertNull(none.keepsAtLeast(none.ingest().datasets().getFirst()));
+        // the profile is the model's, and the tag one of its own
+        modelRefused(lakehouse + "Ingest " + ingest, "Can't find the profile 'lake::landing'");
+        modelRefused(said.apply("").replace("tags: [keepAtLeast]", "tags: [keepAtleast]"), "Can't find tag 'keepAtLeast'");
+        // each of its annotations as a class's, in every edition
+        String annotated = "Class t::C { id: Integer[1]; }\n";
+        for (Edition edition : Edition.values()) {
+            for (String annotation : List.of("<<gone::P.x>> ", "{gone::P.x = ''} ", "<<lake::landing.x>> ",
+                    "{lake::landing.x = ''} ")) {
+                assertEquals(refusal(profile + annotated.replace("t::C", annotation + "t::C"), edition), refusal(
+                        said.apply("").replace(half, annotation), edition), edition + " " + annotation);
+            }
+        }
+        for (String unsaid : List.of("50", "50 %", "101%", "1.5%", "-1%", "05%", "D", "", "half")) {
+            modelRefused(said.apply("").replace("'50%'", "'" + unsaid + "'"), "the ingest 't::I' is tagged"
+                    + " lake::landing.keepAtLeast = '" + unsaid + "': it is a share of a table's rows, 0% to 100%");
+        }
+        modelRefused(said.apply(every + "'BREACHES 0%'"), "= 'BREACHES 0%', and has no dataset 'BREACHES'");
+        modelRefused(said.apply(every + "'60%'"), "= '60%', and says another share of every dataset");
+        modelRefused(said.apply(every + "'D 1%'" + every + "'D 2%'"), "= 'D 2%', and says another share of that dataset");
+        modelRefused(said.apply(every + "'ADDED 1%'"), "= 'ADDED 1%', and that dataset is not given whole");
+        modelRefused(said.apply("").replace("Snapshot<CSV>", "Delta<CSV>"), "= '50%', and none of its datasets is given whole");
+    }
+
+    /** Why {@code edition} refuses {@code model}, which it does, but for where in its text. */
+    private static List<String> refusal(String model, Edition edition) {
+        List<String> why = Compiler.compileFailures(model, edition).stream().map(e -> String.valueOf(e.getMessage())
+                .replaceFirst("^\\[\\d+:\\d+] ", "")).toList();
+        assertEquals(1, why.size(), model);
+        return why;
     }
 
     private static void modelRefused(String text, String message) {

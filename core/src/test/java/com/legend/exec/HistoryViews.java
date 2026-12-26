@@ -361,6 +361,34 @@ abstract class HistoryViews {
         assertEquals(List.of("ONE,2,false,1,1,0,0,t::Feed 2", "PAIRS,2,false,1,1,0,0,t::Feed 2"), p.refresh("t::Views"));
     }
 
+    /** The share an ingest keeps is of its views too: one that is said 0% is rightly empty, in a run too, where no command
+     *  is there to say so; one that would leave less of its rows is refused, and none of its ingest's views lands; and one
+     *  that reads only the batches it has not read yet is asked nothing. */
+    @Test
+    void aRefreshLeavesTheShareItsIngestKeeps() throws Exception {
+        String row = "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Feed", FEED,
+                "[ T( ID: Varchar(4)[1], N: BigInt[1] ) pk=[ ID ]; ]"), new HistoryLoads.Declared("{lake::landing.keepAtLeast"
+                        + " = '50%', lake::landing.keepAtLeast = 'BREACHES 0%'} ", "t::Views", "autoTrigger=true",
+                        "[ BREACHES( |#I{t::Feed.T}#->latest()->filter(r | $r.N > 10)" + row + " COPY( |#I{t::Feed.T}#"
+                                + "->latest()" + row + " NEW( |#I{t::Feed.T|incoming}#" + row + " ]")), HistoryLoads.LANDING);
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\nc,3\n");
+        assertEquals(List.of("t::Views: BREACHES,1,false,0,0,0,0,t::Feed 1", "t::Views: COPY,1,false,3,3,0,0,t::Feed 1",
+                "t::Views: NEW,1,false,3,3,0,0,t::Feed 1"), goesOn(p));
+        p.loadOf("t::Feed", "T", "ID,N\na,11\n");
+        List<String> kept = p.everything();
+        assertEquals(List.of(), goesOn(p, "t::Views"));
+        String said = HistoryLoads.refused("a view that loses most of its rows", () -> p.refresh("t::Views"));
+        assertTrue(said.contains("the snapshot of COPY would leave 1 of the 3 rows it has now, and its ingest keeps at least"
+                + " 50%: say that it may (--may-be-empty COPY)"), said);
+        assertEquals(kept, p.everything());
+        assertEquals(List.of("BREACHES,2,false,1,1,0,0,t::Feed 2", "COPY,2,false,1,0,1,2,t::Feed 2",
+                "NEW,2,false,1,0,1,0,t::Feed 2"), p.refresh("t::Views", "COPY"));
+    }
+
     /** A refresh before the first load of what its views read makes the tables it reads where their ingest's dataset
      *  group puts them, and reads no rows of them. */
     @Test
@@ -420,6 +448,231 @@ abstract class HistoryViews {
         assertEquals(List.of("ID,N", "b,2"), p.query("|#I{t::More.W}#->latest()->select(~[ID, N])"));
     }
 
+    /** What a refresh is given to say of its batch is kept in each view's record; one that lands nothing keeps none. */
+    @Test
+    void aRefreshKeepsWhatItSaysOfItsBatch() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Feed", FEED, "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]"),
+                new HistoryLoads.Declared("t::Views", "batchAttributesType=t::Info", "[ V( |#I{t::Feed.T}#->latest()"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")),
+                "###Pure\nClass t::Info { day: StrictDate[1]; }\n");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\n");
+        assertEquals(List.of("V,1,false,1,1,0,0,t::Feed 1"), p.run(dated("2026-12-24")));
+        assertEquals(List.of("V,1,true,1,1,0,0,t::Feed 1"), p.run(dated("2026-12-25")));
+        assertEquals(List.of("table_batch_id,day", "1,2026-12-24"), p.query("|#I{t::Views.V|metadata}#->extend(~day:"
+                + " r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).day)->select(~[table_batch_id, day])"));
+    }
+
+    private static DeploymentCommand dated(String day) {
+        return new DeploymentCommand.Refresh("t::Views", Set.of(), com.legend.json.Json.parseObject("{\"day\": \"" + day
+                + "\"}"), DeploymentCommand.AtItsBarrier.REFUSED);
+    }
+
+    /** Every feed has a new batch that says its business date, and they all say the same one. */
+    private static final String ONE_DAY = "{latest | $latest->filter(r | !$r.is_new || $r.batch_attributes->to(@t::Info)"
+            + ".businessDate->isEmpty())->size() == 0 && $latest->extend(~DAY: r | $r.batch_attributes->to(@t::Info)"
+            + ".businessDate)->distinct(~[DAY])->size() == 1}";
+
+    /** An ingest's views land together over the newest batch of each ingest they read, or not at all: held until its
+     *  barrier holds, though one of them reads one alone; one that is current is not asked; and one told to ignore its
+     *  barrier lands, and its record says so. */
+    @Test
+    void anIngestsViewsWaitForItsBarrier() throws Exception {
+        String lands = FEED + " batchAttributesType=t::Info";
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", lands, rows),
+                new HistoryLoads.Declared("t::Prices", lands, "datasetGroup=prices " + rows),
+                new HistoryLoads.Declared("t::Fallback", lands, "datasetGroup=fallback " + rows),
+                new HistoryLoads.Declared("t::OneDay", "barrier=" + ONE_DAY, waiting("A", "Trades").replace("; ]", "; ")
+                        + waiting("B", "Trades", "Prices").substring(2)),
+                new HistoryLoads.Declared("t::Either", "barrier={latest | $latest->filter(r | $r.ingest_path == 't::Trades'"
+                        + " && $r.is_new)->size() == 1 && ($latest->filter(r | $r.ingest_path->in(['t::Prices',"
+                        + " 't::Fallback']) && $r.is_new)->size() > 0)}", waiting("C", "Trades", "Prices", "Fallback")),
+                new HistoryLoads.Declared("t::Every", "barrier={latest | $latest->filter(r | !$r.is_new)->size() == 0}",
+                        waiting("D", "Trades", "Prices", "Fallback"))),
+                "###Pure\nClass t::Info { businessDate: StrictDate[1]; }\n");
+        if (!lands(p, "t::OneDay")) {
+            return;
+        }
+        String eve = "{\"businessDate\": \"2026-12-24\"}";
+        String none = "t::Prices,whichhaslandednothing";
+        String trades = "t::Trades1,new,saying{businessDate:2026-12-24}";
+        p.saying("t::Trades", eve, "t1", "ID,N\na,1\n");
+        List<String> landed = p.everything();
+        assertEquals(List.of(none, trades), waits(p, "t::OneDay"));
+        assertEquals(List.of("t::Fallback,whichhaslandednothing", none, trades), waits(p, "t::Either"));
+        assertEquals(List.of("t::Fallback,whichhaslandednothing", none, trades), waits(p, "t::Every"));
+        String said = HistoryLoads.refused("a refresh by hand", () -> p.refresh("t::OneDay"));
+        assertTrue(said.contains("the views of t::OneDay wait, and none is refreshed: their barrier does not hold over"
+                + " the last batches of t::Trades and t::Prices"), said);
+        assertEquals(landed.stream().filter(l -> l.contains("a,1")).toList(), p.everything().stream().filter(l ->
+                l.contains("a,1")).toList(), "nothing landed");
+
+        p.saying("t::Prices", "{\"businessDate\": \"2026-12-25\"}", "p1", "ID,N\nx,1\n");
+        assertEquals(List.of("t::Prices1,new,saying{businessDate:2026-12-25}", trades), waits(p, "t::OneDay"));
+        assertEquals(List.of("C,1,false,2,2,0,0,t::Trades 1, t::Prices 1, t::Fallback 0,"), triggered(p, "t::Either"));
+        assertEquals(3, waits(p, "t::Every").size());
+
+        p.saying("t::Prices", eve, "p2", "ID,N\nx,2\n");
+        assertEquals(List.of("A,1,false,1,1,0,0,t::Trades 1,", "B,1,false,2,2,0,0,t::Trades 1, t::Prices 2,"),
+                triggered(p, "t::OneDay"));
+        assertEquals(List.of("A,1,true,1,1,0,0,t::Trades 1,", "B,1,true,2,2,0,0,t::Trades 1, t::Prices 2,"),
+                triggered(p, "t::OneDay"), "current, so its barrier, which holds no more, is not asked");
+        assertEquals(2, p.refresh("t::OneDay").size(), "nor by hand");
+
+        p.saying("t::Trades", null, "t2", "ID,N\na,5\n");
+        assertEquals(List.of("t::Prices2,readalready,saying{businessDate:2026-12-24}", "t::Trades2,new"),
+                waits(p, "t::OneDay"));
+        assertEquals(List.of("A,2,false,1,0,1,0,t::Trades 2", "B,2,false,2,0,1,0,\"t::Trades 2, t::Prices 2\""),
+                p.run(new DeploymentCommand.Refresh("t::OneDay", Set.of(), null, DeploymentCommand.AtItsBarrier.IGNORES)));
+        assertEquals(List.of("table_batch_id,ignored", "1,", "2,true"), p.query("|#I{t::OneDay.B|metadata}#->extend(~ignored:"
+                + " r|$r.batch_source_info->get('barrier_ignored')->to(@Boolean))->select(~[table_batch_id, ignored])"
+                + "->sort(~table_batch_id->ascending())"));
+
+        p.saying("t::Fallback", eve, "f1", "ID,N\nz,1\n");
+        assertEquals(List.of("D,1,false,3,3,0,0,t::Trades 2, t::Prices 2, t::Fallback 1,"), triggered(p, "t::Every"));
+    }
+
+    /** What reads the views of an ingest that waits, and has landed none, waits too, through any number of others; and once
+     *  that one has landed, is refreshed over what it left though it waits again. */
+    @Test
+    void whatReadsAnIngestThatWaitsWaitsUntilItHasLanded() throws Exception {
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", FEED, rows),
+                new HistoryLoads.Declared("t::Prices", FEED, "datasetGroup=prices " + rows),
+                new HistoryLoads.Declared("t::Views", "autoTrigger=true barrier={latest | $latest->filter(r | !$r.is_new)"
+                        + "->size() == 0}", waiting("A", "Trades", "Prices")),
+                new HistoryLoads.Declared("t::Next", "autoTrigger=true", "[ B( |#I{t::Views.A}#->latest()->select(~[ID, N]) )"
+                        + " pk=[ ID ] writeMode=BatchMilestoned; ]"),
+                new HistoryLoads.Declared("t::Last", "autoTrigger=true", "[ C( |#I{t::Next.B}#->latest()->select(~[ID, N]) )"
+                        + " pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p, "t::Views")) {
+            return;
+        }
+        p.loadOf("t::Trades", "T", "ID,N\na,1\n");
+        assertEquals(List.of("t::Views: t::Trades 1, new", "t::Views: t::Prices, which has landed nothing",
+                "t::Next: t::Views.A, which has landed nothing", "t::Last: t::Next.B, which has landed nothing").stream().sorted()
+                .toList(), followed(p, "t::Trades"));
+        p.loadOf("t::Prices", "T", "ID,N\nx,1\n");
+        assertEquals(List.of("t::Last: C,1,false,2,2,0,0,t::Next 1,", "t::Next: B,1,false,2,2,0,0,t::Views 1,",
+                "t::Views: A,1,false,2,2,0,0,t::Trades 1, t::Prices 1,"), followed(p, "t::Prices"));
+        p.loadOf("t::Trades", "T", "ID,N\na,2\n");
+        assertEquals(List.of("t::Last: C,1,true,2,2,0,0,t::Next 1,", "t::Next: B,1,true,2,2,0,0,t::Views 1,",
+                "t::Views: t::Prices 1, read already", "t::Views: t::Trades 2, new"), followed(p, "t::Trades"));
+    }
+
+    /** An ingest that waits may have landed files of its own: what reads its views waits for those, not for its files. */
+    @Test
+    void whatReadsAViewWaitsForItAndNotForItsIngestsFiles() throws Exception {
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Prices", FEED,
+                "datasetGroup=prices " + rows + "]"), new HistoryLoads.Declared("t::Mixed", FEED + " autoTrigger=true"
+                        + " barrier={latest | $latest->filter(r | !$r.is_new)->size() == 0}", rows + waiting("A", "Mixed",
+                                "Prices").substring(2)), new HistoryLoads.Declared("t::Next", "autoTrigger=true", "[ B("
+                                        + " |#I{t::Mixed.A}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                                        + " writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p, "t::Mixed")) {
+            return;
+        }
+        p.loadOf("t::Mixed", "T", "ID,N\na,1\n");
+        assertEquals(List.of("t::Mixed: t::Prices, which has landed nothing", "t::Next: t::Mixed.A, which has landed nothing"),
+                followed(p, "t::Mixed"));
+        p.loadOf("t::Prices", "T", "ID,N\nx,1\n");
+        assertEquals(List.of("t::Mixed: A,2,false,2,2,0,0,t::Mixed 2, t::Prices 1,",
+                "t::Next: B,1,false,2,2,0,0,t::Mixed 2,"), followed(p, "t::Prices"));
+    }
+
+    /** What each command that follows a load of {@code ingest} answers, none failing: its lines, sorted. */
+    private static List<String> followed(HistoryLoads.Project p, String ingest) throws Exception {
+        List<String> said = new ArrayList<>();
+        for (DeploymentCommand.Follower f : DeploymentCommand.next(p.ctx, "t::Deployed", new DeploymentCommand.Load(ingest,
+                Map.of(), Set.of(), null, null)).commands()) {
+            p.run(f.command()).forEach(line -> said.add(f.name() + ": " + line.replace("\"", "").replaceFirst("^,{8}", "")));
+        }
+        return said.stream().sorted().toList();
+    }
+
+    /** A barrier the database cannot work out refuses a refresh that would land; one that would land nothing asks it
+     *  nothing, so an ingest refreshed all the same is no trouble after. */
+    @Test
+    void aBarrierIsAskedOnlyWhereARefreshWouldLand() throws Exception {
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Trades", FEED
+                + " batchAttributesType=t::Info", rows), new HistoryLoads.Declared("t::Views", "barrier={latest | $latest"
+                        + "->filter(r | $r.batch_attributes->get('businessDate')->to(@StrictDate)->toOne() == %2026-12-24)"
+                        + "->size() == 1}",
+                        waiting("A", "Trades"))), "###Pure\nClass t::Info { businessDate: StrictDate[0..1]; }\n");
+        if (!lands(p)) {
+            return;
+        }
+        p.saying("t::Trades", null, "t1", "ID,N\na,1\n");
+        for (String said : List.of(HistoryLoads.refused("a day that is not said", () -> p.refresh("t::Views")),
+                HistoryLoads.refused("in a run too", () -> triggered(p, "t::Views")))) {
+            assertTrue(!said.contains("their barrier does not hold"), said);
+        }
+        assertEquals(List.of("A,1,false,1,1,0,0,t::Trades 1"), p.run(new DeploymentCommand.Refresh("t::Views", Set.of(), null,
+                DeploymentCommand.AtItsBarrier.IGNORES)));
+        assertEquals(List.of("A,1,true,1,1,0,0,t::Trades 1"), p.refresh("t::Views"));
+        assertEquals(List.of("A,1,true,1,1,0,0,t::Trades 1,"), triggered(p, "t::Views"));
+        p.saying("t::Trades", "{\"businessDate\": \"2026-12-24\"}", "t2", "ID,N\na,2\n");
+        assertEquals(List.of("A,2,false,1,0,1,0,t::Trades 2,"), triggered(p, "t::Views"));
+    }
+
+    /** Whoever may make no table waits at a barrier as anyone does, and past it lands: what it asks of a feed is in tables they
+     *  may read, as whoever refreshes a view of it may. {@code toThem} as {@link HistoryLoads#aWriterLandsInTheTablesThatStand}
+     *  has it. */
+    void aWriterWaitsAtABarrier(java.util.function.Function<HistoryLoads.Project, HistoryLoads.Db> toThem) throws Exception {
+        String lands = FEED + " batchAttributesType=t::Info";
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        List<HistoryLoads.Declared> ingests = List.of(new HistoryLoads.Declared("t::Trades", lands, rows),
+                new HistoryLoads.Declared("t::Prices", lands, "datasetGroup=adds " + rows),
+                new HistoryLoads.Declared("t::OneDay", "barrier=" + ONE_DAY, "datasetGroup=views "
+                        + waiting("A", "Trades", "Prices")),
+                new HistoryLoads.Declared("t::Next", "", "datasetGroup=views [ B( |#I{t::OneDay.A}#->latest()"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]"));
+        String classes = "###Pure\nClass t::Info { businessDate: StrictDate[1]; }\n";
+        String day = "{\"businessDate\": \"2026-12-%d\"}";
+        HistoryLoads.Project p = on.new Project(on.database(), ingests, classes);
+        p.saying("t::Trades", day.formatted(24), "t1", "ID,N\na,1\n");
+        p.saying("t::Prices", day.formatted(24), "p1", "ID,N\nx,1\n");
+        p.refresh("t::OneDay");
+        p.refresh("t::Next");
+        p.saying("t::Trades", day.formatted(25), "t2", "ID,N\nb,1\n");
+        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes);
+        assertEquals(List.of("t::Prices1,readalready,saying{businessDate:2026-12-24}",
+                "t::Trades2,new,saying{businessDate:2026-12-25}"), waits(theirs, "t::OneDay"));
+        String said = HistoryLoads.refused("a refresh by hand", () -> theirs.refresh("t::OneDay"));
+        assertTrue(said.contains("their barrier does not hold"), said);
+        assertEquals(List.of("B,1,true,2,2,0,0,t::OneDay 1,"), triggered(theirs, "t::Next"));
+        theirs.saying("t::Prices", day.formatted(25), "p2", "ID,N\ny,1\n");
+        assertEquals(List.of("A,2,false,2,2,0,2,t::Trades 2, t::Prices 2,"), triggered(theirs, "t::OneDay"));
+        assertEquals(List.of("B,2,false,2,2,0,2,t::OneDay 2,"), triggered(theirs, "t::Next"));
+    }
+
+    /** An ingest's view of the rows of each of {@code feeds}. */
+    private static String waiting(String view, String... feeds) {
+        String read = String.join("", java.util.stream.Stream.of(feeds).map(f -> "#I{t::" + f + ".T}#->latest()"
+                + "->select(~[ID, N])").toList()).replace("])#", "])->concatenate(#");
+        return "[ " + view + "( |" + read + ")".repeat(feeds.length - 1) + " ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+    }
+
+    /** What a refresh that a run goes on to answers, in order: no quotes. */
+    private static List<String> triggered(HistoryLoads.Project p, String ingest) throws Exception {
+        return p.run(new DeploymentCommand.Refresh(ingest, Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS)).stream()
+                .map(line -> line.replace("\"", "")).toList();
+    }
+
+    /** The batches such a refresh of {@code ingest} waits for, without the spaces a database writes a document with. */
+    private static List<String> waits(HistoryLoads.Project p, String ingest) throws Exception {
+        return triggered(p, ingest).stream().map(line -> {
+            assertTrue(line.startsWith(",,,,,,,,"), line);
+            return line.substring(8).replace(" ", "");
+        }).sorted().toList();
+    }
+
     /** A load goes on to the marked ingests whose views read it: one whose view gives a key twice leaves nothing and undoes
      *  nothing, what reads its views is passed by, and the rest is refreshed; the next load brings both up. */
     @Test
@@ -452,7 +705,7 @@ abstract class HistoryViews {
         List<String> said = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         DeploymentCommand.Next next = DeploymentCommand.next(p.ctx, "t::Deployed", new DeploymentCommand.Load("t::Feed",
-                Map.of(), Set.of(), null));
+                Map.of(), Set.of(), null, null));
         boolean landed = CommandRun.goOn(next.commands().stream().map(f -> new CommandRun.Follower(f.name(), f.after(),
                 () -> p.refresh(f.command().ingest()).forEach(line -> said.add(f.name() + ": " + line)))).toList(),
                 (name, why) -> {
@@ -661,7 +914,16 @@ abstract class HistoryViews {
         RuntimeException query = assertThrows(RuntimeException.class, () -> p.query("|#I{t::Ticks.QUOTE|incoming}#"));
         assertTrue(String.valueOf(query.getMessage()).contains("that a materialized view has not read yet (|incoming): only"
                 + " a view's function reads them, as a refresh lands the view"), query.getMessage());
+        // a share of such a view, by its name or as all its ingest has, would guard nothing
+        java.util.function.Function<String, HistoryLoads.Project> keeping = share -> on.new Project(database, List.of(
+                new HistoryLoads.Declared("t::Ref", FEED, "[ R( SYMBOL: Varchar(12)[1], SECTOR: Varchar(8) ) pk=[ SYMBOL ]; ]"),
+                new HistoryLoads.Declared("{lake::landing.keepAtLeast = '" + share + "'} ", "t::Views", "", "[ NEW("
+                        + " |#I{t::Ref.R|incoming}#->select(~[SYMBOL, SECTOR]) )" + kept + " ]")), HistoryLoads.LANDING);
         Map<HistoryLoads.Project, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(keeping.apply("NEW 50%"), "the ingest 't::Views' is tagged lake::landing.keepAtLeast = 'NEW 50%', and that"
+                + " dataset is not given whole");
+        refused.put(keeping.apply("50%"), "the ingest 't::Views' is tagged lake::landing.keepAtLeast = '50%', and none of its"
+                + " datasets is given whole");
         refused.put(declared.apply(NEWEST + "->select(~[SYMBOL, SEQ, BID])", more), "the view t::Views.LAST has no column"
                 + " 'GONE', the field its ingest's delete indicator reads: a view's function gives it among its rows");
         refused.put(declared.apply(all, "KEPT( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, LAKE_IN_ID]) )"

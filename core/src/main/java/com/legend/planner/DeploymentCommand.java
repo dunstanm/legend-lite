@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.json.Json;
 
 import java.util.List;
 import java.util.Map;
@@ -47,26 +48,41 @@ public sealed interface DeploymentCommand {
         }
     }
 
-    /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them. */
-    record Load(String ingest, Map<String, DatasetFile> files, Set<String> mayBeEmpty, @Nullable String request)
-            implements DeploymentCommand {
+    /** A delivery's {@code files} landed as {@code ingest}'s next batch, as {@link HistoryPlanner#load} reads them; {@code
+     *  attributes}: what the batch says of itself ({@link BatchDocument}), or null. */
+    record Load(String ingest, Map<String, DatasetFile> files, Set<String> mayBeEmpty, @Nullable String request,
+            Json.@Nullable Obj attributes) implements DeploymentCommand {
     }
 
     /** The deployment's access points deployed as views and functions ({@link AccessPointPlanner#deploy}). */
     record Deploy() implements DeploymentCommand {
     }
 
-    /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them. */
-    record Refresh(String ingest, Set<String> mayBeEmpty) implements DeploymentCommand {
+    /** {@code ingest}'s materialized views landed as its next batch, as {@link HistoryPlanner#refresh} computes them;
+     *  {@code attributes} as a load's. */
+    record Refresh(String ingest, Set<String> mayBeEmpty, Json.@Nullable Obj attributes, AtItsBarrier barrier)
+            implements DeploymentCommand {
+    }
+
+    /** What a refresh does where its ingest's barrier does not hold ({@link IngestBarrier}). */
+    enum AtItsBarrier {
+        /** It is refused: a person's own. */
+        REFUSED,
+        /** It lands nothing and answers what its views wait for: one that a run goes on to. */
+        WAITS,
+        /** The barrier is not asked, and each view's record says so: a person's, who says it. */
+        IGNORES
     }
 
     /** The plan that does {@code command} on {@code deployment}, refused with every reason it cannot be landed. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
         DeploymentPlanner.landable(ctx, deployment);
         return switch (command) {
-            case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
+            case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request(),
+                    l.attributes());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);
-            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty());
+            case Refresh r -> HistoryPlanner.refresh(ctx, deployment, r.ingest(), r.mayBeEmpty(), r.attributes(),
+                    r.barrier());
         };
     }
 
@@ -74,9 +90,9 @@ public sealed interface DeploymentCommand {
      *  {@code autoTrigger=true} whose views read what it lands ({@link AutoTrigger}). */
     static Next next(ModelContext ctx, String deployment, DeploymentCommand command) {
         return switch (command) {
-            case Load l -> AutoTrigger.next(ctx, deployment, l.ingest(), false);
+            case Load l -> AutoTrigger.next(ctx, deployment, l.ingest(), false, l.attributes());
             case Deploy d -> Next.NOTHING;
-            case Refresh r -> AutoTrigger.next(ctx, deployment, r.ingest(), true);
+            case Refresh r -> AutoTrigger.next(ctx, deployment, r.ingest(), true, r.attributes());
         };
     }
 

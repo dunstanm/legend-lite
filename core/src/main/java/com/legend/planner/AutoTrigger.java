@@ -3,7 +3,9 @@
 
 package com.legend.planner;
 
+import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
+import com.legend.json.Json;
 import com.legend.model.IngestDefinition;
 
 import java.util.ArrayList;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -27,11 +30,12 @@ final class AutoTrigger {
     }
 
     /** What follows a command that landed {@code ingest} on {@code deployment}: a load of its files, or, where {@code
-     *  refreshed}, a refresh of its views, which is not repeated unless one that follows puts it behind. */
-    static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed) {
-        Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
+     *  refreshed}, a refresh of its views, which is not repeated unless one that follows puts it behind. Each whose
+     *  ingest names the class {@code ingest} does for its batch attributes carries the command's {@code attributes}. */
+    static DeploymentCommand.Next next(ModelContext ctx, String deployment, String ingest, boolean refreshed,
+            Json.@Nullable Obj attributes) {
         Set<String> marked = new LinkedHashSet<>();
-        for (DataProducts.Dataset view : views) {
+        for (DataProducts.Dataset view : DeploymentPlanner.landed(ctx, deployment).views()) {
             if (ctx.findIngest(view.ingest()).orElseThrow().autoTriggers()) {
                 marked.add(view.ingest());
             }
@@ -39,27 +43,13 @@ final class AutoTrigger {
         if (marked.isEmpty()) {
             return new DeploymentCommand.Next(List.of(), null);
         }
-        Map<String, Set<String>> reads = new LinkedHashMap<>();
+        Reads all = Reads.of(ctx, deployment);
+        Map<String, Set<String>> reads = all.ingests();
         Map<String, Set<String>> readsViews = new LinkedHashMap<>();
-        // these, and what the text of a view names whose typing is refused: its refresh is gone on to, which says why
-        // and lands nothing, so it has no part in the order
-        Map<String, Set<String>> mayRead = new LinkedHashMap<>();
-        for (DataProducts.Dataset view : views) {
-            IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
-            var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
-            try {
-                for (DataProducts.Dataset read : DataProducts.typed(ctx, function)) {
-                    add(reads, view, read);
-                    add(mayRead, view, read);
-                    if (views.contains(read)) {
-                        add(readsViews, view, read);
-                    }
-                }
-            } catch (RuntimeException | StackOverflowError refused) {
-                DataProducts.named(ctx, function).forEach(read -> add(mayRead, view, read));
-            }
-        }
-        marked.retainAll(reached(mayRead, ingest));
+        all.views().forEach((i, read) -> read.forEach(v -> readsViews.computeIfAbsent(i, x -> new LinkedHashSet<>()).add(
+                v.ingest())));
+        Set<String> mayWait = all.mayWait(ctx);
+        marked.retainAll(reached(all.named(), ingest));
         if (refreshed && before(ingest, reads, marked).isEmpty()) {
             marked.remove(ingest);
         }
@@ -71,12 +61,60 @@ final class AutoTrigger {
                 return new DeploymentCommand.Next(List.of(), loop(reads, left));
             }
             for (String i : ready) {
-                commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of()),
+                commands.add(new DeploymentCommand.Follower(i, new DeploymentCommand.Refresh(i, Set.of(),
+                        Objects.equals(attributesType(ctx, i), attributesType(ctx, ingest)) ? attributes : null,
+                        mayWait.contains(i) ? DeploymentCommand.AtItsBarrier.WAITS
+                                : DeploymentCommand.AtItsBarrier.REFUSED),
                         before(i, readsViews, marked)));
             }
             ready.forEach(left::remove);
         }
         return new DeploymentCommand.Next(commands, null);
+    }
+
+    /** What the views of each ingest a deployment lands read: the {@code ingests} of their datasets, and the {@code
+     *  views} among these. {@code named}: the first, and what the text of a view names whose typing is refused:
+     *  its refresh is gone on to, which says why and lands nothing, so it has no part in the order. */
+    record Reads(Map<String, Set<String>> ingests, Map<String, Set<DataProducts.Dataset>> views,
+            Map<String, Set<String>> named) {
+
+        static Reads of(ModelContext ctx, String deployment) {
+            Set<DataProducts.Dataset> views = DeploymentPlanner.landed(ctx, deployment).views();
+            Reads all = new Reads(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+            for (DataProducts.Dataset view : views) {
+                IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
+                var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
+                try {
+                    for (DataProducts.Dataset read : DataProducts.typed(ctx, function)) {
+                        add(all.ingests(), view, read);
+                        add(all.named(), view, read);
+                        if (views.contains(read)) {
+                            all.views().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read);
+                        }
+                    }
+                } catch (RuntimeException | StackOverflowError refused) {
+                    DataProducts.named(ctx, function).forEach(read -> add(all.named(), view, read));
+                }
+            }
+            return all;
+        }
+
+        /** The ingests a run may leave waiting: each that has a barrier, and each whose views read the views of one. */
+        Set<String> mayWait(ModelContext ctx) {
+            Set<String> waits = new LinkedHashSet<>();
+            int before;
+            do {
+                before = waits.size();
+                ingests.keySet().stream().filter(i -> ctx.findIngest(i).orElseThrow().ingest().barrier() != null
+                        || views.getOrDefault(i, Set.of()).stream().anyMatch(v ->
+                                waits.contains(v.ingest()))).forEach(waits::add);
+            } while (waits.size() > before);
+            return waits;
+        }
+    }
+
+    private static @Nullable String attributesType(ModelContext ctx, String ingest) {
+        return ctx.findIngest(ingest).orElseThrow().ingest().batchAttributesType();
     }
 
     private static void add(Map<String, Set<String>> reads, DataProducts.Dataset view, DataProducts.Dataset read) {

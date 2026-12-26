@@ -66,6 +66,14 @@ final class ModelIntegrity {
         model.ingestErrors().forEach((fqn, msg) -> withElement(fqn, () -> {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, msg);
         }, wallSink));
+        model.ingests().filter(fresh).forEach(ingest -> withElement(ingest.qualifiedName(), () -> {
+            requireWrittenAnnotations(ingest.ingest().stereotypes(), ingest.ingest().taggedValues(), model);
+            String attributes = ingest.ingest().batchAttributesType();
+            if (attributes != null && model.findClass(attributes).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", attributes));
+            }
+        }, wallSink));
         model.classes().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
                 () -> checkClass(cd, classifier, functions, model), wallSink));
         checkInheritanceAcyclic(model, classifier, wallSink, fresh);
@@ -121,7 +129,7 @@ final class ModelIntegrity {
             requireAnnotations(a.property1().stereotypes(), a.property1().taggedValues(), model);
             requireAnnotations(a.property2().stereotypes(), a.property2().taggedValues(), model);
             for (DerivedPropertyDefinition dp : a.derivedProperties()) {
-                requireAnnotations(dp, model);
+                requireWrittenAnnotations(dp.stereotypes(), dp.taggedValues(), model);
             }
         }, wallSink));
         // the property-graph profile's rule over the edge classes (docs/CYPHER_STUDY_2026_10_15.md §5.6): a
@@ -1121,17 +1129,12 @@ final class ModelIntegrity {
         }
     }
 
-    /** A derived property's annotations (carried as their protocol records), checked as any annotation is. */
-    private static void requireAnnotations(DerivedPropertyDefinition dp, ModelBuilder model) {
-        List<com.legend.model.StereotypeApplication> stereotypes = new java.util.ArrayList<>();
-        for (com.legend.protocol.Protocol.PStereotype st : dp.stereotypes()) {
-            stereotypes.add(new com.legend.model.StereotypeApplication(st.profile(), st.value()));
-        }
-        List<com.legend.model.TaggedValue> taggedValues = new java.util.ArrayList<>();
-        for (com.legend.protocol.Protocol.PTaggedValue tv : dp.taggedValues()) {
-            taggedValues.add(new com.legend.model.TaggedValue(tv.tag().profile(), tv.tag().value(), tv.value()));
-        }
-        requireAnnotations(stereotypes, taggedValues, model);
+    /** Annotations carried as their protocol records (a derived property's, an ingest's), checked as any annotation is. */
+    private static void requireWrittenAnnotations(List<com.legend.protocol.Protocol.PStereotype> written,
+            List<com.legend.protocol.Protocol.PTaggedValue> tagged, ModelBuilder model) {
+        requireAnnotations(written.stream().map(st -> new com.legend.model.StereotypeApplication(st.profile(), st.value()))
+                .toList(), tagged.stream().map(tv -> new com.legend.model.TaggedValue(tv.tag().profile(), tv.tag().value(),
+                        tv.value())).toList(), model);
     }
 
     private static com.legend.model.ProfileDefinition profile(String fqn, ModelBuilder model) {
@@ -1279,7 +1282,7 @@ final class ModelIntegrity {
             }
         }
         for (DerivedPropertyDefinition dp : cd.derivedProperties()) {
-            requireAnnotations(dp, model);
+            requireWrittenAnnotations(dp.stereotypes(), dp.taggedValues(), model);
             classifier.classify(dp.type(), typeParams);
             classifier.requireArguments(dp.type(), typeParams);
             requireValidBounds(dp.multiplicity(),

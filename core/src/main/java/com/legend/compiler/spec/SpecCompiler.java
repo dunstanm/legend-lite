@@ -687,6 +687,9 @@ public final class SpecCompiler {
                                     com.legend.protocol.spec.IngestAccessor.reading(ingest.qualifiedName(),
                                             view.name()), Env.empty(), Expected.infer())))));
         }
+        if (everyFunction) {
+            checkBarriers(mappingFailures);
+        }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();
         // the functions typed here with nothing refused in them: an M2M set's checked each value where it was typed
@@ -964,6 +967,19 @@ public final class SpecCompiler {
     public com.legend.compiler.element.type.ExprType declaredParameterType(com.legend.protocol.spec.Variable parameter) {
         com.legend.base.RunScope.planning("type a spec");
         return typer.declaredType(parameter);
+    }
+
+    /** Each ingest's barrier, a function of the batches it is given, held to one Boolean. */
+    private void checkBarriers(java.util.Map<String, RuntimeException> failures) {
+        ctx.index().ifPresent(index -> index.ingests().toList().forEach(ingest -> {
+            com.legend.protocol.spec.LambdaFunction barrier = ingest.ingest().barrier();
+            // one of any other number of parameters is refused where the model is made
+            if (barrier != null && barrier.parameters().size() == 1) {
+                refusalOf(ingest.qualifiedName() + ".barrier", failures, true, () -> IngestBarriers.answers(
+                        ingest.qualifiedName(), typeQueryBody(
+                                com.legend.protocol.spec.IngestBarrier.typed(barrier))));
+            }
+        }));
     }
 
     /** {@link #typeQueryBody} for the body a door receives ({@code TypedQuery.body}): each comparison across types in it

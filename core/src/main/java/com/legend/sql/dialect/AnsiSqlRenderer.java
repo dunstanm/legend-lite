@@ -1453,12 +1453,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /**
      * THE PRODUCT'S RAISE TEXT (phase D's D1.1; the user's ruling of 2026-11-10: "a product error is its kind plus where
      * it happened ... never the value"; phase D's Phase 2, raises as SITES, 2026-11-16): the bare token of the raise's
-     * site ({@link #site}), its kind and its operands the statement's site table's, never its text -- no
-     * value cast to text, no concatenation, no parameter bound for one -- except {@link com.legend.sql.RaiseKind#USER_FAIL}'s,
-     * the user's own message. exec reads the token back through the plan's table ({@code exec.RaisedErrors}). Every
-     * dialect, the compatibility edge's too, writes the site's token (stage B's B1, 2026-11-20); a checked graph's defect
-     * cell is the one catalog's sentence, as data, on every door (stage B's B2b S3, 2026-11-24: until then the edge's
-     * dialects wrote legend-engine's, byte-identical to the catalog's).
+     * site ({@link #site}), its kind and its operands the statement's site table's, never its text, except
+     * {@link com.legend.sql.RaiseKind#USER_FAIL}'s, the user's own message, and what {@link #sent} adds. exec reads the
+     * token back through the plan's table ({@code exec.RaisedErrors}). Every dialect, the compatibility edge's too, writes
+     * the site's token (stage B's B1, 2026-11-20); a checked graph's defect cell is the one catalog's sentence, as data, on
+     * every door (stage B's B2b S3, 2026-11-24: until then the edge's dialects wrote legend-engine's, byte-identical to the
+     * catalog's).
      */
     @SpellingArm
     protected SqlExpr raiseMessage(SqlExpr.RaiseText r) {
@@ -1469,7 +1469,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * {@code r}'s text as a SITE of the statement under way: the user's own message where it is a {@code fail}, else the token
      * {@code LG#<n>} of its site -- the next one, or the one an identical raise of the statement already holds -- recorded
      * with its kind and its operands (no words: each audience words a site after the run from its record;
-     * stage B's B1, 2026-11-20). A raise written outside a statement's
+     * stage B's B1, 2026-11-20), and what it sends beside the token ({@link #sent}). A raise written outside a statement's
      * render has no table to declare it, refused by name.
      */
     protected final SqlExpr site(SqlExpr.RaiseText r) {
@@ -1494,11 +1494,24 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             // site, said once -- the copies' text stays identical, so the database and the lean measure see one repeat
             if (held.kind() == written.kind()
                     && held.operands().equals(written.operands())) {
-                return new SqlExpr.StringLit(com.legend.sql.RaiseKind.token(held.n()));
+                return sent(held);
             }
         }
         raiseSites.add(written);
-        return new SqlExpr.StringLit(com.legend.sql.RaiseKind.token(written.n()));
+        return sent(written);
+    }
+
+    /** What a raise of {@code site} sends: its token; and behind it, of a kind that counts ({@link
+     *  com.legend.sql.RaiseKind#counts}), each count. */
+    private static SqlExpr sent(RaiseSite site) {
+        SqlExpr token = new SqlExpr.StringLit(com.legend.sql.RaiseKind.token(site.n()));
+        List<SqlExpr> text = new java.util.ArrayList<>(List.of(token));
+        for (SqlExpr count : site.operands().subList(site.operands().size() - site.kind().counts(),
+                site.operands().size())) {
+            text.add(new SqlExpr.StringLit(String.valueOf(com.legend.sql.RaiseKind.COUNT)));
+            text.add(new SqlExpr.Cast(count, com.legend.sql.SqlType.Scalar.VARCHAR, SqlExpr.Reason.RAISE));
+        }
+        return text.size() == 1 ? token : SqlExpr.Call.of(com.legend.sql.SqlFn.CONCAT, text.toArray(SqlExpr[]::new));
     }
 
     /**

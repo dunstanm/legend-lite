@@ -97,7 +97,15 @@ class TheSharedCases(OnAFile):
         if kind == "deploy":
             rows = ll.deploy(model, deployment, opens=self.opens)
         elif kind == "refresh":
-            rows = ll.refresh(model, deployment, asked["ingest"], opens=self.opens)
+            rows = ll.refresh(
+                model,
+                deployment,
+                asked["ingest"],
+                opens=self.opens,
+                may_be_empty=asked.get("mayBeEmpty", []),
+                attributes=asked.get("attributes"),
+                ignore_barrier=asked.get("barrier") == "ignore",
+            )
         else:
             files = {
                 f["dataset"]: self.delivered(f["name"], f.get("text") or base64.b64decode(f["base64"]))
@@ -105,6 +113,7 @@ class TheSharedCases(OnAFile):
             }
             handed = {f["dataset"]: f["handed"] for f in asked["files"] if "handed" in f}
             more = {"request": asked.get("request"), "may_be_empty": asked.get("mayBeEmpty", [])}
+            more["attributes"] = asked.get("attributes")
             rows = (
                 self.handed(model, deployment, asked, files, handed)
                 if handed

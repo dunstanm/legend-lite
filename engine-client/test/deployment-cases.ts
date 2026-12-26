@@ -31,6 +31,9 @@ interface Fixture {
 
 const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as Fixture;
 
+/** How many there are: each is given a place of its own (`sharedCases`). */
+export const CASES = FIXTURE.cases.length;
+
 /** The cases' model, its deployment's history kept on `connection`. */
 export const modelOn = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
 export const MODEL = modelOn("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");

@@ -136,8 +136,19 @@ class KerberosDeploymentPostgresTest {
 
     /** A load of {@code ingest} of the one file {@code bytes}, as a request says it. */
     private static Map<String, Object> load(String ingest, String dataset, byte[] bytes) {
-        return Map.of("load", Map.of("ingest", ingest, "files", List.of(Map.of("dataset", dataset, "name", "a.csv", "size",
-                bytes.length, "digest", digest(bytes)))));
+        return Map.of("load", Map.of("ingest", ingest, "files", List.of(file(dataset, bytes))));
+    }
+
+    private static Map<String, Object> file(String dataset, byte[] bytes) {
+        return Map.of("dataset", dataset, "name", "a.csv", "size", bytes.length, "digest", digest(bytes));
+    }
+
+    /** {@link #load}, sent by {@code person}, its batch saying of itself that it is {@code day}'s. */
+    private static HttpResponse<String> loaded(String model, Subject person, String ingest, String dataset, byte[] bytes,
+            String day) throws Exception {
+        assertEquals(200, sendFile(bytes, as(person)).statusCode());
+        return run(model, "feed::Deployed", Map.of("load", Map.of("ingest", ingest, "files", List.of(file(dataset, bytes)),
+                "attributes", Map.of("businessDate", day))), as(person));
     }
 
     private static final byte[] TWO = "ID,SYMBOL,QTY,PX,AT\na,AAPL,10,,\nb,MSFT,5,,\n".getBytes(StandardCharsets.UTF_8);
@@ -284,6 +295,72 @@ class KerberosDeploymentPostgresTest {
                 as(bob)));
         refused(422, "permission denied", run(model, "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
         assertEquals(before, realm.asked(database, made));
+    }
+
+    /** What a batch says of itself comes with its load, goes on to the refresh that follows where its ingest names the same
+     *  class, and is held to: sent by a person who may write to the tables that stand and may make none. */
+    @Test
+    void whatABatchSaysOfItselfComesWithItsLoad() throws Exception {
+        String database = database();
+        String model = on(database);
+        assertEquals(200, loaded(model, alice, "feed::Fills", "FILL", "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
+                "2026-12-23").statusCode());
+        realm.changeIn(database, "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO bob");
+        byte[] two = "ID,N\nb,2\n".getBytes(StandardCharsets.UTF_8);
+        HttpResponse<String> landed = loaded(model, bob, "feed::Fills", "FILL", two, "2026-12-24");
+        assertEquals(200, landed.statusCode(), landed.body());
+        assertEquals("[[\"feed::Filled\",\"FILLED\",2],[\"feed::Count\",\"COUNTED\",2]]", Json.toCompact(Json.parseObject(landed
+                .body()).getArr("next").items().stream().map(n -> (Json.Obj) n).map(n -> {
+                    Json.Obj row = (Json.Obj) n.getArr("rows").items().getFirst();
+                    return List.of(n.get("name"), row.get("dataset"), row.get("batch"));
+                }).toList()));
+        String kept = "SELECT table_name, (additional_metadata -> 'batch_attributes') ->> 'businessDate' FROM batch_metadata"
+                + " WHERE table_batch_id = 2 ORDER BY 1";
+        String said = "[[\"counted\",null],[\"fill\",\"2026-12-24\"],[\"filled\",\"2026-12-24\"]]";
+        assertEquals(said, Json.toCompact(realm.asked(database, kept)));
+        refused(422, "has landed with other batch attributes", loaded(model, bob, "feed::Fills", "FILL", two, "2026-12-25"));
+        refused(400, "which is no StrictDate", loaded(model, bob, "feed::Fills", "FILL", two, "24/12/2026"));
+        assertEquals(said, Json.toCompact(realm.asked(database, kept)));
+    }
+
+    /** Views that wait at their barrier: the run that came to them says on what, in rows and never as a failure; asked for by
+     *  hand they are refused, and land where the request ignores their barrier. All for a person who may make no table, and
+     *  may do no more than read the feed they do not load. */
+    @Test
+    void viewsThatWaitAtTheirBarrierAreNoFailure() throws Exception {
+        String database = database();
+        String model = on(database).replaceFirst("(Ingest feed::Buys [^\n]*)", "$1 datasetGroup=buys")
+                .replaceFirst("(Ingest feed::Sells [^\n]*)", "$1 datasetGroup=sells")
+                .replaceFirst("Ingest feed::Net", "Ingest feed::Net datasetGroup=net")
+                .replaceFirst("Ingest feed::Seen", "Ingest feed::Seen datasetGroup=seen");
+        assertEquals(200, loaded(model, alice, "feed::Buys", "BUY", "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
+                "2026-12-23").statusCode());
+        String first = loaded(model, alice, "feed::Sells", "SELL", "ID,N\ns,1\n".getBytes(StandardCharsets.UTF_8), "2026-12-23")
+                .body();
+        assertTrue(first.contains("\"dataset\":\"SEEN\",\"batch\":1") && !first.contains("failed"), first);
+        for (String schema : List.of("buys", "sells", "net", "seen")) {
+            realm.changeIn(database, "GRANT USAGE ON SCHEMA " + schema + " TO bob", "GRANT SELECT" + (schema.equals("sells") ? ""
+                    : ", INSERT, UPDATE") + " ON ALL TABLES IN SCHEMA " + schema + " TO bob");
+        }
+        HttpResponse<String> landed = loaded(model, bob, "feed::Buys", "BUY", "ID,N\nb,1\n".getBytes(StandardCharsets.UTF_8),
+                "2026-12-24");
+        assertEquals(200, landed.statusCode(), landed.body());
+        String waits = "{\"dataset\":null,\"batch\":null,\"already_landed\":null,\"incoming\":null,\"inserted\":null,"
+                + "\"updated\":null,\"terminated\":null,\"read\":null,\"waits_for\":\"feed::%s, saying"
+                + " {\\\"businessDate\\\":\\\"2026-12-%d\\\"}\"}";
+        assertEquals("[{\"name\":\"feed::Net\",\"rows\":[" + waits.formatted("Buys 2, new", 24) + "," + waits.formatted(
+                "Sells 1, read already", 23) + "]},{\"name\":\"feed::Seen\",\"rows\":[{\"dataset\":\"SEEN\",\"batch\":1,"
+                + "\"already_landed\":true,\"incoming\":2,\"inserted\":2,\"updated\":0,\"terminated\":0,"
+                + "\"read\":\"feed::Net 1\",\"waits_for\":null}]}]", Json.toCompact(Json.parseObject(landed.body()).get("next")));
+        refused(422, "the views of feed::Net wait, and none is refreshed: their barrier does not hold over the last batches of"
+                + " feed::Buys and feed::Sells", run(model, "feed::Deployed", Map.of("refresh", Map.of("ingest", "feed::Net")),
+                        as(bob)));
+        HttpResponse<String> ignored = run(model, "feed::Deployed", Map.of("refresh", Map.of("ingest", "feed::Net", "barrier",
+                "ignore")), as(bob));
+        assertEquals(200, ignored.statusCode(), ignored.body());
+        assertEquals(List.of(List.of("net.bought", "2", "true"), List.of("net.net", "2", "true")), realm.asked(database, "SELECT"
+                + " table_name, table_batch_id, batch_source_info ->> 'barrier_ignored' FROM net.batch_metadata WHERE table_batch_id = 2"
+                + " ORDER BY 1"));
     }
 
     /** A load past the server's time limit is stopped, and leaves nothing: here it waits for another's batch until then. */

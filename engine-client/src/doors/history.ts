@@ -4,12 +4,14 @@
 // nor a project's Data rows, is in it. A deployment's commands (doors/deployment.ts) and queries run on its connection.
 
 import type { FileSink } from '../model-data.ts';
-import type { HostOperationsSource, TablesSource } from '../planner-sources.ts';
+import type { PlanRows } from '../plan-runner.ts';
+import type { DeploymentSource, FileLinesCheck, HostOperationsSource, TablesSource } from '../planner-sources.ts';
 import { ProjectDatabases, type ProjectHost } from '../project-data.ts';
 import { QueryError, type QueryEngine } from '../query-engine.ts';
 import { inRun } from '../run-frame.ts';
 import { sha256Hex } from '../sha256.ts';
-import { IN_THIS_TAB, type PageDuckDb } from './deployment.ts';
+import type { RunAnswer } from './command-run.ts';
+import { commandInTab, IN_THIS_TAB, type PageCommand, type PageDuckDb } from './deployment.ts';
 
 /** The page's DuckDB as its histories need it: its connections, and where a file's bytes go in. */
 export interface HistoryHost extends ProjectHost {
@@ -17,24 +19,34 @@ export interface HistoryHost extends ProjectHost {
   readonly data: Pick<FileSink, 'registerFileBuffer' | 'dropFile'>;
 }
 
+/** A deployment's commands as a page gives them, whichever database is behind them. */
+export interface DeploymentCommands {
+  /** The command, all of it or none, then what follows it; `kept`, how long its database keeps what it wrote, where that
+   *  needs saying. */
+  run(command: PageCommand): Promise<RunAnswer<PlanRows & { readonly kept?: string }>>;
+}
+
+/** What a history asks of the planner. */
+export type HistoryPlanner = HostOperationsSource & DeploymentSource & FileLinesCheck;
+
 /** A deployment's history in this page. */
-export interface History {
+export interface History extends DeploymentCommands {
   /** Its queries: one of a table that nothing has landed in says so by the table's own name. */
   readonly queries: QueryEngine;
-  /** Where its commands run (commandInTab). */
-  readonly commands: PageDuckDb;
 }
 
 export class HistoryDoor {
   readonly #host: HistoryHost;
-  readonly #planner: HostOperationsSource & TablesSource;
+  readonly #planner: HistoryPlanner;
+  readonly #tables: TablesSource;
   readonly #databases: ProjectDatabases;
   /** By deployment, then by its model's text. */
   readonly #histories = new Map<string, Map<string, Promise<History>>>();
 
-  constructor(host: HistoryHost, planner: HostOperationsSource & TablesSource) {
+  constructor(host: HistoryHost, planner: HistoryPlanner, tables: TablesSource) {
     this.#host = host;
     this.#planner = planner;
+    this.#tables = tables;
     this.#databases = new ProjectDatabases(host);
   }
 
@@ -51,10 +63,16 @@ export class HistoryDoor {
     return history;
   }
 
+  /** `deployment`'s commands, where `model` has it keep a history a page reads; its database made at the first of them. */
+  async commands(model: string, deployment: string): Promise<DeploymentCommands | undefined> {
+    const { histories } = await this.#tables.landed(model);
+    return histories[deployment] === undefined ? undefined : { run: async (command) => (await this.of(model, deployment)).run(command) };
+  }
+
   async #opened(model: string, deployment: string): Promise<History> {
     const { databaseType, data } = this.#host;
     // asked before any run: a run of its queries asks the planner nothing
-    const { tables, histories } = await this.#planner.landed(model);
+    const { tables, histories } = await this.#tables.landed(model);
     const database = histories[deployment];
     if (database === undefined) throw new Error(`the deployment ${deployment} keeps no history a page reads`);
     const name = `__history_${sha256Hex(database).slice(0, 16)}`;
@@ -65,19 +83,23 @@ export class HistoryDoor {
     const { held } = await inRun("a deployment's history", () =>
       this.#databases.engineFor(name, { name, open, use, close }, this.#host.engine, undefined, { own: true }));
     const engine = held!;
+    const tab: PageDuckDb = { engine: { databaseType, exclusive: (work) => engine.exclusive(work) }, data };
     return {
       queries: named(engine, deployment, lands),
-      commands: { engine: { databaseType, exclusive: (work) => engine.exclusive(work) }, data },
+      run: (command) => commandInTab(tab, this.#planner, model, deployment, command),
     };
   }
 }
+
+/** The table a history records its batches in (HistoryPlanner.METADATA), which `|metadata` reads: made by the first of them. */
+const RECORD = 'batch_metadata';
 
 /** `engine`, where DuckDB's refusal of a table it lacks, one `deployment` lands (`lands`), says that nothing has landed in
  *  it yet: the first load or refresh makes it. */
 function named(engine: QueryEngine, deployment: string, lands: readonly { readonly of: string; readonly name: string }[]): QueryEngine {
   const said = <T>(asked: Promise<T>): Promise<T> => asked.catch((e: unknown) => {
     const table = e instanceof QueryError ? /Table with name (.+?) does not exist/.exec(e.message)?.[1]?.toLowerCase() : undefined;
-    const lacks = lands.filter((t) => t.name.toLowerCase() === table).map((t) => `${t.of}.${t.name}`);
+    const lacks = table === RECORD ? [deployment] : lands.filter((t) => t.name.toLowerCase() === table).map((t) => `${t.of}.${t.name}`);
     if (lacks.length === 0) throw e;
     throw new QueryError(`${lacks.join(' or ')} holds nothing yet: no load or refresh of ${deployment} has landed in it. ${IN_THIS_TAB}`,
       (e as QueryError).sql, { cause: e });

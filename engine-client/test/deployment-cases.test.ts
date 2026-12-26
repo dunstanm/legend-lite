@@ -123,24 +123,51 @@ describe("the histories a page's own DuckDB keeps", () => {
   const TWIN = `${MODEL}\n###Lakehouse\nDeployment feed::Twin { deploys: [ feed::Trades ]; history: feed::Elsewhere; }\nDeployment feed::Again { deploys: [ feed::Trades ]; history: feed::Same; }\n###Connection\n${FILE('Elsewhere', 'elsewhere.duckdb')}${FILE('Same', './history.duckdb')}`;
   const trade = (id: string): ReturnType<typeof trades> => trades(`ID,SYMBOL,QTY,PX,AT\n${id},AAPL,10,190.25,\n`);
 
+  it('with what a batch says of itself, which a query on the deployment reads', async () => {
+    const { tab } = await opened();
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
+    const { run, queries } = await door.of(MODEL, DEPLOYMENT);
+    await run({ load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
+      files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
+    const day = "->extend(~DAY: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).businessDate)->select(~[table_batch_id, DAY])";
+    const read = async (dataset: string): Promise<unknown> =>
+      (await new TabEngine(planner, queries, 'DuckDB').queryRun(MODEL, await planner.queryParse(`|#I{${dataset}|metadata}#${day}`), DEPLOYMENT)).rows;
+    assert.deepEqual([await read('feed::Fills.FILL'), await read('feed::Filled.FILLED')], [[[1, '2026-12-24']], [[1, '2026-12-24']]]);
+  });
+
+  it('a whole number a batch says of itself is exact in its record and in that of the views that follow it', async () => {
+    const { tab } = await opened();
+    const model = MODEL.replace(/(Class feed::BatchInfo[^{]*\{)/, '$1 ticket: Integer[0..1];');
+    assert.notEqual(model, MODEL);
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
+    const { run, queries } = await door.of(model, DEPLOYMENT);
+    await run({ load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24', ticket: 9007199254740993n },
+      files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
+    for (const dataset of ['feed::Fills.FILL', 'feed::Filled.FILLED']) {
+      const ticket = "->extend(~T: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).ticket->toOne()->toString())->select(~[T])";
+      const read = await new TabEngine(planner, queries, 'DuckDB').queryRun(model, await planner.queryParse(`|#I{${dataset}|metadata}#${ticket}`), DEPLOYMENT);
+      assert.deepEqual(read.rows, [['9007199254740993']], dataset);
+    }
+  });
+
   it('each in the database its connection names, as on a server: another file shares nothing, one file is shared, and an edited model finds its rows', async () => {
     const { tab, registered } = await opened();
     const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },
-      { hostOperations: (type, ops) => planner.hostOperations(type, ops), landed });
+      planner, { landed });
     const [one, twin] = await Promise.all([door.of(TWIN, DEPLOYMENT), door.of(TWIN, 'feed::Twin')]);
     const read = async (on: 'feed::Twin' | 'feed::Deployed', query: string): Promise<unknown> =>
       (await new TabEngine(planner, (on === 'feed::Twin' ? twin : one).queries, 'DuckDB').queryRun(TWIN, await planner.queryParse(query), on)).rows;
-    await commandInTab(one.commands, planner, TWIN, DEPLOYMENT, trade('a'));
+    await one.run(trade('a'));
     assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
-    // nothing has landed in the other's, and neither a view nor an access point answers DuckDB's words
+    // nothing has landed in the other's, and neither a view, an access point nor the record of its batches answers DuckDB's words
     for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
-      ['feed::Twin', "|#P{feed::desk.trades}#", 'feed::Trades.TRADE']] as const) {
+      ['feed::Twin', "|#P{feed::desk.trades}#", 'feed::Trades.TRADE'], ['feed::Twin', '|#I{feed::Trades.TRADE|metadata}#', 'feed::Twin']] as const) {
       await assert.rejects(read(on, query), (e: Error) => {
         assert.equal(e.message, `${table} holds nothing yet: no load or refresh of ${on} has landed in it. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
         return true;
       });
     }
-    await commandInTab(twin.commands, planner, TWIN, 'feed::Twin', trade('b'));
+    await twin.run(trade('b'));
     assert.deepEqual(await read('feed::Twin', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['b']]);
     assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
     assert.deepEqual(await rows(tab, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main' AND table_catalog = current_database()"), []);

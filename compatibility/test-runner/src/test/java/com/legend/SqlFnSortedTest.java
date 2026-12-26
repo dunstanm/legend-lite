@@ -239,6 +239,8 @@ class SqlFnSortedTest {
             // deleted; a list prints Pure's [a, b] in every edition, written by the core's TaggedLists.print and
             // Scalars.bracketed, and the product's writers keep theirs)
             Map.entry("CONCAT", Set.of(
+                    // 2026-12-25, the same page's step 4: an ingest's barrier -- what a refresh waits for, one text a batch, joined by the database
+                    "com.legend.planner.IngestBarrier",
                     "com.legend.lowering.PureTexts",   // 2026-12-03, L4 (census C08): legend-pure's texts as the core's functions, moved from the edge's EdgePureOnlyTexts as they stood
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move
                     "com.legend.lowering.Equalities",   // 2026-11-27, step 6: see COALESCE above
@@ -286,6 +288,8 @@ class SqlFnSortedTest {
             // IS_NULL: + lowering.AsWritten (2026-11-28, step 6B's slice 7, as EQUAL above): a door's equality against
             // the written [] is the other side's absence, a line that stood in the shared equality rule
             Map.entry("IS_NULL", Set.of(
+                    // 2026-12-25, the same page's step 4: an ingest's barrier -- a feed that has landed no batch, or that no refresh has read
+                    "com.legend.planner.IngestBarrier",
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move
                     "com.legend.lowering.EqNot",   // 2026-11-29, phase 3: != and not(==) moved whole from NullSemantics to the equality classes
                     "com.legend.lowering.EqOverRows",   // 2026-11-29: one value against a list of Decimals bound from rows (oneBesideAList)

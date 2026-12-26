@@ -1209,7 +1209,10 @@ final class ArchitectureTest {
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
-            "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says of
+            // itself, which a refresh takes too, and which the answer's refreshes carry
+            "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String, "
+                    + "com.legend.json.Json$Obj)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-25, step 5 of the same page: a load's file as data, one the run is handed, by the same two readers
             "planner.DeploymentCommand$DatasetFile$Handed#<init>(com.legend.executionplan.DataRef)",
@@ -1225,7 +1228,10 @@ final class ArchitectureTest {
             // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): a refresh as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
-            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
+            // 2026-12-25 (the same page's step 4): with what its batch says of itself, as a load, and what it does at a
+            // barrier that does not hold
+            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set, com.legend.json.Json$Obj, "
+                    + "com.legend.planner.DeploymentCommand$AtItsBarrier)",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
             // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what follows
             // a command, read from the model beside its plan, asked by the server program's runner of one and by
@@ -1240,6 +1246,15 @@ final class ArchitectureTest {
             "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
+            // 2026-12-25 (the same page's step 4): what a refresh that follows says of its batch, written with it
+            "planner.DeploymentCommand$Refresh#attributes()", "com.legend.server.CommandRequest",
+            // 2026-12-25, the same step's barrier: whether a refresh is refused at one, waits or ignores it
+            "planner.DeploymentCommand$Refresh#barrier()", "com.legend.server.CommandRequest",
+            "planner.DeploymentCommand$AtItsBarrier#REFUSED",
+            "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
+            "planner.DeploymentCommand$AtItsBarrier#WAITS", "com.legend.server.CommandRequest",
+            "planner.DeploymentCommand$AtItsBarrier#IGNORES",
+            "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
             // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): the files a load is handed, read
             // by what keeps those people sent to the server, so that a load is run with its caller's own
             "planner.DeploymentCommand$Load#files()", "com.legend.server.SentFiles",
@@ -1343,6 +1358,8 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
+            // 2026-12-26: which of them are materialized views, which DataCube offers a refresh and no file
+            "planner.DeploymentPlanner$Table#view()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
             // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
             "planner.MappedProperties#of(com.legend.TypedQuery, java.lang.String, java.lang.String)", "planner.Boundary",

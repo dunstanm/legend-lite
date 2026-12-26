@@ -29,7 +29,8 @@ across `os.fork`: start child processes with multiprocessing's `spawn` method.
 ## Loading a deployment
 
 ```python
-ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22")
+ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22",
+        attributes={"businessDate": "2026-12-22"})  # of the class its ingest names (batchAttributesType), or none
 ll.refresh(model_text, "trades::OnDuckDb", "trades::Views")  # its materialized views, from what has landed
 ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any tool that speaks SQL reads
 ```
@@ -38,7 +39,8 @@ Each runs the plan that the server's `load`, `refresh` and `deploy` commands run
 row for each dataset, view or access point. A load or a refresh then refreshes the ingests marked `autoTrigger=true`
 whose views read what it landed, each a refresh of its own, and their rows follow. Where one of them fails, what has
 landed stays: `ll.NotRefreshed` is raised once the rest has run, with the rows that landed (`rows`) and why each of the
-others is not refreshed (`failed`).
+others is not refreshed (`failed`). One whose ingest's barrier does not hold waits, which is no failure: its rows say in
+`waits_for` which batches it was given; `ll.refresh(..., ignore_barrier=True)` lands it all the same.
 
 On DuckDB (`pip install 'legend-lite[datacube]'` brings it) the file the model names is opened for each of them and
 closed after; hand `opens=` a function that opens a DuckDB connection of its own each time to use another.
