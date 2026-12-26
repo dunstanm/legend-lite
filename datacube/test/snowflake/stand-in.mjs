@@ -67,15 +67,19 @@ export async function standIn() {
         return undefined;
       }
       try {
-        return [200, answer(body.statement, body.bindings)];
+        const said = answer(body.statement, body.bindings);
+        if (!at.searchParams.has('async')) return [200, said];
+        running.set(id, said);
+        return [202, { code: '333334', message: 'Asynchronous execution in progress.', statementHandle: id }];
       } catch (e) {
         const [, lacks] = /Table with name (\S+) does not exist/.exec(e.message) ?? [];
         return [422, lacks ? { code: '002003', message: `SQL compilation error:\nObject 'LAKE.${lacks}' does not exist or not authorized.` } : { code: '001003', message: e.message }];
       }
     }
     if (act === 'cancel') running.set(handle, 'stopped');
-    return act === 'cancel' ? [200, { message: 'success' }] : running.get(handle) === 'stopped' ? [422, { code: '000604', message: 'SQL execution canceled' }]
-      : [202, { code: '333334', message: 'Asynchronous execution in progress.' }];
+    if (act === 'cancel') return [200, { message: 'success' }];
+    if (running.get(handle) === 'stopped') return [422, { code: '000604', message: 'SQL execution canceled' }];
+    return running.get(handle) === 'running' ? [202, { code: '333334', message: 'Asynchronous execution in progress.' }] : [200, running.get(handle)];
   };
   return it;
 }

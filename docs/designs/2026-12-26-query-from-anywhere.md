@@ -146,8 +146,8 @@ be, said before it is sent; a file that is not UTF-8 is refused by name, never c
 text, goes by the link that lite's server gives, and is off where the page is given none. **Each sending has a folder
 of its own,** by a random name, inside one folder of lite's, so two tabs that send files of one name do not touch each
 other's. What no load takes away the page removes itself, after a refusal or where the person gives up. What a closed
-tab leaves, the person's next upload clears once it is a day old: from lite's folder alone, so what else the person
-keeps in their storage is never touched. (Amended 2026-12-26: a page that is given a link sends every file by it, whatever
+tab leaves, or a connection cut just as Snowflake takes the file, the person's next upload clears once it is a day old: from
+lite's folder alone, so what else the person keeps in their storage is never touched. (Amended 2026-12-26: a page that is given a link sends every file by it, whatever
 its kind, and one that is given none sends a CSV or a JSON file as text: the page's setting decides, and lite never tries
 the other. A file of fewer than two bytes is refused by name too: Snowflake says that it wrote one, and there is none. And
 a downside: an administrator can forbid their people to write to any storage of Snowflake's own, by its setting
@@ -230,8 +230,9 @@ Postgres each query is a sign-in of its own.
   bob.
 - **On the account** (`run-cloud`), in a schema of the test's own: the list of values, an answer in parts, a query
   stopped, a chosen file, and DataCube itself.
-- **Two tests' answers move:** `HistoryPlannerTest` and `runtime-connections.test.ts` hold that a page opens no
-  deployment kept on Postgres. It will.
+- **Three tests' answers move:** `HistoryPlannerTest` and `runtime-connections.test.ts` hold that a page opens no
+  deployment kept on Postgres. It will. And `snowflake-commands.test.ts` held that a page given no link refuses a file a
+  person chose. It sends it. (The third added 2026-12-26.)
 
 ## The order of work
 

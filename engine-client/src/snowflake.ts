@@ -112,8 +112,9 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: SnowflakeAsk, lo
   sending("Snowflake's SQL API");
   let taken: Answer | undefined;
   try {
-    // Snowflake answers once it has ended, or names it after 45 seconds
-    taken = await ask('POST', `?requestId=${id}`, request, signal);
+    // Snowflake answers once it has ended, or names it after 45 seconds; and one with a text, which is not asked for by the
+    // same request again, as soon as it has it, so that it is stopped and waited for as any other
+    taken = await ask('POST', `?requestId=${id}${plan.text === undefined ? '' : '&async=true'}`, request, signal);
   } catch (e) {
     if (plan.text !== undefined) signal?.throwIfAborted();
     if (!sent || plan.text !== undefined) throw e;

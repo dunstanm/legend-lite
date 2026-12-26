@@ -559,21 +559,35 @@ describe("a file chosen on the person's computer, for Snowflake, by a page that 
   const answer = (status: number, body: object): Response => new Response(JSON.stringify(body), { status });
   const LANDED = { data: [['TRADE', '1', '0', '1', '1', '0', '0']], resultSetMetaData: AS_A_LOAD };
   /** Snowflake with the person's own storage in it, by where each file is. A load lands and takes away what it read, unless
-   *  it `ends` otherwise; `wrote`, how many bytes it says it wrote of a file. */
-  const storing = (ends: () => Response | undefined = () => undefined, wrote = (text: string) => Buffer.byteLength(text)) => {
+   *  it `ends` otherwise; `wrote`, how many bytes it says it wrote of a file. A file is there once its writing has ended, which
+   *  is asked after: at once, unless it is `slow`, and then as the page has it stopped, `done` by then or not. */
+  const storing = (ends: () => Response | undefined = () => undefined, wrote = (text: string) => Buffer.byteLength(text), slow?: { readonly done: boolean }) => {
     const own = new Map<string, string>();
+    const writing = new Map<string, () => Response>();
+    const stops: number[] = [];
     const sent: { readonly statement: string; readonly bindings?: { readonly 1: { readonly type: string; readonly value: string } }; readonly parameters: object }[] = [];
     const signedIn: SignInAsked[] = [];
     const on: PageSnowflake = {
       signIn: async (of) => { signedIn.push(of); return { token: 't', kind: 'OAUTH' }; },
-      fetch: async (_, init) => {
+      fetch: async (to, init) => {
+        const [, id, stop] = /\/statements\/([^/]+)(\/cancel)?$/.exec(String(to)) ?? [];
+        if (stop !== undefined) {
+          stops.push(sent.length);
+          if (!slow!.done) writing.set(id!, () => answer(422, { code: '000604', message: 'SQL execution canceled' }));
+          return answer(200, {});
+        }
+        if (id !== undefined) return slow !== undefined && stops.length === 0 ? answer(202, {}) : writing.get(id)!();
         const request = JSON.parse(String(init!.body)) as (typeof sent)[number];
         sent.push(request);
         const [, does, at] = /^(COPY INTO|REMOVE) '@~\/([^']*)'/.exec(request.statement) ?? [];
         if (does === 'COPY INTO') {
-          own.set(at!, request.bindings![1].value);
-          const size = String(wrote(own.get(at!)!));
-          return answer(200, { data: [['1', size, size]], resultSetMetaData: described('fixed', 'fixed', 'fixed') });
+          assert.match(String(to), /&async=true$/, 'named as soon as Snowflake has it');
+          writing.set(at!.split('/')[1]!, () => {
+            own.set(at!, request.bindings![1].value);
+            const size = String(wrote(own.get(at!)!));
+            return answer(200, { data: [['1', size, size]], resultSetMetaData: described('fixed', 'fixed', 'fixed') });
+          });
+          return answer(202, { statementHandle: at!.split('/')[1] });
         }
         if (does === 'REMOVE') {
           for (const path of own.keys()) if (path.startsWith(at!)) own.delete(path);
@@ -585,7 +599,7 @@ describe("a file chosen on the person's computer, for Snowflake, by a page that 
         return answer(200, LANDED);
       },
     };
-    return { on, own, sent, signedIn, asked: () => sent.map(({ statement }) => /^(COPY INTO|REMOVE)/.exec(statement)?.[0] ?? 'the load') };
+    return { on, own, sent, signedIn, stops, asked: () => sent.map(({ statement }) => /^(COPY INTO|REMOVE)/.exec(statement)?.[0] ?? 'the load') };
   };
 
   it('is written, every byte of it, into a folder of its own in their storage, and loaded from there as the file it is', async () => {
@@ -689,5 +703,15 @@ describe("a file chosen on the person's computer, for Snowflake, by a page that 
       throw stop.signal.reason;
     } }, trades(), stop.signal), { message: 'the person stopped it' });
     assert.deepEqual([stopped.asked(), stopped.own.size], [['COPY INTO', 'REMOVE'], 0]);
+  });
+
+  it('is stopped in Snowflake first where the page stops it as it is written there, and what was written by then goes', async () => {
+    for (const done of [false, true]) {
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(new Error('the person stopped it')), 50);
+      const { on, own, stops, asked } = storing(undefined, undefined, { done });
+      await assert.rejects(run(on, trades(), stop.signal), { message: 'the person stopped it' });
+      assert.deepEqual([asked(), stops, own.size], [['COPY INTO', 'REMOVE'], [1], 0], 'stopped before it is taken away');
+    }
   });
 });
