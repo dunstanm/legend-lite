@@ -155,9 +155,10 @@ class ReaderFunctionsTest {
     }
 
     /**
-     * Every function the check lets a reader call, called: with a column of a view that holds the reader's rows alone,
-     * and with the name of a table and the text of a query the reader may not read. None answers, or raises, anything
-     * of the hidden rows or of the hidden table's columns. A function is known here by what it does, not by its name.
+     * Every function the check lets a reader call, called with each number of arguments it takes: with a column of a view
+     * that holds the reader's rows alone, and with the name of a table and the text of a query the reader may not read.
+     * None answers, or raises, anything of the hidden rows or of the hidden table's columns. A function is known here by
+     * what it does, not by its name.
      */
     @Test
     void noFunctionTellsAReaderOfARowOrATableTheyMayNotRead() throws Exception {
@@ -177,27 +178,24 @@ class ReaderFunctionsTest {
             Authorizer authorizer = new Authorizer(grants, Authorizer.builtins(owner));
             Map<String, String> told = new TreeMap<>();
             int answered = 0;
-            for (List<Json.Node> f : rows("SELECT function_name, max(least(len(parameters), 3)),"
-                    + " bool_or(len(parameters) > 3 OR varargs IS NOT NULL) FROM duckdb_functions() WHERE internal"
-                    + " AND function_type IN ('scalar', 'macro', 'aggregate') GROUP BY function_name")) {
+            // one with optional parameters, or any number of them, takes others than DuckDB lists
+            for (List<Json.Node> f : rows("SELECT DISTINCT function_name, unnest(list_append(CASE WHEN len(parameters) > 3"
+                    + " OR varargs IS NOT NULL THEN [1, 2, 3] ELSE [] END, len(parameters))) FROM duckdb_functions()"
+                    + " WHERE internal AND function_type IN ('scalar', 'macro', 'aggregate')")) {
                 String name = text(f.get(0));
-                int most = Integer.parseInt(text(f.get(1)));
                 if (!name.matches("[a-z_0-9]+") || !readerMay(authorizer, carol, name)) continue;
-                // one with optional parameters, or any number of them, takes fewer than DuckDB lists
-                for (int n = ((Json.Bool) f.get(2)).value() ? 1 : most; n <= most; n++) {
-                    for (String arguments : arguments(n)) {
-                        String sql = "SELECT CAST(" + name + "(" + arguments + ") AS VARCHAR) FROM desk.mine AS x LIMIT 2";
-                        String answer;
-                        try (Result r = carol.execute(sql)) {
-                            answer = Collect.json(r, 2).toString();
-                            answered++;
-                        } catch (Exception e) {
-                            answer = String.valueOf(e.getMessage());
-                        }
-                        if (answer.contains("XSECRETX") || answer.contains("86753090000")
-                                || answer.contains("HIDDENCOL") && !sql.contains("HIDDENCOL")) {
-                            told.putIfAbsent(name, sql + " -> " + answer);
-                        }
+                for (String arguments : arguments(Integer.parseInt(text(f.get(1))))) {
+                    String sql = "SELECT CAST(" + name + "(" + arguments + ") AS VARCHAR) FROM desk.mine AS x LIMIT 2";
+                    String answer;
+                    try (Result r = carol.execute(sql)) {
+                        answer = Collect.json(r, 2).toString();
+                        answered++;
+                    } catch (Exception e) {
+                        answer = String.valueOf(e.getMessage());
+                    }
+                    if (answer.contains("XSECRETX") || answer.contains("86753090000")
+                            || answer.contains("HIDDENCOL") && !sql.contains("HIDDENCOL")) {
+                        told.putIfAbsent(name, sql + " -> " + answer);
                     }
                 }
             }

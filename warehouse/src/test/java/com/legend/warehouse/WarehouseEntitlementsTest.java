@@ -189,6 +189,12 @@ class WarehouseEntitlementsTest {
         assertEquals("30", cell(carol, "SELECT sum(amount) FROM region_orders(least := CAST('15' AS INTEGER))"));
         assertEquals("30", cell(carol, "SELECT region_total(15)"));
         assertEquals("31", cell(carol, "SELECT total_and_one(15)"));
+        // DuckDB's words for the date and for who is asking are a column's name where the function's table has one
+        assertEquals("30", cell(carol, "SELECT region_total(CASE WHEN current_date() > DATE '2026-01-01' AND"
+                + " current_user() = 'carol' THEN 15 END)"));
+        String word = "SELECT region_total(extract(year FROM current_date) - 2000)";
+        forbidden(carol, word);
+        assertTrue(runOn(server, carol, StatementRequest.of(word)).toString().contains("write current_date()"), word);
         for (String given : List.of("error(t0.owner)", "error(owner)", "least := error(owner)",
                 "error(CAST(t0 AS VARCHAR))", "CASE WHEN owner = 'dave' THEN error('so') ELSE 1 END",
                 "(SELECT error(t0.owner))", "(SELECT max(amount) FROM my_orders)", "COLUMNS('owner')", "#3",

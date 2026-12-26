@@ -64,14 +64,14 @@ final class Authorizer {
      * so whether it is attached ({@code pragma_database_size}). DuckDB 1.5.5 had all four, admitted until #405's
      * audit 4 (2026-12-20); ReaderFunctionsTest fails on any macro of DuckDB's that reads a relation and is not here.
      *
-     * <p>And two that tell what DuckDB knows beyond the reader's rows: {@code stats} a column's smallest and largest
-     * value over the whole table behind a view, and {@code json_serialize_plan} the plan of a query given as text,
-     * which names the columns of any table and shows whether a condition on them can hold.
+     * <p>And three that tell what DuckDB knows beyond the reader's rows: {@code stats} and {@code bitstring_agg} a
+     * column's smallest and largest value over the whole table behind a view, and {@code json_serialize_plan} the plan
+     * of a query given as text, which names the columns of any table and shows whether a condition on them can hold.
      */
     static final Set<String> DENIED_FUNCTIONS = Set.of(
             "sleep_ms", "pg_sleep", "nextval", "currval", "setval", "setseed", "current_setting", "write_log",
             "index_key", "pg_get_viewdef", "pg_get_constraintdef", "format_type", "get_block_size", "stats",
-            "json_serialize_plan");
+            "bitstring_agg", "json_serialize_plan");
     /**
      * The kinds of expression ({@code "class"}) a value given to a deployed function may be made of: constants, the
      * statement's parameters, and what is computed from them. DuckDB writes what a function is given into the function's
@@ -239,7 +239,8 @@ final class Authorizer {
 
         private static Denied givenMore(String name) {
             return new Denied(name + "() takes values, not a column or a query: DuckDB would look for them in the"
-                    + " function's own tables", false);
+                    + " function's own tables. A word such as current_date is a column's name too: write current_date()",
+                    false);
         }
 
         /** Whether a deployed function only computes: its text, as DuckDB keeps it, holds no query and calls none but
