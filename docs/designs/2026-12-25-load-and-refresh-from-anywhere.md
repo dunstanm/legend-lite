@@ -184,12 +184,15 @@ views once, and deploy. From then on a person who loads or refreshes makes nothi
 | An ingest that a view reads | `USAGE` | `SELECT` on the same |
 
 On Snowflake also `USAGE` on the database, on the warehouse and on the stage a file is read from (`READ` on a stage of
-Snowflake's own, and `WRITE` for the load to take away a file it was sent). A table that nobody has made yet is asked for, and
-refused in the database's own words, and nothing of that load stays.
+Snowflake's own, and `WRITE` for the load to take away a file it was sent). On Postgres also `CONNECT` and `TEMPORARY` on the
+database, which everybody has there unless it was taken away: a file's rows wait in a temporary table. What else a load makes is
+its session's own too, and needs no more. A table that nobody has made yet is asked for, and refused in the database's own
+words, and nothing of that load stays.
 
 So a load asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`). It asked for
 each with `IF NOT EXISTS` before, which both databases refuse to whoever may make none, though it is there. Measured on the
-Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s.
+Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s. On BigQuery and Databricks
+it asks with `IF NOT EXISTS` still: whether they refuse that too is not tried, and is theirs to settle in that one method.
 
 ## What it will not do
 

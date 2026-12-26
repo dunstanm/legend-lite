@@ -33,8 +33,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing, and asks for nothing where
-     *  it is there: a database may refuse {@code IF NOT EXISTS} to whoever may make none, though it is there, and whoever may
+    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing: here by {@code IF NOT EXISTS}.
+     *  A database that refuses even that to whoever may make none asks for nothing where it is there, so that whoever may
      *  write to the tables that stand lands a delivery in them. */
     public String whereMissing(SqlDdl what) {
         return dialect.render(what);
