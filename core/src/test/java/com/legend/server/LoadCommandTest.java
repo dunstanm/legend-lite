@@ -128,10 +128,8 @@ class LoadCommandTest {
     /** What a batch says of itself is the command's {@code --attributes}: the same again has landed, another is refused. */
     @Test
     void aDeliverySaysWhatItIs() throws Exception {
+        file("model/info.pure", "Class desk::Info { day: StrictDate[1]; }");
         file("model/noted.pure", """
-                ###Pure
-                Class desk::Info { day: StrictDate[1]; }
-
                 ###Lakehouse
                 Ingest desk::Noted Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
                     batchAttributesType=desk::Info
