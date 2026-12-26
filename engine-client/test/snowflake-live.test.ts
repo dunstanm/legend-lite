@@ -38,7 +38,9 @@ Ingest ${OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode
 [ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
 Ingest ${OWN}::Views datasetGroup=${OWN}
 [ BY_SYMBOL( |#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]
-Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Views, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
+Ingest ${OWN}::Follows datasetGroup=${OWN} autoTrigger=true
+[ LARGE( |#I{${OWN}::Trades.TRADE}#->filter(t|$t.QTY > 1)->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+Deployment ${OWN}::OnSnowflake { deploys: [ ${OWN}::Trades, ${OWN}::Views, ${OWN}::Follows, ${OWN}::Desk, ${OWN}::Risk ]; history: ${OWN}::Cloud; }
 ###DataProduct
 DataProduct ${OWN}::Desk
 {
@@ -99,11 +101,19 @@ describe("a page's commands on a Snowflake account", () => {
     const landed = await command('@LANDING/day/trades.csv', 'eod');
     assert.deepEqual(landed.columns.map((c) => c.name), ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated']);
     assert.deepEqual(landed.rows, [['TRADE', 1, false, 3, 3, 0, 0]]);
-    assert.deepEqual((await command('@LANDING/day/trades.csv', 'eod')).rows, [['TRADE', 1, true, 3, 3, 0, 0]]);
+    // the marked ingest that reads it follows, and is left as it is where the same load is given again
+    const followed = (run: typeof landed) => run.next.map((n) => [n.name, 'answer' in n ? n.answer.rows : n.failed]);
+    assert.deepEqual(followed(landed), [[`${OWN}::Follows`, [['LARGE', 1, false, 2, 2, 0, 0, `${OWN}::Trades 1`]]]]);
+    const again = await command('@LANDING/day/trades.csv', 'eod');
+    assert.deepEqual(again.rows, [['TRADE', 1, true, 3, 3, 0, 0]]);
+    assert.deepEqual(followed(again), [[`${OWN}::Follows`, [['LARGE', 1, true, 2, 2, 0, 0, `${OWN}::Trades 1`]]]]);
     await assert.rejects(command('@LANDING/day/trades.csv_old', 'eod'), { message: 'the request eod has landed with other files: another delivery needs an id of its own' });
     await assert.rejects(command('@LANDING/day/gone.csv', 'gone'), { message: "there is no file at '@LANDING/day/gone.csv'" });
     // stopped while it runs, it lands nothing: the load's plan, with a wait before its rows are read as its one change
-    const slow = { deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => unplannedPlan((await planner.deploymentPlan(...asked)).replace('COPY INTO', 'CALL SYSTEM$WAIT(60); COPY INTO')) };
+    const slow = { deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => {
+      const planned = await planner.deploymentPlan(...asked);
+      return { ...planned, plan: unplannedPlan(planned.plan.replace('COPY INTO', 'CALL SYSTEM$WAIT(60); COPY INTO')) };
+    } };
     await assert.rejects(commandOnSnowflake(on, slow, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Trades`, request: 'stopped', files: [{ dataset: 'TRADE', address: '@LANDING/day/trades.csv' }] } },
       AbortSignal.timeout(6000)), { name: 'TimeoutError' });
     assert.deepEqual(await asked(`SELECT COUNT(*) FROM ${OWN}.TRADE`), [['3']]);

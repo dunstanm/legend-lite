@@ -77,7 +77,11 @@ PLANE_SENDS = frozenset({"arrow_chunks"})
 TRANSACTION_METHODS = frozenset({"begin", "commit", "rollback"})
 # 2026-11-15 (C5-P's final round, item 4): an HTTP request opened (`opener.open(...)`, `urllib.request.urlopen(...)`),
 # the warehouse's or any run module's.
-SEND_METHODS = frozenset({"execute", "arrow_chunks", "import_stream", "open", "urlopen"}) | TRANSACTION_METHODS
+# 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its ninth step): copy_in, a file's bytes sent
+# after a plan's COPY.
+SEND_METHODS = (
+    frozenset({"execute", "arrow_chunks", "import_stream", "copy_in", "open", "urlopen"}) | TRANSACTION_METHODS
+)
 
 # The calls that reach the warehouse's SQL API over HTTP (warehouse._urlopen, its one place a request goes out).
 # 2026-11-15 (C5-P, A2).
@@ -93,7 +97,8 @@ SEND_NAMES = frozenset({"send", "_urlopen", "urlopen"})
 # run itself.
 # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a plan's transaction
 # (_runs._transaction), its bounds' statements run_write's and run_command's, runs both.
-SENDING_HELPERS = frozenset({"_stream", "_reach", "arrow_chunks", "_urlopen", "_transaction"})
+# Its ninth step, the same day: one bound of it (_runs._bound), the plan's statements or the driver's own act.
+SENDING_HELPERS = frozenset({"_stream", "_reach", "arrow_chunks", "_urlopen", "_transaction", "_bound"})
 
 # What a module outside the run side takes from NO module, by name, alias, attribute or star: the one send, an opener
 # of a run, a sending helper (C5-P's audit M2, 2026-11-15: until then read only as taken from _planned and _runframe,

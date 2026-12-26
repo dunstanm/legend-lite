@@ -179,8 +179,8 @@ public final class HistoryPlanner {
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 Objects.requireNonNull(l.sha256()) + " " + l.name()).sorted().toList())).hex();
         Asked.Delivery delivery = new Asked.Delivery(ingest, landings, WrittenTimes.zones(declared), id, request != null);
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Batch batch = switch (landingOn(connection.databaseType())) {
             case LandingInSteps landing -> new InSteps(delivery, landing, dialect, target);
             case LandingInOneText landing -> new InOneText(delivery, landing, dialect, target, null);
@@ -334,8 +334,8 @@ public final class HistoryPlanner {
                         + " refuses: " + after);
             }
         }
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, List.copyOf(reads.held.values()), List.copyOf(
                 reads.read.values()));
         Batch batch = switch (landingOn(connection.databaseType())) {
@@ -490,8 +490,7 @@ public final class HistoryPlanner {
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
          *  table made where it is missing, its ingest's last batch held where it is another's. */
         private void reading(IngestDefinition.View view, TypedTableReference table, Set<String> after) {
-            DataProducts.Dataset dataset = Objects.requireNonNull(DataProducts.datasetOf(ctx, table.connectedStore(),
-                    table.historyOf() != null ? table.historyOf() : table.table()));
+            DataProducts.Dataset dataset = Objects.requireNonNull(DataProducts.datasetOf(ctx, table));
             IngestDefinition of = ctx.findIngest(dataset.ingest()).orElseThrow();
             Protocol.PIngestDataset d = of.ingest().datasets().stream().filter(x -> x.name().equals(dataset.name()))
                     .findFirst().orElseThrow();
