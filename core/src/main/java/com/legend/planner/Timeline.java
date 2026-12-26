@@ -176,8 +176,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         boolean asWritten = holds.thru() != null;
         SqlExpr its = and(and(open(), same(key, "s", "t")), !asWritten ? covers(at()) : EqSame.ofThePlansOwn(kept(
                 IngestWords.LAKE_FROM), at()));
-        SqlExpr asItSays = !asWritten ? digests("t") : and(digests("t"), EqSame.ofThePlansOwn(kept(IngestWords.LAKE_THRU),
-                until()));
+        SqlExpr asItSays = !asWritten ? digests("t") : isJust(staged(IngestWords.LAKE_DIGEST), until());
         SqlExpr stands = new SqlExpr.Exists(select(read(kept, "t"), and(its, asItSays), List.of(one())));
         SqlExpr some = new SqlExpr.Exists(select(read(kept, "t"), its, List.of(one())));
         return new SqlExpr.Exists(select(file, deletes == null ? not(stands) : or(and(gone(), some), and(not(gone()),
@@ -190,23 +189,29 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         if (said == null || says == Says.CHANGES && deletes == null && !holds.joined()) {
             return null;
         }
-        if (says == Says.DAYS) {
-            SqlExpr known = new SqlExpr.Exists(select(read(said, "k"), and(ofThis(), and(EqSame.ofThePlansOwn(column("k", ABOUT),
-                    inner("d", "about")), EqSame.ofThePlansOwn(column("k", DAY), inner("d", "at")))), List.of(one())));
-            return said(said, select(beside.apply(new SqlSource.Subselect(days(null), "d", null)), not(known), List.of(plain(
-                    TABLE, text(name)), plain(ABOUT, inner("d", "about")), plain(DAY, inner("d", "at")), plain(BATCH,
-                            number))));
-        }
-        SqlExpr there = new SqlExpr.Exists(select(read(said, "k"), and(ofThis(), and(EqSame.ofThePlansOwn(column("k", ABOUT),
-                about("s")), EqSame.ofThePlansOwn(column("k", DAY), at()))), List.of(one())));
-        List<SqlSelect.Projection> values = List.of(plain(TABLE, text(name)), plain(ABOUT, about("s")), plain(DAY, at()),
-                plain(BATCH, number));
-        return said(said, select(beside.apply(file), holds.joined() ? not(there) : and(gone(), not(there)), values));
+        return says == Says.DAYS ? said(said, beside.apply(new SqlSource.Subselect(days(null), "d", null)), inner("d",
+                "about"), inner("d", "at"), null, number) : said(said, beside.apply(file), about("s"), at(), holds.joined()
+                        ? null : gone(), number);
     }
 
-    private static SqlDml said(SqlDdl.CreateTable said, SqlSelect rows) {
-        return new SqlDml.InsertSelect(said.schema(), said.table(), said.quoting(), rows.projections().stream().map(
-                SqlSelect.Projection::outputName).toList(), Set.of(), rows);
+    /** The starts of the kept rows that {@code changed} does away with where days are joined, added to {@link #SAID}: one
+     *  landed while each row kept its own period is remembered by that row alone. Null where they are not joined. */
+    @Nullable SqlDml joinedAway(SqlSource changed, SqlExpr number) {
+        return said == null || says != Says.CHANGES || !holds.joined() ? null : said(said, changed, about("c"), changes("c",
+                IngestWords.LAKE_FROM), and(closes("c"), not(adds("c"))), number);
+    }
+
+    /** The day {@code on} of {@code whom} each of {@code rows} is about, where {@code where}, added to {@code said} where it
+     *  is not there. */
+    private SqlDml said(SqlDdl.CreateTable said, SqlSource rows, SqlExpr whom, SqlExpr on, @Nullable SqlExpr where,
+            SqlExpr number) {
+        SqlExpr there = new SqlExpr.Exists(select(read(said, "k"), and(ofThis(), and(EqSame.ofThePlansOwn(column("k", ABOUT),
+                whom), EqSame.ofThePlansOwn(column("k", DAY), on))), List.of(one())));
+        List<SqlSelect.Projection> values = List.of(plain(TABLE, text(name)), plain(ABOUT, whom), plain(DAY, on),
+                plain(BATCH, number));
+        return new SqlDml.InsertSelect(said.schema(), said.table(), said.quoting(), values.stream().map(
+                SqlSelect.Projection::outputName).toList(), Set.of(), select(rows, where == null ? not(there)
+                        : and(where, not(there)), values));
     }
 
     // ---- each row its own period
@@ -555,8 +560,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         List<SqlSelect.Projection> told = new ArrayList<>(ofTheFile());
         told.add(plain("until", until()));
         SqlExpr alone = SqlExpr.Call.of(SqlFn.IS_NULL, kept(IngestWords.LAKE_FROM));
-        SqlExpr differs = or(not(EqSame.ofThePlansOwn(kept(IngestWords.LAKE_DIGEST), inner("n", "digest"))), not(
-                EqSame.ofThePlansOwn(kept(IngestWords.LAKE_THRU), inner("n", "until"))));
+        SqlExpr differs = not(isJust(inner("n", "digest"), inner("n", "until")));
         SqlExpr changes = deletes == null ? or(alone, differs) : or(and(is(inner("n", "gone")), not(alone)), and(not(is(inner(
                 "n", "gone"))), or(alone, differs)));
         return select(new SqlSource.Join(new SqlSource.Subselect(select(file, lands, told), "n", null), read(kept, "t"),
@@ -564,6 +568,12 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
                         inner("n", "at")), after(kept(IngestWords.LAKE_THRU), earliest())))), changes, row("n", "c", "digest",
                                 inner("n", "at"), inner("n", "until"), deletes == null ? new SqlExpr.IntLit(1) : flag(not(is(
                                         inner("n", "gone")))), flag(not(alone))));
+    }
+
+    /** The kept row {@code t}, which has a row's key and start, is just as that row says. */
+    private static SqlExpr isJust(SqlExpr digest, SqlExpr until) {
+        return and(EqSame.ofThePlansOwn(kept(IngestWords.LAKE_DIGEST), digest), EqSame.ofThePlansOwn(kept(
+                IngestWords.LAKE_THRU), until));
     }
 
     /** The end a row of the file gives: none where it is empty or a date the file writes for none. */

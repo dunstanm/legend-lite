@@ -1000,6 +1000,48 @@ public final class ClassSources {
                 (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())));
     }
 
+    /** A constraint's function over {@code $this}, its calls inlined. */
+    Derived constraintBody(String fqn) {
+        CompiledFunction cf = compileConstraintFn(fqn);
+        return new Derived(cf.signature().parameters().get(0).name(), List.of(),
+                callsInlined(cf.body().get(cf.body().size() - 1)));
+    }
+
+    /** A constraint's function and its message's, as compiled. */
+    List<CompiledFunction> constraintBodies(com.legend.compiler.element.TypedConstraint constraint) {
+        List<CompiledFunction> out = new ArrayList<>();
+        out.add(compileConstraintFn(constraint.predicateFqn()));
+        constraint.messageFqn().ifPresent(m -> out.add(compileConstraintFn(m)));
+        return out;
+    }
+
+    /** A qualified property's body, its calls inlined. */
+    record Derived(String thisVar, List<String> params, TypedSpec body) {}
+
+    @com.legend.base.Nullable Derived derived(String classFqn, String property, int args) {
+        if (!(ctx.findProperty(classFqn, property).orElse(null)
+                instanceof com.legend.compiler.element.Property.Derived d) || d.parameters().size() != args) {
+            return null;
+        }
+        CompiledFunction cf = compileSynthFn(d.bodyFunctionFqn());
+        // each let's value stands where the statements after it read it
+        Map<String, TypedSpec> lets = new LinkedHashMap<>();
+        for (TypedSpec statement : cf.body().subList(0, cf.body().size() - 1)) {
+            if (!(statement instanceof com.legend.compiler.spec.typed.TypedLet let)) {
+                throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "derived graph leaf '" + property
+                        + "' of '" + classFqn + "' has a statement before its last that is no let, which is not"
+                        + " supported yet");
+            }
+            lets.put(let.name(), com.legend.compiler.spec.typed.TypedSubst.apply(let.value(), lets));
+        }
+        TypedSpec last = cf.body().get(cf.body().size() - 1);
+        TypedSpec value = com.legend.compiler.spec.typed.TypedSubst.apply(
+                last instanceof com.legend.compiler.spec.typed.TypedLet let ? let.value() : last, lets);
+        var ps = cf.signature().parameters();
+        return new Derived(ps.get(0).name(), ps.subList(1, ps.size()).stream().map(q -> q.name()).toList(),
+                callsInlined(value));
+    }
+
     private TypedSpec callsInlined(TypedSpec n) {
         return n instanceof TypedUserCall uc && uc.callee().body().isPresent() ? inlined(n)
                 : n.mapChildren(this::callsInlined);

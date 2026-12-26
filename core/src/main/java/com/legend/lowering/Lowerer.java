@@ -1874,46 +1874,14 @@ public final class Lowerer {
                     envelopeScalar(leaf, fr[0], "serialize leaf"), leaf), this::nextAlias));
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
-        for (var child : g.nested()) {
-            if (child.defectsOnly()) {
-                enclosing.push(own);
-                try {
-                    CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
-                            child, hoists, this::nextAlias, List.of());
-                } finally {
-                    enclosing.pop();
-                }
-                continue;
-            }
-            kv.add(new SqlExpr.StringLit(child.property()));
-            if (child.node().inlineChild()) {
-                // EMBEDDED child: same-row json object (task #78 H4b)
-                kv.add(inlineWrapped(fr, child.node(), hoists, List.of(child.property())));
-                continue;
-            }
-            enclosing.push(own);
-            try {   // a CHECKED child rides a lateral envelope (CheckedEnvelope.childTerm)
-                kv.add(CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
-                        child, hoists, this::nextAlias, List.of()));
-            } finally {
-                enclosing.pop();
-            }
-        }
-        // includeType: (typeKey, concrete-type) leads each object
-        List<SqlExpr> baseKv = kv;
-        if (g.typeKeyName() != null && g.classFqn() != null && !g.bareValue()) {
-            baseKv = new ArrayList<>();
-            baseKv.add(new SqlExpr.StringLit(g.typeKeyName()));
-            baseKv.add(new SqlExpr.StringLit(SnapshotEnvelope.typeName(g.classFqn(), g.fqTypePath())));
-            baseKv.addAll(kv);
-        }
+        nested(fr, g, own, hoists, List.of(), kv);
         // bareValue: a to-many PRIMITIVE leaf aggregates raw values.
         // removeNull/removeEmpty: per-key json_object singletons folded
         // through json_merge_patch — RFC 7386 merge REMOVES null-valued
         // keys, which IS the engine's removePropertiesWithNullValues;
         // removeEmptySets maps an empty list to NULL first.
         SqlExpr obj = g.bareValue() ? kv.get(1)
-                : SnapshotEnvelope.object(g, baseKv);
+                : SnapshotEnvelope.object(g, SnapshotEnvelope.typed(g, kv));
         // ->subType views: DISJOINT members -> ONE CASE over the witnesses;
         // a member's branch serializes fr[0] + subtype fields IN FULL (engine
         // keeps "coordinate":null on member rows); non-members fall through
@@ -1995,23 +1963,34 @@ public final class Lowerer {
                                 + "', unresolvable in the parent envelope");
             }
         }
+        nested(fr, g, scopedResolver(base, g.rowVar(), Fold.Budget.unbounded()), hoists, prefix, kv);
+        return SnapshotEnvelope.object(g, SnapshotEnvelope.typed(g, kv));
+    }
+
+    /** The objects an object of {@code g} holds, each under its name: one of its own row inline, the others a subquery
+     *  of the row {@code own} reads. Of one that is there only for its broken rules nothing is written but those. */
+    private void nested(SqlSelect[] fr, TypedSerializeGraph g, ColumnResolver own,
+            List<SqlExpr.CheckedDefects.Hoist> hoists, List<String> prefix, List<SqlExpr> kv) {
         for (var child : g.nested()) {
-            kv.add(new SqlExpr.StringLit(child.property()));
+            SqlExpr value;
             if (child.node().inlineChild()) {
                 List<String> path = new ArrayList<>(prefix);
                 path.add(child.property());
-                kv.add(inlineWrapped(fr, child.node(), hoists, path));
+                value = inlineWrapped(fr, child.node(), hoists, path);
             } else {
-                enclosing.push(scopedResolver(base, g.rowVar(), Fold.Budget.unbounded()));
-                try {
-                    kv.add(CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
-                            child, hoists, this::nextAlias, prefix));
+                enclosing.push(own);
+                try {   // a CHECKED child rides a lateral envelope (CheckedEnvelope.childTerm)
+                    value = CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
+                            child, hoists, this::nextAlias, prefix);
                 } finally {
                     enclosing.pop();
                 }
             }
+            if (!child.defectsOnly()) {
+                kv.add(new SqlExpr.StringLit(child.property()));
+                kv.add(value);
+            }
         }
-        return SnapshotEnvelope.object(g, kv);
     }
 
     /** aggregate: whole-relation reduction — aggregates only, no GROUP BY clause. */
