@@ -5,13 +5,13 @@
 
 import type { FileSink } from '../model-data.ts';
 import { nothingLanded } from '../nothing-landed.ts';
-import type { DeploymentSource, FileLinesCheck, HostOperationsSource, TablesSource } from '../planner-sources.ts';
+import type { HostOperationsSource, TablesSource } from '../planner-sources.ts';
 import { ProjectDatabases, type ProjectHost } from '../project-data.ts';
 import { QueryError, type QueryEngine } from '../query-engine.ts';
 import { inRun } from '../run-frame.ts';
 import { sha256Hex } from '../sha256.ts';
-import type { RunAnswer } from './command-run.ts';
-import { commandInTab, IN_THIS_TAB, type PageCommand, type PageDuckDb } from './deployment.ts';
+import { IN_THIS_TAB, runsInTab, type PageDuckDb, type PagePlanner } from './deployment.ts';
+import type { LiteRuns } from './runs.ts';
 
 /** The page's DuckDB as its histories need it: its connections, and where a file's bytes go in. */
 export interface HistoryHost extends ProjectHost {
@@ -19,25 +19,12 @@ export interface HistoryHost extends ProjectHost {
   readonly data: Pick<FileSink, 'registerFileBuffer' | 'dropFile'>;
 }
 
-/** A deployment's commands as a page gives them, whichever database is behind them. */
-export interface DeploymentCommands {
-  /** The command, all of it or none, then what follows it; `kept`, how long its database keeps what it wrote, where that
-   *  needs saying. What it throws landed nothing, unless its `kind` is `OUTCOME_UNKNOWN`. */
-  run(command: PageCommand): Promise<RunAnswer<CommandRows & { readonly kept?: string }>>;
-}
-
-/** The rows a command answers, each its values by column. */
-export interface CommandRows {
-  readonly columns: readonly { readonly name: string }[];
-  readonly rows: readonly (readonly unknown[])[];
-}
-
 /** What a history asks of the planner. */
-export type HistoryPlanner = HostOperationsSource & DeploymentSource & FileLinesCheck;
+export type HistoryPlanner = HostOperationsSource & PagePlanner;
 
 /** A deployment's history in this page. */
-export interface History extends DeploymentCommands {
-  /** Its queries: one of a table that nothing has landed in says so by the table's own name. */
+export interface History extends LiteRuns {
+  /** What reads it: a query of a table that nothing has landed in says so by the table's own name. */
   readonly queries: QueryEngine;
 }
 
@@ -69,10 +56,13 @@ export class HistoryDoor {
     return history;
   }
 
-  /** `deployment`'s commands, where `model` has it keep a history a page reads; its database made at the first of them. */
-  async commands(model: string, deployment: string): Promise<DeploymentCommands | undefined> {
+  /** What runs on `deployment`, where `model` has it keep a history a page reads; its database made at the first run. */
+  async runs(model: string, deployment: string): Promise<LiteRuns | undefined> {
     const { histories } = await this.#tables.landed(model);
-    return histories[deployment] === undefined ? undefined : { run: async (command) => (await this.of(model, deployment)).run(command) };
+    return histories[deployment] === undefined ? undefined : {
+      queryRun: async (...asked) => (await this.of(model, deployment)).queryRun(...asked),
+      deploymentRun: async (...asked) => (await this.of(model, deployment)).deploymentRun(...asked),
+    };
   }
 
   async #opened(model: string, deployment: string): Promise<History> {
@@ -90,10 +80,8 @@ export class HistoryDoor {
       this.#databases.engineFor(name, { name, open, use, close }, this.#host.engine, undefined, { own: true }));
     const engine = held!;
     const tab: PageDuckDb = { engine: { databaseType, exclusive: (work) => engine.exclusive(work) }, data };
-    return {
-      queries: named(engine, deployment, lands),
-      run: (command) => commandInTab(tab, this.#planner, model, deployment, command),
-    };
+    const queries = named(engine, deployment, lands);
+    return { queries, ...runsInTab(tab, queries, this.#planner) };
   }
 }
 

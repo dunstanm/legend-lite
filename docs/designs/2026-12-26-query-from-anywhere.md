@@ -125,8 +125,8 @@ that answers a connection.
 that share a page do today. Downside: to see more, a person raises the grid's limit, and pays for the wait: a million
 rows are 185 MB.
 
-**The buttons** are more answers behind the interface that the browser's own history has (#667: `commands`):
-`commandOnSnowflake`, and `deployment/run`.
+**The buttons** are more answers behind the interface that the browser's own history has (#667; `LiteRuns` since #680):
+Snowflake's, and `deployment/run`.
 
 **A file chosen on the computer needs no server on Snowflake.** The page sends a CSV or a JSON file's text as the one
 value of a statement that has Snowflake write it as a file, byte for byte, into the person's own storage there (`@~`),

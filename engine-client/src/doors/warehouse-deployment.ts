@@ -4,24 +4,25 @@
 // command that follows it, the same way. A load's files are sent for its session alone. The plan holds all the SQL; the
 // warehouse says who may.
 
+import { queryRunOn } from '../legend/browser-engine.ts';
 import { runPlanRows, type PlanRows, type PlanSession } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
-import type { DeploymentSource, FileLinesCheck } from '../planner-sources.ts';
+import type { FileLinesCheck } from '../planner-sources.ts';
 import { inRun } from '../run-frame.ts';
 import { clashed, Unreachable } from '../warehouse.ts';
 import type { LiveWarehouse } from '../warehouse-session.ts';
-import type { RunAnswer } from './command-run.ts';
-import { filesOf, pageCommandRun, type HeldFile, type PageCommand } from './deployment.ts';
+import { filesOf, pageCommandRun, type HeldFile, type PagePlanner } from './deployment.ts';
+import { answerLost, type LiteRuns } from './runs.ts';
 
 /** A catalog of the warehouse, as the person signed in to it (doors/warehouse.ts opens one). */
-export type PageWarehouse = Pick<LiveWarehouse, 'databaseType' | 'inSession'>;
+export type PageWarehouse = Pick<LiveWarehouse, 'databaseType' | 'inSession' | 'run'>;
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on `on`, all of it or none; then what follows it, each
- *  command the same way. */
-export async function commandOnWarehouse(on: PageWarehouse, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: PageCommand): Promise<RunAnswer<PlanRows>> {
-  return pageCommandRun(planner, model, deployment, command, (plan, files) => runOnWarehouse(on, planner, plan, files));
-}
+/** A catalog of the warehouse as what runs lite's queries and commands, planned by `planner`. */
+export const runsOnWarehouse = (on: PageWarehouse, planner: PagePlanner): LiteRuns => ({
+  queryRun: (...asked) => queryRunOn(on, on.databaseType, planner, ...asked),
+  deploymentRun: (model, deployment, command, signal) =>
+    pageCommandRun(planner, model, deployment, command, (plan, files) => runOnWarehouse(on, planner, plan, files), signal),
+});
 
 /** A command's `plan` run on a catalog of the warehouse, each file it loads found among `files` by its SHA-256, its lines
  *  checked by `check`. */
@@ -50,7 +51,7 @@ export async function runOnWarehouse(on: PageWarehouse, check: FileLinesCheck, p
     } catch (e) {
       // after a statement between its BEGIN and its COMMIT a run sends one more, to take back what it did
       if (lost === undefined || e !== lost) throw e;
-      throw new Error(`how the command ended is not known (${lost.message}): it may have landed. The same command again lands nothing twice`, { cause: e });
+      throw answerLost(lost.message, e);
     }
   }));
 }

@@ -277,7 +277,7 @@ describe('a command given to a deployment', () => {
     for (const [thrown, lines, again] of [[new Error('permission denied'), 'Nothing landed: permission denied', 0],
       [Object.assign(new Error('How it ended is not known.'), { kind: 'OUTCOME_UNKNOWN' }), 'How it ended is not known.', 1]] as const) {
       let read = 0;
-      const said = await deploymentAsks('t::D', [], [], { run: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
+      const said = await deploymentAsks('m', 't::D', [], [], { queryRun: () => Promise.reject(thrown), deploymentRun: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
       assert.deepEqual([said.lines.map((l) => l.text), read, said.refused ?? false], [[lines], again, again === 0]);
     }
   });
