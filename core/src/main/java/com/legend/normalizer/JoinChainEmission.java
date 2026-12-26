@@ -8,8 +8,6 @@ import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.ClassDefinition;
@@ -27,6 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 /**
  * Join-chain hop emission (Pass 1 structural, Pass 2 nested JoinNav): slot minting, path dedup, chain walking. Split from MappingNormalizer (the Doors split).
@@ -34,178 +33,6 @@ import java.util.Set;
 final class JoinChainEmission {
 
     private JoinChainEmission() {}
-
-    static void emitHopsForStructuralPm(Pipeline p, PropertyMapping pm,
-                                               String ownerClassFqn, String mainDb,
-                                               String mainTable, SetNode.Row rowBind,
-                                               ModelBuilder model, ResolvedMapping md) {
-        switch (pm) {
-            case PropertyMapping.Join j when p.droppedRoutedProps
-                    .contains(j.propertyName()) -> {
-                // routed property dropped at classification (poisoned
-                // reason on the ledger) — no hops, no slot, no binding
-            }
-            case PropertyMapping.Join j -> emitJoinChain(p, j.joins(), j.database(),
-                    j.propertyName(), ownerClassFqn, mainDb, mainTable,
-                    rowBind, model, md, /*classTypedTerminus*/ true,
-                    j.targetSetId());
-            case PropertyMapping.JoinTerminalColumn jtc -> emitJoinChain(p,
-                    jtc.joins(), jtc.database(), /*propName*/ null, ownerClassFqn,
-                    mainDb, mainTable, rowBind, model, md, /*classTypedTerminus*/ false);
-            case PropertyMapping.LocalProperty lp -> emitHopsForStructuralPm(p, lp.body(),
-                    ownerClassFqn, mainDb, mainTable, rowBind, model, md);
-            case PropertyMapping.OtherwiseEmbedded oe -> {
-                emitOtherwiseEmbeddedHop(p, oe,
-                        ownerClassFqn, mainDb, mainTable, rowBind, model, md);
-                // the PARTIAL's structural sub-PMs hoist like a plain
-                // embedded block (bondClassification: @J inside
-                // Otherwise(...)) — without them the partial's ctor
-                // field reads a slot that was never minted
-                ClassDefinition oeOwner = model.knowledge().hierarchyClass(ownerClassFqn)
-                        .orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#1"));
-                TypeExpression oeType = oeOwner == null ? null
-                        : model.knowledge().propertyType(oeOwner, oe.propertyName());
-                if (oeType instanceof TypeExpression.NameRef nr) {
-                    for (PropertyMapping sub : oe.embedded()) {
-                        if (sub instanceof PropertyMapping.Join j
-                                && p.aliasToTargetTable.containsKey(j.propertyName())
-                                && classTypedTargetIfMapped(nr.name(),
-                                        j.propertyName(), model, p.ledger()) != null
-                                && !nr.name().equals(
-                                        p.navSlotOwner.get(j.propertyName()))) {
-                            throw new NotImplementedException(
-                                    "Otherwise-embedded sub-PM '"
-                                  + j.propertyName()
-                                  + "' collides with an existing pipeline slot"
-                                  + " of the same name. Mapping="
-                                  + md.qualifiedName());
-                        }
-                        recordNavSlotOwner(p, sub, nr.name(), model);
-                        emitHopsForStructuralPm(p, sub, nr.name(), mainDb,
-                                mainTable, rowBind, model, md);
-                    }
-                }
-            }
-            case PropertyMapping.Embedded emb -> {
-                // sub-PM join chains hoist into the TOP pipeline (the
-                // embedded instance shares the owner's row); the owner for
-                // class-typed detection is the EMBEDDED class
-                ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
-                TypeExpression propType = owner == null ? null
-                        : model.knowledge().propertyType(owner, emb.propertyName());
-                if (propType instanceof TypeExpression.NameRef nr) {
-                    for (PropertyMapping sub : emb.propertyMappings()) {
-                        if (sub instanceof PropertyMapping.Join j
-                                && p.aliasToTargetTable.containsKey(j.propertyName())
-                                && classTypedTargetIfMapped(nr.name(),
-                                        j.propertyName(), model, p.ledger()) != null
-                                && !nr.name().equals(
-                                        p.navSlotOwner.get(j.propertyName()))) {
-                            throw new NotImplementedException(
-                                    "Embedded sub-PM '" + j.propertyName()
-                                  + "' collides with an existing pipeline slot"
-                                  + " of the same name; distinct same-named"
-                                  + " class-typed joins across embedded levels"
-                                  + " are a roadmap feature. Mapping="
-                                  + md.qualifiedName());
-                        }
-                        recordNavSlotOwner(p, sub, nr.name(), model);
-                        emitHopsForStructuralPm(p, sub, nr.name(), mainDb,
-                                mainTable, rowBind, model, md);
-                    }
-                }
-            }
-            case PropertyMapping.InlineEmbedded ie -> {
-                // the referenced set's PMs splice at materialization (the
-                // inline instance shares the owner's row) — their
-                // STRUCTURAL hops hoist into the TOP pipeline exactly like
-                // a direct embedded block (firm() Inline[f1] where f1
-                // carries employees: @firmEmployees)
-                ClassMapping.Relational referenced = null;
-                for (ClassMapping cm : md.classMappings()) {
-                    if (cm instanceof ClassMapping.Relational r2
-                            && java.util.Objects.equals(
-                                    ResolvedMapping.idOf(r2), ie.setId())) {
-                        referenced = r2;
-                        break;
-                    }
-                }
-                ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at JoinChainEmission#2 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + ownerClassFqn));
-                TypeExpression propType = owner == null ? null
-                        : model.knowledge().propertyType(owner, ie.propertyName());
-                if (referenced != null
-                        && propType instanceof TypeExpression.NameRef) {
-                    // the spliced PMs belong to the REFERENCED set's class
-                    // (a subclass of the declared prop type — Inline[airline]
-                    // splices Airline's own props like planes)
-                    String inlCls = referenced.className();
-                    for (PropertyMapping sub : referenced.propertyMappings()) {
-                        if (sub instanceof PropertyMapping.Join j
-                                && p.aliasToTargetTable.containsKey(j.propertyName())
-                                && classTypedTargetIfMapped(inlCls,
-                                        j.propertyName(), model, p.ledger()) != null
-                                && !inlCls.equals(
-                                        p.navSlotOwner.get(j.propertyName()))) {
-                            throw new NotImplementedException(
-                                    "Inline-embedded sub-PM '" + j.propertyName()
-                                  + "' collides with an existing pipeline slot"
-                                  + " of the same name. Mapping="
-                                  + md.qualifiedName());
-                        }
-                        recordNavSlotOwner(p, sub, inlCls, model);
-                        emitHopsForStructuralPm(p, sub, inlCls, mainDb,
-                                mainTable, rowBind, model, md);
-                    }
-                }
-            }
-            default -> { /* Column / Enum / Expression:
-                            nested JoinNav handled in Pass 2 */ }
-        }
-    }
-
-    /**
-     * Emit the OtherwiseEmbedded fallback's pipeline step: a
-     * {@code legacyNavigate(~<propName>: getAll(Target), {sr,tr|cond})}
-     * binding the fallback class instance as a named slot. The map
-     * terminal then composes {@code otherwise(^Inner(...), $row.slot)}.
-     */
-    static void emitOtherwiseEmbeddedHop(Pipeline p,
-                                                PropertyMapping.OtherwiseEmbedded oe,
-                                                String ownerClassFqn, String mainDb,
-                                                String mainTable, SetNode.Row rowBind,
-                                                ModelBuilder model, ResolvedMapping md) {
-        if (!(oe.fallback() instanceof PropertyMapping.Join joinFallback)) {
-            throw new NotImplementedException(
-                    "OtherwiseEmbedded PM '" + oe.propertyName() + "' fallback kind "
-                  + oe.fallback().getClass().getSimpleName()
-                  + " not supported (Join only). Mapping=" + md.qualifiedName());
-        }
-        // the record refuses an unknown owner and a non-class property first (MappingReferences)
-        ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(() ->
-                MappingReferences.missedByRecord(MappingReferences.otherwiseUnknownOwner(oe.propertyName(),
-                        ownerClassFqn, md.qualifiedName())));
-        TypeExpression propType = model.knowledge().propertyType(owner, oe.propertyName());
-        if (!(propType instanceof TypeExpression.NameRef nr)) {
-            throw MappingReferences.missedByRecord(
-                    MappingReferences.otherwiseNonClass(oe.propertyName(), md.qualifiedName()));
-        }
-        String targetClassFqn = nr.name();
-        if (!p.ledger().isMapped(targetClassFqn)) {
-            throw new NotImplementedException(
-                    "OtherwiseEmbedded PM '" + oe.propertyName() + "' target class '"
-                  + targetClassFqn + "' is not mapped; mapping=" + md.qualifiedName());
-        }
-        // Emit the fallback Join chain as a legacyNavigate step under
-        // a slot named after the property. The terminal `map` reads
-        // $row.<propName> and composes with the partial ^Inner(...).
-        // the fallback's set is a PIN the navigator carries (a route into
-        // that set's function), never a stamped fact consulted at lookup
-        emitJoinChain(p, joinFallback.joins(), joinFallback.database(),
-                oe.propertyName(), ownerClassFqn, mainDb, mainTable,
-                rowBind, model, md, /*classTypedTerminus*/ true,
-                joinFallback.targetSetId() != null ? joinFallback.targetSetId()
-                        : oe.fallbackSetId());
-    }
 
     /**
      * PER-ARM routed chains (push-into-arm): the member routes diverge, so
@@ -264,12 +91,34 @@ final class JoinChainEmission {
                                      ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
                                      boolean classTypedTerminus,
                                      @com.legend.base.Nullable String routedSetId) {
+        walkChain(p, hops, chainDb, propName, ownerClassFqn, mainDb, mainTable, model, md, classTypedTerminus,
+                routedSetId, false);
+    }
+
+    /**
+     * One join chain, walked once. Each hop's join is found in the hop's database (its own, else the chain's, else
+     * the set's main table's). Where {@code fromTable}, each hop is held to legend-pure's rule that its join reads
+     * the table the chain has reached, while the chain runs through tables only: a property mapping's own chain
+     * (its validator, {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its
+     * processor, {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy}
+     * key's. With a pipeline, each hop is landed and written into it; with none the walk only decides, and a gap of
+     * lite's ends the rule for this chain, never the walk.
+     */
+    static void walkChain(@com.legend.base.Nullable Pipeline pipeline, List<JoinChainElement> hops,
+            @com.legend.base.Nullable String chainDb, @com.legend.base.Nullable String propName,
+            @com.legend.base.Nullable String ownerClassFqn, @com.legend.base.Nullable String mainDb,
+            @com.legend.base.Nullable String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping md, boolean classTypedTerminus,
+            @com.legend.base.Nullable String routedSetId, boolean fromTable) {
         // a CLASS-TYPED chain is a mapping's; the view lift (E.5) emits
         // physical hops only and carries no mapping
         ResolvedMapping owner = classTypedTerminus
                 ? Objects.requireNonNull(md, "class-typed join chain without its mapping") : md;
         String targetClassFqn = null;
-        if (classTypedTerminus && propName != null) {
+        // the hops the pipeline carries: all of them, or a per-arm route's first
+        List<JoinChainElement> written = hops;
+        if (pipeline != null && classTypedTerminus && propName != null) {
+            Pipeline p = pipeline;
             // a class-typed property ALWAYS ends in a navigate (legacy routes
             // as composition, §11 A15): its target resolves under the QUERIED
             // mapping at demand — a class no closure maps is loud there, never
@@ -290,25 +139,59 @@ final class JoinChainEmission {
                 p.unionRoutes.remove(propName);
             }
         }
-        hops = perArmHops(p, propName, targetClassFqn, hops);
-        int lastIdx = hops.size() - 1;
-        List<String> prefixPath = new ArrayList<>();
+        if (pipeline != null) {
+            written = perArmHops(pipeline, propName, targetClassFqn, hops);
+        }
+        int lastIdx = written.size() - 1;
+        List<String> prefixPath = pipeline == null ? List.of() : new ArrayList<>();
         String prevAlias = null;
         String prevTable = mainTable;
+        boolean held = fromTable && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
             JoinChainElement hop = hops.get(i);
+            String hopDb = databaseOf(hop, chainDb, mainDb);
+            if (hopDb == null) {
+                return;     // no database to look in: the set has no main table, a gap the pipeline meets first
+            }
+            // the view lift's chain (E.5, no mapping) names its store: the view's record refuses a join the view
+            // itself navigates (ViewRecord), so what is refused here is one inside a database filter's condition
+            DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
+                    .orElseThrow(() -> MappingReferences.refused("Join '" + hop.joinName() + "' not found in db '"
+                            + hopDb + "'; PM='" + propName + "', " + ViewRelation.owner(md, hopDb)));
+            Pipeline building = i < written.size() ? pipeline : null;
+            if (held) {
+                String reached = Objects.requireNonNull(prevTable, "a held chain has reached a table");
+                Reads reads = model.findView(hopDb, reached).isPresent() ? null
+                        : reads(jd.operation(), hopDb, reached, model);
+                if (reads == null) {
+                    held = false;       // the pipeline resolves the view, or the join the condition navigates
+                } else if (!reads.here()) {
+                    throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
+                            propName, Objects.requireNonNull(md, "a held chain is a mapping's").qualifiedName()));
+                } else if (building == null && !reads.target()) {
+                    if (reads.other() == null || reads.several()) {
+                        held = false;   // a gap of lite's: the join reads its one table alone, or several others
+                    } else {
+                        prevTable = reads.other();
+                    }
+                }
+            }
+            if (building == null) {
+                continue;
+            }
+            Pipeline p = building;
+            String setDb = Objects.requireNonNull(mainDb, "a pipeline's set has its main table's database");
+            String setTable = Objects.requireNonNull(mainTable, "a pipeline's set has its main table");
             prefixPath.add(hop.joinName());
             boolean isLastHop = i == lastIdx;
             boolean emitNavigate = isLastHop && targetClassFqn != null;
 
-            // Dedup. Physical sub-row hops are identified by their STRUCTURED
-            // prefix path (the ordered join names from the main table), so a
-            // chain [A, B] and a single join literally named "A__B" stay
-            // distinct. Class-instance hops dedup on the property name, since
+            // Dedup. A physical sub-row hop is the join it takes from the slot
+            // it starts from. Class-instance hops dedup on the property name, since
             // their slot is the property, not a flattened chain.
-            List<String> pathKey = emitNavigate ? null : List.copyOf(prefixPath);
+            Pipeline.Step step = emitNavigate ? null : new Pipeline.Step(prevAlias, jd);
             String navAlias = emitNavigate
-                    ? mintNavSlotAlias(p, model, mainDb, mainTable, Objects
+                    ? mintNavSlotAlias(p, model, setDb, setTable, Objects
                             .requireNonNull(propName, "nav hop needs propName")) : null;
             // A hop's declared join type ({@code > (INNER) @J}) is read by
             // NOTHING here, on purpose: the engine ISOLATES a property
@@ -327,7 +210,7 @@ final class JoinChainEmission {
                     continue;
                 }
             } else {
-                String existing = p.pathToSlot.get(pathKey);
+                String existing = p.slotOfStep.get(step);
                 if (existing != null) {
                     prevTable = p.aliasToTargetTable.get(existing);
                     prevAlias = existing;
@@ -337,23 +220,9 @@ final class JoinChainEmission {
             // The slot name read back in generated Pure ($row.<slot>). For a
             // class hop it is the property name; for a physical hop it is the
             // human-readable "__"-joined path, disambiguated only if that name
-            // would clash with a different slot (the structured pathKey, not
-            // the name, is the identity readers resolve through slotFor).
-            String slotAlias = emitNavigate ? navAlias : uniqueSlotName(p, pathKey);
+            // would clash with a different slot.
+            String slotAlias = emitNavigate ? navAlias : uniqueSlotName(p, prefixPath);
 
-            String hopDb = hop.databaseName() != null ? hop.databaseName()
-                    : (chainDb != null ? chainDb : mainDb);
-            // a mapping's chain: the record refuses an unknown join first (MappingReferences). The view lift's
-            // (E.5, no mapping): the view's record refuses one the view itself navigates (ViewRecord); what reaches
-            // here is a join navigated inside a database filter's condition, the store's own error
-            DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
-                    .orElseThrow(() -> md == null
-                            ? new ModelException(LegendCompileException.Phase.NORMALIZE,
-                                    "Join '" + hop.joinName() + "' not found in db '"
-                                  + hopDb + "'; PM='" + propName + "', "
-                                  + ViewRelation.owner(md, hopDb))
-                            : MappingReferences.missedByRecord(MappingReferences.joinNotFound(hop.joinName(), hopDb,
-                                    propName, md.qualifiedName())));
             // a SOLE non-source view candidate in the condition is the
             // join's TARGET — expanded as a relation, never substituted
             RelationalOperation joinCond = jd.operation();
@@ -378,7 +247,7 @@ final class JoinChainEmission {
                     hop.joinName(), propName, i, p, model, md);
             joinCond = ht.cond();
             if (prevAlias == null) {
-                collectColumnsOf(mainTable, joinCond, p.joinKeys);
+                collectColumnsOf(setTable, joinCond, p.joinKeys);
             }
             String targetTable = ht.table();
             viewTarget = ht.view();
@@ -419,7 +288,7 @@ final class JoinChainEmission {
                     // union publishes nothing; the navigator composed it.
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
                             List.of(p.expr, slot, new SetNode.Many(routeList(p, routes,
-                                    propName, prevTable, prevAlias, mainTable, s, t, model,
+                                    propName, prevTable, prevAlias, setTable, s, t, model,
                                     Objects.requireNonNull(owner)))));
                 } else {
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
@@ -445,12 +314,59 @@ final class JoinChainEmission {
             p.aliasToTargetHasColumn.put(slotAlias,
                     column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
             if (!emitNavigate) {
-                p.pathToSlot.put(pathKey, slotAlias);
+                p.slotOfStep.put(step, slotAlias);
                 p.joined.put(slotAlias, joined);
             }
             prevTable = targetTable;
             prevAlias = slotAlias;
         }
+    }
+
+    /**
+     * What a hop's join condition reads, seen from the table its chain has reached. {@code here}: whether it reads
+     * that table; {@code other}: another it reads, null for none; {@code several}: whether it reads more than that
+     * one; {@code target}: whether it has a {@code {target}}, which stands for the table reached.
+     */
+    private record Reads(boolean here, @com.legend.base.Nullable String other, boolean several, boolean target) {
+    }
+
+    /** What the {@code condition} of a join of {@code joinDb} reads, in one pass; null where it reads a view or
+     *  navigates a join. */
+    private static @com.legend.base.Nullable Reads reads(RelationalOperation condition, String joinDb, String reached,
+            ModelBuilder model) {
+        boolean here = false;
+        String other = null;
+        boolean several = false;
+        boolean target = false;
+        for (RelationalOperation o : condition.descendants()) {
+            if (o instanceof RelationalOperation.JoinNavigation
+                    || o instanceof RelationalOperation.ColumnRef view && readsAView(view, joinDb, model)) {
+                return null;
+            }
+            if (o instanceof RelationalOperation.TargetColumnRef) {
+                target = true;
+            } else if (o instanceof RelationalOperation.ColumnRef cr) {
+                if (cr.table().equals(reached)) {
+                    here = true;
+                } else if (other == null) {
+                    other = cr.table();
+                } else if (!other.equals(cr.table())) {
+                    several = true;
+                }
+            }
+        }
+        return new Reads(here, other, several, target);
+    }
+
+    private static boolean readsAView(RelationalOperation.ColumnRef cr, String joinDb, ModelBuilder model) {
+        String db = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : joinDb;
+        return isView(db, cr.table(), model) || !db.equals(joinDb) && isView(joinDb, cr.table(), model);
+    }
+
+    private static boolean isView(String db, String table, ModelBuilder model) {
+        String canonical = MappingNormalizer.canonicalTable(table);
+        return model.findView(db, table).isPresent()
+                || !canonical.equals(table) && model.findView(db, canonical).isPresent();
     }
 
     /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to
@@ -516,7 +432,7 @@ final class JoinChainEmission {
     static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
             RelationalOperation condition, SetNode.Row row, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping set) {
-        String terminal = slotFor(p, filter.joins());
+        String terminal = slotFor(p, filter.sourceDb(), filter.joins());
         SetNode terminalRow = new SetNode.Read(row, terminal);
         Map<String, SetNode> scope = new LinkedHashMap<>();
         String terminalTable = p.aliasToTargetTable.get(terminal);
@@ -533,7 +449,7 @@ final class JoinChainEmission {
                 || op instanceof RelationalOperation.ColumnRef c
                         && terminalRow.equals(scope.get(MappingNormalizer.canonicalTable(c.table()))));
         for (int i = joins.size() - 1; i >= 0; i--) {
-            String slot = slotFor(p, joins.subList(0, i + 1));
+            String slot = slotFor(p, filter.sourceDb(), joins.subList(0, i + 1));
             Joined join = Objects.requireNonNull(p.joined.get(slot));
             if (!found && isInner(filter, i)) {
                 // legend-engine nests an (INNER) join under the outer one before it: no row there finds both or neither
@@ -667,9 +583,8 @@ final class JoinChainEmission {
             }
             JoinChainElement hop = inArm ? chain.get(0) : chain.get(chain.size() - 1);
             String db = hop.databaseName() != null ? hop.databaseName() : j.database();
-            // the record refuses an unknown join first (MappingReferences)
             DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName()).orElseThrow(() ->
-                    MappingReferences.missedByRecord(MappingReferences.joinNotFound(hop.joinName(), db, propName,
+                    MappingReferences.refused(MappingReferences.joinNotFound(hop.joinName(), db, propName,
                             md.qualifiedName())));
             if (inArm || prevAlias == null) {
                 collectColumnsOf(mainTable, jd.operation(), p.joinKeys);   // each route starts from the set's table
@@ -732,7 +647,7 @@ final class JoinChainEmission {
      * property name — the slot alias space) so the collision guards can
      * distinguish a same-owner routed SIBLING (dedups into one routed
      * navigate) from a genuine cross-level clash (ledger cluster 66). */
-    private static void recordNavSlotOwner(Pipeline p, PropertyMapping sub,
+    static void recordNavSlotOwner(Pipeline p, PropertyMapping sub,
             String ownerCls, ModelBuilder model) {
         if (sub instanceof PropertyMapping.Join j
                 && classTypedTarget(ownerCls, j.propertyName(), model) != null) {
@@ -797,12 +712,12 @@ final class JoinChainEmission {
      * The default is the human-readable {@code "__"}-joined path. If a
      * <em>different</em> path already produced that exact name (a genuine
      * collision — e.g. chain {@code [A, B]} vs a single join named
-     * {@code "A__B"}), a deterministic suffix is appended until the name is
-     * free. The structured {@link Pipeline#pathToSlot} key, not this name,
-     * is the dedup identity; readers recover the name via {@link #slotFor}.
+     * {@code "A__B"}, or two databases' joins of one name), a deterministic
+     * suffix is appended until the name is free. {@link Pipeline#slotOfStep},
+     * not this name, is the dedup identity; readers recover the name via
+     * {@link #slotFor}.
      */
-    static String uniqueSlotName(Pipeline p,
-            @com.legend.base.Nullable List<String> path) {
+    static String uniqueSlotName(Pipeline p, List<String> path) {
         String base = String.join("__", path);
         if (!p.aliasToTargetTable.containsKey(base)) return base;
         int n = 2;
@@ -813,26 +728,35 @@ final class JoinChainEmission {
         return candidate;
     }
 
-    /** Ordered join names of a chain — the structured {@link Pipeline#pathToSlot} key. */
-    static List<String> joinPath(List<JoinChainElement> hops) {
-        List<String> names = new ArrayList<>(hops.size());
-        for (JoinChainElement h : hops) names.add(h.joinName());
-        return names;
+    /** The database a hop's join is found in: the one it names, else the one its chain is written from, else the main
+     *  table's. Null where there is none to look in. */
+    private static @com.legend.base.Nullable String databaseOf(JoinChainElement hop,
+            @com.legend.base.Nullable String chainDb, @com.legend.base.Nullable String mainDb) {
+        return hop.databaseName() != null ? hop.databaseName() : chainDb != null ? chainDb : mainDb;
     }
 
     /**
-     * Recover the pipeline slot name a physical chain was emitted under.
-     * Resolves through the structured path registry (collision-proof).
+     * Recover the pipeline slot name a physical chain, written from the
+     * database {@code db}, was emitted under: hop by hop, through the joins
+     * it takes, so that one chain has one slot however it is spelled (a view
+     * leaves its own database out of its expressions, a line names it).
      * A miss is LOUD: emitted chains are always registered, so a miss
      * means some translated expression navigates a join that was never
      * hoisted — the old flattened-name fallback let the terminal read
      * silently bind through ANOTHER chain's slot (audit 18 finding 2).
      */
-    static String slotFor(Pipeline p, List<JoinChainElement> hops) {
-        List<String> key = joinPath(hops);
-        String slot = p.pathToSlot.get(key);
+    static String slotFor(Pipeline p, @com.legend.base.Nullable String db, List<JoinChainElement> hops) {
+        String slot = null;
+        for (JoinChainElement hop : hops) {
+            Optional<DatabaseDefinition.JoinDefinition> join = p.model.findJoin(
+                    Objects.requireNonNull(databaseOf(hop, db, p.mainDb)), hop.joinName());
+            slot = join.isPresent() ? p.slotOfStep.get(new Pipeline.Step(slot, join.get())) : null;
+            if (slot == null) {
+                break;
+            }
+        }
         if (slot == null) {
-            throw new NotImplementedException("join chain " + key
+            throw new NotImplementedException("join chain " + hops.stream().map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"
                     + " navigates a join that was not hoisted as a slot");
         }
@@ -1070,7 +994,7 @@ final class JoinChainEmission {
      * ({@link #filterThroughJoins}).
      */
     static SetNode innerFilteredSource(
-            ClassMapping.Relational rcm, FilterMapping.JoinMediated jm,
+            ClassMapping.Relational rcm, FilterMapping.JoinMediated jm, DatabaseDefinition.FilterDefinition fd,
             ModelBuilder model, ResolvedMapping md, MappingLedger ledger) {
         var jmMain = java.util.Objects.requireNonNull(rcm.mainTable(),
                 "join-mediated filter on a set without ~mainTable");
@@ -1080,11 +1004,6 @@ final class JoinChainEmission {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> jm.sourceDb();
         };
-        // the record refuses an unknown filter first (MappingReferences)
-        DatabaseDefinition.FilterDefinition fd = model.findFilter(
-                dbFqn, jm.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
-                        MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
-                                md.qualifiedName())));
         // NOTE (leg 4, sweep-bisected): threading the class's backingView
         // here converts the view-to-view (INNER) ~filter pair BUT breaks
         // unionOfViews + a milestoned-view single under FULL-corpus
@@ -1092,7 +1011,8 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names()),
+        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names(),
+                        mainDb, model),
                 jm,
                 nullSafe(fd.condition(), dbFqn, model), rcm.className(), mainDb, mainTable, model, md);
     }
