@@ -209,6 +209,7 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   ],
   SNAPSHOT_EMPTY: [
     { arity: 1, emptySlot: -1, template: 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the snapshot of %1$s is empty, and only its rows say its day (%2$s): a day with nothing in it lands where the delivery says the day (batchAttributesType)', slots: [], shape: 'TEMPLATE' },
   ],
   SNAPSHOT_TOO_SMALL: [
     { arity: 4, emptySlot: -1, template: 'the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },
