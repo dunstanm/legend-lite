@@ -246,9 +246,10 @@ query them if they have grants*. What exists:
   - what it gives a deployed function is made of values, never a column, but where the function only
     computes. **Found 2026-12-26:** DuckDB writes what a function is given into the function's own
     text, so `region_orders(error(t0.owner))` read the owner out of a row the function hides. **Left
-    to whoever writes a function by hand:** give each parameter its type (`by_owner(o VARCHAR)`), or
-    cast it, as the functions lite deploys do. Without it `by_owner(5)` makes DuckDB turn the
-    table's owners into numbers, and its error can name one from a row the function hides;
+    to whoever writes a function by hand:** cast each parameter where the body reads it
+    (`t0.owner = CAST(o AS VARCHAR)`), as the functions lite deploys do. Without it `by_owner(5)`
+    makes DuckDB turn the table's owners into numbers, and its error can name one from a row the
+    function hides;
   - CTE names are scoped the way DuckDB binds them: a CTE's own body does not see its name, and in
     a recursive CTE only the recursive term does. **Found while testing:** in
     `WITH RECURSIVE secret AS (SELECT * FROM secret UNION …)` DuckDB binds the anchor's `secret`
