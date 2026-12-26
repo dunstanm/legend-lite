@@ -150,6 +150,29 @@ class KerberosRestrictedPostgresTest {
         assertItems(send(ask(lite, "localhost", EmbeddedKerberosPostgres.ticket(bob, "HTTP", true))), "b1");
     }
 
+    /** A command as a query is: alice, who hands nothing on, sends a file and loads it, and what is made is hers. */
+    @Test
+    void aLoadRunsAsThemToo() throws Exception {
+        realm.change("CREATE DATABASE hers OWNER alice");
+        byte[] file = "ID\na\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String digest = java.util.HexFormat.of().formatHex(com.legend.executionplan.DataStores.sha256().digest(file));
+        String model = MODEL.replace("5432", String.valueOf(realm.port())).replace("'postgres'", "'hers'") + """
+                ###Lakehouse
+                Ingest t::Feed Delta<CSV(parseHeader=true)> writeMode=AppendOnly [ NOTE( ID: Varchar(4)[1] ) pk=[ ID ]; ]
+                Deployment t::Deployed { deploys: [ t::Feed ]; history: t::Conn; }
+                """;
+        String at = "http://localhost:" + lite.transport().port();
+        assertEquals(200, send(HttpRequest.newBuilder().uri(URI.create(at + LegendHttpServer.FILES + digest)).header("Authorization",
+                ticket(alice)).PUT(HttpRequest.BodyPublishers.ofByteArray(file)).build()).statusCode());
+        HttpResponse<String> landed = send(HttpRequest.newBuilder().uri(URI.create(at + LiteV1Planning.API + "deployment/run"))
+                .header("Authorization", ticket(alice)).POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(Map.of("model",
+                        model, "deployment", "t::Deployed", "command", Map.of("load", Map.of("ingest", "t::Feed", "files",
+                                List.of(Map.of("dataset", "NOTE", "name", "n.csv", "size", file.length, "digest", digest)))))))).build());
+        assertEquals("{\"rows\":[{\"dataset\":\"NOTE\",\"batch\":1,\"already_landed\":false,\"incoming\":1,\"inserted\":1,\"updated\":0,"
+                + "\"terminated\":0}],\"next\":[]}", landed.body());
+        assertEquals(List.of(List.of("alice")), realm.asked("hers", "SELECT tableowner FROM pg_tables WHERE tablename = 'note'"));
+    }
+
     @Test
     void bothAtOnce() throws Exception {
         List<CompletableFuture<HttpResponse<String>>> asked = new ArrayList<>();
