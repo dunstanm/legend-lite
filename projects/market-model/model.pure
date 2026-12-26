@@ -91,3 +91,283 @@ function market_model::curves::weights(stretches: Relation<(CURVE:Integer[1], OR
   $read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.KNOT, WEIGHT: s|if($s.IS_FLAT || $s.IS_RATE, |$s.T - $s.ON_BEFORE, |$s.T1 * (1.0 - $s.SHARE))])
     ->concatenate($read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.BEFORE, WEIGHT: s|$s.ON_BEFORE]))->filter(w|$w.WEIGHT != 0.0);
 }
+
+// ---------------------------------------------------------------- equations solved together
+//
+// THE SOLVER OF A FIT (docs/designs/2026-12-23-curves-fitted-to-quotes.md). It knows no instrument. A caller gives it
+// equations of one form (MM_FIT_PART): an equation is a sum of terms, each
+//     (C0 + C1 * quote) * exp(sum over points J of W * zero rate at J),
+// that must come to nothing. Points found together are a block (the curves of one SOLVED_WITH in one market): a block
+// shares a Jacobian, inverted by Gauss and Jordan's elimination. Each is done two ways, which answer the same: inside
+// one recursion (market_model::solver::fitted, inverse), and a round a statement with its state in a table (round,
+// pivoted), for a database whose recursion takes no sums or windows. The working tables are keyed by the curve model:
+// a function here answers one model's rows without its name, and the caller that lands them adds it.
+
+// ---- market_model::fit: a curve model's quotes as the solver's numbered equations
+
+// Each market's quote at the point it sets: the day's quotes by the model's wiring. Read where it is wanted, never kept.
+function market_model::fit::quotes(model: String[1]): Relation<(MARKET_ID:String[1], QUOTE_ID:String[1], CURVE_ID:String[1], PILLAR:String[1], SOLVED_WITH:String[1], CSA:String[1], QUOTE:Float[1])>[1]
+{
+  #>{market_data::Store.MD_QUOTE}#->join(#>{market_data::Store.MD_CURVE_NODE}#->filter(n|($n.MODEL_ID == $model) && ($n.LAYER_ID == 'BASE'))->rename(~QUOTE_ID, ~NQ), JoinKind.INNER, {q, n|$q.QUOTE_ID == $n.NQ})
+    ->project(~[MARKET_ID: q|$q.MARKET_ID, QUOTE_ID: q|$q.QUOTE_ID, CURVE_ID: q|$q.CURVE_ID, PILLAR: q|$q.PILLAR, SOLVED_WITH: q|$q.SOLVED_WITH, CSA: q|$q.CSA, QUOTE: q|$q.QUOTE_VALUE])
+}
+
+// Each fitted curve's points in each market, numbered: a block is the curves solved together. Every point of a curve with
+// a quote is an unknown, quoted itself or not: one that is not has no equation, and its block is refused, not fitted round it.
+function market_model::fit::knots(model: String[1]): Relation<(B:Integer[1], K:Integer[1], MARKET_ID:String[1], CURVE_ID:String[1], PILLAR:String[1], KNOT_DATE:StrictDate[1])>[1]
+{
+  #>{market_data::Store.MD_CURVE_KNOT}#->filter(k|($k.MODEL_ID == $model) && ($k.LAYER_ID == 'BASE'))
+    ->join(market_model::fit::quotes($model)->select(~[CURVE_ID, SOLVED_WITH])->distinct()->rename(~CURVE_ID, ~FC), JoinKind.INNER, {k, f|$k.CURVE_ID == $f.FC})
+    ->extend(over([~MARKET_ID->ascending(), ~SOLVED_WITH->ascending()]), ~B: {p,w,r|$p->denseRank($w, $r)})
+    ->extend(over(~[MARKET_ID, SOLVED_WITH], [~CURVE_ID->ascending(), ~KNOT_DATE->ascending()]), ~K: {p,w,r|$p->rowNumber($r)})
+    ->project(~[B: k|$k.B, K: k|$k.K, MARKET_ID: k|$k.MARKET_ID, CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, KNOT_DATE: k|$k.KNOT_DATE])
+}
+
+// The equations' terms by the solver's numbers: an equation is the quoted swap at its own point, and a term reads the
+// points of its block. A part that reads no point is a term all the same: at its equation's own point, with no weight.
+function market_model::fit::weights(model: String[1]): Relation<(B:Integer[1], I:Integer[1], F:Integer[1], J:Integer[1], C0:Float[1], C1:Float[1], W:Float[1], MARKET_ID:String[1], QUOTE_ID:String[1])>[1]
+{
+  let knots = #>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KB: k|$k.B, KK: k|$k.K, KM: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR]);
+  // two quotes for one point are not summed into an equation: the point has none, and its block is refused
+  let own = market_model::fit::quotes($model)->extend(over(~[MARKET_ID, CURVE_ID, PILLAR]), ~QUOTES: {p,w,r|$r.QUOTE_ID} : y|$y->count())->filter(q|$q.QUOTES == 1)
+    ->project(~[QM: q|$q.MARKET_ID, QT: q|$q.QUOTE_ID, QC: q|$q.CURVE_ID, QP: q|$q.PILLAR])
+    ->join($knots, JoinKind.INNER, {q, k|($q.QM == $k.KM) && ($q.QC == $k.KC) && ($q.QP == $k.KP)})
+    ->project(~[B: q|$q.KB, I: q|$q.KK, QM: q|$q.QM, QT: q|$q.QT]);
+  // a swap the fit cannot take has no equation: its block is a point short, and is refused as one that cannot be inverted
+  let taken = #>{market_model::Store.MM_FIT_PART}#->filter(m|$m.MODEL_ID == $model)->filter(p|$p.WHY->isNotEmpty())->select(~[MARKET_ID, QUOTE_ID])->distinct()->rename(~MARKET_ID, ~RM)->rename(~QUOTE_ID, ~RT);
+  let parts = #>{market_model::Store.MM_FIT_PART}#->filter(m|$m.MODEL_ID == $model)->filter(p|$p.WHY->isEmpty())
+    ->join($taken, JoinKind.LEFT, {p, r|($p.MARKET_ID == $r.RM) && ($p.QUOTE_ID == $r.RT)})->filter(p|$p.RT->isEmpty())
+    ->join($own, JoinKind.INNER, {p, q|($p.MARKET_ID == $q.QM) && ($p.QUOTE_ID == $q.QT)});
+  $parts->filter(p|$p.PILLAR != '')
+    ->join($knots, JoinKind.INNER, {p, k|($p.B == $k.KB) && ($p.CURVE_ID == $k.KC) && ($p.PILLAR == $k.KP)})
+    ->project(~[B: p|$p.B, I: p|$p.I, F: p|$p.F, J: p|$p.KK, C0: p|$p.C0, C1: p|$p.C1, W: p|$p.W, MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID])
+    ->concatenate($parts->filter(p|$p.PILLAR == '')
+      ->project(~[B: p|$p.B, I: p|$p.I, F: p|$p.F, J: p|$p.I, C0: p|$p.C0, C1: p|$p.C1, W: p|$p.W, MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID]));
+}
+
+function market_model::fit::terms(model: String[1]): Relation<(B:Integer[1], I:Integer[1], MARKET_ID:String[1], QUOTE_ID:String[1])>[1]
+{
+  market_model::fit::weights($model)->select(~[B, I, MARKET_ID, QUOTE_ID])->distinct()
+}
+
+// What the fit could not take, by name: a quoted swap, a point with two quotes, a point with none, a quote that sets two points,
+// a quote whose point has no place in the market (its node's rule gives no date: the curve is fitted without it, and this says so).
+function market_model::fit::refused(model: String[1]): Relation<(market:String[1], what:String[1], why:String[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_PART}#->filter(m|$m.MODEL_ID == $model)->filter(p|$p.WHY->isNotEmpty())->project(~[market: p|$p.MARKET_ID, what: p|$p.QUOTE_ID, why: p|$p.WHY->toOne()])
+    ->concatenate(market_model::fit::quotes($model)->groupBy(~[MARKET_ID, CURVE_ID, PILLAR], ~N: q|$q.QUOTE_ID : y|$y->count())->filter(q|$q.N > 1)
+      ->project(~[market: q|$q.MARKET_ID, what: q|$q.CURVE_ID + ' ' + $q.PILLAR, why: q|'DUPLICATE_QUOTE: ' + $q.CURVE_ID + ' has more than one quote at ' + $q.PILLAR]))
+    ->concatenate(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->select(~[MARKET_ID, CURVE_ID, PILLAR])
+      ->join(market_model::fit::quotes($model)->project(~[QM: q|$q.MARKET_ID, QC: q|$q.CURVE_ID, QP: q|$q.PILLAR])->distinct(), JoinKind.LEFT, {k, q|($k.MARKET_ID == $q.QM) && ($k.CURVE_ID == $q.QC) && ($k.PILLAR == $q.QP)})
+      ->filter(k|$k.QP->isEmpty())
+      ->project(~[market: k|$k.MARKET_ID, what: k|$k.CURVE_ID + ' ' + $k.PILLAR, why: k|'UNQUOTED_POINT: ' + $k.CURVE_ID + ' has a point at ' + $k.PILLAR + ' and no quote for it']))
+    ->concatenate(market_model::fit::quotes($model)->groupBy(~[MARKET_ID, QUOTE_ID], ~N: q|$q.PILLAR : y|$y->count())->filter(q|$q.N > 1)
+      ->project(~[market: q|$q.MARKET_ID, what: q|$q.QUOTE_ID, why: q|'SHARED_QUOTE: ' + $q.QUOTE_ID + ' sets more than one point, and one equation cannot find two']))
+    ->concatenate(market_model::fit::quotes($model)->select(~[MARKET_ID, CURVE_ID, PILLAR])->distinct()
+      ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KM: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR]), JoinKind.LEFT, {q, k|($q.MARKET_ID == $k.KM) && ($q.CURVE_ID == $k.KC) && ($q.PILLAR == $k.KP)})
+      ->filter(q|$q.KP->isEmpty())
+      ->project(~[market: q|$q.MARKET_ID, what: q|$q.CURVE_ID + ' ' + $q.PILLAR, why: q|'UNPLACED_POINT: ' + $q.CURVE_ID + ' has a quote for ' + $q.PILLAR + ' and no point there: its node\'s rule gives no date in this market']))
+    // an equation reads the points of its own block alone: a term on a point of another block, or of a curve that is not
+    // fitted, would be left out of it, so it is named
+    ->concatenate(#>{market_model::Store.MM_FIT_PART}#->filter(m|$m.MODEL_ID == $model)->filter(p|$p.WHY->isEmpty() && ($p.PILLAR != ''))->select(~[MARKET_ID, QUOTE_ID, CURVE_ID, PILLAR])->distinct()
+      ->join(market_model::fit::quotes($model)->project(~[QM: q|$q.MARKET_ID, QT: q|$q.QUOTE_ID, QC: q|$q.CURVE_ID, QP: q|$q.PILLAR])
+          ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[OM: k|$k.MARKET_ID, OC: k|$k.CURVE_ID, OP: k|$k.PILLAR, OB: k|$k.B]), JoinKind.INNER, {q, k|($q.QM == $k.OM) && ($q.QC == $k.OC) && ($q.QP == $k.OP)}),
+        JoinKind.INNER, {p, q|($p.MARKET_ID == $q.QM) && ($p.QUOTE_ID == $q.QT)})
+      ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KM: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR, KB: k|$k.B]), JoinKind.LEFT, {p, k|($p.MARKET_ID == $k.KM) && ($p.CURVE_ID == $k.KC) && ($p.PILLAR == $k.KP) && ($p.OB == $k.KB)})
+      ->filter(p|$p.KP->isEmpty())->select(~[MARKET_ID, QUOTE_ID, CURVE_ID])->distinct()
+      ->project(~[market: p|$p.MARKET_ID, what: p|$p.QUOTE_ID, why: p|'OUTSIDE_BLOCK: ' + $p.QUOTE_ID + ' reads ' + $p.CURVE_ID + ', which is not solved with the point it sets']))
+}
+
+// The equations' terms as they stand: each of the quote its equation is now of.  These tables are landed row by row, so a
+// term of the quote an equation was of before is still there, and is left out here.
+function market_model::solver::weights(model: String[1]): Relation<(B:Integer[1], I:Integer[1], F:Integer[1], J:Integer[1], C0:Float[1], C1:Float[1], W:Float[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_WEIGHT}#->filter(m|$m.MODEL_ID == $model)->join(#>{market_model::Store.MM_FIT_TERM}#->filter(m|$m.MODEL_ID == $model)->project(~[TB: t|$t.B, TI: t|$t.I, TQ: t|$t.QUOTE_ID]), JoinKind.INNER, {w, t|($w.B == $t.TB) && ($w.I == $t.TI) && ($w.QUOTE_ID == $t.TQ)})
+    ->select(~[B, I, F, J, C0, C1, W])
+}
+
+// The quote each equation is for: the one quote of the equation's own point. A point with two quotes, or whose quote now
+// says another point, has none, whatever an equation made earlier says: these tables are landed row by row, and a row its
+// query answers no more is still there, so what is so now is read from the quotes and the points themselves.
+function market_model::solver::quotes(model: String[1]): Relation<(QB:Integer[1], QI:Integer[1], QUOTE_ID:String[1], Q:Float[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_TERM}#->filter(m|$m.MODEL_ID == $model)
+    ->join(market_model::fit::quotes($model)->extend(over(~[MARKET_ID, CURVE_ID, PILLAR]), ~QUOTES: {p,w,r|$r.QUOTE_ID} : y|$y->count())->filter(q|$q.QUOTES == 1)
+      ->project(~[QM: q|$q.MARKET_ID, QT: q|$q.QUOTE_ID, QC: q|$q.CURVE_ID, QP: q|$q.PILLAR, Q: q|$q.QUOTE]), JoinKind.INNER, {t, q|($t.MARKET_ID == $q.QM) && ($t.QUOTE_ID == $q.QT)})
+    ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KB: k|$k.B, KK: k|$k.K, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR]), JoinKind.INNER, {q, k|($q.B == $k.KB) && ($q.I == $k.KK) && ($q.QC == $k.KC) && ($q.QP == $k.KP)})
+    ->project(~[QB: q|$q.B, QI: q|$q.I, QUOTE_ID: q|$q.QUOTE_ID, Q: q|$q.Q])
+}
+
+// The zero rate at each point of these markets' fitted curves, as its knot now stands.
+function market_model::solver::current(markets: String[*], model: String[1]): Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->filter(k|$k.MARKET_ID->in($markets))->select(~[B, K, MARKET_ID, CURVE_ID, PILLAR])
+    ->join(#>{market_data::Store.MD_CURVE_KNOT}#->filter(k|($k.MODEL_ID == $model) && ($k.LAYER_ID == 'BASE'))->project(~[VM: k|$k.MARKET_ID, VC: k|$k.CURVE_ID, VP: k|$k.PILLAR, KNOT_VALUE: k|$k.KNOT_VALUE]),
+      JoinKind.INNER, {k, v|($k.MARKET_ID == $v.VM) && ($k.CURVE_ID == $v.VC) && ($k.PILLAR == $v.VP)})
+    ->project(~[SB: k|$k.B, SK: k|$k.K, SV: k|$k.KNOT_VALUE])
+}
+
+// Each term at these zero rates: what it PAYS for the quote as it is and for each unit of it (ON_QUOTE), and its factor D.
+function market_model::solver::parts(at: Relation<(SB:Integer[1], SK:Integer[1], SV:Float[1])>[1], model: String[1]): Relation<(B:Integer[1], I:Integer[1], F:Integer[1], PAYS:Float[1], ON_QUOTE:Float[1], D:Float[1])>[1]
+{
+  market_model::solver::weights($model)->join($at, JoinKind.INNER, {w, s|($w.B == $s.SB) && ($w.J == $s.SK)})
+    ->groupBy(~[B, I, F], ~[LOG: r|$r.W * $r.SV : y|$y->plus(), C0: r|$r.C0 : y|$y->max(), C1: r|$r.C1 : y|$y->max()])
+    ->join(market_model::solver::quotes($model)->select(~[QB, QI, Q]), JoinKind.INNER, {e, q|($e.B == $q.QB) && ($e.I == $q.QI)})
+    ->project(~[B: e|$e.B, I: e|$e.I, F: e|$e.F, PAYS: e|$e.C0->toOne() + ($e.C1->toOne() * $e.Q), ON_QUOTE: e|$e.C1->toOne(), D: e|exp($e.LOG)])
+}
+
+// One step of every block not yet done: each point moves by the inverse kept (FIT_INVERSE) times what its block's
+// equations are out by. The inverse is the one the fit before left, not this round's, so this is a chord step and not
+// Newton's own; mixed with the step before (Anderson's, one back), it converges a little slower than Newton and needs no
+// inverse a round. A block is DONE (1) when its largest step is within `tol` AND no equation of it was out before it by
+// more than `within`, AS A RATE: what the equation is out by over what it moves with its quote, which is how far the
+// quoted swap's own rate is from its quote, whatever its notional or currency. A small step off a stale inverse is not an
+// answer. -1 where a step is no number; -2 where the block has not an equation for each of its points.
+function market_model::solver::step(st: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1], model: String[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  let out = market_model::solver::parts($st->project(~[SB: r|$r.B, SK: r|$r.K, SV: r|$r.V]), $model)
+    ->groupBy(~[B, I], ~[SUM: r|$r.PAYS * $r.D : y|$y->plus(), A: r|$r.ON_QUOTE * $r.D : y|$y->plus()]);
+  let move = $out
+    ->join(#>{market_model::Store.MM_FIT_INVERSE}#->filter(m|$m.MODEL_ID == $model)->project(~[HB: h|$h.B, HK: h|$h.K, HI: h|$h.I, H: h|$h.H]), JoinKind.INNER, {f, h|($f.B == $h.HB) && ($f.I == $h.HI)})
+    ->groupBy(~[HB, HK], ~P: r|0.0 - ($r.H * $r.SUM) : y|$y->plus());
+  let worst = $out->project(~[OB: r|$r.B, O: r|if($r.A == 0.0, |1.0e300, |abs($r.SUM) / abs($r.A))])
+    ->groupBy(~[OB], ~[OUTB: r|$r.O : y|$y->max(), EQS: r|$r.O : y|$y->count()]);
+  $st->join($move, JoinKind.INNER, {s, p|($s.B == $p.HB) && ($s.K == $p.HK)})
+    ->join($worst, JoinKind.INNER, {s, o|$s.B == $o.OB})
+    ->extend(~DP: r|$r.P - $r.PP)
+    ->extend(over(~B), ~[
+      MAXP: {p,w,r|abs($r.P)} : y|$y->max(),
+      NUM: {p,w,r|$r.P * $r.DP} : y|$y->plus(),
+      DEN: {p,w,r|$r.DP * $r.DP} : y|$y->plus(),
+      PTS: {p,w,r|$r.K} : y|$y->count()])
+    ->extend(~NOW: r|let mp = $r.MAXP->toOne();
+        if($r.EQS != $r.PTS, |-2, |if(($mp >= 0.0) && ($mp <= $tol) && ($r.OUTB->toOne() <= $within), |1, |if(!($mp >= 0.0), |-1, |0)));)
+    ->project(~[
+      B: r|$r.B,
+      K: r|$r.K,
+      // the last step is taken as it is: nothing is mixed into an answer; and a block refused does not move
+      V: r|let beta = if(($r.NOW == 0) && ($r.IT > 0) && ($r.DEN->toOne() > 1.0e-30), |max(-5.0, min(5.0, $r.NUM->toOne() / $r.DEN->toOne())), |0.0);
+        if($r.NOW == -2, |$r.V, |((1.0 - $beta) * ($r.V + $r.P)) + ($beta * ($r.VP + $r.PP)));,
+      VP: r|$r.V,
+      PP: r|$r.P,
+      IT: r|$r.IT + 1,
+      DONE: r|$r.NOW,
+      STEP: r|$r.MAXP->toOne(),
+      OUT: r|$r.OUTB->toOne()]);
+}
+
+// Where a fit of these markets starts: their knots as they stand.
+function market_model::solver::started(markets: String[*], model: String[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  market_model::solver::current($markets, $model)->project(~[B: r|$r.SB, K: r|$r.SK, V: r|$r.SV, VP: r|$r.SV, PP: r|0.0, IT: r|0, DONE: r|0, STEP: r|0.0, OUT: r|0.0])
+}
+
+// What a fit's state says of each point. A block that cannot be fitted is answered as it started, DONE -2: one whose
+// Jacobian could not be inverted (its inverse is nothing, or is not there), one with not an equation for each point, one
+// that never moved (it has no equation at all).
+function market_model::solver::answered(ended: Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1], model: String[1], cap: Integer[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]
+{
+  $ended->extend(over(~B), ~LAST: {p,w,r|$r.IT} : y|$y->max())
+    ->join(#>{market_model::Store.MM_FIT_INVERSE}#->filter(m|$m.MODEL_ID == $model)->groupBy(~[B], ~HMAX: h|abs($h.H) : y|$y->max())->rename(~B, ~HB), JoinKind.LEFT, {r, h|$r.B == $h.HB})
+    ->filter(r|($r.DONE != 0) || ($r.IT == $cap) || ($r.LAST->toOne() == 0))
+    ->project(~[B: r|$r.B, K: r|$r.K, VALUE: r|$r.V, ROUNDS: r|$r.IT,
+      DONE: r|if($r.HB->isEmpty() || ($r.LAST->toOne() == 0), |-2, |if($r.HMAX->toOne() == 0.0, |-2, |$r.DONE)), STEP: r|$r.STEP, RESIDUAL: r|$r.OUT]);
+}
+
+// THE FIT of these markets' curves, from their knots as they stand: each point's zero rate, the rounds its block took, and
+// whether it converged. A block that has not after `cap` rounds is answered as it then is, not DONE: it is for the caller to
+// refuse it.
+function market_model::solver::fitted(markets: String[*], model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]
+{
+  let walked = meta::legend::lite::recurse(market_model::solver::started($markets, $model), st|market_model::solver::step($st->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $model, $tol, $within));
+  market_model::solver::answered($walked, $model, $cap);
+}
+
+// THE SAME FIT WITH NO RECURSION, a round a statement: the state is kept in a table (FIT_STATE) between them. A step stops
+// answering a block once it is done or at its cap, so `cap` of these rounds are the recursion's rounds exactly: the same
+// steps, of the same blocks, in the same order. For a database whose recursion takes no sums or windows.
+function market_model::solver::round(model: String[1], cap: Integer[1], tol: Float[1], within: Float[1]): Relation<(B:Integer[1], K:Integer[1], V:Float[1], VP:Float[1], PP:Float[1], IT:Integer[1], DONE:Integer[1], STEP:Float[1], OUT:Float[1])>[1]
+{
+  let state = #>{market_model::Store.MM_FIT_STATE}#->filter(m|$m.MODEL_ID == $model)->select(~[B, K, V, VP, PP, IT, DONE, STEP, OUT]);
+  let stepped = market_model::solver::step($state->filter(r|($r.DONE == 0) && ($r.IT < $cap)), $model, $tol, $within);
+  // a block the step did not answer (done, at its cap, or with no equation) stays as it is: the table is made whole
+  $stepped->concatenate($state->join($stepped->select(~[B, K])->rename(~B, ~XB)->rename(~K, ~XK), JoinKind.LEFT, {s, x|($s.B == $x.XB) && ($s.K == $x.XK)})
+    ->filter(s|$s.XB->isEmpty())->select(~[B, K, V, VP, PP, IT, DONE, STEP, OUT]));
+}
+
+function market_model::solver::fittedByRounds(model: String[1], cap: Integer[1]): Relation<(B:Integer[1], K:Integer[1], VALUE:Float[1], ROUNDS:Integer[1], DONE:Integer[1], STEP:Float[1], RESIDUAL:Float[1])>[1]
+{
+  market_model::solver::answered(#>{market_model::Store.MM_FIT_STATE}#->filter(m|$m.MODEL_ID == $model)->select(~[B, K, V, VP, PP, IT, DONE, STEP, OUT]), $model, $cap)
+}
+
+// What a fit found, as the curves' knots: only of the blocks that converged, so a curve that did not keeps the knots it had.
+function market_model::solver::fittedKnots(markets: String[*], model: String[1]): Relation<(MODEL_ID:String[1], MARKET_ID:String[1], CURVE_ID:String[1], LAYER_ID:String[1], PILLAR:String[1], KNOT_DATE:StrictDate[1], KNOT_VALUE:Float[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->filter(k|$k.MARKET_ID->in($markets))
+    ->join(#>{market_model::Store.MM_FIT_RESULT}#->filter(m|$m.MODEL_ID == $model)->filter(r|$r.DONE == 1)->project(~[RB: r|$r.B, RK: r|$r.K, VALUE: r|$r.VALUE]), JoinKind.INNER, {k, r|($k.B == $r.RB) && ($k.K == $r.RK)})
+    ->project(~[MODEL_ID: k|$model, MARKET_ID: k|$k.MARKET_ID, CURVE_ID: k|$k.CURVE_ID, LAYER_ID: k|'BASE', PILLAR: k|$k.PILLAR, KNOT_DATE: k|$k.KNOT_DATE, KNOT_VALUE: k|$k.VALUE])
+}
+
+// Each block's Jacobian at its knots as they stand, beside the identity: where its elimination starts. An equation moves
+// with the zero rate at J by the sum of its terms' worth times their weight there.
+function market_model::solver::unreduced(markets: String[*], model: String[1]): Relation<(S:Integer[1], B:Integer[1], N:Integer[1], I:Integer[1], J:Integer[1], V:Float[1])>[1]
+{
+  let at = market_model::solver::current($markets, $model);
+  let moved = market_model::solver::parts($at, $model)
+    ->join(market_model::solver::weights($model)->project(~[WB: w|$w.B, WI: w|$w.I, WF: w|$w.F, J: w|$w.J, W: w|$w.W]), JoinKind.INNER, {e, w|($e.B == $w.WB) && ($e.I == $w.WI) && ($e.F == $w.WF)})
+    ->groupBy(~[B, I, J], ~V: r|$r.PAYS * $r.D * $r.W : y|$y->plus())
+    ->project(~[MB: m|$m.B, MI: m|$m.I, MJ: m|$m.J, MV: m|$m.V]);
+  let grid = $at->project(~[B: r|$r.SB, I: r|$r.SK])
+    ->join($at->project(~[CB: r|$r.SB, J: r|$r.SK]), JoinKind.INNER, {a, b|$a.B == $b.CB})
+    ->join($at->groupBy(~SB, ~N: r|$r.SK : y|$y->count()), JoinKind.INNER, {g, n|$g.B == $n.SB})
+    ->join($moved, JoinKind.LEFT, {g, m|($g.B == $m.MB) && ($g.I == $m.MI) && ($g.J == $m.MJ)});
+  $grid->project(~[S: r|0, B: r|$r.B, N: r|$r.N, I: r|$r.I, J: r|$r.J, V: r|$r.MV->coalesce(0.0)])
+    ->concatenate($grid->project(~[S: r|0, B: r|$r.B, N: r|$r.N, I: r|$r.I, J: r|$r.J + $r.N, V: r|if($r.I == $r.J, |1.0, |0.0)]));
+}
+
+// One pivot of Gauss and Jordan's elimination, of every block with one left. Rows are not exchanged: the pivot is the
+// diagonal's, which is the largest of its row where each quoted swap reads its own point most. A block whose pivot is
+// nothing (to 1e-14 of a unit) ends as nothing, every entry: an inverse of noughts says it has none, and its fit is
+// refused (DONE -2). It is said and not left out, so that an inverse kept from before is not read in its place.
+function market_model::solver::pivot(st: Relation<(S:Integer[1], B:Integer[1], N:Integer[1], I:Integer[1], J:Integer[1], V:Float[1])>[1]): Relation<(S:Integer[1], B:Integer[1], N:Integer[1], I:Integer[1], J:Integer[1], V:Float[1])>[1]
+{
+  $st->filter(r|$r.S < $r.N)
+    ->extend(over(~[B, I]), ~PIK: {p,w,r|if($r.J == ($r.S + 1), |$r.V, |0.0)} : y|$y->plus())
+    ->extend(over(~[B, J]), ~PKJ: {p,w,r|if($r.I == ($r.S + 1), |$r.V, |0.0)} : y|$y->plus())
+    ->extend(over(~B), ~PKK: {p,w,r|if(($r.I == ($r.S + 1)) && ($r.J == ($r.S + 1)), |$r.V, |0.0)} : y|$y->plus())
+    ->extend(~BAD: r|if(abs($r.PKK->toOne()) > 1.0e-14, |0, |1))
+    ->project(~[S: r|if($r.BAD == 1, |$r.N, |$r.S + 1), B: r|$r.B, N: r|$r.N, I: r|$r.I, J: r|$r.J,
+      V: r|if($r.BAD == 1, |0.0, |if($r.I == ($r.S + 1), |$r.PKJ->toOne() / $r.PKK->toOne(), |$r.V - (($r.PIK->toOne() / $r.PKK->toOne()) * $r.PKJ->toOne())))]);
+}
+
+// Each block's Jacobian at its knots as they stand, inverted: a pivot a round, every block at once.
+function market_model::solver::inverse(markets: String[*], model: String[1]): Relation<(B:Integer[1], K:Integer[1], I:Integer[1], H:Float[1])>[1]
+{
+  let reduced = meta::legend::lite::recurse(market_model::solver::unreduced($markets, $model), st|market_model::solver::pivot($st));
+  $reduced->filter(r|($r.S == $r.N) && ($r.J > $r.N))->project(~[B: r|$r.B, K: r|$r.I, I: r|$r.J - $r.N, H: r|$r.V]);
+}
+
+// THE SAME INVERSE WITH NO RECURSION, a pivot a statement, the elimination kept in a table (FIT_ELIM) between them.
+function market_model::solver::pivoted(model: String[1]): Relation<(S:Integer[1], B:Integer[1], N:Integer[1], I:Integer[1], J:Integer[1], V:Float[1])>[1]
+{
+  let state = #>{market_model::Store.MM_FIT_ELIM}#->filter(m|$m.MODEL_ID == $model)->select(~[S, B, N, I, J, V]);
+  market_model::solver::pivot($state)->concatenate($state->filter(r|$r.S >= $r.N));
+}
+
+function market_model::solver::inverseByPivots(model: String[1]): Relation<(B:Integer[1], K:Integer[1], I:Integer[1], H:Float[1])>[1]
+{
+  #>{market_model::Store.MM_FIT_ELIM}#->filter(m|$m.MODEL_ID == $model)->filter(r|($r.S == $r.N) && ($r.J > $r.N))->project(~[B: r|$r.B, K: r|$r.I, I: r|$r.J - $r.N, H: r|$r.V])
+}
+
+// THE FIT'S JACOBIAN in these markets, from the inverse kept: how far the zero rate at each point moves as each quote rises
+// by 1. An equation moves with its own quote by what its terms pay for a unit of it, so a point moves by minus the inverse
+// times that.
+function market_model::solver::jacobian(markets: String[*], model: String[1]): Relation<(MARKET_ID:String[1], CURVE_ID:String[1], PILLAR:String[1], QUOTE_ID:String[1], MOVES:Float[1], ANNUITY:Float[1])>[1]
+{
+  let annuity = market_model::solver::parts(market_model::solver::current($markets, $model), $model)->groupBy(~[B, I], ~A: r|$r.ON_QUOTE * $r.D : y|$y->plus());
+  #>{market_model::Store.MM_FIT_INVERSE}#->filter(m|$m.MODEL_ID == $model)->project(~[HB: h|$h.B, HK: h|$h.K, HI: h|$h.I, H: h|$h.H])
+    ->join($annuity, JoinKind.INNER, {h, a|($h.HB == $a.B) && ($h.HI == $a.I)})
+    ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->filter(k|$k.MARKET_ID->in($markets))->project(~[KB: k|$k.B, KK: k|$k.K, MARKET_ID: k|$k.MARKET_ID, CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR]), JoinKind.INNER, {h, k|($h.HB == $k.KB) && ($h.HK == $k.KK)})
+    ->join(market_model::solver::quotes($model)->select(~[QB, QI, QUOTE_ID]), JoinKind.INNER, {h, q|($h.HB == $q.QB) && ($h.HI == $q.QI)})
+    ->project(~[MARKET_ID: h|$h.MARKET_ID, CURVE_ID: h|$h.CURVE_ID, PILLAR: h|$h.PILLAR, QUOTE_ID: h|$h.QUOTE_ID, MOVES: h|0.0 - ($h.H * $h.A), ANNUITY: h|abs($h.A)]);
+}

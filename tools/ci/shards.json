@@ -66,7 +66,7 @@
   },
   {
    "key": "shard-03",
-   "title": "shard-03: servers 7, core 6, pct_more 4, pct_postgres 2",
+   "title": "shard-03: servers 7, core 7, pct_more 4, pct_postgres 2",
    "stage": "early",
    "noc": true,
    "est_s": 293,
@@ -79,6 +79,7 @@
    },
    "targets": [
     "//core:core_tests_compiler",
+    "//core:pricing_fit_postgres_test",
     "//core:pricing_postgres_test",
     "//core:ts_documents_postgres_test",
     "//json:tests",
@@ -1859,6 +1860,7 @@
    "//core:lite_api_conformance_test",
    "//core:planner_on_java_base_test",
    "//core:postgres_arm_test",
+   "//core:pricing_fit_postgres_test",
    "//core:pricing_postgres_test",
    "//core:pure_meaning_postgres_test",
    "//core:raise_envelope_conformance_test",

@@ -1302,3 +1302,319 @@ function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET
         ACCRUAL_START_DATE: v|$v.ACCRUAL_START_DATE->toOne(), ACCRUAL_END_DATE: v|$v.ACCRUAL_END_DATE->toOne(), FIXING_DATE: v|$v.FIXING_DATE, OBS_START_DATE: v|$v.OBS_START_DATE, OBS_END_DATE: v|$v.OBS_END_DATE, PAY_DATE: v|$v.PAY_DATE->toOne(),
         DCF: v|$v.DCF->toOne(), OBS_DCF: v|$v.OBS_DCF, NOTIONAL: v|$v.NOTIONAL, FIXED_RATE: v|$v.FIXED_RATE, SPREAD: v|$v.SPREAD, PAY_RECEIVE: v|$v.PAY_RECEIVE]);
 }
+
+// ---------------------------------------------------------------- curves fitted to quotes
+//
+// A CURVE FITTED TO WHAT THE MARKET QUOTES (docs/designs/2026-12-23-curves-fitted-to-quotes.md). A quote is the rate of a
+// contract stated once (PR_QUOTE_RATE_PAYOUT), dated from the market's day; the fit finds the zero rates at which this
+// library would value every one of them at nothing. So a curve is fitted to exactly what is priced off it later: one
+// roll-out of a contract's terms (pricing::terms::legs) serves both. Here: the contract a quote is the rate of
+// (pricing::quotes), and that contract as equations of the solver's form (pricing::fit). The solver, and the numbering
+// of a model's quotes into its equations, are market-model's.
+
+// ---- pricing::quotes: the contract a quote is the rate of, at a market's day
+
+// Each payout of each quote's contract at each day asked: where it STARTS (the day's spot) and where it ENDS (so many months
+// on, not yet moved to an open day). Date work, done once for a market's day. Where a curve's point sits is no part of a
+// contract: its node says (pricing::fit::knotDates).
+function pricing::quotes::dated(runs: Relation<(RUN:Integer[1], DAY:StrictDate[1])>[1]):
+  Relation<(XR:Integer[1], XQ:String[1], XP:String[1], STARTS:StrictDate[1], ENDS:StrictDate[1])>[1]
+{
+  let days = #>{pricing::Store.PR_CALENDAR_DAY}#;
+  let open = $days->filter(d|$d.IS_BUSINESS_DAY == true);
+  #>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->project(~[XQ: q|$q.QUOTE_ID, XP: q|$q.PAYOUT_ID, QC: q|$q.CALENDAR_ID, SPOT: q|$q.SPOT_LAG_DAYS, MONTHS: q|$q.TENOR_MONTHS])
+    ->join($runs, JoinKind.INNER, {q, r|true})
+    ->join($days->project(~[TC: d|$d.CALENDAR_ID, TD: d|$d.CALENDAR_DATE, TN: d|$d.BUSINESS_DAY_NUMBER]), JoinKind.INNER, {q, d|($q.QC == $d.TC) && ($q.DAY == $d.TD)})
+    ->join($open->project(~[SC: d|$d.CALENDAR_ID, SN: d|$d.BUSINESS_DAY_NUMBER, STARTS: d|$d.CALENDAR_DATE]), JoinKind.INNER, {q, o|($q.QC == $o.SC) && (($q.TN + $q.SPOT) == $o.SN)})
+    ->project(~[XR: q|$q.RUN, XQ: q|$q.XQ, XP: q|$q.XP, STARTS: q|$q.STARTS, ENDS: q|adjust($q.STARTS, $q.MONTHS, DurationUnit.MONTHS)->cast(@StrictDate)]);
+}
+
+// Those contracts' payouts, as pricing::terms::payouts answers a contract's on file: the same columns, so the library's
+// own pricing::terms::legs rolls them as it rolls a trade's.  Nothing is stored: a start that moves with the day is worked
+// here, for the day.  (The prototype names a missing binding, calendar or convention; the library's other checks of a
+// payout's terms want pricing::terms::payouts split so both read them: the design's question 2.)
+function pricing::quotes::payouts(contracts: Relation<(RUN:Integer[1], DAY:StrictDate[1], CONTRACT:String[1], CSA:String[1])>[1],
+    discounting: Relation<(DR:Integer[1], DCCY:String[1], DCSA:String[1], DISCOUNT:Integer[0..1], DWHY:String[0..1])>[1],
+    projecting: Relation<(QR:Integer[1], QINDEX:String[1], QCSA:String[1], PROJECTION:Integer[0..1], QWHY:String[0..1])>[1],
+    indices: Relation<(RATE_INDEX:String[1], INDEX_NO:Integer[1], IS_TERM:Boolean[1], IWHY:String[0..1])>[1], calendars: Relation<(CALENDAR_ID:String[1], CAL:Integer[1], CWHY:String[0..1])>[1]):
+  Relation<(RUN:Integer[1], DAY:StrictDate[1], CONTRACT:String[1], CSA:String[1], PAYOUT_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], DISCOUNT:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], RATE_INDEX:String[1], READING:Integer[1],
+    STARTING:StrictDate[1], FIRST:StrictDate[1], LAST:StrictDate[1], ENDING:StrictDate[1], TURN:Integer[1], STEP:Integer[1], CALENDAR_ID:String[1], CAL:Integer[1], MOVES:Integer[1], START_MOVES:Integer[1], END_MOVES:Integer[1],
+    PAY_CAL:Integer[1], PAY_MOVES:Integer[1], PAY_LAG:Integer[1], DAY_COUNT:Integer[1], OVER:StrictDate[1], SINCE:StrictDate[1], WHY:String[0..1])>[1]
+{
+  $contracts
+    ->join(#>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->rename(~RATE_INDEX, ~READS)->rename(~CALENDAR_ID, ~DATED_ON)->rename(~DAY_COUNT, ~COUNTS), JoinKind.INNER, {c, q|$c.CONTRACT == $q.QUOTE_ID})
+    ->join(pricing::quotes::dated($contracts->select(~[RUN, DAY])->distinct()), JoinKind.INNER, {c, d|($c.RUN == $d.XR) && ($c.CONTRACT == $d.XQ) && ($c.PAYOUT_ID == $d.XP)})
+    ->extend(over(~[RUN, CONTRACT, CSA]), ~OVER: {p,w,r|$r.ENDS}: y|$y->max())
+    ->join($calendars->project(~[C1: c|$c.CALENDAR_ID, CAL: c|$c.CAL, W1: c|$c.CWHY]), JoinKind.LEFT, {r, c|$r.DATED_ON == $c.C1})
+    ->join($discounting, JoinKind.LEFT, {r, b|($r.RUN == $b.DR) && ($r.CCY == $b.DCCY) && ($r.CSA == $b.DCSA)})
+    ->join($indices, JoinKind.LEFT, {r, i|$r.READS->toOne() == $i.RATE_INDEX})
+    ->join($projecting, JoinKind.LEFT, {r, b|($r.RUN == $b.QR) && ($r.READS->toOne() == $b.QINDEX) && ($r.CSA == $b.QCSA)})
+    ->extend(~[MOVED: r|pricing::codes::move($r.BUSINESS_DAY_CONVENTION), DAYS: r|pricing::codes::dayCount($r.COUNTS)])
+    ->project(~[RUN: r|$r.RUN, DAY: r|$r.DAY, CONTRACT: r|$r.CONTRACT, CSA: r|$r.CSA, PAYOUT_ID: r|$r.PAYOUT_ID, CCY: r|$r.CCY, SIGNED: r|$r.NOTIONAL * $r.DIRECTION->toFloat(), RATE: r|$r.FIXED_RATE->coalesce($r.SPREAD)->coalesce(0.0),
+        DISCOUNT: r|$r.DISCOUNT->coalesce(0), PROJECTION: r|$r.PROJECTION->coalesce(0), INDEX_NO: r|$r.INDEX_NO->coalesce(0), RATE_INDEX: r|$r.READS->coalesce(''), READING: r|pricing::codes::reads($r.FIXING_OFFSET_DAYS->coalesce(0), false),
+        STARTING: r|$r.STARTS, FIRST: r|$r.STARTS, LAST: r|$r.ENDS, ENDING: r|$r.ENDS, TURN: r|pricing::codes::turn('DAY', dayOfMonth($r.STARTS)), STEP: r|$r.FREQUENCY_LENGTH, CALENDAR_ID: r|$r.DATED_ON, CAL: r|$r.CAL->coalesce(0),
+        MOVES: r|$r.MOVED, START_MOVES: r|$r.MOVED, END_MOVES: r|$r.MOVED, PAY_CAL: r|$r.CAL->coalesce(0), PAY_MOVES: r|$r.MOVED, PAY_LAG: r|$r.PAYMENT_LAG_DAYS, DAY_COUNT: r|$r.DAYS, OVER: r|$r.OVER->coalesce(%1900-01-01), SINCE: r|$r.DAY,
+        WHY: r|if(($r.MOVED == 0) || ($r.DAYS == 0) || ($r.FREQUENCY_LENGTH < 1) || (($r.DIRECTION != 1) && ($r.DIRECTION != -1)), |'INVALID_QUOTE_TERMS: ' + $r.CONTRACT + ' names a convention that is not on the list, or its direction is neither 1 nor -1',
+          |if($r.READS->isNotEmpty() && $r.INDEX_NO->isEmpty(), |'MISSING_RATE_INDEX: ' + $r.READS->toOne() + ' has no conventions',
+          |if($r.IWHY->isNotEmpty(), |$r.IWHY,
+          |if($r.DR->isEmpty(), |'MISSING_DISCOUNT_BINDING: the model has no curve for ' + $r.CCY + ' under ' + $r.CSA,
+          |if($r.DWHY->isNotEmpty(), |$r.DWHY,
+          |if($r.READS->isNotEmpty() && $r.QR->isEmpty(), |'MISSING_INDEX_BINDING: the model has no curve for ' + $r.READS->toOne() + ' under ' + $r.CSA,
+          |if($r.QWHY->isNotEmpty(), |$r.QWHY,
+          |if($r.CAL->isEmpty(), |'MISSING_CALENDAR_DAY: ' + $r.DATED_ON + ' has no days', |$r.W1))))))))])
+}
+
+// Each trade asked, at each valuation, in the parts the pricing library makes of it: part F is worth C0 + C1 times the
+// trade's fixed rate, times the exponential of the sum, over the points it reads, of W times the zero rate there. A fixed
+// period is one part, on the day it is paid; a floating one is the library's parts of it (pricing::periods::parts), each
+// moving as the factor it is paid at times the one its index's rate starts at over the one it ends at; and what each factor
+// moves with is the library's too (pricing::markets::weights). They are worked out at the curves as they stand. On a
+// curve of zero rates read by LINEAR_ZERO or LOG_LINEAR_DF the log of a factor is a sum over the points, so they hold at
+// any other curve; a curve of any other kind is refused by name. One thing is still of the curves as they stand: an
+// overnight period that starts or ends on a closed day is split by a share that reads its rate. So a caller makes the
+// equations again at the fit it found, and fits again, until the pricing run values each quoted swap at nothing
+// (a desk's check of them as booked trades).
+// For a contract's buyer, of a quantity of 1. `quoted` names, for each trade, the payout whose rate its quote is. What is
+// not of this form (a period an FRA settles at its start), a trade with a payment of its own or with no payout named, and
+// what the library refuses is answered as one row that says WHY, never left out.
+//
+// Its first lines are pricing::valued's own, as they are: that function does not answer its steps, so a reader of them
+// repeats them.
+function pricing::fit::equations(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], quotes: Relation<(QUOTE_ID:String[1], CSA:String[1])>[1], model: String[1]):
+  Relation<(MARKET_ID:String[1], QUOTE_ID:String[1], F:Integer[1], C0:Float[1], C1:Float[1], CURVE_ID:String[1], PILLAR:String[1], W:Float[1], WHY:String[0..1])>[1]
+{
+  let every = pricing::markets::runs($valuations);
+  let runs = $every->filter(r|$r.WHY->isEmpty())->project(~[RUN: r|$r.RUN, MARKET: r|$r.MARKET, DAY: r|$r.DAY->toOne(), TS: r|$r.TS]);
+  // a quote's contract is no trade: it is asked for by its name, under the collateral terms its point's node says
+  let contracts = $runs->select(~[RUN, DAY])->join($quotes->distinct(), JoinKind.INNER, {r, q|true})->project(~[RUN: c|$c.RUN, DAY: c|$c.DAY, CONTRACT: c|$c.QUOTE_ID, CSA: c|$c.CSA]);
+
+  let curves = pricing::markets::curves($runs->select(~[RUN, MARKET, DAY]), $model);
+  let calendars = pricing::markets::calendars();
+  let indices = pricing::markets::indices($calendars);
+  let discounting = pricing::markets::discounting($curves->select(~[CURVE, RUN, CURVE_ID, WHY]), $runs->select(~[RUN]), $model);
+  let legs = pricing::terms::legs(pricing::quotes::payouts($contracts,
+      $discounting, pricing::markets::projecting($curves->select(~[CURVE, RUN, CURVE_ID, WHY]), $runs->select(~[RUN]), $model), $indices->select(~[RATE_INDEX, INDEX_NO, IS_TERM, IWHY]), $calendars));
+  let rules = pricing::periods::rules($legs->filter(l|$l.WHY->isEmpty())->without(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, RATE_INDEX, WHY]));
+  // what the rules look up: their calendars' days, and their curves on each
+  let days = pricing::periods::days($rules->select(~[CAL, PAY_CAL, INDEX_NO])->join($indices->project(~[IX: i|$i.INDEX_NO, FIX_CAL: i|$i.FIX_CAL]), JoinKind.LEFT, {r, i|$r.INDEX_NO == $i.IX})
+    ->join(#TDS
+        W
+        0
+        1
+        2
+      #, JoinKind.INNER, {r, w|true})->project(~[CAL: r|if($r.W == 0, |$r.CAL, |if($r.W == 1, |$r.PAY_CAL, |$r.FIX_CAL->coalesce($r.CAL)))])->distinct(), $calendars);
+  let open = $days->filter(d|$d.IS_OPEN)->project(~[OPEN_KEY: d|($d.CAL * 100000) + $d.NTH, OPEN: d|$d.DATE, OPEN_END: d|$d.E]);
+  let knots = market_model::curves::knots($curves->select(~[CURVE, MARKET, DAY, CURVE_ID, KNOT_VALUE_KIND, INTERP_METHOD, EXTRAP_METHOD]), $model);
+  // only the curves that something reads: one that cannot be read stops nothing else
+  let read = market_model::curves::points($knots->join($rules->select(~[DISCOUNT, PROJECTION])->distinct()
+      ->join(#TDS
+        W
+        0
+        1
+      #, JoinKind.INNER, {r, w|true})->project(~[READ: r|if($r.W == 0, |$r.DISCOUNT, |$r.PROJECTION)])->distinct(), JoinKind.INNER, {k, r|$k.CURVE == $r.READ})->without(~READ));
+  let stretches = market_model::curves::stretches($read->without(~[CURVE_ID, PILLAR]));
+  let factors = market_model::curves::factors($stretches->select(~[CURVE, ORIGIN, AFTER, TO, A, B, C, IS_FACTOR, IS_CURVED]), $days->project(~[N: d|market_model::days::number($d.DATE)])->distinct());
+
+  let dated = pricing::periods::dated($rules->without(~[PHASE, KEPT]), $curves->select(~[CURVE, RUN, DAY]), $days, $open, $factors);
+  let floating = $rules->filter(r|$r.INDEX_NO != 0)->select(~[PROJECTION, INDEX_NO])->distinct()->join($curves->project(~[CN: c|$c.CURVE, CR: c|$c.RUN]), JoinKind.INNER, {r, c|$r.PROJECTION == $c.CN})->join($runs, JoinKind.INNER, {r, v|$r.CR == $v.RUN})
+    ->join($indices->rename(~INDEX_NO, ~IX), JoinKind.INNER, {r, i|$r.INDEX_NO == $i.IX});
+  let known = pricing::rates::known($floating->select(~[RUN, DAY, TS, INDEX_NO, RATE_INDEX]));
+  let nights = pricing::rates::nights($floating->filter(r|!$r.IS_TERM)->select(~[RUN, DAY, PROJECTION, INDEX_NO, FIX_CAL, INDEX_DAYS])
+    ->join($rules->project(~[RP: r|$r.PROJECTION, RX: r|$r.INDEX_NO, SHIFT: r|pricing::codes::fixedBefore($r.READING)])->distinct(), JoinKind.INNER, {n, r|($n.PROJECTION == $r.RP) && ($n.INDEX_NO == $r.RX)})->without(~[RP, RX]), $days, $factors, $known);
+  let periods = $dated->filter(p|$p.INDEX_NO == 0)->project(~[PR: p|$p.RULE, I: p|$p.I, ANNUITY: p|$p.ANNUITY, INDEX_RATE: p|0.0, MISSES: p|if($p.I < 0, |$p.DAY, |[]), NO_DAYS: p|false,
+      PAID_AT: p|$p.PAID_AT, SLOPE: p|0.0, FROM_AT: p|0, TO_AT: p|0, FROM_NEXT: p|0, FROM_SHARE: p|0.0, TO_NEXT: p|0, TO_SHARE: p|0.0, SETTLES: p|0.0])
+    ->concatenate(pricing::rates::read(pricing::rates::term($dated->join($indices->filter(i|$i.IS_TERM)->without(~[RATE_INDEX, IS_TERM, IWHY])->rename(~INDEX_NO, ~IX), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->without(~[ENDS, IX]), $days, $open), $factors, $known))
+    ->concatenate(pricing::rates::overnight($dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->select(~[RULE, I, PAID_AT, ANNUITY, STARTS, ENDS, PROJECTION, INDEX_NO, FIXING_OFFSET]), $nights));
+
+  // each payout from its first period's start to its last one's end, on its discount curve. A contract whose payouts are
+  // discounted on more than one curve is in more than one currency: each of its parts is then taken from its payout's
+  // start (over the factor there, SPOT_AT), where the notionals stand at the spot rate, so that rate is in no equation
+  let spans = $legs->filter(l|$l.WHY->isEmpty())->project(~[SR: l|$l.RUN, SC: l|$l.CONTRACT, SS: l|$l.CSA, SP: l|$l.PAYOUT_ID, SIGNED_BY: l|$l.SIGNED, ON: l|$l.DISCOUNT, SRULE: l|$l.RULE, SLOW: l|$l.LOW, SHIGH: l|$l.HIGH])
+    ->join($dated->project(~[DRULE: p|$p.RULE, DI: p|$p.I, DFROM: p|$p.STARTS, DTO: p|$p.ENDS]), JoinKind.INNER, {l, p|($l.SRULE == $p.DRULE) && ($p.DI >= $l.SLOW) && ($p.DI <= $l.SHIGH)})
+    ->groupBy(~[SR, SC, SS, SP, SIGNED_BY, ON], ~[FROM: p|$p.DFROM : y|$y->min(), TO: p|$p.DTO : y|$y->max()])
+    ->extend(over(~[SR, SC, SS]), ~[ON_LOW: {p,w,r|$r.ON} : y|$y->min(), ON_HIGH: {p,w,r|$r.ON} : y|$y->max()])
+    ->project(~[SR: s|$s.SR, SC: s|$s.SC, SS: s|$s.SS, SP: s|$s.SP, SIGNED_BY: s|$s.SIGNED_BY, START_AT: s|($s.ON * 100000) + market_model::days::number($s.FROM->toOne()), END_AT: s|($s.ON * 100000) + market_model::days::number($s.TO->toOne()),
+        SPOT_AT: s|if($s.ON_LOW->toOne() != $s.ON_HIGH->toOne(), |($s.ON * 100000) + market_model::days::number($s.FROM->toOne()), |0)]);
+  let asked = $contracts->project(~[RUN: c|$c.RUN, QUOTE_ID: c|$c.CONTRACT, CONTRACT: c|$c.CONTRACT, CSA: c|$c.CSA]);
+  let joined = $asked
+    ->join($legs->filter(l|$l.WHY->isEmpty())->project(~[LR: l|$l.RUN, LC: l|$l.CONTRACT, LS: l|$l.CSA, PAYOUT: l|$l.PAYOUT_ID, SIGNED: l|$l.SIGNED, RATE: l|$l.RATE, LOW: l|$l.LOW, HIGH: l|$l.HIGH, RULE: l|$l.RULE]),
+      JoinKind.INNER, {h, l|($h.RUN == $l.LR) && ($h.CONTRACT == $l.LC) && ($h.CSA == $l.LS)})
+    ->join($spans->select(~[SR, SC, SS, SP, SPOT_AT]), JoinKind.INNER, {l, s|($l.RUN == $s.SR) && ($l.CONTRACT == $s.SC) && ($l.CSA == $s.SS) && ($l.PAYOUT == $s.SP)})
+    ->join(#>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->project(~[QQ: q|$q.QUOTE_ID, QP: q|$q.PAYOUT_ID, QUOTED: q|$q.QUOTED]), JoinKind.INNER, {l, q|($l.CONTRACT == $q.QQ) && ($l.PAYOUT == $q.QP)})
+    ->join(pricing::periods::parts($periods->without(~[MISSES, NO_DAYS])), JoinKind.INNER, {l, p|($l.RULE == $p.MR) && ($p.MI >= $l.LOW) && ($p.MI <= $l.HIGH)});
+  let parted = $joined->filter(p|$p.SETTLES == 0.0)
+    ->extend(over(~[RUN, QUOTE_ID], [~RULE->ascending(), ~MI->ascending(), ~PAID_AT->ascending(), ~FROM_AT->ascending(), ~TO_AT->ascending()]), ~F: {p,w,r|$p->rowNumber($r)})
+    // the quote is the rate of one payout, named: there it stands in for the rate on file (a fixed leg's rate, a floating
+    // leg's spread); every other payout is worth what it is on file, an amount paid among them
+    ->extend(~Q: p|if($p.QUOTED->in(['FIXED_RATE', 'SPREAD']), |1, |0))
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.SIGNED * (if($p.Q == 1, |0.0, |$p.RATE * $p.ON_RATE) + $p.ON_INDEX), C1: p|if($p.Q == 1, |$p.SIGNED * $p.ON_RATE, |0.0),
+        Q: p|$p.Q, PAID_AT: p|$p.PAID_AT, FROM_AT: p|$p.FROM_AT, TO_AT: p|$p.TO_AT, SPOT_AT: p|$p.SPOT_AT, VALUED: p|1]);
+  // a payout whose notional is exchanged (NOTIONAL_EXCHANGE): paid away at its start and back at its end, two parts more
+  let exchanged = $spans->join(#>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->filter(q|$q.NOTIONAL_EXCHANGE->coalesce(false) == true)->project(~[XQ: q|$q.QUOTE_ID, XP: q|$q.PAYOUT_ID]), JoinKind.INNER, {s, q|($s.SC == $q.XQ) && ($s.SP == $q.XP)})
+    ->join(#TDS
+        WHICH
+        0
+        1
+      #, JoinKind.INNER, {s, w|true})
+    ->extend(over(~[SR, SC, SS], [~SP->ascending(), ~WHICH->ascending()]), ~N: {p,w,r|$p->rowNumber($r)})
+    ->project(~[RUN: s|$s.SR, QUOTE_ID: s|$s.SC, F: s|1000000 + $s.N, C0: s|if($s.WHICH == 0, |0.0 - $s.SIGNED_BY, |$s.SIGNED_BY), C1: s|0.0,
+        Q: s|0, PAID_AT: s|if($s.WHICH == 0, |$s.START_AT, |$s.END_AT), FROM_AT: s|0, TO_AT: s|0, SPOT_AT: s|$s.SPOT_AT, VALUED: s|0]);
+  let every_part = $parted->concatenate($exchanged);
+  // a part moves as the factor it is paid at, times the one its rate starts at, over the one it ends at (and, in a contract
+  // of more than one currency, over the one at its payout's start). A period's part comes worth what it is at the curves as
+  // they stand, its own three factors in it (HELD): those are taken out below. A notional's amount, and the factor at a
+  // payout's start, are in no value yet
+  let keyed = $every_part->join(#TDS
+        WHICH
+        0
+        1
+        2
+        3
+      #, JoinKind.INNER, {p, w|true})
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, KEY: p|if($p.WHICH == 0, |$p.PAID_AT, |if($p.WHICH == 1, |$p.FROM_AT, |if($p.WHICH == 2, |$p.TO_AT, |$p.SPOT_AT))), SIGN: p|if($p.WHICH >= 2, |1.0, |-1.0),
+        HELD: p|if(($p.VALUED == 1) && ($p.WHICH < 3), |if($p.WHICH == 2, |1.0, |-1.0), |0.0)])
+    ->filter(k|$k.KEY != 0)
+    ->groupBy(~[RUN, QUOTE_ID, F, KEY], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), SIGNS: p|$p.SIGN : y|$y->sum(), HELDS: p|$p.HELD : y|$y->sum()])
+    ->filter(k|($k.SIGNS != 0.0) || ($k.HELDS != 0.0));
+  let weights = market_model::curves::weights($stretches, $keyed->select(~[KEY])->distinct());
+  let points = $read->project(~[POINT: k|($k.CURVE * 100000) + ($k.ORIGIN + $k.K), CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, Z: k|$k.Z, EXACT: k|if($k.IS_ZERO && ($k.INTERP_METHOD != 'LINEAR_DF'), |1, |0)]);
+  let pointed = $keyed->join($weights, JoinKind.INNER, {k, w|$k.KEY == $w.WEIGHT_KEY})
+    ->groupBy(~[RUN, QUOTE_ID, F, KNOT], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), W: p|$p.SIGNS->toOne() * $p.WEIGHT : y|$y->sum(), WH: p|$p.HELDS->toOne() * $p.WEIGHT : y|$y->sum()])
+    ->join($points, JoinKind.INNER, {p, k|$p.KNOT == $k.POINT})
+    // a part is worth what it is at the zero rates as they stand: taken out, what is left holds at any
+    ->extend(over(~[RUN, QUOTE_ID, F]), ~STANDS: {p,w,r|$r.WH->toOne() * $r.Z} : y|$y->sum())
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0->toOne() * exp(0.0 - $p.STANDS->toOne()), C1: p|$p.C1->toOne() * exp(0.0 - $p.STANDS->toOne()), CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W->toOne(), EXACT: p|$p.EXACT]);
+  // a part that moves with no point (its factors are of today, or cancel) is worth what it is whatever the curves: it reads
+  // no point, and says so with none named
+  let fixed = $every_part->join($pointed->select(~[RUN, QUOTE_ID, F])->distinct()->rename(~RUN, ~PR)->rename(~QUOTE_ID, ~PT)->rename(~F, ~PF), JoinKind.LEFT, {p, m|($p.RUN == $m.PR) && ($p.QUOTE_ID == $m.PT) && ($p.F == $m.PF)})
+    ->filter(p|$p.PF->isEmpty())
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, CURVE_ID: p|'', PILLAR: p|'', W: p|0.0, EXACT: p|1]);
+  // WHAT THE FIT CANNOT TAKE, each by name: a trade or a leg the library refuses, with its reason; and what is not of the
+  // solver's form
+  let refused = $asked
+      ->join($legs->filter(l|$l.WHY->isNotEmpty())->project(~[LR: l|$l.RUN, LC: l|$l.CONTRACT, LS: l|$l.CSA, LWHY: l|$l.WHY->toOne()]), JoinKind.INNER, {h, l|($h.RUN == $l.LR) && ($h.CONTRACT == $l.LC) && ($h.CSA == $l.LS)})
+      ->project(~[RUN: h|$h.RUN, QUOTE_ID: h|$h.QUOTE_ID, WHY: h|$h.LWHY])
+    ->concatenate($joined->filter(p|$p.SETTLES != 0.0)->select(~[RUN, QUOTE_ID])->distinct()
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, WHY: p|'UNSUPPORTED_QUOTE: ' + $p.QUOTE_ID + ' has a period settled at its start (an FRA), which is not a sum of factors']))
+    ->concatenate($joined->select(~[RUN, QUOTE_ID, PAYOUT, QUOTED])->distinct()->groupBy(~[RUN, QUOTE_ID], ~QS: p|if($p.QUOTED->in(['FIXED_RATE', 'SPREAD']), |1, |0) : y|$y->plus())->filter(p|$p.QS != 1)
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, WHY: p|'UNSUPPORTED_QUOTE: ' + $p.QUOTE_ID + ' has not one payout marked FIXED_RATE or SPREAD, as the one its quote is the rate of']))
+    ->concatenate($pointed->filter(p|$p.EXACT == 0)->select(~[RUN, QUOTE_ID, CURVE_ID])->distinct()
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, WHY: p|'UNSUPPORTED_CURVE: ' + $p.CURVE_ID + ' holds discount factors or draws a line between them, and the fit solves for zero rates whose logs add']));
+  $pointed->concatenate($fixed)
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W, WHY: p|[]->cast(@String)])
+    ->concatenate($refused->groupBy(~[RUN, QUOTE_ID], ~WHY: p|$p.WHY : y|$y->min())
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|0, C0: p|0.0, C1: p|0.0, CURVE_ID: p|'', PILLAR: p|'', W: p|0.0, WHY: p|$p.WHY->toOne()]))
+    ->join($every->project(~[R: r|$r.RUN, MARKET_ID: r|$r.MARKET]), JoinKind.INNER, {p, r|$p.RUN == $r.R})
+    ->project(~[MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W, WHY: p|$p.WHY]);
+}
+
+// A date moved to an open day by a convention: what PR_CALENDAR_DAY says of it.
+function pricing::fit::moved(convention: String[1], date: StrictDate[1], following: StrictDate[1], modifiedFollowing: StrictDate[1], preceding: StrictDate[1], modifiedPreceding: StrictDate[1]): StrictDate[1]
+{
+  if($convention == 'FOLLOWING', |$following, |if($convention == 'MODIFIED_FOLLOWING', |$modifiedFollowing, |if($convention == 'PRECEDING', |$preceding, |if($convention == 'MODIFIED_PRECEDING', |$modifiedPreceding, |$date))))
+}
+
+// WHERE EACH POINT OF A MODEL'S FITTED CURVES SITS at each day asked, by its node's own recipe (MD_CURVE_NODE.KNOT_RULE),
+// which reads no instrument:
+//   DATE      the date stated (a meeting date, a turn)
+//   TENOR     the day's spot, so many months on, moved to an open day; then so many open days on (a swap's payment lag)
+//   RATE_END  the day's spot, the tenor less one period on, moved; then the index's length on, moved (or, where
+//             KNOT_END_OF_MONTH says so and it starts on its month's last open day, to that month's last open day, as the
+//             index's own period goes); then the lag: where the last rate of a swap on a term index ends
+// A node whose rule is none of these, or whose calendar has no such day, has no point, and its block is not fitted.
+function pricing::fit::knotDates(runs: Relation<(RUN:Integer[1], DAY:StrictDate[1])>[1], model: String[1]): Relation<(KR:Integer[1], KC:String[1], KP:String[1], KNOT_DATE:StrictDate[1])>[1]
+{
+  let days = #>{pricing::Store.PR_CALENDAR_DAY}#;
+  let open = $days->filter(d|$d.IS_BUSINESS_DAY == true);
+  let nodes = #>{market_data::Store.MD_CURVE_NODE}#->filter(n|($n.MODEL_ID == $model) && ($n.LAYER_ID == 'BASE'));
+  let worked = $nodes->filter(n|$n.KNOT_RULE->in(['TENOR', 'RATE_END']))
+    ->project(~[KC: n|$n.CURVE_ID, KP: n|$n.PILLAR, RULE: n|$n.KNOT_RULE, CAL: n|$n.KNOT_CALENDAR_ID->coalesce(''), SPOT: n|$n.KNOT_SPOT_LAG_DAYS->coalesce(0), MOVE: n|$n.KNOT_CONVENTION->coalesce(''),
+        FIRST_MONTHS: n|$n.KNOT_TENOR_MONTHS->coalesce(0) - if($n.KNOT_RULE == 'RATE_END', |$n.KNOT_PERIOD_MONTHS->coalesce(0), |0), THEN_MONTHS: n|if($n.KNOT_RULE == 'RATE_END', |$n.KNOT_INDEX_MONTHS->coalesce(0), |0), TO_END: n|($n.KNOT_RULE == 'RATE_END') && ($n.KNOT_END_OF_MONTH->coalesce(false) == true), LAG: n|$n.KNOT_LAG_DAYS->coalesce(0)])
+    ->join($runs, JoinKind.INNER, {n, r|true})
+    ->join($days->project(~[TC: d|$d.CALENDAR_ID, TD: d|$d.CALENDAR_DATE, TN: d|$d.BUSINESS_DAY_NUMBER]), JoinKind.INNER, {n, d|($n.CAL == $d.TC) && ($n.DAY == $d.TD)})
+    ->join($open->project(~[SC: d|$d.CALENDAR_ID, SN: d|$d.BUSINESS_DAY_NUMBER, STARTS: d|$d.CALENDAR_DATE]), JoinKind.INNER, {n, o|($n.CAL == $o.SC) && (($n.TN + $n.SPOT) == $o.SN)})
+    ->extend(~A0: n|adjust($n.STARTS, $n.FIRST_MONTHS, DurationUnit.MONTHS)->cast(@StrictDate))
+    ->join($days->project(~[AC: d|$d.CALENDAR_ID, AD: d|$d.CALENDAR_DATE, AF: d|$d.FOLLOWING_DATE, AM: d|$d.MODIFIED_FOLLOWING_DATE, AP: d|$d.PRECEDING_DATE, AQ: d|$d.MODIFIED_PRECEDING_DATE, AE: d|$d.MONTH_END_BUSINESS_DATE]), JoinKind.INNER, {n, d|($n.CAL == $d.AC) && ($n.A0 == $d.AD)})
+    ->extend(~A: n|pricing::fit::moved($n.MOVE, $n.A0, $n.AF, $n.AM, $n.AP, $n.AQ))
+    ->extend(~B0: n|adjust($n.A, $n.THEN_MONTHS, DurationUnit.MONTHS)->cast(@StrictDate))
+    ->join($days->project(~[BC: d|$d.CALENDAR_ID, BD: d|$d.CALENDAR_DATE, BF: d|$d.FOLLOWING_DATE, BM: d|$d.MODIFIED_FOLLOWING_DATE, BP: d|$d.PRECEDING_DATE, BQ: d|$d.MODIFIED_PRECEDING_DATE, BE: d|$d.MONTH_END_BUSINESS_DATE]), JoinKind.INNER, {n, d|($n.CAL == $d.BC) && ($n.B0 == $d.BD)})
+    ->extend(~B: n|if($n.TO_END && ($n.A == $n.AE), |$n.BE, |pricing::fit::moved($n.MOVE, $n.B0, $n.BF, $n.BM, $n.BP, $n.BQ)))
+    ->join($days->project(~[EC: d|$d.CALENDAR_ID, ED: d|$d.CALENDAR_DATE, EN: d|$d.BUSINESS_DAY_NUMBER]), JoinKind.INNER, {n, d|($n.CAL == $d.EC) && ($n.B == $d.ED)})
+    ->join($open->project(~[LC: d|$d.CALENDAR_ID, LN: d|$d.BUSINESS_DAY_NUMBER, KNOT_DATE: d|$d.CALENDAR_DATE]), JoinKind.INNER, {n, o|($n.CAL == $o.LC) && (($n.EN + $n.LAG) == $o.LN)})
+    ->project(~[KR: n|$n.RUN, KC: n|$n.KC, KP: n|$n.KP, KNOT_DATE: n|$n.KNOT_DATE]);
+  $worked->concatenate($nodes->filter(n|($n.KNOT_RULE == 'DATE') && $n.KNOT_DATE->isNotEmpty())->join($runs, JoinKind.INNER, {n, r|true})
+    ->project(~[KR: n|$n.RUN, KC: n|$n.CURVE_ID, KP: n|$n.PILLAR, KNOT_DATE: n|$n.KNOT_DATE->toOne()]));
+}
+
+// Where a fit of a market starts: each fitted curve's point at its own quote, on the day its node's recipe puts it that day.
+function pricing::fit::seeds(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], model: String[1]): Relation<(MODEL_ID:String[1], MARKET_ID:String[1], CURVE_ID:String[1], LAYER_ID:String[1], PILLAR:String[1], KNOT_DATE:StrictDate[1], KNOT_VALUE:Float[1])>[1]
+{
+  let runs = pricing::markets::runs($valuations)->filter(r|$r.WHY->isEmpty())->project(~[RUN: r|$r.RUN, MARKET: r|$r.MARKET, DAY: r|$r.DAY->toOne()]);
+  market_model::fit::quotes($model)->join($runs, JoinKind.INNER, {q, r|$q.MARKET_ID == $r.MARKET})
+    ->join(pricing::fit::knotDates($runs->select(~[RUN, DAY]), $model), JoinKind.INNER, {q, k|($q.RUN == $k.KR) && ($q.CURVE_ID == $k.KC) && ($q.PILLAR == $k.KP)})
+    ->project(~[MODEL_ID: q|$model, MARKET_ID: q|$q.MARKET_ID, CURVE_ID: q|$q.CURVE_ID, LAYER_ID: q|'BASE', PILLAR: q|$q.PILLAR, KNOT_DATE: q|$q.KNOT_DATE, KNOT_VALUE: q|$q.QUOTE]);
+}
+
+// AN FX SWAP'S POINTS AS AN EQUATION of the solver's form (PR_QUOTE_FX_SWAP).  One of UNDER bought at the spot day for S of OVER,
+// and sold back at the far day for S + Q, is worth nothing when
+//     (S + Q) . D_over(far) / D_over(spot)  -  S . D_under(far) / D_under(spot)  =  0
+// with each currency discounted on the curve the model binds to it under the quote's collateral terms: two terms, each a
+// number times a product of factors, and the quote in the first alone.  S is the market's spot quote, a number here: this
+// phase finds no risk to it.  PROTOTYPE: the equation is written here and not by the library's own valuation, which holds
+// one currency a value (docs/designs/2026-12-23-curves-fitted-to-quotes.md, "Currencies").
+function pricing::fit::fxEquations(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], quotes: Relation<(QUOTE_ID:String[1], CSA:String[1])>[1], model: String[1]):
+  Relation<(MARKET_ID:String[1], QUOTE_ID:String[1], F:Integer[1], C0:Float[1], C1:Float[1], CURVE_ID:String[1], PILLAR:String[1], W:Float[1], WHY:String[0..1])>[1]
+{
+  let every = pricing::markets::runs($valuations);
+  let runs = $every->filter(r|$r.WHY->isEmpty())->project(~[RUN: r|$r.RUN, MARKET: r|$r.MARKET, DAY: r|$r.DAY->toOne()]);
+  let curves = pricing::markets::curves($runs->select(~[RUN, MARKET, DAY]), $model);
+  let discounting = pricing::markets::discounting($curves->select(~[CURVE, RUN, CURVE_ID, WHY]), $runs->select(~[RUN]), $model);
+  let days = #>{pricing::Store.PR_CALENDAR_DAY}#;
+  let open = $days->filter(d|$d.IS_BUSINESS_DAY == true);
+  // each quote's swap at each market's day: its two days, the spot rate, and the curve of each currency
+  let dated = $quotes->distinct()
+    ->join(#>{pricing::Store.PR_QUOTE_FX_SWAP}#->project(~[XQ: x|$x.QUOTE_ID, UNDER: x|$x.UNDER_CCY, OVER: x|$x.OVER_CCY, SPOT_QUOTE: x|$x.SPOT_QUOTE_ID, QUOTED: x|$x.QUOTED, CAL: x|$x.CALENDAR_ID, SPOT: x|$x.SPOT_LAG_DAYS, MONTHS: x|$x.TENOR_MONTHS, MOVE: x|$x.BUSINESS_DAY_CONVENTION]), JoinKind.INNER, {q, x|$q.QUOTE_ID == $x.XQ})
+    ->join($runs, JoinKind.INNER, {q, r|true})
+    ->join(#>{market_data::Store.MD_QUOTE}#->project(~[SM: m|$m.MARKET_ID, SQ: m|$m.QUOTE_ID, S: m|$m.QUOTE_VALUE]), JoinKind.LEFT, {q, m|($q.MARKET == $m.SM) && ($q.SPOT_QUOTE == $m.SQ)})
+    ->join($days->project(~[TC: d|$d.CALENDAR_ID, TD: d|$d.CALENDAR_DATE, TN: d|$d.BUSINESS_DAY_NUMBER]), JoinKind.INNER, {q, d|($q.CAL == $d.TC) && ($q.DAY == $d.TD)})
+    ->join($open->project(~[SC: d|$d.CALENDAR_ID, SN: d|$d.BUSINESS_DAY_NUMBER, STARTS: d|$d.CALENDAR_DATE]), JoinKind.INNER, {q, o|($q.CAL == $o.SC) && (($q.TN + $q.SPOT) == $o.SN)})
+    ->extend(~E0: q|adjust($q.STARTS, $q.MONTHS, DurationUnit.MONTHS)->cast(@StrictDate))
+    ->join($days->project(~[EC: d|$d.CALENDAR_ID, ED: d|$d.CALENDAR_DATE, EF: d|$d.FOLLOWING_DATE, EM: d|$d.MODIFIED_FOLLOWING_DATE, EP: d|$d.PRECEDING_DATE, EQ: d|$d.MODIFIED_PRECEDING_DATE]), JoinKind.INNER, {q, d|($q.CAL == $d.EC) && ($q.E0 == $d.ED)})
+    ->extend(~ENDS: q|pricing::fit::moved($q.MOVE, $q.E0, $q.EF, $q.EM, $q.EP, $q.EQ))
+    ->join($discounting->project(~[OR: d|$d.DR, OY: d|$d.DCCY, OS: d|$d.DCSA, OC: d|$d.DISCOUNT]), JoinKind.LEFT, {q, d|($q.RUN == $d.OR) && ($q.OVER == $d.OY) && ($q.CSA == $d.OS)})
+    ->join($discounting->project(~[UR: d|$d.DR, UY: d|$d.DCCY, US: d|$d.DCSA, UC: d|$d.DISCOUNT]), JoinKind.LEFT, {q, d|($q.RUN == $d.UR) && ($q.UNDER == $d.UY) && ($q.CSA == $d.US)})
+    ->project(~[RUN: q|$q.RUN, QUOTE_ID: q|$q.QUOTE_ID, CSA: q|$q.CSA, UNDER: q|$q.UNDER, OVER: q|$q.OVER, SPOT_QUOTE: q|$q.SPOT_QUOTE, QUOTED: q|$q.QUOTED, S: q|$q.S, STARTS: q|$q.STARTS, ENDS: q|$q.ENDS, OC: q|$q.OC, UC: q|$q.UC]);
+  let taken = $dated->filter(q|($q.QUOTED == 'FORWARD_POINTS') && $q.S->isNotEmpty() && $q.OC->isNotEmpty() && $q.UC->isNotEmpty());
+  let terms = $taken->join(#TDS
+        WHICH
+        0
+        1
+        2
+        3
+      #, JoinKind.INNER, {q, w|true})
+    ->project(~[RUN: q|$q.RUN, QUOTE_ID: q|$q.QUOTE_ID, F: q|if($q.WHICH < 2, |1, |2), C0: q|if($q.WHICH < 2, |$q.S->toOne(), |0.0 - $q.S->toOne()), C1: q|if($q.WHICH < 2, |1.0, |0.0),
+        KEY: q|(if($q.WHICH < 2, |$q.OC->toOne(), |$q.UC->toOne()) * 100000) + market_model::days::number(if(($q.WHICH == 0) || ($q.WHICH == 2), |$q.ENDS, |$q.STARTS)),
+        SIGN: q|if(($q.WHICH == 0) || ($q.WHICH == 2), |-1.0, |1.0)]);
+  let knots = market_model::curves::knots($curves->select(~[CURVE, MARKET, DAY, CURVE_ID, KNOT_VALUE_KIND, INTERP_METHOD, EXTRAP_METHOD]), $model);
+  let read = market_model::curves::points($knots->join($taken->join(#TDS
+        W
+        0
+        1
+      #, JoinKind.INNER, {q, w|true})->project(~[READ: q|if($q.W == 0, |$q.OC->toOne(), |$q.UC->toOne())])->distinct(), JoinKind.INNER, {k, r|$k.CURVE == $r.READ})->without(~READ));
+  let stretches = market_model::curves::stretches($read->without(~[CURVE_ID, PILLAR]));
+  let weights = market_model::curves::weights($stretches, $terms->select(~[KEY])->distinct());
+  let points = $read->project(~[POINT: k|($k.CURVE * 100000) + ($k.ORIGIN + $k.K), CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, EXACT: k|if($k.IS_ZERO && ($k.INTERP_METHOD != 'LINEAR_DF'), |1, |0)]);
+  let pointed = $terms->join($weights, JoinKind.INNER, {t, w|$t.KEY == $w.WEIGHT_KEY})
+    ->groupBy(~[RUN, QUOTE_ID, F, KNOT], ~[C0: t|$t.C0 : y|$y->max(), C1: t|$t.C1 : y|$y->max(), W: t|$t.SIGN * $t.WEIGHT : y|$y->sum()])
+    ->join($points, JoinKind.INNER, {t, k|$t.KNOT == $k.POINT});
+  let refused = $dated->filter(q|$q.QUOTED != 'FORWARD_POINTS')->project(~[RUN: q|$q.RUN, QUOTE_ID: q|$q.QUOTE_ID, WHY: q|'UNSUPPORTED_QUOTE: ' + $q.QUOTE_ID + ' is not marked FORWARD_POINTS, the one thing an FX swap\'s quote is here'])
+    ->concatenate($dated->filter(q|$q.S->isEmpty())->project(~[RUN: q|$q.RUN, QUOTE_ID: q|$q.QUOTE_ID, WHY: q|'MISSING_QUOTE: ' + $q.SPOT_QUOTE + ', the spot rate of ' + $q.QUOTE_ID + ', is not quoted in this market']))
+    ->concatenate($dated->filter(q|$q.OC->isEmpty() || $q.UC->isEmpty())->project(~[RUN: q|$q.RUN, QUOTE_ID: q|$q.QUOTE_ID, WHY: q|'MISSING_CURVE: ' + if($q.OC->isEmpty(), |$q.OVER, |$q.UNDER) + ' has no discount curve under ' + $q.CSA + ', which ' + $q.QUOTE_ID + ' is under']))
+    ->concatenate($pointed->filter(p|$p.EXACT == 0)->select(~[RUN, QUOTE_ID, CURVE_ID])->distinct()
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, WHY: p|'UNSUPPORTED_CURVE: ' + $p.CURVE_ID + ' holds discount factors or draws a line between them, and the fit solves for zero rates whose logs add']));
+  $pointed->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0->toOne(), C1: p|$p.C1->toOne(), CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W->toOne(), WHY: p|[]->cast(@String)])
+    ->concatenate($refused->groupBy(~[RUN, QUOTE_ID], ~WHY: p|$p.WHY : y|$y->min())
+      ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|0, C0: p|0.0, C1: p|0.0, CURVE_ID: p|'', PILLAR: p|'', W: p|0.0, WHY: p|$p.WHY->toOne()]))
+    ->join($every->project(~[R: r|$r.RUN, MARKET_ID: r|$r.MARKET]), JoinKind.INNER, {p, r|$p.RUN == $r.R})
+    ->project(~[MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W, WHY: p|$p.WHY]);
+}

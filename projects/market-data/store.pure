@@ -64,6 +64,43 @@ Database market_data::Store
       KNOT_VALUE DOUBLE NOT NULL
    )
 
+   // What the market says (docs/designs/2026-12-23-curves-fitted-to-quotes.md): a market's quotes, and nothing else. A
+   // quote's name says what it is (MD~IR~USD~SOFR-SWAP@5Y); the contract it is the rate of is pricing's to state.
+   Table MD_QUOTE
+   (
+     MARKET_ID VARCHAR(40) PRIMARY KEY,
+     QUOTE_ID VARCHAR(64) PRIMARY KEY,
+     QUOTE_VALUE DOUBLE NOT NULL
+   )
+
+   // A curve model's wiring, which does not change with the day: the quote that sets each point of each curve, the
+   // collateral terms its contract is under, and the curves found together (a swap on one reads the others).
+   Table MD_CURVE_NODE
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     CURVE_ID VARCHAR(48) PRIMARY KEY,
+     LAYER_ID VARCHAR(32) PRIMARY KEY,
+     PILLAR VARCHAR(24) PRIMARY KEY,
+     QUOTE_ID VARCHAR(64) NOT NULL,
+     CSA VARCHAR(40) NOT NULL,
+     SOLVED_WITH VARCHAR(24) NOT NULL,
+     // where the point sits, which reads no instrument: DATE (KNOT_DATE as stated: a meeting date, a turn), TENOR (the
+     // market day's spot, KNOT_TENOR_MONTHS on, moved to an open day, then KNOT_LAG_DAYS open days on) or RATE_END (the
+     // spot, the tenor less KNOT_PERIOD_MONTHS on, moved, then KNOT_INDEX_MONTHS on, moved, then the lag: where a term
+     // index's last rate ends; with KNOT_END_OF_MONTH, a rate that starts on its month's last open day ends on its
+     // month's last open day, as such an index's period does). A column a rule does not read is null
+     KNOT_RULE VARCHAR(16) NOT NULL,
+     KNOT_DATE DATE,
+     KNOT_CALENDAR_ID VARCHAR(40),
+     KNOT_SPOT_LAG_DAYS INTEGER,
+     KNOT_TENOR_MONTHS INTEGER,
+     KNOT_PERIOD_MONTHS INTEGER,
+     KNOT_INDEX_MONTHS INTEGER,
+     KNOT_CONVENTION VARCHAR(24),
+     KNOT_END_OF_MONTH BIT,
+     KNOT_LAG_DAYS INTEGER
+   )
+
    Table MD_DISCOUNT_BINDING
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,

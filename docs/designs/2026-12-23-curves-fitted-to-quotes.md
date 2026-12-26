@@ -199,10 +199,90 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
 | Its equations (12 contracts) read | 0.3 to 0.5 s on DuckDB, 0.8 to 1.0 s on Postgres |
 | The same equations under a `write` to a table, on DuckDB | 210 s and 29 million characters: a write lowers its rows without the step-sharing a read gets. So they are read, then written as rows (`WISH_LIST.md`, 10). **PR #688** fixes this (`Lowerer.lowerLean(TypedSpec)` shared by `lower(List)` and `writtenRows`; measured on the fit's working tables, row counts 1,307 and 882: DuckDB equations `210 s → 0.6 s` from 28.9 MB before, Postgres 16 equations `0.6 s`, Postgres 16 solver's terms `about 54 s → 3.3 s`, Postgres 16 solver's matrix `about 51 s → 7.0 s`) |
 
+## Currencies (added 2026-12-26; proposed, and built only as far as it says)
+
+The first curve under another currency's collateral: the euro's discount curve where dollars are posted. It is found
+from what the FX market quotes, with the dollar curve it is solved with.
+
+**Names.** A pair is written UNDER then OVER and its rate is OVER/UNDER, an amount of OVER for one of UNDER: `EURUSD`
+is dollars for one euro. `MD~FX~EURUSD~SPOT` is the market's spot rate, for exchange on the spot day;
+`MD~FX~EURUSD~FWD-POINTS@3M` is what is added to it for exchange three months after the spot day. Both are rows of
+`MD_QUOTE`, of the market's snapshot like every other quote.
+
+**The model's wiring is rows it already has.** `MD_DISCOUNT_BINDING` binds a currency under collateral terms to a
+curve, so "euros under dollar collateral are discounted on `EUR_USD_CSA`" is one row. Each point of that curve is a row
+of `MD_CURVE_NODE`: its quote, the collateral terms (`USD_SOFR`), the block it is solved with (the dollar's, since its
+equation reads the dollar curve), and where it sits (`TENOR` on the joint calendar: the swap's far day).
+
+**An FX swap's terms, stated once.** `PR_QUOTE_FX_SWAP (QUOTE_ID, UNDER_CCY, OVER_CCY, SPOT_QUOTE_ID, QUOTED,
+SPOT_LAG_DAYS, TENOR_MONTHS, CALENDAR_ID, BUSINESS_DAY_CONVENTION)`: one of UNDER bought at the spot day and sold back
+so many months on. `QUOTED` is `FORWARD_POINTS`, the only word on its list today. Its days are worked at each market's
+day from the calendar table, as a rate quote's are.
+
+**Where the FX rate enters the equation.** With S the spot rate and Q the points, the swap is worth nothing when
+
+    (S + Q) . D_over(far) / D_over(spot)  -  S . D_under(far) / D_under(spot)  =  0
+
+where each currency is discounted on its curve under the quote's collateral terms. That is two terms of the solver's
+form, a number times a product of factors, with the quote in the first alone (`C0 = S, C1 = 1`; and `C0 = -S`). The
+solver, the inverse and the Jacobian are unchanged. Only ratios of factors from the spot day appear, so the rate today
+(for exchange today, which no market quotes) is not needed to fit; it is needed to convert a value, and is then
+`S . D_over(spot) / D_under(spot)`.
+
+**Built** (`pricing::fit::fxEquations`, `PricingFitTest`): three points of `EUR_USD_CSA` from the points at 3M, 6M and
+1Y, solved in the dollar block (seven points). QuantLib fits the same quotes with its `FxSwapRateHelper` after the
+dollar curve; each zero rate agrees within 1e-9 and each entry of the Jacobian within 1e-7, the dollar swaps' effect
+on the euro points among them. Each node's date is the one QuantLib picks.
+
+**Past a year: the cross-currency basis swap.** Two floating legs, a euro one at the overnight rate plus the quoted
+spread and a dollar one at the overnight rate flat, their notionals exchanged at the start and back at the end. It is
+stated as two payouts of `PR_QUOTE_RATE_PAYOUT`, each marked `NOTIONAL_EXCHANGE`, and rolled by the library's own
+terms, periods and parts as any quoted swap is (`pricing::fit::equations`). Two things are added there. A payout so
+marked gives two parts more, its notional away at its start and back at its end. And a contract whose payouts are in
+two currencies has each part taken from its payout's start, over the discount factor there:
+
+    value of the UNDER leg / D_under(spot)  -  value of the OVER leg / D_over(spot)  =  0
+
+The notionals stand at the spot rate on the spot day, one of UNDER and S of OVER, so S divides out and is in no
+equation: no FX rate is read, and no currency is summed with another. That holds for notionals that stay as they are;
+a swap whose notional is reset to the FX rate each period reads that rate, and is not built.
+
+**Built** (`PricingFitTest`): `EUR_USD_CSA` has five points, three from forward points and two (2Y, 5Y) from
+cross-currency basis swaps. Those swaps read the dollar curve, the euro overnight curve and their own, so every curve
+is in one block of twenty-one points, solved together. QuantLib fits the two with its
+`ConstNotionalCrossCurrencyBasisSwapRateHelper`, after the dollar and euro overnight curves; each zero rate agrees
+within 1e-9 and each of the 441 entries of the Jacobian within 1e-7. QuantLib sums the two legs as they are worth
+today, without the factors at the spot day. The two agree here because the dollar leg is worth nothing (its rate read
+from the curve it is discounted on, paid with no lag); with a payment lag they would differ by the two days' rates.
+
+**One block, and what that costs.** A block is the curves solved together, and an equation reads the points of its own
+block alone: a term on a point of another block was left out without a word, and is now refused by name
+(`OUTSIDE_BLOCK`). So a curve that reads another's must share its block, and one cross-currency quote joins every
+curve of both currencies. The inverse is by pivots with no row exchange and held on these twenty-one. Blocks solved
+in order, a later one reading an earlier one's points and carrying its Jacobian, would keep them small: not built.
+
+**What it does not do yet, and what is open.**
+
+- **The equation is written in the fit, not by the library's valuation** (`TENETS.md`, `L4`: a gap). `pricing::values`
+  holds one currency a value and converts nothing, so an FX swap cannot yet be stated as two amounts in each currency
+  and valued as a trade is. When values convert, the swap becomes amount payouts of a quote's contract and this
+  function goes.
+- **No risk to the spot rate.** It is a number in the equation, and the Jacobian has no column for it. The equation
+  depends on S and Q only through Q/S, so a point's move with S is its move with Q times -Q/S; nothing publishes
+  that yet.
+- **Where the spot rate is read from.** `core-fx` holds `CFX_RATE` by pair, close-of-business date and rate type; the
+  fit reads a market's snapshot (`MD_QUOTE` by `MARKET_ID`), which a close-of-business table is not. Proposed: the
+  snapshot holds the quotes a fit reads, FX among them, and `CFX_RATE` is what a snapshot is filled from where the
+  market is a close. Is that the split wanted, or should the fit read `CFX_RATE` by the market's date?
+- **Next:** the first test of a risk model (`TENETS.md`, `L7`): the move with the spot rate with the forward points
+  held, against the move with the fitted curve held, each equal to its bump. Then blocks solved in order.
+
 ## What it will not do
 
-- **FX forwards, cross-currency basis, or a curve collateralised in another currency.** The same form and a wider
-  block; they wait until this is in.
+- **FX value conversion, spot risk, resetting cross-currency notionals, or ordered blocks.** Forward points and
+  constant-notional cross-currency basis swaps for `EUR_USD_CSA` are now fitted in one 21-point block ("Currencies"
+  above); converting values across currencies, publishing risk to the FX spot rate, resetting notionals, and solving
+  blocks in order are not built yet.
 - **Deposits, futures and FRAs as quotes.** An FRA settled at its start is not of the form. A term-rate curve so has
   no point shorter than its rate: 19 points on 3M EURIBOR, 17 on 6M.
 - **Curves of discount factors, or `LINEAR_DF`.** Refused by name.
@@ -258,8 +338,9 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
 ## The proof
 
 - **Already run, in the library** (`PricingFitTest`, in `//core:core_tests_integration` on DuckDB and in
-  `//core:pricing_postgres_test`; the series' library step): two blocks, a dollar overnight curve of four
-  points, and a euro overnight curve with the six-month curve discounted on it, eight. The fit is a round a statement,
+  `//core:pricing_fit_postgres_test`; the series' library step): at first two blocks, a dollar overnight curve
+  of four points, and a euro overnight curve with the six-month curve discounted on it, eight; now one block of
+  twenty-one, since the cross-currency swaps read both ("Currencies" above). The fit is a round a statement,
   driven in Pure alone (`write`, `merge`, `delete`, `update`), so it is the same statements on both databases. Every
   block converges; each quoted contract's rate is within 1e-9 of its quote at the equations made again at the fit; and
   what the Jacobian says of a basis point on the dollar five-year quote is what a fit of the moved quote finds, at
@@ -269,10 +350,16 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
   characters of the equations, a round, a pivot and the Jacobian are pinned on DuckDB, Postgres and SQLite
   (`pricing/sizes.tsv`). **Not on SQLite or H2:** lite writes no query's rows on SQLite, and a round is such a write;
   the pricing library's SQL is not H2's. **A number from outside** (`TENETS.md`, `L11`): `pricing/quantlib-fit.py`
-  fits the same twelve quotes (`pricing/fit.csv`, which the test reads too) with QuantLib's rate helpers and its
+  fits the same twenty-one quotes (`pricing/fit.csv`, which the test reads too: overnight swaps in dollars and euros,
+  six-month EURIBOR swaps, four tenor basis swaps, the three-month rate and a quoted spread against the
+  six-month rate, which set a three-month curve: a euro block of twelve points on three curves found together;
+  and three EURUSD forward points and two cross-currency basis swaps, "Currencies" above, which join every curve
+  into one block of twenty-one)
+  with QuantLib's rate helpers and its
   bootstrap of a curve linear in zero rates, its pillars the nodes' dates worked on QuantLib's own calendar. Each
   fitted zero rate is QuantLib's within 1e-9 (found: 2e-13), and each entry of the Jacobian is what QuantLib finds
-  by moving the quote and building the curves again, within 1e-7 (found: 2e-9). On all twelve points the node's
+  by moving the quote and building the curves again, within 1e-7 (found: 2e-9, before the basis swaps were added).
+  On all twenty-one points the node's
   recipe gives the date QuantLib picks left to itself (its helper's last relevant date). A node whose rule is not
   on the list is named (`UNPLACED_POINT`). What it is not yet held to: a
   contract valued by `pricing::results` (the desk's check below does that). Refusals not yet tested there: an FRA as

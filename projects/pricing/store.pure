@@ -8,6 +8,7 @@ Database pricing::Store
    include core_calendar::Store
    include core_instrument::Store
    include market_data::Store
+   include market_model::Store
    include risk_core::Store
    include trade_capture::Store
 
@@ -149,6 +150,51 @@ Database pricing::Store
       MODIFIED_PRECEDING_DATE DATE NOT NULL,
       // the last business day of this date's month, for the end-of-month rule
       MONTH_END_BUSINESS_DATE DATE NOT NULL
+   )
+
+   // the contract a quote is the rate of, stated once: a payout of it as PR_RATE_PAYOUT states one, but for its dates, which
+   // are from the market's day (SPOT_LAG_DAYS open days on, then TENOR_MONTHS), and for the number the quote fills (QUOTED:
+   // FIXED_RATE or SPREAD, on one payout of the quote). The prototype holds dates from the market's day alone, a schedule that
+   // turns on its start's day of the month, one calendar and one convention for every date; and no history yet.
+   // NOTIONAL_EXCHANGE: the payout's notional is paid away at its start and back at its end (a cross-currency swap's legs)
+   Table PR_QUOTE_RATE_PAYOUT
+   (
+     QUOTE_ID VARCHAR(64) PRIMARY KEY,
+     PAYOUT_ID VARCHAR(24) PRIMARY KEY,
+     DIRECTION INTEGER NOT NULL,
+     QUOTED VARCHAR(16),
+     CCY CHAR(3) NOT NULL,
+     NOTIONAL DOUBLE NOT NULL,
+     SPOT_LAG_DAYS INTEGER NOT NULL,
+     TENOR_MONTHS INTEGER NOT NULL,
+     FREQUENCY_LENGTH INTEGER NOT NULL,
+     CALENDAR_ID VARCHAR(40) NOT NULL,
+     BUSINESS_DAY_CONVENTION VARCHAR(24) NOT NULL,
+     PAYMENT_LAG_DAYS INTEGER NOT NULL,
+     DAY_COUNT VARCHAR(24) NOT NULL,
+     FIXED_RATE DOUBLE,
+     RATE_INDEX VARCHAR(32),
+     SPREAD DOUBLE,
+     FIXING_OFFSET_DAYS INTEGER,
+     NOTIONAL_EXCHANGE BIT
+   )
+
+   // the FX swap a quote is the forward points of, stated once: one of UNDER_CCY bought for OVER_CCY at the market's spot
+   // day (SPOT_LAG_DAYS open days on, by CALENDAR_ID) and sold back TENOR_MONTHS on, at the spot rate and the spot rate plus
+   // the points. A pair is written UNDER then OVER, and its rate is OVER/UNDER: EURUSD is dollars for one euro. The spot
+   // rate is another quote of the market, named here (SPOT_QUOTE_ID). QUOTED says what the quote is: FORWARD_POINTS alone
+   // (prototype; no history yet)
+   Table PR_QUOTE_FX_SWAP
+   (
+     QUOTE_ID VARCHAR(64) PRIMARY KEY,
+     UNDER_CCY CHAR(3) NOT NULL,
+     OVER_CCY CHAR(3) NOT NULL,
+     SPOT_QUOTE_ID VARCHAR(64) NOT NULL,
+     QUOTED VARCHAR(16) NOT NULL,
+     SPOT_LAG_DAYS INTEGER NOT NULL,
+     TENOR_MONTHS INTEGER NOT NULL,
+     CALENDAR_ID VARCHAR(40) NOT NULL,
+     BUSINESS_DAY_CONVENTION VARCHAR(24) NOT NULL
    )
 
    Join Pr_TermsInstrument(PR_TERMS.INSTRUMENT_ID = CI_INSTRUMENT.INSTRUMENT_ID)

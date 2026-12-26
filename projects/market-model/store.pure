@@ -1,0 +1,129 @@
+###Relational
+// A FIT'S WORKING TABLES (docs/designs/2026-12-23-curves-fitted-to-quotes.md): the equations a caller made of a curve
+// model's quotes, the solver's numbering of them, and what it found. Each is keyed by the curve model first, so two
+// models' fits do not meet; the functions answer a model's rows without its name, and the caller that lands them adds
+// it. A caller clears or merges them; nothing here is history. A fit is of the BASE layer: market-data reserves the
+// others.
+Database market_model::Store
+(
+   include market_data::Store
+
+   // each quoted swap as the pricing library expands it: part F of it is worth C0 + C1 times its fixed rate, times the
+   // exponential of the sum, over the points it reads, of W times the zero rate there (a part that reads none names none). A swap
+   // the fit cannot take has one row that says WHY, and no parts
+   Table MM_FIT_PART
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     MARKET_ID VARCHAR(40) PRIMARY KEY,
+     QUOTE_ID VARCHAR(64) PRIMARY KEY,
+     F INTEGER PRIMARY KEY,
+     CURVE_ID VARCHAR(48) PRIMARY KEY,
+     PILLAR VARCHAR(24) PRIMARY KEY,
+     C0 DOUBLE NOT NULL,
+     C1 DOUBLE NOT NULL,
+     W DOUBLE NOT NULL,
+     WHY VARCHAR(240)
+   )
+
+   // the solver's unknowns: block B is the curves solved together in one market, and K their points, curve by curve in order of date
+   Table MM_FIT_KNOT
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     K INTEGER PRIMARY KEY,
+     MARKET_ID VARCHAR(40) NOT NULL,
+     CURVE_ID VARCHAR(48) NOT NULL,
+     PILLAR VARCHAR(24) NOT NULL,
+     KNOT_DATE DATE NOT NULL
+   )
+
+   // its equations: equation I of a block is the quoted swap whose own point is K = I
+   Table MM_FIT_TERM
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     I INTEGER PRIMARY KEY,
+     MARKET_ID VARCHAR(40) NOT NULL,
+     QUOTE_ID VARCHAR(64) NOT NULL
+   )
+
+   // and their terms, numbered: term F of equation I reads point J with weight W
+   Table MM_FIT_WEIGHT
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     I INTEGER PRIMARY KEY,
+     F INTEGER PRIMARY KEY,
+     J INTEGER PRIMARY KEY,
+     C0 DOUBLE NOT NULL,
+     C1 DOUBLE NOT NULL,
+     W DOUBLE NOT NULL,
+     // the quote whose equation it is of: a row of another quote's, left from an earlier wiring, is no part of it
+     QUOTE_ID VARCHAR(64) NOT NULL
+   )
+
+   // each block's Jacobian inverted: how far the zero rate at point K moves for each unit equation I is out by
+   Table MM_FIT_INVERSE
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     K INTEGER PRIMARY KEY,
+     I INTEGER PRIMARY KEY,
+     H DOUBLE NOT NULL
+   )
+
+   // what a fit found: each point's zero rate, the rounds its block took, whether it converged (DONE is 1; -1 a step that is
+   // no number, -2 a block that cannot be fitted), its last step, and the most any of its quoted swaps' rates was from its quote before it
+   Table MM_FIT_RESULT
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     K INTEGER PRIMARY KEY,
+     VALUE DOUBLE NOT NULL,
+     ROUNDS INTEGER NOT NULL,
+     DONE INTEGER NOT NULL,
+     STEP DOUBLE NOT NULL,
+     RESIDUAL DOUBLE NOT NULL
+   )
+
+   // A FIT WITH NO RECURSION, for a database whose recursion takes no sums: a round a statement, the state kept here between
+   // them. The steps' state, as market_model::solver::step takes and answers it
+   Table MM_FIT_STATE
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     K INTEGER PRIMARY KEY,
+     V DOUBLE NOT NULL,
+     VP DOUBLE NOT NULL,
+     PP DOUBLE NOT NULL,
+     IT INTEGER NOT NULL,
+     DONE INTEGER NOT NULL,
+     STEP DOUBLE NOT NULL,
+     OUT DOUBLE NOT NULL
+   )
+
+   // and the elimination's: each block's Jacobian beside the identity, S pivots done of N
+   Table MM_FIT_ELIM
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     B INTEGER PRIMARY KEY,
+     I INTEGER PRIMARY KEY,
+     J INTEGER PRIMARY KEY,
+     S INTEGER NOT NULL,
+     N INTEGER NOT NULL,
+     V DOUBLE NOT NULL
+   )
+
+   // the fit's Jacobian: how far the zero rate at a point moves as one quote rises by 1, the others staying; and what the
+   // quoted swap gains or loses for each unit its fixed rate rises by (ANNUITY, of its own notional)
+   Table MM_FIT_JACOBIAN
+   (
+     MODEL_ID VARCHAR(40) PRIMARY KEY,
+     MARKET_ID VARCHAR(40) PRIMARY KEY,
+     CURVE_ID VARCHAR(48) PRIMARY KEY,
+     PILLAR VARCHAR(24) PRIMARY KEY,
+     QUOTE_ID VARCHAR(64) PRIMARY KEY,
+     MOVES DOUBLE NOT NULL,
+     ANNUITY DOUBLE NOT NULL
+   )
+)

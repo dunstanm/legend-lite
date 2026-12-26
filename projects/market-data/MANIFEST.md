@@ -15,6 +15,8 @@ curve, binding and knot tables are dunstanm's, from #108.
 | market_data::MdDiscountBinding | class | (model, currency, CSA) to the discount curve; `discountCurve` |
 | market_data::MdIndexBinding | class | (model, CSA, rate index) to the projection curve; `projCurve`, `index` |
 | market_data::MdRateIndexKind | enum | TERM, OVERNIGHT |
+| MD_QUOTE | table | a market's quotes and nothing else: (market, quote) to its value. A quote's name says what it is (`MD~IR~USD~SOFR-SWAP@5Y`); what contract it is the rate of is pricing's `PR_QUOTE_RATE_PAYOUT`. No class yet |
+| MD_CURVE_NODE | table | a curve model's wiring, which does not change with the day: the quote that sets each point of each curve, the collateral terms its contract is under, the curves found together (`SOLVED_WITH`), and the recipe for where the point sits, which reads no instrument: `KNOT_RULE` is `DATE` (`KNOT_DATE` as stated), `TENOR` or `RATE_END` (worked from the market's day by `KNOT_CALENDAR_ID`, `KNOT_SPOT_LAG_DAYS`, `KNOT_TENOR_MONTHS`, `KNOT_PERIOD_MONTHS`, `KNOT_INDEX_MONTHS`, `KNOT_CONVENTION`, `KNOT_END_OF_MONTH`, `KNOT_LAG_DAYS`; `pricing::fit::knotDates` works them). No class yet |
 | market_data::MdPeriodUnit | enum | WEEK, MONTH |
 | market_data::MdDayCount | enum | ACT_360, ACT_365F, THIRTY_360, THIRTY_E_360, THIRTY_E_360_ISDA, ACT_ACT_ISDA |
 | market_data::MdBusinessDayConvention | enum | FOLLOWING, MODIFIED_FOLLOWING, PRECEDING, MODIFIED_PRECEDING, UNADJUSTED |
