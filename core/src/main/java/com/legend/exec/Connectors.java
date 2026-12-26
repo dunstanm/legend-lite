@@ -42,6 +42,19 @@ public final class Connectors {
         };
     }
 
+    /** Each type whose connector names the kinds of token a person signs in with ({@link DatabaseConnector#tokenKinds}), by its
+     *  name, and those kinds. */
+    public static java.util.Map<String, java.util.List<String>> tokensTaken() {
+        java.util.Map<String, java.util.List<String>> taken = new java.util.TreeMap<>();
+        for (DatabaseType type : DatabaseType.values()) {
+            java.util.List<String> kinds = of(type).tokenKinds();
+            if (!kinds.isEmpty()) {
+                taken.put(type.name(), kinds);
+            }
+        }
+        return taken;
+    }
+
     /** The connectors built beside the JDBC drivers, found as they are, by {@link java.util.ServiceLoader} (the bulk
      *  loaders' way); two for one type is a packaging mistake, said at once. */
     private static final java.util.List<DatabaseConnector> LOADED = loaded();

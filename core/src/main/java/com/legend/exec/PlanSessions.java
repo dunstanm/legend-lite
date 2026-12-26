@@ -132,23 +132,22 @@ public final class PlanSessions {
         }
     }
 
-    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}, or Snowflake
-     *  whatever its {@code auth} says), opened as
-     *  {@code caller} with their ticket or their token, for this use alone: never pooled, so nothing signed in outlives
-     *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or
-     *  there is no ticket for it, before anything is opened. */
+    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}, or a database
+     *  that takes a token of theirs: {@link #byToken}), opened as {@code caller} with their ticket, for this use alone:
+     *  never pooled, so nothing signed in outlives it. Null for any other connection, and on a database lite does not
+     *  open so; refused where nobody signed in or there is no ticket for it, before anything is opened. */
     private static Sessions.@com.legend.base.Nullable Session asCaller(ExecutionPlan.Target target,
             com.legend.caller.@com.legend.base.Nullable Caller caller) {
         if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
             return null;
         }
-        if (d.connection().databaseType() == com.legend.executionplan.DatabaseType.Snowflake) {
-            return onSnowflake(target, d, caller == null ? null : caller.snowflake());
+        DatabaseConnector connector = Connectors.of(d.connection().databaseType());
+        if (!connector.tokenKinds().isEmpty()) {
+            return byToken(target, d, connector, caller == null ? null : caller.token(connector.type().name()));
         }
         if (!(d.connection().authentication() instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
             return null;
         }
-        DatabaseConnector connector = Connectors.of(d.connection().databaseType());
         java.util.Properties access = connector.callerAccess();
         if (access == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
             return null;
@@ -177,22 +176,22 @@ public final class PlanSessions {
         return Sessions.asCaller(server, connector, access, caller, target.settings());
     }
 
-    /** Snowflake opened with {@code token}, its caller's own: never by the key its connection names, which is for whoever
-     *  runs a command by hand. */
-    private static Sessions.Session onSnowflake(ExecutionPlan.Target target, ExecutionPlan.Database.Declared d,
-            com.legend.caller.@com.legend.base.Nullable SnowflakeToken token) {
+    /** A session opened with {@code token}, its caller's own: never by the key or the password its connection names, which is
+     *  for whoever runs a command by hand. */
+    private static Sessions.Session byToken(ExecutionPlan.Target target, ExecutionPlan.Database.Declared d,
+            DatabaseConnector connector, com.legend.caller.@com.legend.base.Nullable DatabaseToken token) {
         String opens = "connection '" + d.connection().qualifiedName() + "' opens as the person asking, and ";
+        String database = connector.type().name();
         if (token == null) {
-            throw new com.legend.error.NotSignedIn(opens + "this request carried no Snowflake token of theirs: send one"
-                    + " (X-Snowflake-Token, and its kind in X-Snowflake-Token-Type) to lite's own API", true);
+            throw new com.legend.error.NotSignedIn(opens + "this request carried no " + database + " token of theirs: send"
+                    + " one (" + com.legend.caller.DatabaseToken.header(database) + ", and its kind in "
+                    + com.legend.caller.DatabaseToken.kindHeader(database) + ") to lite's own API", true);
         }
-        DatabaseConnector connector = Connectors.of(d.connection().databaseType());
-        java.util.Properties access = connector.tokenAccess(token);
-        if (access == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
-            throw new IllegalStateException("Snowflake is opened at an address, with a token");
+        if (!(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
+            throw new IllegalStateException(database + " is opened with a token at no address");
         }
         refuseFill(target, d, "a database reached by a URL");
-        return Sessions.withToken(server, connector, access, token, opens, target.settings());
+        return Sessions.withToken(server, connector, connector.tokenAccess(token), token, opens, target.settings());
     }
 
     /** A session of the plan's own for each target, never shared, opened as {@code signIn} says. */
@@ -258,8 +257,8 @@ public final class PlanSessions {
                 throw new IllegalArgumentException("the server runs a command as the person asking, and "
                         + (target.database() instanceof ExecutionPlan.Database.Declared d ? "connection '"
                                 + d.connection().qualifiedName() + "'" : "this database") + " does not open as them: that"
-                        + " is a Postgres connection with auth: DelegatedKerberos, or a Snowflake one. On any other, run the command as"
-                        + " yourself: the server program's load, refresh and deploy, Python or a page");
+                        + " is a Postgres connection with auth: DelegatedKerberos, or a Snowflake one. On any other, run the"
+                        + " command as yourself: the server program's load, refresh and deploy, Python or a page");
             }
             return theirs;
         }

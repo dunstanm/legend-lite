@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * SNOWFLAKE THROUGH THE SERVER, AS THE PERSON WHOSE TOKEN A REQUEST CARRIES
  * (docs/designs/2026-12-26-query-from-anywhere.md, step 6): what the driver is given and nothing beside it, who is refused,
  * and that the token is said nowhere. The driver is a stand-in that refuses every sign-in; one that Snowflake takes is
- * {@code SnowflakeTokenLiveTest}'s.
+ * {@code //engine-client:snowflake_server_live_test}'s.
  */
 class SnowflakeTokenTest {
 
@@ -190,6 +190,18 @@ class SnowflakeTokenTest {
         assertEquals(400, send("PUT", "deployment/files/" + digest, file, token("KEYPAIR_JWT")).statusCode());
         assertEquals(200, send("PUT", "deployment/files/" + digest, file, token("OAUTH")).statusCode());
         assertEquals(List.of(), SNOWFLAKE.asked);
+    }
+
+    /** A page may send a token where a database is opened, or a file kept for its sender, and nowhere else. */
+    @Test
+    void aPageSendsItToTheRoutesThatNeedItAlone() throws Exception {
+        for (Map.Entry<String, String> route : Map.of("query/run", ", X-Snowflake-Token, X-Snowflake-Token-Type",
+                "deployment/run", ", X-Snowflake-Token, X-Snowflake-Token-Type",
+                "deployment/files/ab", ", X-Snowflake-Token, X-Snowflake-Token-Type",
+                "deployment/link", "", "model/check", "", "queries", "").entrySet()) {
+            assertEquals("Content-Type" + route.getValue(), send("OPTIONS", route.getKey(), new byte[0], "Origin",
+                    "http://localhost:3000").headers().firstValue("Access-Control-Allow-Headers").orElseThrow(), route.getKey());
+        }
     }
 
     /** A model says the account, and may be another's: no name in it leads a person's token to a site of theirs. */

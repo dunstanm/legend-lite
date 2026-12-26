@@ -38,7 +38,8 @@ export function snowflakeOnServer(server: LiteServer, planner: QuerySource & Dep
         return await run(server.withSnowflake(token));
       } catch (e) {
         if (!(e instanceof LiteRefusal) || e.kind !== 'signIn' || again === 2) throw e;
-        refused = { token: token.token, why: e.message };
+        // Snowflake's own words, without the server's before them and the number of the request after
+        refused = { token: token.token, why: e.message.replace(/^.*? does not take the token: /s, '').replace(/ \[[0-9a-f-]{36}\]$/, '') };
       }
     }
   };

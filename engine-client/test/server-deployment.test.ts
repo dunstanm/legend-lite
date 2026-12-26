@@ -103,7 +103,7 @@ describe("a deployment's commands through lite's server", () => {
 
 describe("Snowflake through lite's server", () => {
   const CLOUD = MODEL.replace(/type: Postgres; .*auth: DelegatedKerberos;/, "type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; cloudType: 'aws'; }; auth: Test;");
-  const NO = { kind: 'signIn', message: 'Snowflake does not take the token: it has ended' };
+  const NO = { kind: 'signIn', message: "connection 'feed::Lake' opens as the person asking, and Snowflake does not take the token: it has ended [27750e79-717c-4c8f-a888-fcd820f3f66b]" };
 
   /** A server that answers in turn; each request's token, and what the person was asked. */
   const world = (at: string, tokens: readonly string[], ...answers: readonly (readonly [number, object])[]) => {
@@ -126,13 +126,13 @@ describe("Snowflake through lite's server", () => {
     assert.deepEqual((await runs.deploymentRun(CLOUD, 'feed::D', load)).rows, [Object.values(ROW)]);
     assert.deepEqual(sent, [['deployment/files/…', 'one', 'OAUTH'], ['deployment/run', 'one', 'OAUTH'], ['deployment/files/…', 'two', 'OAUTH'], ['deployment/run', 'two', 'OAUTH']]);
     const account = 'acme.us-east-2.aws.snowflakecomputing.com';
-    assert.deepEqual(asked, [{ account }, { account, refused: { token: 'one', why: NO.message } }]);
+    assert.deepEqual(asked, [{ account }, { account, refused: { token: 'one', why: 'it has ended' } }]);
   });
 
   it('is refused in its words where the same token is given again, and no token leaves for another machine but by https', async () => {
     const query = await planner.queryParse('|#I{feed::Stock.STOCK}#');
     const same = world('http://localhost:8080/api', ['one', 'one'], [403, NO]);
-    await assert.rejects(same.runs.queryRun(CLOUD, query, 'feed::D'), { message: NO.message });
+    await assert.rejects(same.runs.queryRun(CLOUD, query, 'feed::D'), { message: 'it has ended' });
     assert.equal(same.sent.length, 1);
     const far = world('http://lite.example/api', ['one']);
     await assert.rejects(far.runs.queryRun(CLOUD, query, 'feed::D'), /^Error: your Snowflake token is not sent to http:\/\/lite\.example\/api: that is another machine, and the way there is not https$/);

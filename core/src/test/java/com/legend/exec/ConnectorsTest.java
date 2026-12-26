@@ -497,6 +497,38 @@ class ConnectorsTest {
         }
     }
 
+    /** A date-time that no count of nanoseconds holds is held in the unit that its database's connector names, whether its
+     *  driver reads {@code java.time} or, as Snowflake's, a {@code Timestamp} alone; and a time of day has its microseconds
+     *  either way. An H2 result stands for each driver's. */
+    @Test
+    void aDateTimeIsHeldInTheUnitItsDatabaseNames() throws Exception {
+        String sql = "SELECT TS, T FROM (VALUES (1, TIMESTAMP '1600-01-01 00:00:00.000001', TIME '10:09:37.123456'),"
+                + " (2, TIMESTAMP '9999-12-31 00:00:00', TIME '00:00:00'), (3, NULL, NULL)) V(K, TS, T) ORDER BY K";
+        List<ExecutionPlan.Column> cols = List.of(JdbcDecodeCases.opt("TS", "DateTime", "TIMESTAMP"),
+                JdbcDecodeCases.opt("T", "StrictTime", "TIME"));
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(
+                "jdbc:h2:mem:connectors_units" + com.legend.testbackend.TestBackends.h2UrlSettings())) {
+            for (DatabaseConnector its : List.of(DuckDbConnector.INSTANCE, PostgresConnector.INSTANCE,
+                    SnowflakeConnector.INSTANCE)) {
+                try (java.sql.Statement st = c.createStatement(); java.sql.ResultSet rs = st.executeQuery(sql)) {
+                    JdbcDecode.Reader reader = new JdbcDecode.Reader(cols, cols, its.decoding(), rs.getMetaData(), its);
+                    com.legend.result.Batch.Builder filling = reader.builder(4);
+                    while (rs.next()) {
+                        reader.fill(rs, filling);
+                    }
+                    com.legend.result.Batch read = filling.build();
+                    String on = its.type().toString();
+                    assertEquals(com.legend.result.Batch.Unit.MICROSECOND, read.units().get(0), on);
+                    assertEquals(com.legend.values.PureDateLiteral.parse("1600-01-01T00:00:00.000001000"), read.get(0, 0), on);
+                    assertEquals(com.legend.values.PureTimeLiteral.parse("10:09:37.123456"), read.get(0, 1), on);
+                    assertEquals(com.legend.values.PureDateLiteral.parse("9999-12-31T00:00:00.000000000"), read.get(1, 0), on);
+                    assertNull(read.get(2, 0), on);
+                    assertNull(read.get(2, 1), on);
+                }
+            }
+        }
+    }
+
     /** The rows each connector's driver fetches at a time ({@code DatabaseConnector.fetchRows}), and whether it reads
      *  them only inside a transaction ({@code fetchesInTransaction}; the serving path's step 4, PR #275, whose audit
      *  asked that each be pinned, and D10, ruled 2026-12-13): MariaDB's answers read as a cursor, 1,000 rows a fetch,

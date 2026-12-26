@@ -797,45 +797,50 @@ public class LegendHttpServer {
         }
     }
 
-    /** Who sent {@code exchange}'s request, by their Kerberos ticket, and their Snowflake token: null where it carries
+    /** Who sent {@code exchange}'s request, by their Kerberos ticket, and their token for a database: null where it carries
      *  neither. The server reads no ticket without a key to read one with. */
     private static com.legend.caller.@com.legend.base.Nullable Caller asking(
             @com.legend.base.Nullable KerberosKey kerberos, Exchange exchange) {
-        com.legend.caller.SnowflakeToken snowflake = snowflakeToken(exchange);
+        com.legend.caller.DatabaseToken token = token(exchange);
         com.legend.caller.Caller who = kerberos == null ? null : kerberos.caller(exchange.header("Authorization"),
                 proof -> exchange.header("WWW-Authenticate", proof));
-        if (snowflake == null) {
+        if (token == null) {
             return who;
         }
-        return (who != null ? who : com.legend.caller.Caller.unproven("", NO_TICKET)).with(snowflake);
+        return (who != null ? who : com.legend.caller.Caller.unproven("", NO_TICKET)).with(token);
     }
 
     private static final String NO_TICKET = "this request carried no Kerberos ticket that was read: send one (Authorization:"
             + " Negotiate), on a server started with --kerberos-keytab";
 
-    /** The person's own Snowflake token, in a header of its own beside its kind, or null. It is read here, handed to the
-     *  session it opens, and kept, logged and answered nowhere. */
-    private static com.legend.caller.@com.legend.base.Nullable SnowflakeToken snowflakeToken(Exchange exchange) {
-        String token = exchange.header(SNOWFLAKE_TOKEN);
-        String kind = exchange.header(SNOWFLAKE_TOKEN_TYPE);
-        if (token == null && kind == null) {
-            return null;
-        }
-        if (token == null || token.isBlank() || kind == null) {
-            throw new LiteV1Api.MalformedRequest("a Snowflake token is sent in " + SNOWFLAKE_TOKEN + ", and its kind in "
-                    + SNOWFLAKE_TOKEN_TYPE + ": one of them alone is no sign-in");
-        }
-        for (com.legend.caller.SnowflakeToken.Kind each : com.legend.caller.SnowflakeToken.Kind.values()) {
-            if (each.name().equals(kind)) {
-                return new com.legend.caller.SnowflakeToken(each, token.strip());
+    /** The person's own token for a database that takes one, in a header of its own beside its kind, or null. It is read
+     *  here, handed to the session it opens, and kept, logged and answered nowhere. */
+    private static com.legend.caller.@com.legend.base.Nullable DatabaseToken token(Exchange exchange) {
+        for (java.util.Map.Entry<String, List<String>> taken : TOKENS.entrySet()) {
+            String database = taken.getKey();
+            String inHeader = com.legend.caller.DatabaseToken.header(database);
+            String kindHeader = com.legend.caller.DatabaseToken.kindHeader(database);
+            String token = exchange.header(inHeader);
+            String kind = exchange.header(kindHeader);
+            if (token == null && kind == null) {
+                continue;
             }
+            if (token == null || token.strip().isEmpty() || kind == null) {
+                throw new LiteV1Api.MalformedRequest("a " + database + " token is sent in " + inHeader + ", and its kind in "
+                        + kindHeader + ": one of them alone is no sign-in");
+            }
+            if (!taken.getValue().contains(kind)) {
+                throw new LiteV1Api.MalformedRequest(kindHeader + " says which kind of token is sent, "
+                        + String.join(" or ", taken.getValue()) + ", and the server signs in to " + database
+                        + " with no other");
+            }
+            return new com.legend.caller.DatabaseToken(database, kind, token.strip());
         }
-        throw new LiteV1Api.MalformedRequest(SNOWFLAKE_TOKEN_TYPE + " says which kind of token is sent, OAUTH or"
-                + " PROGRAMMATIC_ACCESS_TOKEN, and the server signs in to Snowflake with no other");
+        return null;
     }
 
-    private static final String SNOWFLAKE_TOKEN = "X-Snowflake-Token";
-    private static final String SNOWFLAKE_TOKEN_TYPE = "X-Snowflake-Token-Type";
+    /** The databases a request may carry a person's token for, and the kinds each takes. */
+    private static final java.util.Map<String, List<String>> TOKENS = com.legend.Execution.tokensTaken();
 
     /** {@code POST /api/lite/v1/deployment/run} ({@link CommandRun#answer}). */
     private final class CommandHandler implements RouteHandler {
@@ -932,10 +937,10 @@ public class LegendHttpServer {
         }
     }
 
-    /** {@code who}, whose request showed who they are or carried their Snowflake token, which Snowflake judges as it is
+    /** {@code who}, whose request showed who they are or carried their token for a database, which judges it as it is
      *  opened; else refused, {@code why} said first. */
     private static com.legend.caller.Caller somebody(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
-        return who != null && who.snowflake() != null ? who : known(who, why);
+        return who != null && who.sender() != null ? who : known(who, why);
     }
 
     /** {@code who}, whose request showed who they are; else refused, {@code why} said first. */
@@ -973,7 +978,8 @@ public class LegendHttpServer {
         }
     };
 
-    /** The CORS answer for an ALLOWED origin (the route's check ran first): it names that origin, never {@code *}. */
+    /** The CORS answer for an ALLOWED origin (the route's check ran first): it names that origin, never {@code *}. A page
+     *  that asks may send a person's token to a route that opens a database, or keeps a file for its sender, alone. */
     private static void addCorsHeaders(Exchange exchange) {
         String origin = exchange.header("Origin");
         if (origin == null) {
@@ -982,7 +988,14 @@ public class LegendHttpServer {
         exchange.header("Access-Control-Allow-Origin", origin);
         exchange.header("Vary", "Origin");
         exchange.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        exchange.header("Access-Control-Allow-Headers", "Content-Type, " + SNOWFLAKE_TOKEN + ", " + SNOWFLAKE_TOKEN_TYPE);
+        StringBuilder allowed = new StringBuilder("Content-Type");
+        if ("OPTIONS".equals(exchange.method()) && (exchange.path().startsWith(FILES) || RUNS.contains(exchange.path()))) {
+            for (String database : TOKENS.keySet()) {
+                allowed.append(", ").append(com.legend.caller.DatabaseToken.header(database)).append(", ")
+                        .append(com.legend.caller.DatabaseToken.kindHeader(database));
+            }
+        }
+        exchange.header("Access-Control-Allow-Headers", allowed.toString());
     }
 
     /** The request's body as text, each line ended by a line feed (the LSP's and the diagram's routes: lite's own

@@ -196,9 +196,8 @@ final class JdbcDecode {
                         }
                     }
                     case TEMPORAL -> {
-                        Batch.Unit unit = connector != null && named && timestampSlot[i]
-                                && reported == java.sql.Types.TIMESTAMP && driver.javaTime()
-                                ? connector.timestampUnit(typeName(md, i)) : null;
+                        Batch.Unit unit = connector != null && timestampSlot[i] && reported == java.sql.Types.TIMESTAMP
+                                ? connector.timestampUnit(named ? typeName(md, i) : "") : null;
                         if (heldAsCells(type) && unit != null) {
                             fills[i] = Fill.TIMESTAMP;
                             told.set(i, unit);
@@ -307,17 +306,22 @@ final class JdbcDecode {
         }
 
         /** A cell of a TIMESTAMP column whose database names the unit it answers the type in
-         *  ({@code DatabaseConnector.timestampUnit}: its driver then reads the type as {@code java.time}, from the
-         *  first row): its {@code LocalDateTime} written as the count of that unit it is, the value its carrier
-         *  would hold ({@link #temporal}); a cell the unit cannot hold exactly is held as that carrier. */
+         *  ({@code DatabaseConnector.timestampUnit}): its {@code LocalDateTime} written as the count of that unit it is,
+         *  the value its carrier would hold ({@link #temporal}); a cell the unit cannot hold exactly is held as that
+         *  carrier. */
         private void timestamp(ResultSet rs, int i, Batch.Builder b) throws SQLException {
             ExecutionPlan.Column c = columns.get(i);
-            LocalDateTime t = javaTime(rs, i + 1, LocalDateTime.class, c, true);
+            LocalDateTime t = dateTime(rs, i + 1, c);
             if (t == null) {
                 b.setNull(i);
             } else if (!b.setTimestamp(i, t.toEpochSecond(ZoneOffset.UTC), t.getNano())) {
                 b.setCell(i, temporal(t, c));
             }
+        }
+
+        private @com.legend.base.Nullable LocalDateTime dateTime(ResultSet rs, int i, ExecutionPlan.Column c)
+                throws SQLException {
+            return driver.javaTime() ? javaTime(rs, i, LocalDateTime.class, c, true) : atUtc(rs, i);
         }
     }
 
@@ -428,7 +432,9 @@ final class JdbcDecode {
             return javaTime(rs, i, LocalDate.class, c, false);
         }
         if (v instanceof java.sql.Time) {
-            return javaTime(rs, i, LocalTime.class, c, false);
+            // as a timestamp it has its microseconds too, where the driver re-reads it no other way
+            return driver.javaTime() ? javaTime(rs, i, LocalTime.class, c, false)
+                    : java.util.Objects.requireNonNull(atUtc(rs, i)).toLocalTime();
         }
         return v;
     }
@@ -443,6 +449,23 @@ final class JdbcDecode {
             throw refused(c, as);
         }
         return t;
+    }
+
+    /** Result column {@code i}'s date-time or time of day, null where it is SQL's null, from a driver that reads none as
+     *  {@code java.time}: its {@code Timestamp} asked for at UTC and read by a clock there. This process's own clock skips an
+     *  hour a year. */
+    private static @com.legend.base.Nullable LocalDateTime atUtc(ResultSet rs, int i) throws SQLException {
+        java.util.GregorianCalendar utc = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone(ZoneOffset.UTC));
+        java.sql.Timestamp t = rs.getTimestamp(i, utc);
+        if (t == null) {
+            return null;
+        }
+        utc.setTime(t);
+        int year = utc.get(java.util.Calendar.YEAR);
+        return LocalDateTime.of(utc.get(java.util.Calendar.ERA) == java.util.GregorianCalendar.BC ? 1 - year : year,
+                utc.get(java.util.Calendar.MONTH) + 1, utc.get(java.util.Calendar.DAY_OF_MONTH),
+                utc.get(java.util.Calendar.HOUR_OF_DAY), utc.get(java.util.Calendar.MINUTE),
+                utc.get(java.util.Calendar.SECOND), t.getNanos());
     }
 
     private static IllegalStateException refused(ExecutionPlan.Column c, Class<?> as) {

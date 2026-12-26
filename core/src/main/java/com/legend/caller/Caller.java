@@ -18,10 +18,9 @@ import java.util.concurrent.CompletionException;
 
 /**
  * WHO A RUN IS FOR: a person's Kerberos name, and the ticket they handed on or the right to ask for one in their name, with
- * which exec opens the sessions of a
- * connection that says {@code auth: DelegatedKerberos}; and their Snowflake token, with which it opens those of a Snowflake
- * connection. A value its door makes for one request and closes after it: the
- * ticket is then gone. Its text names none of them.
+ * which exec opens the sessions of a connection that says {@code auth: DelegatedKerberos}; and their token for a database
+ * that takes one, with which it opens those of a connection to it. A value its door makes for one request and closes after
+ * it: the ticket is then gone. Its text names none of them.
  */
 public final class Caller implements AutoCloseable {
 
@@ -33,17 +32,17 @@ public final class Caller implements AutoCloseable {
     private final @Nullable GSSCredential ticket;
     private final @Nullable String unproven;
     private final @Nullable String failed;
-    private final @Nullable SnowflakeToken snowflake;
+    private final @Nullable DatabaseToken token;
     /** What the work done as them runs with: a ticket got for them once serves this caller again. */
     private final Subject subject = new Subject();
 
     private Caller(String principal, @Nullable GSSCredential ticket, @Nullable String unproven, @Nullable String failed,
-            @Nullable SnowflakeToken snowflake) {
+            @Nullable DatabaseToken token) {
         this.principal = principal;
         this.ticket = ticket;
         this.unproven = unproven;
         this.failed = failed;
-        this.snowflake = snowflake;
+        this.token = token;
         if (ticket != null) {
             subject.getPrivateCredentials().add(ticket);
         }
@@ -67,14 +66,14 @@ public final class Caller implements AutoCloseable {
         return new Caller(principal, null, null, why, null);
     }
 
-    /** This caller, signed in to Snowflake with {@code token} too: in this one's place, and closed for it. */
-    public Caller with(SnowflakeToken token) {
+    /** This caller with {@code token} too: in this one's place, and closed for it. */
+    public Caller with(DatabaseToken token) {
         return new Caller(principal, ticket, unproven, failed, token);
     }
 
-    /** Their Snowflake token, or null where they sent none. */
-    public @Nullable SnowflakeToken snowflake() {
-        return snowflake;
+    /** Their token for {@code database}, or null where they sent none. */
+    public @Nullable DatabaseToken token(String database) {
+        return token != null && token.database().equals(database) ? token : null;
     }
 
     /** Whose the files are that this caller sends for a load, told from anybody else's: their name, or where no ticket says
@@ -83,7 +82,7 @@ public final class Caller implements AutoCloseable {
         if (known()) {
             return principal;
         }
-        return snowflake == null ? null : "snowflake token " + java.util.HexFormat.of().formatHex(sha256(snowflake.token()));
+        return token == null ? null : token.database() + " token " + java.util.HexFormat.of().formatHex(sha256(token.token()));
     }
 
     private static byte[] sha256(String text) {

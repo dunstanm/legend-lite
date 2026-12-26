@@ -4,12 +4,15 @@
 package com.legend.exec;
 
 import com.legend.base.Nullable;
-import com.legend.caller.SnowflakeToken;
+import com.legend.caller.DatabaseToken;
+import com.legend.error.NotImplementedException;
 import com.legend.executionplan.AuthenticationSpec;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
+import com.legend.result.Batch;
 
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
@@ -106,13 +109,33 @@ final class SnowflakeConnector implements DatabaseConnector {
         return signed;
     }
 
-    /** {@inheritDoc} The token says who they are: no user is named beside it, and nobody's word taken for it. */
+    /** {@inheritDoc} One of the company's own sign-in service, and one a person makes on Snowflake's site. */
     @Override
-    public Properties tokenAccess(SnowflakeToken token) {
+    public List<String> tokenKinds() {
+        return List.of("OAUTH", "PROGRAMMATIC_ACCESS_TOKEN");
+    }
+
+    /** {@inheritDoc} The token says who they are: no user is named beside it, and nobody's word taken for it. Their rows come
+     *  in Arrow, the one format in which a Float has all its digits, and a time of day is read in the session's own zone,
+     *  whatever the account says of either. */
+    @Override
+    public Properties tokenAccess(DatabaseToken token) {
+        if (!ByteBuffer.class.getModule().isOpen("java.nio", SnowflakeConnector.class.getModule())) {
+            throw new NotImplementedException("Snowflake's driver reads a query's rows only in a Java that was started with"
+                    + " --add-opens=java.base/java.nio=ALL-UNNAMED, and this server's was not");
+        }
         Properties signed = new Properties();
-        signed.setProperty("authenticator", token.kind().name());
+        signed.setProperty("authenticator", token.kind());
         signed.setProperty("token", token.token());
+        signed.setProperty("JDBC_QUERY_RESULT_FORMAT", "ARROW");
+        signed.setProperty("JDBC_USE_SESSION_TIMEZONE", "true");
         return signed;
+    }
+
+    /** {@inheritDoc} Snowflake numbers those from 390000. */
+    @Override
+    public boolean refusesWhoAsks(int errorCode) {
+        return errorCode / 10_000 == 39;
     }
 
     /** {@code key} between the lines a key's file has: legend-engine takes a key without them too. */
@@ -147,6 +170,13 @@ final class SnowflakeConnector implements DatabaseConnector {
     @Override
     public DatabaseConnector.Decoding decoding() {
         return new DatabaseConnector.Decoding(false, false, false, false, false, false);
+    }
+
+    /** {@inheritDoc} Microseconds: no count of 64 bits holds its nine digits in every year it has. A date-time of more
+     *  digits is held as it is. */
+    @Override
+    public Batch.@Nullable Unit timestampUnit(String typeName) {
+        return typeName.startsWith("TIMESTAMP") ? Batch.Unit.MICROSECOND : null;
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:
