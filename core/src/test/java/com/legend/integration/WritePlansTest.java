@@ -74,6 +74,19 @@ class WritePlansTest {
     static void plans(TestBackend backend) throws Exception {
         String model = MODEL.formatted(backend.connectionBody());
         String name = backend.name();
+        // a relation read twice inside ->write or ->merge is hoisted to WITH __let0 (not inlined twice), matching read lowering
+        var ctx = com.legend.Compiler.compileModel(model);
+        String sharedBody = "let s = #>{w::DB.SRC}#->filter(r|$r.AGE >= 20);"
+                + " $s->join($s->select(~[ID, AGE])->rename(~ID, ~RID)->rename(~AGE, ~RAGE), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.RID})->project(~[ID: r|$r.ID, NAME: r|$r.NAME, AGE: r|$r.RAGE])";
+        for (String tail : List.of("->write(#>{w::DB.T}#)", "->merge(#>{w::DB.T}#, ~[ID])")) {
+            ExecutionPlan plan = com.legend.Compiler.query(ctx, "{|" + sharedBody + tail + ";}").executionPlan("w::RT");
+            ExecutionPlan.Update u = (ExecutionPlan.Update) ((ExecutionPlan.Sequence) plan.root()).steps().get(0);
+            String sql = u.sql().statement();
+            assertTrue(sql.contains("__let0"), name + " " + tail + ": expected shared CTE __let0 in " + sql);
+            int first = sql.indexOf("SRC");
+            assertEquals(-1, sql.indexOf("SRC", first + 1), name + " " + tail + ": SRC should be scanned once in " + sql);
+        }
         try (Sessions.Session c = backend.openWorkspaceSession()) {
             run(c, "CREATE TABLE T (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), AGE INTEGER)");
             run(c, "CREATE TABLE SRC (ID INTEGER, NAME VARCHAR(20), AGE INTEGER)");

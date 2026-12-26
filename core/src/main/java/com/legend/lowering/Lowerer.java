@@ -854,13 +854,14 @@ public final class Lowerer {
             cellGrids = cellGrids(body);   // before the lets are lowered (withQueryLets)
         }
         TypedSpec root = withQueryLets(body);
-        SqlQuery q;
-        if (sharing == null && shareRelations) {
-            // a relation read more than once, written once (SharedRelations; J23)
-            q = sharedLower(root);
-        } else {
-            q = lower(root);
-        }
+        return lowerLean(root);
+    }
+
+    /** {@code root} lowered with shared relations and lean rules: one pipeline for both reads ({@link #lower(List)})
+     *  and store-write row sources ({@link #writtenRows}), so the two cannot drift. */
+    private SqlQuery lowerLean(TypedSpec root) {
+        // a relation read more than once, written once (SharedRelations; J23)
+        SqlQuery q = sharing == null && shareRelations ? sharedLower(root) : lower(root);
         // J-tail: demand-driven subselect column pruning (engine parity —
         // isolated composites enumerate only consumed columns)
         if (scalarRootShape(root)) {
@@ -935,11 +936,11 @@ public final class Lowerer {
         };
     }
 
-    /** The rows a write or a merge writes: {@code source} lowered, each of its columns one of {@code t}'s (the checker
-     *  types them so, by name: WriteChecker). */
+    /** The rows a write or a merge writes: {@code source} lowered with shared relations and lean rules as a read is
+     *  ({@link #lower(List)}), each of its columns one of {@code t}'s (the checker types them so, by name:
+     *  WriteChecker). */
     private SqlQuery writtenRows(TypedSpec source, TypedTableReference t, String op) {
-        SqlQuery lowered = lower(source);
-        SqlQuery rows = namedColumns(OncePerRow.of(SubselectPrune.prune(lowered, true), this::nextAlias));
+        SqlQuery rows = namedColumns(lowerLean(source));
         java.util.Set<String> declared = new java.util.LinkedHashSet<>();
         java.util.Objects.requireNonNull(Type.schemaView(t.info().type()), "a store table's type is a relation")
                 .columns().forEach(c -> declared.add(c.name()));
@@ -960,6 +961,9 @@ public final class Lowerer {
      *  {@code (NAME, ID)} with each value under the other's name). */
     public SqlQuery namedColumns(SqlQuery rows) {
         com.legend.base.RunScope.planning("lower a spec");
+        if (rows instanceof SqlWith w) {
+            return w.with(w.ctes(), namedColumns(w.body()));
+        }
         if (!(rows instanceof SqlSelect s) || !s.projections().isEmpty()) {
             return rows;
         }

@@ -190,6 +190,20 @@ class StoreWritesExecutionTest {
             assertEquals(List.of("7|g|70"), rows(c), name);
             assertThrows(Exception.class, () -> run(c, "SELECT * FROM legend_stage_s"), name);
             assertTrue(!com.legend.testbackend.TestSessions.transactionOpen(c), name);
+            // a relation read twice inside a write or merge is shared (WITH __let0), as a read is (Lowerer.writtenRows)
+            run(c, "DELETE FROM T");
+            String sharedWrite = "{|let s = #>{w::DB.SRC}#->filter(r|$r.AGE >= 20);"
+                    + " $s->join($s->select(~[ID, AGE])->rename(~ID, ~RID)->rename(~AGE, ~RAGE), JoinKind.INNER,"
+                    + " {a, b|$a.ID == $b.RID})->project(~[ID: r|$r.ID, NAME: r|$r.NAME, AGE: r|$r.RAGE])"
+                    + "->write(#>{w::DB.T}#);}";
+            assertEquals(3L, count(backend, c, sharedWrite), name);
+            assertEquals(List.of("2|b|20", "3|c|30", "4|d|40"), rows(c), name);
+            String sharedMerge = "{|let s = #>{w::DB.SRC}#->filter(r|$r.AGE >= 20);"
+                    + " $s->join($s->select(~[ID, AGE])->rename(~ID, ~RID)->rename(~AGE, ~RAGE), JoinKind.INNER,"
+                    + " {a, b|$a.ID == $b.RID})->project(~[ID: r|$r.ID, NAME: r|$r.NAME, AGE: r|$r.RAGE->toOne() + 1])"
+                    + "->merge(#>{w::DB.T}#, ~[ID]);}";
+            assertEquals(3L, count(backend, c, sharedMerge), name);
+            assertEquals(List.of("2|b|21", "3|c|31", "4|d|41"), rows(c), name);
         }
     }
 
