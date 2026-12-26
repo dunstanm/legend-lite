@@ -58,7 +58,10 @@ class FallbackLedgerTest {
             Map.entry("ImplicitInheritance.java", 1),
             // 2026-12-24, a filter through joins reads the table its joins end at: a view's filter refused by the
             // table its joins end at takes no empty answer now (4 -> 3)
-            Map.entry("JoinChainEmission.java", 3),
+            // 2026-12-25, the single walk of a relational set (PR #628): the build's two steps that emitted a
+            // structural line's and an Otherwise's chain are the walk's (SetWalk.structural, otherwise), and the
+            // class an Otherwise is written under is looked up there once, no longer here as well (3 -> 2)
+            Map.entry("JoinChainEmission.java", 2),
             // 2026-12-20, legend-engine's checks on its edition, the M2M property rule (M2mTypings): a set's class the
             // model lacks is refused by its name elsewhere, so there is nothing to type beneath it -- the miss the
             // expansion's walk takes as its answer; and a ModelJoin's association the model lacks, refused by its name
@@ -66,7 +69,10 @@ class FallbackLedgerTest {
             // of a relation-function set's properties, moved from the type-checker into the normalizer: refused by
             // its name elsewhere, nothing to type beneath it)
             Map.entry("M2mTypings.java", 3),
-            Map.entry("MappingNormalizer.java", 9),
+            // 2026-12-25, the single walk of a relational set (PR #628): the build's embedded and inline
+            // materializers are the walk's line step (SetWalk.embedded, inline), which refuses a class the model
+            // lacks where they took the miss behind a guard (9 -> 7)
+            Map.entry("MappingNormalizer.java", 7),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
@@ -84,10 +90,20 @@ class FallbackLedgerTest {
             // association line's chain from its source set's table (associationChainsFromTheirTables) walks the
             // mapping's association mappings, and an association the model lacks is refused by its name where the
             // model is built, so there is no line to walk beneath it (6 -> 7)
-            Map.entry("MappingReferences.java", 7),
+            // 2026-12-25, the single walk of a relational set (PR #628): the record's walk of a relational set moved
+            // out of this file into SetWalk, which the expansion runs too, and the record's copies of a Pure set's
+            // and a Relation set's walks went (the expansion's functions decide for both). Three of its sites moved
+            // with the walk to SetWalk.java's row below, two went with the copies (7 -> 2)
+            Map.entry("MappingReferences.java", 2),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),
+            // 2026-12-25, the single walk of a relational set (PR #628): no new empty answer. The three sites the
+            // record's walk held in MappingReferences.java, moved here with it: a direct ~filter the database lacks
+            // (refused by its name just after), and the class a line or an Inline splice is written under, which
+            // the model lacks (refused by its name elsewhere, so there is nothing to walk beneath it). The package's
+            // total went from 40 to 35
+            Map.entry("SetWalk.java", 3),
             Map.entry("StoreSubstitutionRewrite.java", 1),
             Map.entry("UnionSynthesis.java", 4),
             Map.entry("ViewRelation.java", 5)));
