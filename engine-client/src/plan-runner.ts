@@ -216,6 +216,8 @@ interface Sql {
   /** The payloads its slots bind, by digest (the JSON pass): the plan's own data. */
   readonly content?: Readonly<Record<string, string>>;
   readonly sites?: readonly Site[];
+  /** Where a session that nothing set up answers it the same: the settings a request gives beside it, by name. */
+  readonly alone?: Readonly<Record<string, string>>;
 }
 
 /** The execution plan's format this runner reads (core/.../executionplan/PlanJson.java VERSION): 18 since 2026-10-29
@@ -324,7 +326,8 @@ interface Sql {
 // file the database reads where it is: nothing is sent for it where the plan is sent whole (wholePlan), and a DuckDB, which
 // reads none, refuses one by name
 // 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (raised.ts)
-const PLAN_VERSION = 69;
+// 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may go alone (`alone`: wholePlan)
+const PLAN_VERSION = 70;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
@@ -799,20 +802,22 @@ interface PlanConnection { readonly name: string; readonly specification: unknow
 /** A statement of a plan sent whole, and what a raise of its own means. */
 export interface WholeStatement { readonly sql: PlannedSql; readonly sites: readonly Site[] }
 
-/** A plan to be sent whole: the connection it runs on, its statements in order, the files they have the database read where
- *  they are, and the columns the last one answers. */
+/** A plan to be sent whole: the connection it runs on, its statements in order, the settings its request gives beside one
+ *  that goes alone, the files they have the database read where they are, and the columns the last one answers. */
 export interface WholePlan {
   readonly connection: PlanConnection;
   readonly statements: readonly WholeStatement[];
+  readonly settings: Readonly<Record<string, string>> | undefined;
   readonly files: readonly FileAtAddress[];
   readonly columns: readonly Column[];
 }
 
 /**
  * A PLAN AS ONE REQUEST, a query's or a deployment's command's, for a database asked over HTTPS, whose session is one
- * request's (Snowflake's): its target's session statements, then its steps' in order, the last one's rows its answer.
- * Refused by name, before anything is sent, where it cannot go so: a file whose bytes its runner would send, a value bound,
- * columns that only the data names, or a transaction its runner would open.
+ * request's (Snowflake's): its target's session statements, then its steps' in order, the last one's rows its answer; or its
+ * one statement alone, where the plan says that it asks nothing of its session. Refused by name, before anything is sent,
+ * where it cannot go so: a file whose bytes its runner would send, a value bound, columns that only the data names, or a
+ * transaction its runner would open.
  */
 export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   const { root, parameters } = read(plan);
@@ -829,7 +834,9 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   }
   const target = checkTarget(last.sql, { databaseType, run: async () => [] }, {});
   if (target.transaction !== undefined && target.transaction !== null) throw new PlanRefusal('a plan whose runner opens its transaction is not sent whole');
-  const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = required(target.session, "its target's session").map((text) => ({ text }));
+  const settings = steps.length === 1 ? last.sql.alone : undefined;
+  const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = settings ? []
+    : required(target.session, "its target's session").map((text) => ({ text }));
   const files: FileAtAddress[] = [];
   for (const step of steps) {
     const its = isLoad(step) ? step.target : stepSql(step).target;
@@ -846,7 +853,7 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
     statements.push({ text: sql.statement, ...(sql.sites && { sites: sql.sites }) });
   }
   const { connection } = target.database as { readonly connection: PlanConnection };
-  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), files, columns: last.columns };
+  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), settings, files, columns: last.columns };
 }
 
 /** The statements of a load sent with the rest of its plan: a file its database reads where it is sends none. */
