@@ -303,9 +303,11 @@ try {
     await one.click(trades, { kind: 'clickSort', column: 'PNL', first: 'desc', chained: false });
     await one.until(() => stand.asked.includes('POST a statement'), 'asked');
     stand.held = false;
-    await one.click(trades, { kind: 'clickSort', column: 'PRICE', first: 'desc', chained: false });
+    await one.click(trades, { kind: 'clickSort', column: 'PRICE', first: 'asc', chained: false });
     await one.until(() => stand.asked.includes('POST cancel'), 'stopped');
     said.check('a query that the grid has moved on from is stopped', true);
+    // the one it moved on to is answered while its token is still good
+    await one.first(trades, ['ID'], ['T1000', 'T1001', 'T1002']);
 
     // ESCAPE closes the window that asks for a token, and not the one beneath it
     stand.tokens.clear();
