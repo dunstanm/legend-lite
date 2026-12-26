@@ -81,7 +81,7 @@ final class ServiceChecks {
             return;
         }
         for (Protocol.PPostValidation v : validations) {
-            v.parameters().forEach(p -> specs.program(() -> specs.typeQueryBody(p)));
+            v.parameters().forEach(p -> specs.program(() -> specs.typeWritten(p, java.util.Map.of())));
             v.assertions().forEach(a -> specs.program(() -> parameterTypes(a.assertion(), specs)));
         }
         if (query == null) {

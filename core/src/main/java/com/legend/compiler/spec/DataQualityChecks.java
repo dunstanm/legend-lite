@@ -71,7 +71,7 @@ final class DataQualityChecks {
                 && rule.validationTree().constraints().stream().noneMatch(declared::contains)) {
             throw refused(CompileKind.DATA_QUALITY_TREE_EMPTY);
         }
-        specs.program(() -> specs.typeQueryBody(rule.fetched()));
+        specs.program(() -> specs.typeWritten(rule.fetched(), Map.of()));
         specs.program(() -> {
             for (String name : rule.validationTree().constraints()) {
                 if (!declared.contains(name)) {
@@ -322,7 +322,7 @@ final class DataQualityChecks {
     /** What {@code lambda} gives, its parameters in {@code given} of those types; null as for {@link #relationOf}. */
     private static @Nullable ExprType typeOf(LambdaFunction lambda, Map<String, ExprType> given, SpecCompiler specs) {
         List<ExprType> answer = new ArrayList<>();
-        specs.program(() -> answer.add(specs.typeQueryBody(lambda, given).getLast().info()));
+        specs.program(() -> answer.add(specs.typeWritten(lambda, given).getLast().info()));
         return answer.isEmpty() ? null : answer.get(0);
     }
 

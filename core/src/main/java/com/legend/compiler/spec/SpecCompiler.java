@@ -594,8 +594,7 @@ public final class SpecCompiler {
         });
         // the rules only one upstream compiler holds, where this edition holds them (MappingChecks.upstreamRules, the
         // same answer as the mapping checks'): legend-engine's own on its edition and lite's
-        boolean engineOnlyToo = mappings.upstreamRules()
-                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        boolean engineOnlyToo = legendEnginesRulesToo();
         // and legend-pure's own on its edition and lite's
         boolean pureOnlyToo = mappings.upstreamRules()
                 != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_ENGINES;
@@ -783,6 +782,12 @@ public final class SpecCompiler {
      *  types every function, and counts a kind upstream raises when the expression runs ({@link #counts}). */
     private boolean everyFunction() {
         return mappingChecks() == com.legend.compiler.spec.edition.EditionRules.MappingChecks.STRUCTURE_AND_TYPES;
+    }
+
+    /** Whether the edition holds the rules only legend-engine's compiler has: its own, and lite's. */
+    private boolean legendEnginesRulesToo() {
+        return mappingChecks().upstreamRules()
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
     }
 
     /** The edition's mapping checks, of its rules: this compiler's one read of them. */
@@ -993,8 +998,8 @@ public final class SpecCompiler {
             // one of any other number of parameters is refused where the model is made
             if (barrier != null && barrier.parameters().size() == 1) {
                 refusalOf(ingest.qualifiedName() + ".barrier", failures, true, () -> IngestBarriers.answers(
-                        ingest.qualifiedName(), typeQueryBody(
-                                com.legend.protocol.spec.IngestBarrier.typed(barrier))));
+                        ingest.qualifiedName(), typeWritten(com.legend.protocol.spec.IngestBarrier.typed(barrier),
+                                java.util.Map.of())));
             }
         }));
     }
@@ -1004,6 +1009,25 @@ public final class SpecCompiler {
      *  lite's the marker its planner refuses. */
     public List<TypedSpec> typeQueryBodyMarked(ValueSpecification query) {
         return typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(query));
+    }
+
+    /** {@link #typeQueryBody(ValueSpecification, java.util.Map)} of code a person wrote in an element, which becomes a
+     *  query's when it is run, held here to all that a function's body is ({@link #checkEveryBody}): each comparison
+     *  across types refused where the edition refuses one in a query, and the two rules legend-engine has of a typed body,
+     *  where the edition holds them. */
+    List<TypedSpec> typeWritten(ValueSpecification code,
+            java.util.Map<String, com.legend.compiler.element.type.ExprType> given) {
+        List<TypedSpec> body = typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(code, given));
+        int held = BodyScan.scan(body);
+        if (legendEnginesRulesToo()) {
+            if ((held & BodyScan.QUANTIFIED) != 0) {
+                RelationQuantifierChecks.check(body, this);
+            }
+            if ((held & BodyScan.CLASS_READ) != 0) {
+                new MilestonedEndChecks(this).check(body);
+            }
+        }
+        return body;
     }
 
     /**

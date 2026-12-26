@@ -31,7 +31,7 @@ final class MappingTestChecks {
     private static void query(LegacyMappingDefinition md, com.legend.protocol.spec.ValueSpecification query,
             SpecCompiler specs) {
         try {
-            specs.typeQueryBody(query);
+            specs.typeWritten(query, java.util.Map.of());
         } catch (LegendCompileException e) {
             throw e.element() != null ? e : ModelException.attributed(e, md.qualifiedName());
         }
