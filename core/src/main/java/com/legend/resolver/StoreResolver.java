@@ -3649,7 +3649,8 @@ public final class StoreResolver {
         Function<TypedLambda, TypedLambda> sub = fn -> substitution(cs, rows, assocs, assocEnds, existsSubs,
                 aggReads, inQueryReads, false, fresh, fn, rowContext).rewriteLambda(fn);
         if (tree != null) {   // 4a. GRAPH terminal (H4a snapshot envelope)
-            GraphValues ofRow = values == null || !(top instanceof TypedProject columns) ? new GraphValues(tree, null)
+            GraphValues ofRow = values == null ? new GraphValues(tree, null)
+                    : !(top instanceof TypedProject columns) ? new GraphValues(tree, values.rules())
                     : values.of(columns).with(f -> (TypedLambda) Questions.placed(sub.apply(f)));
             // the node's class is the extent's, its multiplicity the serialized chain's own (serializedChain)
             return graphOf(cs, pipeline, m, fresh, ofRow.tree(), context, written == null ? null

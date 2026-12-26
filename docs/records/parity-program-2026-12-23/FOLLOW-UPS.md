@@ -101,9 +101,16 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the
   class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date. A list read through
   a join (`tags: @J | G.TAG`) writes a row whose column is empty as `null` (`["x",null]`); legend-engine leaves it out.
+- `joinStrings`, `and()` and `or()` of an empty list are Pure's `""`, true and false in a fetch over a class mapped in Pure, and null
+  in a column, over the class of the tables too.
 - Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
   `~filter` may leave it out; two lists of objects put together and then fetched; a list sorted and then cut or mapped, the
   second in words that name no feature.
+- Refused, over the class of the tables too: a fetch of what a step leads to whose tree goes on through a join
+  (`S.all().ws->graphFetch(#{W{lab,zs{zz}}}#)`), so a line of two steps (`ws: $src.next.ws`) whose objects are fetched with such a list.
+- Refused, and step 4's, with the checked fetches: a checked fetch of the object itself (`view: $src`), or of an embedded one, whose
+  class has constraints, and of a list of one (`views: $src`) with constraints below it. legend-engine reports them, the path of a list's with
+  its index, 0. The place is `GraphEmission.ofTheRow`; `CheckedDefectsToLists.prefixed` writes no index but a path's last.
 - A computed property of a class over tables that gives a list (`$this.tags->map(…)`): refused; with `first()`, `sort()` or
   `distinct()` an internal error; `$this.pets.pn` a raw database error. Over a class mapped in Pure the same lines answer.
 
@@ -113,6 +120,12 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   worked out of the row (`$x.prices($x.day->adjust(…)).amount`): refused by name; `main` reads every version, or fails
   inside. The step should join where the object and the row are both at hand. For the second,
   `TemporalFrame.outerColumnDate` with a left row and a chain of one is the start.
+- A dated step from every version of an object, as a column (`$x.wsAllVersions.zs.zz`): refused, over the class of the tables too; a graph
+  fetch answers it, at the owner's date.
+- A dated property read where no date is in force, because its owner's class keeps none (`$x.undated.ws`): refused over tables, as
+  legend-engine asks for a date; every version through a mapping, as on `main`.
+- A class with one kind of date (business) made of one with the other (processing): refused where the date asked for would have to be the
+  source's; a date the query states itself (`$x.ws(%2020-06-01)`) reads the source's versions by it, as on `main`.
 - `S.all()->map(x|$x.prices($x.day))`; a further step at the object's own date, under a root with no dates
   (`$s.vs(%2021-06-01).now` of f above; legend-engine answers it); a dated list behind the row's own filtered object:
   refused.

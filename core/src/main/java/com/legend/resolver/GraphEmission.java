@@ -268,6 +268,20 @@ final class GraphEmission {
         return value.body().get(0) instanceof TypedVariable v && v.name().equals(value.parameters().get(0));
     }
 
+    /** {@code node}, written {@code in} the object whose row its own is: a list of the one where its property is
+     *  declared one. */
+    private static TypedSerializeGraph.Child ofTheRow(TypedGraphTree node, TypedSerializeGraph in) {
+        boolean many = java.util.Objects.requireNonNull(node.value()).functionType().result().multiplicity().isMany();
+        // a broken rule's path holds the index of each list on its way: one of the row's own object gives none
+        if (node.rules() != null && !node.rules().isEmpty() || many && hasChecks(in)) {
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a checked graph fetch of '" + node.property()
+                    + "', an object of its owner's own row, with constraints to check, is not supported yet");
+        }
+        return new TypedSerializeGraph.Child(node.property(), new TypedSerializeGraph(in.source(), in.rowVar(),
+                in.leaves(), in.nested(), many, false, in.classFqn(), in.info(), true, in.subTypePatches(),
+                null, false, in.checkedConstraints(), false, false, null, false), node.defectsOnly());
+    }
+
     private static TypedSerializeGraph.Child answered(TypedGraphTree node, TypedSerializeGraph.Child child) {
         return node.defectsOnly() ? new TypedSerializeGraph.Child(child.property(), child.node(), true) : child;
     }
@@ -291,12 +305,8 @@ final class GraphEmission {
         for (TypedGraphTree node : tree) {
             if (node.value() != null) {
                 if (ownObject(node.value())) {
-                    TypedSerializeGraph in = buildGraphNode0(cs, row, slotPrefixes, stripped, rowVar, node.children(),
-                            context, false, ExprType.one(rowType), Written.of(node));
-                    children.add(answered(node, new TypedSerializeGraph.Child(node.property(),
-                            new TypedSerializeGraph(in.source(), in.rowVar(), in.leaves(), in.nested(), false, false,
-                                    in.classFqn(), in.info(), true, in.subTypePatches(), null, false,
-                                    in.checkedConstraints(), false, false, null, false))));
+                    children.add(ofTheRow(node, buildGraphNode0(cs, row, slotPrefixes, stripped, rowVar,
+                            node.children(), context, false, ExprType.one(rowType), Written.of(node))));
                 } else {
                     held(node, leaves, children);
                 }
@@ -3318,7 +3328,7 @@ final class GraphEmission {
                 : g.leaves();
         return new TypedSerializeGraph(g.source(), g.rowVar(), leaves,
                 g.nested().stream().map(ch -> new TypedSerializeGraph.Child(
-                        ch.property(), withTypeKey(ch.node(), c, plusCallee)))
+                        ch.property(), withTypeKey(ch.node(), c, plusCallee), ch.defectsOnly()))
                         .toList(),
                 g.arrayWrap(), g.bareValue(), g.classFqn(), g.info(),
                 g.inlineChild(),

@@ -391,4 +391,7 @@ WorkedAnswersTest#answers[#1579]	measured 2026-12-26 (a new test): mapped-fetche
 WorkedAnswersTest#answers[#1580]	measured 2026-12-26 (a new test): mapped-fetched: K/l3 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L3.all()->graphFetchChecked(#{t::L3{id}
 WorkedAnswersTest#answers[#1581]	measured 2026-12-26 (a new test): mapped-fetched: K/l4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L4.all()->graphFetchChecked(#{t::L4{id}
 WorkedAnswersTest#answers[#1582]	measured 2026-12-26 (a new test): mapped-fetched: K/l5 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L5.all()->graphFetchChecked(#{t::L5{id}
+WorkedAnswersTest#answers[#1623]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_an_object_of_the_row answers !! DialectCapability: nested checked defects reached a diale
+WorkedAnswersTest#answers[#1624]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_what_only_a_rule_reads answers !! DialectCapability: nested checked defects reached a dia
+WorkedAnswersTest#answers[#1632]	measured 2026-12-26 (a new test): mapped-fetched: P/a_rule_at_its_object_s_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

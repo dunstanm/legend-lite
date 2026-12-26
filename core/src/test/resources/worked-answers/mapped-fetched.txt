@@ -105,8 +105,8 @@ t::DV.all(%2020-06-01)->graphFetch(#{t::DV{id,wAllVersions{lab}}}#)->serialize(#
 @@q D dv_self_passed t::RT
 t::DV.all(%2020-06-01)->graphFetch(#{t::DV{id,self{id,w{lab}}}}#)->serialize(#{t::DV{id,self{id,w{lab}}}}#)
 @@a
-[{"id":1,"self(%2020-06-01)":{"id":1,"w":[{"lab":"w-old"},{"lab":"w-new"}]}}]
-[{"id":3,"self(%2020-06-01)":{"id":3,"w":[{"lab":"w-old"},{"lab":"w-new"}]}}]
+[{"id":1,"self(%2020-06-01)":[{"id":1,"w(%2020-06-01)":[{"lab":"w-old"}]}]}]
+[{"id":3,"self(%2020-06-01)":[{"id":3,"w(%2020-06-01)":[{"lab":"w-old"}]}]}]
 @@q D dv_versions t::RT
 t::DV.allVersions()->graphFetch(#{t::DV{id,txt}}#)->serialize(#{t::DV{id,txt}}#)
 @@a
@@ -900,3 +900,174 @@ t::W.all()->graphFetch(#{t::W{id,there}}#)->serialize(#{t::W{id,there}}#)
 t::W.all()->graphFetch(#{t::W{id,text}}#)->serialize(#{t::W{id,text}}#)
 @@a
 !! NotImplementedException: a value a fetched object holds, worked out of its list 'names' and of a value of its own, is not supported yet
+@@seed O
+S|1|x1
+S|2|x2
+N|1|5
+N|1|6
+N|2|7
+@@model O
+###Pure
+Class t::S { k: Integer[1]; e: t::SE[0..1]; ns: t::SN[*]; }
+Class t::SE { x: String[1]; }
+Class t::SN { n: Integer[1]; }
+Class t::T { k: Integer[1]; es: t::E[*]; e: t::E[0..1]; all: t::Own[*]; one: t::Own[0..1]; }
+Class t::E { x: String[1]; }
+Class t::Own { k: Integer[1]; ns: t::N[*]; es: t::E[*]; }
+Class t::N [ few: $this.n < 7 ] { n: Integer[1]; }
+Class t::Free { k: Integer[1]; }
+Class t::Read [ sum: $this.one.ns.n->sum() < 100 ] { k: Integer[1]; one: t::Own[0..1]; }
+Class t::Low [ low: $this.k < 2 ] { k: Integer[1]; }
+Class t::Ruled { k: Integer[1]; own: t::Low[0..1]; }
+###Relational
+Database t::DB
+(
+  Table S (K INTEGER PRIMARY KEY, X VARCHAR(20))
+  Table N (SK INTEGER, N INTEGER)
+  Join SN (S.K = N.SK)
+)
+###Mapping
+Mapping t::M
+(
+  *t::S: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, e ( x: [t::DB]S.X ), ns: [t::DB]@SN }
+  *t::SN: Relational { ~mainTable [t::DB]N n: [t::DB]N.N }
+  *t::T: Pure { ~src t::S k: $src.k, es: $src.e, e: $src.e, all: $src, one: $src }
+  *t::E: Pure { ~src t::SE x: $src.x }
+  *t::Own: Pure { ~src t::S k: $src.k, ns: $src.ns, es: $src.e }
+  *t::N: Pure { ~src t::SN n: $src.n }
+  *t::Free: Pure { ~src t::S k: $src.k }
+  *t::Read: Pure { ~src t::S k: $src.k, one: $src }
+  *t::Low: Pure { ~src t::S k: $src.k }
+  *t::Ruled: Pure { ~src t::S k: $src.k, own: $src }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q O objects_of_the_row_in_lists t::RT
+t::T.all()->graphFetch(#{t::T{k,es{x},e{x},all{k,es{x}},one{k}}}#)->serialize(#{t::T{k,es{x},e{x},all{k,es{x}},one{k}}}#)
+@@a
+[{"k":1,"es":[{"x":"x1"}],"e":{"x":"x1"},"all":[{"k":1,"es":[{"x":"x1"}]}],"one":{"k":1}}]
+[{"k":2,"es":[{"x":"x2"}],"e":{"x":"x2"},"all":[{"k":2,"es":[{"x":"x2"}]}],"one":{"k":2}}]
+@@q O objects_of_the_row_and_their_types t::RT
+t::T.all()->graphFetch(#{t::T{k,es{x},one{k}}}#)->serialize(#{t::T{k,es{x},one{k}}}#, ^meta::pure::graphFetch::execution::AlloySerializationConfig(typeKeyName='@type', includeType=true, includeEnumType=false, removePropertiesWithNullValues=false, removePropertiesWithEmptySets=false, fullyQualifiedTypePath=false, includeObjectReference=false))
+@@a
+[{"@type":"T","k":1,"es":[{"@type":"E","x":"x1"}],"one":{"@type":"Own","k":1}}]
+[{"@type":"T","k":2,"es":[{"@type":"E","x":"x2"}],"one":{"@type":"Own","k":2}}]
+@@q O checked_with_no_rules t::RT
+t::Free.all()->graphFetchChecked(#{t::Free{k}}#)->serialize(#{t::Free{k}}#)
+@@a
+[{"defects":[],"value":{"k":1}}]
+[{"defects":[],"value":{"k":2}}]
+@@q O a_rule_below_an_object_of_the_row t::RT
+t::T.all()->graphFetchChecked(#{t::T{k,one{k,ns{n}}}}#)->serialize(#{t::T{k,one{k,ns{n}}}}#)
+@@a
+[{"defects":[],"value":{"k":1,"one":{"k":1,"ns":[{"n":5},{"n":6}]}}}]
+[{"defects":[{"id":"few","externalId":null,"message":"Constraint :[few] violated in the Class N","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath":"t::N","path":[{"propertyName":"one","index":null},{"propertyName":"ns","index":0}]}],"value":{"k":2,"one":{"k":2,"ns":[{"n":7}]}}}]
+@@q O a_rule_below_what_only_a_rule_reads t::RT
+t::Read.all()->graphFetchChecked(#{t::Read{k}}#)->serialize(#{t::Read{k}}#)
+@@a
+[{"defects":[],"value":{"k":1}}]
+[{"defects":[{"id":"few","externalId":null,"message":"Constraint :[few] violated in the Class N","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath":"t::N","path":[{"propertyName":"one","index":null},{"propertyName":"ns","index":0}]}],"value":{"k":2}}]
+@@q O a_rule_of_an_object_of_the_row t::RT
+t::Ruled.all()->graphFetchChecked(#{t::Ruled{k,own{k}}}#)->serialize(#{t::Ruled{k,own{k}}}#)
+@@a
+!! NotImplementedException: a checked graph fetch of 'own', an object of its owner's own row, with constraints to check, is not supported yet
+@@q O a_rule_below_a_list_of_the_row t::RT
+t::T.all()->graphFetchChecked(#{t::T{k,all{k,ns{n}}}}#)->serialize(#{t::T{k,all{k,ns{n}}}}#)
+@@a
+!! NotImplementedException: a checked graph fetch of 'all', an object of its owner's own row, with constraints to check, is not supported yet
+@@seed P
+V|1|7|1|2020-01-01|2021-01-01
+V|1|7|1|2021-01-01|9999-12-31
+V|2|8|2|2020-01-01|9999-12-31
+W|7|w-old|5|2020-01-01|2021-01-01
+W|7|w-new|5|2021-01-01|9999-12-31
+W|8|w8|5|2020-01-01|9999-12-31
+Z|5|z-old|2020-01-01|2021-01-01
+Z|5|z-new|2021-01-01|9999-12-31
+U|1|7
+U|2|8
+@@model P
+###Pure
+Class <<temporal.businesstemporal>> t::SV { id: Integer[1]; w: t::SW[*]; u: t::SU[0..1]; }
+Class <<temporal.businesstemporal>> t::SW { lab: String[1]; z: t::SZ[*]; }
+Class <<temporal.businesstemporal>> t::SZ { zz: String[1]; }
+Class t::SU { id: Integer[1]; w: t::SW[*]; }
+Class <<temporal.businesstemporal>> t::V [ one: $this.w->size() == 1 ] { id: Integer[1]; w: t::W[*]; self: t::Own[*]; far: t::W[*]; some: t::W[*]; cut: t::W[*]; }
+Class <<temporal.businesstemporal>> t::Own { id: Integer[1]; w: t::W[*]; }
+Class <<temporal.businesstemporal>> t::W { lab: String[1]; z: t::Z[*]; }
+Class <<temporal.businesstemporal>> t::Z { zz: String[1]; }
+Class <<temporal.businesstemporal>> t::X { id: Integer[1]; n: Integer[1]; labs: String[*]; }
+###Relational
+Database t::DB
+(
+  Table V ( milestoning( business(BUS_FROM = D_FROM, BUS_THRU = D_THRU) ) ID INTEGER PRIMARY KEY, WID INTEGER, UID INTEGER, D_FROM DATE PRIMARY KEY, D_THRU DATE )
+  Table W ( milestoning( business(BUS_FROM = D_FROM, BUS_THRU = D_THRU) ) ID INTEGER PRIMARY KEY, LAB VARCHAR(20), ZID INTEGER, D_FROM DATE PRIMARY KEY, D_THRU DATE )
+  Table Z ( milestoning( business(BUS_FROM = D_FROM, BUS_THRU = D_THRU) ) ID INTEGER PRIMARY KEY, ZZ VARCHAR(20), D_FROM DATE PRIMARY KEY, D_THRU DATE )
+  Table U ( ID INTEGER PRIMARY KEY, WID INTEGER )
+  Join VW (V.WID = W.ID)
+  Join WZ (W.ZID = Z.ID)
+  Join VU (V.UID = U.ID)
+  Join UW (U.WID = W.ID)
+)
+###Mapping
+Mapping t::M
+(
+  *t::SV: Relational { ~mainTable [t::DB]V id: [t::DB]V.ID, w: [t::DB]@VW, u: [t::DB]@VU }
+  *t::SW: Relational { ~mainTable [t::DB]W lab: [t::DB]W.LAB, z: [t::DB]@WZ }
+  *t::SZ: Relational { ~mainTable [t::DB]Z zz: [t::DB]Z.ZZ }
+  *t::SU: Relational { ~mainTable [t::DB]U id: [t::DB]U.ID, w: [t::DB]@UW }
+  *t::V: Pure { ~src t::SV id: $src.id, wAllVersions[w]: $src.wAllVersions, selfAllVersions[own]: $src, farAllVersions[w]: $src.u.wAllVersions, someAllVersions[w]: $src.wAllVersions->filter(w|$w.lab != 'q'), cutAllVersions[w]: $src.wAllVersions->first() }
+  *t::Own[own]: Pure { ~src t::SV id: $src.id, wAllVersions[w]: $src.wAllVersions }
+  *t::W[w]: Pure { ~src t::SW lab: $src.lab, zAllVersions[z]: $src.zAllVersions }
+  *t::Z[z]: Pure { ~src t::SZ zz: $src.zz }
+)
+Mapping t::MX
+(
+  *t::X: Pure { ~src t::V id: $src.id, n: $src.w->size(), labs: $src.w.lab }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+Runtime t::RX { mappings: [ t::MX ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ m: #{ ModelChainConnection { mappings: [ t::M ]; } }# ] ]; }
+@@q P dates_behind_the_object_itself t::RT
+t::V.all(%2020-06-01)->graphFetch(#{t::V{id,self{id,w{lab,z{zz}}}}}#)->serialize(#{t::V{id,self{id,w{lab,z{zz}}}}}#)
+@@a
+[{"id":1,"self(%2020-06-01)":[{"id":1,"w(%2020-06-01)":[{"lab":"w-old","z(%2020-06-01)":[{"zz":"z-old"}]}]}]}]
+[{"id":2,"self(%2020-06-01)":[{"id":2,"w(%2020-06-01)":[{"lab":"w8","z(%2020-06-01)":[{"zz":"z-old"}]}]}]}]
+@@q P dates_behind_two_steps t::RT
+t::V.all(%2020-06-01)->graphFetch(#{t::V{id,far{lab,z{zz}}}}#)->serialize(#{t::V{id,far{lab,z{zz}}}}#)
+@@a
+[{"id":1,"far(%2020-06-01)":[{"lab":"w-old","z(%2020-06-01)":[{"zz":"z-old"}]}]}]
+[{"id":2,"far(%2020-06-01)":[{"lab":"w8","z(%2020-06-01)":[{"zz":"z-old"}]}]}]
+@@q P dates_behind_a_filter t::RT
+t::V.all(%2020-06-01)->graphFetch(#{t::V{id,some{lab,z{zz}}}}#)->serialize(#{t::V{id,some{lab,z{zz}}}}#)
+@@a
+[{"id":1,"some(%2020-06-01)":[{"lab":"w-old","z(%2020-06-01)":[{"zz":"z-old"}]}]}]
+[{"id":2,"some(%2020-06-01)":[{"lab":"w8","z(%2020-06-01)":[{"zz":"z-old"}]}]}]
+@@q P dates_behind_each_as_rows t::RT
+t::V.all(%2020-06-01)->project(~[id: x|$x.id, self: x|$x.self.w.lab, far: x|$x.far.lab, some: x|$x.some.z.zz])
+@@a
+[1, w-old, w-old, z-old]
+[2, w8, w8, z-old]
+@@q P a_cut_of_every_version t::RT
+t::V.all(%2020-06-01)->graphFetch(#{t::V{id,cut{lab}}}#)->serialize(#{t::V{id,cut{lab}}}#)
+@@a
+!! NotImplementedException: property 'cut' of 't::V' is not supported: its transform in 't::M' reads some of an object's versions at one date
+@@q P a_rule_at_its_object_s_date t::RT
+t::V.all(%2020-06-01)->graphFetchChecked(#{t::V{id}}#)->serialize(#{t::V{id}}#)
+@@a
+[{"defects":[],"value":{"id":1}}]
+[{"defects":[],"value":{"id":2}}]
+@@q P values_through_two_mappings t::RX
+t::X.all(%2020-06-01)->graphFetch(#{t::X{id,n,labs}}#)->serialize(#{t::X{id,n,labs}}#)
+@@a
+[{"id":1,"n":1,"labs":["w-old"]}]
+[{"id":2,"n":1,"labs":["w8"]}]
+@@q P objects_through_two_mappings t::RX
+t::X.all(%2021-06-01)
+@@a
+[{"id":1,"n":1,"labs":["w-new"]}]
+[{"id":2,"n":1,"labs":["w8"]}]
