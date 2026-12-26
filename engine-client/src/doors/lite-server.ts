@@ -15,6 +15,7 @@ import { parseExact } from '../exact-json.ts';
 import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
 import { toRawTable } from '../duckdb.ts';
+import { decimalsAsText } from '../values.ts';
 import type { FileLink } from './snowflake.ts';
 
 /** What `deployment/run` answers: the command's rows, then each command that followed: its rows, or why it failed, by the
@@ -146,7 +147,7 @@ export class LiteServer implements LiteEngine {
       throw new Error(`the server's query/run answer says ${ending.rows} rows and holds ${raw.rowCount}`);
     }
     const rows = Array.from({ length: raw.rowCount }, (_, r) => raw.columns.map((c) => c.values[r]));
-    return { shape: shape as LiteAnswer['shape'], columns, rows };
+    return { shape: shape as LiteAnswer['shape'], columns, rows: decimalsAsText(columns, rows) };
   }
 }
 

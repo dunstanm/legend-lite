@@ -355,6 +355,23 @@
    "driver": [["1", "12.5", "13.625"]]
   },
   {
+   "name": "a Decimal with no digits after its point, beside a whole number",
+   "query": "{d: Decimal[1]|#TDS\n  n:Integer\n  9007199254740992\n  1\n#->groupBy(~[], ~[total: r|$r.n : y|$y->sum()])->extend(~[d: r|$d, seven: r|7D])->select(~[d, seven, total])}",
+   "params": {"d": ["Decimal", "100"]},
+   "shape": "RELATION",
+   "columns": [["d", "Decimal"], ["seven", "Decimal"], ["total", "Integer"]],
+   "rows": [
+    ["100", "7", "9007199254740993"]
+   ],
+   "arrow": [["100.000000000000000000", "7", "9007199254740993"]],
+   "snowflake": [{
+    "rowType": [{"name": "d", "type": "fixed", "scale": 0}, {"name": "seven", "type": "fixed", "scale": 0}, {"name": "total", "type": "fixed", "scale": 0}],
+    "data": [
+     ["100", "7", "9007199254740993"]
+    ]
+   }]
+  },
+  {
    "name": "a Decimal below one that it is handed, written as text",
    "query": "{tenth: Decimal[1], cents: Decimal[1], zero: Decimal[1]|#TDS\n  id:Integer\n  1\n#->extend(~[tenth: r|$tenth->toString(), cents: r|$cents->toString(), zero: r|$zero->toString()])}",
    "params": {"tenth": ["Decimal", "0.10"], "cents": ["Decimal", "-0.05"], "zero": ["Decimal", "0.00"]},

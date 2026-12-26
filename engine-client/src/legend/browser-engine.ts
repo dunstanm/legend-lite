@@ -14,6 +14,7 @@ import type { ParameterValue } from '../requests.ts';
 import { LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QuerySource } from '../planner-sources.ts';
 import type { QueryColumn } from '../relation-type.ts';
+import { decimalsAsText } from '../values.ts';
 // a run's parameter value, as an app hands it to lite's engine (the apps reach the run side through the doors alone)
 export type { ParameterValue } from '../requests.ts';
 
@@ -134,7 +135,8 @@ export async function queryRunOn(engine: Pick<QueryEngine, 'run' | 'alone'>, dat
     run: async (statement, values, sites) => rowsOf(await engine.run(statement, 0, signal, values, sites)),
   }, { parameters: params }));
   // each column its name and its Pure type, as the server's answer states it (result.TypedRowsWriter)
-  return { shape, columns: (answered?.columns ?? []).map((c) => ({ name: c.name, type: c.type })), rows: answered?.rows ?? [] };
+  const columns = (answered?.columns ?? []).map((c) => ({ name: c.name, type: c.type }));
+  return { shape, columns, rows: decimalsAsText(columns, answered?.rows ?? []) };
 }
 
 /** A raw result's rows, each its cells in its columns' order. */

@@ -88,6 +88,24 @@ export function asDecimal(v: unknown): { unscaled: bigint; scale: number } | nul
   return { unscaled: m[1] === '-' ? -unscaled : unscaled, scale: frac.length };
 }
 
+/** Which of two numeric cells comes first, by all their digits: below zero where `a` does. */
+export function byNumber(a: unknown, b: unknown): number {
+  const x = asDecimal(a);
+  const y = asDecimal(b);
+  // a float that is written with an exponent, or is no number
+  if (x === null || y === null) return Number(a) - Number(b);
+  const scale = Math.max(x.scale, y.scale);
+  const apart = x.unscaled * 10n ** BigInt(scale - x.scale) - y.unscaled * 10n ** BigInt(scale - y.scale);
+  return apart < 0n ? -1 : apart > 0n ? 1 : 0;
+}
+
+/** `rows` of `columns` with each Decimal its text. A database's decimal of no digits after its point is read as a whole
+ *  number, since a sum of whole numbers is one there; what it is, its column says. */
+export function decimalsAsText(columns: readonly { readonly type: string }[], rows: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  const decimal = columns.map((c) => c.type === 'Decimal');
+  return decimal.includes(true) ? rows.map((row) => row.map((v, i) => (decimal[i] && v !== null ? String(v) : v))) : rows;
+}
+
 /** The exact sum of numeric cells, as decimal text at the widest scale among them. */
 export function exactSum(values: readonly unknown[]): string {
   let scale = 0;
