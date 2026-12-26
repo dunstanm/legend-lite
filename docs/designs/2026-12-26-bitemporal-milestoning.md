@@ -244,9 +244,9 @@ So DuckDB's tables have no index of their key any more, of both kinds of history
 today's takes 3 to 4 (amended 2026-12-26).
 
 **As built in step 3** (amended 2026-12-26), 1% of the file changed, beside today's full file of as many rows, 1%
-changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 10 and
-11 s on DuckDB where today's takes 6. One desk's whole timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on
-DuckDB.
+changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 4 and
+5 s on DuckDB where today's takes 3 (measured again without the index of the key; with it 10, 11 and 6). One desk's whole
+timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on DuckDB, with the index still.
 
 **As built in step 4** (amended 2026-12-26), on Snowflake (Small), a file of a million rows into 99 million, the whole
 command:
