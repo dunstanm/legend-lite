@@ -986,33 +986,50 @@ final class SyntheticHeads {
      * .person.name}: the member witness as the filter, the cast's slot as
      * the hop) — is {@code if(pred[$r], | $r.hops.leaf, | [])}, spelled so
      * every scan demands the hops on the instance and the substitution's
-     * plain arms serve the reads. One owner for every hop count. */
+     * plain arms serve the reads. One owner for every hop count, and for a
+     * value worked out of the instance the filter keeps,
+     * {@code filter($r, pred)->map(x|f)}. */
     private static @com.legend.base.Nullable TypedSpec instanceFilterNavRead(TypedSpec n) {
+        if (n instanceof TypedMap m) {
+            return m.mapper().parameters().size() != 1 || m.mapper().body().size() != 1
+                    || Type.asClassType(m.mapper().body().get(0).info().type()) instanceof Type.ClassType ? null
+                    : whereKept(m.source(), iv -> Substitution.inlineParam(m.mapper().body().get(0),
+                            m.mapper().parameters().get(0), iv));
+        }
         List<TypedPropertyAccess> hops = new java.util.ArrayList<>();
         TypedSpec cur = n;
         while (cur instanceof TypedPropertyAccess pa) {
             hops.add(0, pa);
             cur = pa.source();
         }
-        if (hops.isEmpty()
-                || !(cur instanceof TypedFilter f)
-                || !(f.source() instanceof TypedVariable iv)
-                || !(Type.asClassType(iv.info().type()) instanceof Type.ClassType)
-                || !(iv.info().multiplicity() instanceof Multiplicity.Bounded ib
-                        && Integer.valueOf(1).equals(ib.upper()))
+        return hops.isEmpty() ? null : whereKept(cur, iv -> {
+            TypedSpec chain = iv;
+            for (TypedPropertyAccess h : hops) {
+                chain = new TypedPropertyAccess(chain, h.property(), h.info());
+            }
+            return chain;
+        });
+    }
+
+    /** {@code value} of the [1] instance, where the filters over it that {@code kept} is keep it; null where
+     *  {@code kept} is no filter over the instance itself. */
+    private static @com.legend.base.Nullable TypedSpec whereKept(TypedSpec kept,
+            java.util.function.Function<TypedVariable, TypedSpec> value) {
+        if (!(kept instanceof TypedFilter f)
                 || f.predicate().parameters().size() != 1
                 || f.predicate().body().size() != 1) {
             return null;
         }
-        TypedSpec chain = iv;
-        for (TypedPropertyAccess h : hops) {
-            chain = new TypedPropertyAccess(chain, h.property(), h.info());
-        }
-        TypedSpec cond = Substitution.inlineParam(f.predicate().body().get(0),
-                f.predicate().parameters().get(0), iv);
-        return new com.legend.compiler.spec.typed.TypedIf(cond, chain,
-                java.util.Optional.empty(),
-                new ExprType(n.info().type(), Multiplicity.Bounded.ZERO_ONE));
+        java.util.function.Function<TypedVariable, TypedSpec> given = iv -> {
+            TypedSpec of = value.apply(iv);
+            return new com.legend.compiler.spec.typed.TypedIf(
+                    Substitution.inlineParam(f.predicate().body().get(0), f.predicate().parameters().get(0), iv), of,
+                    java.util.Optional.empty(), new ExprType(of.info().type(), Multiplicity.Bounded.ZERO_ONE));
+        };
+        return f.source() instanceof TypedVariable iv
+                && Type.asClassType(iv.info().type()) instanceof Type.ClassType
+                && iv.info().multiplicity() instanceof Multiplicity.Bounded ib
+                && Integer.valueOf(1).equals(ib.upper()) ? given.apply(iv) : whereKept(f.source(), given);
     }
 
     /** The two spellings of a leaf read over a class-collection map —

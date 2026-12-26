@@ -1186,6 +1186,16 @@ final class AssociationJoins {
     record PredMaterial(TypedLambda cond, boolean reverse,
             boolean propertySpace, @com.legend.base.Nullable String targetSetId) {}
 
+    /** Whether {@code mappingFqn} links the objects of {@code assoc} by a condition on their properties, as it does
+     *  two sets one of which is mapped in Pure. */
+    boolean linksByProperties(String mappingFqn, com.legend.model.AssociationDefinition assoc) {
+        return associationBindingInClosure(mappingFqn, assoc.qualifiedName()).stream()
+                .flatMap(b -> ctx.findFunction(b.predicateFunctionFqn()).stream())
+                .map(f -> specs.compile(f).body())
+                .anyMatch(body -> body.get(body.size() - 1) instanceof TypedNativeCall link && link.args().size() == 5
+                        && link.args().get(2) instanceof com.legend.compiler.spec.typed.TypedCString);
+    }
+
     /** The property that walks a self-association's join AS WRITTEN: the
      *  synthesized predicate's provenance names it (the mapping's first
      *  property mapping — FunctionDefinition.Synthesized.forwardProperty);

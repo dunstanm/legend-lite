@@ -497,6 +497,14 @@ public final class StoreResolver {
                 .map(com.legend.builtin.NativeFn.ResolverForm::classWrite).orElse(false)) {
             return resolveNode(classWrite(cw, context), context);
         }
+        if (!(n instanceof TypedSerialize) && !n.children().isEmpty() && anchors.spaceOf(n) == Space.ANCHORED
+                && objectSpace(n.children().get(0))) {
+            SourceQueries.Written over = SourceQueries.of(n, sources, assocMaterial, () -> freshVarCounter++,
+                    this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
+            if (over != null) {
+                return resolveNode(over.query(), over.context());
+            }
+        }
         return switch (anchors.spaceOf(n)) {
             case OBJECT -> objectNode(n, context);
             case ANCHORED -> anchoredNode(n, context);

@@ -50,6 +50,8 @@ final class QuestionPlanner {
 
     /** What a row that holds one value of a list is asked for it by. */
     private static final String VALUE = "$value";
+    /** What the name begins with that a question's own objects are read by. */
+    private static final String EXTENT = "$extent:";
 
     private final ModelContext ctx;
     private final ClassSources sources;
@@ -94,6 +96,11 @@ final class QuestionPlanner {
     /** The rows of the question whose objects {@code all} are; null where they are a class's own. */
     @Nullable Rows extent(TypedGetAll all) {
         return all.setId() == null ? null : extents.get(all.setId());
+    }
+
+    /** Whether {@code all} are the objects a question asks about, read by the name they are given here. */
+    static boolean holds(TypedGetAll all) {
+        return all.setId() != null && all.setId().startsWith(EXTENT);
     }
 
     /** Whether the question whose objects {@code all} are has one answer whatever their order. */
@@ -281,7 +288,7 @@ final class QuestionPlanner {
                 return onTheRow.apply(q.filled(), context);
             }
             Rows extent = extentOf(hop.from(), hop.leads(), places);
-            String id = "$extent:" + fresh.getAsInt();
+            String id = EXTENT + fresh.getAsInt();
             extents.put(id, extent);
             if (Questions.inAnyOrder((TypedNativeCall) q.query())) {
                 inAnyOrder.add(id);

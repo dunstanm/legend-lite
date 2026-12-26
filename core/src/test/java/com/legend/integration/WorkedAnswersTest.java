@@ -34,7 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * {@code worked-answers/} holds models ({@code @@model <name>}), the rows of their tables ({@code @@seed <name>}: a
  * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}) each with its
  * answer ({@code @@a}): its rows, a line each, sorted as text, or as they come ({@code @@a in order}). A sum and a join
- * of no values are no value, as legend-engine's SQL answers them.
+ * of no values are no value, as legend-engine's SQL answers them. The files {@code mapped-*} ask classes mapped in
+ * Pure, over classes over tables.
  *
  * <p>A lane's floor names a query by its place in {@link #FILES}' order ({@code answers[#N]}), so a new query goes at
  * the end of the last file, or in a new file after it.
@@ -43,7 +44,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class WorkedAnswersTest {
 
     private static final List<String> FILES = List.of("other-objects", "inside-a-list", "list-functions",
-            "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates");
+            "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates",
+            "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
+            "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
+            "kept-row");
 
     private record Asked(String file, String model, String name, String runtime, String query, String answer,
             boolean inOrder) {

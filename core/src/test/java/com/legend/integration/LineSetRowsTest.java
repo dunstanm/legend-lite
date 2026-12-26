@@ -413,7 +413,7 @@ class LineSetRowsTest {
         answers("[[1, own:b], [2, own:f]]", model, ids);
         answers("[[2]]", model, "t::T.all()->filter(x|$x.e.id == 'own:f')->project(~[k: x|$x.k])");
         // a set with a filter of its own has not every row
-        refuses("navigation '$x.e.id' crosses a MODEL-TO-MODEL cast binding",
+        answers("[[1, own:b], [2, null]]",
                 model.replace("~src t::Up id", "~src t::Up ~filter $src.name == 'b' id"), ids);
     }
 

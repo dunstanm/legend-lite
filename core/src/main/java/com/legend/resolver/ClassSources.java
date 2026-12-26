@@ -196,6 +196,11 @@ public final class ClassSources {
         return stacks.leavesOf(cs);
     }
 
+    /** A query's own filter on a class a model-to-model mapping makes, placed where the statement runs it. */
+    TypedLambda placed(TypedLambda predicate) {
+        return outside.filters() ? (TypedLambda) outsideStore(predicate) : predicate;
+    }
+
     /** Whether this resolution made {@code classFqn} through a model-to-model mapping. */
     boolean madeByModelToModel(String classFqn) {
         return composedClasses.contains(classFqn);
@@ -958,6 +963,103 @@ public final class ClassSources {
         MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow();
         return Objects.equals(findSet(mapping, classFqn, setId),
                 findBinding(mapping, classFqn, new LinkedHashSet<>()));
+    }
+
+    /** A set mapped in Pure, as the function that realizes it: the objects of {@code from} it reads, and what each
+     *  property is of the one {@code srcVar} names. */
+    record PureSet(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId, TypedSpec extent,
+            String srcVar, TypedNewInstance ctor, Type.ClassType from) {}
+
+    /** The set {@code classFqn} is mapped by in {@code mappingFqn}, or the one {@code setId} names, where it is mapped
+     *  in Pure; null where it is not. */
+    @com.legend.base.Nullable PureSet pureSet(String mappingFqn, String classFqn,
+            @com.legend.base.Nullable String setId) {
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElse(null);
+        MappingDefinition.ClassBinding set = mapping == null ? null : findSet(mapping, classFqn, setId);
+        if (!(set instanceof MappingDefinition.ClassBinding.Pure pure) || !mapsFromAClass(set)) {
+            return null;
+        }
+        composedClasses.add(classFqn);
+        CompiledFunction cf = broughtIn(realizing(set));
+        TypedMap map = (TypedMap) cf.body().get(cf.body().size() - 1);
+        TypedNewInstance ctor = (TypedNewInstance) map.mapper().body().get(map.mapper().body().size() - 1);
+        TypedSpec extent = map.source();
+        if (outside.transforms()) {
+            extent = outsideStore(extent);
+            ctor = (TypedNewInstance) outsideStore(ctor);
+        }
+        Map<String, TypedSpec> lines = new LinkedHashMap<>();
+        ctor.properties().forEach((k, v) -> lines.put(k, pure.mappedAgain().contains(k)
+                ? new com.legend.compiler.spec.typed.TypedRefusal(k, classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM, "its model-to-model set in '" + mappingFqn
+                                + "' maps it by more than one line, whose values together are the property's"), v.info())
+                : callsInlined(v)));
+        return new PureSet(mappingFqn, classFqn, setIdOf(set), callsInlined(extent),
+                map.mapper().parameters().get(0),
+                new TypedNewInstance(ctor.classFqn(), lines, ctor.info(), ctor.evaluation()),
+                (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())));
+    }
+
+    private TypedSpec callsInlined(TypedSpec n) {
+        return n instanceof TypedUserCall uc && uc.callee().body().isPresent() ? inlined(n)
+                : n.mapChildren(this::callsInlined);
+    }
+
+    /** Whether {@code classFqn} is mapped in {@code mappingFqn} by a union one of whose sets is mapped in Pure. */
+    boolean unionWithPure(String mappingFqn, String classFqn) {
+        return ctx.findMapping(mappingFqn).stream().flatMap(m -> m.withIncludes(ctx::findMapping).stream())
+                .anyMatch(m -> ctx.mixedUnionMembers(m.qualifiedName(), classFqn) != null);
+    }
+
+    /** The context the class {@code set} maps from is read in; null where a JSON connection gives it. */
+    StoreResolver.@com.legend.base.Nullable Context contextOf(PureSet set, StoreResolver.Context context) {
+        if (jsonConnection(set.from().fqn(), context) != null) {
+            return null;
+        }
+        boolean itself = set.from().fqn().equals(set.classFqn());
+        if (context.explicitMapping() == null && !itself && chainOf(context).isEmpty()) {
+            return context;   // the runtime's own dispatch finds each class's mapping
+        }
+        return new StoreResolver.Context(sourceMapping(set.from().fqn(), set.mappingFqn(), itself, context),
+                context.runtimeFqn(), context.chainMappings(), context.jsonSources(), context.constructedScope(),
+                context.executedExtent(), context.extentFrame());
+    }
+
+    /** The stored property of its source that {@code line} reads though the source's own set leaves it out; null where
+     *  it reads none. */
+    @com.legend.base.Nullable String leftOut(PureSet set, TypedSpec line, StoreResolver.Context context) {
+        if (line instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v
+                && v.name().equals(set.srcVar()) && leavesOut(set.from().fqn(), pa.property(), context)) {
+            return pa.property();
+        }
+        return line.children().stream().map(k -> leftOut(set, k, context)).filter(Objects::nonNull).findFirst()
+                .orElse(null);
+    }
+
+    /** Whether the set {@code context} reads {@code classFqn} by leaves the stored {@code property} out. */
+    private boolean leavesOut(String classFqn, String property, StoreResolver.Context context) {
+        if (ctx.findAssociationOf(classFqn, property).isPresent()
+                || !(ctx.findProperty(classFqn, property).orElse(null)
+                        instanceof com.legend.compiler.element.Property.Stored)) {
+            return false;
+        }
+        List<String> mappings = new ArrayList<>(chainOf(context));
+        if (context.explicitMapping() != null) {
+            mappings.add(context.explicitMapping());
+        }
+        if (context.runtimeFqn() != null) {
+            ctx.findRuntime(context.runtimeFqn()).ifPresent(rt -> mappings.addAll(rt.mappings()));
+        }
+        if (mappings.stream().noneMatch(m -> binds(m, classFqn))) {
+            return false;   // a class with no set of its own (embedded in its owner's) has what its owner maps
+        }
+        String mapping = dispatch(context, classFqn);
+        if (ctx.findMapping(mapping).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isEmpty()) {
+            return false;   // no one set is the class's: the line a value is read by names its set
+        }
+        PureSet set = pureSet(mapping, classFqn, null);
+        return !(set != null ? set.ctor().properties() : get(mapping, classFqn, null, context).bindings())
+                .containsKey(property);
     }
 
     /** Whether {@code set} is a model-to-model one, which maps from a class. */

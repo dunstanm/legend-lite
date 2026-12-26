@@ -483,32 +483,35 @@ class ModelToModelNavigationTest {
                 fetch("top::City", "name, folk { name, work { name } }"));
     }
 
-    /** What lite cannot read through a transform yet it refuses: the names it finds instead are other things here. */
+    /** A navigation of the source read inside a transform, a class reached through another set, an object embedded
+     *  in its owner's row, and a navigation taken as the query's own rows. */
     @Test
-    void whatIsNotReadYetIsRefused() {
-        String inExpression = "a model-to-model transform reads it through a navigation, inside an expression (H5b)";
-        refused(inExpression, "model::Person.all()->project(~[a: x | $x.name, b: x | $x.homeName])",
+    void whatATransformReadsThroughANavigation() {
+        asDirect("model::Person.all()->project(~[a: x | $x.name, b: x | $x.homeName])",
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.homeName, c: x | $x.home.name])",
                 "model::Person.all()->filter(x | $x.homeName == 'ct1')->project(~[a: x | $x.name])",
                 "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.homeName])",
-                fetch("model::Person", "name, homeName").replace(".all()", ".all()->filter(x | $x.home.name == 'ct1')"));
-        String cast = "crosses a MODEL-TO-MODEL cast binding";
-        refused(cast, "model::Person.all()->project(~[a: x | $x.name, b: x | $x.club.name])",
+                "model::Person.all()->project(~[a: x | $x.name, b: x | $x.club.name])",
                 "model::Person.all()->filter(x | $x.club.name == 'ct1')->project(~[a: x | $x.name])",
                 "model::City.all()->project(~[a: x | $x.name, b: x | $x.members.name])",
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.homeland.name])",
                 "model::Person.all()->filter(x | $x.homeland.name == 'lt1')->project(~[a: x | $x.name])",
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.address.name])",
-                "model::City.all()->filter(x | $x.folk->exists(p | $p.card.name == 'pt1'))->project(~[a: x | $x.name])");
-        String embedded = "through an embedded/slot head is not supported yet";
-        refused(embedded, "model::Person.all()->project(~[a: x | $x.name, b: x | $x.address.city.name])",
+                "model::City.all()->filter(x | $x.folk->exists(p | $p.card.name == 'pt1'))->project(~[a: x | $x.name])",
+                "model::Person.all()->project(~[a: x | $x.name, b: x | $x.address.city.name])",
                 "model::Person.all()->project(~[a: x | $x.name, b: x | $x.card.place.name])",
                 "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.address.name])",
-                "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.card.name])");
-        String rows = "taken as a query's own rows are not supported yet";
-        refused(rows, "model::Person.all()->map(x | $x.home)->project(~[a: x | $x.name])",
+                "model::City.all()->project(~[a: x | $x.name, b: x | $x.folk.card.name])",
+                "model::Person.all()->map(x | $x.home)->project(~[a: x | $x.name])",
                 "model::Person.all().home->project(~[a: x | $x.name, b: x | $x.country.name])",
                 "model::Person.all().home.country->project(~[a: x | $x.name])");
+    }
+
+    /** What lite cannot read through a transform yet it refuses: the names it finds instead are other things here. */
+    @Test
+    void whatIsNotReadYetIsRefused() {
+        refused("a model-to-model transform reads it through a navigation, inside an expression (H5b)",
+                fetch("model::Person", "name, homeName").replace(".all()", ".all()->filter(x | $x.home.name == 'ct1')"));
     }
 
     private static void refused(String reason, String... queries) {
