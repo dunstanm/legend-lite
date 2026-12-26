@@ -184,7 +184,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         SqlWith.Cte news = new SqlWith.Cte("news", news(lands), true);
         SqlExpr alone = SqlExpr.Call.of(SqlFn.IS_NULL, inner("n", "kept_from"));
         SqlSelect starts = select(read(kept, "t"), and(open(), after(kept(IngestWords.LAKE_FROM), earliest())), Stream.concat(
-                keys("t").stream(), Stream.of(plain("day", kept(IngestWords.LAKE_FROM)))).toList());
+                keptKeys().stream(), Stream.of(plain("day", kept(IngestWords.LAKE_FROM)))).toList());
         SqlQuery known = starts;
         if (said != null) {
             known = SqlUnion.ofBranches(List.of(starts, saidOf(select(cte("news", "n"), alone, keys("n")))), true);
@@ -248,7 +248,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         all.add(new SqlWith.Cte("news", news(lands), true));
         // the next day anything is known of each key, after each day the file tells
         SqlQuery known = SqlUnion.ofBranches(List.of(select(read(kept, "t"), and(open(), after(kept(IngestWords.LAKE_FROM),
-                earliest())), Stream.concat(keys("t").stream(), Stream.of(plain("day", kept(IngestWords.LAKE_FROM)))).toList()),
+                earliest())), Stream.concat(keptKeys().stream(), Stream.of(plain("day", kept(IngestWords.LAKE_FROM)))).toList()),
                 saidOf(select(cte("news", "n"), null, keys("n")))), true);
         SqlExpr differs = or(SqlExpr.Call.of(SqlFn.IS_NULL, inner("n", "kept_from")), not(EqSame.ofThePlansOwn(inner("n",
                 "kept_digest"), inner("n", "digest"))));
@@ -497,8 +497,11 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
     }
 
     private List<SqlSelect.Projection> keys(String alias) {
-        return key.stream().map(k -> plain("c" + own.indexOf(k), alias.equals("t") ? column("t", k) : inner(alias, "c"
-                + own.indexOf(k)))).toList();
+        return keyNames().map(k -> plain(k, inner(alias, k))).toList();
+    }
+
+    private List<SqlSelect.Projection> keptKeys() {
+        return key.stream().map(k -> plain("c" + own.indexOf(k), column("t", k))).toList();
     }
 
     private SqlExpr sameKeys(String a, String b) {
