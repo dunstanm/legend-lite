@@ -219,7 +219,7 @@ describe('the tables a project offers, each on a deployment', () => {
     }
   });
 
-  it('a dataset that keeps business dates is asked for a day, today\'s here, and a batch; either may be left empty', async () => {
+  it('a dataset that keeps business dates is asked for a day, the latest offered, and a batch; either may be left empty', async () => {
     const dated = `###Lakehouse
 Ingest t::Positions Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal
 [ POSITION( ID: Varchar(12)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]
@@ -233,17 +233,15 @@ RelationalDatabaseConnection t::Lake { store: t::Store; type: DuckDB; specificat
     const offers = tableShelf(await planner.modelElements(dated), await planner.tables(dated)).at('t::Kept');
     assert.deepEqual(named(offers, 'PLAIN').asks, []);
     const position = named(offers, 'POSITION');
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
     assert.deepEqual(position.asks, [
-      { name: 'Business date', type: 'Date', value: today, empty: 'every row' },
-      { name: 'Batch', type: 'Integer', value: '', empty: 'as known now' },
+      { name: 'Business date', type: 'Date', value: '%latest', means: '%latest: the rows with no end; empty: every row' },
+      { name: 'Batch', type: 'Integer', value: '', means: 'empty: as known now' },
     ]);
     const every = '|#I{t::Positions.POSITION}#';
     const day = '->meta::external::catalog::dataProduct::transformation::asOf(%2026-11-25)';
     const batch = `->meta::lakehouse::forVectorJSON('{"t__Positions": {"batchId": 2}}')`;
     for (const [values, content] of [[['2026-11-25', ''], every + day], [['%2026-11-25', ' 2 '], every + day + batch],
-      [['', ' '], every], [['', '2'], every + batch]] as const) {
+      [position.asks.map((a) => a.value), every + day.replace('%2026-11-25', '%latest')], [['', ' '], every], [['', '2'], every + batch]] as const) {
       const q = await record(position, values);
       assert.equal(q.content, content);
       assert.deepEqual(q.executionContext, { _type: 'ingestExecutionContext', ingestDefinitionPath: 't::Positions', dataSet: 'POSITION' });

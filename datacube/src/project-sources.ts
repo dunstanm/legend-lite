@@ -12,7 +12,6 @@ import {
 import type { QueryExecutionContext } from '../../query-store/src/wire.ts';
 import { className, classProperties, classRelation, type ClassElement } from './class-source.ts';
 import { pathOf, supertypesOf } from './class-tree.ts';
-import { dateText } from './filter-operators.ts';
 import type { ProjectTable } from './lite-planner.ts';
 
 /** Where a project's rows are read: a data space's execution context, or a deployment. */
@@ -30,8 +29,8 @@ export interface Asked {
   readonly type: string;
   /** What it starts as. */
   readonly value: string;
-  /** What it means left empty, where it may be. */
-  readonly empty?: string;
+  /** What it means left empty, where it may be, and what it starts as. */
+  readonly means?: string;
 }
 
 /** A class or a table offered at a place. */
@@ -82,17 +81,17 @@ type Parse = Parameters<Offer['read']>[1];
 /** That value as the query holds it. */
 const valueOf = async (asked: Asked, typed: string, parse: Parse): Promise<ValueSpecification> => (await parse(`|${pureText(asked, typed)}`)).body[0]!;
 
-/** What a dataset that keeps business dates is asked for: the day, today's where the person is, and as known at which batch. */
-const dayAndBatch = (): readonly [Asked, Asked] => [
-  { name: 'Business date', type: 'Date', value: dateText(new Date(), false), empty: 'every row' },
-  { name: 'Batch', type: 'Integer', value: '', empty: 'as known now' },
+/** What a dataset that keeps business dates is asked for: the day, the latest to start with, and as known at which batch. */
+const DAY_AND_BATCH: readonly Asked[] = [
+  { name: 'Business date', type: 'Date', value: '%latest', means: '%latest: the rows with no end; empty: every row' },
+  { name: 'Batch', type: 'Integer', value: '', means: 'empty: as known now' },
 ];
 
 /** The rows of the dataset `t` that hold on the day typed, as known at the batch typed; every row of it where neither is. */
-async function onDay(t: ProjectTable, asks: readonly Asked[], values: readonly string[], parse: Parse): Promise<ValueSpecification> {
+async function onDay(t: ProjectTable, values: readonly string[], parse: Parse): Promise<ValueSpecification> {
   const [day, at] = [values[0]!, values[1]!.trim()];
   let rows = from(dataset(t.of, t.name));
-  if (day.trim() !== '') rows = rows.call('meta::external::catalog::dataProduct::transformation::asOf', await valueOf(asks[0]!, day, parse));
+  if (day.trim() !== '') rows = rows.call('meta::external::catalog::dataProduct::transformation::asOf', await valueOf(DAY_AND_BATCH[0]!, day, parse));
   if (at === '') return rows.node;
   if (!/^[1-9]\d*$/.test(at)) throw new Error(`Batch is a whole number from 1, or empty for now: '${at}' is neither`);
   return rows.call('meta::lakehouse::forVectorJSON', lit.string(`{"${t.of.replaceAll('::', '__')}": {"batchId": ${at}}}`)).node;
@@ -158,13 +157,13 @@ export function tableShelf(elements: readonly unknown[], tables: readonly Projec
   const products = new Map((elements as readonly ProjectElement[]).filter((e) => e._type === 'dataProduct').map((e) => [pathOf(e), e]));
   const offer = (t: ProjectTable): Offer => {
     const group = t.accessPoint ? products.get(t.of)?.accessPointGroups?.find((g) => g.accessPoints.some((a) => a.id === t.name)) : undefined;
-    const asks: readonly Asked[] = t.businessDates ? dayAndBatch() : (group?.accessPoints.find((a) => a.id === t.name)?.func.parameters ?? []).map((p) => ({
+    const asks: readonly Asked[] = t.businessDates ? DAY_AND_BATCH : (group?.accessPoints.find((a) => a.id === t.name)?.func.parameters ?? []).map((p) => ({
       name: p.name, type: p.genericType?.rawType._type === 'packageableType' ? p.genericType.rawType.fullPath : '', value: '',
     }));
     return {
       name: t.name, of: t.of, kind: t.accessPoint ? 'access point' : 'dataset', asks, ...(t.why === null ? {} : { why: t.why }),
       read: async (values, parse) => (group === undefined
-        ? { query: t.businessDates ? await onDay(t, asks, values, parse) : dataset(t.of, t.name), executionContext: { _type: 'ingestExecutionContext', ingestDefinitionPath: t.of, dataSet: t.name } }
+        ? { query: t.businessDates ? await onDay(t, values, parse) : dataset(t.of, t.name), executionContext: { _type: 'ingestExecutionContext', ingestDefinitionPath: t.of, dataSet: t.name } }
         : {
           query: accessPoint(t.of, t.name, asks.map((a, i) => pureText(a, values[i]!))),
           executionContext: { _type: 'dataProductLakehouseAccessExecutionContext', dataProductPath: t.of, accessGroupId: group.id, accessPointId: t.name },

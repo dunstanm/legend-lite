@@ -283,12 +283,9 @@ try {
     await tables('desk::Dated');
     await page.locator('.dc-picker-row[data-offer="desk::Positions::POSITION"]').click();
     const [on, at] = [asksFor('Business date'), asksFor('Batch')];
-    const today = await page.evaluate(() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); });
-    same("it is asked for a day, today's to start with, and a batch", [await page.locator('.dc-picker-list .dc-picker-field-label').allTextContents(), await on.inputValue(), await at.inputValue()],
-      [['Business date (Date; empty: every row)', 'Batch (Integer; empty: as known now)'], today, '']);
-    await on.fill(day);
+    same("it is asked for a day, the latest to start with, and a batch", [await page.locator('.dc-picker-list .dc-picker-field-label').allTextContents(), await on.inputValue(), await at.inputValue()],
+      [['Business date (Date; %latest: the rows with no end; empty: every row)', 'Batch (Integer; empty: as known now)'], '%latest', '']);
     if (shot) {
-      await at.fill(batch);
       await page.screenshot({ path: outPath(shot) });
       await at.fill('two');
       await button('Open').click();
@@ -296,21 +293,26 @@ try {
       await refused.waitFor();
       said.check('a batch that is no whole number is refused in the window, the form kept', (await refused.textContent()).includes("Batch is a whole number from 1, or empty for now: 'two' is neither"), await refused.textContent());
     }
+    if (day !== undefined) await on.fill(day);
     await at.fill(batch);
     await button('Open').click();
   });
   const asksFor = (name) => page.locator('.dc-picker-list label', { hasText: name }).locator('input');
+  const latest = await positions(undefined, '');
+  same('as the form starts: the last that is known', await filled(latest, ['ID', 'QTY']), ['P1 150']);
+  await page.screenshot({ path: outPath('business-date-grid.png') });
   const asOfDay = await positions('2026-11-25', '');
   same('a day, as known now', await filled(asOfDay, ['ID', 'QTY']), ['P1 120']);
-  await page.screenshot({ path: outPath('business-date-grid.png') });
   const asThen = await positions('2026-11-25', '2', 'business-date-form.png');
   same('that day, as known at batch 2', await filled(asThen, ['ID', 'QTY']), ['P1 100']);
+  same('the last that was known at batch 1', await filled(await positions(undefined, '1'), ['ID', 'QTY']), ['P1 100']);
   const ROWS = [`P1 100 1 1`, `P1 100 2 2`, `P1 100 3 ${OPEN}`, `P1 120 3 ${OPEN}`, `P1 150 2 ${OPEN}`];
   const everyRow = await positions('', '');
   same('no day: every row ever landed', await filled(everyRow, EVERY), ROWS);
   same('no day, at batch 2: every period as known then', await filled(await positions('', '2'), ['ID', 'QTY']), ['P1 100', 'P1 150']);
   await savedAndOpened('A day');
-  same('a saved page reads the day it was asked for', await filled(asOfDay, ['ID', 'QTY']), ['P1 120']);
+  same('a saved page reads the latest', await filled(latest, ['ID', 'QTY']), ['P1 150']);
+  same('and the day it was asked for', await filled(asOfDay, ['ID', 'QTY']), ['P1 120']);
   same('and as known at batch 2', await filled(asThen, ['ID', 'QTY']), ['P1 100']);
   same('and every row', await filled(everyRow, EVERY), ROWS);
 
