@@ -28,7 +28,7 @@ class MappingLineCallsTest {
     private static String model(String type, String line) {
         return """
                 ###Pure
-                Class m::P { p: %s; }
+                Class m::P { p: Any[*]; }
                 function <<meta::pure::profiles::functionType.NormalizeRequiredFunction>> m::same(s: String[1]): String[1] { $s }
                 ###Relational
                 Database m::DB
@@ -39,12 +39,12 @@ class MappingLineCallsTest {
                 )
                 ###Mapping
                 import m::*;
-                Mapping m::M ( *m::P: Relational { ~mainTable [m::DB] T  p: %s } )
+                Mapping m::M ( *m::P: Relational { ~mainTable [m::DB] T  p: [m::DB] T.A } )
                 ###Connection
                 RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
-                """.formatted(type, line);
+                """.replace("p: Any[*]", "p: " + type).replace("p: [m::DB] T.A", "p: " + line);
     }
 
     private static String sql(String model) {
@@ -132,7 +132,7 @@ class MappingLineCallsTest {
                     ###Relational
                     Database m::DB ( Table T (ID INTEGER PRIMARY KEY, A VARCHAR(10)) )
                     ###Mapping
-                    Mapping m::M ( *m::P: Relation { ~func m::rows__Relation_1_  p: NAME } )
+                    Mapping m::M ( *m::P: Relation { ~func m::rows():Relation<Any>[1]  p: NAME } )
                     """.replace("NAME", name);
             assertEquals(List.of(), refusals(declares.replace("COLUMN", name)), name);
             List<String> missing = refusals(declares.replace("COLUMN", "other"));

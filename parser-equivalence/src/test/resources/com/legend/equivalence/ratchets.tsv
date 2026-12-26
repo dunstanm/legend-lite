@@ -542,6 +542,8 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	9
+
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.java	7
@@ -574,7 +576,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTe
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	3
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	13
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	389
 
@@ -1086,15 +1088,11 @@ own_corpus.rejected:src/test/java/com/legend/model/RelationFunctionDescriptorTes
 
 own_corpus.rejected:src/test/java/com/legend/model/SignatureMangleTest.java	1
 
-own_corpus.rejected:src/test/java/com/legend/normalizer/AssociationConditionTest.java	1
-
 own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/IncludeRulesTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	4
-
-own_corpus.rejected:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	5
 

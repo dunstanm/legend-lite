@@ -40,15 +40,15 @@ class AssociationConditionTest {
                 ###Mapping
                 Mapping m::M
                 (
-                  *m::P[p]: Relational { ~mainTable [m::DB] P  name: %s, fk: [m::DB] P.FK }
+                  *m::P[p]: Relational { ~mainTable [m::DB] P  name: [m::DB] P.NAME, fk: [m::DB] P.FK }
                   *m::F[f]: Relational { ~mainTable [m::DB] F  legal: [m::DB] F.LEGAL, id: [m::DB] F.OTHER }
-                  m::A: %s
+                  m::A: XStore { firm[p, f]: $this.fk == $that.id }
                 )
                 ###Connection
                 RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
-                """.formatted(name, association);
+                """.replace("[m::DB] P.NAME", name).replace("XStore { firm[p, f]: $this.fk == $that.id }", association);
     }
 
     private static List<String> refusals(String name, String association) {
