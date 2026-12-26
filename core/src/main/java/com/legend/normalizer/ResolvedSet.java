@@ -187,12 +187,14 @@ final class ResolvedSet implements Resolved {
     private final boolean anyUnread;
     private final @Nullable ModelException lacks;
     private final DatabaseDefinition.@Nullable RelationColumn[] stored;
+    private final List<DatabaseDefinition.JoinDefinition> associated;
 
     private ResolvedSet(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
             List<Line> lines, @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys,
             @Nullable Direct direct, @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
             boolean innerMainMissing, Routed routed, Routes routes, boolean anyUnread,
-            @Nullable ModelException lacks, DatabaseDefinition.@Nullable RelationColumn[] stored) {
+            @Nullable ModelException lacks, DatabaseDefinition.@Nullable RelationColumn[] stored,
+            List<DatabaseDefinition.JoinDefinition> associated) {
         this.set = set;
         this.main = main;
         this.lines = lines;
@@ -209,6 +211,7 @@ final class ResolvedSet implements Resolved {
         this.anyUnread = anyUnread;
         this.lacks = lacks;
         this.stored = stored;
+        this.associated = associated;
     }
 
     ClassMapping.Relational set() {
@@ -227,6 +230,12 @@ final class ResolvedSet implements Resolved {
      *  Null for any other line, and for a column the store lacks. */
     DatabaseDefinition.@Nullable RelationColumn stored(int at) {
         return stored[at];
+    }
+
+    /** Of a {@code ~distinct} set, the join each association's line from it starts with: the set is distinct by the
+     *  columns they start from, as by its own lines'. */
+    List<DatabaseDefinition.JoinDefinition> associated() {
+        return associated;
     }
 
     /** The set's main table: the one it writes, else the one its lines' columns name, else null. */
@@ -314,7 +323,7 @@ final class ResolvedSet implements Resolved {
                     + " is not the set that was resolved");
         }
         return new ResolvedSet(same, same.mainTable(), lines, declared, inLines, inKeys, direct, condition,
-                throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, stored);
+                throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, stored, associated);
     }
 
     /** This set reading the lines it reads and no other: itself where it reads each line it writes. Every stage
@@ -329,7 +338,7 @@ final class ResolvedSet implements Resolved {
                 set.primaryKey(), read.pms(), set.propertyTargetSets(), set.aggregation());
         return new ResolvedSet(reads, main, read.lines(), read.declared(), inLines, inKeys, direct, condition,
                 throughFilter, joined, innerMainMissing, routed, routes, false, lacks,
-                java.util.Objects.requireNonNull(read.stored()));
+                java.util.Objects.requireNonNull(read.stored()), associated);
     }
 
     /** The lines of a block that are read: what is resolved of each, what their class declares of them, and the
@@ -707,7 +716,9 @@ final class ResolvedSet implements Resolved {
                         && model.knowledge().table(main.database(), main.table()).isEmpty();
             }
             return new ResolvedSet(set, main, lines, declared, inLines, inKeys, direct, condition, throughFilter,
-                    joined, innerMainMissing, routed, routes, anyUnread, columns, stored);
+                    joined, innerMainMissing, routed, routes, anyUnread, columns, stored,
+                    set.distinct() ? md.associationLines().joinsFrom(ResolvedMapping.idOf(set), md, model)
+                            : List.of());
         }
 
         /** The condition of the filter {@code filter} of {@code db}, direct in a set over {@code main}. */

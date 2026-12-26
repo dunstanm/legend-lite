@@ -13,12 +13,12 @@ import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.EnumerationMapping;
 import com.legend.model.FilterMapping;
-import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PoisonKey;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.model.SetNode;
+import com.legend.normalizer.JoinChainEmission.FromTable;
 import com.legend.protocol.TypeExpression;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,8 +45,6 @@ final class SetWalk {
     /** The set's main relation as the pipeline names it (canonical), and its database. */
     private final @com.legend.base.Nullable String mainTable;
     private final @com.legend.base.Nullable String mainDb;
-    /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
-    private final Map<String, List<List<JoinChainElement>>> associationLines;
     /** The sets being spliced, outermost first: none but under an Inline line. */
     private final Set<String> splicing = new LinkedHashSet<>(0);
 
@@ -78,15 +76,13 @@ final class SetWalk {
     }
 
     /** A walk that only decides. */
-    SetWalk(ResolvedSet tree, ResolvedMapping md, ModelBuilder model, Set<String> mapped,
-            Map<String, List<List<JoinChainElement>>> associationLines) {
+    SetWalk(ResolvedSet tree, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
         this.tree = tree;
         this.rcm = tree.set();
         this.main = tree.main();
         this.md = md;
         this.model = model;
         this.mapped = mapped;
-        this.associationLines = associationLines;
         this.mainTable = main == null ? null : MappingNormalizer.canonicalTable(main.table());
         this.mainDb = main == null ? null : main.database();
         this.ledger = null;
@@ -105,7 +101,6 @@ final class SetWalk {
         this.md = md;
         this.model = model;
         this.mapped = ledger.mapped();
-        this.associationLines = ledger.associationLines();
         this.mainTable = MappingNormalizer.canonicalTable(main.table());
         this.mainDb = main.database();
         this.ledger = ledger;
@@ -115,30 +110,15 @@ final class SetWalk {
                 md.names(), main.database(), model);
     }
 
-    /** One chain of a set whose main table is {@code main}, each hop held to read the table the chain has reached,
+    /** {@code chain}, of a set whose main table is {@code main}, each hop held to read the table the chain has reached,
      *  the first the set's ({@link MappingReferences#filterJoinFromItsTable},
      *  {@link MappingReferences#associationChainsFromTheirTables}). */
-    static void fromItsTable(List<JoinChainElement> hops, @com.legend.base.Nullable String chainDb,
-            @com.legend.base.Nullable String property,
-            LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
-            ModelBuilder model) {
-        fromItsTable(ResolvedSet.chain(hops, chainDb, property, main == null ? null : main.database(), model, md),
-                property, main, md, model);
-    }
-
-    /** {@link #fromItsTable(List, String, String, LegacyMappingDefinition.TableReference, ResolvedMapping,
-     *  ModelBuilder)} of a chain already resolved. */
     static void fromItsTable(ResolvedSet.Chain chain, @com.legend.base.Nullable String property,
             LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
             ModelBuilder model) {
         JoinChainEmission.walkChain(null, chain, property, null, main == null ? null : main.database(),
-                main == null ? null : MappingNormalizer.canonicalTable(main.table()), model, md, true);
-    }
-
-    /** Whether {@code j} is a line of an association mapping of the closure, which the expansion's view injects
-     *  into its source set (AssociationSynthesis.injectMultiHopAssociationPMs). */
-    private boolean associationLine(PropertyMapping.Join j) {
-        return associationLines.getOrDefault(j.propertyName(), List.of()).contains(j.joins());
+                main == null ? null : MappingNormalizer.canonicalTable(main.table()), model, md,
+                FromTable.YES);
     }
 
     /**
@@ -173,7 +153,7 @@ final class SetWalk {
         // applies the condition and projects every base column under its own name: one row a matching child
         if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.inner()) {
             JoinChainEmission.walkChain(null, java.util.Objects.requireNonNull(tree.throughFilter()), null, null,
-                    mainDb, main == null ? null : main.table(), model, md, true);
+                    mainDb, main == null ? null : main.table(), model, md, FromTable.YES);
             DatabaseDefinition.FilterDefinition kept = filter(inner);
             if (main != null && tree.innerMainMissing()) {
                 throw refused(innerMainTableNotFound(main.table(), main.database(), rcm.className(),
@@ -205,7 +185,7 @@ final class SetWalk {
         // A property mapping's are from the table, as legend-pure refuses them otherwise; a ~groupBy key's it
         // compiles (the probe g1, 2026-12-18); a store filter's are not probed, and keep main's answer
         navigations(tree.inLines(), held(routes));
-        navigations(tree.inKeys(), false);
+        navigations(tree.inKeys(), FromTable.NO);
         filter(rowBind);
         return grouped(rowBind, routes, joinKeys, lineSlots);
     }
@@ -215,13 +195,13 @@ final class SetWalk {
     private void filter(com.legend.model.SetNode.Row rowBind) {
         ResolvedSet.Condition condition = tree.condition();
         if (condition != null) {
-            navigations(condition.joins(), false);
+            navigations(condition.joins(), FromTable.NO);
         }
         // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
         // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
             JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(tree.throughFilter()), null,
-                    null, mainDb, mainTable, model, md, false);
+                    null, mainDb, mainTable, model, md, FromTable.NO);
         }
         // the ~filter; a direct one's condition is translated with no join target
         ResolvedSet.Direct direct = tree.direct();
@@ -295,7 +275,11 @@ final class SetWalk {
         Writing w = null;
         if (p != null) {
             String table = java.util.Objects.requireNonNull(mainTable);
-            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, md, model);
+            // an association's line from this set is its line too, written in the association's mapping
+            for (DatabaseDefinition.JoinDefinition join : tree.associated()) {
+                JoinChainEmission.collectColumnsOf(table, join.operation(), joinKeys);
+            }
+            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, md);
             Map<String, SetNode> scope = new LinkedHashMap<>();
             scope.put(table, rowBind);
             MappingNormalizer.seedAliasScope(scope, p, rowBind, table);
@@ -339,7 +323,7 @@ final class SetWalk {
     }
 
     /** The join navigations inside expressions, each walked from the set's table. */
-    private void navigations(List<ResolvedSet.Chain> chains, boolean held) {
+    private void navigations(List<ResolvedSet.Chain> chains, FromTable held) {
         for (ResolvedSet.Chain chain : chains) {
             JoinChainEmission.walkChain(p, chain, null, null, mainDb, mainTable, model, md, held);
         }
@@ -381,8 +365,8 @@ final class SetWalk {
      *  set does not read still routes its property, so the lines it reads are held as the set as written holds them,
      *  and to none where its routes are a gap. A routed property's chain is held to none: it lands where the routes
      *  say, in the pipeline alone. */
-    private static boolean held(ResolvedSet.Routed routes) {
-        return routes.gap() == null;
+    private static FromTable held(ResolvedSet.Routed routes) {
+        return routes.gap() == null ? FromTable.YES : FromTable.NO;
     }
 
     /**
@@ -401,8 +385,9 @@ final class SetWalk {
                 Pipeline into = p != null && tree.routes().dropped().containsKey(j.propertyName()) ? null : p;
                 JoinChainEmission.walkChain(into, java.util.Objects.requireNonNull(line.chain()), j.propertyName(),
                         into == null ? null : navigated(j.propertyName(), line, type(declared, at)), mainDb,
-                        mainTable, model, md,
-                        held(routes) && !routes.properties().contains(j.propertyName()) && !associationLine(j));
+                        mainTable, model, md, held(routes) == FromTable.NO
+                                || routes.properties().contains(j.propertyName()) ? FromTable.NO
+                                : FromTable.BUT_AN_ASSOCIATIONS);
             }
             case PropertyMapping.JoinTerminalColumn jtc -> JoinChainEmission.walkChain(p,
                     java.util.Objects.requireNonNull(line.chain()), null, null, mainDb, mainTable, model, md,
@@ -497,7 +482,7 @@ final class SetWalk {
         // target is a gap met before the chain, whose joins are names still
         JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(line.chain()), oe.propertyName(),
                 p == null ? null : navigated(oe.propertyName(), line, nr), mainDb, mainTable, model, md,
-                held(routes) && !routes.properties().contains(oe.propertyName()) && targetMapped);
+                routes.properties().contains(oe.propertyName()) || !targetMapped ? FromTable.NO : held(routes));
         Declared block = declared.block(at);
         for (int i = 0; i < line.subs().size(); i++) {
             PropertyMapping sub = oe.embedded().get(i);

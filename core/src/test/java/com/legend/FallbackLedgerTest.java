@@ -166,7 +166,10 @@ class FallbackLedgerTest {
     // 5 -> 4 (2026-12-26, the mapping compile's plan, item 1.15): ModelJoinNesting#1, a model join's hop through a
     // property that is neither a column nor an association's end, reached from a user's text (AssociationConditionTest
     // aHopThatLeadsToNoEndOfRowsIsRefusedByName): refused by name now, as every gap of lite's is
-    private static final int NEVER_FIRED_FLOOR = 4;
+    // 4 -> 3 (2026-12-26, the mapping compile's plan, item 1.15): AssociationSynthesis#1, an included mapping's
+    // association mapping of an association the model has not, reached from a user's text by a tolerant build
+    // (MappingRecordTest includedUndeclaredAssociation): the error of the mapping that writes it, alone
+    private static final int NEVER_FIRED_FLOOR = 3;
 
     @org.junit.jupiter.api.Test
     void noBareEmptyAnswerOutsideTheFunnel() throws IOException {

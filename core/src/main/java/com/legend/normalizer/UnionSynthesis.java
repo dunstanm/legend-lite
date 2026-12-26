@@ -187,7 +187,7 @@ final class UnionSynthesis {
     static boolean toRootOf(ResolvedMapping md, String target, PropertyMapping.Join line) {
         ClassMapping set = md.set(line.targetSetId() != null ? line.targetSetId()
                 : com.legend.model.SetId.defaultFor(target));
-        return set == null ? line.targetSetId() == null && md.roots().get(target) != null
+        return set == null ? line.targetSetId() == null && md.root(target) != null
                 : set.className().equals(target) && md.isRootOrSole(set);
     }
 
@@ -363,8 +363,6 @@ final class UnionSynthesis {
     /** The engine's leaf-most-root member selection for an inheritance op. */
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {
-        // ROOT class mapping per class, includes first (own definitions win)
-        Map<String, ClassMapping> rootByClass = md.roots();
         // the strict subtree of base, the model's classes in the model's order and then the natives (a mapped
         // metaclass's subclasses): the order the rosters pin the members in
         java.util.Set<String> subtree = model.knowledge().subtree(base);
@@ -405,7 +403,7 @@ final class UnionSynthesis {
                     if (!subtree.contains(c)) {
                         continue;
                     }
-                    ClassMapping cm = rootByClass.get(c);
+                    ClassMapping cm = md.root(c);
                     if (cm != null) {
                         if (cm instanceof ClassMapping.Inheritance) {
                             collectInheritanceMembers(md, c, model, chosen);

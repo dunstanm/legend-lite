@@ -41,6 +41,19 @@ class MappingRecordTest {
             )
             """;
 
+    private static final String NO_ASSOCIATION = """
+            Class w::C { x: Integer[1]; }
+            Class w::D { y: Integer[1]; }
+            ###Relational
+            Database w::DB ( Table T (X INTEGER) Table U (Y INTEGER) Join J (T.X = U.Y) )
+            ###Mapping
+            Mapping w::M ( include w::I  w::C : Relational { ~mainTable [w::DB] T x: [w::DB] T.X } )
+            Mapping w::I (
+              w::D : Relational { ~mainTable [w::DB] U y: [w::DB] U.Y }
+              w::NoAssoc : Relational { AssociationMapping ( c: [w::DB]@J, d: [w::DB]@J ) }
+            )
+            """;
+
     private static String model(String name, String join) {
         return MODEL.formatted(name, join);
     }
@@ -93,22 +106,18 @@ class MappingRecordTest {
     void includedMappingsOwnErrorFirst() {
         // the including mapping first: its record reads the include closure, whose association mapping names an
         // association the model lacks; the include's pre-pass refuses that, before any mapping's record
-        String text = """
-                Class w::C { x: Integer[1]; }
-                Class w::D { y: Integer[1]; }
-                ###Relational
-                Database w::DB ( Table T (X INTEGER) Table U (Y INTEGER) Join J (T.X = U.Y) )
-                ###Mapping
-                Mapping w::M ( include w::I  w::C : Relational { ~mainTable [w::DB] T x: [w::DB] T.X } )
-                Mapping w::I (
-                  w::D : Relational { ~mainTable [w::DB] U y: [w::DB] U.Y }
-                  w::NoAssoc : Relational { AssociationMapping ( c: [w::DB]@J, d: [w::DB]@J ) }
-                )
-                """;
-        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(NO_ASSOCIATION));
         assertEquals(LegendCompileException.Phase.MAPPING, strict.phase());
         assertEquals("w::I", strict.element());
         assertTrue(strict.getMessage().contains("Can't find association 'w::NoAssoc'"), strict.getMessage());
+    }
+
+    @Test
+    @DisplayName("an included association mapping of an undeclared association fails its own mapping alone")
+    void includedUndeclaredAssociation() {
+        Compiler.BuiltModule module = module(NO_ASSOCIATION);
+        assertEquals(java.util.Map.of("w::I", "Can't find association 'w::NoAssoc'"), module.walls());
+        assertTrue(module.context().mappingPoison("w::M", "w::C").isEmpty());
     }
 
     @Test

@@ -41,6 +41,7 @@ public final class Fingerprint {
         printed(out.resolve("probe-relational-sets.txt"), RelationalSetProbe::answers);
         printed(out.resolve("probe-relation-sets.txt"), RelationSetProbe::answers);
         printed(out.resolve("probe-routes.txt"), RouteProbe::answers);
+        printed(out.resolve("probe-associations.txt"), AssociationProbe::answers);
     }
 
     private static void printed(Path file, java.util.function.Consumer<PrintStream> answers) throws Exception {

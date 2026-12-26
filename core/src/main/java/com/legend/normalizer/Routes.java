@@ -96,7 +96,7 @@ record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullab
         }
         String to = SetId.defaultFor(target);
         if (md.set(to) == null) {
-            ClassMapping root = md.roots().get(target);
+            ClassMapping root = md.root(target);
             if (root == null || named.stream().noneMatch(line -> md.set(line.setId()) instanceof ClassMapping set
                     && !set.className().equals(target))) {
                 return named;

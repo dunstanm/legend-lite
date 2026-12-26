@@ -41,8 +41,13 @@ final class JoinChainEmission {
             @com.legend.base.Nullable String propName, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping md) {
         walkChain(p, ResolvedSet.chain(hops, chainDb, propName, mainDb, model, md), propName, null, mainDb,
-                mainTable, model, md, false);
+                mainTable, model, md, FromTable.NO);
     }
+
+    /** Whether each hop of a chain is held to legend-pure's rule that its join reads the table the chain has reached.
+     *  {@code BUT_AN_ASSOCIATIONS}: it is, unless an association's mapping writes the line, which has a check of its
+     *  own ({@link MappingReferences#associationChainsFromTheirTables}). */
+    enum FromTable { YES, NO, BUT_AN_ASSOCIATIONS }
 
     /**
      * Where a chain that ends at a class goes, for the navigation written there. {@code type}: what the class of the
@@ -55,8 +60,8 @@ final class JoinChainEmission {
 
     /**
      * One join chain, walked once: a hop the chain could not resolve is refused where the walk reaches it. Where
-     * {@code fromTable}, each hop is held to legend-pure's rule that its join reads the table the chain has reached,
-     * while the chain runs through tables only: a property mapping's own chain (its validator,
+     * {@code fromTable} says, each hop is held to legend-pure's rule that its join reads the table the chain has
+     * reached, while the chain runs through tables only: a property mapping's own chain (its validator,
      * {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its processor,
      * {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy} key's. With a
      * pipeline, each hop is landed and written into it, the last a navigation where the chain ends at a class
@@ -66,7 +71,7 @@ final class JoinChainEmission {
     static void walkChain(@com.legend.base.Nullable Pipeline pipeline, ResolvedSet.Chain chain,
             @com.legend.base.Nullable String propName, @com.legend.base.Nullable Navigated navigated,
             @com.legend.base.Nullable String mainDb, @com.legend.base.Nullable String mainTable, ModelBuilder model,
-            @com.legend.base.Nullable ResolvedMapping md, boolean fromTable) {
+            @com.legend.base.Nullable ResolvedMapping md, FromTable fromTable) {
         String targetClassFqn = null;
         ResolvedSet.Pin pin = navigated == null ? null : navigated.pin();
         Routes.Several several = navigated == null ? null : navigated.several();
@@ -93,7 +98,7 @@ final class JoinChainEmission {
         List<String> prefixPath = pipeline == null ? List.of() : new ArrayList<>();
         String prevAlias = null;
         String prevTable = mainTable;
-        boolean held = fromTable && mainTable != null;
+        boolean held = fromTable != FromTable.NO && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
             if (i == chain.joins().size()) {
                 if (chain.refusal() != null) {
@@ -112,8 +117,12 @@ final class JoinChainEmission {
                 if (reads == null) {
                     held = false;       // the pipeline resolves the view, or the join the condition navigates
                 } else if (!reads.here()) {
-                    throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
-                            propName, Objects.requireNonNull(md, "a held chain is a mapping's").qualifiedName()));
+                    ResolvedMapping of = Objects.requireNonNull(md, "a held chain is a mapping's");
+                    if (fromTable == FromTable.YES || !of.associationLines().write(propName, hops)) {
+                        throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
+                                propName, of.qualifiedName()));
+                    }
+                    held = false;
                 } else if (building == null && !reads.target()) {
                     if (reads.other() == null || reads.several()) {
                         held = false;   // a gap of lite's: the join reads its one table alone, or several others

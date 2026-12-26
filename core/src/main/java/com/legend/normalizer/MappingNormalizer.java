@@ -329,8 +329,7 @@ public final class MappingNormalizer {
 
         @Override
         public Checked check() {
-            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved),
-                    MappingReferences.associationLines(pp.expansionView()));
+            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
             try {
                 functions = withElement(pp.qualifiedName(), () -> checkedFunctions(pp, model, ledger));
@@ -345,8 +344,7 @@ public final class MappingNormalizer {
         }
 
         Written write() {
-            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved),
-                    MappingReferences.associationLines(pp.expansionView()));
+            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> lifted = new ArrayList<>();
             MappingDefinition m = normalizeMapping(pp, model, lifted, stores, ledger);
             // THE DRIVER'S policy (B4): a STRICT build rejects
@@ -593,7 +591,7 @@ public final class MappingNormalizer {
                 // a predicate is written of an association the model has
                 AssociationDefinition ad = java.util.Objects.requireNonNull(mapped);
                 assocBindings.add(new MappingDefinition.AssociationBinding(ad.qualifiedName(), fn.qualifiedName(),
-                        AssociationSynthesis.ends(md, ad, am)));
+                        AssociationSynthesis.ends(ad, md.resolvedAssociation(position))));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
@@ -1863,7 +1861,7 @@ public final class MappingNormalizer {
      *  joins, the main table's columns they start from and their slots: a join only an expression or the filter
      *  reads gives the distinct neither. */
     static void applyDistinct(Pipeline p, ClassMapping.Relational rcm, SetNode.Row rowBind, String mainTable,
-            Set<String> joinKeys, Set<String> lineSlots, boolean grouped, ResolvedMapping md, ModelBuilder model) {
+            Set<String> joinKeys, Set<String> lineSlots, boolean grouped, ResolvedMapping md) {
         // ~primaryKey is intentionally NOT lowered into the realizing
         // function. In the engine it is object-identity metadata used at
         // graph-fetch time (PK columns/getters to correlate rows to objects
@@ -1887,8 +1885,6 @@ public final class MappingNormalizer {
             // where the pipeline carries no slot at all, a filter's or a value's among them (a select above a slot is
             // refused downstream); the list names the lines' own slots alone
             boolean plainColumns = p.aliasToTargetTable.isEmpty();
-            // an association's line from this set is its line too, written in the association's mapping
-            joinKeys.addAll(AssociationSynthesis.keysFrom(rcm, mainTable, md, model));
             if (grouped) {
                 // the grouped row holds each line's value under its property's name, and a join's key under its
                 // key's: a key that is no group's key is no column of it

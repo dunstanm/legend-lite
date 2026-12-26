@@ -49,7 +49,7 @@ final class MappingValidation {
             com.legend.model.@com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
             Map<ClassMapping, Resolved> resolved, Map<ClassMapping, Declared> declared,
             com.legend.normalizer.@com.legend.base.Nullable ResolvedAssociation[] resolvedAssociations,
-            Map<ClassMapping, SetFrame> frames) {
+            Map<ClassMapping, SetFrame> frames, @com.legend.base.Nullable AssociationLines associationLines) {
     }
 
     /** The invalid sets of {@code md} BY SET ID, in declaration order, with
@@ -153,7 +153,7 @@ final class MappingValidation {
             }
         }
         return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null, Map.of(), declared,
-                new ResolvedAssociation[0], Map.of());
+                new ResolvedAssociation[0], Map.of(), null);
     }
 
     /**
@@ -179,7 +179,7 @@ final class MappingValidation {
         }
         // each set as it was resolved, by the set
         Map<ClassMapping, Resolved> resolved = new java.util.IdentityHashMap<>();
-        ResolvedMapping view = MappingReferences.expansionView(r.writing(frames, resolved), model);
+        ResolvedMapping view = MappingReferences.expansionView(r.writing(frames, resolved, model), model);
         // the view holds each of the mapping's sets at its place, an association's lines added to some: joins, which
         // name no main table, so a set so rebuilt has the frame it had. A set of an included mapping it holds a copy
         // of has one of its own
@@ -204,9 +204,6 @@ final class MappingValidation {
         for (ClassMapping cm : view.classMappings()) {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
-        // the closure's association lines, which the view injects into their source sets: read once, for every set
-        Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines =
-                MappingReferences.associationLines(view);
         // the first column each set reads that its store lacks, found as the set was resolved, in the sets' order
         Map<String, ModelException> columns = new LinkedHashMap<>();
         for (ClassMapping cm : view.classMappings()) {
@@ -215,7 +212,7 @@ final class MappingValidation {
             }
             try {
                 resolved.put(cm, MappingReferences.checkSet(cm, view, model, mapped,
-                        aggregateViews(cm, setsPerClass), associationLines, resolved, columns));
+                        aggregateViews(cm, setsPerClass), resolved, columns));
             } catch (ModelException e) {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
@@ -239,7 +236,7 @@ final class MappingValidation {
         // the view these checks read is the one the expansion synthesizes: it rides the record (one view, computed
         // once)
         return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0), view.raw(),
-                resolved, validated.declared(), resolvedAssociations, frames);
+                resolved, validated.declared(), resolvedAssociations, frames, view.associationLines());
     }
 
     /** A set's first reason, kept; the order a strict build rejects in. */
