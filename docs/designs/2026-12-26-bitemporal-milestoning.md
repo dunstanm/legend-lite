@@ -201,6 +201,10 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
   it 3 November's file, which changed nothing for A, would be forgotten, and the correction to the 2nd would run on over
   it; and a row that comes in after its own delete would never end. It is only ever added to, by one more `INSERT`, and
   whoever loads is granted it as `batch_metadata`.
+- **One way for a table's whole life.** `batch_metadata` keeps how a dataset's files say their dates, and a file is refused
+  by name once the model says another way: each way remembers only what it needs, so going on would lose days without a
+  word. The dataset is then landed under another name. (Amended 2026-12-26, in step 2's review, which found three such
+  losses.)
 
 **Tried by hand,** with scratch statements of this shape. Random batches, each held to an answer worked out day by day
 in Python, every earlier batch read again after each: changes and files of days, 7,539 batches on DuckDB, 1,514 on

@@ -75,6 +75,17 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
     private static final String DAY = "said_for";
     private static final String BATCH = "table_batch_id";
 
+    /** How its files say their dates, as one text. What a table keeps was worked out by it, and is what it needs alone: a
+     *  day told while days were joined may show in no row, and an end that was given is no other row's start. */
+    String way() {
+        String files = switch (says) {
+            case CHANGES -> "changes";
+            case DAYS -> "days" + scope.stream().map(c -> " by " + c.name()).collect(java.util.stream.Collectors.joining());
+            case EVERYTHING -> "everything";
+        };
+        return files + (holds.thru() != null ? ", both dates given" : holds.joined() ? ", joined" : "");
+    }
+
     static List<SqlDdl.Column> saidColumns() {
         return List.of(HistoryPlanner.Batch.declared(TABLE, new SqlDdl.ColumnType.Sized("VARCHAR", 255), true),
                 HistoryPlanner.Batch.declared(ABOUT, new SqlDdl.ColumnType.Sized("VARCHAR", 64), true),
@@ -192,13 +203,6 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         return says == Says.DAYS ? said(said, beside.apply(new SqlSource.Subselect(days(null), "d", null)), inner("d",
                 "about"), inner("d", "at"), null, number) : said(said, beside.apply(file), about("s"), at(), holds.joined()
                         ? null : gone(), number);
-    }
-
-    /** The starts of the kept rows that {@code changed} does away with where days are joined, added to {@link #SAID}: one
-     *  landed while each row kept its own period is remembered by that row alone. Null where they are not joined. */
-    @Nullable SqlDml joinedAway(SqlSource changed, SqlExpr number) {
-        return said == null || says != Says.CHANGES || !holds.joined() ? null : said(said, changed, about("c"), changes("c",
-                IngestWords.LAKE_FROM), and(closes("c"), not(adds("c"))), number);
     }
 
     /** The day {@code on} of {@code whom} each of {@code rows} is about, where {@code where}, added to {@code said} where it
