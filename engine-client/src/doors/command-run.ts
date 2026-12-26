@@ -7,9 +7,12 @@ import type { PlanText } from '../planned-sql.ts';
 import type { DeploymentSource } from '../planner-sources.ts';
 import type { DeploymentCommand } from '../requests.ts';
 
-/** A command that followed another: its name with what it answered or why it failed; where the run could go on to none,
- *  why, and no name. */
-export type Followed<A> = { readonly name: string; readonly answer: A } | { readonly name?: string; readonly failed: string };
+/** A command that followed another: its name and itself, with what it answered or why it failed (`cause`, what was thrown);
+ *  where the run could go on to none, why, and no name. */
+export type Followed<A> =
+  | { readonly name: string; readonly command: DeploymentCommand; readonly answer: A }
+  | { readonly name: string; readonly command: DeploymentCommand; readonly failed: string; readonly cause: unknown }
+  | { readonly name?: undefined; readonly failed: string };
 
 /** What a run answers: its command's own answer, then what it went on to. */
 export type RunAnswer<A> = A & {
@@ -30,10 +33,10 @@ export async function commandRun<A extends PlanRows>(planner: DeploymentSource, 
     const reads = after.filter((a) => behind.has(a));
     try {
       if (reads.length > 0) throw new Error(`it reads the views of ${reads.join(' and ')}, not refreshed`);
-      went.push({ name, answer: await run((await planner.deploymentPlan(model, deployment, follows)).plan, follows) });
+      went.push({ name, command: follows, answer: await run((await planner.deploymentPlan(model, deployment, follows)).plan, follows) });
     } catch (e) {
       behind.add(name);
-      went.push({ name, failed: e instanceof Error ? e.message : String(e) });
+      went.push({ name, command: follows, failed: e instanceof Error ? e.message : String(e), cause: e });
     }
   }
   return { ...landed, next: went };
