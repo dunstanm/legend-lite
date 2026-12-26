@@ -1100,10 +1100,13 @@ public class LegendHttpServer {
 
     /** Stopped: its connections closed, its handlers interrupted and waited for ({@link Transport#stop}). */
     public void stop() {
-        transport.stop();
-        sent.close();
-        if (kerberos != null) {
-            kerberos.close();
+        try {
+            transport.stop();
+        } finally {
+            sent.close();
+            if (kerberos != null) {
+                kerberos.close();
+            }
         }
     }
 

@@ -6,7 +6,7 @@ Snowflake exchange" beside four other questions: "Yes to everything except inste
 something that let's users choose the threshold including empty?  What do you think" (the exception is another
 question's). Beside the question they were told, of the kind this page builds first: "Windows 11 Enterprise blocks it by
 default, so the Windows version comes next". The Windows version is constrained delegation, "The restricted kind" below,
-and is built. Of the section on Snowflake only the exchange is signed, for tests alone; it is not built.
+and is built. Of the section on Snowflake only the exchange is signed, for tests alone, and is built.
 
 ## The problem
 
@@ -65,7 +65,7 @@ Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's 
 `Caller` is a library of its own that only exec, `Execution` and the server depend on, by the build's pinned list. Two
 tests hold it: `ArchitectureTest`, class by class, shown to fail on classes planted in the compiler, the planner and the
 browser's API; and `KerberosClosureTest`, over every form the compiler ships in. Apache Kerby may be used by one library
-of test support, `//testing:kerberos_postgres`, as may the tests' other login server, MIT's; neither is in anything that
+of test support, `//testing:kerberos`, as may the tests' other login server, MIT's; neither is in anything that
 ships.
 
 **What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
@@ -120,9 +120,9 @@ request's 20 (medians of 100, the two kinds within 1.1 ms of each other).
 
 **What fails, and is not the person's to put right.** A login server that is down or knows no such database, and lite's
 account no longer signed in: the run fails as a connection that could not be opened (`500`), in the login server's words.
-One that takes the call and never answers holds a request of either kind for 91 seconds (tried by hand, 2026-12-26):
-Java asks three times and waits 30 seconds each, unless the company's `krb5.conf` says less (`kdc_timeout`,
-`max_retries`).
+One that takes the call and never answers holds a request that asks it for a ticket for 91 seconds (tried by hand,
+2026-12-26): Java asks three times and waits 30 seconds each, unless the company's `krb5.conf` says less (`kdc_timeout`,
+`max_retries`). Where lite's own account is signed out by then, someone who handed nothing on is told so at once.
 
 **lite's account is kept signed in by a thread of its own,** so no request waits for that, and one that opens nothing as
 its sender never asks the login server anything: again when half its ticket's life is over, and within a minute where
@@ -161,36 +161,49 @@ and Heimdal 7.8 checks the person's ticket against the server's name. **It is no
 shown only by a trial at a company that has one. Such a trial may find that the account's name there is not
 `HTTP/<its name>`.
 
-## Snowflake, next (signed 2026-12-26 for tests only; not built)
+## Snowflake: a ticket exchanged for a token, in tests alone
 
 The user, 2026-12-25: "for snowflake I have another crazy idea - can we have a service that "exchanges" a users kerberos
 ticket for an oauth token?  In that service for test we can use the current snow test credential we have?  Is that a bad
-idea for testing?"
+idea for testing?" **Signed off:** the user, 2026-12-26, asked about "the tests-only Snowflake exchange" (the whole question
+and answer are at the top): "Yes to everything except [...]", the exception another question's. Its downside as told to
+them: "It can't show two people seeing different rows".
 
-**It is a good idea, and Legend's own shape.** The caller's ticket goes to a small service, a short-lived OAuth token
-comes out, and lite's server signs in to Snowflake with it. In legend-engine (read at 4.145.0) an `IntermediationRule`
-turns one credential a caller holds into another a database takes, a connection says `auth: OAuth` with an `oauthKey`,
-and an `OAuthProfile` of the server's says where that key's tokens come from. The service holds the powerful secret, the
-key that signs tokens, so lite's server still does not.
+**It is a good idea, and Legend's own shape.** In legend-engine (read at 4.145.0) an `IntermediationRule` turns one
+credential a caller holds into another a database takes. The service holds the powerful secret, the key that signs tokens,
+so neither the page nor lite's server does.
 
-**What the test credential can prove: not the last step.** Tried 2026-12-25, creating nothing: the pinned driver
-(4.4.0), given as its OAuth token the short-lived token our test key pair signs, answered "Invalid OAuth access token."
-The same token was taken by Snowflake's HTTPS API, and the key pair itself signs in by the driver. So with today's
-credential a test can show the exchange (a ticket in, the right person's token out, a bad ticket refused), and a query
-over the HTTPS API, but not lite's sign-in with an OAuth token. Nor can it show one person's rows: the account has one
-user.
+**What is built.** `SnowflakeExchange` (`//testing:snowflake_exchange`): a page asks it for a token; the browser sends the
+person's Kerberos ticket by itself, and hands nothing on; the service checks the ticket with its own key and answers with a
+token for Snowflake that lasts 10 minutes, signed with our test user's key. The page then runs a command on Snowflake by
+the product's own door (`engine-client/src/doors/snowflake.ts`), planned by lite's server. The service answers one page: a
+browser sends the ticket whichever page asks, so another site's is turned away before its ticket is read.
+
+**It is in nothing that ships.** It is a library of test support that only `//core`'s tests may name, on this machine's own
+address; `KerberosClosureTest` fails if the compiler or the shipped server reaches it. The product gains no code for it.
+
+**What it shows,** each ticket that is good, a person with none and another site's page in a real Firefox, and the tickets
+that are not good sent by a program:
+
+| Test | Shows |
+|---|---|
+| `//core:snowflake_exchange_test`, on every pull request | alice's ticket, then bob's, gets their page a token, and a load runs with it on a stand-in for Snowflake that checks the token's user, key, times and signature; no token for no ticket, a made-up one, one for another service, one sent before, or another site's page |
+| `//core:snowflake_exchange_live_test`, by hand and with the label `run-cloud` | alice's page lands a file of three rows on our Snowflake account, in a schema of the test's own, dropped after. Passed by hand, 2026-12-26 |
+
+**What it cannot show.**
+- **Two people seeing different rows.** Our account has one user, and every token is for that user, whoever asks.
+- **lite's server signing in to Snowflake.** The page does, over Snowflake's HTTPS API. The pinned driver (4.4.0), given
+  such a token as its OAuth one, answered "Invalid OAuth access token." (2026-12-25).
+- **A company's own service.** Snowflake trusts ours because the token is signed by our user's key, not because it trusts
+  a service.
 
 **What real use needs:** one integration, made once by an account administrator, that makes Snowflake trust the
-service's key, and a Snowflake user for each caller (its documents; not tried).
-
-**Recommended:** ask for that integration and two test users first, then build the service and the sign-in together.
-The downside: Snowflake through lite's server waits for an administrator. **The user's answer, 2026-12-26:** the exchange
-is built for tests alone, with the test user there is; its downside as told, "It can't show two people seeing different
-rows".
+service's key, and a Snowflake user for each caller (its documents; not tried). Until then Snowflake through lite's server
+waits for an administrator.
 
 ## What it will not do
 
-- Build anything for Snowflake, BigQuery or Databricks; show a sign-in page; serve TLS; decide who may read what.
+- Build anything for BigQuery or Databricks, or for Snowflake but the tests' exchange; show a sign-in page; serve TLS; decide who may read what.
 - Keep signed-in sessions between requests.
 - Sign a command in by Kerberos: `load`, `deploy` and `refresh` have no way in yet to a database that takes only that.
   The natural next step is to sign them in with the ticket the person already holds. (Since 2026-12-26 the server's call

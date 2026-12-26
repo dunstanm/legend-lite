@@ -19,7 +19,13 @@ legend_java_library(
     testonly = True,
     srcs = glob(
         ["src/main/java/**/*.java"],
-        exclude = ["src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java"],
+        # each in a target of its own, below
+        exclude = [
+            "src/main/java/com/legend/testing/EmbeddedKerberos.java",
+            "src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java",
+            "src/main/java/com/legend/testing/MitLoginServer.java",
+            "src/main/java/com/legend/testing/SnowflakeExchange.java",
+        ],
     ),
     visibility = ["//visibility:public"],
     deps = [
@@ -51,14 +57,14 @@ py_binary(
     ],
 )
 
-# A company's sign-in and a Postgres that takes it (docs/designs/2026-12-24-server-auth-delegation.md): Apache Kerby in the
-# test's process, and the Postgres of tools/postgres/kerberos.bzl. A target of its own: one test's jars.
+# A company's sign-in (docs/designs/2026-12-24-server-auth-delegation.md): Apache Kerby in the test's process, or MIT's own
+# server (tools/postgres/mit_kerberos.bzl). A target of its own: a few tests' jars.
 legend_java_library(
-    name = "kerberos_postgres",
+    name = "kerberos",
     nullaway = False,
     testonly = True,
     srcs = [
-        "src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java",
+        "src/main/java/com/legend/testing/EmbeddedKerberos.java",
         "src/main/java/com/legend/testing/MitLoginServer.java",
     ],
     visibility = ["//core:__pkg__"],
@@ -81,8 +87,31 @@ legend_java_library(
         "@kerby_token_provider//jar",
         "@kerby_util//jar",
         "@kerby_xdr//jar",
-        "@postgresql//jar",
     ],
+)
+
+# and a Postgres that takes it (tools/postgres/kerberos.bzl)
+legend_java_library(
+    name = "kerberos_postgres",
+    nullaway = False,
+    testonly = True,
+    srcs = ["src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java"],
+    visibility = ["//core:__pkg__"],
+    deps = [
+        ":kerberos",
+        ":testing",
+    ],
+    runtime_deps = ["@postgresql//jar"],
+)
+
+# A company's service that gives a page a Snowflake token for a Kerberos ticket (the same page's "Snowflake"), for tests
+# alone: it signs with the test user's key. //tools/deps:kerberos_closure_test keeps it out of all that ships
+legend_java_library(
+    name = "snowflake_exchange",
+    nullaway = False,
+    testonly = True,
+    srcs = ["src/main/java/com/legend/testing/SnowflakeExchange.java"],
+    visibility = ["//core:__pkg__"],
 )
 
 guards_package()

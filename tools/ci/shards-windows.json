@@ -555,6 +555,7 @@
     "//core:kerberos_deployment_test",
     "//core:kerberos_postgres_test",
     "//core:kerberos_restricted_test",
+    "//core:snowflake_exchange_test",
     "//core:postgres_arm_test",
     "//core:server_pool_postgres_test",
     "//core:sql_parity_postgres_test",
@@ -1421,6 +1422,7 @@
    "//tools/metrics:tools_build_test",
    "//core:kerberos_postgres_test",
    "//core:kerberos_restricted_test",
+   "//core:snowflake_exchange_test",
    "//core:kerberos_callers_test",
    "//core:kerberos_deployment_test"
   ],
@@ -1891,6 +1893,7 @@
   "//core:kerberos_deployment_test",
   "//core:kerberos_postgres_test",
   "//core:kerberos_restricted_test",
+  "//core:snowflake_exchange_test",
   "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",

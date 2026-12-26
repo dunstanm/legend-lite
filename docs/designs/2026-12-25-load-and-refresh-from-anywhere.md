@@ -220,8 +220,8 @@ words, and nothing of that load stays.
 
 So a load asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`). It asked for
 each with `IF NOT EXISTS` before, which both databases refuse to whoever may make none, though it is there. Measured on the
-Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s. On BigQuery and Databricks
-it asks with `IF NOT EXISTS` still: whether they refuse that too is not tried, and is theirs to settle in that one method.
+Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s. It asks with
+`IF NOT EXISTS` still for a schema on BigQuery, and for both on Databricks: whether they refuse that too is not tried.
 
 ## What it will not do
 
