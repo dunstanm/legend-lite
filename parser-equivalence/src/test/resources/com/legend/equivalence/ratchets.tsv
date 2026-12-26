@@ -555,7 +555,7 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
-own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	16
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 
@@ -1116,8 +1116,6 @@ own_corpus.rejected:src/test/java/com/legend/lowering/LowerRelationDuckDbTest.ja
 own_corpus.rejected:src/test/java/com/legend/model/RelationFunctionDescriptorTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/model/SignatureMangleTest.java	1
-
-own_corpus.rejected:src/test/java/com/legend/normalizer/AssociationConditionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	1
 

@@ -89,9 +89,9 @@ class AssociationConditionTest {
         String hop = "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.%s.id == $firm.id} }";
         assertEquals(List.of("class m::P has no property 'nope'"), refusals(COLUMN, hop.formatted("nope")));
         // a set over instances has no rows to join: a gap of lite's, which fails no compile
+        String led = "Class m::B { id: Integer[1]; }\nAssociation m::Led { boss: m::B[0..1]; led: m::P[*]; }\n";
         String toInstances = model(COLUMN, hop.formatted("boss"))
-                .replace("Association m::A", "Class m::B { id: Integer[1]; }\n"
-                        + "Association m::Led { boss: m::B[0..1]; led: m::P[*]; }\nAssociation m::A")
+                .replace("Association m::A", led + "Association m::A")
                 .replace("  m::A: ModelJoin", "  *m::B[b]: Pure { ~src m::F  id: $src.id->toOne() }\n"
                         + "  m::Led: ModelJoin { {boss: m::B[1], led: m::P[1] | $led.fk == $boss.id} }\n  m::A: ModelJoin");
         assertEquals(List.of(), Compiler.compileFailures(toInstances, Edition.LITE));
