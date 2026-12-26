@@ -682,30 +682,27 @@ final class NavMaterializer {
             String chain = chainPrefix + "." + hopByAlias.getOrDefault(alias, alias);
             ClassSource subTarget = sources.navTarget(t, cls, ClassSources.stepOf(t, alias),
                     midProp == null ? alias : midProp);
-            NavMat subMat = navTargetMaterialized(temporal, subTarget, cls,
-                    subTails.getOrDefault(alias, List.of()),
-                    chain,
-                    hopCtx,
-                    midProp == null ? List.of()
-                            : synthetics.allPreds(midProp));
+            NavMat subMat = targetOf(temporal, midProp, subTarget, cls, subTails.getOrDefault(alias, List.of()), chain,
+                    hopCtx);
             subMats.put(alias, subMat);
             subClsByAlias.put(alias, cls);
             TypedSpec sub = subMat.pipeline();
-            // a filter-LIFTED sub-hop's parked pred applies to the
-            // sub-target pipeline (engine golden
-            // testQualifierInLambdaDeep: the filtered subselect
-            // joins the chain; correlated heads never demand here)
-            String synthProp = midByAlias.get(alias);
-            if (synthProp != null) {
-                final NavMat sm2 = subMat;
-                sub = synthetics.applyToPipe(synthProp, sub, subTarget,
-                        temporal.nestedFrame(cls, chainPrefix == null ? synthProp : chainPrefix + "." + synthProp),
-                        (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
-                                pp, subTarget,
-                                sm2.slotPrefixes(), sm2.subNavs(),
-                                pred));
-            }
             return atItsDate(temporal, t, subTarget, cls, chain, hopCtx, sub);
+    }
+
+    /** What the step {@code head}, no property's where it is null, leads to at {@code chain}: {@code target}'s objects
+     * its own filter keeps, with what {@code tails} read of them. */
+    NavMat targetOf(TemporalFrame temporal, @com.legend.base.Nullable String head, ClassSource target,
+            String targetClassFqn, List<List<String>> tails, String chain, TemporalContext inherited) {
+        if (head == null) {
+            return navTargetMaterialized(temporal, target, targetClassFqn, tails, chain, inherited);
+        }
+        NavMat all = navTargetMaterialized(temporal, target, targetClassFqn, tails, chain, inherited,
+                synthetics.allPreds(head));
+        return new NavMat(synthetics.applyToPipe(head, all.pipeline(), target,
+                temporal.nestedFrame(targetClassFqn, chain),
+                (pipe, pred) -> CorrelatedSubselects.predFilteredPipe(pipe, target, all.slotPrefixes(), all.subNavs(),
+                        pred)), all.slotPrefixes(), all.stripped(), all.subNavs());
     }
 
     /** per-hop temporal filter: the sub-hop's chain-keyed
@@ -873,7 +870,8 @@ final class NavMaterializer {
             com.legend.compiler.spec.typed.TypedLambda ajCond =
                     aj.onForm() != null
                     ? aj.onForm().condition()
-                    : java.util.Objects.requireNonNull(aj.condition(), "aj.condition()");
+                    : temporal.atAnotherStepsDate(java.util.Objects.requireNonNull(aj.condition(), "aj.condition()"),
+                            subChain, t, pipe, ajPipe, aj.target().classFqn());
             pipe = new com.legend.compiler.spec.typed.TypedJoin(pipe,
                     ajPipe, AssociationJoins.leftKind(),
                     ajCond, java.util.Optional.of(aj.prefix()), null,
@@ -915,15 +913,9 @@ final class NavMaterializer {
             String subChain = chainPrefix == null ? prop
                     : chainPrefix + "." + prop;
             ClassSource xCs = sources.navTarget(t, xg.classFqn(), step, prop);
-            NavMat xMat = navTargetMaterialized(temporal, xCs, xg.classFqn(),
-                    extraSubTails.getOrDefault(prop, List.of()),
-                    subChain, hopCtx, synthetics.allPreds(prop));
-            final NavMat xm2 = xMat;
-            TypedSpec xPipe = atItsDate(temporal, t, xCs, xg.classFqn(), subChain, hopCtx,
-                    synthetics.applyToPipe(prop, xMat.pipeline(), xCs, temporal.nestedFrame(xg.classFqn(), subChain),
-                            (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
-                                    pp, xCs, xm2.slotPrefixes(), xm2.subNavs(),
-                                    pred)));
+            NavMat xMat = targetOf(temporal, prop, xCs, xg.classFqn(), extraSubTails.getOrDefault(prop, List.of()),
+                    subChain, hopCtx);
+            TypedSpec xPipe = atItsDate(temporal, t, xCs, xg.classFqn(), subChain, hopCtx, xMat.pipeline());
             // the #70 COMPOSITE for the extra identity too (batch 79): a
             // step whose predicate reads a sibling joinslot (the tree
             // optimization-table chain `orgs: @a > (INNER) @b`) joins
@@ -946,6 +938,8 @@ final class NavMaterializer {
                 xCond = xcc.orientedCond();
             }
             xPipe = StackBuilder.demandForCondition(xPipe, xCond, 1);
+            xCond = temporal.atAnotherStepsDate(AssociationJoins.withOuterDatedWindow(temporal, t, xCs, subChain, xCond,
+                    xPipe), subChain, t, pipe, xPipe, xg.classFqn());
             // the synthetic identity's own suffix keys the join prefix
             // (synonyms#f1 -> alias_f1_) — deterministic, collision-free
             // per identity by construction

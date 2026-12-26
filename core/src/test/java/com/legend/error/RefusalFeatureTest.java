@@ -11,6 +11,7 @@ import com.legend.Compiler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The feature a refusal names reaches whoever asks for it by its type, however far from the throw: a class's mapping
  *  withheld when it was normalized, a property refused where a query reads it. */
@@ -63,8 +64,41 @@ class RefusalFeatureTest {
             Runtime f::Over { mappings: [ f::Chained ]; connections: [ ModelStore: [ m: f::Chain ], f::DB: [ c: f::C ] ]; }
             """;
 
+    private static final String DATED = """
+            ###Pure
+            Class d::Item { id: Integer[1]; day: Date[1]; next: d::Item[0..1]; nexts: d::Item[*]; prices: d::Price[*]; }
+            Class <<temporal.businesstemporal>> d::Price { amount: Integer[1]; }
+            Class d::View { id: Integer[1]; day: Date[1]; next: d::View[0..1]; nexts: d::View[*]; prices: d::Shown[*]; dear: d::Dear[0..1]; }
+            Class d::Dear { id: Integer[1]; name: String[1]; ids: Integer[*]; words: String[*]; next: d::Dear[0..1]; }
+            Class <<temporal.businesstemporal>> d::Shown { amount: Integer[1]; }
+            ###Relational
+            Database d::DB
+            (
+              Table I (ID INTEGER PRIMARY KEY, DAY DATE NOT NULL, NXT INTEGER)
+              Table P ( milestoning( business(BUS_FROM = F, BUS_THRU = T) ) ID INTEGER PRIMARY KEY, IID INTEGER NOT NULL, AMOUNT INTEGER NOT NULL, F DATE PRIMARY KEY, T DATE )
+              Join IP(I.ID = P.IID) Join NX(I.NXT = {target}.ID)
+            )
+            ###Mapping
+            Mapping d::M
+            (
+              *d::Item: Relational { ~mainTable [d::DB] I id: [d::DB] I.ID, day: [d::DB] I.DAY, next: [d::DB] @NX, nexts: [d::DB] @NX, prices: [d::DB] @IP }
+              *d::Price: Relational { ~mainTable [d::DB] P amount: [d::DB] P.AMOUNT }
+              *d::View: Pure { ~src d::Item id: $src.id, day: $src.day, next: $src.next, nexts: $src.nexts, pricesAllVersions: $src.pricesAllVersions, dear: $src }
+              *d::Dear: Pure { ~src d::Item ~filter $src.id > 1 id: $src.id, name: $src.id->toString(), ids: $src.nexts.id, words: [$src.id->toString(), 'w'], next: $src.next }
+              *d::Shown: Pure { ~src d::Price amount: $src.amount }
+            )
+            ###Connection
+            RelationalDatabaseConnection d::C { store: d::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime d::R { mappings: [ d::M ]; connections: [ d::DB: [ c: d::C ] ]; }
+            """;
+
     private static @com.legend.base.Nullable CatalogFeature of(String query, String runtime) {
-        var ctx = Compiler.compileModel(MODEL);
+        return of(MODEL, query, runtime);
+    }
+
+    private static @com.legend.base.Nullable CatalogFeature of(String model, String query, String runtime) {
+        var ctx = Compiler.compileModel(model);
         RuntimeException e = assertThrows(RuntimeException.class,
                 () -> Compiler.query(ctx, query).executionPlan(runtime), query);
         return NotImplementedException.featureOf(e);
@@ -75,18 +109,55 @@ class RefusalFeatureTest {
         assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
     }
 
-    @ParameterizedTest
-    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
-            "alone, M2M_TRANSFORM", "routed.name, M2M_NESTED_SET", "passed.name, M2M_COMPLEX_PROPERTY"})
-    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of("|f::View.all()->project(~[v: x|$x." + read + "])", "f::R"));
+    /** A graph fetch of {@code read}, which the set's composition refuses; a query that answers a table asks the line of
+     *  the source instead, and answers (worked-answers/mapped-once-refused.txt, models F and F1). */
+    private static String fetch(String classFqn, String read) {
+        String tree = "(#{" + classFqn + "{" + read + "}}#)";
+        return "|" + classFqn + ".all()->graphFetch" + tree + "->serialize" + tree;
     }
 
     @ParameterizedTest
-    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "all, M2M_DERIVED_SOURCE_PROPERTY",
-            "derived, M2M_DERIVED_SOURCE_PROPERTY", "called, M2M_TRANSFORM", "made.name, M2M_TARGET_INSTANTIATION"})
+    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
+            "alone, M2M_TRANSFORM"})
+    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
+        assertEquals(feature, of(fetch("f::View", read), "f::R"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "made{name}, M2M_TARGET_INSTANTIATION"})
     void aTransformOverAChainedSourceNamesIt(String read, CatalogFeature feature) {
-        assertEquals(feature, of("|f::Calls.all()->project(~[v: x|$x." + read + "])", "f::Over"));
+        assertEquals(feature, of(fetch("f::Calls", read), "f::Over"));
+    }
+
+    @Test
+    void aReadThatCannotBeAskedOfTheSourceNamesIt() {
+        assertEquals(CatalogFeature.M2M_TRANSFORM, of("|f::View.all()->project(~[v: x|$x.routed])", "f::R"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"d::Item.all()->project(~[v: x|$x.next.prices($x.day).amount])",
+            "d::Item.all()->project(~[v: x|$x.next.prices($x.next.day).amount])",
+            "d::Item.all()->filter(x|$x.nexts.prices($x.day).amount == 1)->project(~[v: x|$x.id])",
+            "d::Item.all()->project(~[v: x|$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount])",
+            "d::View.all()->project(~[v: x|$x.next.prices($x.day).amount])",
+            "d::View.all()->project(~[v: x|$x.nexts.prices($x.day).amount])",
+            "d::View.all()->project(~[v: x|$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount])",
+            "d::Item.all()->project(~[v: x|$x.prices($x.prices(%2020-06-01)->concatenate($x.prices(%2021-06-01))->first()"
+                    + "->toOne().businessDate).amount])",
+            "d::View.all()->project(~[v: x|$x.prices(d::Shown.all(%2020-06-01)->toOne().businessDate).amount])"})
+    void aDateItsJoinCannotReadNamesIt(String query) {
+        assertEquals(CatalogFeature.DATED_NAVIGATION, of(DATED, "|" + query, "d::R"));
+    }
+
+    /** What is asked of an object that its set's ~filter may leave out: a list, and whether it, or one it leads to, is
+     *  there. */
+    @ParameterizedTest
+    @ValueSource(strings = {"project(~[v: x|$x.dear.ids])", "project(~[v: x|$x.dear.words->size()])",
+            "project(~[v: x|$x.dear.words->joinStrings(',')])", "filter(x|$x.dear.words->contains('w'))->project(~[v: x|$x.id])",
+            "project(~[v: x|$x.dear->isNotEmpty()])", "filter(x|$x.dear.next->isEmpty())->project(~[v: x|$x.id])",
+            "project(~[v: x|$x.dear.next.next->size()])"})
+    void whatIsAskedOfAnObjectThatMayBeLeftOutNamesIt(String query) {
+        assertEquals(CatalogFeature.M2M_TRANSFORM, of(DATED, "|d::View.all()->" + query, "d::R"));
     }
 
     @Test
