@@ -788,7 +788,8 @@ try {
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
       histories: () => Promise.reject(new Error('no history here')),
-      roads: { legendLite: '', warehouse: '', by: {} }, server: () => Promise.reject(new Error('no server of lite here')),
+      roads: { legendLite: '', warehouse: '', by: {} },
+      warehouse: { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } },
     });
     const routed = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
@@ -856,7 +857,8 @@ try {
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
       histories: () => Promise.reject(new Error('no history here')),
-      roads: { legendLite: '', warehouse: '', by: {} }, server: () => Promise.reject(new Error('no server of lite here')),
+      roads: { legendLite: '', warehouse: '', by: {} },
+      warehouse: { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } },
     });
     const rows = (await engines.read(await lite.modelElements(model))).rows(model, 'risk::RT');
     if (rows?.runner === undefined || rows.live === undefined) throw new Error('the runtime was not routed to its server');

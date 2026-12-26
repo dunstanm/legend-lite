@@ -105,8 +105,8 @@ export class LiteServer implements LiteEngine {
   }
 
   /** A file sent for the load that names it by its SHA-256, its sender's alone: one run takes it, and it is gone then. */
-  async deploymentFile(digest: string, bytes: Uint8Array): Promise<void> {
-    await this.#send(`deployment/files/${digest}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as Uint8Array<ArrayBuffer> })
+  async deploymentFile(digest: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
+    await this.#send(`deployment/files/${digest}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as Uint8Array<ArrayBuffer> }, signal)
       .catch((e: unknown) => {
         if (!(e instanceof LiteRefusal) || e.status !== 413) throw e;
         throw new LiteRefusal({ kind: 'request', message: `lite's server takes no file as large as this one, of ${Math.ceil(bytes.length / 2 ** 20)} MiB: its --max-body says how large one may be` }, 413);
@@ -114,8 +114,8 @@ export class LiteServer implements LiteEngine {
   }
 
   /** `command` on `deployment`, run in its database as the person who asks, then what follows it. */
-  async deploymentRun(model: string, deployment: string, command: DeploymentCommand): Promise<ServerRun> {
-    return parseExact(await this.#text('deployment/run', { model, deployment, command })) as ServerRun;
+  async deploymentRun(model: string, deployment: string, command: DeploymentCommand, signal?: AbortSignal): Promise<ServerRun> {
+    return parseExact(await this.#text('deployment/run', { model, deployment, command }, signal)) as ServerRun;
   }
 
   async queryRun(model: string, query: Lambda, runtime: string, params: Readonly<Record<string, ParameterValue>> = {},
