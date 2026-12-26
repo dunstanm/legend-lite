@@ -305,7 +305,8 @@ that is not committed), and answered as their words say; Snowflake was not run. 
   with other files is: a record is never edited, and a delivery that is new though its files are the same takes an id
   of its own (`--request`). A `refresh` by hand takes a document the same way; a triggered one carries the document of
   the command whose run made it, where its ingest names the same class. It is a fact about a delivery, not a row's
-  business time.
+  business time. (Amended 2026-12-26: but where an ingest says that its rows take their business date from it,
+  `2026-12-26-bitemporal-milestoning.md`.)
 - **No clock:** `now()` and `today()` are refused in a barrier as in a view; a "today" is a parameter of the command.
 - **While it does not hold,** a triggered refresh is skipped: the load says the ingest waits, prints the rows its
   barrier was given, and can still end with 0, since a held ingest is not one left behind. A `refresh` by hand obeys the

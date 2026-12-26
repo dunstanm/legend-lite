@@ -92,7 +92,7 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
 | `TemporalSnapshot`: everything, on every day | the whole timeline, each row until its key's next | the whole timeline, as written |
 
 - **With one date** the sender says when something starts and lite works out where it ends. News may land late or out of
-  order: what is known at the end is the same, and where one day is told twice the last word counts.
+  order, deletes too: what is known at the end is the same, and where one day is told twice the last word counts.
 - **With both dates** the sender keeps the timeline, and it is kept as written. Two rows of a key that overlap refuse
   the file, unless the model says `disableBusinessTimelineValidation=true`. An end that is empty, or on 9999-12-31, is
   no end; `infinityDate` and `lakeThruInfinityCutoff` say another.
@@ -104,16 +104,18 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
   | 3 November: A 100 | A as it was; B 50 for 2 November alone |
   | 2 November again: A 120, B 50 | A 120 for 2 November, 100 from the 3rd; B as it was |
 
-- **A row marked deleted** ends its key on its date, until the next date known for it.
+- **A row marked deleted** ends its key on its date, until the next date known for it. It counts where there is nothing
+  to end yet: a row for an earlier day that comes in after it still ends there. With both dates it takes away the row
+  with its key and start.
 - **Where the date comes from.** A column of the file. Where the dataset has none of that name, the delivery's own
   document has it (`batchAttributesType`), as a barrier reads it today: `businessTemporalField=businessDate`, and
   `load … --attributes '{"businessDate": "2026-11-05"}'`. A daily file that does not say its day is landed so. So is a
-  day with nothing in it, an empty file with `--may-be-empty`, which no column could date.
+  day with nothing in it, an empty file with `--may-be-empty`, which no column could date. The day is then part of the
+  delivery's own id: the same file again for the next day is a new delivery.
 - **With partitions** a full file is everything within each partition it has a row of. Another desk's rows and days are
-  untouched.
+  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`).
 - **A day on which nothing changed** adds no row, from a file of a day. Among changes, each row sent keeps its own.
-  `coalesceTimelineMode` says otherwise for either. Changes that are joined forget that the same was said again, so a
-  later correction of the earlier one runs on over it.
+  `coalesceTimelineMode` says otherwise for either.
 - **The least share to keep** (`keepAtLeast`) is asked of a file's day: its rows against those known for that day
   before.
 
@@ -163,8 +165,8 @@ its declaration is not public). Lite's gives them as known now, so a forgotten `
 - **A processing date becomes a batch.** A class asks "as known on 1 December", and the lakehouse counts in batches.
   Lite looks up, once a query, the last batch its ingest had recorded by then, and reads as of it. So one date serves
   classes over several ingests, each with batches of its own. A date with no time is its midnight, in UTC.
-- **It holds for every history dataset there is,** a `BatchMilestoned` or an appended one too, with nothing landed
-  again.
+- **It holds for the history there is,** `BatchMilestoned` or appended, on DuckDB, Postgres and Snowflake, with nothing
+  landed again.
 - **`%latest`** is what is known now, and for the business date the rows with no end: 150 here, even on 25 November.
 - **A date the dataset does not keep is refused by name,** where today it is ignored.
 - **Along links as Pure has it:** a bitemporal object passes both its dates on, one date given is the business date, and
@@ -188,13 +190,18 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
   three statements, whatever the number of days or versions: the new timeline of the keys it touches, into a second
   private table; an `UPDATE` that closes what no longer stands; an `INSERT` of what stands instead. On Snowflake the
   last two are one `MERGE`. A row that is right already is left alone.
-- **`batch_dates`,** a small table of lite's own, keeps the days that files were landed for. The dataset's table cannot
-  show that 3 November's file came and changed nothing, and a correction to the 2nd would run on over it.
+- **`batch_dates`,** a small table of lite's own, keeps the days that something was said for and no row may show: each
+  file of a day (by its partition, where there are any), each delete, and each change where changes are joined. Without
+  it 3 November's file, which changed nothing for A, would be forgotten, and the correction to the 2nd would run on over
+  it; and a row that comes in after its own delete would never end. It is only ever added to, by one more `INSERT`, and
+  whoever loads is granted it as `batch_metadata`.
 
 **Tried by hand,** with scratch statements of this shape. Random batches, each held to an answer worked out day by day
 in Python, every earlier batch read again after each: changes and files of days, 7,539 batches on DuckDB, 1,514 on
 Postgres and 59 on Snowflake; whole timelines and both dates, on DuckDB alone, 1,198 landed and 802 refused for an
-overlap.
+overlap. Those statements forgot a delete that ended nothing, and a change that was joined. Keeping their days was tried
+on the rule alone, in Python: up to five pieces of news on a key, in every order and cut into batches in every way,
+64,840 runs with changes joined and as many without, none wrong. With the deletes forgotten, 29% were.
 
 | A file of a million rows into 99 million (half of them closed, 50 days, ten partitions) | Snowflake, Small | DuckDB, 4 cores |
 |---|---|---|
@@ -222,8 +229,8 @@ Snowflake. The file's own copy, the lock and the record come on top. The table i
 4. **`asOf`, and a class with a business date alone, are as known now.** *Downside:* over an ordinary table that
    declares both dates such a class gets every version ever known, as in legend-engine, so the two do not answer alike.
    To see all that was ever believed of one day, filter on the two columns.
-5. **A processing date goes by the time a batch was recorded.** *Downside:* it is as exact as that time is, no more. A
-   batch's number stays the exact way to repeat a read, for tables.
+5. **A processing date goes by the time a batch was recorded.** *Downside:* it is as exact as that time is, no more, and
+   batches already recorded keep the times they have. A batch's number stays the exact way to repeat a read, for tables.
 6. **It costs more than today's history.** A change adds two rows where it adds one now: the new period, and the old one
    cut to where it ends. And a load does more work: the times above.
 
@@ -238,19 +245,20 @@ Snowflake. The file's own copy, the lock and the record come on top. The table i
 - `asOf`, or a class's business date, where none are kept. A processing date that is each row's own
   (`$trade.position($trade.booked, …)`), and `milestoning.in` and `.out`, over a dataset.
 - `temporalDateGenerator`, and `OverwriteOnSnapshot` with this mode.
-- On the live tables (Deephaven, or its stand-in in a browser): such a dataset. They keep one row a key and no history.
+- On the live tables (Deephaven, or its stand-in in a browser), which keep one row a key and no history: such a dataset,
+  and a class's processing date over any dataset. On BigQuery the same two, since nothing is tried there.
 
 ## What it will not do
 
-BigQuery, at all. Databricks gets what the shared planner gives, in lite's tests only. Time-based retention. A table
-read by a processing date, for which Legend has no function. Nothing is built for a wrong key.
+Anything for BigQuery but those refusals. Databricks gets what the shared planner gives, in lite's tests only. Time-based
+retention. A table read by a processing date, for which Legend has no function. Nothing is built for a wrong key.
 
 ## The proof
 
 - The example, and each cell and rule of "What a file says", on DuckDB, Postgres, Snowflake and the browser's own
   DuckDB.
-- The random batches against the day-by-day answer, as a test, on DuckDB and Postgres. A question asked again after
-  later batches answers the same.
+- The random batches against the day-by-day answer, as a test, on DuckDB and Postgres, deletes and joined changes that
+  come in before earlier news among them. A question asked again after later batches answers the same.
 - Classes over a dataset held to the same classes over an ordinary table with the same dates, but for choice 4: one
   date, two, `%latest`, every version, a range, along links; through a function with `latest()` in it, and an access
   point.
