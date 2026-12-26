@@ -313,7 +313,7 @@ describe("a file chosen on the person's computer, for Snowflake", () => {
     await commandOnSnowflake(page(snowflake, linking().link), planner, MODEL, FIXTURE.deployment, { load: { ingest: 'feed::Fills',
       files: [{ dataset: 'FILL', name: 'fills.csv', bytes: bytes('ID,N\na,1\n') }], attributes: { businessDate: '2026-12-24' } } });
     const sent = asked.flatMap(({ body }) => (body === undefined ? [] : [body.statement]));
-    assert.deepEqual(sent.map((s) => [/"BATCH_LOCK_FEED__(\w+)"/.exec(s)?.[1], s.includes('2026-12-24')]), [['FILLS', true], ['FILLED', true], ['COUNT', false]]);
+    assert.deepEqual(sent.map((s) => [/UPDATE "BATCH_LOCK_FEED__(\w+)"/.exec(s)?.[1], s.includes('2026-12-24')]), [['FILLS', true], ['FILLED', true], ['COUNT', false]]);
   });
 
   it("is sent by a link of lite's own server, asked for by its name, its size and its SHA-256", async () => {
