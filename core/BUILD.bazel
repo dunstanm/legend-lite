@@ -692,6 +692,30 @@ legend_java_binary(
     ],
 )
 
+# THE SAME WITH SNOWFLAKE'S DRIVER BESIDE IT, as whoever opens Snowflake through it starts it (README.md), for the tests that
+# run on an account (//engine-client:snowflake_server_live_test)
+legend_java_binary(
+    name = "server_with_snowflake",
+    testonly = True,
+    # it carries legend-engine's module, as :server does
+    tags = ["edge_test"],
+    main_class = "com.legend.server.jetty.Main",
+    data = ["//duckdb:library"],
+    # the driver's Arrow (SnowflakeConnector.tokenAccess)
+    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
+    visibility = [
+        "//datacube:__pkg__",
+        "//engine-client:__pkg__",
+    ],
+    runtime_deps = [
+        ":core",
+        ":drivers",
+        ":edge_server",
+        ":jetty_transport",
+        "@snowflake_jdbc//jar",
+    ],
+)
+
 # THE SERVER AS IT SHIPS (the serving path's D18; the audit of PR #316, 2026-12-15, found the library put beside the
 # jar by no rule): one folder, bazel-bin/core/server_folder, holding server_deploy.jar and DuckDB's C library under its
 # platform's name. `java -jar server_folder/server_deploy.jar` reads DuckDB with no flag, the server finding the
@@ -1160,6 +1184,8 @@ _CORE_MANUAL_PROBES = {
         ["--exclude-classname=.*CorpusDifferentialTest"] if p == "integration" else []
     ) + ["--exclude-classname=" + c for c in _CORE_MANUAL_PROBES.get(p, [])],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
+    # what a server that opens Snowflake is started with (SnowflakeTokenTest)
+    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"] if p == "server" else [],
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",

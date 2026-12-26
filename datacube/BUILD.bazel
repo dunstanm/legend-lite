@@ -3070,6 +3070,39 @@ browser_test(
     wasm = True,
 )
 
+# the same through lite's server, by a pasted token that is made for the run and taken away by it. Manual, in //gates:heavy, as
+# the one above
+browser_test(
+    name = "snowflake_server_live_test",
+    size = "large",
+    data = _HARNESS_HELPERS + [
+        "demo/index.html",
+        "test/catalog-builder.ts",
+        "test/host/node.ts",
+        "test/page-driver.mjs",
+        ":node_modules/playwright",
+        ":site",
+        ":src",
+        "//core:server_with_snowflake",
+        "//duckdb:library",
+        "//engine-client:node_database",
+        "//engine-client:snowflake_account",
+        "//engine-client:snowflake_server",
+        "//query-store:lite_server",
+    ],
+    entry_point = "test/snowflake/snowflake.mjs",
+    env = _SITE_ENV | {
+        "LEGEND_DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
+        "LEGEND_SERVER": "$(rlocationpath //engine-client:snowflake_server)",
+        "ON": "account",
+        "ROAD": "server",
+    },
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    tags = ["manual"],
+    visibility = ["//gates:__pkg__"],
+    wasm = True,
+)
+
 # DATACUBE ON POSTGRES THROUGH LITE'S SERVER, as alice and as bob, in Firefox (//core:kerberos_datacube says how)
 junit_test(
     name = "kerberos_datacube_test",

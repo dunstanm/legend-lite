@@ -109,6 +109,9 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "core/src/test/java/com/legend/exec/SnapshotRestoreH2Test.java",
             "core/src/test/java/com/legend/server/ArrowScorecardTimingTest.java",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 6): what Snowflake's driver is given to sign a
+            // person in with, heard by a stand-in for that driver
+            "core/src/test/java/com/legend/server/SnowflakeTokenTest.java",
             "core/src/test/java/com/legend/sql/dialect/CatalogGridTest.java",
             "core/src/test/java/com/legend/sql/dialect/H2SettingsReadBackTest.java");
 
