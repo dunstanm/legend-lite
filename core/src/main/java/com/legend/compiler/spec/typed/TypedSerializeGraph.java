@@ -103,6 +103,14 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
                 removeEmptySets, objectReference, readThroughExecuteValues);
     }
 
+    /** This graph where its objects are one at most: the object as it is, and no array of it. */
+    public TypedSerializeGraph ofOne() {
+        return new TypedSerializeGraph(source, rowVar, leaves, nested, false, bareValue, classFqn,
+                new ExprType(info.type(), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
+                inlineChild, subTypePatches, typeKeyName, fqTypePath, checkedConstraints, removeNullKeys,
+                removeEmptySets, objectReference, readThroughExecuteValues);
+    }
+
     /** The reference each root object is answered with, when the fetch asks for one: the text every one of them starts
      *  with, and the reads of the row's primary key, in the key's order, that name its object. */
     public record ObjectReference(String prefix, List<TypedFuncCol> primaryKey) {

@@ -36,7 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}, then the value
  * of each date the query is given, {@code <parameter>=<date>}) each with its answer ({@code @@a}): its rows, a line each,
  * sorted as text, or as they come ({@code @@a in order}). A sum and a join of no values are no value, as legend-engine's
- * SQL answers them. The files {@code mapped-*} ask classes mapped in Pure, over classes over tables.
+ * SQL answers them. The files {@code mapped-*} ask classes mapped in Pure, over classes over tables. The queries after
+ * {@code @@from <file>} are asked of the models of that file.
  *
  * <p>A lane's floor names a query by its place in {@link #FILES}' order ({@code answers[#N]}), so a new query goes at
  * the end of the last file, or in a new file after it.
@@ -48,10 +49,11 @@ class WorkedAnswersTest {
             "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates",
             "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
-            "kept-row", "mapped-names", "behind-a-step");
+            "kept-row", "mapped-names", "behind-a-step", "mapped-fetched");
 
-    private record Asked(String file, String model, String name, String runtime, Map<String, LocalDate> dates,
-            String query, String answer, boolean inOrder) {
+    /** {@code from}: the file that has the model. */
+    private record Asked(String file, String from, String model, String name, String runtime,
+            Map<String, LocalDate> dates, String query, String answer, boolean inOrder) {
         @Override
         public String toString() {
             return file + ": " + model + "/" + name;
@@ -81,6 +83,7 @@ class WorkedAnswersTest {
             throw new UncheckedIOException(e);
         }
         lines.add("@@end");
+        String from = file;
         String[] head = null;
         String[] query = null;
         String text = null;
@@ -98,8 +101,9 @@ class WorkedAnswersTest {
                         query = head;
                         text = body.toString().trim();
                     }
-                    case "a" -> asked.add(new Asked(file, Objects.requireNonNull(query)[1], query[2], query[3], dates(query),
-                            text, body.toString().trim(), head.length > 1));
+                    case "from" -> from = head[1];
+                    case "a" -> asked.add(new Asked(file, from, Objects.requireNonNull(query)[1], query[2], query[3],
+                            dates(query), text, body.toString().trim(), head.length > 1));
                     default -> throw new IllegalStateException(file + ": @@" + head[0]);
                 }
             }
@@ -144,12 +148,12 @@ class WorkedAnswersTest {
 
     /** One database a model: its tables are made and filled when its first query is asked. */
     private static Sessions.Session sessionOf(Asked a) {
-        String key = a.file() + "/" + a.model();
+        String key = a.from() + "/" + a.model();
         if (!key.equals(open)) {
             close();
             session = LaneFloor.backend().openSession();
             open = key;
-            Read read = read(a.file());
+            Read read = read(a.from());
             Map<String, List<List<String>>> rows = read.seeds().get(a.model());
             if (rows != null) {
                 String model = read.models().get(a.model());
@@ -175,7 +179,7 @@ class WorkedAnswersTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("asked")
     void answers(Asked a) {
-        String model = read(a.file()).models().get(a.model());
+        String model = read(a.from()).models().get(a.model());
         String said;
         try {
             Stream<String> rows = Lean.run(model, a.query(), a.runtime(), sessionOf(a), a.dates()).rows().stream()

@@ -104,6 +104,7 @@ GetCheckerTest$UntypedFieldAccess#testChainedFieldAccess	measured 2026-11-05 (H2
 GetCheckerTest$UntypedFieldAccess#testDeeplyNested	measured 2026-11-05 (H2 2.5.252): Cannot invoke "java.lang.Number.intValue()" because the return value of "java.util.List.get(int)" is null
 GetCheckerTest$UntypedFieldAccess#testTopLevelField	measured 2026-11-05 (H2 2.5.252): expected: not <null>
 GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#aConstraintOnAnUnmappedPropertyIsCheckedOverAModel	measured 2026-12-26 (a new test): LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aDefectHasWhatItsConstraintSays	measured 2026-12-23: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#aFromBeforeTheSerializeOfACheckedFetchIsTheQuerysOwn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
@@ -166,7 +167,6 @@ JsonMappingIntegrationTest$OrderScalarItemsJsonTests#testOrderItemJsonProperties
 LetSharingTest#aLateralOverALet	measured 2026-12-23: Function "LATERAL" not found; SQL statement: WITH __let0 AS (SELECT "t0".ID AS "ID"
 MergeOperationIntegrationTest#aConstraintOverItsRows	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 MergeOperationIntegrationTest#aConstraintOverWhatEverySetMaps	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
-ModelToModelEnumerationTest#aComputedValueIsReadLikeAColumns	measured 2026-12-23: LIST_GET reached a dialect without a list encoding
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
 PricingValuesTest#aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
@@ -383,4 +383,15 @@ WorkedAnswersTest#answers[#1177]	measured 2026-12-26 (a new test): mapped-more: 
 WorkedAnswersTest#answers[#1239]	measured 2026-12-26 (a new test): mapped-computed: A/ts_each answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a l
 WorkedAnswersTest#answers[#1338]	measured 2026-12-26 (a new test): mapped-computed-lists: T/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without 
 WorkedAnswersTest#answers[#1344]	measured 2026-12-26 (a new test): mapped-computed-lists: T/p_d8 answers [1, r~] [1, r~] [1, z] [1, z] [2, z] [2, z] [2, z] [3, r~] [3, r~] [3, z] [3, z] [
+WorkedAnswersTest#answers[#1529]	measured 2026-12-26 (a new test): mapped-fetched: H/g_nav1 answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where to t::T.all()->graphFetch(
+WorkedAnswersTest#answers[#1549]	measured 2026-12-26 (a new test): mapped-fetched: V/firstp answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where to t::T.all()->graphFetch(
+WorkedAnswersTest#answers[#1551]	measured 2026-12-26 (a new test): mapped-fetched: V/filt1 answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where to t::T.all()->graphFetch(#
+WorkedAnswersTest#answers[#1578]	measured 2026-12-26 (a new test): mapped-fetched: K/l1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L1.all()->graphFetchChecked(#{t::L1{id}
+WorkedAnswersTest#answers[#1579]	measured 2026-12-26 (a new test): mapped-fetched: K/l2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L2.all()->graphFetchChecked(#{t::L2{id}
+WorkedAnswersTest#answers[#1580]	measured 2026-12-26 (a new test): mapped-fetched: K/l3 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L3.all()->graphFetchChecked(#{t::L3{id}
+WorkedAnswersTest#answers[#1581]	measured 2026-12-26 (a new test): mapped-fetched: K/l4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L4.all()->graphFetchChecked(#{t::L4{id}
+WorkedAnswersTest#answers[#1582]	measured 2026-12-26 (a new test): mapped-fetched: K/l5 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::L5.all()->graphFetchChecked(#{t::L5{id}
+WorkedAnswersTest#answers[#1623]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_an_object_of_the_row answers !! DialectCapability: nested checked defects reached a diale
+WorkedAnswersTest#answers[#1624]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_what_only_a_rule_reads answers !! DialectCapability: nested checked defects reached a dia
+WorkedAnswersTest#answers[#1632]	measured 2026-12-26 (a new test): mapped-fetched: P/a_rule_at_its_object_s_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 
