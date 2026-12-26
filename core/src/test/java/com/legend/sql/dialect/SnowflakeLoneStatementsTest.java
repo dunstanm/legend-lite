@@ -101,16 +101,29 @@ class SnowflakeLoneStatementsTest {
         assertTrue(new Snowflake().sessionSetup().getFirst().contains(" TIMEZONE='UTC',"));
     }
 
-    /** What a session's settings decide, as this dialect writes it for one of lite's own. */
+    /** What a session could answer otherwise is written so that it does not, in a statement that goes alone; any other is as
+     *  it was, since its session is set up first. */
     @Test
-    void whatASessionDecidesStaysWithItsSession() {
-        assertEquals(List.of("a DateLit"), keptBy(TRADES + "->filter(t|$t.DAY >= %2026-12-10)->select(~[ID])"));
-        assertEquals(List.of("a TimestampLit"), keptBy(TRADES + "->filter(t|$t.SEEN > %2026-12-10T09:30:00)->select(~[ID])"));
-        assertEquals(List.of("TODAY", "NOW", "a cast of DATE to VARCHAR", "DATE_TRUNC by WEEK"), keptBy(TRADES + "->select(~[ID, DAY])"
-                + "->extend(~[now: t|now(), today: t|today(), text: t|$t.DAY->toOne()->toString(),"
-                + " monday: t|$t.DAY->toOne()->firstDayOfWeek()])"));
-        assertEquals(List.of("MAKE_TIMESTAMP"), keptBy(TRADES + "->select(~[ID, QTY])"
-                + "->extend(~[at: t|date($t.QTY->toOne(), 1, 2, 3, 4, 5)])"));
+    void whatASessionDecidesIsWrittenForAnyOneInAStatementThatGoesAlone() {
+        String day = TRADES + "->filter(t|($t.DAY >= %2026-12-10) && ($t.SEEN > %2026-12-10T09:30:00.5))->select(~[ID])";
+        String clock = TRADES + "->select(~[ID, DAY])->extend(~[now: t|now(), today: t|today(), text: t|$t.DAY->toOne()->toString(),"
+                + " monday: t|$t.DAY->toOne()->firstDayOfWeek()])";
+        assertEquals(List.of(), keptBy(day));
+        assertEquals(List.of(), keptBy(clock));
+        says(planned(day), ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')",
+                "> TO_TIMESTAMP_NTZ('2026-12-10 09:30:00.500000000', 'YYYY-MM-DD HH24:MI:SS.FF9')");
+        says(planned(clock), "SYSDATE() AS \"now\"", "CAST(SYSDATE() AS DATE) AS \"today\"",
+                "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"text\"", "DAYOFWEEKISO(");
+        String document = ", DATA])";
+        assertEquals(List.of("a document answered, DATA"), keptBy(day.replace("])", document)));
+        says(planned(day.replace("])", document)), ">= DATE '2026-12-10'", "> TIMESTAMP '2026-12-10T09:30:00.5'");
+        says(planned(clock.replace("DAY])", "DAY" + document)), "current_date AS \"today\"", "DATE_TRUNC('week', ");
+    }
+
+    private static void says(ExecutionPlan.Sql sql, String... parts) {
+        for (String part : parts) {
+            assertTrue(sql.statement().contains(part), part + " in " + sql.statement());
+        }
     }
 
     @Test
@@ -128,7 +141,11 @@ class SnowflakeLoneStatementsTest {
     @Test
     void aTreeThatNoQueryOfTheseHoldsIsKeptByNameToo() {
         SqlExpr day = column("DAY", SqlType.Scalar.DATE);
+        assertEquals(List.of(), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, new SqlExpr.DateLit("2026-12-10"))));
         assertEquals(List.of("a text beside a date"), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, new SqlExpr.StringLit("2026-12-10"))));
+        assertEquals(List.of("the date -0044-03-15"), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, new SqlExpr.DateLit("-0044-03-15"))));
+        assertEquals(List.of("the date-time 2026-12-10T09"), kept(SqlExpr.Call.of(SqlFn.EQUAL, column("SEEN",
+                SqlType.Scalar.TIMESTAMP), new SqlExpr.TimestampLit("2026-12-10T09"))));
         assertEquals(List.of("an instant"), kept(SqlExpr.Call.of(SqlFn.IS_NULL, column("AT", SqlType.Scalar.TIMESTAMPTZ))));
         assertEquals(List.of("a value of no known type"), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, SqlExpr.Column.derived("t0", "x"))));
         SqlSource made = new SqlSource.Table("MADE", "t0", List.of(), true, Map.of(), NameQuoting.BARE);

@@ -95,10 +95,12 @@ query that the grid has moved on from is stopped. The answer is read part by par
 company's own could change an answer. Snowflake's API has no session, so they go with every query, and take about half
 of each click. The request itself can carry five of the fourteen: the time zone, how a day, a time and a date-time are
 written, and the count of statements. Lite's plan says which of the other nine its own SQL depends on, and a query that
-depends on none is sent alone. No SQL is written differently. **Downsides:** the plan has to be right about the nine, so
-each is held to a check on the account; and a query that does depend on one stays at 2.4 seconds. A table can also be a
-view of the company's own that leans on one of the fourteen: a query sent alone carries the time zone and no other, so
-it answers from that view as the account is set, where lite's Java and Python set all fourteen first.
+depends on none is sent alone. In such a query a date is written with its format,
+`TO_DATE('2026-12-10', 'YYYY-MM-DD')`, which no setting changes; no other query is written differently. **Downsides:**
+the plan has to be right about the nine, so each is held to a check on the account; and a query that does depend on one
+stays at 2.4 seconds. A table can also be a view of the company's own that leans on one of the fourteen: a query sent
+alone carries the time zone and no other, so it answers from that view as the account is set, where lite's Java and
+Python set all fourteen first.
 
 **One reader of Snowflake's values.** Its API writes each value as text, by its type. The reader makes of it what a page
 has for the browser's own DuckDB (`values.ts`): a whole number past 2^53 with every digit, a decimal's digits, a day, a

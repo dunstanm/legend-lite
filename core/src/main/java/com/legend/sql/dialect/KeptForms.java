@@ -45,22 +45,9 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
                 units, both(shapes, moreShapes), ofItsReader);
     }
 
-    /** These without some of them. */
-    KeptForms less(Set<SqlFn> lessFunctions, Set<Class<? extends SqlExpr>> lessKinds, Set<String> lessCasts,
-            Set<String> lessUnits) {
-        return new KeptForms(apart(functions, lessFunctions), aggregates, apart(kinds, lessKinds), apart(casts, lessCasts),
-                apart(units, lessUnits), shapes, ofItsReader);
-    }
-
     private static <T> Set<T> both(Set<? extends T> some, Set<? extends T> more) {
         Set<T> out = new LinkedHashSet<>(some);
         out.addAll(more);
-        return Collections.unmodifiableSet(out);
-    }
-
-    private static <T> Set<T> apart(Set<? extends T> some, Set<? extends T> less) {
-        Set<T> out = new LinkedHashSet<>(some);
-        out.removeAll(less);
         return Collections.unmodifiableSet(out);
     }
 
