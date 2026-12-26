@@ -565,6 +565,7 @@ node_test(
         "test/unplanned.ts",
         ":engine_client",
         "test/planner.ts",
+        "test/snowflake-account.ts",
     ],
     entry_point = "test/snowflake-live.test.ts",
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
@@ -765,6 +766,15 @@ js_library(
     visibility = ["//datacube:__pkg__"],
     # a test's own statements sent in the test's own run (`asTest`: run-frame.ts inRun, a record)
     deps = [":records"],
+)
+
+# the Snowflake account a run by hand is sent to (test/snowflake-account.ts): DataCube's trip of a file by S3 signs in with it
+js_library(
+    name = "snowflake_account",
+    testonly = True,
+    srcs = ["test/snowflake-account.ts"],
+    visibility = ["//datacube:__pkg__"],
+    deps = [":doors"],
 )
 
 # A TEST'S DUCKDB IN NODE, set up as the tab's (test/node-database.ts): the planner's databaseSetup, sent through DuckDB's

@@ -135,6 +135,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return null;
     }
 
+    /** Whether a file that was sent there for one load is taken away by that load's own text as it ends: on none until its
+     *  landing says that it is, so such a file is refused by name there. */
+    public boolean takesAway() {
+        return false;
+    }
+
     /** Whether a JSON file lands on the database: on none until its landing says that it does, so an ingest of such
      *  files is refused by name there. */
     public boolean readsJson() {

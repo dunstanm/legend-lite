@@ -210,7 +210,7 @@ abstract class HistoryLoads {
         /** The plan of {@link #loadAt}. */
         Planned plannedAt(String request, String dataset, String address) throws IOException {
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null)), Set.of(), request), Map.of(), environment(), signedIn());
+                    null, false)), Set.of(), request), Map.of(), environment(), signedIn());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */

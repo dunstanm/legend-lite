@@ -185,7 +185,7 @@ final class LoadCommand {
                 if (held) {
                     files.put(dataset, Path.of(at));
                 } else {
-                    addresses.put(dataset, DeploymentCommand.DatasetFile.Located.of(at, null));
+                    addresses.put(dataset, DeploymentCommand.DatasetFile.Located.of(at, null, false));
                 }
             } else if (once.put(option, value) != null) {
                 throw new IllegalArgumentException("load takes one " + option);

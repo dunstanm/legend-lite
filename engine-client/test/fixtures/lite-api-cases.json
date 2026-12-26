@@ -1358,6 +1358,56 @@
       }
     },
     {
+      "name": "a load planned of a file its caller sent there for it alone, having checked its lines: a layout refused of any other",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV(quoteCharacter='\"', escapeCharacter='\\\\')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "@LANDING/2026-12-22/trades.csv",
+                "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+                "sent": true
+              }
+            ]
+          }
+        }
+      },
+      "answerIncludes": {
+        "plan": {
+          "root": {
+            "_type": "sequence",
+            "steps": [
+              {
+                "_type": "load",
+                "steps": [
+                  {
+                    "_type": "statement"
+                  },
+                  {
+                    "_type": "located",
+                    "address": "@LANDING/2026-12-22/trades.csv",
+                    "digest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+                    "format": {
+                      "_type": "csv",
+                      "escape": "\\"
+                    }
+                  }
+                ]
+              },
+              {
+                "_type": "tdsResult"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "a refresh planned: a load whose rows the database computes, so it names no file",
       "op": "deployment/plan",
       "request": {
@@ -1496,6 +1546,30 @@
                 "address": "@LANDING/2026-12-22/trades.csv"
               }
             ]
+          }
+        }
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a file sent for one load that names no digest is refused, kind request",
+      "op": "deployment/plan",
+      "request": {
+        "model": "###Lakehouse\nIngest t::Trades Delta<CSV> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]\nIngest t::Views\n[ BY_SYMBOL( |#I{t::Trades.TRADE}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]\nDeployment t::OnFile { deploys: [ t::Trades, t::Views, t::Desk ]; history: t::Cloud; }\n###DataProduct\nDataProduct t::Desk\n{\n  title: 'Desk'\n  accessPoints: [ tables ('Its tables') [ trades ('Every trade'): LH(|#I{t::Trades.TRADE}#) ] ]\n}\n###Relational\nDatabase t::DB ( )\n###Connection\nRelationalDatabaseConnection t::Cloud { store: t::DB; type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; }; auth: SnowflakePublic { publicUserName: 'loader'; privateKeyVaultReference: 'KEY'; passPhraseVaultReference: 'WORDS'; }; }\n",
+        "deployment": "t::OnFile",
+        "command": {
+          "load": {
+            "ingest": "t::Trades",
+            "files": [
+              {
+                "dataset": "TRADE",
+                "address": "@LANDING/2026-12-22/trades.csv",
+                "sent": true
+              }
+            ],
+            "request": "eod-2026-12-22"
           }
         }
       },
