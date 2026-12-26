@@ -1905,7 +1905,7 @@ final class TemporalFrame {
     boolean tableHasBlock(TypedSpec pipe, MilestoningStrategy strategy) {
         TypedTableReference root = rootTable(pipe);
         var ms = root == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         if (ms == null) {
             return false;
         }
@@ -2654,7 +2654,7 @@ final class TemporalFrame {
         MilestoningStrategy strat = temporalStrategy(classFqn);
         TypedTableReference root = rootTable(pipe);
         var ms = root == null || strat == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         if (ms == null) {
             if (forEachDateColumn != null && strat != null) {
                 return Map.of(strat == MilestoningStrategy.PROCESSING

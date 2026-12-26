@@ -20,7 +20,8 @@ class DatedClassTest {
             ###Lakehouse
             Ingest t::Feed Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
             [ POSITION( ID: Varchar(8)[1], QTY: Int ) pk=[ ID ]; TRADE( ID: Varchar(8)[1], POS: Varchar(8), BOOKED: Timestamp ) pk=[ ID ]; ]
-            Deployment t::OnDuckDb { deploys: [ t::Feed ]; history: t::Duck keep [ milestoned: versions ]; }
+            Ingest t::Views [ OPEN( |#I{t::Feed.POSITION}#->latest()->select(~[ID, QTY]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+            Deployment t::OnDuckDb { deploys: [ t::Feed, t::Views ]; history: t::Duck keep [ milestoned: versions ]; }
             Deployment t::OnBigQuery { deploys: [ t::Feed ]; history: t::Big keep [ milestoned: versions ]; }
             Deployment t::Live { deploys: [ t::Feed ]; sources: [ t::World: [ t::Feed ] ]; live: t::Tab keep [ milestoned: current ]; }
 
@@ -38,12 +39,14 @@ class DatedClassTest {
             ###Pure
             Class <<temporal.processingtemporal>> t::Position { id: String[1]; qty: Integer[0..1]; }
             Class <<temporal.processingtemporal>> t::AtABatch { id: String[1]; }
+            Class <<temporal.processingtemporal>> t::OfAView { id: String[1]; }
             Class <<temporal.businesstemporal>> t::True { id: String[1]; }
             Class <<temporal.bitemporal>> t::Both { id: String[1]; }
             Class t::Undated { id: String[1]; }
             Class t::Trade { id: String[1]; booked: DateTime[1]; }
             Association t::TradePosition { position: t::Position[0..1]; trades: t::Trade[*]; }
             Association t::TradeTrue { fact: t::True[0..1]; its: t::Trade[*]; }
+            function t::open(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{t::Views.OPEN}# }
             function t::first(): meta::pure::metamodel::relation::Relation<Any>[1]
             { #I{t::Feed.POSITION}#->forVectorJSON('{"t__Feed": {"batchId": 1}}') }
 
@@ -52,6 +55,7 @@ class DatedClassTest {
             (
               t::Position: Relational { ~mainTable [t::DB]POSITION id: [t::DB]POSITION.ID, qty: [t::DB]POSITION.QTY }
               *t::AtABatch: Relation { ~func t::first():Relation<Any>[1] id: ID }
+              *t::OfAView: Relation { ~func t::open():Relation<Any>[1] id: ID }
               t::True: Relational { ~mainTable [t::DB]POSITION id: [t::DB]POSITION.ID }
               t::Both: Relational { ~mainTable [t::DB]POSITION id: [t::DB]POSITION.ID }
               t::Undated: Relational { ~mainTable [t::DB]POSITION id: [t::DB]POSITION.ID }
@@ -91,6 +95,13 @@ class DatedClassTest {
             assertFalse(planned(every + ID, "t::OnDuckDb").contains("WHERE"), every);
             assertFalse(planned(every + ID, "t::Live").contains("WHERE"), every);
         }
+    }
+
+    @Test
+    void aViewIsReadAtItsOwnIngestsBatch() {
+        String sql = planned("t::OfAView.all(%2026-12-01)" + ID, "t::OnDuckDb");
+        assertTrue(sql.contains("= 't::Views'") && sql.contains("LAKE_IN_ID <= "), sql);
+        refused("t::OfAView.all(%2026-12-01)->project(~[id: x|$x.milestoning.in])", "t::OnDuckDb", "'in' of ");
     }
 
     @Test

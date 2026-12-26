@@ -956,10 +956,7 @@ public final class PureModelContext implements ModelContext {
             findTableMilestoning(String dbFqn, String name) {
         // the table the name is, its owner's own: one with no milestoning takes none from a later store's table
         return model.findTableDefinition(dbFqn, name)
-                .map(com.legend.model.DatabaseDefinition.TableDefinition::milestoning)
-                // a materialized view has no table in its ingest's database, whose columns its function gives
-                .or(() -> model.findTableDefinition(dbFqn, name).isEmpty() && findIngestView(dbFqn, name).isPresent()
-                        ? Optional.of(com.legend.model.IngestDefinition.KEPT_BY_BATCH) : Optional.empty());
+                .map(com.legend.model.DatabaseDefinition.TableDefinition::milestoning);
     }
 
     /** The classifiers the metamodel store TRACKS (METAMODEL_STORE_HANDOFF.md

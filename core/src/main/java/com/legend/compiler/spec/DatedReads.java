@@ -15,10 +15,13 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
+import com.legend.model.DatabaseDefinition;
+import com.legend.model.IngestDefinition;
 import com.legend.protocol.IngestWords;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
@@ -38,13 +41,20 @@ public final class DatedReads {
     public static @Nullable TypedTableReference dataset(ModelContext model, TypedSpec rows) {
         TypedTableReference[] found = new TypedTableReference[1];
         eachTable(rows, table -> {
-            if (found[0] == null && model.findTableMilestoning(table.store(), table.table()).filter(
-                    kept -> kept.batches() != null).isPresent()) {
+            if (found[0] == null && dates(model, table).filter(kept -> kept.batches() != null).isPresent()) {
                 found[0] = table;
             }
             return table;
         });
         return found[0];
+    }
+
+    /** The dates {@code table} keeps: those it declares, or a materialized view's, which is no table a mapping names and
+     *  is read inside a function. */
+    public static Optional<DatabaseDefinition.TableDefinition.Milestoning> dates(ModelContext model,
+            TypedTableReference table) {
+        return model.findIngestView(table.store(), table.table()).isPresent() ? Optional.of(IngestDefinition.KEPT_BY_BATCH)
+                : model.findTableMilestoning(table.store(), table.table());
     }
 
     /** {@code rows}, read from a dataset, as they were known at {@code date}; {@code other}: how any other table among

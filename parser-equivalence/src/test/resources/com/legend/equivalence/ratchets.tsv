@@ -252,6 +252,8 @@ own_corpus.matched:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/exec/ExecutorTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/exec/HistoryDates.java	8
+
 own_corpus.matched:src/test/java/com/legend/exec/HistoryLoads.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/HistoryViews.java	3
@@ -942,6 +944,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/EmptySideEqualityTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/exec/HistoryDates.java	8
+
 own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/HistorySnapshots.java	1
@@ -1131,6 +1135,8 @@ own_corpus.rejected:src/test/java/com/legend/planner/BoundaryRequestsAreClosedTe
 own_corpus.rejected:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/DateTimeFractionTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/planner/DatedClassTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java	9
 

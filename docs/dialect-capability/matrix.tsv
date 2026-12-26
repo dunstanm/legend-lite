@@ -126,6 +126,7 @@ H2	H2	call	RANDOM	spelled	RAND		0
 H2	H2	call	EXTRACT	emulated	datePart, part: extract(… FROM …)		24
 H2	H2	call	TODAY	spelled	current_date		0
 H2	H2	call	NOW	spelled	now		0
+H2	H2	call	CLOCK	spelled	now		0
 H2	H2	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 H2	H2	call	MAKE_DATE	spelled	make_date		2
 H2	H2	call	MAKE_TIMESTAMP	refused	a date-time constructor reached H2, which has no make_timestamp()		10
@@ -367,6 +368,7 @@ Postgres	Postgres	call	RANDOM	spelled	random		0
 Postgres	Postgres	call	EXTRACT	emulated	extractArm		24
 Postgres	Postgres	call	TODAY	emulated	keptText: CAST((now() AT TIME ZONE 'UTC') AS DATE)current_date		0
 Postgres	Postgres	call	NOW	emulated	(now() AT TIME ZONE 'UTC')		0
+Postgres	Postgres	call	CLOCK	emulated	(clock_timestamp() AT TIME ZONE 'UTC')		0
 Postgres	Postgres	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Postgres	Postgres	call	MAKE_DATE	emulated	make_date(, CAST(… AS INTEGER))		2
 Postgres	Postgres	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -608,6 +610,7 @@ Snowflake	Snowflake	call	RANDOM	emulated	(UNIFORM(0, 9007199254740991, RANDOM())
 Snowflake	Snowflake	call	EXTRACT	emulated	extract		24
 Snowflake	Snowflake	call	TODAY	emulated	keptText: CAST(SYSDATE() AS DATE)current_date		0
 Snowflake	Snowflake	call	NOW	emulated	keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
+Snowflake	Snowflake	call	CLOCK	emulated	keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
 Snowflake	Snowflake	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Snowflake	Snowflake	call	MAKE_DATE	spelled	date_from_parts		2
 Snowflake	Snowflake	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -849,6 +852,7 @@ Trino	Trino	call	RANDOM	spelled	random		0
 Trino	Trino	call	EXTRACT	emulated	extract		24
 Trino	Trino	call	TODAY	spelled	current_date		0
 Trino	Trino	call	NOW	emulated	CAST(current_timestamp AS TIMESTAMP(6))		0
+Trino	Trino	call	CLOCK	emulated	CAST(current_timestamp AS TIMESTAMP(6))		0
 Trino	Trino	call	DATE_TRUNC_DAY	emulated	CAST(… AS DATE)		4
 Trino	Trino	call	MAKE_DATE	emulated	date_add('day', … - 1, date_add('month', … - 1, date_add('year', … - 1970, DA...		2
 Trino	Trino	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -1090,6 +1094,7 @@ BigQuery	BigQuery	call	RANDOM	spelled	RAND		0
 BigQuery	BigQuery	call	EXTRACT	emulated	extract		24
 BigQuery	BigQuery	call	TODAY	spelled	CURRENT_DATE		0
 BigQuery	BigQuery	call	NOW	emulated	typeOf: CURRENT_TIMESTAMP()CURRENT_DATETIME()		0
+BigQuery	BigQuery	call	CLOCK	emulated	typeOf: CURRENT_TIMESTAMP()CURRENT_DATETIME()		0
 BigQuery	BigQuery	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 BigQuery	BigQuery	call	MAKE_DATE	emulated	DATE(, CAST(… AS INT64))		2
 BigQuery	BigQuery	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -1331,6 +1336,7 @@ Databricks	Databricks	call	RANDOM	spelled	rand		0
 Databricks	Databricks	call	EXTRACT	emulated	extract		24
 Databricks	Databricks	call	TODAY	spelled	current_date		0
 Databricks	Databricks	call	NOW	spelled	current_timestamp		0
+Databricks	Databricks	call	CLOCK	spelled	current_timestamp		0
 Databricks	Databricks	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Databricks	Databricks	call	MAKE_DATE	spelled	make_date		2
 Databricks	Databricks	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -1572,6 +1578,7 @@ DuckDb	DuckDB	call	RANDOM	spelled	random		0
 DuckDb	DuckDB	call	EXTRACT	emulated	stringLit, datePart, part: date_part(…, …)		24
 DuckDb	DuckDB	call	TODAY	emulated	keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date		0
 DuckDb	DuckDB	call	NOW	emulated	keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)		0
+DuckDb	DuckDB	call	CLOCK	emulated	keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)		0
 DuckDb	DuckDB	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 DuckDb	DuckDB	call	MAKE_DATE	spelled	make_date		2
 DuckDb	DuckDB	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -1813,6 +1820,7 @@ ClickHouse	ClickHouse	call	RANDOM	spelled	randCanonical		0
 ClickHouse	ClickHouse	call	EXTRACT	emulated	extract	via ClickHouse.temporal	24
 ClickHouse	ClickHouse	call	TODAY	refused	today() reached ClickHouse, which has no bare current_date		0
 ClickHouse	ClickHouse	call	NOW	emulated	now64(6, 'UTC')	via ClickHouse.temporal	0
+ClickHouse	ClickHouse	call	CLOCK	emulated	now64(6, 'UTC')	via ClickHouse.temporal	0
 ClickHouse	ClickHouse	call	DATE_TRUNC_DAY	spelled	toDate32	via ClickHouse.temporal	4
 ClickHouse	ClickHouse	call	MAKE_DATE	spelled	makeDate32	via ClickHouse.temporal	2
 ClickHouse	ClickHouse	call	MAKE_TIMESTAMP	emulated	composed in a block	via ClickHouse.temporal	10
@@ -2054,6 +2062,7 @@ SQLite	SQLite	call	RANDOM	emulated	((random() & 9007199254740991) / 900719925474
 SQLite	SQLite	call	EXTRACT	emulated	extract		24
 SQLite	SQLite	call	TODAY	emulated	date('now')		0
 SQLite	SQLite	call	NOW	emulated	strftime('%Y-%m-%d %H:%M:%f', 'now')		0
+SQLite	SQLite	call	CLOCK	emulated	strftime('%Y-%m-%d %H:%M:%f', 'now')		0
 SQLite	SQLite	call	DATE_TRUNC_DAY	spelled	date		4
 SQLite	SQLite	call	MAKE_DATE	emulated	printf('%04d-%02d-%02d', …)		2
 SQLite	SQLite	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -2295,6 +2304,7 @@ MariaDb	MariaDB	call	RANDOM	spelled	RAND		0
 MariaDb	MariaDB	call	EXTRACT	emulated	extract		24
 MariaDb	MariaDB	call	TODAY	spelled	UTC_DATE		0
 MariaDb	MariaDB	call	NOW	emulated	UTC_TIMESTAMP(6)		0
+MariaDb	MariaDB	call	CLOCK	emulated	UTC_TIMESTAMP(6)		0
 MariaDb	MariaDB	call	DATE_TRUNC_DAY	spelled	DATE		4
 MariaDb	MariaDB	call	MAKE_DATE	emulated	STR_TO_DATE(CONCAT_WS('-', …), '%Y-%m-%d')		2
 MariaDb	MariaDB	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -2536,6 +2546,7 @@ MySql	MySQL	call	RANDOM	spelled	RAND	as MariaDb	0
 MySql	MySQL	call	EXTRACT	emulated	extract	as MariaDb	24
 MySql	MySQL	call	TODAY	spelled	UTC_DATE	as MariaDb	0
 MySql	MySQL	call	NOW	emulated	UTC_TIMESTAMP(6)	as MariaDb	0
+MySql	MySQL	call	CLOCK	emulated	UTC_TIMESTAMP(6)	as MariaDb	0
 MySql	MySQL	call	DATE_TRUNC_DAY	spelled	DATE	as MariaDb	4
 MySql	MySQL	call	MAKE_DATE	emulated	STR_TO_DATE(CONCAT_WS('-', …), '%Y-%m-%d')	as MariaDb	2
 MySql	MySQL	call	MAKE_TIMESTAMP	emulated	makeTimestamp	as MariaDb	10
@@ -2777,6 +2788,7 @@ MongoDb	MongoDB	call	RANDOM	emulated	{"$rand": {}}		0
 MongoDb	MongoDB	call	EXTRACT	emulated	extract		0
 MongoDb	MongoDB	call	TODAY	emulated	{"$dateTrunc": {"date": "$$NOW", "unit": "day"}}		0
 MongoDb	MongoDB	call	NOW	emulated	"$$NOW"		0
+MongoDb	MongoDB	call	CLOCK	emulated	"$$NOW"		0
 MongoDb	MongoDB	call	DATE_TRUNC_DAY	emulated	dateTrunc		0
 MongoDb	MongoDB	call	MAKE_DATE	emulated	dateFromParts		0
 MongoDb	MongoDB	call	MAKE_TIMESTAMP	emulated	dateFromParts		0
@@ -3018,6 +3030,7 @@ Deephaven	Deephaven	call	RANDOM	refused	function reached Deephaven: no shape yet
 Deephaven	Deephaven	call	EXTRACT	emulated	extract		0
 Deephaven	Deephaven	call	TODAY	refused	the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...		0
 Deephaven	Deephaven	call	NOW	refused	the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...		0
+Deephaven	Deephaven	call	CLOCK	refused	the time now () reached Deephaven: a live view's rows are filtered when they change, not again as time passes, so a filter on the time no...		0
 Deephaven	Deephaven	call	DATE_TRUNC_DAY	emulated	asDate: datePart		0
 Deephaven	Deephaven	call	MAKE_DATE	refused	function reached Deephaven: no shape yet		0
 Deephaven	Deephaven	call	MAKE_TIMESTAMP	refused	function reached Deephaven: no shape yet		0

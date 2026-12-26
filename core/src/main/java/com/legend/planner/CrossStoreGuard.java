@@ -6,6 +6,7 @@ package com.legend.planner;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.error.LakehouseFeature;
 
 import java.util.List;
 import java.util.TreeMap;
@@ -231,13 +232,16 @@ public final class CrossStoreGuard {
             throw new com.legend.error.MappingResolutionException("the query reads " + String.join(" and ", missing)
                     + ": the deployment " + deployment + " does not load it", deployment);
         }
-        var on = ctx.findDeployment(deployment).orElseThrow().deployment();
-        var live = on.live();
+        var live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
         for (TypedTableReference t : tables) {
-            if (t.dated() && live == null && on.history() != null && ctx.findConnection(on.history().connection()).filter(c ->
-                    c.databaseType() == com.legend.model.ConnectionDefinition.DatabaseType.BigQuery).isPresent()) {
-                throw new com.legend.error.NotImplementedException("the query reads " + history(t) + ", which lite does"
-                        + " not do on BigQuery yet: read the dataset by a batch there, #I{...}#->forVectorJSON(...)");
+            if (t.dated() && live == null) {
+                var kept = DeploymentPlanner.history(ctx, deployment);
+                var landing = com.legend.database.Databases.dialect(kept.databaseType()).batchLanding();
+                if (landing == null || !landing.readsAtADate()) {
+                    throw new com.legend.error.NotImplementedException(LakehouseFeature.READING_THE_PAST,
+                            "the query reads " + history(t) + ", which lite does not do on " + kept.databaseType()
+                                    + " yet: read the dataset by a batch there, #I{...}#->forVectorJSON(...)");
+                }
             }
             if (t.historyOf() != null && live != null) {
                 throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
