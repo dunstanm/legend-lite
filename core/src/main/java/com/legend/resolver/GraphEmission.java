@@ -189,6 +189,9 @@ final class GraphEmission {
         if (col == null) {
             return null;
         }
+        if (col.equals(com.legend.compiler.spec.DatedReads.NO_TIME)) {
+            throw com.legend.compiler.spec.DatedReads.noTimesOfItsOwn(cs.classFqn(), prop);
+        }
         var colDef = rowType.columns().stream()
                 .filter(c -> c.name().equals(col)).findFirst().orElse(null);
         if (colDef == null) {

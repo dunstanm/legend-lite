@@ -58,6 +58,13 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     new DatabaseDefinition.ColumnDefinition("batch_statistics", new RelationalDataType.Json(), false,
                             false)));
 
+    /** The dates every table an ingest makes keeps, a view's too: its batches, in the two columns a history target gives
+     *  an appended table as well, whose own read shows neither. */
+    public static final DatabaseDefinition.TableDefinition.Milestoning KEPT_BY_BATCH =
+            new DatabaseDefinition.TableDefinition.Milestoning(null, null,
+                    new DatabaseDefinition.TableDefinition.Milestoning.Batches(com.legend.protocol.IngestWords.LAKE_IN_ID,
+                            com.legend.protocol.IngestWords.LAKE_OUT_ID), List.of());
+
     /** The members of a batch record's {@code additional_metadata} that say whose rows its table holds: the ingest, by
      *  its full name, and the dataset, by its own. */
     public static final String RECORDED_INGEST = "ingest";
@@ -382,7 +389,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
                     new RelationalDataType.BigInt(), false, true));
         }
-        return new DatabaseDefinition.TableDefinition(name, columns);
+        return new DatabaseDefinition.TableDefinition(name, columns, KEPT_BY_BATCH, false);
     }
 
     private static boolean notNull(String where, TypeExpression.Column c) {

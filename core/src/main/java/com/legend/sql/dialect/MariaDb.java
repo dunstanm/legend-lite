@@ -2101,7 +2101,7 @@ public class MariaDb extends AnsiSqlRenderer {
 
             // ---- temporal
             case TODAY -> writer.append("UTC_DATE()");
-            case NOW -> writer.append("UTC_TIMESTAMP(6)");
+            case NOW, CLOCK -> writer.append("UTC_TIMESTAMP(6)");
             case DATE_TRUNC_DAY -> writer.append("DATE(").expr(a.get(0), 0).append(")");
             case PARSE_DATE -> writer.piece(parsedDate(a.get(0)));
             case EXTRACT -> writer.piece(extract(a));
