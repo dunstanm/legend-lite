@@ -238,6 +238,10 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'SNAPSHOT_EMPTY': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'SNAPSHOT_TOO_SMALL': [
+        {'arity': 4, 'emptySlot': -1, 'template': 'the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 5, 'emptySlot': -1, 'template': 'the snapshot of %1$s would leave %4$s of the %5$s rows that the partitions it replaces (by %3$s) have now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'FILE_LANDED_BEFORE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the file for %1$s landed before, and its rows or how it is read have changed since: to land it again, give it an id of its own (--request)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
@@ -272,3 +276,7 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 0, 'emptySlot': -1, 'template': 'Expected non-empty collection', 'slots': [], 'shape': 'TEMPLATE'},
     ],
 }
+
+# How many whole numbers a raise of a kind sends behind its site's token, after a comma each: its site's last
+# operands (sql.RaiseKind.counts). A kind that is not here sends none.
+RAISE_COUNTS: dict[str, int] = {'SNAPSHOT_TOO_SMALL': 2}

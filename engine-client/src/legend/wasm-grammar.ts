@@ -145,7 +145,7 @@ export class WasmGrammar {
   /** `deployment/plan`: the plan of a load, a refresh or a deploy on `deployment`, its JSON text, and what follows it. */
   async deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand> {
     const answer = await this.operate('deploymentPlan', { model, deployment, command });
-    return { plan: planOf(answer), next: (JSON.parse(answer) as Pick<PlannedCommand, 'next'>).next };
+    return { plan: planOf(answer), next: (fromJson(answer) as Pick<PlannedCommand, 'next'>).next };
   }
 
   /** The lines of a file that a runner is about to send, checked (planner-sources.ts FileLinesCheck). */

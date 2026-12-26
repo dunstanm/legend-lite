@@ -1,17 +1,19 @@
-// A PAGE'S COMMANDS ON A SNOWFLAKE ACCOUNT (doors/snowflake.ts), by the account whose properties file the run names, as
-// //core:history_loads_snowflake_test has it: a load of a file on a stage, the same again, a refresh, a deploy, a load of a
-// file the person chose, and what is refused, each sent by the page's own door over HTTPS. Everything is made in two schemas
-// of the test's own, dropped after.
+// A PAGE'S QUERIES AND COMMANDS ON A SNOWFLAKE ACCOUNT (doors/snowflake.ts), by the account whose properties file the run
+// names, as //core:history_loads_snowflake_test has it: the values that every runner of a query answers alike, an answer in
+// parts, a query stopped; a load of a file on a stage, the same again, a refresh, a deploy, a load of a file the person
+// chose, and what is refused, each sent by the page's own door over HTTPS. Everything is made in two schemas of the test's
+// own, dropped after.
 // By hand and with the label run-cloud: a run needs the account and costs money.
 
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 
-import { commandOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
+import { commandOnSnowflake, queryOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
-import { asked as askedAs, connection, signedIn } from './snowflake-account.ts';
+import { ACCOUNT, asked as askedAs, connection, signedIn } from './snowflake-account.ts';
+import { cases, holds, modelOn, runtime } from './typed-answers.ts';
 import { unplannedPlan } from './unplanned.ts';
 
 const OWN = `lite_page_${randomUUID().slice(0, 8)}`;
@@ -57,6 +59,50 @@ const written = (path: string, text: string): Promise<unknown> => asked(`COPY IN
   + ' FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE_UNENCLOSED_FIELD = NONE)');
 /** What a store answers that kept `text`. */
 const kept = (text: string): Response => new Response('', { headers: { 'x-amz-checksum-sha256': createHash('sha256').update(text).digest('base64') } });
+
+describe("a page's query on a Snowflake account", () => {
+  const model = modelOn(ACCOUNT);
+  before(async () => {
+    on = signedIn();
+    planner = await loadPlanner();
+  });
+
+  for (const its of cases) {
+    it(`answers ${its.name}, its API as test/fixtures/typed-answers.json has it`, async () => {
+      const said: { readonly data?: unknown; readonly resultSetMetaData?: { readonly rowType: readonly { readonly name: string; readonly type: string; readonly scale: number | null }[] } }[] = [];
+      const heard: PageSnowflake = { ...on, fetch: async (...sent) => {
+        const answer = await fetch(...sent);
+        said.push(await answer.clone().json() as (typeof said)[number]);
+        return answer;
+      } };
+      holds(its, await queryOnSnowflake(heard, planner, model, runtime, await planner.queryParse(its.query)));
+      const last = said.at(-1);
+      assert.deepEqual(last === undefined ? null : { rowType: last.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: last.data }, its.snowflake);
+    });
+  }
+
+  it('is read whole where it comes in parts, and is stopped where the page stops it', async () => {
+    // a plan's statement changed to one of many rows, and to one that takes a minute
+    const many = 400_000;
+    const instead = (statement: string) => ({ queryPlan: async (...asked: Parameters<WasmGrammar['queryPlan']>) => {
+      const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string } } };
+      plan.root.sql.statement = statement;
+      return unplannedPlan(JSON.stringify(plan));
+    } });
+    let parts = 0;
+    const counted: PageSnowflake = { ...on, fetch: (to, init) => {
+      if (String(to).includes('?partition=')) parts += 1;
+      return fetch(to, init);
+    } };
+    const number = await planner.queryParse('|1 + 1');
+    const { rows } = await queryOnSnowflake(counted, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`), model, runtime, number);
+    assert.ok(parts > 0, 'the answer comes in more parts than one');
+    assert.deepEqual([rows.length, rows.every(([n], i) => n === i + 1)], [many, true]);
+    const started = performance.now();
+    await assert.rejects(queryOnSnowflake(on, instead('SELECT SYSTEM$WAIT(60) AS "value"'), model, runtime, number, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
+    assert.ok(performance.now() - started < 30_000, 'and does not wait for its end');
+  });
+});
 
 describe("a page's commands on a Snowflake account", () => {
   before(async () => {

@@ -1022,8 +1022,18 @@ export class CubeApp {
 
   /** The cube run again as it is (its rows read again: a frame served anew), no change and no step. */
   async refresh(): Promise<void> {
-    await this.#owner.refresh();
+    this.#known = this.#alerted;
+    try {
+      await this.#owner.refresh();
+    } finally {
+      this.#known = undefined;
+    }
   }
+
+  /** The failure last shown in a window, until a view lands; and, while the cube runs again as it is, that one: it is said in the status line
+   *  alone if it comes again. */
+  #alerted: string | undefined;
+  #known: string | undefined;
 
   /**
    * THE ROWS BEHIND THE VIEW CHANGED (a live source ticked): the cube run again as it is -- no change, no step, nothing
@@ -1464,6 +1474,7 @@ export class CubeApp {
       case 'pending':
         return;
       case 'committed':
+        this.#alerted = undefined;
         this.#onView(event.view);
         this.#emit('change');
         return;
@@ -5123,7 +5134,8 @@ export class CubeApp {
     const message = error instanceof Error ? error.message : String(error);
     this.#status(message, 'error');
     this.#debug('failure', error);
-    if (!isQueryFailure(error)) return;
+    if (!isQueryFailure(error) || message === this.#known) return;
+    this.#alerted = message;
     const download = this.#options.download;
     const signIn = this.#signInOffer(error);
     void this.#queryText(error.query).then((pure) => this.#showOverlay('Error', (host, close) => buildExecutionErrorAlert(host, {

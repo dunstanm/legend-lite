@@ -86,18 +86,29 @@ def declared(d: Any) -> Declared:
 
 
 @dataclass(frozen=True)
+class Where:
+    """Where a plan's statement runs: its connection as the model declares one (none on the platform's own database), what a
+    session of it runs first, and the loads its database is made with, by their identities."""
+
+    connection: dict[str, Any] | None
+    session: tuple[PlannedSql, ...]
+    loads: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Plan:
     """A query planned: the SQL to run, the compiler's type of what it returns, and the values its ``?``s bind, in
     order -- the plan's own data: payloads (``plan_params``: the tenets audit's M3); none for a text that runs alone.
     A plan that DECLARES parameters (``parameters``) binds them at RUN (the lite API spec's §4, 2026-11-17): its slots
     in placeholder order (``slots``), each a payload's text or a parameter's name, bound by the run side
-    (``_params.bind``)."""
+    (``_params.bind``). ``on``: where it runs, as lite's own plan says it."""
 
     sql: PlannedSql
     columns: tuple[Column, ...]
     params: tuple[str, ...] = ()
     parameters: tuple[Declared, ...] = ()
     slots: tuple[tuple[str, Any], ...] = ()
+    on: Where | None = field(default=None, hash=False, compare=False)
 
 
 class PlanParamsRefused(ValueError):

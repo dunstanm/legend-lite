@@ -69,7 +69,7 @@ last guard): each of those is one of the rows below, and "one walk at load" need
 | 1 | An association mapping's association is found once, where the mapping's record is made (it was looked up by name in nine places: the implied-inheritance step, the check, the structure rules, the build six times) | done `8c246ab6` |
 | 2 | What the check finds of an association mapping is kept on the record and read where its function is written: the line its predicate is made of, the two ends' tables, the join; for a cross-store one, which end each line maps. The build's last 9 guards and `missedByRecord` are deleted | done `bfcf0008` |
 | 3 | A union's and an inheritance set's member sets, found at load and read by the build and by the routes' classifier (which found an inheritance set's members again for every routed property that goes to its class). Measured: 1.7 to 2.5 ms of a check of the trading model at lite's door went to finding members, 77 times; none on the projects model | done `0e867861` |
-| 4 | A Pure set's and a Relation set's lines: what their class declares of each is found at load (the check runs the build's own walk in a deciding mode today, and the build runs it again) | not started |
+| 4 | A Pure set's and a Relation set's lines: what their class declares of each is found at load (the check runs the build's own walk in a deciding mode today, and the build runs it again) | in progress: a Pure set's lines done `ed4da934`; a Relation set's in pull request 662 |
 | 5 | The structure rules read a filter's chain and an association line's from the resolved set (`filterJoinFromItsTable`, `associationChainsFromTheirTables`) | not started |
 | 6 | A set's main table is found once (`inferMainTableQuiet`, eight call sites) | not started; see the finding below |
 | 7 | The implied-inheritance step reads the routes the set's resolution gathered (`collectRoutedJoins`) | not started; see the finding below |
@@ -134,10 +134,10 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 
 | # | Item | Status |
 |---|---|---|
-| 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 146, and one new chain end at the type-checker's table-reference method, for pull request 601 | **your word** (asked, not answered) |
-| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | waits on 4.1 |
-| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | CI ran: red only on 4.1's guard; waits on 4.1 |
-| 4.4 | Items 1.9 to 1.17: one pull request, stacked on 628, its commits in the items' order | **in progress**: pull request 633, a draft, items 1.9 to 1.14 and the first steps of 1.15 in it; its CI red only on 4.1's guard |
+| 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
+| 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | in progress: its review's findings are fixed at `5237bea4`, `main` merged at `f0423b35` |
+| 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | in progress: the review of its own commits found one fault and two smaller points, fixed |
+| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4; the review of its own commits passed, with one point to fix, a slow load of an included mapping's inheritance sets, fixed. The rest of 1.15, then 1.16 and 1.17, are pull request 662, stacked on it |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 

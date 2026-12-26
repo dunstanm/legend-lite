@@ -24,6 +24,7 @@ import { SecretStore } from '../src/host-operations.ts';
 import { readFileSync } from 'node:fs';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { loadPlanner, loadPlannerModule, loadPlannerPort } from './planner.ts';
+import { cases, holds, modelOn, runtime } from './typed-answers.ts';
 import { loadEnginePort } from './engine.ts';
 import { WasmEdgeGrammar } from '../src/legend/wasm-edge.ts';
 import { accessor, eq, fn, lambda, lit, property, toJson, variable, type ValueSpecification } from '../../pure-protocol/src/index.ts';
@@ -373,6 +374,13 @@ describe("lite's query/run in the tab on lite's own plan, its parameters bound a
     assert.match(sql, /\?/);
     assert.ok(!sql.includes('9223372036854775806'), sql);
   });
+
+  for (const its of cases) {
+    it(`answers ${its.name}, as every runner does`, async () => {
+      const tab = new TabEngine(grammar, asTest(engine), engine.databaseType);
+      holds(its, await tab.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await grammar.queryParse(its.query), runtime));
+    });
+  }
 
   it('refuses by name, before anything is sent, a parameter with no value and a value its type does not take', async () => {
     const seen = witnessed(database.connect() as ArrowishConnection);

@@ -185,7 +185,7 @@ export type DeploymentCommand =
         | { readonly dataset: string; readonly address: string; readonly digest?: string }
         | { readonly dataset: string; readonly address: string; readonly digest: string; readonly sent: true }
       )[];
-      /** The datasets whose snapshot may be empty. */
+      /** The datasets whose snapshot may be empty, or have fewer rows than their ingest keeps. */
       readonly mayBeEmpty?: readonly string[];
       /** The delivery's id: made of its files' digests where none is said, and needed where one has none. */
       readonly request?: string;

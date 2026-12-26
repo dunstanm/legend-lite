@@ -9,7 +9,28 @@ import { chromium } from 'playwright';
 
 import { checks, outPath, serve, siteRoot } from '../../demo/harness.mjs';
 
-const MODEL = `###Lakehouse
+const MODEL = `###Pure
+Profile lake::landing { tags: [keepAtLeast]; }
+Enum desk::Shift { EARLY, LATE }
+Class desk::Said { day: StrictDate[1]; note: String[0..1]; final: Boolean[0..1]; }
+Class desk::DaySaid extends desk::Said { shift: desk::Shift[0..1]; prices: Integer[0..1]; legs: String[*]; }
+Class desk::Legs { legs: String[1..*]; }
+
+###Lakehouse
+Ingest {lake::landing.keepAtLeast = '50%'} desk::Stock Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned batchAttributesType=desk::DaySaid
+[ STOCK( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]
+
+Ingest desk::Unsayable Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly batchAttributesType=desk::Legs
+[ LEG( ID: Varchar(8)[1] ) pk=[ ID ]; ]
+
+Ingest {lake::landing.keepAtLeast = '50%'} desk::Held autoTrigger=true
+[ HELD( |#I{desk::Stock.STOCK}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+
+Ingest desk::Waits autoTrigger=true barrier={latest | $latest->size() == 5}
+[ WAITED( |#I{desk::Stock.STOCK}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
+
+Deployment desk::Day { deploys: [ desk::Stock, desk::Held, desk::Waits, desk::Unsayable ]; history: desk::OfDay; }
+
 Ingest desk::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
 [ TRADE( ID: Varchar(8)[1], SYMBOL: Varchar(8)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
 
@@ -32,6 +53,7 @@ Database desk::DB ( )
 ###Connection
 RelationalDatabaseConnection desk::History { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }
 RelationalDatabaseConnection desk::Elsewhere { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'elsewhere.duckdb'; }; auth: Test; }
+RelationalDatabaseConnection desk::OfDay { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'day.duckdb'; }; auth: Test; }
 `;
 const PROJECT = { groupId: 'test', artifactId: 'history', versionId: '1.0.0' };
 const OPEN = 999999999;
@@ -132,11 +154,15 @@ const asked = async (ask, deployment = 'desk::Kept') => {
   await page.locator('.dc-picker-list .dc-picker-note').first().waitFor();
   const lines = await page.locator('.dc-picker-list .dc-picker-note').allTextContents();
   await page.screenshot({ path: outPath(`asked-${++shots}.png`) });
+  // Escape closes a grid's own alert behind the picker with it
+  if (watched) alerts = await page.waitForTimeout(1000).then(() => page.locator('.dc-alert').count());
   await page.keyboard.press('Escape');
   await page.locator('.dc-picker').waitFor({ state: 'detached' });
   return lines;
 };
 let shots = 0;
+let watched = false;
+let alerts = 0;
 const load = (text, id = '') => asked(async (button) => {
   await button('Load a file…').click();
   await page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'trades.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
@@ -197,6 +223,74 @@ try {
   await table('desk::Trades::TRADE', 'desk::Other');
   await until(() => page.evaluate(() => document.body.innerText.includes('no load or refresh of desk::Other has landed in it')), 'the other deployment empty');
   said.check('a deployment that keeps its history in another file shares none of it', true);
+
+  // that grid is read again with every command, and is still empty: said once in a window, not each time
+  const alert = page.locator('.dc-alert');
+  while (await alert.count() > 0) await alert.last().getByRole('button', { name: 'OK' }).click();
+  watched = true;
+  await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1');
+  watched = false;
+  said.check('a table still empty is not said again in a window at each command', alerts === 0, `${alerts}`);
+
+  // WHAT A COMMAND LINE SAYS WITH A FLAG: what the batch says of itself, and that a refusal is to be passed over
+  await menu('Data Source…', 'Create');
+  await page.locator('.dc-picker-tab[data-section="tables"]').click();
+  await tables('desk::Day');
+  const button = (name) => page.locator('.dc-picker').getByRole('button', { name, exact: true });
+  const field = (name) => page.locator('.dc-picker-list label', { hasText: name }).locator('input, select');
+  const notes = page.locator('.dc-picker-list .dc-picker-note');
+  const answered = async (shot) => {
+    await until(async () => await notes.count() > 0 && await page.locator('.dc-picker-list [role=status]').count() === 0, 'answered');
+    await page.screenshot({ path: outPath(`${shot}.png`) });
+    return notes.evaluateAll((all) => all.map((n) => n.firstChild.textContent));
+  };
+  const KEPT_HERE = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+  await button('Load a file…').click();
+  await page.locator('.dc-picker-list select').first().selectOption('desk::Unsayable');
+  said.check('what the window cannot ask for is said, and nothing loaded without it',
+    await button('Load').isDisabled() && (await page.locator('.dc-picker-list').textContent()).includes("This window cannot ask for all that a Legs must say: legs holds many values. Give it with the command line's --attributes, or from Python."));
+  await page.locator('.dc-picker-list select').first().selectOption('desk::Stock');
+  same('a field for each value, by its type', await page.locator('.dc-picker-list .dc-picker-field-label').allTextContents(),
+    ['Ingest', 'File for STOCK', 'Delivery id', 'shift (Shift, optional)', 'prices (Integer, optional)', 'day (StrictDate)', 'note (String, optional)', 'final (Boolean, optional)']);
+  const file = (text) => page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'stock.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+  await file('ID,N\na,1\nb,2\nc,3\nd,4\n');
+  await button('Load').click();
+  said.check('a day it must say is asked for', !await field('day').evaluate((i) => i.validity.valid) && await notes.count() === 0);
+  await field('day').fill('2026-12-24');
+  await field('shift').selectOption('LATE');
+  await field('prices').fill('9007199254740993');
+  await field('final').selectOption('false');
+  await page.screenshot({ path: outPath('document.png') });
+  await button('Load').click();
+  same('it lands, and the views that wait say over what', await answered('waits'), ['STOCK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.', 'HELD: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.',
+    'The views of desk::Waits wait for their barrier, which was given desk::Stock 1, new, saying {"day":"2026-12-24","final":false,"prices":9007199254740993,"shift":"LATE"}.', KEPT_HERE]);
+  await button('Refresh them anyway').click();
+  same('refreshed though they wait', await answered('ignored'), ['WAITED: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.', KEPT_HERE]);
+  await button('Load a file…').click();
+  await page.locator('.dc-picker-list select').first().selectOption('desk::Stock');
+  await file('ID,N\na,1\n');
+  await field('day').fill('2026-12-25');
+  await button('Load').click();
+  same('a file that leaves too few rows is refused', await answered('too-few'), ['Nothing landed: the snapshot of STOCK would leave 1 of the 4 rows it has now, and its ingest keeps at least 50%']);
+  said.check('in view, beneath a long form', await button('Load it anyway').evaluate((b) => b.getBoundingClientRect().bottom <= document.querySelector('.dc-picker').getBoundingClientRect().bottom));
+  await field('note').fill('another');
+  said.check('withdrawn once what was asked is changed', await notes.count() === 0);
+  await button('Load').click();
+  await answered('too-few-again');
+  await button('Load it anyway').click();
+  same('and lands where the person says so; the view that would lose as many is refused in turn', (await answered('anyway')).slice(0, 2),
+    ['STOCK: batch 2 landed. Rows: 1 read, 0 added, 0 changed, 3 ended.', 'The views of desk::Held were not refreshed: the snapshot of HELD would leave 1 of the 4 rows it has now, and its ingest keeps at least 50%']);
+  await button('Refresh it anyway').click();
+  same('and lands too', await answered('view-anyway'), ['HELD: batch 2 landed. Rows: 1 read, 0 added, 0 changed, 3 ended.', KEPT_HERE]);
+  await button('Refresh…').click();
+  await page.locator('.dc-picker-list select').first().selectOption('desk::Waits');
+  await button('Refresh').click();
+  same('a refresh by hand of views that wait is refused', await answered('by-hand'),
+    ['Nothing landed: the views of desk::Waits wait, and none is refreshed: their barrier does not hold over the last batches of desk::Stock']);
+  await button('Refresh them anyway').click();
+  await until(async () => (await notes.first().textContent()).startsWith('WAITED'), 'refreshed');
+  same('and lands where the person says so', await answered('by-hand-anyway'), ['WAITED: batch 2 landed. Rows: 1 read, 0 added, 0 changed, 3 ended.', KEPT_HERE]);
+  await page.keyboard.press('Escape');
 
   await menu('Save As…');
   await page.fill('.dc-save-input', 'The history');

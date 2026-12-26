@@ -1,0 +1,173 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.normalizer;
+
+import com.legend.Compiler;
+import com.legend.compiler.spec.edition.Edition;
+import com.legend.error.ModelException;
+import com.legend.executionplan.ExecutionPlan;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * ONE WALK DECIDES A SET AND BUILDS IT ({@link SetWalk}, {@link MappingNormalizer#relationCols}): what the load finds
+ * good is built, so a mapping is refused by its load or by nothing, and a hop of a chain is the join it takes.
+ */
+class SetWalkTest {
+
+    /** A set over {@code m::D0}'s table {@code T} whose lines besides {@code n} are {@code lines}, the tables and joins
+     *  {@code more} beside the table, and {@code databases}. */
+    private static String model(String more, String lines, String databases) {
+        return """
+                Class m::P { n: String[1]; a: String[0..1]; b: String[0..1]; }
+                ###Relational
+                Database m::D0
+                (
+                  Table T (ID INTEGER PRIMARY KEY, N VARCHAR(10), X INTEGER, Y INTEGER)
+                )
+                ###Mapping
+                Mapping m::M ( *m::P: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N } )
+                """.replace("Y INTEGER)\n", "Y INTEGER)\n" + more).replace("T.N }", "T.N, " + lines + " }") + databases;
+    }
+
+    private static List<String> refusals(String model) {
+        return Compiler.compileFailures(model, Edition.LITE).stream().map(RuntimeException::toString).toList();
+    }
+
+    private static String sql(String model) {
+        String runtime = """
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::D0; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime m::RT
+                {
+                  mappings: [m::M];
+                  connections: [ m::D0: [ c0: m::C ], m::D1: [ c1: m::C ], m::D2: [ c2: m::C ] ];
+                }
+                """;
+        ExecutionPlan plan = Compiler.query(Compiler.compileModel(model + runtime),
+                "|m::P.all()->project(~[n: x|$x.n, a: x|$x.a, b: x|$x.b])->from(m::M, m::RT)").executionPlan("m::RT");
+        return ((ExecutionPlan.TdsResult) plan.root()).sql().statement().replaceAll("\\s+", " ");
+    }
+
+    private static final String D1 = """
+            ###Relational
+            Database m::D1
+            (
+              include m::D0
+              Table T1 (ID INTEGER PRIMARY KEY, C VARCHAR(10))
+              Join J(T.X = T1.ID)
+            )
+            """;
+
+    @Test
+    void joinsOfOneNameInTwoDatabasesAreTwoJoins() {
+        String model = model("", "a: [m::D1] @J | T1.C, b: [m::D2] @J | T2.C", D1 + """
+                ###Relational
+                Database m::D2
+                (
+                  include m::D0
+                  Table T2 (ID INTEGER PRIMARY KEY, C VARCHAR(10))
+                  Join J(T.Y = T2.ID)
+                )
+                """);
+        assertEquals(List.of(), refusals(model));
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t2.C AS b FROM T AS t0 LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID"
+                + " LEFT OUTER JOIN T2 AS t2 ON t0.Y = t2.ID", sql(model));
+    }
+
+    @Test
+    void aChainGoesOnFromItsOwnFirstJoin() {
+        String model = model("", "a: [m::D1] @J | T1.C, b: [m::D2] @J > @K | T3.C", D1 + """
+                ###Relational
+                Database m::D2
+                (
+                  include m::D0
+                  Table T2 (ID INTEGER PRIMARY KEY, Z INTEGER)
+                  Table T3 (ID INTEGER PRIMARY KEY, C VARCHAR(10))
+                  Join J(T.Y = T2.ID)
+                  Join K(T2.Z = T3.ID)
+                )
+                """);
+        assertEquals(List.of(), refusals(model));
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t3.C AS b FROM T AS t0 LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID"
+                + " LEFT OUTER JOIN T2 AS t2 ON t0.Y = t2.ID LEFT OUTER JOIN T3 AS t3 ON t2.Z = t3.ID", sql(model));
+    }
+
+    @Test
+    void aJoinTwoDatabasesIncludeIsOneJoin() {
+        String model = model("Table T1 (ID INTEGER PRIMARY KEY, C VARCHAR(10), E VARCHAR(10)) Join J(T.X = T1.ID)\n",
+                "a: [m::D1] @J | T1.C, b: [m::D2] @J | T1.E", """
+                ###Relational
+                Database m::D1 ( include m::D0 )
+                Database m::D2 ( include m::D0 )
+                """);
+        assertEquals(List.of(), refusals(model));
+        assertEquals("SELECT t0.N AS n, t1.C AS a, t1.E AS b FROM T AS t0 LEFT OUTER JOIN T1 AS t1 ON t0.X = t1.ID",
+                sql(model));
+    }
+
+    /** {@code firm: @GF} starts at another table than the set's, which no rule refuses beside a line that names a
+     *  set; the named line goes to a subclass's set and is never read. */
+    @Test
+    void aLineThatIsNeverReadStillRoutesItsProperty() {
+        assertEquals(List.of(), refusals("""
+                Class m::Firm { n: String[1]; }
+                Class m::Bank extends m::Firm { b: String[0..1]; }
+                Class m::P { n: String[1]; firm: m::Firm[*]; }
+                ###Relational
+                Database m::D0
+                (
+                  Table T (ID INTEGER PRIMARY KEY, N VARCHAR(10), X INTEGER)
+                  Table F (ID INTEGER PRIMARY KEY, N VARCHAR(10))
+                  Table G (ID INTEGER PRIMARY KEY, N VARCHAR(10), F INTEGER)
+                  Join TG(T.X = G.ID)
+                  Join GF(G.F = F.ID)
+                )
+                ###Mapping
+                Mapping m::M
+                (
+                  *m::P[p]: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N, firm: [m::D0] @GF, firm[g]: [m::D0] @TG }
+                  *m::Firm[f]: Relational { ~mainTable [m::D0] F  n: [m::D0] F.N }
+                  m::Bank[g]: Relational { ~mainTable [m::D0] G  n: [m::D0] G.N, b: [m::D0] G.N }
+                )
+                """));
+    }
+
+    private static String overAFunction(String line) {
+        return """
+                Class m::P { n: String[0..1]; a: String[0..1]; b: String[0..1]; p: m::P[0..1]; q: m::Q[0..1]; }
+                Class m::Q { a: String[1]; }
+                function m::f(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::D0.T}#->select(~[ID, N]) }
+                ###Relational
+                Database m::D0 ( Table T (ID INTEGER PRIMARY KEY, N VARCHAR(10)) )
+                Database m::D1 ( include m::D0 )
+                Database m::D2 ( include m::D0 )
+                ###ExternalFormat
+                Binding m::Json { contentType: 'application/json'; modelIncludes: [ m::Q ]; }
+                ###Mapping
+                Mapping m::M ( *m::P[p]: Relation { ~func m::f():Relation<Any>[1]  n: N } )
+                """.replace("n: N }", "n: N, " + line + " }");
+    }
+
+    @Test
+    void anInlineThatReturnsToItsSetIsAGapOfTheQueryAlone() {
+        String model = overAFunction("p () Inline[p]");
+        assertEquals(List.of(), refusals(model));
+        RuntimeException refused = assertThrows(RuntimeException.class, () -> sql(model));
+        assertTrue(refused.getMessage().contains("returns to set 'p'"), refused::toString);
+    }
+
+    @Test
+    void anUnknownEnumerationMappingIsRefusedAtLoadOnALineReadThroughABinding() {
+        ModelException refused = assertThrows(ModelException.class, () -> Compiler.compileModel(
+                overAFunction("q: EnumerationMapping KX : Binding m::Json : N")));
+        assertTrue(refused.getMessage().contains("unknown enum mapping 'KX'"), refused::toString);
+    }
+}

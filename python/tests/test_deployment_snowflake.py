@@ -1,8 +1,10 @@
-"""A load, a refresh and a deploy from Python on Snowflake, on a connection that stands in for one of its connector's: what
-is sent, in order, what comes back, and what is refused. On an account itself: test_deployment_snowflake_live.py."""
+"""A load, a refresh, a deploy and a query from Python on Snowflake, on a connection that stands in for one of its
+connector's: what is sent, in order, what comes back, and what is refused. On an account itself:
+test_deployment_snowflake_live.py."""
 
 import unittest
 import zlib
+from decimal import Decimal
 
 import snowflake.connector
 import test_deployment
@@ -29,7 +31,7 @@ class Cursor:
         return self
 
     def fetchall(self):
-        answers = self.on.sent[-1].startswith(("DECLARE", 'SELECT a."access_point"'))
+        answers = self.on.sent[-1].startswith(("DECLARE", "SELECT"))
         return self.on.answer if answers else [("done",)]
 
     def upload_stream(self, stream, to):
@@ -164,6 +166,27 @@ class OnSnowflake(test_deployment.OnAFile):
             TypeError, "runs on a snowflake.connector.SnowflakeConnection, and opens answered a object"
         ):
             self.load(object(), trades)
+
+    def test_a_query_is_its_plans_text_and_answers_by_its_columns_types(self):
+        query = "|#I{feed::Trades.TRADE}#->select(~[ID, QTY])->extend(~[HALF: r|1.5D])"
+        # the connector reads a number with no digits after its point as an int, whatever its column is
+        on = StandIn([("a", Decimal(10), 2), ("b", None, None)])
+        rows = ll.run_query(self.model(), query, DEPLOYMENT, opens=lambda: on)
+        self.assertEqual([repr(v) for v in rows[0].values()], ["'a'", "10", "Decimal('2')"])
+        self.assertEqual(rows[1], {"ID": "b", "QTY": None, "HALF": None})
+        root = compiler.operation(
+            "query/plan", {"model": self.model(), "query": ll.parse(query), "runtime": DEPLOYMENT}
+        )["plan"]["root"]
+        self.assertEqual(on.sent, [*root["sql"]["target"]["session"], root["sql"]["statement"]])
+        self.assertTrue(on.closed)
+        theirs = StandIn(refuses=lambda sql: "Insufficient privileges" if sql.startswith("SELECT") else None)
+        with self.assertRaisesRegex(RuntimeError, "^Insufficient privileges$"):
+            ll.run_query(self.model(), query, DEPLOYMENT, opens=lambda: theirs)
+        self.assertTrue(theirs.closed)
+        with self.assertRaisesRegex(
+            ValueError, r"^a query on Snowflake .*snowflake.connector.connect\(database='LAKE'"
+        ):
+            ll.run_query(self.model(), query, DEPLOYMENT)
 
     def test_an_older_connector_does_all_but_send_a_file(self):
         class Old(Cursor):

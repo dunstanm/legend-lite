@@ -14,18 +14,21 @@
 
 import { QueryError } from './engine.ts';
 import { declaredSites } from './declared-raises.ts';
-import { RAISE, RAISE_FORMS } from './generated/lite-raise.ts';
+import { RAISE, RAISE_COUNTS, RAISE_FORMS } from './generated/lite-raise.ts';
 
 /** A product raise a plan's statement made: its kind, and its words, worded from its site, as its message. A
  *  QueryError, as every failure of a send is. (Its `where`, a site's fixed text, went with PlanJson v60, stage B's BE,
  *  2026-11-21: a site's facts are its operands.) */
 export class PlanRaise extends QueryError {
   readonly kind: string;
+  /** What its words are of, as its site and the database gave them. */
+  readonly operands: NonNullable<RaiseSiteFacts['operands']>;
 
-  constructor(kind: string, words: string, sql: string, options?: { cause?: unknown }) {
+  constructor(kind: string, words: string, sql: string, options?: { cause?: unknown }, operands: PlanRaise['operands'] = []) {
     super(words, sql, options);
     this.name = 'PlanRaise';
     this.kind = kind;
+    this.operands = operands;
   }
 }
 
@@ -39,29 +42,38 @@ export class DatabaseError extends QueryError {
 
 /** What a database's `message` holds of a raise, as Java's runner reads it (exec.RaisedErrors.unwrapped): the text
  *  between the first two sentinels, a source position before its separator dropped, a held quote restored; and the
- *  site's number where the text is a token. Undefined where it holds no raise. */
-export function raiseIn(message: string): { readonly site?: number; readonly text: string } | undefined {
+ *  site's number, then the counts sent behind it, where the text is a token. Undefined where it holds no raise. */
+export function raiseIn(message: string): { readonly site?: readonly [number, ...string[]]; readonly text: string } | undefined {
   const [, inner] = message.split(RAISE.SENTINEL, 3);
   if (inner === undefined || !message.includes(RAISE.SENTINEL, message.indexOf(RAISE.SENTINEL) + 1)) return undefined;
   const text = inner.split(RAISE.QUOTE_MARK).join("'").split(RAISE.POSITION_SEP).pop()!;
   const digits = text.startsWith(RAISE.TOKEN) ? text.slice(RAISE.TOKEN.length) : '';
-  return /^[1-9]\d{0,8}$/.test(digits) ? { site: +digits, text } : { text };
+  if (!/^[1-9]\d{0,8}(,\d{1,18})*$/.test(digits)) return { text };
+  const [site, ...counts] = digits.split(',');
+  return { site: [Number(site), ...counts], text };
 }
 
 /**
  * A send's failure (`message`, the database's words, already redacted) as the error the tab throws: a site's token
  * its planned words (a PlanRaise), any other raised text (a user's `fail` message) that text, a database's own error
- * its words -- each a QueryError of `sql`, `options` its cause. A token the statement `sql` does not declare is refused
- * by name, the database's error kept as its cause. `sites`: the statement's own, where its plan gives them.
+ * its words -- each a QueryError of `sql`, `options` its cause. A token the statement `sql` does not declare, or one with
+ * other counts than its kind sends, is refused by name, the database's error kept as its cause. `sites`: the statement's
+ * own, where its plan gives them.
  */
 export function failure(message: string, sql: string, options: { cause?: unknown }, sites = declaredSites(sql)): QueryError {
   const raise = raiseIn(message);
   // no envelope: the database's own failure, its words verbatim
   if (raise === undefined) return new DatabaseError(message, sql, options);
   if (raise.site === undefined) return new QueryError(raise.text, sql, options);
-  const site = sites?.[raise.site - 1];
-  if (!site) return new QueryError(`the database raised ${raise.text}, which the statement does not declare`, sql, options);
-  return new PlanRaise(site.kind, sentence(site), sql, options);
+  const [n, ...counts] = raise.site;
+  const site = sites?.[n - 1];
+  if (!site || counts.length !== (RAISE_COUNTS[site.kind] ?? 0)) {
+    return new QueryError(`the database raised ${raise.text}, which the statement does not declare`, sql, options);
+  }
+  // the counts a raise sent are its site's last operands
+  const planned = site.operands ?? [];
+  const operands = [...planned.slice(0, planned.length - counts.length), ...counts.map((integer) => ({ integer }))];
+  return new PlanRaise(site.kind, sentence({ ...site, operands }), sql, options, operands);
 }
 
 /** A site of a plan's statement as the tab reads it (PlanJson v60): its kind and its operands, each one key -- a literal

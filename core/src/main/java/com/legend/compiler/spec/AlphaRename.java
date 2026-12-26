@@ -55,15 +55,16 @@ final class AlphaRename {
     }
 
     /** A function's body as a call inlines it: {@link #apply}'s binders, and each of its parameters renamed fresh too,
-     *  so a caller's name is never captured by a parameter's binding (the second review, 2026-10-28). Each fresh name
-     *  is in {@code parameters} at its parameter's place; null for a parameter the body never reads. */
-    record Apart(List<String> parameters, ValueSpecification body) {
+     *  so a caller's name is never captured by a parameter's binding (the second review, 2026-10-28). Each fresh
+     *  variable is in {@code parameters} at its parameter's place, the node the body reads it by; null for a parameter
+     *  the body never reads. */
+    record Apart(List<com.legend.protocol.spec.@com.legend.base.Nullable Variable> parameters, ValueSpecification body) {
     }
 
     Apart apart(List<String> parameters, ValueSpecification body) {
         ValueSpecification own = apply(body);
         java.util.Map<String, ValueSpecification> ren = new java.util.LinkedHashMap<>();
-        List<String> fresh = new ArrayList<>(parameters.size());
+        List<com.legend.protocol.spec.@com.legend.base.Nullable Variable> fresh = new ArrayList<>(parameters.size());
         for (String p : parameters) {
             // every binder in the body is fresh now, so a read of the parameter's name is the parameter's
             com.legend.protocol.spec.Variable read = firstRead(own, p);
@@ -73,9 +74,25 @@ final class AlphaRename {
             }
             com.legend.protocol.spec.Variable renamed = read.renamed("_nr" + nrFresh++);
             ren.put(p, renamed);
-            fresh.add(renamed.name());
+            fresh.add(renamed);
         }
         return new Apart(fresh, SourceSubst.substitute(own, ren));
+    }
+
+    /** {@code written} with no name of its own among {@code around}, the names of the scope it stands in: as it was
+     *  written where it binds none of them, else with its functions' parameters renamed ({@link #apply}). */
+    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
+        if (around.isEmpty() || java.util.Collections.disjoint(around, SourceSubst.binders(written))) {
+            return written;
+        }
+        ValueSpecification own = apply(written);
+        for (String kept : SourceSubst.binders(own)) {
+            if (around.contains(kept)) {
+                throw new com.legend.error.NotImplementedException("a value named '" + kept
+                        + "' in an expression over a set's row is not supported yet: the row has that name");
+            }
+        }
+        return own;
     }
 
     private static com.legend.protocol.spec.@com.legend.base.Nullable Variable firstRead(ValueSpecification v, String name) {

@@ -329,6 +329,21 @@ describe('the app', () => {
     assert.equal(root.querySelector('.dc-status-progress')?.classList.contains('dc-busy'), false);
   });
 
+  it('run again as it is, the cube says the same failure in a window once, and again once it has read well', async () => {
+    const { app: cube, engine } = app();
+    await cube.open();
+    const execute = engine.execute.bind(engine);
+    const alerts = async (fails: boolean): Promise<number> => {
+      engine.execute = fails ? async () => { throw new Error('signed out'); } : execute;
+      await cube.refresh();
+      await flush();
+      const shown = root.querySelectorAll('.dc-alert').length;
+      for (const ok of root.querySelectorAll<HTMLElement>('.dc-alert button')) if (ok.textContent === 'OK') click(ok);
+      return shown;
+    };
+    assert.deepEqual([await alerts(true), await alerts(true), await alerts(false), await alerts(true)], [1, 0, 0, 1]);
+  });
+
   it('a failed query opens the execution-error alert, with the query behind it', async () => {
     const { app: cube, engine } = app();
     await cube.open();

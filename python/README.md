@@ -64,6 +64,19 @@ ll.load(model_text, "trades::OnSnowflake", "trades::Trades", addresses={"TRADES"
 
 Any other database is refused by name: the server's commands run those.
 
+## Asking a database a query
+
+```python
+rows = ll.run_query(model_text, "|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')", "trades::OnPostgres",
+                    opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
+rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datetime in UTC, a document as its JSON
+```
+
+It runs on the database that the deployment or the runtime names, by a connection opened as for a load: DuckDB's file, which
+is opened to be read alone, and Postgres or Snowflake as whoever asks, so their own grants and row policies say what comes
+back. The query is Pure text or a protocol tree. One that takes parameters is refused, and so is a pivot whose columns only
+the data names: write their values into the query.
+
 ## Dataframes as Legend tables
 
 ```python

@@ -29,6 +29,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,7 +69,9 @@ class SnowflakeExchangeTest {
             String path = asked.getRequestURI().getPath();
             String said = "OPTIONS".equals(asked.getRequestMethod()) ? "" : path.endsWith("/statements")
                     ? "{\"statementHandle\":\"whole\"}" : path.endsWith("/whole") ? "{\"statementHandles\":[\"last\"],\"data\":[]}"
-                    : "{\"data\":[[\"TRADE\",\"1\",\"false\",\"3\",\"3\",\"0\",\"0\"]]}";
+                    : "{\"resultSetMetaData\":{\"partitionInfo\":[{}],\"rowType\":[" + described("text", "fixed", "boolean",
+                            "fixed", "fixed", "fixed", "fixed") + "]},"
+                            + "\"data\":[[\"TRADE\",\"1\",\"false\",\"3\",\"3\",\"0\",\"0\"]]}";
             int status = said.isEmpty() ? 204 : 200;
             if (status == 200) {
                 String token = String.valueOf(asked.getRequestHeaders().getFirst("Authorization")).replaceFirst("^Bearer ", "");
@@ -85,6 +89,11 @@ class SnowflakeExchangeTest {
             asked.close();
         });
         snowflake.start();
+    }
+
+    /** An answer's columns as Snowflake describes them, each by its type. */
+    private static String described(String... types) {
+        return Stream.of(types).map(type -> "{\"type\":\"" + type + "\",\"scale\":0}").collect(Collectors.joining(","));
     }
 
     @AfterAll

@@ -5,6 +5,7 @@
 // never names one (//engine-client:run's deps hold no planner module, tools/deps/ts-layers.txt): a run function takes
 // the planner's ANSWER, which its door asked for first. Until C5 they were records beside the requests.
 
+import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type {
   DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
@@ -53,6 +54,11 @@ export interface HostOperationsSource {
 export interface FileLoadSource {
   /** The plan, PlanJson's text: one HOST_SESSION load the hosts' runner runs (runLoad). */
   fileLoad(request: FileLoadRequest): Promise<PlanText>;
+}
+
+/** Where a query's plan comes from: legend-lite's planner (WasmGrammar). */
+export interface QuerySource {
+  queryPlan(model: string, query: Lambda, runtime: string): Promise<PlanText>;
 }
 
 /** Where the plan of a command on a deployment comes from, and what follows it: legend-lite's planner (WasmGrammar). */

@@ -4,6 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
+import com.legend.model.DatabaseDefinition;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
 import java.util.HashSet;
@@ -21,13 +22,10 @@ final class Pipeline {
     SetNode expr;
     final Map<String, String> aliasToTargetTable = new LinkedHashMap<>();
     final Set<String> classSlots = new HashSet<>();
-    // Structural identity of each emitted physical sub-row hop: the
-    // ordered list of join names from the main table maps to the slot
-    // name actually used in the pipeline. This is the dedup key (so a
-    // chain [A, B] never collides with a single join literally named
-    // "A__B") AND the lookup readers use to recover the slot name,
-    // rather than re-flattening the hop list (which is lossy).
-    final Map<List<String>, String> pathToSlot = new LinkedHashMap<>();
+    /** The slot of each physical sub-row hop: chains that begin with the same joins share their hops. */
+    final Map<Step, String> slotOfStep = new java.util.HashMap<>();
+    /** The slot each chain ends at, by the chain as it is written, which is how a line or an expression names it. */
+    final Map<Written, String> slotOfChain = new java.util.HashMap<>();
     /** The join of each physical sub-row slot. */
     final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
@@ -76,6 +74,22 @@ final class Pipeline {
     /** The lifted view bodies every hop onto a view reads (E.5, LiftedViews). */
     final LiftedViews views;
 
+    /** A physical hop: the slot it starts from, null for the set's own row, and the join it takes. The join is its
+     *  definition itself: two databases may each declare one of the same name, or one that reads alike. */
+    record Step(@com.legend.base.Nullable String from, DatabaseDefinition.JoinDefinition join) {
+        @Override public boolean equals(@com.legend.base.Nullable Object other) {
+            return other instanceof Step step && join == step.join && java.util.Objects.equals(from, step.from);
+        }
+
+        @Override public int hashCode() {
+            return 31 * System.identityHashCode(join) + java.util.Objects.hashCode(from);
+        }
+    }
+
+    /** A chain as it is written: the database it names before its first hop, and its hops. */
+    record Written(@com.legend.base.Nullable String db, List<JoinChainElement> hops) {
+    }
+
     /** The section the pipeline's text is written in: the mapping's, or a view's database's. */
     final SynthesizedNames.Section names;
 
@@ -113,8 +127,8 @@ final class Pipeline {
             @Override public boolean hasSlots() {
                 return true;
             }
-            @Override public String slotFor(List<JoinChainElement> chain) {
-                return JoinChainEmission.slotFor(Pipeline.this, chain);
+            @Override public String slotFor(@com.legend.base.Nullable String db, List<JoinChainElement> chain) {
+                return JoinChainEmission.slotFor(Pipeline.this, db, chain);
             }
             @Override public @com.legend.base.Nullable String targetTable(
                     @com.legend.base.Nullable String alias) {

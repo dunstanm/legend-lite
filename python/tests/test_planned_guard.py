@@ -66,8 +66,9 @@ IMPORTS = {
     },
     # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a command's own session
     # opened, on the file its model names or as its caller opens one; its ninth step: a Postgres server's and a Snowflake
-    # account's too
-    "deployment.py": {"Database", "Postgres", "Snowflake", "connect"},
+    # account's too. 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): moved whole out of deployment.py,
+    # since a query's own session is opened by it too
+    "_sessions.py": {"Database", "Postgres", "Snowflake", "connect"},
     # 2026-11-15 (C5-P): send gone -- execute's plan read here, then run by the run side (_reads.py)
     # 2026-11-18 (the edge program's H5, 943f5b5e6): from_plan gone -- execute's plan half is legend-engine's route,
     # read by legend_lite.edge now, never the product engine
@@ -172,7 +173,9 @@ MINT_REFERENCES = {
     # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): compiler.py 9 -> 10, a
     # command's plan (command_plan) typed as read; _runs.py 14 -> 19, its steps' and its deliveries' statements
     # (run_command), typed as read; 19 -> 18 (its ninth step): a transaction's bounds read in one place, and a file's COPY
-    "compiler.py": 10,
+    # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): compiler.py 10 -> 11, what a session of a query's
+    # plan runs first (Plan.on), typed as read beside the plan's statement
+    "compiler.py": 11,
     "_runs.py": 18,
     "edge/_pure_v1.py": 2,
 }
@@ -186,6 +189,9 @@ REFERENCES = {
     ("engine.py", "sql", "plan"),
     # 2026-11-15 (C5-P): a plan's statement read for its run, frames.py's until then (Frames.run, Reading.run)
     ("_reads.py", "sql", "plan"),
+    # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): the same, for a query on its runtime's own
+    # database (run_rows)
+    ("_runs.py", "sql", "plan"),
     ("page.py", "query", "self"),
     ("page.py", "sql", "self"),
     ("page.py", "sql", "compiler.read_planned(said['plan'])"),

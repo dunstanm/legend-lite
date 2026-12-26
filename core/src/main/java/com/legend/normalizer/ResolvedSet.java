@@ -35,11 +35,13 @@ final class ResolvedSet implements Resolved {
     }
 
     /**
-     * A join chain. {@code hops}: the chain's hops resolved, in order, each of them unless one could not be.
+     * A join chain, as {@code written} from the database {@code db}, null where it names none. {@code hops}: the
+     * chain's hops resolved, in order, each of them unless one could not be.
      * {@code refusal} says why the next one is not (a join its database lacks); it is null where every hop is
      * resolved, and where the chain has no database to look in (the set has no main table).
      */
-    record Chain(List<JoinChainElement> written, List<Hop> hops, @Nullable ModelException refusal) {
+    record Chain(@Nullable String db, List<JoinChainElement> written, List<Hop> hops,
+            @Nullable ModelException refusal) {
     }
 
     /**
@@ -388,18 +390,18 @@ final class ResolvedSet implements Resolved {
         for (JoinChainElement hop : hops) {
             String db = hop.databaseName() != null ? hop.databaseName() : chainDb != null ? chainDb : mainDb;
             if (db == null) {
-                return new Chain(hops, found, null);    // a gap the pipeline meets first
+                return new Chain(chainDb, hops, found, null);    // a gap the pipeline meets first
             }
             // the view lift's chain (no mapping) names its store: the view's record refuses a join the view
             // itself navigates, so what is refused here is one inside a database filter's condition
             Optional<DatabaseDefinition.JoinDefinition> join = model.findJoin(db, hop.joinName());
             if (join.isEmpty()) {
-                return new Chain(hops, found, MappingReferences.refused("Join '" + hop.joinName()
+                return new Chain(chainDb, hops, found, MappingReferences.refused("Join '" + hop.joinName()
                         + "' not found in db '" + db + "'; PM='" + property + "', " + ViewRelation.owner(md, db)));
             }
             found.add(new Hop(hop, db, join.get()));
         }
-        return new Chain(hops, found, null);
+        return new Chain(chainDb, hops, found, null);
     }
 
     /**

@@ -75,13 +75,19 @@ public final class Env {
     }
 
     /** A new environment in which {@code name} stands for a set's row ({@code view}), whose type is {@code row}'s:
-     *  the variable is the row, and a property of it what the set reads for it. A later binding of the name
-     *  ({@link #with}) is no view. */
+     *  a property of the variable is what the set reads for it, and the variable itself the row where the view gives
+     *  it whole; where it does not, the name alone is unbound. A later binding of the name ({@link #with}) is no
+     *  view. */
     public Env withView(String name, ExprType row, com.legend.model.SetNode.View view) {
         Env bound = with(name, row);
+        Map<String, ExprType> held = bound.vars;
+        if (!view.whole()) {
+            held = new LinkedHashMap<>(held);
+            held.remove(name);
+        }
         Map<String, com.legend.model.SetNode.View> next = new LinkedHashMap<>(bound.views);
         next.put(name, view);
-        return new Env(bound.vars, bound.exprAliases, lenientNew, setFunction, next);
+        return new Env(held, bound.exprAliases, lenientNew, setFunction, next);
     }
 
     /** The row {@code name} stands for ({@link #withView}); null for any other variable. */

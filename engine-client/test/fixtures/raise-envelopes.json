@@ -125,6 +125,45 @@
           "float": 10000000000.0
         }
       ]
+    },
+    {
+      "n": 11,
+      "kind": "SNAPSHOT_TOO_SMALL",
+      "operands": [
+        {
+          "string": "TRADE"
+        },
+        {
+          "string": "50%"
+        },
+        {
+          "computed": true
+        },
+        {
+          "computed": true
+        }
+      ]
+    },
+    {
+      "n": 12,
+      "kind": "SNAPSHOT_TOO_SMALL",
+      "operands": [
+        {
+          "string": "TRADE"
+        },
+        {
+          "string": "50%"
+        },
+        {
+          "string": "DAY, DESK"
+        },
+        {
+          "computed": true
+        },
+        {
+          "computed": true
+        }
+      ]
     }
   ],
   "cases": [
@@ -226,6 +265,38 @@
       "message": "\u001f\u001cLG#10\u001f",
       "words": "Invalid second: 2147483647",
       "kind": "DATE_COMPONENT_INVALID"
+    },
+    {
+      "name": "the counts a raise sends behind its token are its site's last operands (S389's one exception)",
+      "message": "Invalid Input Error: \u001f\u001cLG#11,40,100\u001f",
+      "words": "the snapshot of TRADE would leave 40 of the 100 rows it has now, and its ingest keeps at least 50%: say that it may (--may-be-empty TRADE)",
+      "kind": "SNAPSHOT_TOO_SMALL"
+    },
+    {
+      "name": "a partitioned dataset's, with a source position before them",
+      "message": "\u001f3:7\u001e\u001cLG#12,0,12345678901\u001f",
+      "words": "the snapshot of TRADE would leave 0 of the 12345678901 rows that the partitions it replaces (by DAY, DESK) have now, and its ingest keeps at least 50%: say that it may (--may-be-empty TRADE)",
+      "kind": "SNAPSHOT_TOO_SMALL"
+    },
+    {
+      "name": "a raise that sends counts and has none is refused by name",
+      "message": "\u001f\u001cLG#11\u001f",
+      "refused": true
+    },
+    {
+      "name": "a raise with a count too many is refused by name",
+      "message": "\u001f\u001cLG#11,40,100,7\u001f",
+      "refused": true
+    },
+    {
+      "name": "a count behind the token of a kind that sends none is refused by name",
+      "message": "\u001f\u001cLG#4,3\u001f",
+      "refused": true
+    },
+    {
+      "name": "a user's fail text spelled as a token and its counts, unmarked, is the user's own text",
+      "message": "\u001fLG#11,40,100\u001f",
+      "words": "LG#11,40,100"
     }
   ]
 }
