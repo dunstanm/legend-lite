@@ -57,7 +57,10 @@ legend_java_library(
     name = "kerberos_postgres",
     nullaway = False,
     testonly = True,
-    srcs = ["src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java"],
+    srcs = [
+        "src/main/java/com/legend/testing/EmbeddedKerberosPostgres.java",
+        "src/main/java/com/legend/testing/MitLoginServer.java",
+    ],
     visibility = ["//core:__pkg__"],
     deps = [
         ":testing",

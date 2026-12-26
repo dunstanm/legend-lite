@@ -693,7 +693,12 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
 
   /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
   async tables(model: string): Promise<readonly ProjectTable[]> {
-    return (JSON.parse(decode(await this.deephaven('tables', { model }), model)) as { tables: ProjectTable[] }).tables;
+    return (await this.landed(model)).tables;
+  }
+
+  /** Those tables, and the deployments among theirs a page reads from a history, each with the database it is in. */
+  async landed(model: string): Promise<{ readonly tables: readonly ProjectTable[]; readonly histories: Readonly<Record<string, string>> }> {
+    return JSON.parse(decode(await this.deephaven('tables', { model }), model)) as Awaited<ReturnType<LitePlanner['landed']>>;
   }
 
   /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */

@@ -101,6 +101,7 @@ test_suite(
         "//core:kerberos_callers_test",
         # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
         "//core:kerberos_postgres_test",
+        "//core:kerberos_restricted_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
@@ -579,6 +580,7 @@ test_suite(
         # DataCube's harnesses (//datacube:browser's, its smoke harness and browser guard aside): stress, charts, the
         # class and join builders, cubes, features by section, the flow builder, layout (alone: a wall-clock budget),
         # the page, real data and remote, upload, the planner in the browser
+        "//datacube:browser_history_test",
         "//datacube:run_stress_test",
         "//datacube:verify_charts_test",
         "//datacube:verify_class_test",

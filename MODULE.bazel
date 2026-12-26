@@ -144,6 +144,10 @@ use_repo(embedded_postgres, "embedded_postgres")
 kerberos_postgres = use_extension("//tools/postgres:kerberos.bzl", "kerberos_postgres")
 use_repo(kerberos_postgres, "kerberos_postgres")
 
+# The login server that acts for people towards listed services alone (tools/postgres/mit_kerberos.bzl).
+mit_kerberos = use_extension("//tools/postgres:mit_kerberos.bzl", "mit_kerberos")
+use_repo(mit_kerberos, "mit_kerberos")
+
 # Firefox, for the same feature's browser caller (tools/browser/firefox.bzl).
 firefox = use_extension("//tools/browser:firefox.bzl", "firefox")
 use_repo(firefox, "firefox_linux64")

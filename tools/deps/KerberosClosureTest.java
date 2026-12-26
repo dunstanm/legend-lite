@@ -21,7 +21,7 @@ class KerberosClosureTest {
     }
 
     private static List<String> kerby(List<String> labels) {
-        return labels.stream().filter(l -> l.matches(".*\\+ker(b|by)_\\w+//.*")).toList();
+        return labels.stream().filter(l -> l.matches(".*\\+(ker(b|by)_\\w+|mit_kerberos|kerberos_postgres)//.*")).toList();
     }
 
     @Test
@@ -46,5 +46,6 @@ class KerberosClosureTest {
     void theLookFindsAJarOfKerbys() {
         assertEquals(1, kerby(List.of("@@+product_jars+kerb_core//jar:jar")).size());
         assertEquals(1, kerby(List.of("@@+product_jars+kerby_asn1//jar:jar")).size());
+        assertEquals(1, kerby(List.of("@@+mit_kerberos+mit_kerberos//:mit/usr/sbin/krb5kdc")).size());
     }
 }
