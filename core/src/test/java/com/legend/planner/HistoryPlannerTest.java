@@ -230,6 +230,65 @@ class HistoryPlannerTest {
         }
     }
 
+    /** What a barrier may not be, by name: where the model is compiled, and where a refresh is planned; and a refresh told
+     *  to ignore one that is not there. */
+    @Test
+    void aBarrierIsAFunctionOfTheBatchesItIsGiven() {
+        String feeds = appended(TRADES) + "\nIngest t::Views%s [ V( |#I{t::Trades.TRADES}#->groupBy(~[ID], ~[N: x|$x.QTY :"
+                + " y|$y->sum()]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("{latest | $latest->size()}", "the barrier of t::Views answers Integer, not one Boolean");
+        refused.put("{latest | $latest->filter(r|$r.ready)->size() == 0}", "ready");
+        refused.put("{| true}", "has a barrier of 0 parameters: it takes one, the newest batch of each ingest its views read");
+        refused.put("{latest | $latest->filter(r|$r.ingest_completed_ts_utc < now())->size() == 0}",
+                "the barrier of t::Views reads the clock");
+        refused.put("{latest | $latest->filter(r|$r.batch_attributes->get('day')->to(@StrictDate) == today())->size() == 1}",
+                "A day it waits for is one they say (--attributes)");
+        refused.put("{latest | #I{t::Trades.TRADES}#->size() == $latest->size()}", "reads the table 'TRADES' of t::Trades");
+        refused.put("{latest | true}", "is not asked by one statement of the batches it is given");
+        refused.forEach((barrier, words) -> {
+            for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+                String said = String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(
+                        feeds.formatted(" barrier=" + barrier), "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()),
+                        barrier).getMessage());
+                assertTrue(said.contains(words), said);
+            }
+        });
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(TRADES).replace(" [",
+                " barrier={latest | $latest->size() == 1} ["), "t::Trades", "t::File")).getMessage()).contains(
+                        "has a barrier, and no materialized view that waits for it"));
+        assertEquals("a refresh of t::Views was told to ignore its barrier (--ignore-barrier), and it has none",
+                assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(feeds.formatted(""),
+                        "t::Trades, t::Views", "t::File"), "t::D", "t::Views", Set.of(), null,
+                        DeploymentCommand.AtItsBarrier.IGNORES)).getMessage());
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                appended(TRADES).replace(" [", " barrier={latest | $latest->size() == 0} [").replace("pk=[ ID ]; ]",
+                        "pk=[ ID ]; V( |#I{t::Trades.TRADES}#->select(~[ID])->distinct() ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]"), "t::Trades", "t::File"), "t::D", "t::Trades", Set.of()))
+                .getMessage()).contains("waits for no ingest: its views read none but their own"));
+    }
+
+    /** Whether a view that a refresh waits for has landed is asked by the batch the refresh holds, as its rows are read:
+     *  another run may land it meanwhile. */
+    @Test
+    void aViewWaitedForIsAskedByTheBatchTheRefreshHolds() {
+        String ingests = appended(TRADES) + "\nIngest t::Views autoTrigger=true barrier={latest | $latest->filter(r |"
+                + " !$r.is_new)->size() == 0} [ FIRST( |#I{t::Trades.TRADES}#->select(~[ID, QTY]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]\nIngest t::Next autoTrigger=true [ LAST("
+                + " |#I{t::Views.FIRST}#->latest()->select(~[ID, QTY]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            String said = String.valueOf(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views, t::Next", on), "t::D",
+                    "t::Next", Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS).root());
+            List<String> asked = java.util.regex.Pattern.compile("table_name\\W+= 'FIRST'.{0,60}",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL).matcher(said).results().map(
+                            java.util.regex.MatchResult::group).toList();
+            assertFalse(asked.isEmpty(), said);
+            for (String a : asked) {
+                assertTrue(a.toLowerCase(java.util.Locale.ROOT).matches("(?s).*and.*table_batch_id\\W+<=.*"), on + ": " + a);
+            }
+        }
+    }
+
     /** What a batch says of itself is held to the class its ingest names, member by member, each refusal by its name; one
      *  document is one text, however its members are ordered; and an ingest that names no class takes none. */
     @Test
@@ -606,7 +665,8 @@ class HistoryPlannerTest {
                 " preprocessors=[ OverwriteOnSnapshot ];")))) {
             ModelContext ctx = model(ingest, "t::Trades", "t::Bricks");
             for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null, null),
-                    new DeploymentCommand.Refresh("t::Trades", Set.of(), null), new DeploymentCommand.Deploy())) {
+                    new DeploymentCommand.Refresh("t::Trades", Set.of(), null,
+                            DeploymentCommand.AtItsBarrier.REFUSED), new DeploymentCommand.Deploy())) {
                 assertEquals("the deployment t::D cannot be landed: the deployment t::D's history target t::Bricks is a Databricks connection, on which lite keeps no"
                         + " history yet: a load there cannot yet be undone when it breaks halfway", assertThrows(
                                 IllegalArgumentException.class, () -> DeploymentCommand.plan(ctx, "t::D", asked)).getMessage());

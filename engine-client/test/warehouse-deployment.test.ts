@@ -15,11 +15,12 @@ import { commandOnWarehouse, runOnWarehouse } from '../src/doors/warehouse-deplo
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import type { PlanRows } from '../src/plan-runner.ts';
 import { BINDING_OPTIONS, signIn, WarehouseBinding, WarehouseEngine, type SqlApiModule } from '../src/warehouse.ts';
-import { DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
+import { CASES, DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
 import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
-const CATALOGS = Array.from({ length: 16 }, (_, n) => `lake${n}`);
+// one for each shared case, and for each test below
+const CATALOGS = Array.from({ length: CASES + 8 }, (_, n) => `lake${n}`);
 const data = mkdtempSync(join(process.env.TEST_TMPDIR ?? tmpdir(), 'warehouse-deployment-'));
 const server = spawn(runfileFromEnv('WAREHOUSE_BINARY'), ['--port', '0', '--data', data, ...CATALOGS.flatMap((c) => ['--catalog', c]),
   '--user', 'alice:alice-pw', '--user', 'rita:rita-pw', '--owner', 'alice', '--duckdb-library', runfileFromEnv('WAREHOUSE_DUCKDB_LIBRARY')],

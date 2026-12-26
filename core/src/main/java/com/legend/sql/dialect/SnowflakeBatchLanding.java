@@ -230,8 +230,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                         + " VARCHAR; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
                 + turns(batch.lock()) + "BEGIN TRANSACTION; "
-                + dialect.render(batch.turn()) + " " + batch.held().stream().map(h -> h.as().name() + " := ("
-                        + dialect.renderInline(h.read()) + "); ").collect(Collectors.joining())
+                + dialect.render(batch.turn()) + " " + batch.held().stream().map(this::held).collect(
+                        Collectors.joining())
                 + "n := (" + dialect.renderInline(batch.number()) + "); "
                 + acts(batch.asked())
                 + "IF (n IS NOT NULL) THEN " + acts(batch.landed()) + "COMMIT; ELSE ROLLBACK; END IF; " + gone
@@ -245,6 +245,12 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         String name = name(Objects.requireNonNull(sent.at()));
         return "BEGIN REMOVE " + literal(place(sent) + name) + " PATTERN = " + literal(".*" + name.replaceAll("[^A-Za-z0-9_-]",
                 ".")) + "; EXCEPTION WHEN OTHER THEN NULL; END; ";
+    }
+
+    private String held(Act.Held h) {
+        String reads = h.as().name() + " := (" + dialect.renderInline(h.read()) + "); ";
+        return h.where() == null ? reads : "IF (" + h.where().name() + " = 1) THEN " + reads + "ELSE " + h.as().name()
+                + " := 0; END IF; ";
     }
 
     /** An ingest's table of turns made with its row, where it is missing. */

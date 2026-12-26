@@ -95,9 +95,9 @@ public final class PlanMaker {
         return read(query, given, features, projectDatabase).plan();
     }
 
-    /** A query's plan and, where the plan is one statement that answers a relation's rows, that statement's tree as
-     *  its dialect was handed it: what the planner writes a text from that is no run's statement (a view's,
-     *  {@link AccessPointPlanner}); null for any other plan. */
+    /** A query's plan and, where the plan is one statement that answers a relation's rows or a value, that
+     *  statement's tree as its dialect was handed it: what the planner writes a text from that is no run's statement (a
+     *  view's, {@link AccessPointPlanner}; a barrier's, {@link IngestBarrier}); null for any other plan. */
     record Read(ExecutionPlan plan, @Nullable SqlQuery statement) {
     }
 
@@ -200,10 +200,11 @@ public final class PlanMaker {
                 st.reads().ownStamp());
         if (staged.tables().isEmpty()) {
             if (made.isEmpty()) {
-                // the tree typed() handed the dialect for a relation's rows
+                // the tree typed() handed the dialect for a relation's rows or a value
                 return new Read(ExecutionPlan.reading(declarations(declared, l.ctx()), answer),
                         answer instanceof ExecutionPlan.TdsResult rows
-                                && rows.shape() == ExecutionPlan.TdsResult.Shape.RELATION
+                                && (rows.shape() == ExecutionPlan.TdsResult.Shape.RELATION
+                                        || rows.shape() == ExecutionPlan.TdsResult.Shape.VALUE)
                                 ? TypedRows.statement(staged.statement()) : null);
             }
             // the kept lets' tables made before the answer that reads them: a session's own, never a change of the
