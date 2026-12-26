@@ -22,6 +22,11 @@ final class NamedValues {
         /** Whether a value that is bound so can be handed over by a name. */
         boolean takes(RenderedStatement.Binding binding);
 
+        /** Whether the type of a value that is bound so is its own to say, and is handed over with it. */
+        default boolean typed(RenderedStatement.Binding binding) {
+            return false;
+        }
+
         /** Writes a place of the value numbered {@code n}, from 0, which is bound as {@code binding} says. */
         void value(SqlWriter w, int n, RenderedStatement.Binding binding);
 
@@ -46,7 +51,7 @@ final class NamedValues {
         this.always = always;
     }
 
-    /** Those of {@code statement}; null where it takes none, or one that {@code naming} cannot name. */
+    /** Those of {@code statement}; null where it takes none but its own rows, or one that {@code naming} cannot name. */
     static @Nullable NamedValues of(RenderedStatement statement, Naming naming) {
         List<RenderedStatement.Bind> binds = statement.binds();
         // a set: a page's build finds what is twice in two streams joined within each of them alone
@@ -55,7 +60,8 @@ final class NamedValues {
                 .noneMatch(r -> i >= r.firstBind() && i < r.firstBind() + r.bindCount())).mapToObj(binds::get).forEach(values::add);
         int always = values.size();
         values.addAll(binds);
-        return values.isEmpty() || values.stream().anyMatch(v -> !naming.takes(v.binding())) ? null
+        return values.stream().allMatch(v -> v.binding() instanceof RenderedStatement.Binding.Payload)
+                || values.stream().anyMatch(v -> !naming.takes(v.binding())) ? null
                 : new NamedValues(naming, List.copyOf(values), always);
     }
 
@@ -80,8 +86,18 @@ final class NamedValues {
     RenderedStatement.Named statement(SqlWriter w, SqlWriter.Piece query) {
         naming.statement(w, values.stream().map(RenderedStatement.Bind::binding).toList(), query);
         RenderedStatement written = w.statement();
-        return new RenderedStatement.Named(written.sql(), IntStream.range(0, values.size()).<RenderedStatement.Named.Value>mapToObj(n ->
-                values.get(n).binding() instanceof RenderedStatement.Binding.Key key ? new RenderedStatement.Named.Value.Keys(key.cell())
-                        : new RenderedStatement.Named.Value.Parameter(values.get(n).parameter(), n >= always)).toList(), written.regions());
+        return new RenderedStatement.Named(written.sql(), IntStream.range(0, values.size()).mapToObj(this::handed).toList(), written.regions());
+    }
+
+    /** What the value numbered {@code n} is. */
+    private RenderedStatement.Named.Value handed(int n) {
+        RenderedStatement.Bind bind = values.get(n);
+        return switch (bind.binding()) {
+            case RenderedStatement.Binding.Key key -> new RenderedStatement.Named.Value.Keys(key.cell());
+            case RenderedStatement.Binding.Payload rows -> new RenderedStatement.Named.Value.Payload(rows.json());
+            case RenderedStatement.Binding.One one -> new RenderedStatement.Named.Value.Parameter(bind.parameter(), n >= always, naming.typed(one));
+            case RenderedStatement.Binding.Array list -> new RenderedStatement.Named.Value.Parameter(bind.parameter(), n >= always, naming.typed(list));
+            case RenderedStatement.Binding.Source source -> throw new IllegalStateException("a file's path has no name: " + source);
+        };
     }
 }

@@ -27,6 +27,7 @@ import { hostOf, type Receipt } from './receipt.ts';
 import type { ResultTable } from './result.ts';
 import { SessionExpired } from './warehouse-session.ts';
 import type { PlannedSql } from './planned-sql.ts';
+import type { PlanValue } from './requests.ts';
 import type { Site } from './declared-raises.ts';
 import { failure, raiseIn } from './raised.ts';
 import { sending } from './run-frame.ts';
@@ -114,7 +115,7 @@ export class WarehouseBinding {
 
   /** The call `op` makes with `args`; a refusal of its arguments is this driver's bug, thrown. */
   call(op: string, args: Readonly<Record<string, unknown>>): HttpCall {
-    const said = JSON.parse(this.#module.exports.call(op, argsJson(args))) as HttpCall | Refusal;
+    const said = JSON.parse(this.#module.exports.call(op, JSON.stringify(args))) as HttpCall | Refusal;
     if ('error' in said) throw new Error(`the warehouse binding refused ${op}: ${said.error.code}: ${said.error.message}`);
     return said;
   }
@@ -239,31 +240,12 @@ export const SYSTEM_CLOCK: Clock = {
  *  which others' may clash with; its files) is gone soon after. */
 const SESSION_IDLE_SECONDS = 60;
 
-/** What a statement binds on the warehouse: its values for its `?`s, in order (a run's parameters, a plan's data:
- *  payloads), carried as the API's `parameters` and bound by the server at run, never pasted into the text (lite's API
- *  v1 §4; the orchestrator's ruling (a), 2026-11-17). */
-type Bound = readonly (string | number | bigint | boolean | null)[];
-
-/**
- * A call's arguments as JSON, exactly: a bigint as its digits (a 64-bit parameter; JSON.stringify writes none), a number
- * that is not finite refused by name (JSON would write it as null, a different value).
- */
-function argsJson(args: Readonly<Record<string, unknown>>): string {
-  const raw = (JSON as { readonly rawJSON?: (text: string) => unknown }).rawJSON;
-  return JSON.stringify(args, (_key, v: unknown) => {
-    if (typeof v === 'number' && !Number.isFinite(v)) {
-      throw new QueryError(`the value ${String(v)} has no JSON form: the warehouse binds no such number`, '');
-    }
-    if (typeof v !== 'bigint') return v;
-    if (raw === undefined) {
-      throw new Error('this browser cannot write a 64-bit integer exactly (JSON.rawJSON): a current Chrome, Edge, Firefox or Safari can');
-    }
-    return raw(String(v));
-  });
-}
+/** What a statement is handed on the warehouse, carried as the API's `parameters` and bound by the server at run. */
+type Bound = readonly PlanValue[];
 
 export class WarehouseEngine implements LiveWarehouse {
   readonly name = 'warehouse';
+  readonly alone = true;
   /** Its catalog's database type (`DuckDB`, `Postgres`): what a statement run on it is written for (Snap's count). */
   readonly databaseType: string;
   readonly #binding: WarehouseBinding;

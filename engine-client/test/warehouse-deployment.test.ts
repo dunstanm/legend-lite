@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 import { runfileDirUrl, runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { runOnWarehouse, runsOnWarehouse } from '../src/doors/warehouse-deployment.ts';
-import type { CommandRows } from '../src/doors/runs.ts';
+import type { CommandRows, LiteRuns } from '../src/doors/runs.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { BINDING_OPTIONS, signIn, WarehouseBinding, WarehouseEngine, type SqlApiModule } from '../src/warehouse.ts';
 import { CASES, DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
 import { loadPlanner } from './planner.ts';
+import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
 // one for each shared case, and for each test below
@@ -75,6 +76,29 @@ sharedCases("the page's runner on lite's warehouse", () => planner, async () => 
     rows: (sql) => rows(on, sql),
     kept,
   };
+});
+
+describe("a query on lite's warehouse, as its owner and as a reader", () => {
+  const asked = async (who: string, query: string, params?: Parameters<LiteRuns['queryRun']>[3]): ReturnType<LiteRuns['queryRun']> =>
+    runsOnWarehouse(await as(who, CATALOGS[0]!), planner).queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await planner.queryParse(query), runtime, params);
+
+  for (const its of cases) {
+    const twice = its.name.includes('pivot');
+    it(twice ? `refuses ${its.name}, before anything is sent` : `answers ${its.name}, as every runner does`, async () => {
+      for (const who of ['alice', 'rita']) {
+        const answer = asked(who, its.query, given(its));
+        if (!twice) holds(its, await answer);
+        else await assert.rejects(answer, { message: "a pivot whose columns only the data names is two queries that read as of one moment, and lite's warehouse takes each by itself: name its columns with a cast" });
+      }
+    });
+  }
+
+  it('refuses one that writes, before anything is sent', async () => {
+    const write = '{n: Integer[1]|#>{values::DB.T}#->filter(r|$r.id > $n)->write(#>{values::DB.T}#)}';
+    const model = modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;').replace('values::DB ( )', 'values::DB ( Table T ( id INTEGER PRIMARY KEY ) )');
+    await assert.rejects(async () => runsOnWarehouse(await as('alice', CATALOGS[0]!), planner).queryRun(model, await planner.queryParse(write), runtime, { n: 1 }),
+      { message: "this query is several statements that need one session, as one that writes is, and lite's warehouse takes each by itself" });
+  });
 });
 
 describe("a deployment's commands on lite's warehouse", () => {

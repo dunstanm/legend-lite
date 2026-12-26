@@ -15,7 +15,7 @@ import { filesOf, pageCommandRun, type HeldFile, type PagePlanner } from './depl
 import { answerLost, type LiteRuns } from './runs.ts';
 
 /** A catalog of the warehouse, as the person signed in to it (doors/warehouse.ts opens one). */
-export type PageWarehouse = Pick<LiveWarehouse, 'databaseType' | 'inSession' | 'run'>;
+export type PageWarehouse = Pick<LiveWarehouse, 'databaseType' | 'inSession' | 'run' | 'alone'>;
 
 /** A catalog of the warehouse as what runs lite's queries and commands, planned by `planner`. */
 export const runsOnWarehouse = (on: PageWarehouse, planner: PagePlanner): LiteRuns => ({
