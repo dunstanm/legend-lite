@@ -8,6 +8,7 @@ import type { ProjectTable } from '../lite-planner.ts';
 import { deploymentFor, modelShelf, tableShelf } from '../project-sources.ts';
 import { deploymentSection, projectSection, type ProjectSection } from '../ui/project-sections.ts';
 import type { PickerParts, pickSource } from '../ui/source-picker.ts';
+import { deploymentAsks } from './deployment-asks.ts';
 import type { Services } from './services.ts';
 import type { ProjectAt, SavedQueryRecord } from './sources.ts';
 
@@ -25,10 +26,11 @@ const WORDS: Readonly<Record<'models' | 'tables', Pick<ProjectSection<unknown>, 
 };
 
 /** The Models section, or the Tables, over the projects of the page's model home -- each read by `read`, its model's
- *  text and elements -- what is chosen opened as a query's record: a table's, on its deployment. */
+ *  text and elements -- what is chosen opened as a query's record: a table's, on its deployment; `landed` told once a
+ *  deployment's command has. */
 export function projectPick<T>(kind: 'models' | 'tables', services: Services,
   read: (at: ProjectAt) => Promise<{ readonly text: string; readonly elements: readonly unknown[] }>,
-  open: (record: SavedQueryRecord, deployment: string | undefined) => Promise<T>): (p: PickerParts<T>) => void {
+  open: (record: SavedQueryRecord, deployment: string | undefined) => Promise<T>, landed: () => void): (p: PickerParts<T>) => void {
   const { engine: { reading, local }, modelHome } = services;
   const model = reading.project;
   if (!modelHome || !local || !model) throw new Error('unreachable: a page offers these where it has a model home and a planner of its own');
@@ -57,6 +59,11 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
       return open({ name: offer.name, ...projects.get(project)!, content, executionContext, defaultParameterValues: [] },
         kind === 'tables' ? place : undefined);
     },
+    ...(kind === 'tables' ? { asks: async (project: string, deployment: string) => {
+      const { text, elements } = await read(projects.get(project)!);
+      const commands = await local.commands(text, deployment);
+      return commands && deploymentAsks(deployment, elements, await model.tables(text), commands, landed);
+    } } : {}),
   });
 }
 

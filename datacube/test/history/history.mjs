@@ -1,14 +1,12 @@
-// A DEPLOYMENT THAT KEEPS ITS HISTORY IN THE BROWSER'S OWN DUCKDB, opened in DataCube (//datacube:browser_history_test):
-// a file loaded and then a correction, a full and an incremental view refreshed, and the tables opened as a person opens
-// them -- from the picker, from saved queries and from a saved page -- in the pinned Chromium, on the site DataCube is
-// served from with the test's page (page.ts) in its bundle's place. The commands go through the page's door itself.
+// A DEPLOYMENT THAT KEEPS ITS HISTORY IN THE BROWSER'S OWN DUCKDB, as a person uses it in DataCube
+// (//datacube:browser_history_test): a file loaded from the source picker, its table opened, a correction loaded, a full and
+// an incremental view refreshed, a data product deployed; the tables opened from the picker, from saved queries and from a
+// saved page; and what is refused, said in the window. In the pinned Chromium, on the site DataCube is served from.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
-import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-import { runfileFromEnv } from '../../../tools/js/runfiles.mts';
 import { checks, outPath, serve, siteRoot } from '../../demo/harness.mjs';
 
 const MODEL = `###Lakehouse
@@ -43,12 +41,10 @@ const QUERIES = [
   { ...PROJECT, id: 'then', name: 'Trades at batch 1', content: `|#I{desk::Trades.TRADE}#->latest()->forVectorJSON('{"desk__Trades": {"batchId": 1}}')`, executionContext: ingest },
 ];
 
-const bundle = await readFile(runfileFromEnv('HISTORY_PAGE'));
 const json = (res, value) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
 const { origin, close } = await serve(siteRoot(), {
   route: (_req, res, url) => {
     switch (url.pathname) {
-      case '/demo/bundle.js': res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(bundle); return true;
       case '/demo/config.json':
         json(res, { queryStore: `${origin}/api`, user: 'me', depot: { sdlc: 'page', releases: './releases/' }, vendor: './vendor/' });
         return true;
@@ -63,6 +59,12 @@ const { origin, close } = await serve(siteRoot(), {
     }
   },
 });
+
+// by hand: `bazel run //datacube:browser_history_test -- --serve`, the project History beside no other
+if (process.argv.includes('--serve')) {
+  console.log(`DataCube over the test's project: ${origin}/demo/index.html`);
+  await new Promise(() => undefined);
+}
 
 const said = checks();
 const browser = await chromium.launch();
@@ -109,27 +111,53 @@ const added = async (section, choose) => {
   }, 'opened');
   return until(async () => (await tiles()).find((t) => !before.includes(t)), 'on the page');
 };
-const table = (offer, deployment = 'desk::Kept') => added('tables', async () => {
+/** The picker's Tables on `deployment`, in the window that is open. */
+const tables = async (deployment) => {
   const select = (n) => page.locator('.dc-picker select').nth(n);
   await until(() => select(0).evaluate((s) => [...s.options].some((o) => o.textContent === 'History')), 'the project offered');
   await select(0).selectOption({ label: 'History' });
   await until(() => select(1).evaluate((s) => !s.disabled), 'the deployments offered');
   await select(1).selectOption({ label: deployment });
+};
+const table = (offer, deployment = 'desk::Kept') => added('tables', async () => {
+  await tables(deployment);
   await page.locator(`.dc-picker-row[data-offer="${offer}"]`).click();
+});
+/** What `ask` has a deployment do in the picker, and what the window says of it; the window then closed. */
+const asked = async (ask, deployment = 'desk::Kept') => {
+  await menu('Data Source…', 'Create');
+  await page.locator('.dc-picker-tab[data-section="tables"]').click();
+  await tables(deployment);
+  await ask((name) => page.locator('.dc-picker').getByRole('button', { name, exact: true }));
+  await page.locator('.dc-picker-list .dc-picker-note').first().waitFor();
+  const lines = await page.locator('.dc-picker-list .dc-picker-note').allTextContents();
+  await page.screenshot({ path: outPath(`asked-${++shots}.png`) });
+  await page.keyboard.press('Escape');
+  await page.locator('.dc-picker').waitFor({ state: 'detached' });
+  return lines;
+};
+let shots = 0;
+const load = (text, id = '') => asked(async (button) => {
+  await button('Load a file…').click();
+  await page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'trades.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+  await page.locator('.dc-picker-list input[type=text]').fill(id);
+  await button('Load').click();
+});
+const refresh = () => asked(async (button) => {
+  await button('Refresh…').click();
+  await button('Refresh').click();
 });
 const query = (id) => added('saved', async () => {
   await page.locator(`.dc-picker-row[data-query="${id}"]`).click();
   await page.locator('.dc-picker-row[data-deployment="desk::Kept"]').click();
 });
-const command = (what) => page.evaluate(([project, on, c]) => window.__history.command(project, on, c), [PROJECT, 'desk::Kept', what]);
-const load = (text) => command({ load: { ingest: 'desk::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', text }] } });
 
 const EVERY = ['ID', 'QTY', 'LAKE_IN_ID', 'LAKE_OUT_ID'];
 const VERSIONS = [`a 10 1 1`, `a 15 2 ${OPEN}`, `b 5 1 ${OPEN}`];
 
 try {
   await page.goto(`${origin}/demo/index.html`);
-  await until(() => page.evaluate(() => window.__history !== undefined && document.querySelectorAll('.dc-row').length > 0), 'started', 120_000);
+  await until(() => page.evaluate(() => document.querySelectorAll('.dc-row').length > 0), 'started', 120_000);
   await menu('New Page');
 
   const empty = await table('desk::Trades::TRADE');
@@ -138,12 +166,20 @@ try {
   said.check('a table nothing has landed in says so, by its name', true);
   await page.screenshot({ path: outPath('nothing-landed.png') });
 
-  same('file 1 lands', (await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n')).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
-  await command({ refresh: { ingest: 'desk::Views' } });
-  const second = await load('ID,SYMBOL,QTY\na,AAPL,15\n');
-  same('file 2 corrects it', second.rows, [['TRADE', 2, false, 1, 0, 1, 0]]);
-  said.check('and says where it is kept', second.kept === "This history is in this tab's memory: it is gone when the tab is closed or reloaded.", second.kept);
-  await command({ refresh: { ingest: 'desk::Views' } });
+  const KEPT = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+  same('file 1 lands, said in the window', await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1'), ['TRADE: batch 1 landed. Rows: 2 read, 2 added, 0 changed, 0 ended.', KEPT]);
+  same('the grid open on the table shows its rows', await filled(empty, EVERY), [`a 10 1 ${OPEN}`, `b 5 1 ${OPEN}`]);
+  same('the same delivery again', await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1'), ['TRADE had landed already, as batch 1: nothing changed.', KEPT]);
+  same('its id with another file is refused', await load('ID,SYMBOL,QTY\na,AAPL,11\n', 'eod-1'),
+    ['Nothing landed: the request eod-1 has landed with other files: another delivery needs an id of its own']);
+  const wrong = await load('ID,QTY,SYMBOL\na,11,AAPL\n');
+  said.check("a file of other columns is refused, in lite's words", wrong.length === 1 && wrong[0].startsWith("Nothing landed: the file 'trades.csv': its header is not the columns the model declares"), wrong.join(' '));
+  same('both views are refreshed', await refresh(), ['BY_SYMBOL: batch 1 landed. Rows: 2 read, 2 added, 0 changed, 0 ended.', 'SEEN: batch 1 landed. Rows: 2 read, 2 added, 0 changed, 0 ended.', KEPT]);
+  same('file 2 corrects file 1', await load('ID,SYMBOL,QTY\na,AAPL,15\n'), ['TRADE: batch 2 landed. Rows: 1 read, 0 added, 1 changed, 0 ended.', KEPT]);
+  await until(async () => JSON.stringify(await rowsOf(empty, EVERY)) === JSON.stringify(VERSIONS), 'the open grid read again');
+  said.check('the open grid shows the correction', true);
+  same('the views take it', (await refresh()).slice(0, 2), ['BY_SYMBOL: batch 2 landed. Rows: 2 read, 0 added, 1 changed, 0 ended.', 'SEEN: batch 2 landed. Rows: 1 read, 0 added, 1 changed, 0 ended.']);
+  same('the data product is deployed', (await asked((button) => button('Deploy').click())).slice(0, 1), ['desk::Desk.current is deployed as the view desk__Desk.current.']);
 
   const trades = await table('desk::Trades::TRADE');
   same('every version, from the picker', await filled(trades, EVERY), VERSIONS);
@@ -170,7 +206,7 @@ try {
   await page.locator('#cubelib .dc-lib-row', { hasText: 'The history' }).locator('.dc-lib-button', { hasText: 'Open' }).click();
   same('a saved page reads them again: every version', await filled(trades, EVERY), VERSIONS);
   same('and as of batch 1', await filled(then, ['ID', 'QTY']), ['a 10', 'b 5']);
-  same('and what was empty, now loaded', await filled(empty, EVERY), VERSIONS);
+  same('and the first grid opened', await filled(empty, EVERY), VERSIONS);
 } catch (e) {
   said.check('the page did what a person asks of it', false, e instanceof Error ? e.stack : String(e));
   await page.screenshot({ path: outPath('failed.png') });

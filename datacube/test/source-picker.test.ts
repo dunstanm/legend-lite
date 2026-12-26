@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
 
+import { commandSaid } from '../src/app/deployment-asks.ts';
 import type { Offer, Shelf } from '../src/project-sources.ts';
 import { classSection, deploymentSection, projectSection } from '../src/ui/project-sections.ts';
 import { pickSource, type PickerSections } from '../src/ui/source-picker.ts';
@@ -366,5 +367,24 @@ describe('the picker\'s sections over a project', () => {
     assert.equal(doc.querySelector('[data-deployment]'), null);
     $<HTMLButtonElement>('.dc-picker-close').click();
     await left;
+  });
+});
+
+describe("what a deployment's command did, in the window's words", () => {
+  const columns = ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated'].map((name) => ({ name }));
+
+  it('each table, each view that followed, each that did not and why, and how long it is kept', () => {
+    const answer = {
+      columns, rows: [['MOVE', 3, false, 2, 1, 1, 0]], kept: 'Gone with the tab.',
+      next: [{ name: 'f::Stock', answer: { columns: [...columns, { name: 'read' }], rows: [['STOCK', 4, true, 2, 0, 0, 0, 'f::Moves 3']] } },
+        { name: 'f::Low', failed: 'the snapshot of LOW is empty' }, { failed: 'f::Left and f::Right read each other' }],
+    } as unknown as Parameters<typeof commandSaid>[0];
+    assert.deepEqual(commandSaid(answer), [
+      { text: 'MOVE: batch 3 landed. Rows: 2 read, 1 added, 1 changed, 0 ended.' },
+      { text: 'STOCK was up to date, as batch 4: nothing changed.' },
+      { text: 'The views of f::Low were not refreshed: the snapshot of LOW is empty', bad: true },
+      { text: 'No views were refreshed after it: f::Left and f::Right read each other', bad: true },
+      { text: 'Gone with the tab.' },
+    ]);
   });
 });

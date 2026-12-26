@@ -629,8 +629,11 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  and for the kinds the phase's other steps add.
  *  454,100 -> 454,400 (2026-12-26, a deployment's history read on the browser's own DuckDB: where a grid's rows run now
  *  names it, its own code fetched when one is first read; the same word of the user's). Measured 454,334 on Linux
- *  x86-64, 453,981 before it; the rest is room for Linux arm64's 13 more. */
-const BUDGET = 454_400;
+ *  x86-64, 453,981 before it; the rest is room for Linux arm64's 13 more.
+ *  454,400 -> 454,500 (2026-12-26, a deployment's commands in the source picker: the grids on a deployment read again once
+ *  one lands; all else of them is fetched when first used; the same word of the user's). Measured 454,442 on Linux
+ *  x86-64; the rest is room for Linux arm64's 13 more. */
+const BUDGET = 454_500;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static

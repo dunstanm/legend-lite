@@ -210,6 +210,8 @@ export interface SourcesOf {
   readonly taken: readonly string[];
   /** Ask the person in the saved pages' window (a file to choose, a click to allow); undefined: nothing to ask now. */
   readonly ask: (content: readonly (string | HTMLElement)[] | undefined) => void;
+  /** Told when a deployment's command landed: a load, a refresh or a deploy. */
+  readonly landed?: () => void;
   /** Told when a saved query is read through a data space (`dataSpaces`). */
   readonly readDataSpace?: () => void;
   /** The context this tab runs a data space's saved queries on, where the page was opened with one (Open With ▸: the
@@ -1495,7 +1497,7 @@ export function pageSources(d: SourcesOf): PageSources {
     async () => (await projectPicks()).projectPick(kind, services, async (at) => {
       const text = await modelOf({ ...at, name: at.artifactId });
       return { text, elements: await elementsOf(at, text) };
-    }, async (record, on) => act({ kind: 'saved', query: await openedRecord(record, on) }));
+    }, async (record, on) => act({ kind: 'saved', query: await openedRecord(record, on) }), () => d.landed?.());
 
   /** The Saved queries section: the store's queries, searched; one opened as a grid's source, or its link copied. */
   function savedSection<T>(queries: QueryService, address: (() => string) | undefined,

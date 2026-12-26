@@ -4,6 +4,7 @@
 // is the host's.
 
 import type { Offer, Shelf } from '../project-sources.ts';
+import { commandButtons, type DeploymentAsks } from './deployment-commands.ts';
 import type { PickerParts } from './source-picker.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: string, parent: Element, text?: string): HTMLElementTagNameMap[K] {
@@ -27,6 +28,8 @@ export interface ProjectSection<T> {
   /** What a project offers, read once it is chosen. */
   shelf(project: string): Promise<Shelf>;
   open(project: string, place: string, offer: Offer, values: readonly string[]): Promise<T>;
+  /** What a person may ask of a place beside opening what it offers, where anything. */
+  asks?(project: string, place: string): Promise<DeploymentAsks | undefined>;
 }
 
 /** Choose a project, then a place, then what opens there; what asks for values asks before it opens. */
@@ -51,6 +54,7 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
   search.type = 'search';
   search.placeholder = 'Search';
   search.setAttribute('aria-label', `Search ${o.heading.toLowerCase()}`);
+  const commands = el(doc, 'div', 'dc-picker-actions', host);
   const list = el(doc, 'div', 'dc-picker-list', host);
   list.setAttribute('role', 'list');
   let shelf: Shelf | undefined;
@@ -110,9 +114,20 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
     }
   };
 
+  /** The commands of the place chosen now, beside what it offers. */
+  const offerCommands = (): void => {
+    const of = [project.value, place.value] as const;
+    commands.replaceChildren();
+    if (of[1] === '') return;
+    o.asks?.(...of).then((asks) => {
+      if (asks !== undefined && project.value === of[0] && place.value === of[1]) commandButtons(p, commands, list, asks, show);
+    }, refuse);
+  };
+
   project.addEventListener('change', () => {
     const chosen = project.value;
     shelf = undefined;
+    commands.replaceChildren();
     place.replaceChildren();
     place.disabled = true;
     say('Reading the project…');
@@ -125,9 +140,10 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
       if (usable.length === 1) place.value = usable[0]!.id;
       place.disabled = usable.length === 0;
       show();
+      offerCommands();
     }, (e: unknown) => { if (project.value === chosen) refuse(e); });
   });
-  place.addEventListener('change', show);
+  place.addEventListener('change', () => { show(); offerCommands(); });
   search.addEventListener('input', show);
   say('Choose a project.');
   o.projects().then((projects) => {
