@@ -1820,7 +1820,7 @@ public final class HistoryPlanner {
                     for (Kept k : r.read()) {
                         if (k.table().schema() != null && !k.table().schema().equals(lock.schema())
                                 && schemas.add(k.table().schema())) {
-                            ddl(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
+                            makeWhereMissing(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
                         }
                         make(k.table(), k.open());
                     }
@@ -1844,13 +1844,18 @@ public final class HistoryPlanner {
         /** Each table that is missing, lite's own two and the datasets', one whose columns are another's refused. */
         private void makeTables() {
             if (schema() != null) {
-                ddl(schema());
+                makeWhereMissing(schema());
             }
-            ddl(lock);
-            ddl(metadata);
+            makeWhereMissing(lock);
+            makeWhereMissing(metadata);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
             }
+        }
+
+        /** {@code what}, which outlives the batch, made where it is missing. */
+        private void makeWhereMissing(SqlDdl what) {
+            effect("a table's making", landing.whereMissing(what));
         }
 
         /** {@code kept} made where it is missing, and refused where its columns are another's. */
@@ -1868,10 +1873,10 @@ public final class HistoryPlanner {
             Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock, metadata));
             for (Held h : r.held()) {
                 if (made.add(h.lock())) {
-                    ddl(h.lock());
+                    makeWhereMissing(h.lock());
                 }
                 if (made.add(h.metadata())) {
-                    ddl(h.metadata());
+                    makeWhereMissing(h.metadata());
                 }
                 write(new SqlDml.InsertSelect(null, HELD, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(), select(
                         new SqlSource.Dual(), null, List.of(value("ingest", SqlType.Scalar.VARCHAR, text(h.ingest())), value(

@@ -8,6 +8,7 @@ import com.legend.Execution;
 import com.legend.base.RunControl;
 import com.legend.compiler.element.ModelContext;
 import com.legend.database.Databases;
+import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
@@ -332,6 +333,58 @@ abstract class HistoryLoads {
     /** What a load's environment holds. */
     Map<String, String> environment() throws IOException {
         return Map.of();
+    }
+
+    /** What the database says to a person who may make no table, of one of {@code adds} that they would have to make; null
+     *  where these tests have nobody like that. */
+    @com.legend.base.Nullable String mayNotMake() {
+        return null;
+    }
+
+    /** {@code p}'s database for that person, who from here on may do in each schema of it what {@link #MAY} says, and may make
+     *  nothing. */
+    Db toAWriter(Project p) throws Exception {
+        throw new IllegalStateException("nobody here may make no table");
+    }
+
+    /** What a person who loads and refreshes is granted on every table of a schema, by the schema, the default one's name empty:
+     *  what a page of ours says they need (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, "What a person is
+     *  granted"). */
+    static final Map<String, String> MAY = Map.of("", "SELECT", "adds", "SELECT, INSERT, UPDATE", "views",
+            "SELECT, INSERT, UPDATE");
+
+    /** The ordinary case: whoever runs the lakehouse has made each table, and the person who loads may write to those they
+     *  load and read those a view reads. Their loads land, and their refresh; an ingest whose table nobody has made yet is
+     *  refused in the database's own words, and leaves nothing. */
+    @Test
+    void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        String refused = mayNotMake();
+        if (refused == null) {
+            return;
+        }
+        String delta = "Delta<" + HEADED + "> writeMode=";
+        String keyed = "( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        List<Declared> ingests = List.of(new Declared("t::Feed", delta + "BatchMilestoned", "[ T" + keyed),
+                new Declared("t::Adds", delta + "AppendOnly", "datasetGroup=adds [ A" + keyed),
+                new Declared("t::Keeps", delta + "BatchMilestoned", "datasetGroup=adds [ K" + keyed),
+                new Declared("t::Views", "", "datasetGroup=views [ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned; ]"),
+                new Declared("t::New", delta + "AppendOnly", "datasetGroup=adds [ W" + keyed));
+        Project p = new Project(database(), ingests, "");
+        p.load(null, "T", "ID,N\na,1\n");
+        p.refresh("t::Views");
+        p.load(null, "T", "ID,N\na,2\nb,3\n");
+        p.loadOf("t::Adds", "A", "ID,N\na,1\n");
+        p.loadOf("t::Keeps", "K", "ID,N\na,1\n");
+        Project theirs = new Project(toAWriter(p), ingests, "");
+        assertEquals(List.of("V,2,false,2,1,1,0,t::Feed 2"), theirs.refresh("t::Views"));
+        assertEquals(List.of("A,2,false,1,1,0,0"), theirs.loadOf("t::Adds", "A", "ID,N\nb,1\n"));
+        assertEquals(List.of("K,2,false,2,1,1,0"), theirs.loadOf("t::Keeps", "K", "ID,N\na,2\nb,3\n"));
+        List<String> before = p.everything();
+        String said = String.valueOf(assertThrows(DataError.class, () -> theirs.loadOf("t::New", "W", "ID,N\nx,1\n"))
+                .getMessage());
+        assertTrue(said.contains(refused), said);
+        assertEquals(before, p.everything());
     }
 
     /** {@code query} answered in {@code runtime}, as a server answers it. */
