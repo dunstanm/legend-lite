@@ -836,10 +836,11 @@ final class ArchitectureTest {
     /** The token stream's readers (C5-J audit's SHOULD 2, 2026-11-15), by name, default-deny: each reads the tokens a
      *  lex made -- a count, a token's type, text, offsets or position, a slice of them, the source, the sections --
      *  and lexes nothing. {@code lexRange} lexes again, so it is a parse entry; a new method is one until it is named
-     *  here. */
+     *  here. {@code lineStart} joined them (2026-12-26, the parse phase's profile): the offset a line starts at, read
+     *  from the line index the lex made, where the model's door had scanned the whole text for its lines again. */
     static final java.util.Set<String> TOKEN_STREAM_READERS = java.util.Set.of("count", "source", "type", "start", "end",
-            "text", "lineOf", "columnOf", "startLine", "startColumn", "endLine", "endColumn", "at", "asList", "slice",
-            "sectionHeaders", "skippedSections", "sectionContentLine");
+            "text", "lineOf", "lineStart", "columnOf", "startLine", "startColumn", "endLine", "endColumn", "at", "asList",
+            "slice", "sectionHeaders", "skippedSections", "sectionContentLine");
 
     /** The parser's token helpers the IDE's indexer ({@code ide.ModelIndexer}) reads a lexed document with, by owner and
      *  name (C5-J item 1, 2026-11-15): a lookahead and an error at a token, over tokens the door lexed (its caller,
