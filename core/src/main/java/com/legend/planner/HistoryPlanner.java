@@ -96,12 +96,18 @@ public final class HistoryPlanner {
      *  same file says other rows. */
     private static final String FILE_READ = "file_read";
 
+    /** The SHA-256 of what a batch says of itself ({@link BatchDocument}), which its request again must say. */
+    private static final String ATTRIBUTES_DIGEST = "batch_attributes_digest";
+
     /** A view's row of {@link #METADATA} says what its batch was computed from, where a file's says its file and how
      *  it was read: its function, by the SHA-256 of the statement that answers its rows; how its rows are landed, as one
      *  text; and the batch read of each ingest. */
     private static final String FUNCTION = "function";
     private static final String LANDED = "landed";
     private static final String READ = "read";
+
+    /** Whether a view's batch landed with its ingest's barrier not asked, by the word of whoever refreshed it. */
+    private static final String BARRIER_IGNORED = "barrier_ignored";
 
     /** The tables of the session's own that the datasets' files are read into, each by its number after this. */
     private static final String STAGED = "__landed_";
@@ -120,6 +126,13 @@ public final class HistoryPlanner {
      *  Refused by name where the deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DatasetFile> files,
             Set<String> mayBeEmpty, @Nullable String request) {
+        return load(ctx, deployment, ingest, files, mayBeEmpty, request, null);
+    }
+
+    /** {@link #load(ModelContext, String, String, Map, Set, String)}, its batch saying {@code attributes} of itself ({@link
+     *  BatchDocument}): the same request again with others is refused. */
+    static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DatasetFile> files,
+            Set<String> mayBeEmpty, @Nullable String request, Json.@Nullable Obj attributes) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
         List<String> datasets = DeploymentPlanner.landed(ctx, deployment).datasets().stream()
                 .filter(d -> d.ingest().equals(ingest)).map(DataProducts.Dataset::name).toList();
@@ -178,7 +191,8 @@ public final class HistoryPlanner {
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 Objects.requireNonNull(l.sha256()) + " " + l.name()).sorted().toList())).hex();
-        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, WrittenTimes.zones(declared), id, request != null);
+        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, BatchDocument.of(ctx, ingest, attributes, "a load"),
+                WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
         ExecutionPlan.Target target = Targets.landing(
                 new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Batch batch = switch (landingOn(connection.databaseType())) {
@@ -208,14 +222,18 @@ public final class HistoryPlanner {
     }
 
     /** Why no database of {@code type} is told to read {@code file} by itself, as the end of a sentence that says where it
-     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. */
+     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. Whoever
+     *  sent one for this load has checked them, and says which it is. */
     private static @Nullable String unread(DatasetFile.Located file, DataRef.Format format,
             ConnectionDefinition.DatabaseType type, @Nullable String request) {
         String not = landingOn(type).notRead(file.at().url());
         if (not != null) {
             return "and on a " + type + " database " + not;
         }
-        if (format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
+        if (file.sent() && !landingOn(type).takesAway()) {
+            return "and no load on a " + type + " database takes its file away as it ends, so none is sent there for it alone";
+        }
+        if (!file.sent() && format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
             return "and its format " + (csv.escape() != null ? "names an escape character (escapeCharacter)"
                     : "leaves out lines at its top (headerRowsToSkipCount)") + ": legend-lite checks the lines of such a file"
                     + " itself, so the load is given the file, not its address";
@@ -276,12 +294,20 @@ public final class HistoryPlanner {
      * whose function may give no rows, which is refused of any other.
      */
     public static ExecutionPlan refresh(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty) {
+        return refresh(ctx, deployment, ingest, mayBeEmpty, null, DeploymentCommand.AtItsBarrier.REFUSED);
+    }
+
+    /** {@link #refresh(ModelContext, String, String, Set)}, its batch, where it lands one, saying {@code attributes} of
+     *  itself ({@link BatchDocument}); {@code barrier}: what it does where its ingest's does not hold. */
+    static ExecutionPlan refresh(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty,
+            Json.@Nullable Obj attributes, DeploymentCommand.AtItsBarrier barrier) {
         try (var planning = com.legend.base.RunScope.plans("a refresh")) {
-            return refreshed(ctx, deployment, ingest, mayBeEmpty);
+            return refreshed(ctx, deployment, ingest, mayBeEmpty, attributes, barrier);
         }
     }
 
-    private static ExecutionPlan refreshed(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty) {
+    private static ExecutionPlan refreshed(ModelContext ctx, String deployment, String ingest, Set<String> mayBeEmpty,
+            Json.@Nullable Obj attributes, DeploymentCommand.AtItsBarrier atItsBarrier) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
         List<String> views = DeploymentPlanner.landed(ctx, deployment).views().stream().filter(d -> d.ingest().equals(ingest))
                 .map(DataProducts.Dataset::name).toList();
@@ -336,8 +362,34 @@ public final class HistoryPlanner {
         }
         ExecutionPlan.Target target = Targets.landing(
                 new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
-        Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, List.copyOf(reads.held.values()), List.copyOf(
-                reads.read.values()));
+        boolean ignored = atItsBarrier == DeploymentCommand.AtItsBarrier.IGNORES;
+        if (ignored && declared.ingest().barrier() == null) {
+            throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
+                    + " (--ignore-barrier), and it has none");
+        }
+        Map<String, IngestBarrier.Feed> feeds = new LinkedHashMap<>();
+        reads.held.forEach((i, h) -> feeds.put(i, new IngestBarrier.Feed(h.ingest(), h.metadata(), reads.places.batch(
+                h.ingest()))));
+        // one that a run goes on to waits too while a view it reads, of another ingest that may itself wait, has not landed
+        List<IngestBarrier.First> first = new ArrayList<>();
+        if (atItsBarrier == DeploymentCommand.AtItsBarrier.WAITS) {
+            AutoTrigger.Reads read = AutoTrigger.Reads.of(ctx, deployment);
+            Set<String> mayWait = read.mayWait(ctx);
+            for (DataProducts.Dataset v : read.views().getOrDefault(ingest, Set.of())) {
+                if (!v.ingest().equals(ingest) && mayWait.contains(v.ingest())) {
+                    IngestDefinition of = ctx.findIngest(v.ingest()).orElseThrow();
+                    first.add(new IngestBarrier.First(v.ingest() + "." + v.name(), tableOf(of, of.dataset(v.name())
+                            .orElseThrow(), connection), Objects.requireNonNull(feeds.get(v.ingest()))));
+                }
+            }
+        }
+        IngestBarrier barrier = null;
+        if (!ignored && (declared.ingest().barrier() != null || !first.isEmpty())) {
+            barrier = IngestBarrier.of(ctx, deployment, declared, atItsBarrier, List.copyOf(feeds.values()), first,
+                    Batch.metadata(ordered.getFirst().table()), ordered.stream().map(Landing::name).toList());
+        }
+        Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"), barrier,
+                ignored, List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
         Batch batch = switch (landingOn(connection.databaseType())) {
             case LandingInSteps steps -> new InSteps(refresh, steps, dialect, target);
             case LandingInOneText text -> new InOneText(refresh, text, dialect, target, names);
@@ -349,6 +401,13 @@ public final class HistoryPlanner {
      *  function is written with, it asks the database for no clock, no reader and no value drawn afresh, since
      *  {@code again} (what the target would then do) would give other rows. */
     static void keptAgain(String where, SqlQuery rows, String again) {
+        asksNothingElse(rows, asks -> where + "'s function " + asks + ": a view's rows are computed once and kept, and "
+                + again + " would be other rows");
+    }
+
+    /** {@code rows} asks the database for no clock, no reader and no value drawn afresh; refused as {@code refusal} words
+     *  what it asks. */
+    static void asksNothingElse(SqlQuery rows, java.util.function.UnaryOperator<String> refusal) {
         new com.legend.sql.SqlRewriter() {
             @Override
             protected SqlExpr expr(SqlExpr e) {
@@ -360,8 +419,7 @@ public final class HistoryPlanner {
                             : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
                             : null;
                     if (asks != null) {
-                        throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
-                                + " computed once and kept, and " + again + " would be other rows");
+                        throw new IllegalArgumentException(refusal.apply(asks));
                     }
                 }
                 return e;
@@ -621,8 +679,11 @@ public final class HistoryPlanner {
 
         /** That file, as a batch of one text has it. */
         LandingInOneText.Sent sent() {
-            return new LandingInOneText.Sent(arrived(), delivered(), brought(), file() instanceof DatasetFile.Located located
-                    ? new HostOperation.Location.Url(located.at().url()) : null);
+            return switch (file()) {
+                case DatasetFile.Handed handed -> new LandingInOneText.Sent(arrived(), delivered(), brought(), null, false);
+                case DatasetFile.Located located -> new LandingInOneText.Sent(arrived(), delivered(), brought(),
+                        new HostOperation.Location.Url(located.at().url()), located.sent());
+            };
         }
 
         /** What its row of {@link #METADATA} tells that file from any other by: a name, and the value of it. */
@@ -959,15 +1020,22 @@ public final class HistoryPlanner {
 
         List<Landing> landings();
 
-        /** A delivery: the clocks its files are written by, and the request they come with, the caller's own or not. */
-        record Delivery(String ingest, List<Landing> landings, List<String> zones, String request, boolean callersId)
-                implements Asked {
+        /** What the batch says of itself, or null. */
+        @Nullable BatchDocument document();
+
+        /** A delivery: the clocks its files are written by, the request they come with, the caller's own or not, and whether
+         *  its ingest {@code documents} its batches: the request again is then held to the document it landed with. */
+        record Delivery(String ingest, List<Landing> landings, @Nullable BatchDocument document, List<String> zones,
+                String request, boolean callersId, boolean documents) implements Asked {
         }
 
         /** A refresh of the ingest's views, each after the views it reads. {@code held}: the other ingests they read,
-         *  each one's last batch held for the whole refresh. {@code read}: the tables they read beside the views', made
+         *  each one's last batch held for the whole refresh. {@code barrier}: what is asked before any lands, or null where
+         *  the ingest has none or the refresh {@code ignoresItsBarrier}. {@code read}: the tables they read beside the views', made
          *  where they are missing as the batches that fill them make them. */
-        record Refresh(String ingest, List<Landing> landings, List<Held> held, List<Kept> read) implements Asked {
+        record Refresh(String ingest, List<Landing> landings, @Nullable BatchDocument document,
+                @Nullable IngestBarrier barrier, boolean ignoresItsBarrier, List<Held> held, List<Kept> read)
+                implements Asked {
         }
     }
 
@@ -1041,7 +1109,7 @@ public final class HistoryPlanner {
             return new InNames();
         }
 
-        private static SqlExpr.PlanParam named(String name) {
+        static SqlExpr.PlanParam named(String name) {
             return new SqlExpr.PlanParam(name, SqlExpr.PlanParam.ValueType.OTHER, true, new TypeFact.Typed(
                     SqlType.Scalar.BIGINT, true), null);
         }
@@ -1052,7 +1120,7 @@ public final class HistoryPlanner {
     }
 
     /** One batch: the trees of what it asks, changes and answers, however its database takes them. */
-    private abstract static class Batch {
+    abstract static class Batch {
 
         final String ingest;
         final List<Landing> landings;
@@ -1096,6 +1164,14 @@ public final class HistoryPlanner {
          *  another's, held for the whole refresh. */
         abstract SqlExpr lastBatch(String of);
 
+        /** This refresh would land a batch, and its ingest's barrier does not hold: none lands. */
+        abstract SqlExpr waits();
+
+        /** The refresh's barrier, or null where nothing asks one. */
+        final @Nullable IngestBarrier barrier() {
+            return asked instanceof Asked.Refresh r ? r.barrier() : null;
+        }
+
         /** The batch a refresh reads {@code of}'s datasets as of, beside a row: this batch for the ingest's own, which
          *  only this batch can change meanwhile; another's as {@link #lastBatch}. */
         abstract SqlExpr batchRead(String of);
@@ -1120,7 +1196,8 @@ public final class HistoryPlanner {
         final Stream<SqlExpr.Case.When> misplaced() {
             Stream<SqlExpr.Case.When> anothers = landings.stream().flatMap(this::notItsOwn);
             return switch (asked) {
-                case Asked.Delivery d -> Stream.concat(anothers, Stream.of(landedOtherwise(d)));
+                case Asked.Delivery d -> Stream.concat(Stream.concat(anothers, Stream.of(landedOtherwise(d))),
+                        d.documents() ? Stream.of(saidOtherwise(d)) : Stream.of());
                 case Asked.Refresh r -> anothers;
             };
         }
@@ -1175,7 +1252,7 @@ public final class HistoryPlanner {
                     SqlFn.COALESCE, new SqlExpr.ScalarSubquery(last), none()))));
         }
 
-        private static SqlExpr recordedRead(String of) {
+        static SqlExpr recordedRead(String of) {
             return new SqlExpr.Cast(SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of(
                     "m", "batch_source_info", SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(READ)), text(of)),
                     SqlType.Scalar.BIGINT, SqlExpr.Reason.CARRIER);
@@ -1209,6 +1286,14 @@ public final class HistoryPlanner {
             SqlExpr these = landings.stream().map(l -> landed(d, itsFile(l))).reduce(Batch::and).orElseThrow();
             return new SqlExpr.Case.When(and(landed(d, named()), not(these)), SqlExpr.Call.of(SqlFn.ERROR,
                     new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_OTHERWISE, List.of(text(d.request())))));
+        }
+
+        /** This request has landed, and its batch did not say of itself what this delivery says of it. */
+        private SqlExpr.Case.When saidOtherwise(Asked.Delivery d) {
+            SqlExpr said = EqSame.ofThePlansOwn(SqlExpr.Call.of(SqlFn.COALESCE, member("batch_source_info",
+                    ATTRIBUTES_DIGEST), text("")), text(d.document() == null ? "" : d.document().digest()));
+            return new SqlExpr.Case.When(landed(d, and(named(), not(said))), SqlExpr.Call.of(SqlFn.ERROR,
+                    new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_WITH_OTHER_ATTRIBUTES, List.of(text(d.request())))));
         }
 
         /** The row {@code m} of {@link #METADATA} says that {@code l}'s file landed in its table. */
@@ -1487,9 +1572,21 @@ public final class HistoryPlanner {
                         file.addAll(List.of(text(FILE_READ), text(l.read(m))));
                     }
                 }
-                case Source.View v -> file.addAll(List.of(text(FUNCTION), text(v.function()), text(LANDED),
-                        text(v.landed()), text(READ), new SqlExpr.JsonObject(v.reads().stream().flatMap(of -> Stream.of(
-                                text(of), batchRead(of))).toList())));
+                case Source.View v -> {
+                    file.addAll(List.of(text(FUNCTION), text(v.function()), text(LANDED), text(v.landed()), text(READ),
+                            new SqlExpr.JsonObject(v.reads().stream().flatMap(of -> Stream.of(text(of), batchRead(of)))
+                                    .toList())));
+                    if (asked instanceof Asked.Refresh r && r.ignoresItsBarrier()) {
+                        file.addAll(List.of(text(BARRIER_IGNORED), new SqlExpr.BoolLit(true)));
+                    }
+                }
+            }
+            List<SqlExpr> more = new ArrayList<>(List.of(text(INGEST), text(ingest), text(DATASET), text(l.table().table())));
+            BatchDocument document = asked.document();
+            if (document != null) {
+                file.addAll(List.of(text(ATTRIBUTES_DIGEST), text(document.digest())));
+                more.addAll(List.of(text(IngestDefinition.RECORDED_ATTRIBUTES), new SqlExpr.Cast(text(document.text()),
+                        SqlType.Scalar.JSON, SqlExpr.Reason.CARRIER)));
             }
             // a delivery's request; a refresh has none, what it lands being told by its function and what it read
             SqlExpr request = switch (asked) {
@@ -1505,8 +1602,7 @@ public final class HistoryPlanner {
                     value("table_batch_id", SqlType.Scalar.BIGINT, number()),
                     value("ingest_request_id", SqlType.Scalar.VARCHAR, request),
                     value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(file)),
-                    value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
-                            text(ingest), text(DATASET), text(l.table().table())))),
+                    value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(more)),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(
                             text("incomingRecordCount"), counts.brought(), text("rowsInserted"), counts.inserted(),
                             text("rowsUpdated"), counts.updated(), text("rowsDeleted"), none(), text("rowsTerminated"),
@@ -1568,8 +1664,11 @@ public final class HistoryPlanner {
                                             "table_batch_id")), false, List.of()))))));
                 }
             };
-            return select(read(metadata, "m"), and(its, named()), did).withOrderBy(List.of(SqlSelect.SortKey.asc(column("m",
-                    "table_name"))));
+            SqlSelect landed = select(read(metadata, "m"), and(its, named()), did);
+            IngestBarrier barrier = barrier();
+            return barrier == null || barrier.atItsBarrier() != DeploymentCommand.AtItsBarrier.WAITS
+                    ? landed.withOrderBy(List.of(SqlSelect.SortKey.asc(column("m", "table_name"))))
+                    : barrier.answer(landed, waits());
         }
 
         /** What the row {@code m} of {@link #METADATA} says {@code view}'s batch read, as one text: each ingest and its
@@ -1585,10 +1684,12 @@ public final class HistoryPlanner {
 
         /** The step whose rows are {@link #answer}'s, which {@code sql} gives. */
         static ExecutionPlan.Node answering(SqlSelect answer, ExecutionPlan.Sql sql) {
+            // a refresh that waits answers what its views wait for, and says nothing of a view
+            boolean waits = answer.outputs().getLast().name().equals(IngestBarrier.WAITS_FOR);
             Type.RelationType schema = new Type.RelationType(answer.outputs().stream().map(c -> new Type.Column(c.name(),
                     c.type() == SqlType.Scalar.VARCHAR ? Type.Primitive.STRING
                             : c.type() == SqlType.Scalar.BOOLEAN ? Type.Primitive.BOOLEAN : Type.Primitive.INTEGER,
-                    Multiplicity.Bounded.ONE)).toList());
+                    waits ? Multiplicity.Bounded.ZERO_ONE : Multiplicity.Bounded.ONE)).toList());
             ExecutionPlan.TdsResult.Shape rows = ExecutionPlan.TdsResult.Shape.RELATION;
             return new ExecutionPlan.TdsResult(rows, PlanColumns.of(schema, answer, rows), sql);
         }
@@ -1601,7 +1702,7 @@ public final class HistoryPlanner {
             return member("batch_statistics", name, SqlType.Scalar.BIGINT);
         }
 
-        private static SqlExpr member(String column, String name) {
+        static SqlExpr member(String column, String name) {
             return member(column, name, SqlType.Scalar.VARCHAR);
         }
 
@@ -1739,6 +1840,10 @@ public final class HistoryPlanner {
          *  lock, and held for the whole refresh, whatever lands meanwhile. */
         private static final String HELD = "__read";
 
+        /** The number a refresh would have, in a table of the session's own, where its ingest has a barrier: one row, or
+         *  none where its views are current. */
+        private static final String BEHIND = "__behind";
+
         /** A view's function's rows, in a table of the session's own, before they are staged as its table's types. */
         private static final String ROWS = "__rows";
 
@@ -1813,7 +1918,7 @@ public final class HistoryPlanner {
                     for (Kept k : r.read()) {
                         if (k.table().schema() != null && !k.table().schema().equals(lock.schema())
                                 && schemas.add(k.table().schema())) {
-                            ddl(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
+                            makeWhereMissing(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
                         }
                         make(k.table(), k.open());
                     }
@@ -1831,19 +1936,27 @@ public final class HistoryPlanner {
             if (asked instanceof Asked.Refresh) {
                 drop(HELD);
             }
+            if (barrier() != null) {
+                drop(BEHIND);
+            }
             return steps;
         }
 
         /** Each table that is missing, lite's own two and the datasets', one whose columns are another's refused. */
         private void makeTables() {
             if (schema() != null) {
-                ddl(schema());
+                makeWhereMissing(schema());
             }
-            ddl(lock);
-            ddl(metadata);
+            makeWhereMissing(lock);
+            makeWhereMissing(metadata);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
             }
+        }
+
+        /** {@code what}, which outlives the batch, made where it is missing. */
+        private void makeWhereMissing(SqlDdl what) {
+            effect("a table's making", landing.whereMissing(what));
         }
 
         /** {@code kept} made where it is missing, and refused where its columns are another's. */
@@ -1861,10 +1974,10 @@ public final class HistoryPlanner {
             Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock, metadata));
             for (Held h : r.held()) {
                 if (made.add(h.lock())) {
-                    ddl(h.lock());
+                    makeWhereMissing(h.lock());
                 }
                 if (made.add(h.metadata())) {
-                    ddl(h.metadata());
+                    makeWhereMissing(h.metadata());
                 }
                 write(new SqlDml.InsertSelect(null, HELD, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(), select(
                         new SqlSource.Dual(), null, List.of(value("ingest", SqlType.Scalar.VARCHAR, text(h.ingest())), value(
@@ -1904,10 +2017,26 @@ public final class HistoryPlanner {
                             List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, none())))));
             refuse(misplaced().toList());
-            write(new SqlDml.CreateTempTableAs(NUMBER, select(read(lock, "l"), and(ofIngest(), not(landedAlready())),
-                    List.of(value("batch_id", SqlType.Scalar.BIGINT, next())))));
+            IngestBarrier barrier = barrier();
+            write(new SqlDml.CreateTempTableAs(barrier == null ? NUMBER : BEHIND, select(read(lock, "l"), and(ofIngest(),
+                    not(landedAlready())), List.of(value("batch_id", SqlType.Scalar.BIGINT, next())))));
+            if (barrier != null) {
+                // asked of the row BEHIND has: where it has none, the views are current, nothing is asked
+                write(new SqlDml.CreateTempTableAs(NUMBER, select(read(temporary(BEHIND, List.of()), "q"), barrier.holds(
+                        column("q", "batch_id")), List.of(value("batch_id", SqlType.Scalar.BIGINT, column("q",
+                                "batch_id"))))));
+                if (barrier.atItsBarrier() == DeploymentCommand.AtItsBarrier.REFUSED) {
+                    refuse(List.of(barrier.refused(waits())));
+                }
+            }
             write(new SqlDml.Update(lock.schema(), LOCK, lock.quoting(), "l", Map.of(), List.of(new SqlDml.Update.Assignment(
                     "batch_id", false, next())), and(ofIngest(), numbered())));
+        }
+
+        @Override
+        SqlExpr waits() {
+            return and(not(numbered()), new SqlExpr.Exists(select(read(temporary(BEHIND, List.of()), "q"), null, List.of(
+                    one()))));
         }
 
         private SqlExpr ofIngest() {
@@ -2035,6 +2164,23 @@ public final class HistoryPlanner {
             return of.equals(ingest) ? number() : held(of);
         }
 
+        /** Whether the views are not current, by its name in the text. */
+        private static final SqlExpr.PlanParam BEHIND = InNames.named("b");
+
+        private static SqlSelect zeroOrOne(SqlExpr where) {
+            return select(new SqlSource.Dual(), null, List.of(value("one", SqlType.Scalar.BIGINT, new SqlExpr.Case(List.of(
+                    new SqlExpr.Case.When(where, new SqlExpr.IntLit(1))), none(), SqlExpr.Reason.OPERATOR))));
+        }
+
+        /** Whether the refresh waits, by its name in the text: worked out once, in the batch's turn, which it is asked of
+         *  after too. */
+        private static final SqlExpr.PlanParam WAITS = InNames.named("w");
+
+        @Override
+        SqlExpr waits() {
+            return EqSame.ofThePlansOwn(WAITS, new SqlExpr.IntLit(1));
+        }
+
         private SqlExpr held(String of) {
             return Objects.requireNonNull(names).held(of);
         }
@@ -2101,16 +2247,26 @@ public final class HistoryPlanner {
                     landings.stream().filter(Landing::waits).forEach(l -> acts.add(new LandingInOneText.Act.Waiting(waitingFor(l),
                             l.digest())));
                     held.addAll(Objects.requireNonNull(names).read);
+                    if (r.barrier() != null) {
+                        // whether it is behind first, and the barrier asked only then
+                        held.add(new LandingInOneText.Act.Held(BEHIND, zeroOrOne(not(landedAlready()))));
+                        held.add(new LandingInOneText.Act.Held(WAITS, zeroOrOne(not(r.barrier().holds(null))), BEHIND));
+                    }
                     before = gathered();
                     asked = List.of();
                 }
             }
             landings.forEach(this::land);
 
+            IngestBarrier barrier = barrier();
             SqlDml turn = new SqlDml.Update(lock.schema(), lock.table(), lock.quoting(), "l", Map.of(), List.of(
                     new SqlDml.Update.Assignment("batch_id", false, next())), null);
             SqlSelect number = select(read(lock, "l"), null, List.of(value("batch_id", SqlType.Scalar.BIGINT, new SqlExpr.Case(
-                    Stream.concat(misplaced(), Stream.of(new SqlExpr.Case.When(not(landedAlready()), column("l", "batch_id"))))
+                    Stream.concat(Stream.concat(misplaced(), barrier == null ? Stream.of() : Stream.of(barrier.atItsBarrier()
+                            == DeploymentCommand.AtItsBarrier.REFUSED ? barrier.refused(waits())
+                                    : new SqlExpr.Case.When(waits(), new SqlExpr.Cast(new SqlExpr.NullLit(),
+                                            SqlType.Scalar.BIGINT, SqlExpr.Reason.CARRIER)))), Stream.of(
+                                                    new SqlExpr.Case.When(not(landedAlready()), column("l", "batch_id"))))
                             .toList(), null, SqlExpr.Reason.RAISE))));
             SqlSelect answer = answer();
             return List.of(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, entering.build(), target), answering(answer,

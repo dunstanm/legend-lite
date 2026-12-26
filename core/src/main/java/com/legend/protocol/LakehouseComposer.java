@@ -108,6 +108,13 @@ final class LakehouseComposer {
         if (g.autoTrigger() != null) {
             b.append(" autoTrigger=").append(g.autoTrigger());
         }
+        if (g.barrier() != null) {
+            String barrier = PureComposer.lambda(g.barrier(), style);
+            b.append(" barrier=").append(barrier.startsWith("{") ? barrier : "{" + barrier + "}");
+        }
+        if (g.batchAttributesType() != null) {
+            b.append(" batchAttributesType=").append(g.batchAttributesType());
+        }
         b.append("\n[\n");
         for (Protocol.PIngestDataset d : g.datasets()) {
             b.append(TAB).append(dataset(d, style)).append('\n');

@@ -201,6 +201,10 @@ class HarnessDisciplineTest {
             // table's name, sorted before they are hashed into the id of a load given none, so that the order the
             // model writes its datasets in changes no id (names, not a result)
             Map.entry("HistoryPlanner.java", 1),
+            // BatchDocument (2026-12-25, a batch's document's review, its must-fix): the members of what a command says of
+            // its batch, sorted by name as it is planned, so that the order its class declares them in changes no
+            // delivery's document (a command's own words, not a result)
+            Map.entry("BatchDocument.java", 1),
             // MetamodelSeeds: two record accessors, a relation's declared DISTINCT flag and a mapping's distinct()
             // -- false positives of the regex
             Map.entry("MetamodelSeeds.java", 2),

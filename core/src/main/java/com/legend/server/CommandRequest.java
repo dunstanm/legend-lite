@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import com.legend.base.Nullable;
 import com.legend.executionplan.DataRef;
 import com.legend.json.Json;
 import com.legend.planner.DeploymentCommand;
@@ -18,8 +19,8 @@ import java.util.Set;
  * A COMMAND ON A DEPLOYMENT, as {@code deployment/plan} is asked for it: an object of one key, the command's name, over
  * what the command says ({@link DeploymentCommand}), each object closed. A load's file is said by its name, its size and
  * the SHA-256 of its bytes, which its caller has: nothing here reads one; or by its address, where the deployment's
- * database reads it by itself, with its SHA-256 where its caller has read it. How its bytes are laid out is its ingest's
- * to say, so the request says nothing of it.
+ * database reads it by itself, with its SHA-256 where its caller has read it, and whether its caller sent it there for
+ * this load alone. How its bytes are laid out is its ingest's to say, so the request says nothing of it.
  */
 final class CommandRequest {
 
@@ -38,8 +39,10 @@ final class CommandRequest {
         }
         if (asked.has("refresh")) {
             Json.Obj refresh = object(asked.get("refresh"), "a refresh");
-            only(refresh, "a refresh", "ingest", "mayBeEmpty");
-            return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"));
+            only(refresh, "a refresh", "ingest", "mayBeEmpty", "attributes", "barrier");
+            return new DeploymentCommand.Refresh(text(refresh, "a refresh", "ingest"), mayBeEmpty(refresh, "a refresh"),
+                    attributes(refresh, "a refresh"), !refresh.has("barrier") ? DeploymentCommand.AtItsBarrier.REFUSED
+                            : atItsBarrier(text(refresh, "a refresh", "barrier")));
         }
         only(object(asked.get("deploy"), "a deploy"), "a deploy");
         return new DeploymentCommand.Deploy();
@@ -56,7 +59,15 @@ final class CommandRequest {
         for (DeploymentCommand.Follower f : next.commands()) {
             Map<String, Object> follower = new LinkedHashMap<>();
             follower.put("name", f.name());
-            follower.put("command", Map.of("refresh", Map.of("ingest", f.command().ingest())));
+            Map<String, Object> refresh = new LinkedHashMap<>();
+            refresh.put("ingest", f.command().ingest());
+            if (f.command().attributes() != null) {
+                refresh.put("attributes", f.command().attributes());
+            }
+            if (f.command().barrier() == DeploymentCommand.AtItsBarrier.WAITS) {
+                refresh.put("barrier", WAIT);
+            }
+            follower.put("command", Map.of("refresh", refresh));
             follower.put("after", f.after());
             commands.add(follower);
         }
@@ -64,7 +75,7 @@ final class CommandRequest {
     }
 
     private static DeploymentCommand load(Json.Obj load) {
-        only(load, "a load", "ingest", "files", "mayBeEmpty", "request");
+        only(load, "a load", "ingest", "files", "mayBeEmpty", "request", "attributes");
         Map<String, DeploymentCommand.DatasetFile> files = new LinkedHashMap<>();
         for (Json.Node each : list(load, "a load", "files")) {
             Json.Obj file = object(each, "a load's file");
@@ -74,14 +85,18 @@ final class CommandRequest {
             }
         }
         return new DeploymentCommand.Load(text(load, "a load", "ingest"), files, mayBeEmpty(load, "a load"),
-                load.has("request") ? text(load, "a load", "request") : null);
+                load.has("request") ? text(load, "a load", "request") : null, attributes(load, "a load"));
     }
 
     private static DeploymentCommand.DatasetFile located(Json.Obj file) {
-        only(file, "a load's file at its address", "dataset", "address", "digest");
+        only(file, "a load's file at its address", "dataset", "address", "digest", "sent");
+        if (file.has("sent") && !(file.get("sent") instanceof Json.Bool)) {
+            throw new LiteV1Api.MalformedRequest("a load's file says whether it was sent for this load alone by true or false");
+        }
         try {
             return DeploymentCommand.DatasetFile.Located.of(text(file, "a load's file", "address"), file.has("digest")
-                    ? text(file, "a load's file", "digest") : null);
+                    ? text(file, "a load's file", "digest") : null, file.getOr("sent", null) instanceof Json.Bool sent
+                            && sent.value());
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
@@ -101,6 +116,23 @@ final class CommandRequest {
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
+    }
+
+    /** What a refresh does at a barrier that does not hold, where it is not refused. */
+    private static final String WAIT = "wait";
+    private static final String IGNORE = "ignore";
+
+    private static DeploymentCommand.AtItsBarrier atItsBarrier(String said) {
+        return switch (said) {
+            case WAIT -> DeploymentCommand.AtItsBarrier.WAITS;
+            case IGNORE -> DeploymentCommand.AtItsBarrier.IGNORES;
+            default -> throw new LiteV1Api.MalformedRequest("a refresh's barrier is " + WAIT + " or " + IGNORE + ", not "
+                    + said);
+        };
+    }
+
+    private static Json.@Nullable Obj attributes(Json.Obj command, String what) {
+        return command.has("attributes") ? object(command.get("attributes"), what + "'s attributes") : null;
     }
 
     private static Set<String> mayBeEmpty(Json.Obj command, String what) {

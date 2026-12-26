@@ -6,12 +6,15 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.TypedQuery;
 import com.legend.base.RunControl;
+import com.legend.caller.Caller;
+import com.legend.caller.SignIn;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 import com.legend.server.CommandRun;
 import com.legend.server.LiteV1Api;
@@ -75,6 +78,19 @@ abstract class DeploymentCases {
         assertAll(each);
     }
 
+    /** What lite's server refuses: a command on a database that does not open as the person who asks. */
+    @Test
+    void aDatabaseThatOpensAsNobodyInParticularIsNotOpenedForWhoeverAsks() throws IOException {
+        Json.Obj fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"),
+                StandardCharsets.UTF_8));
+        ExecutionPlan plan = DeploymentCommand.plan(Compiler.compileModel(fixture.getString("model").replace("{CONNECTION}",
+                database())), fixture.getString("deployment"), new DeploymentCommand.Deploy());
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> ProductRun.run(plan, DataStores.none(),
+                new SignIn.Asking(Caller.unproven("alice@LITE.TEST", "it was not handed on")), new Output.Csv(
+                        new StringWriter()), UUID.randomUUID(), new RunControl())).getMessage().startsWith("the server runs a"
+                                + " command as the person asking, and connection 'feed::History' does not open as them: "));
+    }
+
     /** {@code one}'s steps, in order, on a database of its own. */
     private void answers(Json.Obj fixture, Json.Obj one) throws IOException {
         String model = fixture.getString("model").replace("{CONNECTION}", database());
@@ -90,7 +106,7 @@ abstract class DeploymentCases {
                 assertTrue(String.valueOf(refused.getMessage()).contains(words), says + ": " + refused.getMessage());
             } else {
                 Answer answer = answer(model, deployment, step.getObj("command"));
-                assertEquals(rows(step.getArr("answer")), answer.rows(), says);
+                assertEquals(answered(step.getArr("answer")), answer.rows(), says);
                 goesOn(model, deployment, answer.next(), step, says);
             }
             for (Json.Node t : step.getArr("tables").items()) {
@@ -129,7 +145,7 @@ abstract class DeploymentCases {
                 assertTrue(said.get(name) instanceof String why && why.contains(each.getString("refused")), says + ": "
                         + name + ": " + said.get(name));
             } else {
-                assertEquals(rows(each.getArr("answer")), said.get(name), says + ": " + name);
+                assertEquals(answered(each.getArr("answer")), said.get(name), says + ": " + name);
             }
         });
         assertEquals(step.has("failed"), !landed, says);
@@ -146,7 +162,8 @@ abstract class DeploymentCases {
         Json.Obj planned = (Json.Obj) Json.parse(answered, DEEP);
         ExecutionPlan plan = PlanJson.read(Json.toCompact(planned.get("plan")), Map.of());
         StringWriter out = new StringWriter();
-        ProductRun.run(plan, DataStores.files(handed), Map.of(), new Output.Csv(out), UUID.randomUUID(), new RunControl());
+        ProductRun.run(plan, DataStores.files(handed), new SignIn.Environment(Map.of()), new Output.Csv(out),
+                UUID.randomUUID(), new RunControl());
         return new Answer(out.toString().lines().skip(1).toList(), planned.getObj("next"));
     }
 
@@ -177,6 +194,14 @@ abstract class DeploymentCases {
             return Fixture.on(session, type()).texts(sql).stream().map(row -> String.join(",", row.stream()
                     .map(String::valueOf).toList())).toList();
         }
+    }
+
+    /** {@code rows} as a run's CSV answer writes them: nothing for a null, quotes round a text that holds a comma or one. */
+    private static List<String> answered(Json.Arr rows) {
+        return rows.items().stream().map(row -> String.join(",", ((Json.Arr) row).items().stream().map(cell ->
+                cell instanceof Json.Null ? "" : !(cell instanceof Json.Str s) ? Json.toCompact(cell)
+                        : s.value().contains(",") || s.value().contains("\"") ? '"' + s.value().replace("\"", "\"\"") + '"'
+                                : s.value()).toList())).toList();
     }
 
     private static List<String> rows(Json.Arr rows) {

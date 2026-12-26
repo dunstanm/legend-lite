@@ -85,6 +85,37 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
+    @Test
+    void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE TABLE");
+    }
+
+    @Test
+    void whoeverMayMakeNoTableWaitsAtABarrier() throws Exception {
+        new Views().aWriterWaitsAtABarrier(this::toAWriter);
+    }
+
+    /** The account's one role: what is made is a role's of the database's own from then on, until that one is dropped
+     *  ({@link #drop}). */
+    private Db toAWriter(Project p) {
+        String own = String.valueOf(p.database.own());
+        String owner = own + "_OWNER";
+        String role = account().texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
+        account().execute("CREATE DATABASE ROLE " + owner);
+        account().execute("GRANT DATABASE ROLE " + owner + " TO ROLE " + role);
+        for (String schema : schemas(own)) {
+            account().execute("GRANT OWNERSHIP ON ALL TABLES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT OWNERSHIP ON ALL STAGES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT OWNERSHIP ON SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT USAGE ON SCHEMA " + schema + " TO ROLE " + role);
+            account().execute("GRANT READ ON ALL STAGES IN SCHEMA " + schema + " TO ROLE " + role);
+            account().execute("GRANT " + MAY.get(schema.equals(own) ? "" : schema.substring(own.length() + 1)
+                    .toLowerCase(Locale.ROOT)) + " ON ALL TABLES IN SCHEMA " + schema + " TO ROLE " + role);
+        }
+        account().execute("REVOKE DATABASE ROLE " + owner + " FROM ROLE " + role);
+        return p.database;
+    }
+
     /** The suite's session. */
     private static Fixture account() {
         return direct(Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession()));
@@ -106,10 +137,17 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @AfterEach
     void drop() {
         for (String own : made) {
-            for (List<String> schema : account().texts("SHOW TERSE SCHEMAS LIKE '" + own + "%' ->> SELECT \"name\" FROM $1")) {
-                account().execute("DROP SCHEMA " + schema.getFirst());
+            account().execute("DROP DATABASE ROLE IF EXISTS " + own + "_OWNER");
+            for (String schema : schemas(own)) {
+                account().execute("DROP SCHEMA " + schema);
             }
         }
+    }
+
+    /** The schemas of the test whose own is {@code own}. */
+    private static List<String> schemas(String own) {
+        return account().texts("SHOW TERSE SCHEMAS LIKE '" + own + "%' ->> SELECT \"name\" FROM $1").stream().map(List::getFirst)
+                .toList();
     }
 
     @Override
@@ -401,8 +439,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(List.of("one"), p.rows("SELECT ingest_request_id FROM batch_metadata"));
     }
 
-    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder
-     *  whose name has a space and a quote in it. */
+    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder of
+     *  somebody's as lite's server names it, and in one whose name has a space and a quote in it. */
     @Test
     void aFileOfAnyKindIsReadWhereItIs() throws Exception {
         Db database = database();
@@ -418,12 +456,34 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             String n = kind.equals("PARQUET") ? "Last, First" : "N";
             Project p = new Project(database, "t::" + kind, "Snapshot<" + file.getValue() + "> writeMode=BatchMilestoned", "[ T_"
                     + kind + "( ID: BigInt[1], '" + n + "': BigInt ) pk=[ ID ]; ]", "");
-            String at = put(p, file.getKey(), "a day's/");
+            String at = put(p, file.getKey(), "alice=40LITE.TEST/a day's/");
             assertEquals(List.of("T_" + kind + ",1,false,2,2,0,0"), p.loadAt("one", "T_" + kind, at), at);
             assertEquals(List.of("T_" + kind + ",2,false,2,0,0,0"), p.loadAt("two", "T_" + kind, at), at);
             assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n.toUpperCase(Locale.ROOT)
                     + "\", lake_in_id FROM t_" + kind + " ORDER BY 1"), at);
         }
+    }
+
+    /** Whoever may make no table lands a file they may read there too, its rows compared by a double's digits: the format its
+     *  header or its columns are read in, and the function that writes the digits, are their session's own. */
+    @Test
+    void whoeverMayMakeNoTableLandsAFileOnAStage() throws Exception {
+        Db database = database();
+        String lands = "> writeMode=BatchMilestoned";
+        Project parquet = new Project(database, "t::P", "Snapshot<Parquet" + lands, "datasetGroup=adds [ P( ID: BigInt[1],"
+                + " 'Last, First': BigInt ) pk=[ ID ]; ]", "");
+        Project csv = new Project(database, "t::C", "Snapshot<" + HEADED + lands, "datasetGroup=adds [ C( ID: BigInt[1],"
+                + " N: Double ) pk=[ ID ]; ]", "");
+        put(parquet, parquet("comma"), "day/");
+        put(csv, Files.writeString(dir.resolve("one.csv"), "ID,N\n1,0.1\n2,0.3\n"), "day/");
+        put(csv, Files.writeString(dir.resolve("two.csv"), "ID,N\n1,0.1\n2,0.30000000000000004\n"), "day/");
+        // in the test's own schema, which is not the tables'
+        String day = "@" + database.own() + ".LANDING/day/";
+        parquet.loadAt("one", "P", day + "comma.parquet");
+        csv.loadAt("one", "C", day + "one.csv");
+        toAWriter(parquet);
+        assertEquals(List.of("P,2,false,2,0,0,0"), parquet.loadAt("two", "P", day + "comma.parquet"));
+        assertEquals(List.of("C,2,false,2,0,1,0"), csv.loadAt("two", "C", day + "two.csv"));
     }
 
     /** A load waits for one of its own ingest that is landing, and for no other's, whatever schema they share. */

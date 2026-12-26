@@ -898,9 +898,20 @@ class PlannerSurfaceTest {
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
             // deployment -- an ingest and its datasets by name, each file by its name, size and SHA-256, a load's id
             // 2026-12-25, step 5 of the same page: or a file by the address its database reads it at
+            // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
             "CommandRequest.java", new TreeMap<>(fields("load", OBJECT, "refresh", OBJECT, "deploy", OBJECT, "ingest",
-                    NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE, "dataset", NAME, "name",
-                    DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE, "address", DATA_REFERENCE)),
+                    NAME, "files", OBJECT, "mayBeEmpty", NAME, "request", VALUE,
+                    // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): what a batch says
+                    // of itself, values of the class its ingest names
+                    // 2026-12-25, the same step: what a refresh does where its ingest's barrier does not hold
+                    "barrier", OPTION, "attributes", VALUE, "dataset", NAME, "name",
+                    DATA_REFERENCE, "size", DATA_REFERENCE, "digest", DATA_REFERENCE, "address", DATA_REFERENCE, "sent",
+                    OPTION)),
+            // 2026-12-26, step 10 of the same page: deployment/run's request, deployment/plan's own
+            "CommandRun.java", new TreeMap<>(fields("model", MODEL_TEXT, "deployment", NAME, "command", OBJECT)),
+            // 2026-12-26, the same step: a file by its name, its size and its SHA-256, which no plan holds
+            "UploadLinks.java", new TreeMap<>(fields("name", DATA_REFERENCE, "size", DATA_REFERENCE, "digest",
+                    DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -939,19 +950,26 @@ class PlannerSurfaceTest {
 
     /** THE HTTP SERVER'S ROUTES ({@code LegendHttpServer}): each the pure/v1 dispatcher's (the routes above), or a
      *  service that plans nothing, with what it is instead. */
-    static final Map<String, String> HTTP_ROUTES = new TreeMap<>(Map.of(
-            "/api/pure/v1/", "the pure/v1 dispatcher (ROUTES)",
-            "/api/lite/v1/", "lite's operations, one POST each (ROUTES)",
-            "/api/pure/v1/query", "the saved queries' and saved cubes' store: no planner",
+    static final Map<String, String> HTTP_ROUTES = new TreeMap<>(Map.ofEntries(
+            Map.entry("/api/pure/v1/", "the pure/v1 dispatcher (ROUTES)"),
+            Map.entry("/api/lite/v1/", "lite's operations, one POST each (ROUTES)"),
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): deployment/plan's command,
+            // run in the database as who asks, and the files they send for one
+            Map.entry("/api/lite/v1/deployment/run", "a command on a deployment, planned and run as its caller: its request"
+                    + " closed in CommandRun.java"),
+            Map.entry("/api/lite/v1/deployment/files/", "a load's file by the SHA-256 of its bytes, kept: no planner"),
+            Map.entry("/api/lite/v1/deployment/link", "a link to send a load's file to S3 by, its request closed in"
+                    + " UploadLinks.java: no planner"),
+            Map.entry("/api/pure/v1/query", "the saved queries' and saved cubes' store: no planner"),
             // lite's API v1 (2026-11-17): the store at queries/, and the user its own operation (until then the store
             // at /api/lite/v1/query, its user GET query/currentUser)
-            "/api/lite/v1/queries", "lite's own path to the same store: no planner",
-            "/api/lite/v1/user", "the current user's name, the store's: no planner",
-            "/api/server/v1/currentUser", "the current user's name: no planner",
-            "/engine/diagram", "a model's diagrams laid out: no planner",
-            "/health", "the server's health: no planner",
-            "/lsp", "the Pure language server: a model's diagnostics and completions, no plan",
-            "/", "CORS's preflight, any other path 404: no planner"));
+            Map.entry("/api/lite/v1/queries", "lite's own path to the same store: no planner"),
+            Map.entry("/api/lite/v1/user", "the current user's name, the store's: no planner"),
+            Map.entry("/api/server/v1/currentUser", "the current user's name: no planner"),
+            Map.entry("/engine/diagram", "a model's diagrams laid out: no planner"),
+            Map.entry("/health", "the server's health: no planner"),
+            Map.entry("/lsp", "the Pure language server: a model's diagnostics and completions, no plan"),
+            Map.entry("/", "CORS's preflight, any other path 404: no planner")));
 
     /** THE OPEN DOORS, BY ONE NAMED REASON: UPSTREAM_PROTOCOL (the orchestrator's ruling of 2026-11-13). A body that is
      *  upstream's own protocol -- pure/v1's {@code ExecuteInput}, the grammar and compilation inputs, the test-data
@@ -985,7 +1003,9 @@ class PlannerSurfaceTest {
     static final Set<String> CLOSED_ROUTE_FILES = Set.of("ModelChanges.java", "CreateClass.java",
             "CreateAssociation.java", "CreateDataSpace.java",
             // 2026-12-25: deployment/plan's command (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
-            "CommandRequest.java");
+            "CommandRequest.java",
+            // 2026-12-26: deployment/run's request and deployment/link's, step 10 of the same page
+            "CommandRun.java", "UploadLinks.java");
 
     /** LITE'S OWN ROUTES, EACH BY ITS REASON (the final audit of 9af16fbe58's J4, 2026-11-14: #TS's two sat under the
      *  {@code LiteV1Api.java} row of {@link #UPSTREAM_PROTOCOL}, open, though upstream has no #TS): every
@@ -1223,24 +1243,31 @@ class PlannerSurfaceTest {
             // door of 2026-12-22, Execution#load, is this one): a deployment by name, the command an object whose fields
             // are the rows below, where its files are by their digests; its environment is the user and the password
             // the run signs in with, never planned
-            Map.entry("Execution#command(ModelContext, String, DeploymentCommand, DataStores, Map<String, String>, Output,"
-                    + " RunControl)", List.of(MODEL, NAME, OBJECT, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): the environment's values, or who
+            // asks the server for it, as one value
+            Map.entry("Execution#command(ModelContext, String, DeploymentCommand, DataStores, SignIn, Output, RunControl)",
+                    List.of(MODEL, NAME, OBJECT, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
             // DeploymentCommand, the command door's object (the same step): the entry that plans one, and each command
             // as data -- a load's ingest by name, each file by its digest, the datasets whose snapshot may be empty by
             // name, the delivery's id as a value; a deploy has no field
             Map.entry("DeploymentCommand#plan(ModelContext, String, DeploymentCommand)", List.of(MODEL, NAME, OBJECT)),
-            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String)",
-                    List.of(NAME, DATA_REFERENCE, NAME, VALUE)),
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says
+            // of itself, values of the class its ingest names
+            Map.entry("DeploymentCommand.Load#new(String, Map<String, DeploymentCommand.DatasetFile>, Set<String>, String, Json.Obj)",
+                    List.of(NAME, DATA_REFERENCE, NAME, VALUE, VALUE)),
+            Map.entry("DeploymentCommand.Load#attributes()", List.of()),
             // a load's file (2026-12-25, step 5 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): by its
             // digest, or by the address its database reads it at, an address that carries no token
             Map.entry("DeploymentCommand.DatasetFile.Handed#new(DataRef)", List.of(DATA_REFERENCE)),
             Map.entry("DeploymentCommand.DatasetFile.Handed#ref()", List.of()),
-            Map.entry("DeploymentCommand.DatasetFile.Located#new(LoadPlanner.PlainLocation, String)",
-                    List.of(DATA_REFERENCE, DATA_REFERENCE)),
-            Map.entry("DeploymentCommand.DatasetFile.Located#of(String, String)",
-                    List.of(DATA_REFERENCE, DATA_REFERENCE)),
+            // (2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone)
+            Map.entry("DeploymentCommand.DatasetFile.Located#new(LoadPlanner.PlainLocation, String, boolean)",
+                    List.of(DATA_REFERENCE, DATA_REFERENCE, OPTION)),
+            Map.entry("DeploymentCommand.DatasetFile.Located#of(String, String, boolean)",
+                    List.of(DATA_REFERENCE, DATA_REFERENCE, OPTION)),
             Map.entry("DeploymentCommand.DatasetFile.Located#at()", List.of()),
             Map.entry("DeploymentCommand.DatasetFile.Located#digest()", List.of()),
+            Map.entry("DeploymentCommand.DatasetFile.Located#sent()", List.of()),
             Map.entry("DeploymentCommand.Load#ingest()", List.of()),
             Map.entry("DeploymentCommand.Load#files()", List.of()),
             Map.entry("DeploymentCommand.Load#mayBeEmpty()", List.of()),
@@ -1248,7 +1275,14 @@ class PlannerSurfaceTest {
             Map.entry("DeploymentCommand.Deploy#new()", List.of()),
             // a refresh (2026-12-24, step 4 of the same page, docs/designs/2026-12-24-materialized-views-and-availability.md,
             // step 2): the ingest whose views land by name, and the views whose snapshot may be empty by name
-            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>)", List.of(NAME, NAME)),
+            // 2026-12-25: and what its batch says of itself, as a load's
+            // 2026-12-25, the same step: and what it does where its ingest's barrier does not hold
+            Map.entry("DeploymentCommand.Refresh#new(String, Set<String>, Json.Obj, DeploymentCommand.AtItsBarrier)",
+                    List.of(NAME, NAME, VALUE, OPTION)),
+            Map.entry("DeploymentCommand.Refresh#barrier()", List.of()),
+            Map.entry("DeploymentCommand.AtItsBarrier#values()", List.of()),
+            Map.entry("DeploymentCommand.AtItsBarrier#valueOf(String)", List.of(OPTION)),
+            Map.entry("DeploymentCommand.Refresh#attributes()", List.of()),
             Map.entry("DeploymentCommand.Refresh#ingest()", List.of()),
             Map.entry("DeploymentCommand.Refresh#mayBeEmpty()", List.of()),
             // what follows a command (2026-12-25, step 3 of the same page, the trigger): the refreshes a run goes on to,
@@ -2379,7 +2413,10 @@ class PlannerSurfaceTest {
 
     private static final List<String> SERVER_FILES = List.of("LiteV1Api.java", "TestDataRoutes.java",
             "ModelChanges.java", "ModelInput.java", "CreateClass.java", "CreateAssociation.java",
-            "CreateDataSpace.java", "CommandRequest.java");
+            "CreateDataSpace.java", "CommandRequest.java",
+            // 2026-12-26: deployment/run's request (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10), and
+            // deployment/link's
+            "CommandRun.java", "UploadLinks.java");
 
     /** The server's route files by name. Phase D's D1.0b (2026-11-12) moved pure/v1's upstream routes and
      *  TestDataRoutes to the compatibility edge ({@code com.legend.edge}): a file is read where it lives, and pure/v1's

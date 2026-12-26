@@ -7,6 +7,7 @@ import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.Nullable;
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.error.DataError;
 import com.legend.error.LegendCompileException;
 import com.legend.error.NotImplementedException;
@@ -100,8 +101,8 @@ final class DeployCommand {
             code = REFUSED;
             StringWriter answer = new StringWriter();
             Execution.command(Compiler.compileModel(LoadCommand.sources(asked.models())), asked.deployment(),
-                    new DeploymentCommand.Deploy(), DataStores.none(), environment, new Output.Csv(answer),
-                    new RunControl());
+                    new DeploymentCommand.Deploy(), DataStores.none(), new SignIn.Environment(environment),
+                    new Output.Csv(answer), new RunControl());
             out.print(answer);
             out.flush();
             return DEPLOYED;

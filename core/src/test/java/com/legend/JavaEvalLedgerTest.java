@@ -886,6 +886,15 @@ class JavaEvalLedgerTest {
                     // a load or a refresh goes on to, the marked ingests in the order of what their views read -- model
                     // text in, names out, no row and no value: whether one is behind is its own refresh's to find
                     "AutoTrigger.java",
+                    // 2026-12-25 (the same design's step 4): what a batch says of itself, a document given with the command
+                    // that lands it, held to the class its ingest names before anything is planned -- a command's own words
+                    // in, refused or written out as one text for the statement that records the batch; no row, and nothing
+                    // computed from it: the database reads it
+                    "BatchDocument.java",
+                    // 2026-12-25 (the same step): an ingest's barrier as a statement over the batches a refresh holds, its
+                    // function planned as any query is -- model text and typed trees in, no row and no value: the database
+                    // answers it, and a refresh's own statements carry it
+                    "IngestBarrier.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
@@ -1519,6 +1528,16 @@ class JavaEvalLedgerTest {
                             // the user: "For Postgres let's try the kerberos stuff"): a request's ticket checked by the
                             // JDK, and who sent it handed to the run as a value -- no session, no JDBC, no value computed
                             "KerberosKey.java",
+                            // 2026-12-26, the files people send for a load the server runs as them
+                            // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): each a temporary file
+                            // until the run that names it ends, handed to it by its SHA-256 -- no session, no JDBC, no
+                            // value computed
+                            "SentFiles.java",
+                            // 2026-12-26, step 10 of the same page, its second half: the links by which a page sends a
+                            // load's file to S3, signed with a key of the server's settings and each its caller's folder's
+                            // -- a text made, nothing sent; no session, no JDBC, no value computed
+                            "S3Folder.java",
+                            "UploadLinks.java",
                             "PureLspServer.java",
                             // 2026-10-10/11, DataCube's Create a Class…, an Association…, a Data Space…
                             // (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §15.6a): the model's writer and its three

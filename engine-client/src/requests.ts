@@ -165,11 +165,16 @@ export interface FileLoadRequest {
   readonly into: { readonly table: string } | { readonly model: string; readonly database: string; readonly schema: string; readonly table: string };
 }
 
+/** What a batch says of itself, its business date say: a document of the class its ingest names (`batchAttributesType`),
+ *  kept in the batch's record. */
+export type BatchAttributes = Readonly<Record<string, unknown>>;
+
 /**
  * A COMMAND ON A DEPLOYMENT, as the planner is asked for its plan (lite's API's deployment/plan): a load of an ingest's
  * files, a refresh of its views, or a deploy of the access points. A file is said by its name, its size and its SHA-256:
  * the planner reads none. Or by its address, where the deployment's database reads it by itself (a Snowflake one, from a
- * path on a stage or a public s3:// address), with its SHA-256 where the caller has read it.
+ * path on a stage or a public s3:// address), with its SHA-256 where the caller has read it; and `sent` where the caller
+ * put it there for this load alone, its lines checked: the load takes it away as it ends.
  */
 export type DeploymentCommand =
   | {
@@ -178,14 +183,19 @@ export type DeploymentCommand =
       readonly files: readonly (
         | { readonly dataset: string; readonly name: string; readonly size: number; readonly digest: string }
         | { readonly dataset: string; readonly address: string; readonly digest?: string }
+        | { readonly dataset: string; readonly address: string; readonly digest: string; readonly sent: true }
       )[];
       /** The datasets whose snapshot may be empty. */
       readonly mayBeEmpty?: readonly string[];
       /** The delivery's id: made of its files' digests where none is said, and needed where one has none. */
       readonly request?: string;
+      readonly attributes?: BatchAttributes;
     };
   }
-  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[] } }
+  | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[]; readonly attributes?: BatchAttributes;
+    /** Where the ingest's barrier does not hold: refused unless said; `wait`, answered with what its views wait for (one a
+     *  run goes on to); `ignore`, landed all the same, its record saying so. */
+    readonly barrier?: 'wait' | 'ignore' } }
   | { readonly deploy: Readonly<Record<string, never>> };
 
 /** The planner's answer for a command: its plan, and what its run goes on to once that has landed. */

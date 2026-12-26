@@ -230,6 +230,143 @@ class HistoryPlannerTest {
         }
     }
 
+    /** What a barrier may not be, by name: where the model is compiled, and where a refresh is planned; and a refresh told
+     *  to ignore one that is not there. */
+    @Test
+    void aBarrierIsAFunctionOfTheBatchesItIsGiven() {
+        String feeds = appended(TRADES) + "\nIngest t::Views%s [ V( |#I{t::Trades.TRADES}#->groupBy(~[ID], ~[N: x|$x.QTY :"
+                + " y|$y->sum()]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("{latest | $latest->size()}", "the barrier of t::Views answers Integer, not one Boolean");
+        refused.put("{latest | $latest->filter(r|$r.ready)->size() == 0}", "ready");
+        refused.put("{| true}", "has a barrier of 0 parameters: it takes one, the newest batch of each ingest its views read");
+        refused.put("{latest | $latest->filter(r|$r.ingest_completed_ts_utc < now())->size() == 0}",
+                "the barrier of t::Views reads the clock");
+        refused.put("{latest | $latest->filter(r|$r.batch_attributes->get('day')->to(@StrictDate) == today())->size() == 1}",
+                "A day it waits for is one they say (--attributes)");
+        refused.put("{latest | #I{t::Trades.TRADES}#->size() == $latest->size()}", "reads the table 'TRADES' of t::Trades");
+        refused.put("{latest | true}", "is not asked by one statement of the batches it is given");
+        refused.forEach((barrier, words) -> {
+            for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+                String said = String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(
+                        feeds.formatted(" barrier=" + barrier), "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()),
+                        barrier).getMessage());
+                assertTrue(said.contains(words), said);
+            }
+        });
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(TRADES).replace(" [",
+                " barrier={latest | $latest->size() == 1} ["), "t::Trades", "t::File")).getMessage()).contains(
+                        "has a barrier, and no materialized view that waits for it"));
+        assertEquals("a refresh of t::Views was told to ignore its barrier (--ignore-barrier), and it has none",
+                assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(feeds.formatted(""),
+                        "t::Trades, t::Views", "t::File"), "t::D", "t::Views", Set.of(), null,
+                        DeploymentCommand.AtItsBarrier.IGNORES)).getMessage());
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                appended(TRADES).replace(" [", " barrier={latest | $latest->size() == 0} [").replace("pk=[ ID ]; ]",
+                        "pk=[ ID ]; V( |#I{t::Trades.TRADES}#->select(~[ID])->distinct() ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]"), "t::Trades", "t::File"), "t::D", "t::Trades", Set.of()))
+                .getMessage()).contains("waits for no ingest: its views read none but their own"));
+    }
+
+    /** Whether a view that a refresh waits for has landed is asked by the batch the refresh holds, as its rows are read:
+     *  another run may land it meanwhile. */
+    @Test
+    void aViewWaitedForIsAskedByTheBatchTheRefreshHolds() {
+        String ingests = appended(TRADES) + "\nIngest t::Views autoTrigger=true barrier={latest | $latest->filter(r |"
+                + " !$r.is_new)->size() == 0} [ FIRST( |#I{t::Trades.TRADES}#->select(~[ID, QTY]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]\nIngest t::Next autoTrigger=true [ LAST("
+                + " |#I{t::Views.FIRST}#->latest()->select(~[ID, QTY]) ) pk=[ ID ] writeMode=BatchMilestoned; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            String said = String.valueOf(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views, t::Next", on), "t::D",
+                    "t::Next", Set.of(), null, DeploymentCommand.AtItsBarrier.WAITS).root());
+            List<String> asked = java.util.regex.Pattern.compile("table_name\\W+= 'FIRST'.{0,60}",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL).matcher(said).results().map(
+                            java.util.regex.MatchResult::group).toList();
+            assertFalse(asked.isEmpty(), said);
+            for (String a : asked) {
+                assertTrue(a.toLowerCase(java.util.Locale.ROOT).matches("(?s).*and.*table_batch_id\\W+<=.*"), on + ": " + a);
+            }
+        }
+    }
+
+    /** What a batch says of itself is held to the class its ingest names, member by member, each refusal by its name; one
+     *  document is one text, however its members are ordered; and an ingest that names no class takes none. */
+    @Test
+    void whatABatchSaysOfItselfIsOfItsIngestsClass() {
+        String classes = """
+                ###Pure
+                Enum t::Session { OPEN, CLOSE }
+                Class t::Source { system: String[1]; }
+                Class t::Info
+                {
+                  day: StrictDate[1]; at: DateTime[0..1]; upTo: Date[0..1]; session: t::Session[0..1]; rows: Integer[0..1];
+                  rate: Float[0..1]; fee: Decimal[0..1]; last: Boolean[0..1]; source: t::Source[0..1]; desks: String[*];
+                  two: Integer[0..2]; time: StrictTime[0..1];
+                }
+                """;
+        ModelContext ctx = model(classes + "###Lakehouse\n" + appended(TRADES).replace(" [", " batchAttributesType=t::Info ["),
+                "t::Trades", "t::File");
+        for (String fits : List.of("{'day': '2026-12-24'}", "{'day': '2026-12-24', 'at': null}",
+                "{'at': '2026-12-24T17:30:00Z', 'day': '2026-12-24', 'upTo': '2026-12-24T17:30', 'session': 'CLOSE', 'rows': 7,"
+                        + " 'rate': 1, 'fee': 0.10, 'last': true, 'source': {'system': 'x'}, 'desks': [], 'two': [1, 2]}")) {
+            assertTrue(document(ctx, fits) != null, fits);
+        }
+        assertEquals("{\"day\":\"2026-12-24\",\"rows\":7}", document(ctx, "{'rows': 7, 'at': null, 'day': '2026-12-24'}").text());
+        // one document is one text: whatever its members' order, in it or in its class, and however a value is written
+        String one = "{'day': '2026-12-24', 'at': '2026-12-24T17:30:00Z', 'rate': 1.0, 'fee': 0.10, 'desks': []}";
+        assertEquals("{\"at\":\"2026-12-24T17:30:00\",\"day\":\"2026-12-24\",\"fee\":0.1,\"rate\":1}", document(ctx, one)
+                .text());
+        ModelContext turned = model(classes.replace("day: StrictDate[1]; at: DateTime[0..1];", "at: DateTime[0..1]; day:"
+                + " StrictDate[1];") + "###Lakehouse\n" + appended(TRADES).replace(" [", " batchAttributesType=t::Info ["),
+                "t::Trades", "t::File");
+        assertEquals(document(ctx, one), document(turned, "{'fee': 0.1, 'rate': 1, 'at': '2026-12-24T17:30',"
+                + " 'day': '2026-12-24'}"));
+        for (String[] number : new String[][] {{"100", "100"}, {"1e2", "100"}, {"0.0", "0"}, {"-2.50", "-2.5"}, {"1e19", "10000000000000000000"},
+            {"12345678901234.56", "12345678901234.56"}}) {
+            assertEquals("{\"day\":\"2026-12-24\",\"fee\":" + number[1] + "}", document(ctx, "{'day': '2026-12-24', 'fee': "
+                    + number[0] + "}").text());
+        }
+        Map<String, String> refused = new LinkedHashMap<>();
+        // what a database would not read back
+        refused.put("{'day': '+12026-12-24'}", "which is no StrictDate");
+        refused.put("{'day': '2026-12-24', 'at': '2026-12-24T17:30:00.123456789'}", "which is no DateTime");
+        for (String more : List.of("1e400", "12345678901234567890", "12345678901234567.89", "123456789.123456789", "1e25",
+                "1.5e-19")) {
+            refused.put("{'day': '2026-12-24', 'fee': " + more + "}", "which is no Decimal a batch's record keeps (it has"
+                    + " too many digits)");
+        }
+        refused.put("{}", "it says no day, which a t::Info always has");
+        refused.put("{'day': null}", "it says no day, which a t::Info always has");
+        refused.put("{'day': '2026-12-24', 'dya': 1}", "t::Info has no property dya (it has day, at, upTo, session,");
+        refused.put("{'day': '24/12/2026'}", "day is \"24/12/2026\", which is no StrictDate (\"2026-12-24\")");
+        refused.put("{'day': '2026-02-30'}", "day is \"2026-02-30\", which is no StrictDate");
+        refused.put("{'day': 20261224}", "day is 20261224, which is no StrictDate");
+        refused.put("{'day': '2026-12-24', 'at': '2026-12-24'}", "at is \"2026-12-24\", which is no DateTime");
+        refused.put("{'day': '2026-12-24', 'session': 'NOON'}", "session is \"NOON\", which is no ");
+        refused.put("{'day': '2026-12-24', 'rows': 1.5}", "rows is 1.5, which is no Integer");
+        refused.put("{'day': '2026-12-24', 'rate': '1'}", "rate is \"1\", which is no Float");
+        refused.put("{'day': '2026-12-24', 'last': 1}", "last is 1, which is no Boolean");
+        refused.put("{'day': '2026-12-24', 'source': 'x'}", "source is \"x\", which is no t::Source");
+        refused.put("{'day': '2026-12-24', 'source': {}}", "it says no source.system, which a t::Source always has");
+        refused.put("{'day': '2026-12-24', 'desks': 'x'}", "desks is \"x\", which is no list of String");
+        refused.put("{'day': '2026-12-24', 'two': [1, 2, 3]}", "two has 3 values, not 0 to 2");
+        refused.put("{'day': '2026-12-24', 'time': '10:00:00'}", "time is of the type StrictTime, which no batch attribute is");
+        refused.forEach((given, words) -> {
+            String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> document(ctx, given), given)
+                    .getMessage());
+            assertTrue(said.startsWith("a load of t::Trades gives batch attributes that are no t::Info: ") && said.contains(
+                    words), said);
+        });
+        assertEquals("a load of t::Trades gives its batch attributes, and the ingest names no class for them"
+                + " (batchAttributesType=...)", assertThrows(IllegalArgumentException.class, () -> document(model(appended(
+                        TRADES), "t::Trades", "t::File"), "{'day': '2026-12-24'}")).getMessage());
+    }
+
+    private static BatchDocument document(ModelContext ctx, String said) {
+        return java.util.Objects.requireNonNull(BatchDocument.of(ctx, "t::Trades", com.legend.json.Json.parseObject(
+                said.replace('\'', '"')), "a load"));
+    }
+
     /** What an ingest says of its files' layout that lite cannot follow, on each database alike, what one database's reader
      *  cannot, and what all can. */
     @Test
@@ -326,7 +463,7 @@ class HistoryPlannerTest {
     }
 
     private static DatasetFile at(String address, String digest) {
-        return DatasetFile.Located.of(address, digest);
+        return DatasetFile.Located.of(address, digest, false);
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
@@ -527,8 +664,9 @@ class HistoryPlannerTest {
         for (String ingest : List.of(appended(two), snapshots(two), deltas(two), snapshots(two.replace(";",
                 " preprocessors=[ OverwriteOnSnapshot ];")))) {
             ModelContext ctx = model(ingest, "t::Trades", "t::Bricks");
-            for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null),
-                    new DeploymentCommand.Refresh("t::Trades", Set.of()), new DeploymentCommand.Deploy())) {
+            for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null, null),
+                    new DeploymentCommand.Refresh("t::Trades", Set.of(), null,
+                            DeploymentCommand.AtItsBarrier.REFUSED), new DeploymentCommand.Deploy())) {
                 assertEquals("the deployment t::D cannot be landed: the deployment t::D's history target t::Bricks is a Databricks connection, on which lite keeps no"
                         + " history yet: a load there cannot yet be undone when it breaks halfway", assertThrows(
                                 IllegalArgumentException.class, () -> DeploymentCommand.plan(ctx, "t::D", asked)).getMessage());
@@ -563,6 +701,9 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(no, null)), Set.of(), "one", "a file is named by its path"
                     + " (dbfs:/landing/2026-12-22/fills.csv)");
         }
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", DatasetFile.Located.of("dbfs:/landing/a.csv", "a".repeat(64), true)),
+                Set.of(), null, "no load on a Databricks database takes its file away as it ends, so none is sent there for it"
+                        + " alone");
     }
 
     /** Where a statement costs what it looks through, a partitioned table is kept sorted by its partitions, in the model's
@@ -733,11 +874,34 @@ class HistoryPlannerTest {
         for (Map.Entry<String, String> layout : Map.of("quoteCharacter='\"', escapeCharacter='\\\\'",
                 "names an escape character (escapeCharacter)", "headerRowsToSkipCount=2",
                 "leaves out lines at its top (headerRowsToSkipCount)").entrySet()) {
-            refusedLoad(model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud"),
-                    "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), "eod", ", and its format " + layout.getValue()
-                            + ": legend-lite checks the lines of such a file itself, so the load is given the file, not its"
-                            + " address");
+            ModelContext unlike = model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud");
+            refusedLoad(unlike, "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", "a".repeat(64))), "eod", ", and its format "
+                    + layout.getValue() + ": legend-lite checks the lines of such a file itself, so the load is given the file,"
+                    + " not its address");
+            // whoever sent it for this load has checked its lines
+            HistoryPlanner.load(unlike, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of("@LANDING/a.csv",
+                    "a".repeat(64), true)), Set.of(), null);
         }
+    }
+
+    /** A file its caller sent for one load is taken away as the load ends, landed, landed before or refused: it, and no
+     *  other whose name begins as its own does. It is read as the bytes its caller has read, and another's file stays. */
+    @Test
+    void aFileSentForOneLoadIsTakenAwayAsTheLoadEnds() {
+        ModelContext ctx = model(snapshots(TRADES), "t::Trades", "t::Cloud");
+        String digest = "a".repeat(64);
+        String sent = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of(
+                "@LANDING/lite/3f/day's (1).csv", digest, true)), Set.of(), null));
+        String gone = "BEGIN REMOVE '@LANDING/lite/3f/day''s (1).csv' PATTERN = '.*day.s..1..csv'; EXCEPTION WHEN OTHER THEN"
+                + " NULL; END; ";
+        assertTrue(sent.contains("COMMIT; ELSE ROLLBACK; END IF; " + gone + "answer := ("), sent);
+        assertTrue(sent.endsWith(" EXCEPTION WHEN OTHER THEN ROLLBACK; " + gone + "RAISE; END"), sent);
+        assertTrue(sent.contains("TYPE = CSV COMPRESSION = NONE "), sent);
+        String there = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", at("@LANDING/lite/3f/day's (1).csv",
+                digest)), Set.of(), null));
+        assertFalse(there.contains("REMOVE"), there);
+        assertEquals("a file sent for one load names its digest: @LANDING/a.csv", assertThrows(IllegalArgumentException.class,
+                () -> DatasetFile.Located.of("@LANDING/a.csv", null, true)).getMessage());
     }
 
     /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one
@@ -883,18 +1047,23 @@ class HistoryPlannerTest {
         // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
         // where the feed's tables are, which the text names with no schema
         List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
-        assertTrue(mixed.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"VIEWS\\\"; USE SCHEMA"
-                + " \\\"PUBLIC\\\"; END"), mixed.getFirst());
-        for (String named : List.of("Create Table if not exists \"TRADES\"(", "Create Table if not exists"
-                + " \"BATCH_LOCK_T__TRADES\"(", "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
-                "Create Table if not exists \"VIEWS\".\"BIG\"(", "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ",
-                "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
+        // (whoever may make none is refused an IF NOT EXISTS too: each is asked for only where what it makes is missing)
+        String entered = "BEGIN USE SCHEMA %1$s; EXCEPTION WHEN OTHER THEN CREATE SCHEMA IF NOT EXISTS %1$s; USE SCHEMA %1$s; END; ";
+        assertTrue(mixed.getFirst().contains("BEGIN " + entered.formatted("\\\"VIEWS\\\"") + "USE SCHEMA \\\"PUBLIC\\\"; END"),
+                mixed.getFirst());
+        String made = "BEGIN DESC TABLE %1$s; EXCEPTION WHEN OTHER THEN ";
+        for (String named : List.of(made.formatted("\"TRADES\"") + "Create Table if not exists \"TRADES\"(",
+                made.formatted("\"BATCH_LOCK_T__TRADES\"") + "BEGIN Create Table if not exists \"BATCH_LOCK_T__TRADES\"(",
+                "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
+                made.formatted("\"VIEWS\".\"BATCH_METADATA\"") + "Create Table if not exists \"VIEWS\".\"BATCH_METADATA\"(",
+                made.formatted("\"VIEWS\".\"BIG\"") + "Create Table if not exists \"VIEWS\".\"BIG\"(",
+                "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ", "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
             assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
         }
         // each in a group of its own: every table says its schema, and the session is in the views' own
         List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
-        assertTrue(apart.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"FEED\\\"; CREATE SCHEMA IF NOT EXISTS"
-                + " \\\"VIEWS\\\"; USE SCHEMA \\\"VIEWS\\\"; END"), apart.getFirst());
+        assertTrue(apart.getFirst().contains("BEGIN " + entered.formatted("\\\"FEED\\\"") + entered.formatted(
+                "\\\"VIEWS\\\"") + "END"), apart.getFirst());
         assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
                 apart.getLast());
         // neither in a group: the session is where both are
@@ -1100,7 +1269,7 @@ class HistoryPlannerTest {
         ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
         ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
         assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of(),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of(),
                 "the deployment t::D keeps its history alone, with no live tables to open")), DeploymentPlanner.tables(ctx));
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
         assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
@@ -1113,8 +1282,8 @@ class HistoryPlannerTest {
     void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
         ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
                 + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of("t::D"), null),
-                new DeploymentPlanner.Table("t::Views", "BIG", false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, true, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
         assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
         assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }

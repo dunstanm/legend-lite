@@ -6,12 +6,15 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.compiler.element.ModelContext;
 import com.legend.database.Databases;
+import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.DeploymentCommand;
 import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
 import com.legend.result.Batcher;
@@ -31,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,6 +48,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -209,7 +214,7 @@ abstract class HistoryLoads {
         /** The plan of {@link #loadAt}. */
         Planned plannedAt(String request, String dataset, String address) throws IOException {
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null)), Set.of(), request), Map.of(), environment(), signedIn());
+                    null, false)), Set.of(), request), Map.of(), environment(), signedIn());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
@@ -235,6 +240,26 @@ abstract class HistoryLoads {
         Planned refreshing(String ingest, String... mayBeEmpty) throws IOException {
             return new Planned(HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of(),
                     environment(), signedIn());
+        }
+
+        /** What {@code command}, one that lands no file, says it did. */
+        List<String> run(DeploymentCommand command) throws IOException {
+            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", command), Map.of(), environment()).run(
+                    new RunControl());
+        }
+
+        /** {@link #load}, of {@code rows} for the dataset T, its batch saying {@code attributes} of itself, or nothing. */
+        List<String> saying(@com.legend.base.Nullable String attributes, String request, String rows) throws IOException {
+            return saying(ingest, attributes, request, rows);
+        }
+
+        List<String> saying(String ingest, @com.legend.base.Nullable String attributes, String request, String rows)
+                throws IOException {
+            Path file = Files.writeString(dir.resolve("T-" + ++files + ".csv"), rows, encoding);
+            DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
+            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of("T", new DatasetFile.Handed(ref)),
+                    Set.of(), request, attributes == null ? null : com.legend.json.Json.parseObject(attributes))), Map.of(
+                            ref.digest(), file), environment()).run(new RunControl());
         }
 
         /** What a refresh of {@code ingest}'s views says it did, a line for each view. */
@@ -334,6 +359,43 @@ abstract class HistoryLoads {
         return Map.of();
     }
 
+    /** What a person who loads and refreshes is granted on every table of a schema, by the schema, the default one's name empty:
+     *  what a page of ours says they need (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, "What a person is
+     *  granted"). */
+    static final Map<String, String> MAY = Map.of("", "SELECT", "adds", "SELECT, INSERT, UPDATE", "views",
+            "SELECT, INSERT, UPDATE");
+
+    /** The ordinary case, for a database whose tests have a person who may make no table: whoever runs the lakehouse has made
+     *  each, and that person may write to those they load and read those a view reads. Their loads land, and their refresh; an
+     *  ingest whose table nobody has made yet is refused in the database's own words, and leaves nothing. {@code toThem}: a
+     *  project's database as they sign in to it, who from then on may do in each schema of it what {@link #MAY} says and may make
+     *  nothing; {@code refused}: what it says of a table of {@code adds} that they would have to make. */
+    void aWriterLandsInTheTablesThatStand(Function<Project, Db> toThem, String refused) throws Exception {
+        String delta = "Delta<" + HEADED + "> writeMode=";
+        String keyed = "( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        List<Declared> ingests = List.of(new Declared("t::Feed", delta + "BatchMilestoned", "[ T" + keyed),
+                new Declared("t::Adds", delta + "AppendOnly", "datasetGroup=adds [ A" + keyed),
+                new Declared("t::Keeps", delta + "BatchMilestoned", "datasetGroup=adds [ K" + keyed),
+                new Declared("t::Views", "", "datasetGroup=views [ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned; ]"),
+                new Declared("t::New", delta + "AppendOnly", "datasetGroup=adds [ W" + keyed));
+        Project p = new Project(database(), ingests, "");
+        p.load(null, "T", "ID,N\na,1\n");
+        p.refresh("t::Views");
+        p.load(null, "T", "ID,N\na,2\nb,3\n");
+        p.loadOf("t::Adds", "A", "ID,N\na,1\n");
+        p.loadOf("t::Keeps", "K", "ID,N\na,1\n");
+        Project theirs = new Project(toThem.apply(p), ingests, "");
+        assertEquals(List.of("V,2,false,2,1,1,0,t::Feed 2"), theirs.refresh("t::Views"));
+        assertEquals(List.of("A,2,false,1,1,0,0"), theirs.loadOf("t::Adds", "A", "ID,N\nb,1\n"));
+        assertEquals(List.of("K,2,false,2,1,1,0"), theirs.loadOf("t::Keeps", "K", "ID,N\na,2\nb,3\n"));
+        List<String> before = p.everything();
+        String said = String.valueOf(assertThrows(DataError.class, () -> theirs.loadOf("t::New", "W", "ID,N\nx,1\n"))
+                .getMessage());
+        assertTrue(said.contains(refused), said);
+        assertEquals(before, p.everything());
+    }
+
     /** {@code query} answered in {@code runtime}, as a server answers it. */
     void answer(Project p, String query, String runtime, Output output) throws IOException {
         Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), runtime, output);
@@ -410,7 +472,8 @@ abstract class HistoryLoads {
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
             if (own == null) {
-                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+                ProductRun.run(plan, DataStores.files(files), new SignIn.Environment(environment), new Output.Csv(out),
+                        UUID.randomUUID(), control);
             } else {
                 Output written = new Output.Csv(out);
                 UUID run = UUID.randomUUID();
@@ -631,6 +694,61 @@ abstract class HistoryLoads {
         assertEquals(List.of("n", "2"), p.query("|#I{t::Two.A}#" + at("t__Two", 1)
                 + "->join(#I{t::Two.A|metadata}#, JoinKind.INNER, {a, b|$a.ID == $b.table_batch_id})"
                 + "->groupBy(~[], ~n: r|$r.ID: y|$y->count())"), "beside the dataset's rows");
+    }
+
+    /** What a batch says of itself is kept in its record as it was given, and read there as its class. The same delivery
+     *  again must say the same, in whatever order; and a batch may say nothing. */
+    @Test
+    void aBatchKeepsWhatItSaysOfItself() throws Exception {
+        if (!answersQueries()) {
+            return;
+        }
+        Db database = database();
+        String lands = "Delta<" + HEADED + "> writeMode=AppendOnly batchAttributesType=t::Info";
+        String classes = """
+                ###Pure
+                Class t::Source { system: String[1]; }
+                Class t::Info
+                { day: StrictDate[1]; at: DateTime[0..1]; rows: Integer[0..1]; fee: Decimal[0..1]; note: String[0..1];
+                  source: t::Source[0..1]; }
+                """;
+        Project p = new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]", classes);
+        String full = "{\"day\": \"2026-12-24\", \"at\": \"2026-12-24T17:30:00Z\", \"rows\": 9007199254740993, \"fee\": 0.10,"
+                + " \"note\": \"it's $$ \\\\ \\\"é\\\"\", \"source\": {\"system\": \"eod\"}}";
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
+        assertEquals(List.of("T,2,false,1,1,0,0"), p.saying("{\"note\": null, \"day\": \"2026-12-25\"}", "two", "ID\n2\n"));
+        assertEquals(List.of("T,3,false,1,1,0,0"), p.saying(null, "three", "ID\n3\n"));
+        String read = "|#I{t::One.T|metadata}#->extend(~[day: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info)"
+                + ".day, rows: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).rows, note: r|$r"
+                + ".additional_metadata->get('batch_attributes')->to(@t::Info).note, system: r|$r.additional_metadata"
+                + "->get('batch_attributes')->get('source')->get('system')->to(@String)])"
+                + "->select(~[table_batch_id, day, rows, note, system])->sort(~table_batch_id->ascending())";
+        List<String> kept = p.query(read);
+        assertEquals(List.of("table_batch_id,day,rows,note,system", "1,2026-12-24,9007199254740993,\"it's $$ \\ \"\"é\"\"\",eod",
+                "2,2026-12-25,,,", "3,,,,"), kept);
+        // each number as it was given, a decimal of as many digits as a document's keeps and one that ends in zeros
+        Project fees = new Project(database(), "t::One", lands, "[ T( ID: BigInt ); ]", classes);
+        for (String fee : List.of("12345678901234.56", "100", "900719925474099000", "-0.000125")) {
+            fees.saying("{\"day\": \"2026-12-24\", \"fee\": " + fee + "}", fee, "ID\n1\n");
+        }
+        assertEquals(List.of("table_batch_id,same", "1,true", "2,true", "3,true", "4,true"), fees.query("|#I{t::One.T|metadata}#"
+                + "->extend(~same: r|$r.additional_metadata->get('batch_attributes')->to(@t::Info).fee =="
+                + " $r.ingest_request_id->toOne()->parseDecimal())->select(~[table_batch_id, same])"
+                + "->sort(~table_batch_id->ascending())"));
+        List<String> landed = p.everything();
+        assertEquals(List.of("T,1,true,1,1,0,0"), p.saying(full, "one", "ID\n1\n"));
+        assertEquals(List.of("T,2,true,1,1,0,0"), p.saying("{\"day\": \"2026-12-25\"}", "two", "ID\n2\n"));
+        assertEquals(List.of("T,1,true,1,1,0,0"), new Project(database, "t::One", lands, "[ T( ID: BigInt ); ]",
+                classes.replace("day: StrictDate[1]; at: DateTime[0..1];", "at: DateTime[0..1]; day: StrictDate[1];"))
+                .saying(full, "one", "ID\n1\n"), "its class's properties in another order");
+        String words = "has landed with other batch attributes";
+        for (String other : Arrays.asList(full.replace("0.10", "0.11"), null)) {
+            assertTrue(refused("another document", () -> p.saying(other, "one", "ID\n1\n")).contains("the request one "
+                    + words));
+        }
+        assertTrue(refused("one where it said none", () -> p.saying(full, "three", "ID\n3\n")).contains(words));
+        assertEquals(landed, p.everything());
+        assertEquals(List.of("T,4,false,1,1,0,0"), p.saying(full, "one, corrected", "ID\n1\n"));
     }
 
     /** A table of ticks only grows: a correction is another row, of a later update. Its data product shows each tick as it
