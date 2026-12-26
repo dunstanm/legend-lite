@@ -301,8 +301,8 @@ abstract class HistoryBusinessDates {
         p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
         p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
                 + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
-                + " batch_metadata i ON i.table_name = 'position' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
-                + " o ON o.table_name = 'position' AND o.table_batch_id = r.lake_out_id + 1");
+                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
+                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
         p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
         List<String> days = List.of("%2026-11-01", "%2026-11-12", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00", "%latest",
                 "%2026-10-01");
