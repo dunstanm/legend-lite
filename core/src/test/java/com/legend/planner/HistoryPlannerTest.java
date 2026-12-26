@@ -628,6 +628,46 @@ class HistoryPlannerTest {
         }
     }
 
+    /** The share an ingest keeps is asked by one statement more, each side counted once. A load that is told, and a share of
+     *  nothing, are sent what a load with no tag is when it is told. */
+    @Test
+    void theShareAnIngestKeepsIsOneQuestionMore() {
+        String parts = TRADES.replace("QTY: BigInt ) pk=[ ID ]", "DAY: StrictDate[1] ) pk=[ DAY, ID ]"
+                + " ingestPartitionColumns=[ DAY ]");
+        for (String on : KEEPING) {
+            for (String dataset : List.of(TRADES, TRADES.replace(";", " preprocessors=[ OverwriteOnSnapshot ];"), parts)) {
+                String ingest = snapshots(dataset);
+                ModelContext plain = model(ingest, "t::Trades", on);
+                ExecutionPlan told = load(plain, "a", Set.of("TRADES"));
+                assertEquals(told, load(model(keeping("50%", ingest), "t::Trades", on), "a", Set.of("TRADES")), ingest);
+                assertEquals(told, load(model(keeping("TRADES 0%", ingest), "t::Trades", on), "a", Set.of()), ingest);
+                String asked = statements(load(model(keeping("50%", ingest), "t::Trades", on), "a", Set.of()));
+                String before = statements(load(plain, "a", Set.of()));
+                assertEquals(1, times(" * 100 < ", asked), asked);
+                assertEquals(2, times("COUNT(*)", asked) - times("COUNT(*)", before), asked);
+                assertEquals(0, times(" * 100 < ", before), before);
+            }
+        }
+    }
+
+    private static String keeping(String share, String ingest) {
+        String profile = "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n";
+        return profile + "###Lakehouse\n" + ingest.replace("Ingest ", "Ingest {lake::landing.keepAtLeast = '" + share + "'} ");
+    }
+
+    private static int times(String words, String text) {
+        return text.split(Pattern.quote(words), -1).length - 1;
+    }
+
+    private static String statements(ExecutionPlan plan) {
+        return ((ExecutionPlan.Sequence) plan.root()).steps().stream().flatMap(step -> switch (step) {
+            case ExecutionPlan.Check c -> Stream.of(c.sql().statement());
+            case ExecutionPlan.Update u -> Stream.of(u.sql().statement());
+            case ExecutionPlan.TdsResult r -> Stream.of(r.sql().statement());
+            default -> Stream.of();
+        }).collect(Collectors.joining("\n"));
+    }
+
     /** Where every statement costs a trip and holds back other loads, a batch is sent as few: one text that makes its files'
      *  places, each file, and one text that lands them all or none. A file whose rows are not compared with those kept is
      *  read straight into its table. */

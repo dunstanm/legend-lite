@@ -252,7 +252,7 @@ own_corpus.matched:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/exec/ExecutorTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/exec/HistoryLoads.java	2
+own_corpus.matched:src/test/java/com/legend/exec/HistoryLoads.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/HistoryViews.java	3
 
@@ -596,6 +596,8 @@ own_corpus.matched:src/test/java/com/legend/parser/DocumentationTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
 
+own_corpus.matched:src/test/java/com/legend/parser/LakehouseIngestTest.java	1
+
 own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
@@ -750,7 +752,7 @@ own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/server/LiteV1PlanningTest.java	13
 
-own_corpus.matched:src/test/java/com/legend/server/LoadCommandTest.java	1
+own_corpus.matched:src/test/java/com/legend/server/LoadCommandTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/server/ModelChangesRequestsAreClosedTest.java	3
 
