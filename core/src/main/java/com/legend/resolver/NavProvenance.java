@@ -53,21 +53,10 @@ final class NavProvenance {
             return null;
         }
         TypedNavigate st = java.util.Objects.requireNonNull(ownSteps.get(oa));
-        TypedLambda pred = st.predicate();
-        String lp = pred.parameters().get(0);
         TypedSpec rows = withTablesOf(st, own, src);
         Type.RelationType composedRow = Type.requireRelationSchema(rows.info().type());
-        TypedSpec body = Pipelines.prefixColumns(
-                pred.body().get(pred.body().size() - 1), lp, src.composedPrefix(),
-                v -> new TypedVariable(lp, new ExprType(composedRow,
-                        com.legend.compiler.element.type.Multiplicity.Bounded.ONE)));
-        // a union-threaded key (a member-union hop composed the row) reads
-        // as the coalesce over its member threads
-        body = FlattenOps.coalesceThreadedReads(body, lp, composedRow,
-                coalesce.get());
         TypedNavigate st2 = st.withSourceAndPredicate(rows,
-                new TypedLambda(pred.parameters(), List.of(body), pred.info()),
-                rows.info());
+                FlattenOps.overRow(st.predicate(), src.composedPrefix(), composedRow, coalesce.get()), rows.info());
         // the hop's binding re-reads the spliced slot off the composed row
         // var (a nested scope's slot route finds the step through it —
         // group F burn 2026-09-02)
@@ -126,8 +115,8 @@ final class NavProvenance {
         List<List<String>> through = FlattenOps.tailsThrough(a2, headNavAlias, downstreamPaths);
         String head2 = InnerDemand.headOf(a2, headNavAlias);
         if (!through.isEmpty()) {
-            NavMaterializer.NavMat nm = navMaterializer.navTargetMaterialized(
-                    temporal, sources.navTarget(owner, tc2, ClassSources.stepOf(owner, a2), head2),
+            NavMaterializer.NavMat nm = navMaterializer.targetOf(
+                    temporal, head2, sources.navTarget(owner, tc2, ClassSources.stepOf(owner, a2), head2),
                     tc2, through, hop + "." + head2,
                     temporal.contextAt(hop, owner.classFqn(), temporal.handedDown(hop)));
             nestedMats.put(a2, nm);

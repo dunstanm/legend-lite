@@ -115,7 +115,8 @@ final class Questions {
             return new TypedSubQuery(row, planned, names, reads, info);
         }
 
-        private static void variables(TypedSpec n, Set<String> out) {
+        /** The variables {@code n} reads or gives a name, into {@code out}. */
+        static void variables(TypedSpec n, Set<String> out) {
             if (n instanceof TypedVariable v) {
                 out.add(v.name());
             }
@@ -149,11 +150,62 @@ final class Questions {
     }
 
     /** {@code n}, each function it maps over one object that is there applied to it: a list it leads to is then read as
-     *  any other of that object's. */
-    private static TypedSpec ofTheOne(TypedSpec n) {
-        return n.rewriteNodes(c -> true, c -> c instanceof TypedMap m && ofEachObject(m)
-                && m.source() instanceof TypedVariable v && Multiplicity.Bounded.ONE.equals(v.info().multiplicity())
-                ? applied(m.mapper(), v) : c);
+     *  any other of that object's. One value of such an object, where filters keep it, is its value where they do. */
+    private TypedSpec ofTheOne(TypedSpec n) {
+        return n.rewriteNodes(c -> true, c -> c instanceof TypedMap m && isThere(m.source()) && ofEachObject(m)
+                ? applied(m.mapper(), m.source()) : whereKept(c));
+    }
+
+    private TypedSpec whereKept(TypedSpec value) {
+        if (Type.asClassType(value.info().type()) instanceof Type.ClassType || !isOne(value)) {
+            return value;
+        }
+        TypedSpec cur = value;
+        while (!isThere(cur)) {
+            TypedSpec from = cur.children().get(0);
+            if (cur instanceof TypedFilter kept && isThere(from)) {
+                return new TypedIf(applied(kept.predicate(), from), ofTheOne(unfiltered(value, kept)), Optional.empty(),
+                        new ExprType(value.info().type(), Multiplicity.Bounded.ZERO_ONE));
+            }
+            cur = from;
+        }
+        return value;
+    }
+
+    /** Whether {@code n} is read of an object there by steps to one value or object each, whatever its type says of what
+     *  a filter on the way leaves out. */
+    private boolean isOne(TypedSpec n) {
+        return switch (n) {
+            case TypedFilter f -> f.predicate().body().size() == 1 && isOne(f.source());
+            case TypedMap m -> isOne(m.source()) && ofEachObject(m) && !stepped(m).isMany();
+            default -> isThere(n) || isRead(n) && isOne(readOf(n)) && !stepped(n).isMany();
+        };
+    }
+
+    /** How many values or objects the step {@code n} leads to from one. */
+    private Multiplicity stepped(TypedSpec n) {
+        return n instanceof TypedMap m ? m.mapper().body().get(0).info().multiplicity()
+                : n instanceof TypedMilestonedAccess versions && versions.sweep() ? Multiplicity.Bounded.ZERO_MANY
+                : isRead(n) ? declared(n) : Multiplicity.Bounded.ZERO_ONE;
+    }
+
+    /** {@code n}, read of what {@code kept} keeps, read of the object itself, and typed as it then is. */
+    private TypedSpec unfiltered(TypedSpec n, TypedFilter kept) {
+        if (n == kept) {
+            return kept.source();
+        }
+        TypedSpec from = n.children().get(0);
+        TypedSpec of = unfiltered(from, kept);
+        TypedSpec read = replaced(n, from, of);
+        return n instanceof TypedFilter || of.info().multiplicity().isMany() ? read
+                : read.withInfo(new ExprType(n.info().type(), Multiplicity.Bounded.ONE.equals(of.info().multiplicity())
+                        ? stepped(n) : Multiplicity.Bounded.ZERO_ONE));
+    }
+
+    /** Whether {@code n} is an object a row is, or is made of. */
+    private static boolean isThere(TypedSpec n) {
+        return n instanceof TypedVariable v && Multiplicity.Bounded.ONE.equals(v.info().multiplicity())
+                && Type.asClassType(v.info().type()) instanceof Type.ClassType;
     }
 
     /** {@code l}, its parameter under a name no row of {@code enclosing} is read by. */
@@ -232,6 +284,10 @@ final class Questions {
         Multiplicity held = value.info().multiplicity() instanceof Multiplicity.Bounded b
                 ? new Multiplicity.Bounded(0, b.upper()) : value.info().multiplicity();
         return new TypedIf(there, value, Optional.empty(), new ExprType(value.info().type(), held));
+    }
+
+    private static boolean isWhereThere(TypedSpec value) {
+        return value instanceof TypedIf there && there.elseBranch().isEmpty();
     }
 
     /** Whether {@code value}, one or none, is one. */
@@ -455,7 +511,8 @@ final class Questions {
         if (Type.asClassType(list.info().type()) instanceof Type.ClassType) {
             return null;
         }
-        if (!list.info().multiplicity().isMany() && (toOne(list) || Literals.isConstant(list, List.of()))) {
+        if (!list.info().multiplicity().isMany()
+                && (toOne(list) || isWhereThere(list) || Literals.isConstant(list, List.of()))) {
             return list;
         }
         return switch (list) {
@@ -490,7 +547,7 @@ final class Questions {
     }
 
     /** {@code l} of {@code value}, one there. */
-    private static TypedSpec applied(TypedLambda l, TypedSpec value) {
+    static TypedSpec applied(TypedLambda l, TypedSpec value) {
         return TypedSubst.apply(l.body().get(0), Map.of(l.parameters().get(0), one(value)));
     }
 
@@ -829,9 +886,9 @@ final class Questions {
     }
 
     /** How many values the property {@code read} reads has in one object. */
-    private Multiplicity declared(TypedPropertyAccess read) {
-        return Type.asClassType(read.source().info().type()) instanceof Type.ClassType of
-                ? ctx.findProperty(of.fqn(), read.property()).map(com.legend.compiler.element.Property::multiplicity)
+    private Multiplicity declared(TypedSpec read) {
+        return Type.asClassType(readOf(read).info().type()) instanceof Type.ClassType of
+                ? ctx.findProperty(of.fqn(), propertyOf(read)).map(com.legend.compiler.element.Property::multiplicity)
                         .orElse(read.info().multiplicity()) : read.info().multiplicity();
     }
 
