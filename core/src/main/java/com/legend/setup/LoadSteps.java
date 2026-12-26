@@ -82,6 +82,13 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
                 List.of()), Integer.MAX_VALUE)));
     }
 
+    /** {@code file}'s text as the one value of {@code write}, by which its database writes it where a later statement reads
+     *  it; {@code away}: what takes it from there. */
+    public static LoadSteps text(DataRef file, String write, String away) {
+        return of(List.of(new ExecutionPlan.LoadStep.File(file, new ExecutionPlan.LoadStep.Delivery.AsText(write, away),
+                Integer.MAX_VALUE)));
+    }
+
     /** The file its database reads at {@code address}, in {@code format}: what the statements after it read. */
     public static LoadSteps located(String address, @com.legend.base.Nullable String digest, DataRef.Format format) {
         return of(List.of(new ExecutionPlan.LoadStep.Located(address, digest, format)));

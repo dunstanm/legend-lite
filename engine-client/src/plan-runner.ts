@@ -327,7 +327,8 @@ interface Sql {
 // reads none, refuses one by name
 // 69 since 2026-12-26 (register S389): one kind's raise has two counts behind its site's token (raised.ts)
 // 70 since 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md): a statement may go alone (`alone`: wholePlan)
-const PLAN_VERSION = 70;
+// 71 the same day (the same page): a file's delivery may be its `text`, the one value of a statement (wholePlan)
+const PLAN_VERSION = 71;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
@@ -355,7 +356,7 @@ interface Load {
 type LoadStep =
   | { readonly _type: 'statement'; readonly sql: string }
   | { readonly _type: 'statements'; readonly ref: DataRef; readonly table: string }
-  | { readonly _type: 'file'; readonly ref: DataRef }
+  | { readonly _type: 'file'; readonly ref: DataRef; readonly delivery: { readonly _type: string } | AsText }
   | ({ readonly _type: 'located' } & FileAtAddress)
   | BoundStep
   | StreamStep
@@ -378,6 +379,8 @@ export interface DataRef {
 }
 /** A file that a plan's database reads by itself, where it is. */
 interface FileAtAddress { readonly address: string; readonly format: DataRef['format'] }
+/** A file's delivery as the one value of a statement, its text (PlanJson's `text`); `away` takes away what that writes. */
+interface AsText { readonly _type: 'text'; readonly statement: string; readonly away: string }
 /** A database's transaction as a plan writes it (PlanJson's `transaction`): each step's statements, in order. */
 interface Transaction { readonly begin: readonly string[]; readonly commit: readonly string[]; readonly rollback: readonly string[] }
 /** A target as a plan's statement writes it: its loads by identity, into the plan's load section; its database's
@@ -802,13 +805,19 @@ interface PlanConnection { readonly name: string; readonly specification: unknow
 /** A statement of a plan sent whole, and what a raise of its own means. */
 export interface WholeStatement { readonly sql: PlannedSql; readonly sites: readonly Site[] }
 
+/** A file whose text is sent as the one value of `statement`, which writes it where the rest of its plan reads it; `away`,
+ *  what takes it from there, sent where that plan did not land. */
+export interface FileAsText { readonly ref: DataRef; readonly statement: PlannedSql; readonly away: PlannedSql }
+
 /** A plan to be sent whole: the connection it runs on, its statements in order, the settings its request gives beside one
- *  that goes alone, the files they have the database read where they are, and the columns the last one answers. */
+ *  that goes alone, the files they have the database read where they are, those sent before it, each a request of its own,
+ *  and the columns the last one answers. */
 export interface WholePlan {
   readonly connection: PlanConnection;
   readonly statements: readonly WholeStatement[];
   readonly settings: Readonly<Record<string, string>> | undefined;
   readonly files: readonly FileAtAddress[];
+  readonly texts: readonly FileAsText[];
   readonly columns: readonly Column[];
 }
 
@@ -816,8 +825,8 @@ export interface WholePlan {
  * A PLAN AS ONE REQUEST, a query's or a deployment's command's, for a database asked over HTTPS, whose session is one
  * request's (Snowflake's): its target's session statements, then its steps' in order, the last one's rows its answer; or its
  * one statement alone, where the plan says that it asks nothing of its session. Refused by name, before anything is sent,
- * where it cannot go so: a file whose bytes its runner would send, a value bound, columns that only the data names, or a
- * transaction its runner would open.
+ * where it cannot go so: a file whose bytes its runner would send, a value bound but a file's text, columns that only the
+ * data names, or a transaction its runner would open.
  */
 export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   const { root, parameters } = read(plan);
@@ -838,12 +847,17 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = settings ? []
     : required(target.session, "its target's session").map((text) => ({ text }));
   const files: FileAtAddress[] = [];
+  const texts: FileAsText[] = [];
   for (const step of steps) {
     const its = isLoad(step) ? step.target : stepSql(step).target;
     if (JSON.stringify(its) !== JSON.stringify(target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
     if (isLoad(step)) {
       statements.push(...carried(step).map((text) => ({ text })));
       files.push(...step.steps.filter((s) => s._type === 'located') as Extract<LoadStep, { _type: 'located' }>[]);
+      texts.push(...step.steps.flatMap((s) => {
+        const asText = textOf(s);
+        return asText === undefined ? [] : [{ ref: (s as Extract<LoadStep, { _type: 'file' }>).ref, statement: fromPlan(asText.statement), away: fromPlan(asText.away) }];
+      }));
       continue;
     }
     const sql = stepSql(step);
@@ -853,15 +867,22 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
     statements.push({ text: sql.statement, ...(sql.sites && { sites: sql.sites }) });
   }
   const { connection } = target.database as { readonly connection: PlanConnection };
-  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), settings, files, columns: last.columns };
+  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), settings, files, texts, columns: last.columns };
 }
 
-/** The statements of a load sent with the rest of its plan: a file its database reads where it is sends none. */
+/** How `step` has a file sent as a text, where it does. */
+function textOf(step: LoadStep): AsText | undefined {
+  const delivery = step._type === 'file' ? (step as Extract<LoadStep, { _type: 'file' }>).delivery : undefined;
+  return delivery?._type === 'text' ? delivery as AsText : undefined;
+}
+
+/** The statements of a load sent with the rest of its plan: a file its database reads where it is sends none, and one sent
+ *  as a text has gone before. */
 function carried(load: LoadNode): string[] {
   if (load.cadence !== 'AT_STEP') throw new PlanRefusal(`a load among a plan's steps is AT_STEP, not ${load.cadence}`);
   return load.steps.flatMap((step) => {
     if (step._type === 'statement') return [(step as { readonly sql: string }).sql];
-    if (step._type === 'located') return [];
+    if (step._type === 'located' || textOf(step) !== undefined) return [];
     throw new PlanRefusal(step._type === 'file' ? `the file '${(step as Extract<LoadStep, { _type: 'file' }>).ref.name}' is sent to its database by its runner,`
       + ' and a page sends this one none: name it by the address its database reads it at' : `a delivery's step is a statement or a file, not a ${step._type}`);
   });
