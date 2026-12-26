@@ -331,6 +331,16 @@ describe('the picker\'s sections over a project', () => {
     assert.equal(await made, 'g:b:1 p::Tab byDesk Rates');
   });
 
+  it('where no place opens, each says why in the list, beside what no place loads', async () => {
+    const made = chosen(async () => ({ ...shelf, places: [{ id: 'p::Tab', title: 'p::Tab', why: 'Postgres is not reached from this page' }] }));
+    await settle();
+    await select(0, 'g:a:1');
+    assert.equal($('.dc-picker-list .dc-picker-note').textContent, 'p::Tab: Postgres is not reached from this page');
+    assert.deepEqual(offered(), ['-p::Feed::NEWS']);
+    $<HTMLButtonElement>('.dc-picker-close').click();
+    assert.equal(await made, undefined);
+  });
+
   it('a project that cannot be read says so, and another can be chosen', async () => {
     const made = chosen(async (project) => { if (project === 'g:a:1') throw new Error('it does not compile'); return shelf; });
     await settle();

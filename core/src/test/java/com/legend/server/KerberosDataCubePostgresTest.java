@@ -166,11 +166,11 @@ class KerberosDataCubePostgresTest {
                 await until(() => JSON.stringify(rows(window.__tile, columns)) === wanted, 'reading again: ' + wanted);
                 return rows(window.__tile, columns);
               },
-              async places(section) {
+              async unreached(section) {
+                await until(() => document.querySelectorAll('.dc-row').length > 0, 'the page drawn');
                 await picker(section);
-                const s = await until(() => { const it = document.querySelectorAll('.dc-picker select')[1];
-                  return it.options.length > 1 && it; }, 'its places');
-                return [...s.options].map((o) => o.textContent + (o.disabled ? ' (off)' : ''));
+                return until(() => { const list = document.querySelector('.dc-picker-list').innerText;
+                  return !/^(Choose a project|Reading the project)/.test(list) && list; }, 'the project read');
               },
             };
             does[what](...JSON.parse(args)).then((a) => done(JSON.stringify(a)), (e) => done('refused: ' + (e?.message ?? e)));
@@ -393,9 +393,12 @@ class KerberosDataCubePostgresTest {
     void aPageWithNoServerSaysSoWherePeopleChoose() throws Exception {
         try (Firefox hers = browser("alice", true)) {
             opened(hers, "?alone");
-            String places = does(hers, "places", "tables");
-            assertTrue(places.contains("\"desk::OnPostgres (Postgres is not reached from this page: it goes through lite's server,"
-                    + " and config.json names none (legendLite)) (off)\""), places);
+            for (String[] of : new String[][] {{"tables", "desk::OnPostgres"}, {"models", "The desk: Trades"}}) {
+                String seen = does(hers, "unreached", of[0]);
+                assertTrue(seen.contains(of[1] + ": Postgres is not reached from this page: it goes through lite's server, and"
+                        + " config.json names none (legendLite)"), seen);
+                opened(hers, "?alone");
+            }
         }
     }
 }
