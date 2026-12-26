@@ -115,7 +115,8 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
   delivery's own id, so the same file again for another day is a new delivery: an empty Monday, a full Tuesday and an
   empty Wednesday all land.
 - **With partitions** a full file is everything within each partition it has a row of. Another desk's rows and days are
-  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`).
+  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`). With
+  no partitions, an empty file whose rows alone would say its day is refused.
 - **A day on which nothing changed** adds no row, from a file of a day. Among changes, each row sent keeps its own.
   `coalesceTimelineMode` says otherwise for either.
 - **The least share to keep** (`keepAtLeast`) is asked of a file's day: its rows against those known for that day
