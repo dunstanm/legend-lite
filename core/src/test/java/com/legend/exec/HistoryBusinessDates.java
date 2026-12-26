@@ -228,6 +228,23 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("a,100,2026-11-01,on", "b,1,2026-11-01,on"), known(p));
     }
 
+    /** Rows cleaned before they are read, the newest version of a day and one of each two alike, are put among those kept
+     *  as a file of them would be. */
+    @Test
+    void aCleanedFileLandsAsItsRowsDo() throws Exception {
+        HistoryLoads.Project p = of("businessTemporalField=AS_OF", "[ POSITION( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY:"
+                + " Int, V: BigInt[1] ) pk=[ ID ] preprocessors=[ TakeMaxVersionFieldRecord(versionField='V'),"
+                + " FilterOutExactDuplicateRecords ]; ]", "");
+        String header = "ID,AS_OF,QTY,V\n";
+        p.load(null, "POSITION", header + "a,2026-11-01,90,1\na,2026-11-01,100,2\na,2026-11-01,100,2\nb,2026-11-01,5,1\n");
+        assertEquals(List.of("a,100,2026-11-01,on", "b,5,2026-11-01,on"), known(p));
+        String late = header + "a,2026-11-10,110,1\na,2026-11-10,120,2\na,2026-11-20,150,1\na,2026-11-20,150,1\n";
+        p.load(null, "POSITION", late);
+        p.load(null, "POSITION", header + "a,2026-11-05,106,3\na,2026-11-05,105,2\n");
+        assertEquals(List.of("a,100,2026-11-01,2026-11-05", "a,106,2026-11-05,2026-11-10", "a,120,2026-11-10,2026-11-20",
+                "a,150,2026-11-20,on", "b,5,2026-11-01,on"), known(p));
+    }
+
     /** A view that adds a dataset's incoming rows, by either name of them, has every row it ever brought. */
     @Test
     void aViewReadsTheRowsThatComeInOfADatasetThatKeepsDates() throws Exception {
