@@ -39,6 +39,12 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
         return List.of(whereMissing(table), dialect.render(made));
     }
 
+    /** Whether a table made with a key keeps an index of it, by which the database itself refuses one key twice; else a
+     *  batch asks its rows for one, and what a table keeps relies on that. */
+    public boolean indexesAKey() {
+        return true;
+    }
+
     /** What is sent once {@code temporary}, a table of the session's own, is filled, before a batch reads it beside the
      *  rows a table keeps. None where the database knows how many rows it has. */
     public List<String> counted(SqlDdl.CreateTable temporary) {

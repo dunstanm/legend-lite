@@ -2223,7 +2223,7 @@ public final class HistoryPlanner {
         private void compute(Landing l, Source.View view) {
             write(new SqlDml.CreateTempTableAs(ROWS, SqlSelect.starOf(new SqlSource.Subselect(view.rows(), "f", null))
                     .withWhere(numbered()), l.own().stream().map(SqlDdl.Column::name).toList(), false));
-            landing.staged(temporary(l.staged(), l.brought()), l.change().compares() ? l.digest() : null, temporary(ROWS,
+            landing.staged(temporary(l.staged(), staging(l)), l.change().compares() ? l.digest() : null, temporary(ROWS,
                     l.own()), l.table().table()).forEach(s -> steps.add(new ExecutionPlan.Effect(PlanMaker.sql(s, dialect,
                             target), null)));
             drop(ROWS);
@@ -2277,8 +2277,8 @@ public final class HistoryPlanner {
         /** {@code l}'s file read into a table of the session's own. */
         private void read(Landing l) {
             // rows that are cleaned arrive in a table with no key: a key two of them have is no error there
-            List<SqlDdl.Column> columns = !l.cleaning().ofRows() ? l.brought() : l.brought().stream().map(c ->
-                    new SqlDdl.Column(c.name(), c.declaredQuoted(), c.type(), c.notNull(), false)).toList();
+            List<SqlDdl.Column> columns = l.cleaning().ofRows() ? l.brought().stream().map(c -> new SqlDdl.Column(c.name(),
+                    c.declaredQuoted(), c.type(), c.notNull(), false)).toList() : staging(l);
             // no database that is sent a batch in steps reads a file by itself
             DataRef file = ((DatasetFile.Handed) l.file()).ref();
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(file, landing.staging(
@@ -2288,10 +2288,19 @@ public final class HistoryPlanner {
             }
         }
 
+        /** The columns {@code l}'s rows are staged in: its key's sure to hold a value, and an index of it where the
+         *  database keeps one. */
+        private List<SqlDdl.Column> staging(Landing l) {
+            return landing.indexesAKey() ? l.brought() : l.brought().stream().map(c -> new SqlDdl.Column(c.name(),
+                    c.declaredQuoted(), c.type(), c.notNull() || c.primaryKey(), false)).toList();
+        }
+
         /** {@code l}'s staged rows put with those its table keeps. */
         private void land(Landing l) {
             if (l.cleaning().ofRows()) {
                 clean(l);
+            }
+            if (l.cleaning().ofRows() || !landing.indexesAKey()) {
                 refuse(twice(l).toList());
             }
             refuse(Stream.concat(empty(l), again(l)).toList());

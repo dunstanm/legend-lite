@@ -51,11 +51,43 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         return true;
     }
 
+    @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
     @Test
     void itsReaderTakesTheReadersOwn() throws Exception {
         for (var file : READERS_OWN.entrySet()) {
             assertEquals(file.getValue(), readersOwn(file.getKey()), file.getKey());
         }
+    }
+
+    /** A table that keeps history has no index of its key, and is told by its key all the same: a file with one key
+     *  twice is refused by its name, and a model with another key too. One made before, with an index, loads as it did. */
+    @Test
+    void aTableKeepsItsKeyWithoutAnIndexOfIt() throws Exception {
+        String t = "[ T( ID: Varchar(8)[1], P: Varchar(8)[1], N: BigInt ) pk=[ ID ]; ]";
+        String milestoned = "Delta<" + HEADED + "> writeMode=BatchMilestoned";
+        Db db = database();
+        Project p = new Project(db, "t::Feed", milestoned, t, "");
+        String header = "ID,P,N\n";
+        p.load(null, "T", header + "a,x,1\nb,x,2\n");
+        String indexes = "SELECT count(*) FROM duckdb_constraints() WHERE table_name = 'T' AND constraint_type = 'PRIMARY KEY'";
+        assertEquals(List.of("0"), p.rows(indexes));
+        String twice = refused("a key twice", () -> p.load(null, "T", header + "c,x,1\nc,y,2\n"));
+        assertTrue(twice.contains("two of its rows have the same ID"), twice);
+        String other = refused("another key", () -> new Project(db, "t::Feed", milestoned, t.replace("pk=[ ID ]",
+                "pk=[ ID, P ]"), "").load(null, "T", header + "a,x,1\n"));
+        assertTrue(other.contains("the table T has no column P of type VARCHAR(8) in its key"), other);
+        p.change("CREATE TABLE before (id VARCHAR, p VARCHAR NOT NULL, n BIGINT, lake_digest VARCHAR NOT NULL, lake_in_id BIGINT,"
+                + " lake_out_id BIGINT NOT NULL, PRIMARY KEY (id, lake_in_id), CHECK (n > 0))");
+        p.change("INSERT INTO before SELECT * FROM t");
+        p.change("DROP TABLE t");
+        p.change("ALTER TABLE before RENAME TO \"T\"");
+        assertEquals(List.of("T,2,false,2,1,1,0"), p.load(null, "T", header + "a,x,3\nc,x,4\n"));
+        assertEquals(List.of("1"), p.rows(indexes));
+        assertEquals(List.of("a,1", "a,3", "b,2", "c,4"), p.rows("SELECT id, n FROM t ORDER BY 1, 2"));
     }
 
     /** A document read of a JSON file is kept as its file writes it, without the spaces between its parts. Its JSON
