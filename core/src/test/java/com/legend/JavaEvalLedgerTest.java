@@ -570,14 +570,12 @@ class JavaEvalLedgerTest {
                     // final audit: until A3 the bytes were split into text cells here and streamed; since then nothing
                     // here reads a cell); no value is computed or compared, and no session is touched (PlanRunner sends)
                     "DataLoads.java",
-                    // 2026-12-23, history loads on Snowflake (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): where
-                    // a file's bytes are cut between two rows, for a database that reads many files at once -- line ends
-                    // counted outside quotes; no value is read
-                    "CsvParts.java",
                     // (CsvAsWritten.java, a CSV file's bytes as they pass, unchanged, refused where one database's reader
                     // would take them for other rows than another's: moved 2026-12-25 to executionplan, unchanged but for
                     // its one way in, so that a page's and Python's runner make the same check -- step 7 of
-                    // docs/designs/2026-12-25-load-and-refresh-from-anywhere.md; no value is read, converted or compared)
+                    // docs/designs/2026-12-25-load-and-refresh-from-anywhere.md; no value is read, converted or compared.
+                    // CsvParts.java, where a file's bytes are cut between two rows for a database that reads many files at
+                    // once: moved there the same day, its step 9, so that Python's runner cuts one as Java's does)
                     // a live source's admission (L6a, 2026-11-10, the user's ruling: a file: source is a pointer):
                     // the run's configured directories, a location's real path compared with them and its path
                     // handed to the binding, or the source refused by name; no value is computed and no session

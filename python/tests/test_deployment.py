@@ -7,6 +7,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -186,15 +187,13 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
-        cloud = FIXTURE["model"].replace(
-            "{CONNECTION}",
-            "type: Snowflake; specification: Snowflake { name: 'd'; account: 'a'; warehouse: 'w'; region: 'r'; };"
-            " auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };",
-        )
+        cloud = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; };"
+        model = FIXTURE["model"].replace("{CONNECTION}", cloud + " auth: GCPApplicationDefaultCredentials;")
+        model = re.sub(r"deploys: \[ feed::Trades,[^\]]*\]", "deploys: [ feed::Trades ]", model)
         with self.assertRaisesRegex(
-            _runs.LoadRefused, "a deployment on a Snowflake database is not run from Python yet"
+            _runs.LoadRefused, "a deployment on a BigQuery database is not run from Python yet"
         ):
-            self.load(cloud)
+            self.load(model)
         self.assertEqual(self.held("SELECT table_name FROM information_schema.tables"), [])
 
     def test_loads_at_once_all_land(self):

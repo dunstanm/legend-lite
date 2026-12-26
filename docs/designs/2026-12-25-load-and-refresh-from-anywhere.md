@@ -84,7 +84,7 @@ ingest of a schema can write the record of another.
 | A page, Snowflake by HTTPS | by its address; one chosen on the computer is sent to S3 first |
 | Python, Postgres | the driver's `COPY`, the bytes as they are |
 | Python, Snowflake | the connector's upload, or by its address |
-| A page, lite's warehouse | last: a route that takes a file by its digest, as the server's will |
+| A page, lite's warehouse | the warehouse is sent it by its digest, and keeps it for the command's own session |
 
 Each refreshes and deploys too. Lite ships no database driver for Python: the runner takes psycopg 3 (LGPL-3.0-only) or
 Snowflake's connector (Apache-2.0) from its caller. A page on Snowflake sends the whole plan as one request, since a
@@ -200,4 +200,5 @@ Small pull requests, tier 2, each useful alone. A runner that answers otherwise 
 8. A file chosen on the computer: the link, the sending, the load.
 9. Python on Postgres, then on Snowflake.
 10. Once sign-in is on `main`: the server call, its links, and the two pages it amends.
-11. A page on lite's warehouse: refresh and deploy, then a load.
+11. A page on lite's warehouse: refresh and deploy, then a load. It rests on neither 8 nor 10, which wait, 8 for the
+    user's word and 10 for sign-in, so it goes before them.

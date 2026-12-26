@@ -1326,6 +1326,8 @@ final class ArchitectureTest {
             // its tables (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the datasets and access
             // points DataCube lists, each with the deployments that serve it, or why there is none
             "planner.DeploymentPlanner#tables(com.legend.compiler.element.ModelContext)", "planner.Boundary",
+            // 2026-12-26: beside them, the deployments a page reads from a history in its own DuckDB, and which database
+            "planner.DeploymentPlanner#histories(com.legend.compiler.element.ModelContext)", "planner.Boundary",
             "planner.DeploymentPlanner$Table#accessPoint()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",

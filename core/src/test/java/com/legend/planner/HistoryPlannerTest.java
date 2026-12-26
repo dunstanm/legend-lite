@@ -1107,13 +1107,15 @@ class HistoryPlannerTest {
                 "t::D")).getMessage()).contains("the deployment t::D has no live target"));
     }
 
-    /** A deployment that keeps its history alone on DuckDB is a place a page opens its datasets and its views: a page has
-     *  a DuckDB of its own. */
+    /** A deployment that keeps its history alone, on a database a page has one of its own of, is a place a page opens its
+     *  datasets and its views. */
     @Test
-    void aPageOpensTheTablesOfAHistoryOnDuckDb() {
+    void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
         ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
                 + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
         assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of("t::D"), null),
                 new DeploymentPlanner.Table("t::Views", "BIG", false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
+        assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }
 }

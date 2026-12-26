@@ -22,7 +22,7 @@ Ingest desk::Views
 ]
 
 Deployment desk::Kept { deploys: [ desk::Trades, desk::Views, desk::Desk ]; history: desk::History; }
-Deployment desk::Other { deploys: [ desk::Trades ]; history: desk::History; }
+Deployment desk::Other { deploys: [ desk::Trades ]; history: desk::Elsewhere; }
 
 ###DataProduct
 DataProduct desk::Desk
@@ -33,6 +33,7 @@ Database desk::DB ( )
 
 ###Connection
 RelationalDatabaseConnection desk::History { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }
+RelationalDatabaseConnection desk::Elsewhere { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'elsewhere.duckdb'; }; auth: Test; }
 `;
 const PROJECT = { groupId: 'test', artifactId: 'history', versionId: '1.0.0' };
 const OPEN = 999999999;
@@ -158,7 +159,7 @@ try {
 
   await table('desk::Trades::TRADE', 'desk::Other');
   await until(() => page.evaluate(() => document.body.innerText.includes('no load or refresh of desk::Other has landed in it')), 'the other deployment empty');
-  said.check('another deployment of the same tables has a history of its own', true);
+  said.check('a deployment that keeps its history in another file shares none of it', true);
 
   await menu('Save As…');
   await page.fill('.dc-save-input', 'The history');

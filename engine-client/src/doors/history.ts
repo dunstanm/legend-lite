@@ -1,7 +1,7 @@
-// THE DOOR TO THE HISTORIES A PAGE'S OWN DUCKDB KEEPS: each deployment that keeps its history on DuckDB has a database of
-// its own inside the page's, made by the planner's host operations and kept for the page's life, so no two deployments,
-// nor a project's Data rows, share a table name. Its commands (doors/deployment.ts) and its queries run on that database's
-// own connection.
+// THE DOOR TO THE HISTORIES A PAGE'S OWN DUCKDB KEEPS: each DuckDB database a deployment's connection names for its history
+// is a database of its own inside the page's, made by the planner's host operations and kept for the page's life. As on a
+// server, two deployments of one database share it and an edited model finds the rows loaded before; no other history,
+// nor a project's Data rows, is in it. A deployment's commands (doors/deployment.ts) and queries run on its connection.
 
 import type { FileSink } from '../model-data.ts';
 import type { HostOperationsSource, TablesSource } from '../planner-sources.ts';
@@ -39,27 +39,28 @@ export class HistoryDoor {
     this.#databases = new ProjectDatabases(host);
   }
 
-  /** The history `deployment` of `model` keeps here, its database made when it is first asked for. */
+  /** The history `deployment` of `model` is read from here, its database made when it is first asked for. */
   of(model: string, deployment: string): Promise<History> {
     let models = this.#histories.get(deployment);
     if (models === undefined) this.#histories.set(deployment, models = new Map());
     let history = models.get(model);
     if (history === undefined) {
-      history = this.#opened(model, deployment, `__history_${sha256Hex(JSON.stringify([deployment, model])).slice(0, 16)}`);
+      history = this.#opened(model, deployment);
       models.set(model, history);
       history.catch(() => models.delete(model));
     }
     return history;
   }
 
-  async #opened(model: string, deployment: string, name: string): Promise<History> {
+  async #opened(model: string, deployment: string): Promise<History> {
     const { databaseType, data } = this.#host;
     // asked before any run: a run of its queries asks the planner nothing
-    const [statements, tables] = await Promise.all([
-      this.#planner.hostOperations(databaseType, (['open', 'use', 'close'] as const).map((step) => ({ op: 'ownDatabase', step, name }))),
-      this.#planner.tables(model),
-    ]);
-    const [open, use, close] = statements as [PlannedSql[], PlannedSql[], PlannedSql[]];
+    const { tables, histories } = await this.#planner.landed(model);
+    const database = histories[deployment];
+    if (database === undefined) throw new Error(`the deployment ${deployment} keeps no history a page reads`);
+    const name = `__history_${sha256Hex(database).slice(0, 16)}`;
+    const [open, use, close] = await this.#planner.hostOperations(databaseType,
+      (['open', 'use', 'close'] as const).map((step) => ({ op: 'ownDatabase', step, name }))) as [PlannedSql[], PlannedSql[], PlannedSql[]];
     const lands = tables.filter((t) => !t.accessPoint && t.on.includes(deployment));
     const { held } = await inRun("a deployment's history", () =>
       this.#databases.engineFor(name, { name, open, use, close }, this.#host.engine, undefined, { own: true }));

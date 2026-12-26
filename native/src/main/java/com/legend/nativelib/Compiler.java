@@ -152,6 +152,21 @@ public final class Compiler {
         return answer(a);
     }
 
+    /** Where a large CSV file is cut, for Python's runner to send it in parts ({@code Boundary.fileParts}), the file read
+     *  here by its path. */
+    @CEntryPoint(name = "lite_file_parts")
+    static CCharPointer fileParts(IsolateThread thread, CCharPointer request, CCharPointer path) {
+        String a;
+        try {
+            String r = text(request);
+            String p = text(path);
+            a = Folded.of(() -> Boundary.fileParts(r, java.nio.file.Path.of(p)));
+        } catch (Throwable failure) {
+            a = Folded.failure(failure);
+        }
+        return answer(a);
+    }
+
     /** A remote file mounted, as a plan ({@code Boundary.remoteMount}, B3's Q3): the tab's {@code remoteMountOrError},
      *  a DataCube planner's worker's {@code remoteMount}. */
     @CEntryPoint(name = "lite_remote_mount")

@@ -2,9 +2,11 @@
 // refuses the token, and what a page's code reads to offer signing in again -- apart from the driver, so a page loads
 // the driver only when it signs in to a warehouse (datacube/src/services/browser.ts).
 
+import type { Site } from './declared-raises.ts';
 import type { PlannedSql } from './planned-sql.ts';
 import type { QueryEngine } from './query-engine.ts';
 import type { Receipt } from './receipt.ts';
+import type { PlanValue } from './requests.ts';
 
 /**
  * The warehouse refused the token: expired, or issued by a warehouse that has since restarted.
@@ -67,6 +69,15 @@ export interface CatalogObject {
   }[];
 }
 
+/** A session of its caller's own on the warehouse, one catalog's: what a statement leaves behind (a setting, a temporary
+ *  table, an open transaction) is there for the next, and all of it is gone with the session. */
+export interface HeldWarehouse {
+  /** A statement's rows, each its values by column. `sites`: what its raises mean in its own plan. */
+  rows(sql: PlannedSql, params: readonly PlanValue[], sites?: readonly Site[]): Promise<unknown[][]>;
+  /** A file kept there for the session's statements to read, by its SHA-256: the path one reads it by. */
+  keep(digest: string, bytes: Uint8Array): Promise<string>;
+}
+
 /** A warehouse table read live, as an app holds one (the driver's WarehouseEngine, opened by its door): an engine, and
  *  its session renewed or signed in again where the warehouse's ends. */
 export interface LiveWarehouse extends QueryEngine {
@@ -78,4 +89,6 @@ export interface LiveWarehouse extends QueryEngine {
   signInAgain(password: string): Promise<void>;
   /** A session signed in elsewhere (the same person's, P2-297): queries read under it from now on. */
   renew(session: WarehouseSession): void;
+  /** `work` on a session of its own, closed after it: a transaction it leaves open is taken back. */
+  inSession<T>(work: (held: HeldWarehouse) => Promise<T>): Promise<T>;
 }

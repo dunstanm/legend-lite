@@ -65,8 +65,9 @@ IMPORTS = {
         "plan_from_answer",
     },
     # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a command's own session
-    # opened, on the file its model names or as its caller opens one; its ninth step: a Postgres server's too
-    "deployment.py": {"Database", "Postgres", "connect"},
+    # opened, on the file its model names or as its caller opens one; its ninth step: a Postgres server's and a Snowflake
+    # account's too
+    "deployment.py": {"Database", "Postgres", "Snowflake", "connect"},
     # 2026-11-15 (C5-P): send gone -- execute's plan read here, then run by the run side (_reads.py)
     # 2026-11-18 (the edge program's H5, 943f5b5e6): from_plan gone -- execute's plan half is legend-engine's route,
     # read by legend_lite.edge now, never the product engine
@@ -96,6 +97,8 @@ SENDS = {
     # copy of a failure, twice, which sends nothing
     ("_planned.py", "execute", "cursor"),
     ("_planned.py", "copy", "cursor"),
+    # the same step, on Snowflake: a file's bytes sent to the stage a plan names
+    ("_planned.py", "upload_stream", "self._con.cursor()"),
     ("_raised.py", "copy", "copy"),
     ("_reads.py", "copy", "copy"),
     # 2026-11-15 (C5-P): a read's run of a plan's statement by its own send, frames.py's until then (Reading.run)
@@ -147,8 +150,10 @@ SEND_METHODS = {
     "write_parquet",
     "to_csv",
     "to_parquet",
-    # 2026-12-25 (its ninth step, as above): psycopg's, a statement that a file's bytes follow
+    # 2026-12-25 (its ninth step, as above): psycopg's, a statement that a file's bytes follow, and Snowflake's connector's,
+    # a file's bytes to a stage
     "copy",
+    "upload_stream",
 }
 MINT_NAMES = {"from_plan", "all_from_plan", "plan_from_answer"}
 
