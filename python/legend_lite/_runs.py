@@ -50,7 +50,8 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # session; a session here is set up before it all the same
 # 71 the same day (the same page): a file's delivery may be its ``text``, which a page alone is planned; refused by name here
 # 72 the same day (the same page): a statement that takes values may have each ``named`` once beside it (``_params.Given``)
-PLAN_VERSION = 72
+# 73 the same day (the same page): a named value may be the query's own rows, and one may come with its type: a page's DuckDB's
+PLAN_VERSION = 73
 
 
 class LoadRefused(ValueError):

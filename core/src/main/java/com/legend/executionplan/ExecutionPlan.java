@@ -1158,10 +1158,10 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
         }
 
         /** One of the values. */
-        public sealed interface Value permits Value.Parameter, Value.Keys {
-            /** A declared parameter's, as the caller gave it: one, or its whole list; {@code perKey} where only a region
-             *  reads it. */
-            record Parameter(String name, boolean perKey) implements Value {
+        public sealed interface Value permits Value.Parameter, Value.Keys, Value.Payload {
+            /** A declared parameter's, as the caller gave it, one, or its whole list; or an earlier step's count. {@code perKey}
+             *  where only a region reads it; {@code typed} where it is handed over with the type it has. */
+            record Parameter(String name, boolean perKey, boolean typed) implements Value {
                 public Parameter {
                     Objects.requireNonNull(name, "name");
                 }
@@ -1173,6 +1173,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     if (cell < 0) {
                         throw new IllegalArgumentException("the keys' cell " + cell);
                     }
+                }
+            }
+
+            /** The query's own rows, by the SHA-256 of their text in the statement's {@code content}. */
+            record Payload(String digest) implements Value {
+                public Payload {
+                    Objects.requireNonNull(digest, "digest");
                 }
             }
         }
@@ -1308,12 +1315,6 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     throw new IllegalArgumentException("a target names a load twice: " + load.identity());
                 }
             }
-        }
-
-        /** This target, its session told {@code besides} after what it runs already. */
-        public Target telling(List<String> besides) {
-            return besides.isEmpty() ? this : new Target(database, java.util.stream.Stream.concat(session.stream(), besides.stream()).toList(),
-                    loads, raiseReadBack, settings, transaction);
         }
 
         /** This target with no load: where its loads load. */

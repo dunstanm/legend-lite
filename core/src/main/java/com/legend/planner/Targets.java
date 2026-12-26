@@ -41,6 +41,22 @@ public final class Targets {
         return of(database, dialect, session, List.of());
     }
 
+    /** {@code target}, its session told {@code besides} after what it runs already, and its loads' with it: they load into the
+     *  same one. */
+    static ExecutionPlan.Target telling(ExecutionPlan.Target target, List<String> besides) {
+        if (besides.isEmpty()) {
+            return target;
+        }
+        ExecutionPlan.Target told = telling(target, besides, List.of());
+        return target.loads().isEmpty() ? told : telling(target, besides, target.loads().stream().map(load ->
+                LoadPlanner.load(load.identity(), load.cadence(), load.steps(), told, load.content())).toList());
+    }
+
+    private static ExecutionPlan.Target telling(ExecutionPlan.Target target, List<String> besides, List<ExecutionPlan.Load> loads) {
+        return new ExecutionPlan.Target(target.database(), java.util.stream.Stream.concat(target.session().stream(), besides.stream()).toList(),
+                loads, target.raiseReadBack(), target.settings(), target.transaction());
+    }
+
     /** The settings {@code database}'s target declares: the dialect's, where the platform MAKES the database (its own
      *  engine, the catalog, an in-memory database a connection names); the database's own -- none written, none read
      *  back -- where a connection DECLARES one the platform does not make (an H2 file, a server), which is never

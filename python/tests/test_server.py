@@ -57,7 +57,7 @@ def lites_server():
 class TheServersValues(TheValues):
     def test_each_value_is_the_one_every_runner_answers(self):
         with lites_server() as lite:
-            self.said("type: DuckDB; specification: DuckDB { }; auth: Test;", server=lite)
+            self.said("type: DuckDB; specification: DuckDB { }; auth: Test;", where="server", server=lite)
             # a pivot whose columns only the data names, which Python refuses by itself
             model = TYPED["model"].replace("{CONNECTION}", "type: DuckDB; specification: DuckDB { }; auth: Test;")
             pivot = "|#TDS\n  day:Integer, side:String, n:Integer\n  1, buy, 2\n  1, sell, 3\n#->pivot(~[side], ~[n: x|$x.n : y|$y->sum()])"

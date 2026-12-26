@@ -10,7 +10,7 @@ import { startNodeDuckDb } from './node-database.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
 import { answer, type PlannerModule } from '../src/legend/planner-answer.ts';
-import { checkParameters, ConnectionSettings, establish, PLAN_VERSION, expandKeyed, inLoadsTransaction, ParameterRefusal, PlanRefusal, runAuthored, runLoad, runPlan, targetKey, transacted, type PlanSession } from '../src/plan-runner.ts';
+import { checkParameters, ConnectionSettings, establish, PLAN_VERSION, expandKeyed, inLoadsTransaction, ParameterRefusal, PlanRefusal, runAuthored, runLoad, runPlan, targetKey, transacted, type PlanSession, type PlanValue } from '../src/plan-runner.ts';
 import { currentRun, frameKept, inRun } from '../src/run-frame.ts';
 import { DatabaseError, failure, PlanRaise } from '../src/raised.ts';
 import { declareStatementSites, type Site } from '../src/declared-raises.ts';
@@ -101,7 +101,8 @@ const rows = async (): Promise<string> => {
 
 /**
  * Every statement a plan's JSON carries for its steps, in the order it is written -- a node's `statement` or `sql`
- * text, a list of them, a statements step's blob (read by its digest) -- its typed trees and its target passed over:
+ * text (of two, the one that names its values), a list of them, a statements step's blob (read by its digest) -- its typed
+ * trees and its target passed over:
  * what a run of it sends after its target's session, and in that order (the C final audit's H8, 2026-11-12).
  */
 const statementsOf = (node: unknown, content: Readonly<Record<string, string>> = {}): string[] => {
@@ -115,7 +116,7 @@ const statementsOf = (node: unknown, content: Readonly<Record<string, string>> =
   }
   const out: string[] = [];
   for (const [key, value] of Object.entries(here)) {
-    if (['tree', 'content', 'regions', 'target'].includes(key)) continue;
+    if (['tree', 'content', 'regions', 'target'].includes(key) || (key === 'statement' && here['named'] !== undefined)) continue;
     if ((key === 'statement' || key === 'sql') && typeof value === 'string') out.push(value);
     else if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string')) out.push(...(value as string[]));
     else out.push(...statementsOf(value, blobs));
@@ -364,11 +365,9 @@ describe("lite's query/run in the tab on lite's own plan, its parameters bound a
     assert.deepEqual(one.columns, [{ name: 'id', type: 'Integer' }, { name: 'name', type: 'String' }]);
     assert.deepEqual(one.rows, [[2, 'b']]);
     assert.deepEqual((await tab.queryRun(MODEL, query, 'w::RT', { n: 0 })).rows, [[1, 'a'], [2, 'b']]);
-    // an Integer parameter given as a bigint (spec §4): within 2^53 bound exactly; past it the tab's DuckDB, which binds
-    // through JSON, refuses it by name before anything is sent (a server binds it exactly: lite-api-server.test.ts)
+    // an Integer given as a bigint (spec §4), exactly at any size
     assert.deepEqual((await tab.queryRun(MODEL, query, 'w::RT', { n: 1n })).rows, [[2, 'b']]);
-    await assert.rejects(tab.queryRun(MODEL, query, 'w::RT', { n: 9223372036854775806n }), (e: unknown) =>
-      e instanceof RangeError && e.message.includes('9223372036854775806 is not bound (a legend-lite server binds it exactly)'));
+    assert.deepEqual((await tab.queryRun(MODEL, query, 'w::RT', { n: 9223372036854775806n })).rows, []);
     // the value is bound, never written: query/plan's statement carries its placeholder
     const sql = statementOf(await tab.queryPlan(MODEL, query, 'w::RT'));
     assert.match(sql, /\?/);
@@ -378,11 +377,23 @@ describe("lite's query/run in the tab on lite's own plan, its parameters bound a
   for (const its of cases) {
     it(`answers ${its.name}, as every runner does`, async () => {
       const tab = new TabEngine(grammar, asTest(engine), engine.databaseType);
-      const answer = tab.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await grammar.queryParse(its.query), runtime, given(its));
-      if (its.tab === undefined) holds(its, await answer);
-      else await assert.rejects(answer, { message: its.tab });
+      holds(its, await tab.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await grammar.queryParse(its.query), runtime, given(its)));
     });
   }
+
+  it('hands a program that writes, and a query of rows it has itself, each value as it is given', async () => {
+    const own = new DuckDbEngine((await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar)).connect() as ArrowishConnection);
+    await inRun('a test', () => asTest(own).run(unplanned("CREATE TABLE T AS SELECT 1::BIGINT AS id, 'a' AS name, 1::DECIMAL(38,18) AS amount"), 0));
+    const model = MODEL.replaceAll('id INTEGER', 'id BIGINT').replaceAll('amount DOUBLE', 'amount DECIMAL(38,18)');
+    const asked = async (query: string, values: Parameters<TabEngine['queryRun']>[3]): Promise<unknown> =>
+      (await new TabEngine(grammar, asTest(own), own.databaseType).queryRun(model, await grammar.queryParse(query), 'w::RT', values)).rows;
+    const values = { n: 9007199254740993n, s: 'it\'s "?" $1', d: '-0.100000000000000001' };
+    assert.deepEqual(await asked(`{n: Integer[1], s: String[1], d: Decimal[1]|#TDS\n  k:Integer\n  1\n#
+      ->extend(~[id: r|$n, name: r|$s, amount: r|$d])->select(~[id, name, amount])->write(#>{w::DB.T}#)}`, values), [[1]]);
+    assert.deepEqual(await asked('{n: Integer[1]|#>{w::DB.T}#->filter(r|$r.id == $n)}', { n: values.n }), [[values.n, values.s, values.d]]);
+    assert.deepEqual(await asked("{n: Integer[1]|sourceUrl('data:application/json,[{\"id\": 1}, {\"id\": 9007199254740993}]')"
+      + "->extend(~[id: r|cast(get($r.data, 'id'), @Integer)])->select(~[id])->filter(r|$r.id == $n)}", { n: values.n }), [[values.n]]);
+  });
 
   it('refuses by name, before anything is sent, a parameter with no value and a value its type does not take', async () => {
     const seen = witnessed(database.connect() as ArrowishConnection);
@@ -397,6 +408,11 @@ describe("lite's query/run in the tab on lite's own plan, its parameters bound a
       && e.message.includes('is a whole number past 2^53, which a number cannot hold exactly: give it as a bigint'));
     await assert.rejects(tab.queryRun(MODEL, query, 'w::RT', { n: 2n ** 63n }), (e: unknown) => e instanceof ParameterRefusal
       && e.message.includes('9223372036854775808n is beyond the 64-bit range an Integer holds'));
+    // nor one that DuckDB would round
+    await assert.rejects(tab.queryRun(MODEL, await grammar.queryParse('{d: Decimal[1]|$d}'), 'w::RT', { d: `0.${'1'.repeat(39)}` }), (e: unknown) =>
+      e instanceof ParameterRefusal && e.message === `the decimal 0.${'1'.repeat(39)} has 39 digits; DuckDB's DECIMAL holds 38`);
+    await assert.rejects(tab.queryRun(MODEL, await grammar.queryParse('{t: DateTime[*]|%2026-12-26T10:00:00->in($t)}'), 'w::RT', { t: ['2026-12-26T10:00:00.1234567'] }), (e: unknown) =>
+      e instanceof ParameterRefusal && e.message.startsWith("the list parameter 't' holds 2026-12-26T10:00:00.123456700, which has more fraction digits than its database keeps (6)"));
     assert.deepEqual(seen.received, [], 'nothing sent for a refused run');
   });
 });
@@ -506,13 +522,13 @@ describe("a plan's loads, established on a database the host made for its target
     // target's session, then its keys statement and its body written for the keys read (expandKeyed, the one form a
     // statement is written at run: test/fixtures/keyed-expansion.json holds it to Java's and Python's), in its
     // snapshot's transaction
-    const keyed = (looseJson(plan).root) as { keys: { statement: string }; body: Parameters<typeof expandKeyed>[0] };
+    const keyed = (looseJson(plan).root) as { keys: { statement: string }; body: { named: Parameters<typeof expandKeyed>[0] } };
     const keyRows = await inRun('a test', () => asTest(engine).exclusive((held) => held.rows(unplanned(keyed.keys.statement), [])));
     const { engine: own, received } = witnessed(database.connect() as ArrowishConnection);
     await inRun('a test', () => own.exclusive(async (held) => runPlan(plan, sessionOn(own.databaseType, held))));
     const { begin, commit } = transactionOf(looseJson(plan));
     assert.deepEqual(received, [...sessionOf(looseJson(plan)), ...begin, keyed.keys.statement,
-      expandKeyed(keyed.body, keyRows.map((r) => r.map(String))).statement, ...commit]);
+      expandKeyed(keyed.body.named, keyRows.length), ...commit]);
   });
 });
 
@@ -531,7 +547,7 @@ describe("a remote file's mount, a planned load whose bearer URL the host binds 
     // the host's store: the URL it holds (a registered file here: a Node test makes no HTTP request)
     const store = new SecretStore();
     store.hold('datacube_url_t', new Map([['URL', 'held.csv']]));
-    const route = (e: DuckDbEngine) => (sql: string, params: readonly (string | number | bigint | boolean | null)[]): Promise<unknown> =>
+    const route = (e: DuckDbEngine) => (sql: string, params: readonly PlanValue[]): Promise<unknown> =>
       (params.length === 0 ? e.run(unplanned(sql), 0) : e.exclusive((held) => held.rows(unplanned(sql), params)));
     const { settings } = await runLoad(unplannedPlan(plan), route(first), { secrets: store });
     const count = (e: DuckDbEngine): Promise<string> => asTest(e).exclusive(async (held) => String((await held.rows(unplanned('SELECT count(*) FROM remote_t'), []))[0]![0]));
@@ -661,8 +677,7 @@ Runtime m::RT { mappings: [m::MM]; connections: [ ModelStore: [ json: #{ JsonMod
 // Java's PlanRunner.expand and Python's keyed_text do (KeyedExpansionConformanceTest, test_planned.py)
 describe("the keyed expansion's one fixture", () => {
   interface Case {
-    name: string; body: Parameters<typeof expandKeyed>[0]; keys: string[][]; given?: Readonly<Record<string, string>>;
-    statement?: string; params?: string[]; refused?: string;
+    name: string; body: Parameters<typeof expandKeyed>[0]; keys: string[][]; statement?: string; refused?: string;
   }
   const cases = (looseJson(readFileSync(runfileFromEnv('KEYED_FIXTURE'), 'utf8')) as { cases: Case[] }).cases;
 
@@ -670,9 +685,9 @@ describe("the keyed expansion's one fixture", () => {
     assert.ok(cases.length > 3);
     for (const c of cases) {
       if (c.refused !== undefined) {
-        assert.throws(() => expandKeyed(c.body, c.keys), (e: unknown) => e instanceof PlanRefusal && e.message === c.refused, c.name);
+        assert.throws(() => expandKeyed(c.body, c.keys.length), (e: unknown) => e instanceof PlanRefusal && e.message === c.refused, c.name);
       } else {
-        assert.deepEqual(expandKeyed(c.body, c.keys, (slot) => c.given?.[slot.parameter]), { statement: c.statement, params: c.params }, c.name);
+        assert.equal(expandKeyed(c.body, c.keys.length), c.statement, c.name);
       }
     }
   });

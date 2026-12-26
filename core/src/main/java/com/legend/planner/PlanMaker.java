@@ -97,8 +97,12 @@ public final class PlanMaker {
 
     /** A query's plan and, where the plan is one statement that answers a relation's rows or a value, that
      *  statement's tree as its dialect was handed it: what the planner writes a text from that is no run's statement (a
-     *  view's, {@link AccessPointPlanner}; a barrier's, {@link IngestBarrier}); null for any other plan. */
-    record Read(ExecutionPlan plan, @Nullable SqlQuery statement) {
+     *  view's, {@link AccessPointPlanner}; a barrier's, {@link IngestBarrier}); null for any other plan. {@code steps}: a
+     *  program's that writes, as planned; none for any other. */
+    record Read(ExecutionPlan plan, @Nullable SqlQuery statement, List<PlannedStep> steps) {
+        Read(ExecutionPlan plan, @Nullable SqlQuery statement) {
+            this(plan, statement, List.of());
+        }
     }
 
     /** {@link #plan}, with its answering statement's tree beside it. */
@@ -137,7 +141,7 @@ public final class PlanMaker {
             Programmed p = programmed(query, runtime, slots, features, NO_TEST_KINDS,
                     probe.readsSystem(), projectDatabase, false);
             return new Read(ExecutionPlan.writing(declarations(declared, query.context()),
-                    new ExecutionPlan.Sequence(products(p.steps()))), null);
+                    new ExecutionPlan.Sequence(products(p.steps()))), null, p.steps());
         }
         // the product's statement road (M2, B11); a value the program wrote is answered as a constant, nothing sent
         // a query's inline execute(...) reads are frames too (D15, M3f): their activities' stamps the statement's own
@@ -726,9 +730,8 @@ public final class PlanMaker {
         Lowerer lowerer = ProductStatements.lowerer(query, sp, false,
                 withStamps(state.slots(), state.frames()), state.sites());
         SqlQuery grid = lowerer.lower(ProductStatements.seeded(sp.body(), sp.env(), query.context()));
-        ExecutionPlan.Sql stagedSql = sql(new SqlDml.CreateTempTableAs(table, grid, List.of(), true), state.dialect(),
-                state.target());
-        state.add(new ExecutionPlan.Update(stagedSql, null));
+        SqlDml staged = new SqlDml.CreateTempTableAs(table, grid, List.of(), true);
+        state.add(new ExecutionPlan.Update(sql(staged, state.dialect(), state.target()), null), staged);
         state.stage(table);
         state.let(StagedRows.gridBoundTo(let.name(), gridRead(table, state.dialect()), raw, let.info()));
     }
@@ -766,15 +769,15 @@ public final class PlanMaker {
                 ProductStatements.postProcessed(lowerer.lower(ProductStatements.seeded(sp.body(), sp.env(), ctx)),
                         sp.env()))), st.reads().definitions()));
         TypedSpec rowsRoot = sp.body().get(sp.body().size() - 1);
-        ExecutionPlan.Sql stagedSql = sql(SqlDml.CreateTempTableAs.staged(table, q,
-                StagedRows.columns(rowsRoot.info())), state.dialect(), state.target());
+        SqlDml staged = SqlDml.CreateTempTableAs.staged(table, q, StagedRows.columns(rowsRoot.info()));
+        ExecutionPlan.Sql stagedSql = sql(staged, state.dialect(), state.target());
         String own = st.reads().ownStamp();
         if (own != null && reads(stagedSql, own)) {
             // a write is sent with no trace comment (the M3 audit's B7c)
             throw new NotImplementedException("a staged let's rows read an inline"
                     + " execute(...)'s activity comment: a write is sent with no trace comment to record");
         }
-        state.add(new ExecutionPlan.Update(stagedSql, null));
+        state.add(new ExecutionPlan.Update(stagedSql, null), staged);
         state.stage(table);
         state.let(StagedRows.boundTo(let.name(), table, rows.info(),
                 StagedRows.storeOf(sp.body(), ctx, state.runtime()), let.info()));
@@ -816,7 +819,7 @@ public final class PlanMaker {
         if (st.prepared() instanceof Prepared.StoreWrite w) {
             SqlDml dml = state.read(ProductStatements.storeWrite(query, w, state.slots(),
                     state.sites()));
-            state.add(new ExecutionPlan.Update(sql(dml, dialect, target), last ? ExecutionPlan.COUNT : null));
+            state.add(new ExecutionPlan.Update(sql(dml, dialect, target), last ? ExecutionPlan.COUNT : null), dml);
             if (last) {
                 state.add(count(query, w.write(), dialect, target, state.sites()));
             }
