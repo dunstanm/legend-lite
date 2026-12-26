@@ -163,7 +163,10 @@ class FallbackLedgerTest {
     // 6 -> 5 (2026-10-21, the independent audit of the reference checks): ImplicitInheritance#1, an association
     // mapping of an association the model has not, reached from a user's text (ReferenceIntegrityTest
     // anAssociationMappingsAssociationExists): "Can't find association 'x'" now
-    private static final int NEVER_FIRED_FLOOR = 5;
+    // 5 -> 4 (2026-12-26, the mapping compile's plan, item 1.15): ModelJoinNesting#1, a model join's hop through a
+    // property that is neither a column nor an association's end, reached from a user's text (AssociationConditionTest
+    // aHopThatLeadsToNoEndOfRowsIsRefusedByName): refused by name now, as every gap of lite's is
+    private static final int NEVER_FIRED_FLOOR = 4;
 
     @org.junit.jupiter.api.Test
     void noBareEmptyAnswerOutsideTheFunnel() throws IOException {

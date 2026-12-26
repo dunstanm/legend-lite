@@ -562,7 +562,7 @@ final class ResolvedSet implements Resolved {
         Routed routed(String top) {
             // what is kept lives as long as the model: the properties alone, and nothing where there is none
             return byProperty.isEmpty() && !ended() ? Routed.NONE
-                    : new Routed(Set.copyOf(byProperty.keySet()), gap, refusal, top,
+                    : new Routed(new HashSet<>(byProperty.keySet()), gap, refusal, top,
                             under.isEmpty() ? Set.of() : under);
         }
 

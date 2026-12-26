@@ -75,13 +75,15 @@ class ResolvedRelationTest {
     }
 
     @Test
-    @DisplayName("a line read through a Binding takes its enumeration mapping where its function is written")
-    void aBoundLinesEnumerationMappingIsRefusedWhereItsFunctionIsWritten() {
-        String model = with(MODEL, "body: Binding p::Json: DOC", "body: EnumerationMapping NOPE: Binding p::Json: DOC");
-        assertDoesNotThrow(() -> com.legend.Compiler.compileModel(model));
-        List<RuntimeException> failures = com.legend.Compiler.compileFailures(model, Edition.LITE);
-        assertEquals(1, failures.size(), failures.toString());
-        assertEquals("enum-mapped property 'body' references unknown enum mapping 'NOPE'; mapping=p::M",
-                failures.get(0).getMessage());
+    @DisplayName("a line read through a Binding is refused an enumeration mapping the mapping lacks, as any line is")
+    void aBoundLinesUnknownEnumerationMappingIsRefusedAtLoad() {
+        for (String line : List.of("body: EnumerationMapping NOPE: Binding p::Json: DOC", "body: EnumerationMapping NOPE: DOC")) {
+            String model = with(MODEL, "body: Binding p::Json: DOC", line);
+            String refusal = "enum-mapped property 'body' references unknown enum mapping 'NOPE'; mapping=p::M";
+            ModelException strict = assertThrows(ModelException.class, () -> com.legend.Compiler.compileModel(model), line);
+            assertTrue(String.valueOf(strict.getMessage()).endsWith(refusal), strict.getMessage());
+            assertEquals(List.of(strict.getMessage()), com.legend.Compiler.compileFailures(model, Edition.LITE).stream()
+                    .map(RuntimeException::getMessage).toList(), line);
+        }
     }
 }

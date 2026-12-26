@@ -40,18 +40,18 @@ one above it.
 | 633 | `claude/resolved-at-load-1798230000` | items 1.9 to 1.14, item 1.15's steps 1 to 3, the Pure half of step 4 |
 | 662 | `claude/resolved-at-load-rest-1798247679` | step 4's Relation half, step 6, step 5 in part (`db102d1c`); the rest of part 1 goes here |
 
-What it is worth so far, `main` against 633's head at item 1.13, Chromium, lite's door: the trading model 836 to 695
-ms, the projects model 719 to 632 ms. At legend-engine's door: no difference, on either host.
+What each is worth: `PLAN.md`, "Each pull request by itself". 628 and 633 are level with `main` or faster in every case.
+662 is not timed yet since it took 633's newest commits.
 
-**Nothing blocks landing but the merge flow's own conditions.** The user's word on the one-seam scoreboard
-(2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict
-ledger.
+**What landing waits on.** 628 is green and has passed its reviews: the user's go. 633 is green: 628, then a merge of
+`main` and a review of its whole diff. The user's word on the one-seam scoreboard (2026-12-26, "Yes on scoreboard
+count") covered the count 601 raised and its three totals, nothing else on a strict ledger.
 
 **The order of landing:**
 
 1. Merge `main` into 628, point the pull request at `main`, have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the
    report posted on the pull request), land it on a green CI. Push only when its CI is idle.
-2. Then 633 the same way, its timing against `main` measured first (rule 4 of the plan).
+2. Then 633 the same way. A pull request is timed by itself before its merge is asked for (rule 4 of the plan).
 3. 662 when part 1 is finished. Watch `main` after each.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
@@ -60,9 +60,6 @@ Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it:
 **What 601's five reviews taught.** A row that an expression a person wrote reads by another name has a name of its
 own (`SetNode.Row.own`), which nothing the expression binds can take. A new place that gives such a row a name uses
 it: a name fresh against what has been seen so far misses what is written into the expression later.
-
-The user was told that the recommendation is to land the first three without waiting for the rest of part 1, and has
-not objected.
 
 ## The next work: the rest of item 1.15, on 662
 
