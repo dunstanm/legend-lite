@@ -786,10 +786,11 @@ Class t::SG { gname: String[1]; gnames: String[*]; }
 Class t::S { id: Integer[1]; name: String[0..1]; names: String[*]; grp: t::SG[0..1]; }
 Class t::SN { name: String[1]; }
 Association t::Parts { whole: t::S[0..1]; parts: t::SN[*]; }
+Association t::Main { of: t::S[0..1]; main: t::SN[0..1]; }
 Class t::T { id: Integer[1]; names: String[*]; gnames: String[*]; mapped: String[*]; joined: String[1]; size: Integer[1]; }
 Class t::Low { id: Integer[1]; low: t::L[0..1]; }
 Class t::L { name: String[0..1]; }
-Class t::V { id: Integer[1]; loud: String[*]; kept: String[*]; own: String[*]; made: t::Made[1]; }
+Class t::V { id: Integer[1]; loud: String[*]; kept: String[*]; own: String[*]; made: t::Made[1]; any: Boolean[1]; alone: Boolean[1]; }
 Class t::Made { name: String[1]; }
 Class t::W { id: Integer[1]; each: String[*]; with: String[*]; if1: String[*]; lit: String[*]; parts: String[*]; there: Boolean[1]; text: String[1]; }
 ###Relational
@@ -800,6 +801,7 @@ Database t::DB
   Table G (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
   Table GN (ID INTEGER, NAME VARCHAR(20))
   Join TN (T.ID = N.ID)
+  Join TM (T.ID = N.ID and N.NAME = 'x')
   Join TG (T.G = G.ID)
   Join GG (G.ID = GN.ID)
 )
@@ -810,10 +812,11 @@ Mapping t::M
   *t::S: Relational { ~mainTable [t::DB]T id: [t::DB]T.ID, name: [t::DB]T.NAME, names: [t::DB]@TN | N.NAME, grp: [t::DB]@TG }
   *t::SN: Relational { ~mainTable [t::DB]N name: [t::DB]N.NAME }
   t::Parts: Relational { AssociationMapping ( parts: [t::DB]@TN, whole: [t::DB]@TN ) }
+  t::Main: Relational { AssociationMapping ( main: [t::DB]@TM, of: [t::DB]@TM ) }
   *t::T: Pure { ~src t::S id: $src.id, names: $src.names, gnames: $src.grp.gnames, mapped: $src.grp->map(g|$g.gnames), joined: $src.grp.gnames->joinStrings(','), size: $src.grp->map(g|$g.gnames)->size() }
   *t::Low: Pure { ~src t::S id: $src.id, low: $src }
   *t::L: Pure { ~src t::S ~filter $src.id > 1 name: $src.name }
-  *t::V: Pure { ~src t::S id: $src.id, loud: $src.names->map(n|$n->toUpper()), kept: $src.names->filter(n|$n != 'x')->map(n|$n + '!'), own: $src.names->map(n|$n + $src.id->toString()), made: ^t::Made(name = $src.id->toString()) }
+  *t::V: Pure { ~src t::S id: $src.id, loud: $src.names->map(n|$n->toUpper()), kept: $src.names->filter(n|$n != 'x')->map(n|$n + '!'), own: $src.names->map(n|$n + $src.id->toString()), made: ^t::Made(name = $src.id->toString()), any: $src.parts->isNotEmpty(), alone: $src.main->isNotEmpty() }
   *t::W: Pure { ~src t::S id: $src.id, each: $src.name->map(n|$src.names), with: $src.name->concatenate($src.names), if1: if($src.id == 1, |$src.names, |[]), lit: ['k', 'l']->concatenate($src.names), parts: $src.name->map(n|$src.parts.name), there: $src.name->map(n|$src.names)->isNotEmpty(), text: $src.name->map(n|$src.names)->joinStrings(',') }
 )
 ###Connection
@@ -855,6 +858,12 @@ t::V.all()->graphFetch(#{t::V{id,loud,kept,own}}#)->serialize(#{t::V{id,loud,kep
 [{"id":1,"loud":["X","Y"],"kept":["y!"],"own":["x1","y1"]}]
 [{"id":2,"loud":["Z"],"kept":["z!"],"own":["z2"]}]
 [{"id":3,"loud":[],"kept":[],"own":[]}]
+@@q S whether_objects_are_there t::RT
+t::V.all()->graphFetch(#{t::V{id,any,alone}}#)->serialize(#{t::V{id,any,alone}}#)
+@@a
+[{"id":1,"any":true,"alone":true}]
+[{"id":2,"any":true,"alone":false}]
+[{"id":3,"any":false,"alone":false}]
 @@q S an_object_its_line_builds t::RT
 t::V.all()->graphFetch(#{t::V{id,made{name}}}#)->serialize(#{t::V{id,made{name}}}#)
 @@a

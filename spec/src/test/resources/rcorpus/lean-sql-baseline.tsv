@@ -336,7 +336,7 @@ corpus	H2	meta::relational::functions::sqlQueryToString::default	0	0	0	0	0	1
 corpus	H2	meta::relational::functions::sqlQueryToString::tests	0	0	0	0	0	15
 corpus	H2	meta::relational::functions::toPostgresModel::tests	0	0	0	0	0	22
 corpus	H2	meta::relational::graphFetch::domain::tests	0	0	0	0	0	1
-corpus	H2	meta::relational::graphFetch::tests::chain	0	0	0	0	0	1
+corpus	H2	meta::relational::graphFetch::tests::chain	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::classMappingFilterWithInnerJoin	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::crossDatabase	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::embedded	0	0	0	0	0	0
