@@ -822,8 +822,8 @@ final class Typer {
                     ExprType.one(Type.Primitive.STRICT_TIME));
             case CLatestDate ignored -> new TypedCLatestDate(ExprType.one(Type.Primitive.LATEST_DATE));
             case TypeAnnotation ta -> typeRef(ta);
-            case Variable v when env.view(v.name()) != null -> viewed(
-                    java.util.Objects.requireNonNull(env.view(v.name())).row(), env);
+            case Variable v when env.view(v.name()) instanceof com.legend.model.SetNode.View view && view.whole() ->
+                    SetTyper.direct(this, view.row(), env);
             case Variable v -> new TypedVariable(v.name(), env.lookup(v.name()).orElseThrow(
                     () -> new TypeInferenceException(env.exprAlias(v.name()).isPresent()
                             // a PARKED deferred binding (bind-once): usable
@@ -1055,9 +1055,15 @@ final class Typer {
         ExprType rt = !af.parameters().isEmpty() && af.parameters().get(0) instanceof Variable rv
                 ? env.lookup(rv.name()).orElse(null) : null;
         if (rt != null) {
-            Property.Derived d = ownedByVariable(af.function(), rt, af.parameters().size());
-            if (d != null && rt.multiplicity() instanceof Multiplicity.Bounded rb) {
-                String simple = d.name();
+            String rcls = rt.type() instanceof Type.ClassType ct ? ct.fqn()
+                    : rt.type() instanceof Type.GenericType g ? g.rawFqn() : null;
+            // the call may already carry an import-resolved FQN (meta::pure::tds::join):
+            // the property is looked up by its simple name
+            int sep = af.function().lastIndexOf("::");
+            String simple = sep < 0 ? af.function() : af.function().substring(sep + 2);
+            Property.Derived d = rcls == null ? null
+                    : qualifiedProperty(rcls, simple, af.parameters().size() - 1).orElse(null);
+            if (d != null && rt.multiplicity() instanceof Multiplicity.Bounded rb && !rb.isMany()) {
                 java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
                 if (rb.lower() != 1) {
                     qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
@@ -1711,20 +1717,15 @@ final class Typer {
 
     /** A collection literal {@code [a,b,c]}: element type = common supertype; multiplicity = exact count. */
     private TypedSpec collection(PureCollection coll, Env env) {
-        return java.util.Objects.requireNonNull(collectionOf(coll.values().size(),
-                i -> synth(TdsNullForms.listElement(coll.values().get(i)), env)), "collection");
+        return collectionOf(coll.values().size(),
+                i -> synth(TdsNullForms.listElement(coll.values().get(i)), env));
     }
 
-    /** The collection of {@code size} values written in a list, each typed in turn by {@code value}; null where
-     *  one has no typing. */
-    @com.legend.base.Nullable TypedSpec collectionOf(int size,
-            java.util.function.IntFunction<@com.legend.base.Nullable TypedSpec> value) {
+    /** The collection of {@code size} values written in a list, each typed in turn by {@code value}. */
+    TypedSpec collectionOf(int size, java.util.function.IntFunction<TypedSpec> value) {
         List<TypedSpec> elements = new ArrayList<>(size);
         for (int at = 0; at < size; at++) {
             TypedSpec e = value.apply(at);
-            if (e == null) {
-                return null;
-            }
             // A literal of MORE than one value takes each element exactly [1] -- legend-engine
             // (ValueSpecificationBuilder.visit(Collection)) and legend-pure (InstanceValueValidator)
             // both refuse otherwise, before any overload is matched. So `$x.n * 1.1` over a nullable
@@ -1963,7 +1964,7 @@ final class Typer {
         com.legend.model.SetNode.View view = com.legend.model.SetNode.View.of(ap.receiver(), env::view);
         com.legend.model.SetNode setRead = view == null ? null : view.reads().get(ap.property());
         if (setRead != null) {
-            return viewed(setRead, env);
+            return SetTyper.direct(this, setRead, env);
         }
         TypedSpec colsMeta = ColumnsMetaFold.read(this, ap, env);
         if (colsMeta != null) {
@@ -2312,73 +2313,35 @@ final class Typer {
                 new ExprType(col.type(), compose(row.info().multiplicity(), col.multiplicity())));
     }
 
-    /**
-     * {@code $row.column} for a variable {@code row} that names one row of {@code rowT}, trusted to hold exactly one
-     * value where {@code one}: the typing the general read and the call of {@code trustOne} reach for it, for code
-     * whose writer knows it wrote that read and nothing more (a set's record). Null where the row declares no column
-     * of that name or is late bound: such a read is the general read's to decide.
-     */
-    @com.legend.base.Nullable TypedSpec declaredColumn(String row, Type.RelationType rowT, String column, boolean one) {
-        Type.Column declared = rowT.isLateBound() ? null : rowT.column(column);
-        if (declared == null) {
-            return null;
-        }
-        ExprType oneRow = new ExprType(rowT, com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
-        TypedSpec read = new TypedPropertyAccess(new TypedVariable(row, oneRow), declared.name(),
-                new ExprType(declared.type(), compose(oneRow.multiplicity(), declared.multiplicity())));
-        if (!one) {
-            return read;
-        }
-        return trusted(read);
-    }
-
-    /** A node a view reads, typed where it is read. */
-    private TypedSpec viewed(com.legend.model.SetNode node, Env env) {
-        TypedSpec typed = SetTyper.direct(this, node, env);
-        if (typed == null) {
-            throw new IllegalStateException("no rule types a node a set's view reads");
-        }
-        return typed;
-    }
-
     /** The refusal of a read of {@code property} from a value of {@code type}, which holds no member. */
     static TypeInferenceException noMember(String property, Type type) {
         return new TypeInferenceException("cannot access '" + property + "' on " + type.typeName());
     }
 
-    /** {@code source.name} for {@code source}, typed already, that holds rows which declare a column {@code name}:
-     *  the read the general typing reaches for it. Null for any other source or name: the general read's to decide. */
-    @com.legend.base.Nullable TypedSpec columnOf(TypedSpec source, String name) {
-        if (!(source.info().type() instanceof Type.RelationType rowT) || rowT.isLateBound()) {
-            return null;
+    /** The column {@code name} of {@code source}, a row, or of every row of {@code source}, a relation. */
+    TypedSpec columnOf(TypedSpec source, String name) {
+        Type type = source.info().type();
+        if (type instanceof Type.RelationType row) {
+            return rowColumn(source, row, name);
         }
-        Type.Column declared = rowT.column(name);
-        return declared == null ? null : new TypedPropertyAccess(source, declared.name(),
-                new ExprType(declared.type(), compose(source.info().multiplicity(), declared.multiplicity())));
-    }
-
-    /** {@code source.name} for {@code source}, typed already, that is a relation's value and no row: the column of
-     *  every row, as the general read reaches it. Null where the general read answers by another rule. */
-    @com.legend.base.Nullable TypedSpec relationColumnOf(TypedSpec source, String name) {
-        if (!(source.info().type() instanceof Type.GenericType g)
-                || !(Type.relationSchema(g) instanceof Type.RelationType rel) || TdsSurfaceReads.answers(name)
-                || ctx.findProperty(g.rawFqn(), name).isPresent()) {
-            return null;
+        Type.RelationType rows = Type.relationSchema(type);
+        if (rows == null) {
+            throw noMember(name, type);
         }
-        Type.Column column = relationColumn(rel, name);
+        Type.Column column = relationColumn(rows, name);
         return new TypedPropertyAccess(source, column.name(), new ExprType(column.type(),
                 compose(source.info().multiplicity(), Multiplicity.Bounded.ZERO_MANY)));
     }
 
-    /** {@code value} trusted to hold exactly one value: the call of {@code trustOne} over it, as the general typing
-     *  of that call makes it. Null where the model does not hold the one function of that name. */
-    @com.legend.base.Nullable TypedSpec trusted(TypedSpec value) {
-        List<com.legend.compiler.element.TypedFunction> trusts = ctx.findFunction(com.legend.builtin.Pure.Lite.TRUST_ONE);
-        if (trusts.size() != 1) {
-            return null;
+    /** {@code value} trusted to hold exactly one value: the call of {@code trustOne} over it. */
+    TypedSpec trusted(TypedSpec value) {
+        for (com.legend.compiler.element.TypedFunction trust : ctx.findFunction(com.legend.builtin.Pure.Lite.TRUST_ONE)) {
+            if (trust.isNative()) {
+                return CallNodes.mint(ctx.implementations(), trust, List.of(value),
+                        new ExprType(value.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+            }
         }
-        return CallNodes.mint(ctx.implementations(), trusts.get(0), List.of(value),
-                new ExprType(value.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+        throw new IllegalStateException("the platform declares no '" + com.legend.builtin.Pure.Lite.TRUST_ONE + "'");
     }
 
     /** A value as its property declares it, {@code typeAsDeclared} or {@code castAsDeclared} ({@code function})
@@ -2409,32 +2372,24 @@ final class Typer {
     }
 
     /** {@link Overloads#typeLambdaNode}. */
-    @com.legend.base.Nullable TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lambda, Type functionParamType,
-            Bindings b, Env env) {
+    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lambda, Type functionParamType, Bindings b, Env env) {
         return overloads.typeLambdaNode(lambda, functionParamType, b, env);
     }
 
     /** {@link Overloads#checkDeferredNodes}. */
-    @com.legend.base.Nullable Application checkDeferredNodes(String function, List<String> referents,
+    Application checkDeferredNodes(String function, List<String> referents,
             List<com.legend.model.SetNode> parameters, Env env) {
         return overloads.checkDeferredNodes(function, referents, parameters, env);
     }
 
-    /** {@link Overloads#applied(String, Application, Env)}. */
-    @com.legend.base.Nullable TypedSpec applied(String function, Application a, Env env) {
-        return overloads.applied(function, a, env);
+    /** {@link Overloads#applied(Application, Env)}. */
+    TypedSpec applied(Application a, Env env) {
+        return overloads.applied(a, env);
     }
 
-    /** The qualified property named as {@code function} is that a variable holding {@code held} owns, where the
-     *  variable is the receiver of a call of {@code function} with {@code arguments} arguments: its body is what
-     *  the call runs. Null where it owns none. */
-    Property.@com.legend.base.Nullable Derived ownedByVariable(String function, ExprType held, int arguments) {
-        String rcls = held.type() instanceof Type.ClassType ct ? ct.fqn()
-                : held.type() instanceof Type.GenericType g ? g.rawFqn() : null;
-        int sep = function.lastIndexOf("::");
-        String simple = sep < 0 ? function : function.substring(sep + 2);
-        Property.Derived d = rcls == null ? null : qualifiedProperty(rcls, simple, arguments - 1).orElse(null);
-        return d != null && held.multiplicity() instanceof Multiplicity.Bounded rb && !rb.isMany() ? d : null;
+    /** {@link AlphaRename#apartFrom}. */
+    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
+        return overloads.apartFrom(around, written);
     }
 
     /** The functions a call that names {@code function} may mean. */
@@ -2442,30 +2397,9 @@ final class Typer {
         return overloads.candidatesOf(function, referents);
     }
 
-    /** Whether a call that names {@code function} is typed by the generic rule alone where it passes values only:
-     *  it names none of the names the typing of a call reads before that rule, whatever it is given.
-     *  {@code function} names no form. */
-    boolean genericName(String function, List<String> referents) {
-        for (com.legend.builtin.NativeFn.TyperForm form : com.legend.builtin.NativeFn.TyperForm.values()) {
-            if (form.matches(function)) {
-                return false;
-            }
-        }
-        return !com.legend.builtin.TdsLegacy.names(function, referents)
-                && !function.endsWith("toMultiplicity")
-                && !com.legend.compiler.ResolvedNames.names(function, referents,
-                        com.legend.compiler.element.type.PlatformTypes.INSTANCE_OF);
-    }
-
     /** The generic check of a call of {@code function} over arguments typed already ({@link Overloads}). */
     Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
         return overloads.checkGenericTyped(function, referents, args);
-    }
-
-    /** {@link Overloads#applyGenericTyped}. */
-    @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
-            List<TypedSpec> args, Env env) {
-        return overloads.applyGenericTyped(function, referents, args, env);
     }
 
     /** The typing a set's node stands typed with ({@link #withPretypedNodes}); null for a node typed here. */
@@ -2535,20 +2469,13 @@ final class Typer {
                             ctx.findProperty(elCls, ev.value()).orElseThrow().multiplicity());
             return new TypedPropertyAccess(elRef, ev.value(), pt);
         }
-        TypedSpec value = enumValue(ev.fullPath(), ev.value());
-        if (value == null) {
-            throw new TypeInferenceException("unknown enumeration '" + ev.fullPath() + "'");
-        }
-        return value;
+        return enumValue(ev.fullPath(), ev.value());
     }
 
-    /** The value {@code value} of the enumeration {@code fullPath}; null where the model holds no enumeration of
-     *  that name. */
-    @com.legend.base.Nullable TypedSpec enumValue(String fullPath, String value) {
-        var en = ctx.findEnum(fullPath).orElse(null);
-        if (en == null) {
-            return null;
-        }
+    /** The value {@code value} of the enumeration {@code fullPath}. */
+    TypedSpec enumValue(String fullPath, String value) {
+        var en = ctx.findEnum(fullPath).orElseThrow(() -> new TypeInferenceException(
+                "unknown enumeration '" + fullPath + "'"));
         if (!en.values().contains(value)) {
             throw new TypeInferenceException("enumeration " + fullPath
                     + " has no value '" + value + "'");

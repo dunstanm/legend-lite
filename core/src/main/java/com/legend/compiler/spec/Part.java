@@ -16,15 +16,15 @@ final class Part {
     private Part() {
     }
 
-    /** A part that is a value, typed; null where its holder has no typing of it. */
+    /** A part that is a value, typed. */
     interface Value {
-        @Nullable TypedSpec typed();
+        TypedSpec typed();
     }
 
     /** A part that is a function written in place, typed against the function type {@code against} with what
-     *  {@code b} has solved; null where its holder has no typing of it. */
+     *  {@code b} has solved. */
     interface Function {
-        @Nullable TypedSpec typed(Type against, Bindings b);
+        TypedSpec typed(Type against, Bindings b);
     }
 
     /** One column of a column specification: its name, the function that maps a row to its value and, of an

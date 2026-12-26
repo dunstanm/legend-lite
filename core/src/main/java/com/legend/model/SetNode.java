@@ -274,12 +274,13 @@ public sealed interface SetNode {
     }
 
     /**
-     * A variable of an expression a person wrote that stands for a set's row: {@code row}, what it is; {@code reads},
-     * what a property of the set's instance is read as, by the property's name (a property with no entry is the
-     * row's own, under its name); {@code through}, the instance a property leads to where a row beside this one
-     * holds it (a join's slot), as its own view.
+     * A variable of an expression a person wrote that stands for a set's row: {@code row}, the row; {@code whole},
+     * whether the variable itself is the row, or an instance of which the row holds the properties alone;
+     * {@code reads}, what a property of the set's instance is read as, by the property's name (a property with no
+     * entry is the row's own, under its name); {@code through}, the instance a property leads to where a row beside
+     * this one holds it (a join's slot), as its own view.
      */
-    record View(SetNode row, java.util.Map<String, SetNode> reads, java.util.Map<String, View> through) {
+    record View(SetNode row, boolean whole, java.util.Map<String, SetNode> reads, java.util.Map<String, View> through) {
         public View {
             Objects.requireNonNull(row, "row");
             reads = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(reads));
@@ -288,7 +289,7 @@ public sealed interface SetNode {
 
         /** A row whose every property is its own, under its name. */
         public View(SetNode row) {
-            this(row, java.util.Map.of(), java.util.Map.of());
+            this(row, true, java.util.Map.of(), java.util.Map.of());
         }
 
         /** The view {@code receiver} stands for among {@code views}, by name: a variable's own, or the one a

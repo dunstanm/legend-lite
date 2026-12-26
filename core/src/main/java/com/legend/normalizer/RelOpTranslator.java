@@ -46,8 +46,8 @@ final class RelOpTranslator {
 
         boolean hasSlots();
 
-        /** Alias of the hoisted join step for {@code chain}; loud if absent. */
-        @com.legend.base.Nullable String slotFor(List<JoinChainElement> chain);
+        /** Alias of the hoisted join step for {@code chain}, written from {@code db}; loud if absent. */
+        @com.legend.base.Nullable String slotFor(@com.legend.base.Nullable String db, List<JoinChainElement> chain);
 
         @com.legend.base.Nullable String targetTable(@com.legend.base.Nullable String alias);
 
@@ -79,7 +79,8 @@ final class RelOpTranslator {
                 @Override public boolean hasSlots() {
                     return false;
                 }
-                @Override public String slotFor(List<JoinChainElement> chain) {
+                @Override public String slotFor(@com.legend.base.Nullable String db,
+                        List<JoinChainElement> chain) {
                     throw new IllegalStateException("no pipeline slots in this context");
                 }
                 @Override public @com.legend.base.Nullable String targetTable(
@@ -728,7 +729,7 @@ final class RelOpTranslator {
             throw gap("a join navigation that reads no column at its end (" + chainText(jn.chain())
                     + ") is not supported by this platform yet as a value");
         }
-        String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.chain()),
+        String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.databaseName(), jn.chain()),
                 "no pipeline slot for join chain");
         SetNode subRow = new SetNode.Read(rowBindOrNull, alias);
         String terminalTable = pipeline.targetTable(alias);

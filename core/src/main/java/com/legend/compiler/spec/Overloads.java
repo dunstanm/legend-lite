@@ -127,24 +127,29 @@ final class Overloads {
         // yet, so the call keeps its signature typing (the engine types
         // a closure body by signatures too; it pastes nothing)
         if (requiresNormalization(a.chosen()) && storedLambdas.isEmpty()) {
-            // a function's body typed into the call: a body the query reaches, for the comparison setting (the edition
-            // program's step 2b, 2026-11-26; until then never read, B3 step 5)
             // (a lambda the caller wrote into the call stays the caller's code inside the body: Typer.callerLambdas)
             af.parameters().forEach(t::writtenHere);
-            // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
-            // the body's edition is taken up)
-            boolean anotherEdition = t.ofAnotherEdition(a.chosen());
-            TypedSpec inlined = t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(t.whoseBody(a.chosen())
-                    == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
-                    a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
-            // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
-            return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
+            return expanded(a, af.parameters(), env);
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
             return shadow;
         }
         return applied(a.chosen(), a.args(), a.out(), af.pos(), env);
+    }
+
+    /** The body of the function {@code a} applies, typed into its call ({@link #inlineNormalized}). */
+    private TypedSpec expanded(Application a, @com.legend.base.Nullable List<ValueSpecification> written, Env env) {
+        // a function's body typed into the call: a body the query reaches, for the comparison setting (the edition
+        // program's step 2b, 2026-11-26; until then never read, B3 step 5)
+        // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
+        // the body's edition is taken up)
+        boolean anotherEdition = t.ofAnotherEdition(a.chosen());
+        TypedSpec inlined = t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(t.whoseBody(a.chosen())
+                == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
+                a.chosen().qualifiedName(), () -> inlineNormalized(written, a, env, anotherEdition)));
+        // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
+        return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
     }
 
     /** Leg 6a — the receiver's OWN qualified property SHADOWS an
@@ -162,28 +167,7 @@ final class Overloads {
      * shadow target is a user function, so no re-shadowing recursion). */
     private @com.legend.base.Nullable TypedSpec derivedShadow(AppliedFunction af,
             Application a, Env env) {
-        Property.Derived d = shadowing(af.function(), a);
-        if (d == null) {
-            return null;
-        }
-        TypedSpec recv = a.args().get(0);
-        String simple = d.name();
-        java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
-        if (!(recv.info().multiplicity() instanceof Multiplicity.Bounded rb1
-                && rb1.lower() == 1)) {
-            // the same [0..1]-runs-like-[1] conformance spelling as the
-            // main derived route (ledger cluster 48)
-            qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
-                    List.of(qargs.get(0))));
-        }
-        com.legend.builtin.DecisionProbe.lifted(af.propertyCall() ? "qp-owned:dot" : "qp-owned:call", simple, d.bodyFunctionFqn(), ctx.findFunction(d.bodyFunctionFqn()).size());
-        return applyGeneric(Calls.exact(d.bodyFunctionFqn(), qargs), env);
-    }
-
-    /** The qualified property of the receiver's class that stands before the native {@code a} chose for a call of
-     *  {@code function} ({@link #derivedShadow}); null where none does. */
-    private Property.@com.legend.base.Nullable Derived shadowing(String function, Application a) {
-        if (a.args().isEmpty() || !a.chosen().isNative()
+        if (af.parameters().isEmpty() || !a.chosen().isNative()
                 || a.chosen().parameters().isEmpty()
                 || !com.legend.compiler.element.type.PlatformTypes.isAny(
                         a.chosen().parameters().get(0).type())) {
@@ -201,10 +185,23 @@ final class Overloads {
         // native (`->meta::pure::functions::string::toString()`, the PCT
         // printer's form) names the same call and real pure routes the
         // receiver's own toString() all the same (testPairToString, batch 152)
-        int cut = function.lastIndexOf("::");
-        String simple = cut < 0 ? function : function.substring(cut + 2);
-        return ctx.findProperty(classFqn, simple).orElse(null) instanceof Property.Derived d
-                && d.parameters().size() == a.args().size() - 1 ? d : null;
+        int cut = af.function().lastIndexOf("::");
+        String simple = cut < 0 ? af.function() : af.function().substring(cut + 2);
+        if (!(ctx.findProperty(classFqn, simple).orElse(null)
+                        instanceof Property.Derived d)
+                || d.parameters().size() != af.parameters().size() - 1) {
+            return null;
+        }
+        java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
+        if (!(recv.info().multiplicity() instanceof Multiplicity.Bounded rb1
+                && rb1.lower() == 1)) {
+            // the same [0..1]-runs-like-[1] conformance spelling as the
+            // main derived route (ledger cluster 48)
+            qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
+                    List.of(qargs.get(0))));
+        }
+        com.legend.builtin.DecisionProbe.lifted(af.propertyCall() ? "qp-owned:dot" : "qp-owned:call", simple, d.bodyFunctionFqn(), ctx.findFunction(d.bodyFunctionFqn()).size());
+        return applyGeneric(Calls.exact(d.bodyFunctionFqn(), qargs), env);
     }
 
     /** Phase 1c (One-Platform Plan): {@code executeInDb} with a LITERAL
@@ -354,7 +351,10 @@ final class Overloads {
     private static final int MAX_NESTED_EXPANSIONS = 16;
 
 
-    private TypedSpec inlineNormalized(AppliedFunction af, Application a, Env env, boolean anotherEdition) {
+    /** {@code written}: the call's arguments as they were written; null for a set's call, whose arguments its body
+     *  reads as they are typed. */
+    private TypedSpec inlineNormalized(@com.legend.base.Nullable List<ValueSpecification> written, Application a, Env env,
+            boolean anotherEdition) {
         TypedFunction chosen = a.chosen();
         com.legend.model.FunctionId key = chosen.id();
         if (java.util.Collections.frequency(normalizing, key) >= MAX_NESTED_EXPANSIONS) {
@@ -386,8 +386,8 @@ final class Overloads {
         }
         java.util.Map<String, ValueSpecification> subst = new java.util.LinkedHashMap<>();
         java.util.IdentityHashMap<ValueSpecification, TypedSpec> typedArgs = new java.util.IdentityHashMap<>();
-        for (int i = 0; i < chosen.parameters().size(); i++) {
-            ValueSpecification arg = af.parameters().get(i);
+        for (int i = 0; written != null && i < chosen.parameters().size(); i++) {
+            ValueSpecification arg = written.get(i);
             TypedSpec typedArg = a.args().get(i);
             subst.put(chosen.parameters().get(i).name(), arg);
             if (!(arg instanceof LambdaFunction) && Type.schemaView(typedArg.info().type()) != null) {
@@ -413,9 +413,10 @@ final class Overloads {
         ValueSpecification own = alpha.apply(readTwice.isEmpty() ? folded.body().get(0) : folded);
         boolean generic = RelationGenerics.of(chosen);
         ColumnHygiene.Renamed hygienic = generic
-                ? columns.apply(own, chosen.returnType(), takenColumns(af, a))
+                ? columns.apply(own, chosen.returnType(), takenColumns(written == null ? List.of() : written, a))
                 : new ColumnHygiene.Renamed(own, java.util.Map.of());
-        ValueSpecification body = SourceSubst.substitute(hygienic.body(), subst);
+        ValueSpecification body = written == null ? standing(chosen, hygienic.body(), a.args(), typedArgs)
+                : SourceSubst.substitute(hygienic.body(), subst);
         normalizing.push(key);
         try {
             TypedSpec typed = t.withPretyped(typedArgs, () -> readTwice.isEmpty()
@@ -434,6 +435,21 @@ final class Overloads {
         } finally {
             normalizing.pop();
         }
+    }
+
+    /** {@code body}, {@code chosen}'s, whose parameters are variables of its own, each of them put in {@code typed}
+     *  with the argument it stands for. */
+    private ValueSpecification standing(TypedFunction chosen, ValueSpecification body, List<TypedSpec> args,
+            java.util.Map<ValueSpecification, TypedSpec> typed) {
+        AlphaRename.Apart own = alpha.apart(chosen.parameters().stream()
+                .map(com.legend.compiler.element.TypedParameter::name).toList(), body);
+        for (int i = 0; i < args.size(); i++) {
+            com.legend.protocol.spec.Variable read = own.parameters().get(i);
+            if (read != null) {
+                typed.put(read, args.get(i));
+            }
+        }
+        return own.body();
     }
 
     /** Whether every function {@code call} may be, of its arity, declares a table as its answer: a let of its value is a
@@ -502,7 +518,7 @@ final class Overloads {
     }
 
     /** Every column name a call's tables have and its arguments name: what an expansion's fresh names avoid. */
-    private static java.util.Set<String> takenColumns(AppliedFunction af, Application a) {
+    private static java.util.Set<String> takenColumns(List<ValueSpecification> written, Application a) {
         java.util.Set<String> taken = new java.util.HashSet<>();
         for (TypedSpec arg : a.args()) {
             Type.RelationType r = Type.schemaView(arg.info().type());
@@ -510,7 +526,7 @@ final class Overloads {
                 r.columns().forEach(c -> taken.add(c.name()));
             }
         }
-        af.parameters().forEach(p -> columnNamesIn(p, taken));
+        written.forEach(p -> columnNamesIn(p, taken));
         return taken;
     }
 
@@ -595,13 +611,9 @@ final class Overloads {
     /** A helper CALL returning a function value over the schema-erasing TDS
      * nominals — what {@link #rawSchemaErasedExpansion} expands. */
     boolean functionValuedHelperCall(AppliedFunction call) {
-        return functionValuedHelper(functionCandidates(call), call.parameters().size());
-    }
-
-    /** {@link #functionValuedHelperCall} of a call of {@code arity} arguments to one of {@code candidates}. */
-    static boolean functionValuedHelper(List<TypedFunction> candidates, int arity) {
         // (a loop: asked of every argument that is a call, of every call the typer types)
-        for (TypedFunction c : candidates) {
+        int arity = call.parameters().size();
+        for (TypedFunction c : functionCandidates(call)) {
             if (c.parameters().size() == arity) {
                 Type.FunctionType ft = asFunctionType(c.returnType());
                 if (ft != null && isSchemaErased(ft)) {
@@ -673,6 +685,11 @@ final class Overloads {
 
     AlphaRename.Apart renameApart(List<String> parameters, ValueSpecification body) {
         return alpha.apart(parameters, body);
+    }
+
+    /** {@link AlphaRename#apartFrom}. */
+    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
+        return alpha.apartFrom(around, written);
     }
 
     /** The generic application rule without emitting a node — the CHECK
@@ -773,71 +790,22 @@ final class Overloads {
                 refineParseDate(r.chosen(), typedArgs, refineDecimalCarrier(r.chosen(), r.output()))));
     }
 
-    /**
-     * The call of the function {@code function} names over {@code args}, typed already, none a function written in
-     * place: what {@link #applyGeneric} makes of the same call written as Pure, where that is a native's call and
-     * nothing more, refused as that call is where no overload takes the arguments. Null where it is anything else
-     * (the function's body is typed into its call, the call is re-written before it is typed): the call's Pure is
-     * typed then.
-     */
-    @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
-            List<TypedSpec> args, Env env) {
-        return applied(function, checkGenericTyped(function, referents, args), env);
+    /** The value of a function a set's nodes call, applied as {@code a}: what {@link #applyGeneric} makes of the same
+     *  call written as Pure. */
+    TypedSpec applied(Application a, Env env) {
+        return requiresNormalization(a.chosen()) && storedLambdas.isEmpty() ? expanded(a, null, env)
+                : applied(a.chosen(), a.args(), a.out(), null, env);
     }
 
-    /** The call of {@code function} that {@code a} applies, where it is its function's call and nothing more
-     *  ({@link #applyGenericTyped}); else null. */
-    @com.legend.base.Nullable TypedSpec applied(String function, Application a, Env env) {
-        TypedFunction chosen = a.chosen();
-        if (com.legend.compiler.element.type.PlatformTypes.FORMAT.equals(chosen.qualifiedName())
-                || requiresNormalization(chosen) && storedLambdas.isEmpty() || shadowing(function, a) != null) {
-            return null;
-        }
-        return applied(chosen, a.args(), a.out(), null, env);
-    }
-
-    /**
-     * {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). Null where a node
-     * has no rule yet: the call's Pure is typed then.
-     */
-    @com.legend.base.Nullable Application checkDeferredNodes(String function, List<String> referents,
-            List<com.legend.model.SetNode> raw, Env env) {
+    /** {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). */
+    Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
+            Env env) {
         List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
         for (com.legend.model.SetNode node : raw) {
             slots.add(slotOf(node, env));
         }
-        try {
-            return checkSlots(function, false, candidatesOf(function, referents), slots,
-                    i -> ruled(SetTyper.direct(t, raw.get(i), env)),
-                    (chosen, typed, out) -> {
-                        // an execute's output is refined from the call's Pure
-                        if (com.legend.model.FunctionId.of(
-                                Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
-                                .equals(chosen.id())) {
-                            throw new NoRule();
-                        }
-                        return out;
-                    });
-        } catch (NoRule none) {
-            return null;
-        }
-    }
-
-    /** A part of a call over a set's nodes that has no rule yet. */
-    private static final class NoRule extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        NoRule() {
-            super(null, null, false, false);
-        }
-    }
-
-    /** {@code typed}, which a part of a call was typed as; a part with no rule yet is not typed. */
-    private static TypedSpec ruled(@com.legend.base.Nullable TypedSpec typed) {
-        if (typed == null) {
-            throw new NoRule();
-        }
-        return typed;
+        return checkSlots(function, false, candidatesOf(function, referents), slots,
+                i -> SetTyper.direct(t, raw.get(i), env), (chosen, typed, out) -> out);
     }
 
     /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
@@ -850,21 +818,19 @@ final class Overloads {
     }
 
     /** {@code node}, an argument of a call over a set's nodes, as the argument typed after its call's overload is
-     *  chosen that it is; null for a value. A set's function states no parameter type, so types alone by no rule. */
+     *  chosen that it is; null for a value. */
     private Part.@com.legend.base.Nullable Slot slotOf(com.legend.model.SetNode node, Env env) {
         if (!deferredNode(node)) {
             return null;
         }
         return switch (node) {
             case com.legend.model.SetNode.Lambda lambda -> new Part.Lambda(lambda.parameters().size(),
-                    lambda.parameters().isEmpty(), () -> {
-                        throw new NoRule();
-                    }, (against, b) -> typeLambdaNode(lambda, against, b, env));
-            case com.legend.model.SetNode.Col one -> new Part.Columns(nodeColumns(List.of(one), env), false, () -> {
-                throw new NoRule();
-            });
+                    lambda.parameters().isEmpty(), () -> SetTyper.direct(t, lambda, env),
+                    (against, b) -> typeLambdaNode(lambda, against, b, env));
+            case com.legend.model.SetNode.Col one -> new Part.Columns(nodeColumns(List.of(one), env), false,
+                    () -> SetTyper.direct(t, one, env));
             case com.legend.model.SetNode.Cols list -> new Part.Columns(nodeColumns(list.colSpecs(), env), true,
-                    () -> ruled(SetTyper.direct(t, list, env)));
+                    () -> SetTyper.direct(t, list, env));
             default -> throw new IllegalStateException(
                     "an argument typed after its overload of no known kind: " + node.getClass().getSimpleName());
         };
@@ -884,16 +850,15 @@ final class Overloads {
     }
 
     /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
-     *  typed against the function type its parameter declares. Null where a node of its body has no rule yet. */
-    @com.legend.base.Nullable TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType,
-            Bindings b, Env env) {
+     *  typed against the function type its parameter declares. */
+    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType, Bindings b, Env env) {
         Type.FunctionType ftype = extractFunctionType(functionParamType);
         if (ftype.params().size() != lam.parameters().size()) {
             throw new TypeInferenceException("lambda has " + lam.parameters().size()
                     + " parameter(s) but the function type expects " + ftype.params().size());
         }
         if (lam.body().size() != 1) {
-            return null;
+            throw new IllegalStateException("a function of a set states " + lam.body().size() + " expressions, not one");
         }
         Env lambdaScope = env;
         List<String> names = new ArrayList<>();
@@ -905,8 +870,8 @@ final class Overloads {
             scopeParams.add(parameter);
             lambdaScope = lambdaScope.with(name, new ExprType(parameter.type(), parameter.multiplicity()));
         }
-        TypedSpec body = SetTyper.direct(t, lam.body().get(0), lambdaScope);
-        return body == null ? null : closeLambda(ftype, names, scopeParams, new ArrayList<>(), body, b);
+        return closeLambda(ftype, names, scopeParams, new ArrayList<>(),
+                SetTyper.direct(t, lam.body().get(0), lambdaScope), b);
     }
 
     /** Parameter {@code i} of a function typed against {@code ftype}, as {@code b} has solved it. */
@@ -1149,7 +1114,7 @@ final class Overloads {
                     binds = false;
                 }
                 case Part.Lambda lambda -> {
-                    typed[i] = ruled(lambda.against().typed(pt, b));
+                    typed[i] = lambda.against().typed(pt, b);
                     binds = false;
                 }
                 // a list of them against a variable or Any (upstream's size(Any[*]) over lambdas): the values
@@ -1163,7 +1128,7 @@ final class Overloads {
                 case Part.Lambdas lambdas -> {
                     List<TypedSpec> els = new ArrayList<>(lambdas.each().size());
                     for (Part.Lambda lambda : lambdas.each()) {
-                        els.add(ruled(lambda.against().typed(pt, b)));
+                        els.add(lambda.against().typed(pt, b));
                     }
                     typed[i] = els.size() == 1 ? els.get(0)
                             : new TypedCollection(els, new ExprType(
@@ -1177,7 +1142,7 @@ final class Overloads {
                         com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY) ->
                         typed[i] = none.plain().get();
                 case Part.Columns columns -> {
-                    typed[i] = ruled(colSpecOf(columns.columns(), columns.array(), pt, b));
+                    typed[i] = colSpecOf(columns.columns(), columns.array(), pt, b);
                     binds = false;
                 }
             }
@@ -1580,7 +1545,7 @@ final class Overloads {
      * is the one place unification <em>drives the lambda typer</em> &mdash; the
      * output schema stays signature-computed ({@code Relation<Z>}, {@code T+Z}).
      */
-    @com.legend.base.Nullable TypedSpec colSpecOf(List<Part.Column> specs, boolean array, Type formal, Bindings b) {
+    private TypedSpec colSpecOf(List<Part.Column> specs, boolean array, Type formal, Bindings b) {
         if (!(formal instanceof Type.GenericType g) || g.arguments().size() < 2) {
             throw new TypeInferenceException("expected a mapped column-spec parameter, got "
                     + formal.typeName());
@@ -1605,9 +1570,7 @@ final class Overloads {
             if (!seen.add(cs.name())) {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
-            if (!(first.typed(f, b) instanceof TypedLambda lam)) {
-                return null;
-            }
+            TypedLambda lam = (TypedLambda) first.typed(f, b);
             Type.Param result = lam.functionType().result();
             cols.add(new TypedFuncCol(cs.name(), lam));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));
@@ -1647,8 +1610,7 @@ final class Overloads {
      * aggregate's value type is its own (engine compiles each colspec independently).
      * {@code R} binds in the parent for the enclosing {@code Z+R}/{@code T+R} output.
      */
-    private @com.legend.base.Nullable TypedSpec aggColSpecOf(List<Part.Column> specs, boolean array,
-            Type.GenericType g, Bindings b) {
+    private TypedSpec aggColSpecOf(List<Part.Column> specs, boolean array, Type.GenericType g, Bindings b) {
         if (g.arguments().size() != 3) {
             throw new TypeInferenceException("an aggregate column-spec parameter needs <map, reduce, R>, got "
                     + g.typeName());
@@ -1669,10 +1631,8 @@ final class Overloads {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
             Bindings local = b.copy();   // K/V are per-column (see javadoc)
-            if (!(first.typed(mapF, local) instanceof TypedLambda map)
-                    || !(second.typed(reduceF, local) instanceof TypedLambda reduce)) {
-                return null;
-            }
+            TypedLambda map = (TypedLambda) first.typed(mapF, local);
+            TypedLambda reduce = (TypedLambda) second.typed(reduceF, local);
             Type.Param result = reduce.functionType().result();
             cols.add(new TypedAggCol(cs.name(), map, reduce, List.of()));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));

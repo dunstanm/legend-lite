@@ -283,8 +283,19 @@ final class ResolvedMapping {
         return associations[position];
     }
 
-    /** The member sets of {@code operation}, a union or an inheritance set the mapping builds or routes to, as the
-     *  record found them. */
+    /** The member sets of {@code hierarchy}, this mapping's or an included one's, as this mapping sees them: found
+     *  where the record first meets the set, as its own or as what a line is routed to. */
+    UnionSynthesis.Members members(ClassMapping.Inheritance hierarchy, ModelBuilder model) {
+        Resolved found = resolved.get(hierarchy);
+        if (found == null) {
+            found = UnionSynthesis.membersOf(this, hierarchy, model);
+            resolved.put(hierarchy, found);
+        }
+        return (UnionSynthesis.Members) found;
+    }
+
+    /** The member sets of {@code operation}, a union or an inheritance set the mapping builds, as the record found
+     *  them. */
     UnionSynthesis.Members members(ClassMapping operation) {
         return (UnionSynthesis.Members) java.util.Objects.requireNonNull(resolved.get(operation),
                 "the members of an operation set the mapping sees");

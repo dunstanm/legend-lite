@@ -414,7 +414,7 @@ public final class SourceSubst {
     }
 
     /** Every name a binder beneath {@code v} introduces. */
-    private static java.util.Set<String> binders(ValueSpecification v) {
+    static java.util.Set<String> binders(ValueSpecification v) {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         java.util.ArrayDeque<ValueSpecification> work = new java.util.ArrayDeque<>();
         work.add(v);

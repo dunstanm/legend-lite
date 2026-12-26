@@ -34,26 +34,6 @@ final class ReceiverOwnedFunctions {
      * the receiver's class — null when the receiver is not a plain class
      * instance (a relation, a TDS, a lambda, a collection) or no such
      * function exists. */
-    /** Whether a function among {@code candidates} may be one a receiver's class owns, for a call of
-     *  {@code arity} arguments: the first thing {@link #of} asks. */
-    static boolean among(List<TypedFunction> candidates, int arity) {
-        for (TypedFunction f : candidates) {
-            if (owned(f, arity)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether {@code f} is a function its first parameter's class owns, of {@code arity} parameters: the spec
-     *  writes one with that parameter named for the receiver ({@code join(_this:Database[1], ...)},
-     *  relational.pure), the convention of a qualified property. */
-    private static boolean owned(TypedFunction f, int arity) {
-        return !f.isNative() && f.parameters().size() == arity
-                && f.parameters().get(0).type() instanceof Type.ClassType
-                && "_this".equals(f.parameters().get(0).name());
-    }
-
     static @com.legend.base.Nullable TypedFunction of(Typer t, AppliedFunction af, Env env) {
         if (af.parameters().isEmpty()) {
             return null;
@@ -85,7 +65,9 @@ final class ReceiverOwnedFunctions {
         // a class (tableToTDS(table:Table[1])) never displaces a special form
         List<TypedFunction> owned = null;
         for (TypedFunction f : cands) {
-            if (owned(f, af.parameters().size())) {
+            if (!f.isNative() && f.parameters().size() == af.parameters().size()
+                    && f.parameters().get(0).type() instanceof Type.ClassType
+                    && "_this".equals(f.parameters().get(0).name())) {
                 if (owned == null) {
                     owned = new java.util.ArrayList<>();
                 }

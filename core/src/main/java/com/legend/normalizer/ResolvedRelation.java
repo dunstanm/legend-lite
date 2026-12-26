@@ -7,6 +7,7 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
+import com.legend.model.EnumerationMapping;
 import com.legend.model.Function;
 import com.legend.model.FunctionDefinition;
 import com.legend.protocol.TypeExpression;
@@ -65,11 +66,10 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
 
     /**
      * A column or an expression. {@code document}: what is read of it through its Binding, null for a line of none.
-     * {@code decode}: the enumeration mapping it is read through, null where it names none.
+     * {@code enumeration}: the enumeration mapping it is read through, null where it names none.
      */
     record Value(ClassMapping.RelationFunction.Col written, Found<ClassDefinition.PropertyDefinition> stored,
-            @Nullable Found<BoundDocument.Shape> document, @Nullable Found<MappingNormalizer.EnumDecode> decode)
-            implements Line {
+            @Nullable Found<BoundDocument.Shape> document, @Nullable EnumerationMapping enumeration) implements Line {
     }
 
     /** {@code rf} resolved: each spliced set a Relation set of the mapping, each embedded block's property a
@@ -124,6 +124,7 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
                 lines.add(new Embedded(c, stored, block(c.embedded(), nr.name(), md, model, splicing)));
                 continue;
             }
+            Found<BoundDocument.Shape> document = null;
             if (c.binding() != null) {
                 // a line read through a Binding: legend-engine's rule, as a relational line's; its column is the
                 // binding's input, never typed against the property. An unknown owner or property is refused
@@ -133,26 +134,23 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
                         && model.knowledge().propertyType(owner, c.property()) instanceof TypeExpression.NameRef nr) {
                     MappingReferences.binding(c.property(), binding, nr, md.qualifiedName(), model);
                 }
-                // a line whose document is read takes its enumeration mapping where its function is written
-                lines.add(new Value(c, stored,
-                        // under a class the model lacks there is no class to walk: the walk's own failure, which
-                        // a line of a JSON Binding meets where it is written
-                        owner == null && model.isJsonBinding(binding)
-                                ? Found.failed(new IllegalStateException(
-                                        "class unresolved on a hierarchy walk (a real model gap): " + ownerFqn))
-                                : Found.of(() -> BoundDocument.shape(ownerFqn, c.property(), binding, model)),
-                        c.enumMappingId() == null ? null : Found.of(() -> MappingNormalizer.enumDecode(
-                                c.property(), c.enumMappingId(), md, ownerFqn, model))));
-                continue;
+                // under a class the model lacks there is no class to walk: the walk's own failure, which a line of a
+                // JSON Binding meets where it is written
+                document = owner == null && model.isJsonBinding(binding)
+                        ? Found.failed(new IllegalStateException(
+                                "class unresolved on a hierarchy walk (a real model gap): " + ownerFqn))
+                        : Found.of(() -> BoundDocument.shape(ownerFqn, c.property(), binding, model));
             }
-            MappingNormalizer.EnumDecode decode = null;
+            EnumerationMapping enumeration = null;
             if (c.enumMappingId() != null) {
-                decode = MappingNormalizer.enumDecode(c.property(), c.enumMappingId(), md, ownerFqn, model);
+                MappingNormalizer.EnumDecode decode = MappingNormalizer.enumDecode(c.property(), c.enumMappingId(),
+                        md, ownerFqn, model);
                 if (decode.refusal() != null) {
                     throw MappingReferences.refused(decode.refusal());
                 }
+                enumeration = decode.mapping();
             }
-            lines.add(new Value(c, stored, null, decode == null ? null : Found.is(decode)));
+            lines.add(new Value(c, stored, document, enumeration));
         }
         return new Block(ownerFqn, owner, lines);
     }

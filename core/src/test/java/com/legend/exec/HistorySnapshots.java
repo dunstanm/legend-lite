@@ -450,6 +450,63 @@ abstract class HistorySnapshots {
         assertEquals(List.of("ALL_OF,2,true,0,0,0,2", "PARTS,2,true,0,0,0,0"), p.load("none", "ALL_OF", none, "PARTS", none));
     }
 
+    /** An ingest says the least share of a table's rows a snapshot leaves, of every dataset or of one: with fewer it is
+     *  refused, both counts said, and nothing lands; with as many it lands. Of a partitioned dataset the partitions it
+     *  replaces alone are counted. One told that it may be empty leaves what it has. So whichever way its rows reach its
+     *  table, straight or by way of the session, compared or not. */
+    @Test
+    void aSnapshotLeavesTheShareItsIngestKeeps() throws Exception {
+        String columns = "( DAY: StrictDate[1], ID: BigInt[1] ) pk=[ DAY, ID ]";
+        String parts = columns + " ingestPartitionColumns=[ DAY ]";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("{lake::landing.keepAtLeast"
+                + " = '50%', lake::landing.keepAtLeast = 'FEW 0%'} ", "t::Snap", "Snapshot<" + HistoryLoads.HEADED
+                + "> writeMode=BatchMilestoned", "[ ALL_OF" + columns + "; OVER" + columns + OVERWRITE + "; PARTS" + parts
+                + "; PARTS_OVER" + parts + OVERWRITE + "; FEW" + columns + "; ]")), HistoryLoads.LANDING);
+        String none = "DAY,ID\n";
+        String six = none + "2026-12-21,1\n2026-12-21,2\n2026-12-21,3\n2026-12-22,1\n2026-12-22,2\n2026-12-22,3\n";
+        String three = none + "2026-12-21,1\n2026-12-22,2\n2026-12-22,4\n";
+        String two = none + "2026-12-21,1\n2026-12-22,2\n";
+        // of the three rows of one partition, and none of the other
+        String partsTwo = none + "2026-12-21,1\n2026-12-21,4\n";
+        String partsOne = none + "2026-12-21,1\n";
+        // a first one has no rows to keep, and an empty one is refused as one is where no share is said
+        assertTrue(HistoryLoads.refused("empty", () -> p.load(null, "ALL_OF", none, "OVER", six, "PARTS", six, "PARTS_OVER",
+                six, "FEW", none)).contains("the snapshot of ALL_OF is empty: say that it may be (--may-be-empty ALL_OF)"));
+        p.load("first", "ALL_OF", six, "OVER", six, "PARTS", six, "PARTS_OVER", six, "FEW", six);
+        List<String> kept = p.everything();
+        Map<String, String> enough = Map.of("ALL_OF", three, "OVER", three, "PARTS", partsTwo, "PARTS_OVER", partsTwo, "FEW",
+                none);
+        String may = ", and its ingest keeps at least 50%: say that it may (--may-be-empty ";
+        Map<String, List<String>> refused = Map.of(
+                "ALL_OF", List.of(two, "would leave 2 of the 6 rows it has now", none, "would leave 0 of the 6 rows it has now"),
+                "OVER", List.of(two, "would leave 2 of the 6 rows it has now", none, "would leave 0 of the 6 rows it has now"),
+                "PARTS", List.of(partsOne, "would leave 1 of the 3 rows that the partitions it replaces (by DAY) have now"),
+                "PARTS_OVER", List.of(partsOne, "would leave 1 of the 3 rows that the partitions it replaces (by DAY) have"
+                        + " now"));
+        for (Map.Entry<String, List<String>> of : refused.entrySet()) {
+            for (int i = 0; i < of.getValue().size(); i += 2) {
+                Map<String, String> files = new java.util.HashMap<>(enough);
+                files.put(of.getKey(), of.getValue().get(i));
+                String said = HistoryLoads.refused(of.getKey(), () -> p.load(null, delivery(files)));
+                assertTrue(said.contains("the snapshot of " + of.getKey() + " " + of.getValue().get(i + 1) + may + of.getKey()
+                        + ")"), said);
+            }
+        }
+        assertEquals(kept, p.everything());
+        // incoming, inserted, updated, terminated: half of a table's rows, and more than half of one partition's
+        assertEquals(List.of("ALL_OF,2,false,3,1,0,4", "FEW,2,false,0,0,0,6", "OVER,2,false,3,1,2,4",
+                "PARTS,2,false,2,1,0,2", "PARTS_OVER,2,false,2,1,1,2"), p.load("enough", delivery(enough)));
+        // told of one, a load leaves what it has of that one; the share is still asked of the others
+        assertEquals(List.of("ALL_OF,3,false,0,0,0,3", "FEW,3,false,0,0,0,0", "OVER,3,false,0,0,0,3",
+                "PARTS,3,false,1,0,0,1", "PARTS_OVER,3,false,1,0,1,1"), p.loadMaybeEmpty("told", "ALL_OF", none, "OVER", none,
+                        "PARTS", partsOne, "PARTS_OVER", partsOne, "FEW", none));
+    }
+
+    private static String[] delivery(Map<String, String> files) {
+        return files.entrySet().stream().flatMap(f -> java.util.stream.Stream.of(f.getKey(), f.getValue())).toArray(
+                String[]::new);
+    }
+
     /** So is one that overwrites, whichever way its rows reach its table. */
     @Test
     void anEmptySnapshotThatOverwritesIsRefusedToo() throws Exception {

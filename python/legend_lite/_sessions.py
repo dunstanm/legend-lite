@@ -1,0 +1,98 @@
+"""THE SESSION A PLAN RUNS ON, opened for one run and closed after it, for the doors of a deployment's commands
+(deployment.py) and of a query (queries.py): the database the model names. A DuckDB file is opened by its path, or by the
+caller. A connection to Postgres or to Snowflake is the caller's own, opened with psycopg or Snowflake's connector, as
+whoever runs it: lite holds no password and no key. Any other database is refused by name."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from . import _host, compiler
+from ._extra import require_duckdb
+from ._planned import Database, Postgres, Snowflake, connect
+from ._runs import LoadRefused
+
+
+def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Database:
+    """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``."""
+    kind, at = connection["databaseType"], connection["specification"]
+    if kind == "DuckDB":
+        return _on_duckdb(at, opens, query)
+    if kind == "Postgres":
+        return _on_postgres(at, opens, "a query" if query else "a command")
+    if kind == "Snowflake":
+        return _on_snowflake(at, opens, "a query" if query else "a command")
+    if query:
+        raise LoadRefused(f"a query on a {kind} database is not run from Python yet: lite's server runs it")
+    raise LoadRefused(
+        f"a deployment on a {kind} database is not run from Python yet: the server's"
+        " load, refresh and deploy commands run it"
+    )
+
+
+def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None, query: bool) -> Database:
+    """The model's DuckDB file opened, for a query to be read alone, so that many may at once and none is made where there
+    is no such file; or the connection ``opens`` answers, refused unless its database holds the setting every one lite opens
+    has (DuckDB 2's projection_pullup off: it loses rows)."""
+    if opens is None:
+        require_duckdb()
+        if query:
+            return connect(at.get("path"), read_only="path" in at)
+        return connect(at["path"])
+    database = Database(opens())
+    if _host.count(database, {"op": "databaseSetupHeld"}) == 0:
+        database.close()
+        raise ValueError(
+            "this DuckDB connection's database lacks a setting lite needs: DuckDB 2's projection_pullup optimizer loses"
+            f" rows of queries lite writes. Run `{'; '.join(_host.statements({'op': 'databaseSetup'}))}` on it first"
+        )
+    return database
+
+
+def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None, what: str) -> Database:
+    """The psycopg connection ``opens`` answers."""
+    if opens is None:
+        raise ValueError(
+            f"{what} on Postgres runs on a connection its caller opens, as whoever runs it:"
+            f" opens=lambda: psycopg.connect(host={at['host']!r}, port={at['port']}, dbname={at['database']!r})"
+        )
+    import psycopg
+
+    opened = opens()
+    if not isinstance(opened, psycopg.Connection):
+        raise TypeError(
+            f"{what} on Postgres runs on a psycopg.Connection (psycopg 3), and opens answered a {type(opened).__name__}"
+        )
+    if opened.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        opened.close()
+        raise ValueError(
+            f"this Postgres connection is in a transaction already, and {what} is one of its own: hand in a new"
+            " connection, or one whose work is committed"
+        )
+    if opened.info.encoding != "utf-8":
+        opened.close()
+        raise ValueError(
+            f"this Postgres connection's text is {opened.info.encoding}, and lite's is UTF-8:"
+            " open it with client_encoding='utf8'"
+        )
+    return Postgres(opened)
+
+
+def _on_snowflake(at: dict[str, Any], opens: Callable[[], Any] | None, what: str) -> Database:
+    """The connection of Snowflake's connector that ``opens`` answers."""
+    if opens is None:
+        raise ValueError(
+            f"{what} on Snowflake runs on a connection its caller opens, as whoever runs it:"
+            f" opens=lambda: snowflake.connector.connect(database={at['databaseName']!r},"
+            f" warehouse={at['warehouseName']!r}, account=..., user=...)"
+        )
+    from snowflake.connector import SnowflakeConnection
+
+    opened = opens()
+    if not isinstance(opened, SnowflakeConnection):
+        raise TypeError(
+            f"{what} on Snowflake runs on a snowflake.connector.SnowflakeConnection, and opens answered a"
+            f" {type(opened).__name__}"
+        )
+    return Snowflake(opened, compiler.file_parts())

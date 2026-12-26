@@ -138,12 +138,12 @@ final class JoinChainEmission {
             boolean isLastHop = i == lastIdx;
             boolean emitNavigate = isLastHop && targetClassFqn != null;
 
-            // Dedup. Physical sub-row hops are identified by their STRUCTURED
-            // prefix path (the ordered join names from the main table), so a
-            // chain [A, B] and a single join literally named "A__B" stay
-            // distinct. Class-instance hops dedup on the property name, since
+            // Dedup. A physical sub-row hop is the join it takes from the slot
+            // it starts from. Class-instance hops dedup on the property name, since
             // their slot is the property, not a flattened chain.
-            List<String> pathKey = emitNavigate ? null : List.copyOf(prefixPath);
+            Pipeline.Step step = emitNavigate ? null : new Pipeline.Step(prevAlias, jd);
+            Pipeline.Written upToHere = emitNavigate ? null
+                    : new Pipeline.Written(chain.db(), List.copyOf(hops.subList(0, i + 1)));
             String navAlias = emitNavigate
                     ? mintNavSlotAlias(p, model, setDb, setTable, Objects
                             .requireNonNull(propName, "nav hop needs propName")) : null;
@@ -164,8 +164,9 @@ final class JoinChainEmission {
                     continue;
                 }
             } else {
-                String existing = p.pathToSlot.get(pathKey);
+                String existing = p.slotOfStep.get(step);
                 if (existing != null) {
+                    p.slotOfChain.put(upToHere, existing);
                     prevTable = p.aliasToTargetTable.get(existing);
                     prevAlias = existing;
                     continue;
@@ -174,9 +175,8 @@ final class JoinChainEmission {
             // The slot name read back in generated Pure ($row.<slot>). For a
             // class hop it is the property name; for a physical hop it is the
             // human-readable "__"-joined path, disambiguated only if that name
-            // would clash with a different slot (the structured pathKey, not
-            // the name, is the identity readers resolve through slotFor).
-            String slotAlias = emitNavigate ? navAlias : uniqueSlotName(p, pathKey);
+            // would clash with a different slot.
+            String slotAlias = emitNavigate ? navAlias : uniqueSlotName(p, prefixPath);
 
             // a SOLE non-source view candidate in the condition is the
             // join's TARGET — expanded as a relation, never substituted
@@ -261,7 +261,8 @@ final class JoinChainEmission {
             p.aliasToTargetHasColumn.put(slotAlias,
                     column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
             if (!emitNavigate) {
-                p.pathToSlot.put(pathKey, slotAlias);
+                p.slotOfStep.put(step, slotAlias);
+                p.slotOfChain.put(upToHere, slotAlias);
                 p.joined.put(slotAlias, joined);
             }
             prevTable = targetTable;
@@ -349,7 +350,7 @@ final class JoinChainEmission {
     static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
             RelationalOperation condition, SetNode.Row row, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping set) {
-        String terminal = slotFor(p, filter.joins());
+        String terminal = slotFor(p, filter.sourceDb(), filter.joins());
         SetNode terminalRow = new SetNode.Read(row, terminal);
         Map<String, SetNode> scope = new LinkedHashMap<>();
         String terminalTable = p.aliasToTargetTable.get(terminal);
@@ -366,7 +367,7 @@ final class JoinChainEmission {
                 || op instanceof RelationalOperation.ColumnRef c
                         && terminalRow.equals(scope.get(MappingNormalizer.canonicalTable(c.table()))));
         for (int i = joins.size() - 1; i >= 0; i--) {
-            String slot = slotFor(p, joins.subList(0, i + 1));
+            String slot = slotFor(p, filter.sourceDb(), joins.subList(0, i + 1));
             Joined join = Objects.requireNonNull(p.joined.get(slot));
             if (!found && isInner(filter, i)) {
                 // legend-engine nests an (INNER) join under the outer one before it: no row there finds both or neither
@@ -621,12 +622,12 @@ final class JoinChainEmission {
      * The default is the human-readable {@code "__"}-joined path. If a
      * <em>different</em> path already produced that exact name (a genuine
      * collision — e.g. chain {@code [A, B]} vs a single join named
-     * {@code "A__B"}), a deterministic suffix is appended until the name is
-     * free. The structured {@link Pipeline#pathToSlot} key, not this name,
-     * is the dedup identity; readers recover the name via {@link #slotFor}.
+     * {@code "A__B"}, or two databases' joins of one name), a deterministic
+     * suffix is appended until the name is free. {@link Pipeline#slotOfStep},
+     * not this name, is the dedup identity; readers recover the name via
+     * {@link #slotFor}.
      */
-    static String uniqueSlotName(Pipeline p,
-            @com.legend.base.Nullable List<String> path) {
+    static String uniqueSlotName(Pipeline p, List<String> path) {
         String base = String.join("__", path);
         if (!p.aliasToTargetTable.containsKey(base)) return base;
         int n = 2;
@@ -637,26 +638,18 @@ final class JoinChainEmission {
         return candidate;
     }
 
-    /** Ordered join names of a chain — the structured {@link Pipeline#pathToSlot} key. */
-    static List<String> joinPath(List<JoinChainElement> hops) {
-        List<String> names = new ArrayList<>(hops.size());
-        for (JoinChainElement h : hops) names.add(h.joinName());
-        return names;
-    }
-
     /**
-     * Recover the pipeline slot name a physical chain was emitted under.
-     * Resolves through the structured path registry (collision-proof).
+     * Recover the pipeline slot name a physical chain, written from the
+     * database {@code db}, was emitted under.
      * A miss is LOUD: emitted chains are always registered, so a miss
      * means some translated expression navigates a join that was never
      * hoisted — the old flattened-name fallback let the terminal read
      * silently bind through ANOTHER chain's slot (audit 18 finding 2).
      */
-    static String slotFor(Pipeline p, List<JoinChainElement> hops) {
-        List<String> key = joinPath(hops);
-        String slot = p.pathToSlot.get(key);
+    static String slotFor(Pipeline p, @com.legend.base.Nullable String db, List<JoinChainElement> hops) {
+        String slot = p.slotOfChain.get(new Pipeline.Written(db, hops));
         if (slot == null) {
-            throw new NotImplementedException("join chain " + key
+            throw new NotImplementedException("join chain " + hops.stream().map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"
                     + " navigates a join that was not hoisted as a slot");
         }

@@ -68,7 +68,9 @@ final class LoadCommand {
                                    (headerRowsToSkipCount) is refused, and what tells the file from another is
                                    Snowflake's own checksum of it
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
-                                   partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
+                                   partitioned dataset, none. Any other snapshot of no rows is refused. So is one with
+                                   fewer than its ingest keeps of the rows there (lake::landing.keepAtLeast), and this
+                                   lets that land too; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
                                    files it lands nothing and is answered with the batch it was, and with other files it
                                    is refused. None given, the files are their own id, each with its dataset, so two

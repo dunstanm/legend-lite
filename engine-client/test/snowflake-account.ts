@@ -26,12 +26,15 @@ export function signedIn(): PageSnowflake {
   return { signIn: async () => ({ token, kind: 'KEYPAIR_JWT' }) };
 }
 
+/** The account as a model's connection says one. */
+export const ACCOUNT = `type: Snowflake;
+  specification: Snowflake { name: '${property('snowflake.database')}'; account: '${account}'; warehouse: '${property('snowflake.warehouse')}'; region: '${region}'; cloudType: '${cloudType}'; role: '${role}'; };
+  auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };`;
+
 /** The account as a model's connection `path` over `store` names it. */
 export const connection = (path: string, store: string): string => `RelationalDatabaseConnection ${path}
 {
-  store: ${store}; type: Snowflake;
-  specification: Snowflake { name: '${property('snowflake.database')}'; account: '${account}'; warehouse: '${property('snowflake.warehouse')}'; region: '${region}'; cloudType: '${cloudType}'; role: '${role}'; };
-  auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
+  store: ${store}; ${ACCOUNT}
 }
 `;
 

@@ -201,7 +201,8 @@ that are not good sent by a program:
 
 **What real use needs:** one integration, made once by an account administrator, that makes Snowflake trust the
 service's key, and a Snowflake user for each caller (its documents; not tried). Until then Snowflake through lite's server
-waits for an administrator.
+waits for an administrator. (Amended 2026-12-26: or it runs with a token the person makes in Snowflake for themselves,
+which each request carries: step 6 of `docs/designs/2026-12-26-query-from-anywhere.md`.)
 
 ## What it will not do
 

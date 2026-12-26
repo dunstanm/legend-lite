@@ -210,7 +210,7 @@ class PlannedSqlTest {
      * made in duckdb-tab.ts alone and handed to DuckDbEngine; the others connect to something else (named).</li>
      * <li>FETCHES: each {@code fetch(}: the HTTP a host sends; a SQL API's statement is sent by
      * engine-client/src/warehouse.ts, the warehouse's {@code submit} (WarehouseEngine.arrowChunks, a PlannedSql: SUBMITS),
-     * and by engine-client/src/doors/snowflake.ts, a command's plan, each of its statements a PlannedSql. Any
+     * and by engine-client/src/snowflake.ts, a query's or a command's plan, each of its statements a PlannedSql. Any
      * XMLHttpRequest, WebSocket or sendBeacon is refused but in the files OTHER_HTTP_KEPT names: Node's stand-in that
      * answers DuckDB's extension requests, and the market demo's public crypto feed (a WebSocket that reaches no
      * database).</li>
@@ -371,8 +371,9 @@ class PlannedSqlTest {
             Map.entry("engine-client/src/warehouse.ts", List.of("fetch(baseUrl.replace(/\\/+$/, '') + call.path")),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 6): Snowflake's SQL API, which a
             // page sends a deployment's command to: its plan's statements as one request, then that request asked after,
-            // read or stopped
-            Map.entry("engine-client/src/doors/snowflake.ts", List.of("fetch(api + path")),
+            // read or stopped; 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): the same one send,
+            // moved out of its door (doors/snowflake.ts) to a run module of its own, since a query's plan goes by it too
+            Map.entry("engine-client/src/snowflake.ts", List.of("fetch(api + path")),
             // 2026-11-17 (the edge program's H7, the orchestrator's Q-b ruling): the store's one send, its url now the
             // caller's -- the store's routes and its user, asked of lite's store mount (GET /api/lite/v1/query/currentUser)
             Map.entry("query-store/src/client.ts", List.of("fetch(url")),

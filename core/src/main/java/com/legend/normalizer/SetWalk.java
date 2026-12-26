@@ -634,7 +634,7 @@ final class SetWalk {
                 // a class's line reads its navigation's slot, any other its last hop's sub-row
                 String slot = JoinChainEmission.classTypedTarget(type(declared, at), model) != null
                         ? JoinChainEmission.navSlotFor(w.pipeline(), j.propertyName())
-                        : JoinChainEmission.slotFor(w.pipeline(), j.joins());
+                        : JoinChainEmission.slotFor(w.pipeline(), j.database(), j.joins());
                 yield new MappingNormalizer.CtorField(j.propertyName(), new SetNode.Read(w.row(), slot), false);
             }
             case PropertyMapping.JoinTerminalColumn jtc -> {
@@ -643,7 +643,7 @@ final class SetWalk {
                 if (w == null) {
                     yield null;
                 }
-                String alias = JoinChainEmission.slotFor(w.pipeline(), jtc.joins());
+                String alias = JoinChainEmission.slotFor(w.pipeline(), jtc.database(), jtc.joins());
                 Map<String, SetNode> scope = new LinkedHashMap<>(w.scope());
                 String terminalTable = w.pipeline().aliasToTargetTable.get(alias);
                 if (terminalTable != null) {

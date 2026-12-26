@@ -2087,7 +2087,8 @@ public final class Protocol {
         }
 
         /** This ingest with these in place of its own (the name resolver's rewrite to full paths). */
-        public PIngest withNames(com.legend.protocol.spec.@com.legend.base.Nullable LambdaFunction barrier,
+        public PIngest withNames(List<PStereotype> stereotypes, List<PTaggedValue> taggedValues,
+                com.legend.protocol.spec.@com.legend.base.Nullable LambdaFunction barrier,
                 @com.legend.base.Nullable String batchAttributesType, List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
                     autoTrigger, barrier, batchAttributesType, datasets, sourceInformation);

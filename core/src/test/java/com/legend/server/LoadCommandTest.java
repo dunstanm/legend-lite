@@ -193,6 +193,12 @@ class LoadCommandTest {
         refused(LoadCommand.REFUSED, "Duplicated element 'desk::Trades'", Map.of(), good);
         file("model/again.pure", "Class desk::Broken {\n  id Integer[1];\n}\n");
         refused(LoadCommand.REFUSED, "again.pure [2:", Map.of(), good);
+        // an ingest's tag is one its profile has, however the model was read before
+        file("model/again.pure", "Profile lake::landing { tags: [keepAtLeast]; }\n");
+        Path held = dir.resolve("model/history.pure");
+        Files.writeString(held, Files.readString(held).replace("Ingest desk::Held", "Ingest {lake::landing.keepAtLeest = '50%'}"
+                + " desk::Held"));
+        refused(LoadCommand.REFUSED, "Can't find tag 'keepAtLeest' in profile 'lake::landing'", Map.of(), good);
         for (String missing : List.of("nowhere", "empty")) {
             Files.createDirectories(dir.resolve("empty"));
             good.set(1, dir.resolve(missing).toString());

@@ -127,6 +127,8 @@ PLANNER_DOORS = {
         # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): load, refresh and
         # deploy, read by name
         ("", "deployment"),
+        # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): a query on its runtime's own database
+        ("queries", "run_query"),
         ("notebook", "DataCube"),
         ("page", "Page"),
     },

@@ -429,7 +429,7 @@ await commandOnSnowflake({ signIn, link: (file) => lite.deploymentLink(file) }, 
 Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
 server's command does, and answers in `next` what each of them did or why it failed.
 
-Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
+Python runs one on a DuckDB file, on Postgres or on Snowflake ([`python/README.md`](python/README.md)).
 
 Lite's server runs one too, in Postgres as the person who asks, so Postgres's own grants say what they may do. It knows them
 by the Kerberos ticket their request hands on, so the server is started with a key (`--kerberos-keytab`) and the model's
@@ -442,6 +442,18 @@ curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:
 ```
 
 `load.json` is what `deployment/plan` takes: the model's text, the deployment and the command.
+
+**Ask it a query** from a page's own code, or from Python, as whoever is signed in to that database, so that its own grants
+and row policies say what they see. A page asks Snowflake itself:
+
+```ts
+const query = await planner.queryParse("|#I{trades::Trades.TRADES}#->latest()->filter(t|$t.DESK == 'FX')");
+const { columns, rows } = await queryOnSnowflake({ signIn }, planner, model, 'trades::OnSnowflake', query);
+```
+
+Each value comes back exact, as a page's own DuckDB and lite's server (`LiteServer.queryRun`, which a page asks for Postgres)
+give one: a whole number past 2^53 with every digit, a decimal's digits as they are, a day, a time and a date-time as their
+text. Python's `ll.run_query` asks DuckDB, Postgres and Snowflake.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

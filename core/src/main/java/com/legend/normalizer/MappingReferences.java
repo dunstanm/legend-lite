@@ -679,7 +679,7 @@ final class MappingReferences {
             }
             case ClassMapping.Inheritance ih -> {
                 // UnionSynthesis.synthInheritance: a sole member's own synthesis is the operation's function
-                UnionSynthesis.Members found = md.members(ih);
+                UnionSynthesis.Members found = md.members(ih, model);
                 if (found.sets().size() == 1) {
                     // the member is held here as its own set is; an included mapping's is resolved for this one
                     ClassMapping.Relational member = (ClassMapping.Relational) found.sets().get(0).set();

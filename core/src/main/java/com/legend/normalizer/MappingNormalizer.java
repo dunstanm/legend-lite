@@ -1041,21 +1041,13 @@ public final class MappingNormalizer {
                 return null;
             }
         }
-        EnumerationMapping em = null;
-        if (value.decode() != null) {
-            EnumDecode decode = java.util.Objects.requireNonNull(value.decode().get());
-            if (decode.refusal() != null) {
-                throw MappingReferences.refused(decode.refusal());
-            }
-            em = decode.mapping();
-        }
         // a line's expression reads this row as $src, the row's name
         SetNode read = c.expr() != null
                 ? new SetNode.Pure(c.expr())
                 : new SetNode.Read(row, java.util.Objects.requireNonNull(
                         c.column(), "column read on an embedded ~func col"));
-        if (em != null) {
-            read = decode(em, read);
+        if (value.enumeration() != null) {
+            read = decode(value.enumeration(), read);
         }
         return document == null ? read : BoundDocument.instance(document, read);
     }

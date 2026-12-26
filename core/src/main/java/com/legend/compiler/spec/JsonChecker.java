@@ -138,17 +138,27 @@ final class JsonChecker {
                         Multiplicity.Bounded.ZERO_ONE));
     }
 
-    /** {@code ^JSONArray(values = <elements>)}: the JSON array of its
-     * elements BY EMISSION — {@code toVariant(elements)} cast to the
-     * kind (real json.pure:56; the variant lane's array value). Null
-     * for any other construction. */
-    /** Whether a construction of {@code className} is a JSON array's, written as its values converted. */
+    /** Whether a construction of {@code className} is a JSON array's. */
     static boolean isArray(Typer t, String className) {
         String fqn = t.model().findClass(className)
                 .map(c -> c.qualifiedName()).orElse(className);
         return PlatformTypes.JSON_ARRAY.equals(fqn);
     }
 
+    /** {@code made}, a JSON array a set builds, as {@link #newInstance} writes one. */
+    static com.legend.model.SetNode array(com.legend.model.SetNode.Made made) {
+        com.legend.model.SetNode elements = made.properties().stream().filter(b -> b.name().equals("values"))
+                .map(com.legend.model.SetNode.Bound::value).findFirst()
+                .orElseGet(() -> new com.legend.model.SetNode.Many(List.of()));
+        return SetNodes.platform("cast", List.of(
+                SetNodes.exact("meta::pure::functions::variant::convert::toVariant", List.of(elements)),
+                new com.legend.model.SetNode.TypeOf(PlatformTypes.JSON_ARRAY)));
+    }
+
+    /** {@code ^JSONArray(values = <elements>)}: the JSON array of its
+     * elements BY EMISSION — {@code toVariant(elements)} cast to the
+     * kind (real json.pure:56; the variant lane's array value). Null
+     * for any other construction. */
     static @com.legend.base.Nullable TypedSpec newInstance(Typer t,
             com.legend.protocol.spec.NewInstance ni, Env env) {
         if (!isArray(t, ni.className())) {

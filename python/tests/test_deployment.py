@@ -102,6 +102,7 @@ class TheSharedCases(OnAFile):
                 deployment,
                 asked["ingest"],
                 opens=self.opens,
+                may_be_empty=asked.get("mayBeEmpty", []),
                 attributes=asked.get("attributes"),
                 ignore_barrier=asked.get("barrier") == "ignore",
             )

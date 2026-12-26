@@ -63,7 +63,7 @@ record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullab
             ClassMapping.Inheritance hierarchy = target == null || union != null ? null : md.inheritanceOf(target);
             List<String> members = union == null ? null : union.memberSetIds();
             if (hierarchy != null) {
-                UnionSynthesis.Members found = md.members(hierarchy);
+                UnionSynthesis.Members found = md.members(hierarchy, model);
                 if (found.gap() != null) {
                     return new Routes(several, dropped, found.gap(), null);
                 }
