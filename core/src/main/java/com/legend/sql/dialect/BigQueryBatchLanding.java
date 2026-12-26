@@ -275,9 +275,20 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return false;
     }
 
+    /** {@inheritDoc} Yes: to look for what it wrote the database may read all its table keeps. */
+    @Override
+    public boolean countsBefore() {
+        return true;
+    }
+
     @Override
     public @Nullable String noParquet() {
         return "which lite does not land on a BigQuery project yet";
+    }
+
+    @Override
+    public boolean changesATableAtOnce() {
+        return false;
     }
 
     @Override

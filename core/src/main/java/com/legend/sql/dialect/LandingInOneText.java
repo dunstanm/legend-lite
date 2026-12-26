@@ -137,6 +137,14 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
      *  and checked as it is read. Where it does not, every file's rows wait in the session. */
     public abstract boolean readsIntoATable();
 
+    /** Whether what a batch does to a table is counted before it is done, from the rows that wait in the session; else it
+     *  is counted after, by the batch's numbers in the table. */
+    public abstract boolean countsBefore();
+
+    /** Whether the rows a batch ends in a table and those it adds are one statement there, which reads the table as it was
+     *  before either. */
+    public abstract boolean changesATableAtOnce();
+
     /** Whether a refresh lands an ingest's views there. */
     public abstract boolean landsViews();
 
