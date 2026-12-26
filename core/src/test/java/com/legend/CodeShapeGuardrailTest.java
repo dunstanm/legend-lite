@@ -60,10 +60,10 @@ class CodeShapeGuardrailTest {
             // And the model index's record of the functions it meets after a table first asks it for a moment, null
             // until then (one instance a model): so a request whose tables nobody asks records nothing
             "DeclarationTable.whole", "ImplementationTable.whole", "ModelBuilder.metLate",
-            // 2026-12-16 (PR #323, the normalizer on demand): the mapping record's walk of one set (MappingReferences'
-            // RelationalWalk, one instance a set) keeps the properties a routed join reaches, set once by its run()
-            // where it collects the routed joins (a gap of lite's there ends the walk) and read by its later passes
-            "MappingReferences.routedProps",
+            // 2026-12-25 (the single walk of a relational set, PR #628): "MappingReferences.routedProps" is off this
+            // list. It was on it from 2026-12-16 (PR #323, the normalizer on demand: the mapping record's walk of one
+            // set kept the properties a routed join reaches, set once by its run()). The walk is SetWalk now, every
+            // field of it final: its routes are a value its run() makes and hands to its steps
             // 2026-12-16 (PR #323, the normalizer on demand): E.6's name universe, built at the first synthesized body
             // it resolves (a view's, or a mapping's when the mapping expands), so a route that resolves none -- a
             // type route over a model with no view -- never builds it; one instance a normalization

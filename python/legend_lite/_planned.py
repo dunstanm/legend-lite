@@ -27,6 +27,7 @@ import zlib
 from collections import OrderedDict
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from typing import Any, ClassVar
 
 from ._raised import declare_sites, worded
@@ -507,13 +508,26 @@ class Database:
         raise failure
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
-        if not params:
-            return self._con.execute(sql)
-        import duckdb
+        return self._con.execute(sql, [_of_its_type(v) for v in params]) if params else self._con.execute(sql)
 
-        # a small whole number goes as one of 64 bits, as Java's does: the driver makes it one of 32, and what a query
-        # computes with it may not fit in those
-        return self._con.execute(sql, [duckdb.LongValue(v) if type(v) is int else v for v in params])
+
+def _of_its_type(value: Any) -> Any:
+    """``value`` as DuckDB's driver is handed it, a number with the type that Java's runner gives it. A small whole one has 64
+    bits: the driver makes it one of 32, and what a query computes with it may not fit in those. A decimal has a digit before
+    its point, where there is room for one: DuckDB writes 0.10 of a type that has none as .10. One of more digits than DuckDB
+    holds is refused, where the driver makes it a float."""
+    import duckdb
+
+    if type(value) is int:
+        return duckdb.LongValue(value)
+    if not isinstance(value, Decimal):
+        return value
+    text = f"{value:f}"
+    scale = len(text.partition(".")[2])
+    digits = max(len(text.lstrip("-").replace(".", "").lstrip("0")), scale)
+    if digits > 38:
+        raise ValueError(f"the decimal {text} has {digits} digits; DuckDB's DECIMAL holds 38")
+    return duckdb.Value(text, duckdb.decimal_type(min(max(digits, scale + 1), 38), scale))
 
 
 class _NoRows:

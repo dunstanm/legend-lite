@@ -217,7 +217,7 @@ describe('query/run through the TS client, on the values that every runner answe
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
       const lite = new LiteServer(server.api());
-      holds(its, await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse(its.query), runtime, given(its)));
+      holds(its, await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse(its.query), runtime, given(its)), its.arrow ?? its.server);
     });
   }
 });

@@ -155,14 +155,15 @@ public final class DuckStatement implements AutoCloseable {
         }
     }
 
-    /** {@code value} as the {@code DECIMAL} of its own precision and scale, as DuckDB's JDBC driver binds one (at most
-     *  38 digits; a negative scale is the whole number it is). */
+    /** {@code value} as the {@code DECIMAL} of its own digits, at most 38; a negative scale is the whole number it is. The type
+     *  has a digit before the point, where there is room for one: DuckDB writes 0.10 of a type that has none as .10. */
     public void bindDecimal(int index, BigDecimal value) throws DuckException {
         BigDecimal v = value.scale() < 0 ? value.setScale(0) : value;
-        int width = Math.max(v.precision(), v.scale());
-        if (width > 38) {
-            throw new DuckException(0, "the decimal " + value + " has " + width + " digits; DuckDB's DECIMAL holds 38");
+        int digits = Math.max(v.precision(), v.scale());
+        if (digits > 38) {
+            throw new DuckException(0, "the decimal " + value + " has " + digits + " digits; DuckDB's DECIMAL holds 38");
         }
+        int width = Math.min(Math.max(digits, v.scale() + 1), 38);
         try (Arena a = Arena.ofConfined()) {
             MemorySegment decimal = a.allocate(Duck.DECIMAL);
             decimal.set(JAVA_BYTE, 0, (byte) width);
