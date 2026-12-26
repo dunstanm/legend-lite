@@ -1194,7 +1194,10 @@ public final class ClassSources {
             return false;   // a class with no set of its own (embedded in its owner's) has what its owner maps
         }
         StoreResolver.Context in = contextOf(set, context);
-        String mapping = in == null ? null : dispatch(in, classFqn);
+        if (in == null) {
+            return false;   // a JSON connection gives the class
+        }
+        String mapping = dispatch(in, classFqn);
         if (mapping == null || ctx.findMapping(mapping).map(m -> findBinding(m, classFqn, new LinkedHashSet<>()))
                 .isEmpty()) {
             return false;   // no one set is the class's: the line a value is read by names its set
