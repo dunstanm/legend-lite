@@ -263,6 +263,8 @@ own_corpus.matched:src/test/java/com/legend/exec/HistoryBusinessDates.java	15
 
 own_corpus.matched:src/test/java/com/legend/exec/HistoryDates.java	11
 
+own_corpus.matched:src/test/java/com/legend/exec/HistoryDesk.java	1
+
 own_corpus.matched:src/test/java/com/legend/exec/HistoryLoads.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/HistoryViews.java	3
@@ -968,6 +970,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
 own_corpus.rejected:src/test/java/com/legend/exec/HistoryBusinessDates.java	8
 
 own_corpus.rejected:src/test/java/com/legend/exec/HistoryDates.java	10
+
+own_corpus.rejected:src/test/java/com/legend/exec/HistoryDesk.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java	1
 
