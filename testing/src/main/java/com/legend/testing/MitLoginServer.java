@@ -101,6 +101,21 @@ final class MitLoginServer implements AutoCloseable {
         kdc = kdc();
     }
 
+    /** It takes calls and answers none, until {@link #thawed}. */
+    void frozen() throws Exception {
+        signal("STOP");
+    }
+
+    void thawed() throws Exception {
+        signal("CONT");
+    }
+
+    private void signal(String signal) throws Exception {
+        if (new ProcessBuilder("sh", "-c", "kill -" + signal + " " + kdc.pid()).start().waitFor() != 0) {
+            throw new IllegalStateException("kill -" + signal + " of krb5kdc");
+        }
+    }
+
     private String file(String name) {
         return dir.resolve(name).toString();
     }

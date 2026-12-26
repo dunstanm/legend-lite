@@ -1009,6 +1009,9 @@ public class LegendHttpServer {
 
     public void start() {
         transport.start();
+        if (kerberos != null) {
+            kerberos.start();
+        }
         System.out.println("Legend HTTP server started on port " + transport.port());
     }
 

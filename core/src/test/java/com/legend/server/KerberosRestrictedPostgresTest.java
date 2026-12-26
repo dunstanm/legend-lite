@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -188,7 +189,7 @@ class KerberosRestrictedPostgresTest {
     }
 
     /** It is said as that and never as a refusal, or as anything the person should do, while lite's account is signed in
-     *  and after; and lite's account signs in by itself once it is back. */
+     *  and after. */
     @Test
     void aLoginServerThatIsDownIsNamed() throws Exception {
         List<String> tickets = List.of(ticket(alice), EmbeddedKerberosPostgres.ticket(alice, "HTTP", true), ticket(alice));
@@ -201,13 +202,36 @@ class KerberosRestrictedPostgresTest {
             return null;
         });
         assertEquals(before, opened());
-        long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        servedAgain();
+    }
+
+    /** lite's account signs in by itself once the login server is back. */
+    private static void servedAgain() throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
         HttpResponse<String> back;
         do {
             Thread.sleep(200);
             back = send(ask(lite, "localhost", ticket(alice)));
         } while (back.statusCode() != 200 && System.nanoTime() < end);
         assertItems(back, "a1", "a2");
+    }
+
+    /** A login server that takes the call and never answers holds whoever asks it for 30 seconds at the least: lite's
+     *  account signs in on a thread of its own, so a request that finds it signed out is told so at once. */
+    @Test
+    void noRequestWaitsForTheServersOwnAccount() throws Exception {
+        String ticket = ticket(alice);
+        realm.withFrozenLoginServer(() -> {
+            Thread.sleep(11_000);
+            long asked = System.nanoTime();
+            HttpResponse<String> answer = send(ask(lite, "localhost", ticket));
+            long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - asked);
+            assertEquals(500, answer.statusCode(), answer.body());
+            assertTrue(answer.body().contains("this server's own account is not signed in"), answer.body());
+            assertTrue(seconds < 20, "held for " + seconds + " seconds");
+            return null;
+        });
+        servedAgain();
     }
 
     /** A ticket handed on needs no list, and a host the login server does not know is on none. */

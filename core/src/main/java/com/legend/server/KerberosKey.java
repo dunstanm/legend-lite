@@ -119,6 +119,13 @@ final class KerberosKey implements AutoCloseable {
         }
     }
 
+    /** The account is kept signed in from now on. */
+    void start() {
+        if (account != null) {
+            account.keeper.start();
+        }
+    }
+
     /** The account is kept signed in no longer. */
     @Override
     public void close() {
@@ -156,7 +163,6 @@ final class KerberosKey implements AutoCloseable {
             has.set(first);
             keeper = new Thread(() -> keep(first), "legend-kerberos-account");
             keeper.setDaemon(true);
-            keeper.start();
         }
 
         private void keep(SignedIn first) {
