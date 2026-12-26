@@ -629,7 +629,7 @@ class Snowflake(Database):
             self._con.paramstyle = "qmark"
         cursor = self._con.cursor(SnowflakeCursor)
         try:
-            cursor.execute(sql, params or None)
+            cursor.execute(sql, *([params] if params else []))
         except Error as refused:
             raise SnowflakeRefused(refused.raw_msg) from refused
         return cursor
