@@ -85,9 +85,8 @@ final class SourceQueries {
         Val seen(TypedSpec other);
     }
 
-    /** A value as it is, or objects that are read as they are. {@code by}: the mapping and the context the query reads
-     *  the objects by; null for a value, and for objects of a source's own, which are asked of when the query over the
-     *  source is. */
+    /** A value as it is, or objects that are read as they are. {@code by}: what the query reads the objects by; null for
+     *  objects of a source's own, which are asked of when the query over the source is. */
     record Plain(TypedSpec n, @com.legend.base.Nullable By by) implements Val {
         Plain(TypedSpec n) {
             this(n, null);
@@ -96,10 +95,18 @@ final class SourceQueries {
         @Override public Plain seen(TypedSpec other) {
             return new Plain(other, by);
         }
+
+        /** {@code to}, what a property of these leads to. */
+        Plain leading(TypedSpec to) {
+            return new Plain(to, by == null ? null : new By(by.mapping(), null, by.context()));
+        }
     }
 
-    /** What the objects of a class are read by. */
-    record By(String mapping, StoreResolver.Context context) {}
+    /** What the objects of a class are read by. {@code of}: the set they are of; null where the query does not say. */
+    record By(String mapping, @com.legend.base.Nullable OfSet of, StoreResolver.Context context) {}
+
+    /** The set {@code setId} of {@code classFqn}, its root where null, and the sets of the union it is read as one of. */
+    record OfSet(String classFqn, @com.legend.base.Nullable String setId, List<String> among) {}
 
     /** Objects of the class a set maps from, each seen through the set. {@code at}: the dates in force at them, which
      *  a dated property of theirs is read at where it names none: those the way to them states, else those they were
@@ -149,17 +156,20 @@ final class SourceQueries {
     private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The dates the query's root class is read at. */
     private final List<TypedSpec> rootDates;
+    /** The sets of the union whose one the query is of. */
+    private final List<String> among;
     /** Whether the query's root class is mapped in Pure. */
     private final boolean fromPure;
-    /** Whether the query reads a class mapped in Pure. */
+    /** Whether the query reads a class mapped in Pure, or what only another of the sets it is {@link #among} maps. */
     private boolean readsPure;
     private final SourceTrees trees;
 
     private SourceQueries(TypedSpec query, TypedGetAll root, ClassSources sources, AssociationJoins joins,
             IntSupplier fresh,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
-            StoreResolver.Context sourceContext, boolean fromPure) {
+            StoreResolver.Context sourceContext, boolean fromPure, List<String> among) {
         Questions.Places.variables(query, named);
+        this.among = among;
         this.context = context;
         this.joins = joins;
         this.dispatch = dispatch;
@@ -174,10 +184,11 @@ final class SourceQueries {
 
     /** {@code n}, a query, over the source of the set its root class is mapped by: the objects it ends in, where it
      *  ends in some, are written with the values their set gives one. Of a root class in tables, only what leads to
-     *  objects of a set mapped in Pure is written over that set's source. Null where the query reads no set mapped in
-     *  Pure, or one read as it was. */
-    static @com.legend.base.Nullable Written of(TypedSpec n, ClassSources sources, AssociationJoins joins,
-            IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
+     *  objects of a set mapped in Pure is written over that set's source. Of one of the sets {@code among}, a union's,
+     *  what only another of them maps is nothing. Null where the query reads no set mapped in Pure, or one read as it
+     *  was. */
+    static @com.legend.base.Nullable Written of(TypedSpec n, List<String> among, ClassSources sources,
+            AssociationJoins joins, IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
             StoreResolver.Context context) {
         TypedGetAll root = root(n);
         if (root == null || context.isNone() || QuestionPlanner.holds(root)) {
@@ -186,11 +197,13 @@ final class SourceQueries {
         String mapping = mappingOf(root, dispatch, context);
         ClassSources.PureSet set = mapping == null ? null : sources.pureSet(mapping, root.classFqn(), root.setId());
         StoreResolver.Context in = set != null ? sources.contextOf(set, context)
-                : mapping != null && (!sources.links().none() || sources.mayLeadToPure(mapping)) ? context : null;
+                : mapping != null && (!among.isEmpty() || !sources.links().none() || sources.mayLeadToPure(mapping))
+                        ? context : null;
         if (in == null) {
             return null;
         }
-        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, context, in, set != null);
+        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, context, in, set != null,
+                among);
         try {
             Val over = queries.eval(n, Env.QUERY);
             TypedSpec step = queries.stepOf(n);
@@ -616,11 +629,11 @@ final class SourceQueries {
         }
         TypedSpec objects = base(of);
         if (empty(objects)) {   // a property of nothing is nothing
-            return new Plain(new TypedCollection(List.of(), new ExprType(pa.info().type(), Multiplicity.Bounded.ZERO_ONE)));
+            return nothing(pa.info().type());
         }
         Val to = linked(of, pa.property(), List.of(), false);
-        return to != null ? to
-                : of.seen(new TypedPropertyAccess(objects, pa.property(), of(objects, pa.info())));
+        return to != null ? to : isAnothers((Plain) of, pa.property()) ? nothing(pa.info().type())
+                : ((Plain) of).leading(new TypedPropertyAccess(objects, pa.property(), of(objects, pa.info())));
     }
 
     private Val read(Val of, TypedMilestonedAccess ma, List<TypedSpec> dates) {
@@ -628,8 +641,38 @@ final class SourceQueries {
             return read(m, ma.property(), dates, ma.sweep());
         }
         Val to = linked(of, ma.property(), dates, ma.sweep());
-        return to != null ? to : of.seen(new TypedMilestonedAccess(base(of), ma.property(), dates, ma.sweep(),
-                of(base(of), ma.info())));
+        return to != null ? to : isAnothers((Plain) of, ma.property()) ? nothing(ma.info().type())
+                : ((Plain) of).leading(new TypedMilestonedAccess(base(of), ma.property(), dates, ma.sweep(),
+                        of(base(of), ma.info())));
+    }
+
+    private static Plain nothing(Type type) {
+        return new Plain(new TypedCollection(List.of(), new ExprType(type, Multiplicity.Bounded.ZERO_ONE)));
+    }
+
+    /** Whether {@code property} of the objects {@code of} is one that their set, read as one of a union's, leaves out and
+     *  another of the union's maps. */
+    boolean isAnothers(Plain of, String property) {
+        By by = of.by();
+        if (by == null || by.of() == null || !(Type.asClassType(of.n().info().type()) instanceof Type.ClassType c)
+                || !c.fqn().equals(by.of().classFqn()) || !isAnothers(by.mapping(), by.of(), property)) {
+            return false;
+        }
+        readsPure = true;
+        return true;
+    }
+
+    private boolean isAnothers(String mapping, OfSet of, String property) {
+        // a dated class has its dates, whatever its set maps
+        return !of.among().isEmpty() && sources.ctx().findProperty(of.classFqn(), property).isPresent()
+                && !(generatedDate(property) && datesOf(of.classFqn()) != null)
+                && !maps(mapping, of.classFqn(), of.setId(), property)
+                && of.among().stream().anyMatch(other -> maps(mapping, of.classFqn(), other, property));
+    }
+
+    private boolean maps(String mapping, String classFqn, @com.legend.base.Nullable String setId, String property) {
+        return joins.hasLine(mapping, classFqn, sources.setsOf(mapping, classFqn, setId), property)
+                || sources.hasLine(mapping, classFqn, setId, property, context);
     }
 
     /** The dated {@code property} of the objects {@code m}, read at {@code dates} or for every version. */
@@ -799,7 +842,8 @@ final class SourceQueries {
             if (g.setId() == null && sources.unionWithPure(mapping, g.classFqn())) {
                 throw new NotHere();
             }
-            return new Plain(g, context.equals(sourceContext) ? new By(mapping, context) : null);
+            return new Plain(g, context.equals(sourceContext) ? new By(mapping, new OfSet(g.classFqn(), g.setId(),
+                    among(g)), context) : null);
         }
         if (!fromPure) {
             throw new NotHere();
@@ -818,8 +862,13 @@ final class SourceQueries {
         } else if (!datedClass) {
             extent = everyVersion(extent);
         }
-        return new Mapped(plain(extent, Env.SOURCE), set, datedClass && !g.versionSweep() && !g.forEachDate()
-                ? g.milestoning() : List.of());
+        return new Mapped(plain(extent, Env.SOURCE), set.among(among(g)), datedClass && !g.versionSweep()
+                && !g.forEachDate() ? g.milestoning() : List.of());
+    }
+
+    /** The sets of the union that {@code g} reads one of. */
+    private List<String> among(TypedGetAll g) {
+        return g.setId() == null ? List.of() : among;
     }
 
     /** {@code extent}, the source's, read by a class that keeps no dates: every version of a source that does. */
@@ -894,14 +943,18 @@ final class SourceQueries {
     }
 
     /** A property {@code set} gives no line is nothing, where it may be: one its class requires is refused, and so is
-     *  an end of an association the mapping has no line for. */
+     *  an end of an association the mapping has no line for; not so of one that another set of its union maps. */
     Val unmapped(ClassSources.PureSet set, String property) {
         if (set.severally().contains(property)) {
             throw new NotHere();
         }
+        if (isAnothers(set.mappingFqn(), new OfSet(set.classFqn(), set.setId(), set.among()), property)) {
+            return nothing(sources.ctx().findProperty(set.classFqn(), property).orElseThrow().type());
+        }
         var association = sources.ctx().findAssociationOf(set.classFqn(), property).orElse(null);
         if (association != null) {
-            throw joins.notMapped(set.mappingFqn(), set.classFqn(), association);
+            throw joins.notMapped(set.mappingFqn(), set.classFqn(), set.setId() == null ? "its root set"
+                    : "set '" + set.setId() + "'", association, property);
         }
         var p = sources.ctx().findProperty(set.classFqn(), property).orElse(null);
         if (p == null) {
@@ -911,7 +964,7 @@ final class SourceQueries {
         if (p.multiplicity() instanceof Multiplicity.Bounded b && b.lower() > 0) {
             throw noBinding(set, property, ": its class requires it, and its set gives it no line");
         }
-        return new Plain(new TypedCollection(List.of(), new ExprType(p.type(), Multiplicity.Bounded.ZERO_ONE)));
+        return nothing(p.type());
     }
 
     private static MappingResolutionException noBinding(ClassSources.PureSet set, String property, String why) {
@@ -973,7 +1026,7 @@ final class SourceQueries {
         return Temporal.strategyOf(sources.ctx(), classFqn);
     }
 
-    private static boolean generatedDate(String property) {
+    static boolean generatedDate(String property) {
         return property.equals("businessDate") || property.equals("processingDate");
     }
 
@@ -1007,7 +1060,8 @@ final class SourceQueries {
      *  such end. */
     @com.legend.base.Nullable Val linked(Val of, String property, List<TypedSpec> dates, boolean sweep) {
         ClassSources.PureSet from = of instanceof Mapped m ? m.set() : null;
-        By by = of instanceof Mapped m ? new By(m.set().mappingFqn(), context) : ((Plain) of).by();
+        By by = from != null ? new By(from.mappingFqn(), new OfSet(from.classFqn(), from.setId(), from.among()), context)
+                : ((Plain) of).by();
         TypedSpec objects = base(of);
         if (by == null || !(Type.asClassType(objects.info().type()) instanceof Type.ClassType read)) {
             return null;
@@ -1023,15 +1077,14 @@ final class SourceQueries {
         // a link an earlier layer made is read through this one as the mapping's own associations are
         SourceLinks.Link known = sources.links().of(association);
         AssociationJoins.PredMaterial stated = known != null ? known.material()
-                : joins.propertyMaterial(by.mapping(), owner, association, property, to);
+                : joins.propertyMaterial(by.mapping(), owner, by.of() == null || !by.of().classFqn().equals(owner)
+                        ? any -> true : sources.setsOf(by.mapping(), owner, by.of().setId()), association, property, to);
         if (stated == null) {
             return null;
         }
-        By there = known != null ? new By(known.mapping(), known.context()) : by;
-        ClassSources.PureSet set = sources.pureSet(there.mapping(), to, stated.targetSetId());
-        if (set == null && stated.targetSetId() == null && sources.unionWithPure(there.mapping(), to)) {
-            throw new NotHere();
-        }
+        By there = new By(known != null ? known.mapping() : by.mapping(), new OfSet(to, stated.targetSetId(), List.of()),
+                known != null ? known.context() : by.context());
+        ClassSources.PureSet set = targetSet(there.mapping(), to, stated.targetSetId());
         Multiplicity many = sources.ctx().findProperty(owner, property).orElseThrow().multiplicity();
         if (from == null && set == null) {
             return known == null ? null : new Plain(step(objects, property, dates, sweep, to, many), there);
@@ -1047,8 +1100,9 @@ final class SourceQueries {
         if (keeps != null && kept != keeps) {
             throw new Cannot(OTHER_DATES);
         }
-        SourceLinks.Link link = sources.links().between(List.of(by, owner, from == null ? "" : String.valueOf(
-                from.setId()), property, read), association, property, read.fqn(), target, () -> condition(stated, from,
+        SourceLinks.Link link = sources.links().between(List.of(by.mapping(), by.context(), owner, from == null ? ""
+                : String.valueOf(from.setId()), property, read, String.valueOf(stated.targetSetId())), association,
+                property, read.fqn(), target, () -> condition(stated, from,
                 read, set, new Type.ClassType(target)), set == null ? there.mapping() : dispatch.apply(in, target),
                 set == null ? stated.targetSetId() : java.util.Objects.requireNonNull(root(set.extent())).setId(), in);
         // a class that keeps no dates has every version of a source that does
@@ -1061,6 +1115,21 @@ final class SourceQueries {
                 : every && dates.isEmpty() && of instanceof Mapped m && m.at() != null ? passed(m.set(), m.at(), property)
                 : null;
         return new Mapped(kept(values, set.extent()), set, at);
+    }
+
+    /** The set of {@code classFqn} that {@code setId} is, its root where null, where it is mapped in Pure, or the sets of
+     *  a union as one; null where it is one in tables. */
+    private ClassSources.@com.legend.base.Nullable PureSet targetSet(String mapping, String classFqn,
+            @com.legend.base.Nullable String setId) {
+        ClassSources.PureSet set = sources.pureSet(mapping, classFqn, setId);
+        if (set != null || setId != null || !sources.unionWithPure(mapping, classFqn)) {
+            return set;
+        }
+        set = sources.unionAsOne(mapping, classFqn, null);
+        if (set == null) {
+            throw new NotHere();
+        }
+        return set;
     }
 
     /** The objects of {@code target} that {@code property} of {@code objects} leads to. */

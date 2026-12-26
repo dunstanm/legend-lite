@@ -229,6 +229,10 @@ final class SourceTrees {
                         isStated(t) ? List.of() : queries.passed(owner, t.property()), null);
             }
             Property own = sources.ctx().findProperty(owner, t.property()).orElse(null);
+            if (own != null && queries.isAnothers(of.seen(v), t.property())) {
+                return nothing(own, t.alias() != null ? t.alias() : key(owner, t, isStated(t) ? List.of()
+                        : queries.passed(owner, t.property())), v);
+            }
             List<TypedGraphTree> below = own == null ? t.children() : tree(t.children(), of.seen(new TypedPropertyAccess(v,
                     t.property(), new ExprType(own.type(), own.multiplicity()))), null, null).nodes();
             return new TypedGraphTree(t.property(), below, t.alias(), t.args(), t.sweep(), null, null, t.valueClass(),

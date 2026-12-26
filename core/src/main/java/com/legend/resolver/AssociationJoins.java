@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 /**
  * ASSOCIATION-ROUTE join material: the demanded association end's
  * target pipeline (materialized, temporally stamped, synthetic-pred
@@ -1189,16 +1190,56 @@ final class AssociationJoins {
     record PredMaterial(TypedLambda cond, boolean reverse,
             boolean propertySpace, @com.legend.base.Nullable String targetSetId) {}
 
-    /** The mapping's condition for {@code property}, an end of {@code assoc} on {@code classFqn}, where it is written
-     *  over the two classes' properties, as it is between two sets one of which is mapped in Pure; null where the
-     *  mapping has none, or one over columns. */
-    @com.legend.base.Nullable PredMaterial propertyMaterial(String mappingFqn, String classFqn,
+    /** The mapping's condition for {@code property}, an end of {@code assoc} on {@code classFqn}, read of objects that
+     *  have the lines {@code of} the sets it tells, where it is written over the two classes' properties, as it is
+     *  between two sets one of which is mapped in Pure; null where the mapping has none for them, or one over columns. */
+    @com.legend.base.Nullable PredMaterial propertyMaterial(String mappingFqn, String classFqn, Predicate<String> of,
             com.legend.model.AssociationDefinition assoc, String property, String targetClass) {
-        if (associationBindingInClosure(mappingFqn, assoc.qualifiedName()).isEmpty()) {
+        if (!hasLine(mappingFqn, classFqn, of, property)) {
             return null;
         }
-        PredMaterial pm = predicateMaterial(mappingFqn, classFqn, null, assoc, property, targetClass);
+        PredMaterial pm = predicateMaterial(mappingFqn, classFqn, of, assoc, property, targetClass);
         return pm.propertySpace() ? pm : null;
+    }
+
+    /** Whether the mapping has a line for {@code property}, an end of an association on {@code classFqn}, of a set that
+     *  {@code of} tells. */
+    boolean hasLine(String mappingFqn, String classFqn, Predicate<String> of, String property) {
+        var assoc = ctx.findAssociationOf(classFqn, property).orElse(null);
+        var binding = assoc == null ? null
+                : associationBindingInClosure(mappingFqn, assoc.qualifiedName()).orElse(null);
+        return binding != null && (binding.ends().isEmpty() || !linesOf(assoc, property, binding, of).isEmpty());
+    }
+
+    /** The sets {@code property}, an end of {@code assoc}, leads to by the lines of the sets that {@code of} tells. */
+    private static List<String> linesOf(com.legend.model.AssociationDefinition assoc, String property,
+            com.legend.model.MappingDefinition.AssociationBinding binding, Predicate<String> of) {
+        boolean toFirst = assoc.property1().propertyName().equals(property);
+        return binding.ends().stream().filter(line -> of.test(toFirst ? line.second() : line.first()))
+                .map(line -> toFirst ? line.first() : line.second()).distinct().toList();
+    }
+
+    /** The sets {@code property}, an end of {@code assoc}, has lines of. */
+    private static List<String> setsOf(com.legend.model.AssociationDefinition assoc, String property,
+            com.legend.model.MappingDefinition.AssociationBinding binding) {
+        boolean toFirst = assoc.property1().propertyName().equals(property);
+        return binding.ends().stream().map(line -> toFirst ? line.second() : line.first()).distinct().toList();
+    }
+
+    /** The one set of {@code sets}, those that {@code property} of {@code classFqn} leads to; null for the root of
+     *  {@code targetClass}, of which they are all where it is a union. */
+    private @com.legend.base.Nullable String targetSet(String mappingFqn, String classFqn, String property,
+            String targetClass, List<String> sets) {
+        if (sets.isEmpty() || sets.stream().anyMatch(s -> sources.isRootOrNone(mappingFqn, targetClass, s))) {
+            return null;
+        }
+        if (sets.size() > 1) {
+            throw new NotImplementedException(com.legend.error.CatalogFeature.SEVERAL_SETS, "property '" + property
+                    + "' of class '" + classFqn + "' leads to the sets '" + String.join("', '", sets) + "' of '"
+                    + targetClass + "', which no union of the mapping '" + mappingFqn + "' puts together: that is not"
+                    + " supported yet");
+        }
+        return sets.get(0);
     }
 
     /** The property that walks a self-association's join AS WRITTEN: the
@@ -1233,9 +1274,19 @@ final class AssociationJoins {
         return pm.propertySpace() ? null : new ParentSide(pm.cond(), pm.reverse() ? 1 : 0);
     }
 
+    /** The refusal of {@code property}, an end of {@code assoc} that {@code mappingFqn} has no line of for the
+     *  {@code set} asked, one of {@code classFqn}. */
+    MappingResolutionException notMapped(String mappingFqn, String classFqn, String set,
+            com.legend.model.AssociationDefinition assoc, String property) {
+        return associationBindingInClosure(mappingFqn, assoc.qualifiedName()).filter(b -> !b.ends().isEmpty())
+                .map(b -> notOfSet(mappingFqn, classFqn, set, property, setsOf(assoc, property, b)))
+                .orElseGet(() -> notMapped(mappingFqn, classFqn, assoc));
+    }
+
     /** The refusal of {@code assoc}, which {@code mappingFqn} does not map for {@code classFqn}, for the reason it
      *  recorded where it holds its lines back. */
-    MappingResolutionException notMapped(String mappingFqn, String classFqn, com.legend.model.AssociationDefinition assoc) {
+    private MappingResolutionException notMapped(String mappingFqn, String classFqn,
+            com.legend.model.AssociationDefinition assoc) {
         var withheld = ctx.mappingAssociationPoison(mappingFqn, assoc.qualifiedName())
                 .or(() -> ctx.mappingPoison(mappingFqn, classFqn));
         return com.legend.model.Withheld.refusing(new MappingResolutionException("association '"
@@ -1246,12 +1297,23 @@ final class AssociationJoins {
     private PredMaterial predicateMaterial(ClassSource cs,
             com.legend.model.AssociationDefinition assoc, String real,
             String targetClass) {
-        return predicateMaterial(cs.mappingFqn(), cs.classFqn(), cs, assoc, real, targetClass);
+        Predicate<String> of = set -> sources.hasLinesOf(cs, set);
+        var binding = associationBindingInClosure(cs.mappingFqn(), assoc.qualifiedName()).orElse(null);
+        List<String> sets = binding == null ? List.of() : setsOf(assoc, real, binding);
+        if (!sets.isEmpty() && sets.stream().noneMatch(of)) {
+            throw notOfSet(cs.mappingFqn(), cs.classFqn(), "set '" + cs.setId() + "'", real, sets);
+        }
+        PredMaterial pm = predicateMaterial(cs.mappingFqn(), cs.classFqn(), of, assoc, real, targetClass);
+        if (pm.propertySpace() && !sources.eachHasLinesOf(cs, sets)) {
+            throw new NotImplementedException(com.legend.error.CatalogFeature.SEVERAL_SETS, "property '" + real
+                    + "' of class '" + cs.classFqn() + "', which its association maps for some of the sets of a union"
+                    + " alone, '" + String.join("', '", sets) + "', is not supported yet");
+        }
+        return pm;
     }
 
-    private PredMaterial predicateMaterial(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable ClassSource cs, com.legend.model.AssociationDefinition assoc, String real,
-            String targetClass) {
+    private PredMaterial predicateMaterial(String mappingFqn, String classFqn, Predicate<String> of,
+            com.legend.model.AssociationDefinition assoc, String real, String targetClass) {
         // The predicate function: the AssociationBinding for the assoc,
         // searched across the INCLUDE CLOSURE (own mapping wins; audit V3:
         // the qualified YZ entries live in an included assoc mapping)
@@ -1304,21 +1366,17 @@ final class AssociationJoins {
                 : !parentIsA;
         boolean propSpace = call.args().get(2)
                 instanceof com.legend.compiler.spec.typed.TypedCString;
-        String targetSetId = null;
-        if (propSpace) {
-            // args 2/3 pin (setA, setB); the TARGET is the B side unless
-            // orientation reversed
-            String setA = ((com.legend.compiler.spec.typed.TypedCString)
-                    call.args().get(2)).value();
-            String setB = ((com.legend.compiler.spec.typed.TypedCString)
-                    call.args().get(3)).value();
-            targetSetId = reverse ? setA : setB;
-        } else if (binding.ends() != null && cs != null) {
-            boolean toFirst = assoc.property1().propertyName().equals(real);
-            sources.requireLinesOf(cs, toFirst ? binding.ends().second() : binding.ends().first(), real);
-            targetSetId = toFirst ? binding.ends().first() : binding.ends().second();
-        }
-        return new PredMaterial(cond, reverse, propSpace, targetSetId);
+        return new PredMaterial(cond, reverse, propSpace, targetSet(mappingFqn, classFqn, real, targetClass,
+                linesOf(assoc, real, binding, of)));
+    }
+
+    /** The refusal of {@code property}, an association's end, of a {@code set}: its lines are those of {@code sets}, and
+     *  both upstreams find no mapping of the property there. */
+    private static MappingResolutionException notOfSet(String mappingFqn, String classFqn, String set, String property,
+            List<String> sets) {
+        return new MappingResolutionException("property '" + property + "' of class '" + classFqn
+                + "' is not mapped in " + set + " of mapping '" + mappingFqn + "': its association maps it for set '"
+                + String.join("', '", sets) + "'", classFqn);
     }
 
     /**

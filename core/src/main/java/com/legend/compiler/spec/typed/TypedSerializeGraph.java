@@ -111,6 +111,13 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
                 removeEmptySets, objectReference, readThroughExecuteValues);
     }
 
+    /** This graph, {@code written} its leaves. */
+    public TypedSerializeGraph withLeaves(List<TypedFuncCol> written) {
+        return new TypedSerializeGraph(source, rowVar, written, nested, arrayWrap, bareValue, classFqn, info,
+                inlineChild, subTypePatches, typeKeyName, fqTypePath, checkedConstraints, removeNullKeys,
+                removeEmptySets, objectReference, readThroughExecuteValues);
+    }
+
     /** The one object this graph writes of {@code row}, {@code written} its leaves. */
     public TypedSerializeGraph ofItsRow(TypedSpec row, List<TypedFuncCol> written) {
         return new TypedSerializeGraph(row, rowVar, written, nested, false, bareValue, classFqn,

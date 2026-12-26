@@ -12,6 +12,7 @@ import com.legend.model.AssociationMapping;
 import com.legend.model.ClassMapping;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.LegacyMappingDefinition;
+import com.legend.model.MappingDefinition.AssociationBinding.Ends;
 import com.legend.protocol.Multiplicity;
 import com.legend.model.PropertyMapping;
 import com.legend.model.SetNode;
@@ -164,6 +165,73 @@ final class XStorePureEnds {
                 + "' resolves to no Relation or Relational set"
                 + (setId != null ? " for set id '" + setId + "'" : "")
                 + " in '" + md.qualifiedName() + "'");
+    }
+
+    /** The sets the lines of {@code xs} go between: a line of a union is one of each of its sets, and lines of every set
+     *  of a union are one of the union. */
+    static List<Ends> between(ResolvedMapping md, AssociationDefinition ad, AssociationMapping.Cross xs) {
+        String first = ad.property1().targetClassFqn();
+        String second = ad.property2().targetClassFqn();
+        Set<Ends> out = new LinkedHashSet<>();
+        for (AssociationMapping.Cross.XStoreProperty line : xs.propertyMappings2()) {
+            boolean toFirst = line.propertyName().equals(ad.property1().propertyName());
+            for (String a : withItsSets(md, first, toFirst ? line.targetSetId() : line.sourceSetId())) {
+                for (String b : withItsSets(md, second, toFirst ? line.sourceSetId() : line.targetSetId())) {
+                    out.add(new Ends(a, b));
+                }
+            }
+        }
+        for (ClassMapping.Union u : unionsOf(md, first)) {
+            for (String b : out.stream().map(Ends::second).distinct().toList()) {
+                if (u.memberSetIds().stream().allMatch(a -> out.contains(new Ends(a, b)))) {
+                    out.add(new Ends(ResolvedMapping.idOf(u), b));
+                }
+            }
+        }
+        for (ClassMapping.Union u : unionsOf(md, second)) {
+            for (String a : out.stream().map(Ends::first).distinct().toList()) {
+                if (u.memberSetIds().stream().allMatch(b -> out.contains(new Ends(a, b)))) {
+                    out.add(new Ends(a, ResolvedMapping.idOf(u)));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<ClassMapping.Union> unionsOf(ResolvedMapping md, String classFqn) {
+        return md.visibleSets().values().stream().filter(c -> c.className().equals(classFqn))
+                .filter(ClassMapping.Union.class::isInstance).map(ClassMapping.Union.class::cast).toList();
+    }
+
+    /** The id of the set a line names, or of the one of {@code classFqn} it means where it names none, and of a union
+     *  those of its sets. */
+    private static Set<String> withItsSets(ResolvedMapping md, String classFqn,
+            @com.legend.base.Nullable String setId) {
+        String id = setId != null ? setId : AssociationSynthesis.setOf(md, classFqn);
+        Set<String> out = new LinkedHashSet<>();
+        addWithItsSets(md, com.legend.model.SetId.of(id, classFqn), out);
+        return out;
+    }
+
+    private static void addWithItsSets(ResolvedMapping md, String id, Set<String> out) {
+        if (out.add(id) && md.set(id) instanceof ClassMapping.Union u) {
+            u.memberSetIds().forEach(m -> addWithItsSets(md, m, out));
+        }
+    }
+
+    /** The end of {@code classFqn} that the lines name {@code setId} first, and all of {@code sets}: in Pure where one of
+     *  them is, with the local properties of each. */
+    static XEnd endOf(ResolvedMapping md, String classFqn, @com.legend.base.Nullable String setId,
+            java.util.stream.Stream<String> sets, ModelBuilder model) {
+        List<XEnd> each = sets.distinct().filter(id -> md.set(id) instanceof ClassMapping c
+                && !(c instanceof ClassMapping.Union) && !(c instanceof ClassMapping.Inheritance)
+                && c.className().equals(classFqn)).map(id -> xstoreEndOf(md, classFqn, id, model)).toList();
+        XEnd end = md.set(setId) instanceof ClassMapping.Union && !each.isEmpty() ? each.get(0)
+                : xstoreEndOf(md, classFqn, setId, model);
+        Set<String> locals = new LinkedHashSet<>(end.localProps());
+        each.forEach(e -> locals.addAll(e.localProps()));
+        return new XEnd(end.pipeline(), end.colsView(), end.setId(), end.pure() || each.stream().anyMatch(XEnd::pure),
+                locals, end.lossyView(), end.localTypes());
     }
 
     /**

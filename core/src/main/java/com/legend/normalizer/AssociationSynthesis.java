@@ -227,8 +227,13 @@ final class AssociationSynthesis {
         if (line.sourceSetId() != null || owner == null) {
             return line.sourceSetId();
         }
-        ClassMapping named = view.set(com.legend.model.SetId.defaultFor(owner));
-        ClassMapping set = named != null ? named : view.roots().get(owner);
+        return setOf(view, owner);
+    }
+
+    /** The id of the set of {@code classFqn} a line means that names none; null for a class with none. */
+    static @com.legend.base.Nullable String setOf(ResolvedMapping view, String classFqn) {
+        ClassMapping named = view.set(com.legend.model.SetId.defaultFor(classFqn));
+        ClassMapping set = named != null ? named : view.roots().get(classFqn);
         return set == null ? null : ResolvedMapping.idOf(set);
     }
 
@@ -458,21 +463,24 @@ final class AssociationSynthesis {
         return null;
     }
 
-    /** The two sets the predicate of {@code am} pairs, by the ids its line goes between. Null for a cross-store's,
-     *  which pins its own, and for a model join, which pairs every set of the two classes. */
-    static MappingDefinition.AssociationBinding.@com.legend.base.Nullable Ends ends(ResolvedMapping md,
-            AssociationDefinition ad, AssociationMapping am) {
+    /** The sets the predicate of {@code am} pairs, by the ids its lines go between. None for a model join, which pairs
+     *  every set of the two classes. */
+    static List<MappingDefinition.AssociationBinding.Ends> ends(ResolvedMapping md, AssociationDefinition ad,
+            AssociationMapping am) {
+        if (am instanceof AssociationMapping.Cross xs) {
+            return XStorePureEnds.between(md, ad, xs);
+        }
         AssociationPropertyMapping line = am instanceof AssociationMapping.Relational rel
                 ? predicateLine(md, ad, rel) : null;
         if (line == null) {
-            return null;
+            return List.of();
         }
         boolean toFirst = ad.property1().propertyName().equals(line.propertyName());
-        return new MappingDefinition.AssociationBinding.Ends(
+        return List.of(new MappingDefinition.AssociationBinding.Ends(
                 com.legend.model.SetId.of(toFirst ? targetId(line) : line.sourceSetId(),
                         ad.property1().targetClassFqn()),
                 com.legend.model.SetId.of(toFirst ? line.sourceSetId() : targetId(line),
-                        ad.property2().targetClassFqn()));
+                        ad.property2().targetClassFqn())));
     }
 
     static @com.legend.base.Nullable FunctionDefinition synthesizeAssociationMapping(ResolvedMapping md,

@@ -81,9 +81,7 @@ final class SetsApart {
             if (everywhere && each.stream().distinct().count() == 1) {
                 lines.put(property, each.get(0).orElseThrow());
             } else if (p != null && each.stream().flatMap(Optional::stream).allMatch(l -> isOneValue(l, p))) {
-                if (everywhere || !isRequired(p)) {   // one a set leaves out though its class requires it has no line
-                    lines.put(property, ofWhoKeepsIt(each, keeps, p));
-                }
+                lines.put(property, ofWhoKeepsIt(each, keeps, p));
             } else {
                 severally.add(property);
             }
@@ -94,16 +92,12 @@ final class SetsApart {
         return new ClassSources.PureSet(first.mappingFqn(), first.classFqn(), null, new TypedFilter(of.source(),
                 new TypedLambda(List.of(first.srcVar()), List.of(any), of.predicate().info(), of.predicate().quoted()),
                 of.info(), of.stamp()), first.srcVar(), new TypedNewInstance(first.ctor().classFqn(), lines,
-                first.ctor().info(), first.ctor().evaluation()), first.from(), severally);
+                first.ctor().info(), first.ctor().evaluation()), first.from(), severally, List.of());
     }
 
     private static boolean isOneValue(TypedSpec line, Property p) {
         return !(line instanceof TypedRefusal) && !(Type.asClassType(p.type()) instanceof Type.ClassType)
                 && line.info().multiplicity() instanceof Multiplicity.Bounded b && b.isToOne();
-    }
-
-    private static boolean isRequired(Property p) {
-        return p.multiplicity() instanceof Multiplicity.Bounded b && b.lower() > 0;
     }
 
     /** The value of {@code p} by the one of {@code lines} whose set keeps the object. The last needs no asking: one of

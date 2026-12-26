@@ -739,11 +739,11 @@ public final class MappingNormalizer {
                 String fnFqn = SynthFqn.mappingAssoc(md.qualifiedName(), ab.associationFqn());
                 lifted.add(liftAssocInline(md, ab, inl, fnFqn, model));
                 assocBindings.add(new MappingDefinition.AssociationBinding(
-                        ab.associationFqn(), fnFqn, null));
+                        ab.associationFqn(), fnFqn, List.of()));
             } else {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         ab.associationFqn(),
-                        ((Realization.Ref) ab.realization()).functionFqn(), null));
+                        ((Realization.Ref) ab.realization()).functionFqn(), List.of()));
             }
         }
         return new MappingDefinition(md.qualifiedName(), md.includes(),
@@ -1150,8 +1150,9 @@ public final class MappingNormalizer {
             setA = p1 ? l0.targetSetId() : l0.sourceSetId();
             setB = p1 ? l0.sourceSetId() : l0.targetSetId();
         }
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, setA, model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, setB, model);
+        var between = XStorePureEnds.between(md, ad, xs);
+        XStorePureEnds.XEnd endA = XStorePureEnds.endOf(md, classA, setA, between.stream().map(e -> e.first()), model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.endOf(md, classB, setB, between.stream().map(e -> e.second()), model);
         if (endA.pure() || endB.pure() || endA.lossyView() || endB.lossyView()) {
             // route A (docs/XSTORE_LEG.md): a Pure-set end has no relation
             // at normalize time — property-space emission, sets pinned by id.

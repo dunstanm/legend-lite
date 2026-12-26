@@ -12,7 +12,9 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCast;
+import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedConcatenate;
+import com.legend.compiler.spec.typed.TypedDistinct;
 import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedFrom;
@@ -39,9 +41,14 @@ import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
@@ -65,23 +72,38 @@ final class ListsTogether {
     private final BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext;
     private final Predicate<TypedSpec> anchored;
     private final BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolve;
+    private final OfASet ofASet;
     private final IntSupplier fresh;
+
+    /** Resolves a query over the objects of one of a union's sets. */
+    interface OfASet {
+        TypedSpec resolve(TypedSpec n, List<String> sets, StoreResolver.Context context);
+    }
 
     ListsTogether(ClassSources sources, BiFunction<StoreResolver.Context, String, String> dispatch,
             BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext,
             Predicate<TypedSpec> anchored, BiFunction<TypedSpec, StoreResolver.Context, TypedSpec> resolve,
-            IntSupplier fresh) {
+            OfASet ofASet, IntSupplier fresh) {
         this.sources = sources;
         this.dispatch = dispatch;
         this.fromContext = fromContext;
         this.anchored = anchored;
         this.resolve = resolve;
+        this.ofASet = ofASet;
         this.fresh = fresh;
     }
 
     /** {@code lists} of objects, each with what is done to every one of its own, and what is done to all of them, from
-     *  the first sort or cut on. */
-    private record Together(List<TypedSpec> lists, TypedConcatenate.Of of, List<TypedSpec> onAll) {}
+     *  the first sort or cut on; the {@code union} whose sets they are, null for lists the query puts together. */
+    private record Together(List<TypedSpec> lists, @Nullable Union union, List<TypedSpec> onAll) {
+
+        TypedConcatenate.Of of() {
+            return union == null ? TypedConcatenate.Of.COLLECTIONS : TypedConcatenate.Of.SETS;
+        }
+    }
+
+    /** The union {@code classFqn} is mapped by in {@code mapping}, of {@code sets}. */
+    private record Union(String mapping, String classFqn, List<String> sets) {}
 
     /** {@code n}'s answer, a query over several lists put together, or those objects; null where it is neither. */
     @Nullable TypedSpec of(TypedSpec n, StoreResolver.Context context) {
@@ -96,12 +118,20 @@ final class ListsTogether {
             requireNoneElsewhere(n);
             return null;
         }
-        if (objects) {
-            return wholeObjects(n, t, context);
+        TypedSpec read = t.onAll().isEmpty() || objects || !objects(list) ? n : asColumn(n);
+        String beyond = beyondColumns(read, t.onAll(), objects);
+        if (beyond != null) {
+            if (t.union() != null && isOfOneTable(read, t.union())) {
+                return null;
+            }
+            throw refused(beyond);
         }
-        return switch (n) {
-            case TypedMap m -> values(m, m.mapper(), t, context);
-            case TypedPropertyAccess pa when objects(list) -> values(pa, ofOne(pa), t, context);
+        if (objects) {
+            return inTurn(whole(t.lists().stream().map(l -> answer(l, t, context)).toList(), t), t, n.info());
+        }
+        return switch (read) {
+            case TypedMap m -> values(m, t, context);
+            case TypedPropertyAccess pa when objects(list) -> values(pa, t, context);
             case TypedProject p when objects(list) -> project(p, t, context);
             case TypedGroupBy g when objects(list) -> groupBy(g, t, context);
             case TypedSerialize s when objects(list) -> graph(s, t, context);
@@ -149,30 +179,28 @@ final class ListsTogether {
             at = from;
             lists = lists(at, spine);
         }
-        TypedConcatenate.Of of = at instanceof TypedGetAll ? TypedConcatenate.Of.SETS
-                : TypedConcatenate.Of.COLLECTIONS;
+        Union union = at instanceof TypedGetAll g ? unionOf(g, spine) : null;
         List<TypedSpec> each = new ArrayList<>(lists);
         List<TypedSpec> onAll = new ArrayList<>();
         Collections.reverse(done);
         for (TypedSpec op : done) {
-            if (ofEach(op, onAll, of)) {
+            if (ofEach(op, onAll, union != null)) {
                 each.replaceAll(l -> on(op, l));
             } else {
-                onAll.add(op);
+                onAll.add(op instanceof TypedNativeCall c ? Objects.requireNonNullElse(ClassSorts.ofRows(c), c) : op);
             }
         }
-        return new Together(each, of, onAll);
+        return new Together(each, union, onAll);
     }
 
     /** Whether {@code op}, done after {@code onAll}, is each list's own to do. */
-    private static boolean ofEach(TypedSpec op, List<TypedSpec> onAll, TypedConcatenate.Of of) {
-        boolean sortedAtMost = onAll.stream().allMatch(s -> ClassSorts.classSortOf(s) != null || s instanceof TypedSortBy);
+    private static boolean ofEach(TypedSpec op, List<TypedSpec> onAll, boolean ofSets) {
+        boolean sortedAtMost = onAll.stream().allMatch(TypedSortBy.class::isInstance);
         return switch (op) {
             case TypedFrom f -> true;
             case TypedNativeCall c when Anchors.isDeactivate(c) || StoreResolver.isClassToOne(c) -> true;
             // a sort leaves every object, and two sets hold none of each other's
-            case TypedNativeCall c when Pipelines.isClassDistinct(c) ->
-                    sortedAtMost && of == TypedConcatenate.Of.SETS;
+            case TypedNativeCall c when Pipelines.isClassDistinct(c) -> sortedAtMost && ofSets;
             case TypedFilter f -> sortedAtMost;
             case TypedCast c -> sortedAtMost;
             case TypedMap m -> onAll.isEmpty();
@@ -184,10 +212,15 @@ final class ListsTogether {
         if (n instanceof TypedNativeCall c && twoLists(c) && c.args().stream().allMatch(anchored)) {
             return c.args();
         }
-        String mapping = n instanceof TypedGetAll g && g.setId() == null ? SourceQueries.mappingOf(g, dispatch, spine)
-                : null;
-        List<String> sets = mapping == null ? null : sources.setsOfUnionWithPure(mapping, ((TypedGetAll) n).classFqn());
-        return sets == null ? null : sets.stream().<TypedSpec>map(((TypedGetAll) n)::ofSet).toList();
+        Union union = n instanceof TypedGetAll g ? unionOf(g, spine) : null;
+        return union == null ? null : union.sets().stream().<TypedSpec>map(((TypedGetAll) n)::ofSet).toList();
+    }
+
+    /** The union with a set mapped in Pure whose objects {@code g} reads; null where it reads another's. */
+    private @Nullable Union unionOf(TypedGetAll g, StoreResolver.Context spine) {
+        String mapping = g.setId() == null ? SourceQueries.mappingOf(g, dispatch, spine) : null;
+        List<String> sets = mapping == null ? null : sources.setsOfUnionWithPure(mapping, g.classFqn());
+        return sets == null ? null : new Union(mapping, g.classFqn(), sets);
     }
 
     /** {@code n}, which reads a list, reading {@code list}. */
@@ -197,36 +230,96 @@ final class ListsTogether {
         return n.withChildren(parts);
     }
 
+    /** The answer to {@code n}, which asks one of the lists {@code t} is of. */
+    private TypedSpec answer(TypedSpec n, Together t, StoreResolver.Context context) {
+        return t.union() == null ? resolve.apply(n, context) : ofASet.resolve(n, t.union().sets(), context);
+    }
+
     /** What {@code answer} gives of each list, put together. */
     private static TypedSpec each(Together t, ExprType info, UnaryOperator<TypedSpec> answer) {
         return t.lists().stream().map(answer).reduce((a, b) -> new TypedConcatenate(a, b, t.of(), info)).orElseThrow();
+    }
+
+    // ---- what a row of each does not hold ----------------------------------
+
+    /** What {@code n}, the {@code objects} themselves or what reads them, asks of them after {@code onAll} that no column
+     *  beside them holds; null where it asks nothing such. */
+    private static @Nullable String beyondColumns(TypedSpec n, List<TypedSpec> onAll, boolean objects) {
+        if (objects && !onAll.isEmpty()) {
+            return "the objects themselves, sorted or cut and with no tree";
+        }
+        for (TypedSpec op : onAll) {
+            switch (op) {
+                case TypedSortBy s -> { }
+                case TypedFilter f -> { }
+                case TypedLimit l -> { }
+                case TypedDrop d -> { }
+                case TypedSlice s -> { }
+                case TypedDistinct d -> {
+                    return "sorted or cut ones apart";
+                }
+                case TypedNativeCall c -> {
+                    return "'" + c.callee().qualifiedName() + "'";
+                }
+                default -> {
+                    return Questions.isRead(op) ? "the objects that '" + Questions.propertyOf(op)
+                            + "' leads to from sorted or cut ones" : op.getClass().getSimpleName();
+                }
+            }
+        }
+        int cut = 0;
+        while (cut < onAll.size() && !FlattenOps.cuts(onAll.get(cut))) {
+            cut++;
+        }
+        return cut < onAll.size() && FlattenOps.readLists(onAll.subList(cut + 1, onAll.size()), n)
+                ? "a list of the objects a cut leaves" : null;
+    }
+
+    /** Whether {@code n} is still read of {@code union}'s sets as one table of their rows: where it leads to no list and
+     *  no other objects, or from sets that are all mapped in Pure to objects of tables alone. That table repeats what a
+     *  set in tables leads to, and does not know the objects a line makes. */
+    private boolean isOfOneTable(TypedSpec n, Union union) {
+        Set<String> to = new HashSet<>();
+        n.eachNode(k -> {
+            if (Questions.isRead(k) && Type.asClassType(k.info().type()) instanceof Type.ClassType c
+                    && !sources.ctx().isSubtype(c.fqn(), union.classFqn())) {
+                to.add(c.fqn());
+            }
+        });
+        return to.isEmpty() && !n.anyNode(ChainNormalizer::readsMany)
+                || union.sets().stream().allMatch(id -> sources.pureSet(union.mapping(), union.classFqn(), id) != null)
+                        && to.stream().noneMatch(c -> sources.hasPureSet(union.mapping(), c));
     }
 
     // ---- what is asked of them -------------------------------------------
 
     private TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
         if (t.onAll().isEmpty()) {
-            return each(t, p.info(), l -> resolve.apply(on(p, l), context));
+            return each(t, p.info(), l -> answer(on(p, l), t, context));
         }
-        OnRows on = onRows(t, p);
+        OnRows on = onRows(t.onAll());
         List<TypedFuncCol> columns = new ArrayList<>(p.columns());
         columns.addAll(on.beside());
         List<Type.Column> row = new ArrayList<>(Type.requireRelationSchema(p.info().type()).columns());
         on.beside().forEach(k -> row.add(column(k)));
         ExprType info = rows(row);
-        TypedSpec rows = on.done(each(t, info, l -> resolve.apply(new TypedProject(l, columns, info), context)));
+        TypedSpec rows = on.done(each(t, info, l -> answer(new TypedProject(l, columns, info), t, context)));
         return new TypedSelect(rows, p.columns().stream().map(TypedFuncCol::name).toList(), p.info());
     }
 
-    /** {@code n}, the value {@code of} gives of each object. */
-    private TypedSpec values(TypedSpec n, TypedLambda of, Together t, StoreResolver.Context context) {
-        if (!t.onAll().isEmpty()) {
-            return project(ScalarValueReads.scalarMapAsProject(n.children().get(0), of, n.info().multiplicity()), t,
-                    context);
-        }
-        return t.lists().stream().map(l -> resolve.apply(on(n, l), context)).reduce((a, b) -> new TypedConcatenate(a, b,
+    /** {@code n}, a value of each object. */
+    private TypedSpec values(TypedSpec n, Together t, StoreResolver.Context context) {
+        List<TypedSpec> each = t.lists().stream().map(l -> answer(on(n, l), t, context)).toList();
+        List<TypedSpec> some = each.stream().filter(v -> !SourceQueries.empty(v)).toList();
+        return (some.isEmpty() ? each.subList(0, 1) : some).stream().reduce((a, b) -> new TypedConcatenate(a, b,
                 t.of(), Type.isRelation(a.info().type()) && Type.isRelation(b.info().type())
                         ? TypedConcatenate.unionInfo(a, b, n.info().multiplicity()) : n.info())).orElseThrow();
+    }
+
+    /** {@code n}, a value of each object, as the one column of a table; another as it is. */
+    private TypedSpec asColumn(TypedSpec n) {
+        TypedLambda of = n instanceof TypedMap m ? m.mapper() : n instanceof TypedPropertyAccess pa ? ofOne(pa) : null;
+        return of == null ? n : ScalarValueReads.scalarMapAsProject(n.children().get(0), of, n.info().multiplicity());
     }
 
     /** {@code read}, a property of each of its objects, as a function of one. */
@@ -294,18 +387,11 @@ final class ListsTogether {
 
     // ---- objects as they are written ---------------------------------------
 
-    private TypedSpec wholeObjects(TypedSpec n, Together t, StoreResolver.Context context) {
-        if (!t.onAll().isEmpty()) {
-            throw refused("the objects themselves, sorted or cut and with no tree");
-        }
-        return inTurn(t.lists().stream().map(l -> resolve.apply(l, context)).toList(), t, n.info());
-    }
-
     private TypedSpec graph(TypedSerialize s, Together t, StoreResolver.Context context) {
         if (t.onAll().isEmpty()) {
-            return inTurn(t.lists().stream().map(l -> resolve.apply(on(s, l), context)).toList(), t, s.info());
+            return inTurn(t.lists().stream().map(l -> answer(on(s, l), t, context)).toList(), t, s.info());
         }
-        OnRows on = onRows(t, s);
+        OnRows on = onRows(t.onAll());
         List<TypedGraphTree> tree = new ArrayList<>(s.tree());
         on.beside().forEach(k -> tree.add(TypedGraphTree.of(k.name(), k.fn(), null, List.of())));
         TypedSerialize shown = s.source() instanceof TypedGraphFetch f ? new TypedSerialize(new TypedGraphFetch(
@@ -313,7 +399,7 @@ final class ListsTogether {
                 s.readThroughExecuteValues()) : new TypedSerialize(s.source(), tree, s.config(), s.info(),
                 s.readThroughExecuteValues());
         List<TypedSerializeGraph> graphs = t.lists().stream().map(l -> (TypedSerializeGraph)
-                resolve.apply(on(shown, l), context)).flatMap(g -> g.writers().stream()).toList();
+                answer(on(shown, l), t, context)).flatMap(g -> g.writers().stream()).toList();
         List<Type.Column> row = new ArrayList<>(List.of(new Type.Column(OBJECT,
                 new Type.ClassType(PlatformTypes.VARIANT), Multiplicity.Bounded.ONE)));
         on.beside().forEach(k -> row.add(column(k)));
@@ -325,6 +411,30 @@ final class ListsTogether {
         TypedSerializeGraph out = new TypedSerializeGraph(rows, object.parameters().get(0), List.of(
                 new TypedFuncCol("value", object)), List.of(), true, true, first.classFqn(), first.info());
         return s.readThroughExecuteValues() ? out.readThroughExecute() : out;
+    }
+
+    /** {@code graphs}, each the whole objects of one list: those of a union's sets with the values that any of them maps,
+     *  nothing where their own does not. */
+    private List<TypedSpec> whole(List<TypedSpec> graphs, Together t) {
+        if (t.union() == null || !graphs.stream().allMatch(TypedSerializeGraph.class::isInstance)) {
+            return graphs;
+        }
+        Map<String, TypedFuncCol> all = new LinkedHashMap<>();
+        graphs.forEach(g -> ((TypedSerializeGraph) g).leaves().stream().filter(l -> SourceQueries.generatedDate(l.name())
+                || sources.ctx().findProperty(t.union().classFqn(), l.name()).isPresent())   // not a name of its set's own
+                .forEach(l -> all.putIfAbsent(l.name(), l)));
+        return graphs.stream().map(TypedSerializeGraph.class::cast).<TypedSpec>map(g -> {
+            Map<String, TypedFuncCol> own = new HashMap<>();
+            g.leaves().forEach(l -> own.put(l.name(), l));
+            TypedVariable row = rowOf(g);
+            return g.withLeaves(all.values().stream().map(l -> Objects.requireNonNullElseGet(own.get(l.name()), () ->
+                    new TypedFuncCol(l.name(), over(row, new TypedCollection(List.of(), new ExprType(
+                            l.fn().functionType().result().type(), Multiplicity.Bounded.ZERO_ONE)))))).toList());
+        }).toList();
+    }
+
+    private static TypedVariable rowOf(TypedSerializeGraph g) {
+        return new TypedVariable(g.rowVar(), ExprType.one(Type.requireRelationSchema(g.source().info().type())));
     }
 
     /** {@code graphs}' objects, the first's and then the next one's. */
@@ -341,8 +451,7 @@ final class ListsTogether {
         if (shown.size() != names.size()) {
             throw refused("a sort or a cut of lists one of which is sorted or cut itself");
         }
-        TypedVariable row = new TypedVariable(g.rowVar(), ExprType.one(Type.requireRelationSchema(
-                g.source().info().type())));
+        TypedVariable row = rowOf(g);
         List<TypedFuncCol> columns = new ArrayList<>(List.of(new TypedFuncCol(OBJECT, over(row, g.ofItsRow(row,
                 g.leaves().stream().filter(l -> !names.contains(l.name())).toList())))));
         columns.addAll(shown);
@@ -362,21 +471,11 @@ final class ListsTogether {
         }
     }
 
-    /** What {@code t} does to all its objects, for {@code top}, which reads them after that. */
-    private OnRows onRows(Together t, TypedSpec top) {
-        List<TypedSpec> ops = t.onAll().stream().map(op -> op instanceof TypedNativeCall c
-                ? Objects.requireNonNullElse(ClassSorts.ofRows(c), c) : op).toList();
-        int cut = 0;
-        while (cut < ops.size() && !FlattenOps.cuts(ops.get(cut))) {
-            cut++;
-        }
-        if (cut < ops.size() && FlattenOps.readLists(ops.subList(cut + 1, ops.size()), top)) {
-            throw refused("a list of the objects a cut leaves");
-        }
+    /** What {@code onAll} does to the objects, done to their rows. */
+    private OnRows onRows(List<TypedSpec> onAll) {
         OnRows out = new OnRows(new ArrayList<>(), new ArrayList<>());
-        for (int i = 0; i < ops.size(); i++) {
-            TypedSpec asWritten = t.onAll().get(i);
-            out.steps().add(switch (ops.get(i)) {
+        for (TypedSpec op : onAll) {
+            out.steps().add(switch (op) {
                 case TypedSortBy s -> {
                     String by = beside(out.beside(), s.key());
                     yield r -> new TypedSort(r, List.of(new TypedSort.TypedSortKey(by, s.ascending(), null)), r.info());
@@ -388,10 +487,8 @@ final class ListsTogether {
                 case TypedLimit l -> r -> new TypedLimit(r, l.count(), r.info());
                 case TypedDrop d -> r -> new TypedDrop(r, d.count(), r.info());
                 case TypedSlice s -> r -> new TypedSlice(r, s.start(), s.stop(), r.info(), s.function());
-                default -> throw refused(asWritten instanceof TypedNativeCall c
-                        ? "'" + c.callee().qualifiedName() + "'" : Questions.isRead(asWritten)
-                        ? "the objects that '" + Questions.propertyOf(asWritten) + "' leads to from sorted or cut ones"
-                        : asWritten.getClass().getSimpleName());
+                default -> throw new IllegalStateException("resolver bug: no column holds what " + op.getClass()
+                        .getSimpleName() + " asks of several lists put together");
             });
         }
         return out;

@@ -202,7 +202,7 @@ public final class StoreResolver {
         this.chainDispatch = new ChainDispatch(ctx, callees::fail,
                 () -> freshVarCounter++);
         this.listsTogether = new ListsTogether(sources, this::dispatch, this::fromContext, this::anchored,
-                this::resolveNode, () -> freshVarCounter++);
+                this::resolveNode, this::ofASet, () -> freshVarCounter++);
         this.navMaterializer = new NavMaterializer(sources, assocMaterial,
                 synthetics, corrSubs);
         this.assocMaterial.setNavMaterializer(this.navMaterializer);
@@ -519,10 +519,9 @@ public final class StoreResolver {
             return together;
         }
         if (asksOfObjects(n)) {
-            SourceQueries.Written over = SourceQueries.of(n, sources, assocMaterial, () -> freshVarCounter++,
-                    this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
+            TypedSpec over = overSource(n, List.of(), context);
             if (over != null) {
-                return resolveNode(over.query(), over.context());
+                return over;
             }
         }
         return switch (anchors.spaceOf(n)) {
@@ -530,6 +529,20 @@ public final class StoreResolver {
             case ANCHORED -> anchoredNode(n, context);
             case INERT -> viewSlots(n);
         };
+    }
+
+    /** {@code n}, a query over the objects of a set, of the one it maps from ({@link SourceQueries}); null where it is
+     *  read as it is. {@code among}: the sets of the union it asks one of. */
+    private @com.legend.base.Nullable TypedSpec overSource(TypedSpec n, List<String> among, Context context) {
+        SourceQueries.Written over = SourceQueries.of(n, among, sources, assocMaterial, () -> freshVarCounter++,
+                this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
+        return over == null ? null : resolveNode(over.query(), over.context());
+    }
+
+    /** {@code n}, a query over the objects of one of {@code sets}, a union's. */
+    private TypedSpec ofASet(TypedSpec n, List<String> sets, Context context) {
+        TypedSpec over = overSource(n, sets, context);
+        return over != null ? over : resolveNode(n, context);
     }
 
     /** Whether {@code n} is a query over a chain of objects, or such a chain itself. */
