@@ -593,6 +593,37 @@ abstract class HistoryViews {
         assertEquals(List.of("A,2,false,1,0,1,0,t::Trades 2,"), triggered(p, "t::Views"));
     }
 
+    /** Whoever may make no table waits at a barrier as anyone does, and past it lands: what it asks of a feed is in tables they
+     *  may read, as whoever refreshes a view of it may. {@code toThem} as {@link HistoryLoads#aWriterLandsInTheTablesThatStand}
+     *  has it. */
+    void aWriterWaitsAtABarrier(java.util.function.Function<HistoryLoads.Project, HistoryLoads.Db> toThem) throws Exception {
+        String lands = FEED + " batchAttributesType=t::Info";
+        String rows = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        List<HistoryLoads.Declared> ingests = List.of(new HistoryLoads.Declared("t::Trades", lands, rows),
+                new HistoryLoads.Declared("t::Prices", lands, "datasetGroup=adds " + rows),
+                new HistoryLoads.Declared("t::OneDay", "barrier=" + ONE_DAY, "datasetGroup=views "
+                        + waiting("A", "Trades", "Prices")),
+                new HistoryLoads.Declared("t::Next", "", "datasetGroup=views [ B( |#I{t::OneDay.A}#->latest()"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]"));
+        String classes = "###Pure\nClass t::Info { businessDate: StrictDate[1]; }\n";
+        String day = "{\"businessDate\": \"2026-12-%d\"}";
+        HistoryLoads.Project p = on.new Project(on.database(), ingests, classes);
+        p.saying("t::Trades", day.formatted(24), "t1", "ID,N\na,1\n");
+        p.saying("t::Prices", day.formatted(24), "p1", "ID,N\nx,1\n");
+        p.refresh("t::OneDay");
+        p.refresh("t::Next");
+        p.saying("t::Trades", day.formatted(25), "t2", "ID,N\nb,1\n");
+        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes);
+        assertEquals(List.of("t::Prices1,readalready,saying{businessDate:2026-12-24}",
+                "t::Trades2,new,saying{businessDate:2026-12-25}"), waits(theirs, "t::OneDay"));
+        String said = HistoryLoads.refused("a refresh by hand", () -> theirs.refresh("t::OneDay"));
+        assertTrue(said.contains("their barrier does not hold"), said);
+        assertEquals(List.of("B,1,true,2,2,0,0,t::OneDay 1,"), triggered(theirs, "t::Next"));
+        theirs.saying("t::Prices", day.formatted(25), "p2", "ID,N\ny,1\n");
+        assertEquals(List.of("A,2,false,2,2,0,2,t::Trades 2, t::Prices 2,"), triggered(theirs, "t::OneDay"));
+        assertEquals(List.of("B,2,false,2,2,0,2,t::OneDay 2,"), triggered(theirs, "t::Next"));
+    }
+
     /** An ingest's view of the rows of each of {@code feeds}. */
     private static String waiting(String view, String... feeds) {
         String read = String.join("", java.util.stream.Stream.of(feeds).map(f -> "#I{t::" + f + ".T}#->latest()"

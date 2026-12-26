@@ -52,9 +52,17 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         aWriterLandsInTheTablesThatStand(this::toAWriter, "permission denied for schema adds");
     }
 
+    @Test
+    void whoeverMayMakeNoTableWaitsAtABarrier() throws Exception {
+        new Views().aWriterWaitsAtABarrier(this::toAWriter);
+    }
+
     /** A role of their own, who signs in with a password. */
     private Db toAWriter(Project p) {
-        server().execute("CREATE ROLE its_writer LOGIN PASSWORD 'theirs'");
+        // the whole server's, so another test's may be there
+        if (server().texts("SELECT 1 FROM pg_roles WHERE rolname = 'its_writer'").isEmpty()) {
+            server().execute("CREATE ROLE its_writer LOGIN PASSWORD 'theirs'");
+        }
         MAY.forEach((group, what) -> {
             String schema = group.isEmpty() ? "public" : group;
             server().execute("GRANT USAGE ON SCHEMA " + schema + " TO its_writer");

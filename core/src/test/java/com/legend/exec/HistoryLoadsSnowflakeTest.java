@@ -90,6 +90,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE TABLE");
     }
 
+    @Test
+    void whoeverMayMakeNoTableWaitsAtABarrier() throws Exception {
+        new Views().aWriterWaitsAtABarrier(this::toAWriter);
+    }
+
     /** The account's one role: what is made is a role's of the database's own from then on, until that one is dropped
      *  ({@link #drop}). */
     private Db toAWriter(Project p) {
