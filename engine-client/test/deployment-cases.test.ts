@@ -125,10 +125,9 @@ describe("the histories a page's own DuckDB keeps", () => {
 
   it('with what a batch says of itself, which a query on the deployment reads', async () => {
     const { tab } = await opened();
-    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },
-      { hostOperations: (type, ops) => planner.hostOperations(type, ops), landed });
-    const { commands, queries } = await door.of(MODEL, DEPLOYMENT);
-    await commandInTab(commands, planner, MODEL, DEPLOYMENT, { load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
+    const { run, queries } = await door.of(MODEL, DEPLOYMENT);
+    await run({ load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
       files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
     const day = "->extend(~DAY: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).businessDate)->select(~[table_batch_id, DAY])";
     const read = async (dataset: string): Promise<unknown> =>
