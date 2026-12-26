@@ -424,6 +424,58 @@ py_test(
     ],
 )
 
+# the same on Snowflake: what is sent, on a connection that stands in for its connector's
+py_test(
+    name = "deployment_snowflake_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/test_deployment.py",
+        "tests/test_deployment_snowflake.py",
+    ],
+    args = ["test_deployment_snowflake"],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "//native:compiler",
+    ],
+    env = _ENV | {
+        "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "PYTHONTZPATH": "",
+    },
+    main = "tests/main.py",
+    target_compatible_with = _PLATFORMS,
+    deps = [
+        ":legend_lite",
+        "@pypi//snowflake_connector_python",
+        "@pypi//tzdata",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# and on an account, in schemas of the test's own, dropped after it. Manual, in //gates:heavy: a run needs the account and
+# costs money
+py_test(
+    name = "deployment_snowflake_live_test",
+    size = "large",
+    srcs = [
+        "tests/main.py",
+        "tests/test_deployment_snowflake_live.py",
+    ],
+    args = ["test_deployment_snowflake_live"],
+    data = ["//native:compiler"],
+    env = _ENV,
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    main = "tests/main.py",
+    tags = ["manual"],
+    target_compatible_with = _PLATFORMS,
+    visibility = ["//gates:__pkg__"],
+    deps = [
+        ":legend_lite",
+        "@pypi//snowflake_connector_python",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # THE ONE SEND (the total wall's C3, 2026-11-12): Python's host runs only a statement a plan carries or the planner wrote
 # (legend_lite/_planned.py), any other text refused by name before the database sees it; where the type is made is
 # pinned by //tools/guards:planned_sql_test
@@ -1211,6 +1263,8 @@ _PYTHON_TARGETS = [
     ":bindings_test",
     ":compiler",
     ":deployment_postgres_test",
+    ":deployment_snowflake_live_test",
+    ":deployment_snowflake_test",
     ":deployment_test",
     ":edge",
     ":edge_test",

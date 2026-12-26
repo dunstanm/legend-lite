@@ -216,6 +216,7 @@ EDGE_TEST_SRCS = [
     # legend-engine's door waits its turn for a kept database, never answered busy (the serving path's D13, the
     # user's ruling of 2026-12-15)
     "src/test/java/com/legend/server/EdgeBusyTest.java",
+    "src/test/java/com/legend/server/EdgeKerberosPostgresTest.java",
     "src/test/java/com/legend/server/ServerBootTest.java",
     "src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java",
     "src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java",

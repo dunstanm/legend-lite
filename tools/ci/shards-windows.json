@@ -551,6 +551,8 @@
     "//core:driver_timeouts_test",
     "//core:instance_extreme_postgres_test",
     "//core:iq_parity_postgres_test",
+    "//core:kerberos_callers_test",
+    "//core:kerberos_postgres_test",
     "//core:postgres_arm_test",
     "//core:server_pool_postgres_test",
     "//core:sql_parity_postgres_test",
@@ -717,7 +719,7 @@
   },
   {
    "key": "shard-10",
-   "title": "shard-10: datacube 16, ui 5, checks 4",
+   "title": "shard-10: datacube 16, ui 5, checks 5",
    "stage": "late",
    "noc": false,
    "est_s": 417,
@@ -732,7 +734,7 @@
    "lanes": {
     "datacube": 16,
     "ui": 5,
-    "checks": 4
+    "checks": 5
    },
    "targets": [
     "//datacube:column_editor_test",
@@ -757,6 +759,8 @@
     "//engine-client:snowflake_commands_test",
     "//studio:demo_test",
     "//studio:workspace_test",
+    "//tools/ci:heavy_groups_test",
+    "//tools/deps:kerberos_closure_test",
     "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
     "//tools/guards:compile_only_test",
     "//wasm:differential_test",
@@ -980,6 +984,7 @@
     "//datacube:query_test",
     "//datacube:verify_app_test",
     "//engine-client:warehouse_corpus_test",
+    "//engine-client:warehouse_deployment_test",
     "//query-store:wasm_test",
     "//studio:query_builder_test",
     "//wasm:product_module_test"
@@ -987,7 +992,7 @@
   },
   {
    "key": "shard-16",
-   "title": "shard-16: datacube 12, ui 5, checks 3",
+   "title": "shard-16: datacube 12, ui 5, checks 2",
    "stage": "late",
    "noc": false,
    "est_s": 370,
@@ -998,7 +1003,7 @@
    "lanes": {
     "datacube": 12,
     "ui": 5,
-    "checks": 3
+    "checks": 2
    },
    "targets": [
     "//datacube:column_kind_test",
@@ -1019,7 +1024,6 @@
     "//studio:rename_test",
     "//studio:split_test",
     "//studio:tools_build_test",
-    "//tools/ci:heavy_groups_test",
     "//tools/deps:query_store_page_closure_test"
    ]
   }
@@ -1033,6 +1037,7 @@
     "//duckdb:duckdb_test",
     "//python:bindings_test",
     "//python:deployment_postgres_test",
+    "//python:deployment_snowflake_test",
     "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
@@ -1272,6 +1277,7 @@
    "//tools/deps:engine_client_engine_api_alone_test",
    "//tools/deps:engine_client_planner_alone_test",
    "//tools/deps:engine_client_run_alone_test",
+   "//tools/deps:kerberos_closure_test",
    "//tools/deps:pools_list_test",
    "//tools/deps:query_store_page_closure_test",
    "//tools/deps:shipped_artifacts_hold_no_test_machinery_test",
@@ -1410,7 +1416,9 @@
    "//third_party/teavm_classlib:tests",
    "//tools/deps:arrow_closure_test",
    "//tools/engine-runner:smoke_test",
-   "//tools/metrics:tools_build_test"
+   "//tools/metrics:tools_build_test",
+   "//core:kerberos_postgres_test",
+   "//core:kerberos_callers_test"
   ],
   "corpus_duckdb": [
    "//spec:corpus_duckdb_verdict",
@@ -1809,6 +1817,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//engine-client:warehouse_deployment_test",
    "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",
@@ -1840,6 +1849,7 @@
    "//duckdb:duckdb_test",
    "//python:bindings_test",
    "//python:deployment_postgres_test",
+   "//python:deployment_snowflake_test",
    "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
@@ -1873,6 +1883,8 @@
   "//core:driver_timeouts_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
+  "//core:kerberos_callers_test",
+  "//core:kerberos_postgres_test",
   "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
@@ -1906,6 +1918,7 @@
   "//python:ty_test",
   "//query-store:context_test",
   "//sdlc-server:released_versions_test",
+  "//tools/deps:kerberos_closure_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/guards:classpath_test",
   "//tools/guards:markdown_inputs_test",

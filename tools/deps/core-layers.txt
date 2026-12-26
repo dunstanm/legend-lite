@@ -128,7 +128,7 @@ setup	base cache compiler error execution_plan model protocol sql sql_dialect
 # 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, departure (a), the owner's ruling of 2026-12-23):
 # exec reaches Apache Commons Pool's jar, the pool it keeps a server database's connections, its in-memory databases and
 # its database files' holders in, in every process that runs exec.
-exec	@@+product_jars+commons_pool2//jar:jar base cache diagnostics duckdb error execution_plan json result sql values
+exec	@@+product_jars+commons_pool2//jar:jar base cache caller diagnostics duckdb error execution_plan json result sql values
 # 2026-11-08 (docs/PLAN_AS_DATA_2026_11_07.md, step 3, the user's ruling): `exec_program`, the program runner -- the exec
 # package's program half, its own target; the driver reaches it.
 # 2026-11-30 (step 9's S8, the user's ruling D6): `exec_program` folded into `exec` -- the program runner is exec's one
@@ -230,7 +230,7 @@ lite_v1	arrow_ipc base compiler compiler_element_type database door error execut
 # planned by its one entry and run by exec's product run -- and reaches no test library; `test_execution` is the test
 # body's door and its options, the one library that sees both halves of a test. `test` (the harness) reaches the test
 # door; the server the product's.
-execution	base compiler database exec execution_plan planner platform result
+execution	base caller compiler database exec execution_plan planner platform result
 # 2026-11-09 (the user's question "why do we have any callbacks?"): the test door takes the answer's Output, the
 # result library's data, where it took a factory of testexec's.
 # 2026-11-12 (phase D's D1.0): the two doors reach `database` -- the spelling hook (SqlSpelling) a caller hands them.
@@ -253,9 +253,13 @@ saved_queries	base json
 deephaven_wire	base cache json
 # 2026-11-09 (the full audit): `server_lib` reaches no runtime library -- the server hands pure/v1 the product door;
 # `cache`, `lowering` and `setup` were declared and unused.
-server_lib	base compiler compiler_element_type database error execution execution_plan javaclasses json lite_v1 model parser plan planner protocol result saved_queries sql_dialect
+server_lib	base caller compiler compiler_element_type database error execution execution_plan javaclasses json lite_v1 model parser plan planner protocol result saved_queries sql_dialect
 # 2026-12-12 (the serving path's step 2, docs/designs/2026-12-11-serving-path.md): `jetty_transport`, Jetty's core as the
 # server's one transport and the shipped server's main. It reaches `server_lib` (the transport contract it adapts, and
 # the server it starts) and base, and it is the ONE library that reaches the server's five jars (tools/deps' SERVER_JARS:
 # CoreClosureTest holds them out of //core:core and the planners' closures); no layer reaches it.
 jetty_transport	@@+product_jars+jetty_http//jar:jar @@+product_jars+jetty_io//jar:jar @@+product_jars+jetty_server//jar:jar @@+product_jars+jetty_util//jar:jar @@+product_jars+slf4j_api//jar:jar base server_lib
+# 2026-12-25 (docs/designs/2026-12-24-server-auth-delegation.md; the user: "Need to make sure can't leak into compiler in any
+# way"): `caller`, a person's Kerberos ticket, on base alone. Exec, `execution` and server_lib reach it; nothing on the plan
+# side does (KerberosClosureTest).
+caller	base

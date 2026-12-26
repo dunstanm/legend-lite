@@ -5,6 +5,7 @@ package com.legend.exec;
 
 import com.legend.base.Nullable;
 import com.legend.base.RunScope;
+import com.legend.executionplan.CsvParts;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.PlannedSql;
 import net.snowflake.client.api.connection.SnowflakeConnection;
@@ -45,7 +46,6 @@ public final class SnowflakeCells implements DriverCells {
     /** A file sent in parts, several at a time: a warehouse reads as many files at once as it has processors. */
     private static final class Upload implements Copying {
 
-        private static final long PART = 16_000_000;
         private static final int AT_ONCE = 8;
 
         private final Connection c;
@@ -72,7 +72,7 @@ public final class SnowflakeCells implements DriverCells {
             }
             // the parts are read on threads that are no run's: from a copy, read whole on this one
             try (DataLoads.Staged copy = DataLoads.stage(bytes, null); CsvParts parts = CsvParts.of(Path.of(copy.path()),
-                    csv, PART); ExecutorService threads = Executors.newFixedThreadPool(AT_ONCE)) {
+                    csv); ExecutorService threads = Executors.newFixedThreadPool(AT_ONCE)) {
                 sending = parts;
                 RunScope.control().check();
                 List<Future<Void>> sent = parts.all().stream().map(p -> threads.submit(() -> send(statement.text(), parts, p,
