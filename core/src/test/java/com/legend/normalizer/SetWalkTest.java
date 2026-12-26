@@ -41,6 +41,10 @@ class SetWalkTest {
     }
 
     private static String sql(String model) {
+        return sql(model, "n: x|$x.n, a: x|$x.a, b: x|$x.b");
+    }
+
+    private static String sql(String model, String columns) {
         String runtime = """
                 ###Connection
                 RelationalDatabaseConnection m::C { store: m::D0; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -52,7 +56,7 @@ class SetWalkTest {
                 }
                 """;
         ExecutionPlan plan = Compiler.query(Compiler.compileModel(model + runtime),
-                "|m::P.all()->project(~[n: x|$x.n, a: x|$x.a, b: x|$x.b])->from(m::M, m::RT)").executionPlan("m::RT");
+                "|m::P.all()->project(~[" + columns + "])->from(m::M, m::RT)").executionPlan("m::RT");
         return ((ExecutionPlan.TdsResult) plan.root()).sql().statement().replaceAll("\\s+", " ");
     }
 
@@ -138,6 +142,43 @@ class SetWalkTest {
                   m::Bank[g]: Relational { ~mainTable [m::D0] G  n: [m::D0] G.N, b: [m::D0] G.N }
                 )
                 """));
+    }
+
+    @Test
+    void aLineRoutedToAnIncludedInheritanceSetReadsItsMembers() {
+        assertEquals("SELECT t0.N AS n, t3.a AS a FROM T AS t0 LEFT OUTER JOIN ( SELECT t1.A AS a, t1.ID AS __route0_0,"
+                + " CAST(NULL AS BIGINT) AS __route1_0 FROM B AS t1 UNION ALL SELECT t2.A AS a, CAST(NULL AS BIGINT) AS"
+                + " __route0_0, t2.ID AS __route1_0 FROM S AS t2 ) AS t3 ON t0.X = t3.__route0_0 OR t0.Y ="
+                + " t3.__route1_0", sql("""
+                Class m::Firm { a: String[0..1]; }
+                Class m::Bank extends m::Firm { b: String[0..1]; }
+                Class m::Shop extends m::Firm { s: String[0..1]; }
+                Class m::P { n: String[1]; firm: m::Firm[*]; }
+                ###Relational
+                Database m::D0
+                (
+                  Table T (ID INTEGER PRIMARY KEY, N VARCHAR(10), X INTEGER, Y INTEGER)
+                  Table B (ID INTEGER PRIMARY KEY, A VARCHAR(10))
+                  Table S (ID INTEGER PRIMARY KEY, A VARCHAR(10))
+                  Join TB(T.X = B.ID)
+                  Join TS(T.Y = S.ID)
+                )
+                Database m::D1 ( include m::D0 )
+                Database m::D2 ( include m::D0 )
+                ###Mapping
+                Mapping m::Base
+                (
+                  *m::Firm[f]: Operation
+                  { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
+                  m::Bank[bk]: Relational { ~mainTable [m::D0] B  a: [m::D0] B.A }
+                  m::Shop[sh]: Relational { ~mainTable [m::D0] S  a: [m::D0] S.A }
+                )
+                Mapping m::M
+                (
+                  include m::Base
+                  *m::P[p]: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N, firm[bk]: [m::D0] @TB, firm[sh]: [m::D0] @TS }
+                )
+                """, "n: x|$x.n, a: x|$x.firm.a"));
     }
 
     private static String overAFunction(String line) {

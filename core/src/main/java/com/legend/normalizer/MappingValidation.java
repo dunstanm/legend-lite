@@ -194,16 +194,16 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        // a route to a class goes to the members of its inheritance set, as this mapping sees them: of a set the
-        // record refused too, and of an included mapping's
+        // a line routed to a class goes to the members of the class's inheritance set, as this mapping sees them: of
+        // a set the record refused too, and of an included mapping's
         for (ClassMapping cm : view.classMappings()) {
-            if (cm instanceof ClassMapping.Inheritance own && !resolved.containsKey(own)) {
-                resolved.put(own, UnionSynthesis.membersOf(view, own, model));
-            }
-        }
-        for (ClassMapping.Inheritance included : view.closure.inheritances()) {
-            if (!resolved.containsKey(included)) {
-                resolved.put(included, UnionSynthesis.membersOf(view, included, model));
+            if (resolved.get(cm) instanceof ResolvedSet set) {
+                for (String target : set.routedRead().targets().values()) {
+                    ClassMapping.Inheritance to = view.unionOf(target) == null ? view.inheritanceOf(target) : null;
+                    if (to != null && !resolved.containsKey(to)) {
+                        resolved.put(to, UnionSynthesis.membersOf(view, to, model));
+                    }
+                }
             }
         }
         // the association mappings, by position (MappingNormalizer.normalizeMapping's association loop)

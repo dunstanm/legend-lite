@@ -191,12 +191,6 @@ final class MappingClosures {
             return classFqn == null ? null : out.get(classFqn);
         }
 
-        /** The Inheritance operation sets through the includes, by class: {@link #inheritance}'s, each. */
-        java.util.Collection<ClassMapping.Inheritance> inheritances() {
-            union("");   // builds both
-            return java.util.Objects.requireNonNull(inheritances).values();
-        }
-
         /** The Inheritance operation set for {@code classFqn}, the same
          * last-wins rule. */
         ClassMapping.@com.legend.base.Nullable Inheritance inheritance(String classFqn) {
