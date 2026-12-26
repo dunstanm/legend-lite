@@ -1030,7 +1030,7 @@ export class CubeApp {
     }
   }
 
-  /** The failure last shown in a window; and, while the cube runs again as it is, that one: it is said in the status line
+  /** The failure last shown in a window, until a view lands; and, while the cube runs again as it is, that one: it is said in the status line
    *  alone if it comes again. */
   #alerted: string | undefined;
   #known: string | undefined;
@@ -1474,6 +1474,7 @@ export class CubeApp {
       case 'pending':
         return;
       case 'committed':
+        this.#alerted = undefined;
         this.#onView(event.view);
         this.#emit('change');
         return;

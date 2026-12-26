@@ -135,6 +135,21 @@ describe("the histories a page's own DuckDB keeps", () => {
     assert.deepEqual([await read('feed::Fills.FILL'), await read('feed::Filled.FILLED')], [[[1, '2026-12-24']], [[1, '2026-12-24']]]);
   });
 
+  it('a whole number a batch says of itself is exact in its record and in that of the views that follow it', async () => {
+    const { tab } = await opened();
+    const model = MODEL.replace(/(Class feed::BatchInfo[^{]*\{)/, '$1 ticket: Integer[0..1];');
+    assert.notEqual(model, MODEL);
+    const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
+    const { run, queries } = await door.of(model, DEPLOYMENT);
+    await run({ load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24', ticket: 9007199254740993n },
+      files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
+    for (const dataset of ['feed::Fills.FILL', 'feed::Filled.FILLED']) {
+      const ticket = "->extend(~T: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).ticket->toOne()->toString())->select(~[T])";
+      const read = await new TabEngine(planner, queries, 'DuckDB').queryRun(model, await planner.queryParse(`|#I{${dataset}|metadata}#${ticket}`), DEPLOYMENT);
+      assert.deepEqual(read.rows, [['9007199254740993']], dataset);
+    }
+  });
+
   it('each in the database its connection names, as on a server: another file shares nothing, one file is shared, and an edited model finds its rows', async () => {
     const { tab, registered } = await opened();
     const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data },

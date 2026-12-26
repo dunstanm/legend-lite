@@ -60,6 +60,6 @@ function valueOf(f: DocumentField, text: string): unknown {
   if (f.as === 'integer') return /^-?\d+$/.test(text) ? BigInt(text) : Number(text);
   if (f.as !== 'number') return text;
   // a double holds fifteen digits of any number typed: one of more would be sent as another
-  if (text.replace(/e.*$/i, '').replace(/[^0-9]/g, '').replace(/^0+/, '').length > 15) throw new Error(`${f.name} has more digits than a batch's record keeps: ${text}`);
+  if (text.replace(/e.*$/i, '').replace(/[^0-9]/g, '').replace(/^0+|0+$/g, '').length > 15) throw new Error(`${f.name} has more digits than a batch's record keeps: ${text}`);
   return Number(text);
 }

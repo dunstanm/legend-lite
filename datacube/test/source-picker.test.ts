@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
 
+import { documentOf } from '../src/app/batch-document.ts';
 import { commandSaid } from '../src/app/deployment-asks.ts';
 import type { Offer, Shelf } from '../src/project-sources.ts';
 import { classSection, deploymentSection, projectSection } from '../src/ui/project-sections.ts';
@@ -386,5 +387,17 @@ describe("what a deployment's command did, in the window's words", () => {
       { text: 'No views were refreshed after it: f::Left and f::Right read each other', bad: true },
       { text: 'Gone with the tab.' },
     ]);
+  });
+
+  it('a view refused after a load is refreshed anyway as asked for by hand: it does not wait', () => {
+    const cause = Object.assign(new Error('the snapshot of LOW would leave it empty: say that it may be (--may-be-empty LOW)'), { kind: 'SNAPSHOT_EMPTY', operands: [{ string: 'LOW' }] });
+    const answer = { columns: [], rows: [], next: [{ name: 'f::Low', command: { refresh: { ingest: 'f::Low', barrier: 'wait' } }, failed: cause.message, cause }] } as unknown as Parameters<typeof commandSaid>[0];
+    assert.deepEqual(commandSaid(answer)[0]!.anyway, { label: 'Refresh it anyway', command: { refresh: { ingest: 'f::Low', mayBeEmpty: ['LOW'] } } });
+  });
+
+  it('a number of a batch is refused by its digits, not its size', () => {
+    const fields = [{ name: 'n', type: 'Float', as: 'number', required: true }] as const;
+    assert.deepEqual(documentOf(fields, new Map([['n', '100000000000000000']])), { n: 1e17 });
+    assert.throws(() => documentOf(fields, new Map([['n', '1234567890.1234567']])), /more digits/);
   });
 });

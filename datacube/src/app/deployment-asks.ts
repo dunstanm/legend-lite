@@ -50,14 +50,15 @@ async function given(command: AskedCommand, document: DeploymentAsks['document']
 }
 
 /** `command` given again to do what `e` refused, where that is a person's to say: a table left with few rows or none, or
- *  views refreshed while they wait. */
+ *  views refreshed while they wait. One that followed another is now asked for by hand, so views that wait refuse it. */
 function allTheSame(command: AskedCommand, e: unknown): SaidLine['anyway'] {
   if ('deploy' in command) return undefined;
   const { kind, operands: [of] = [] } = e as { readonly kind?: string; readonly operands?: readonly { readonly string?: string }[] };
   if ((kind === 'SNAPSHOT_EMPTY' || kind === 'SNAPSHOT_TOO_SMALL') && of?.string !== undefined) {
     const tables = (was: readonly string[] = []): { readonly mayBeEmpty: readonly string[] } => ({ mayBeEmpty: [...was, of.string!] });
-    return 'load' in command ? { label: 'Load it anyway', command: { ...command, load: { ...command.load, ...tables(command.load.mayBeEmpty) } } }
-      : { label: 'Refresh it anyway', command: { ...command, refresh: { ...command.refresh, ...tables(command.refresh.mayBeEmpty) } } };
+    if ('load' in command) return { label: 'Load it anyway', command: { ...command, load: { ...command.load, ...tables(command.load.mayBeEmpty) } } };
+    const { barrier, ...refresh } = command.refresh;
+    return { label: 'Refresh it anyway', command: { ...command, refresh: { ...refresh, ...(barrier === 'ignore' ? { barrier } : {}), ...tables(refresh.mayBeEmpty) } } };
   }
   return kind === 'BARRIER_DOES_NOT_HOLD' && 'refresh' in command ? ignored(command) : undefined;
 }
