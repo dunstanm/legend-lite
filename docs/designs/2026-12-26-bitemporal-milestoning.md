@@ -189,9 +189,12 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
 - **A batch's recorded time** is when its transaction began on Postgres, which two loads that wait for each other can
   put out of order. It becomes the clock's.
 - **A batch lands** under the present lock, transaction and record. Between the file's private table and the record are
-  three statements, whatever the number of days or versions: the new timeline of the keys it touches, into a second
-  private table; an `UPDATE` that closes what no longer stands; an `INSERT` of what stands instead. On Snowflake the
-  last two are one `MERGE`. A row that is right already is left alone.
+  three statements, whatever the number of days or versions: what changes, worked out once into a second private table;
+  an `UPDATE` that closes what no longer stands; an `INSERT` of what stands instead. For changes that is one join of the
+  file with the row that stands on each of its dates, whose end is the next date known. For days that are joined, and for
+  files of a day, only the keys that change are worked through. A row that is right already is left alone. (Amended
+  2026-12-26, when the shape was settled by trial: this said the timeline of every key the file touches, and a `MERGE`
+  on Snowflake.)
 - **`batch_dates`,** a small table of lite's own, keeps the days that something was said for and no row may show: each
   file of a day (by its partition, where there are any), each delete, and each change where changes are joined. Without
   it 3 November's file, which changed nothing for A, would be forgotten, and the correction to the 2nd would run on over
@@ -211,18 +214,28 @@ on the rule alone, in Python: up to five pieces of news on a key, in every order
 | Changes: corrections in the last five days / on any of the 50 | 26 s / 57 s | 3.5 s / not run |
 | A file of a day: a new one / one ten days back, 1% changed | 10 s / 22 s | not run |
 
-Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Reading every key on one day took 0.3 to 0.5 s on
-Snowflake. The file's own copy, the lock and the record come on top, and so does keeping those days, which these
-statements did not do yet. The table is kept sorted by its partitions, `LAKE_OUT_ID` and `LAKE_THRU`.
+Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Those were the first statements to leave the right rows.
+The shape above, tried after them (amended 2026-12-26; the statements that change the table alone, beside today's shipped
+load of as many rows into its own history):
+
+| | Snowflake, Small | today's there | DuckDB, 4 cores | Postgres, a tenth |
+|---|---|---|---|---|
+| Changes: a new day of every key | 7 to 10 s | 6 and 14 s | 0.5 s | 5 s |
+| Changes: corrections in the last five days / any of the 50 | 13 s / 29 s | not run | 0.4 s / 0.5 s | 5 s / 9 s |
+| A file of a day: a new one / one ten days back, 1% changed | 7.5 s / 17 s | 6 s / not run | 0.4 s / 0.4 s | 1 s / 3 s |
+
+Of Snowflake's first 22 seconds nearly all went into writing its files again: the rows with no end were spread over every
+partition. So the table is kept sorted by `LAKE_OUT_ID`, `LAKE_THRU` and then its partitions, and every key on one day
+reads 2 of its 48 files, as known now or then. *Downside:* one key of one partition reads 25, where partitions first read
+4 (0.2 s, not 0.1). Others used that warehouse meanwhile, so a time there is good to about a half. On Postgres the index of
+current rows begins with `LAKE_THRU`.
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.
 
-- **Their shape is settled by trial before they are built,** over the same 99 million rows: where the 22 seconds go, and
-  whether others that leave the same rows take less. To try: the new timeline worked out inside the `MERGE`, with no
-  second private table; closing and adding apart; and, for news later than all that is known, the everyday kind, reading
-  only the rows with no end.
-- **A load names its file's earliest date and its partitions as values,** so that a database can pass over what cannot
+- **Their shape is settled by trial before they are built,** over the same 99 million rows: the table above. A `MERGE`,
+  and new rows written in the table's order, bought nothing.
+- **Every statement asks only for what ends after the file's earliest date,** so that a database can pass over what cannot
   change: whole files of the table on Snowflake, by the index of current rows on Postgres.
 - **The aim is today's history:** a new day, of changes or a whole file, lands in the time that takes for the same file,
   and a question of one day reads only what can hold it. Each pull request gives its times beside today's, and what
