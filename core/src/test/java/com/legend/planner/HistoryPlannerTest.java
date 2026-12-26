@@ -664,8 +664,9 @@ class HistoryPlannerTest {
         for (String ingest : List.of(appended(two), snapshots(two), deltas(two), snapshots(two.replace(";",
                 " preprocessors=[ OverwriteOnSnapshot ];")))) {
             ModelContext ctx = model(ingest, "t::Trades", "t::Bricks");
-            for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null),
-                    new DeploymentCommand.Refresh("t::Trades", Set.of()), new DeploymentCommand.Deploy())) {
+            for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null, null),
+                    new DeploymentCommand.Refresh("t::Trades", Set.of(), null,
+                            DeploymentCommand.AtItsBarrier.REFUSED), new DeploymentCommand.Deploy())) {
                 assertEquals("the deployment t::D cannot be landed: the deployment t::D's history target t::Bricks is a Databricks connection, on which lite keeps no"
                         + " history yet: a load there cannot yet be undone when it breaks halfway", assertThrows(
                                 IllegalArgumentException.class, () -> DeploymentCommand.plan(ctx, "t::D", asked)).getMessage());
