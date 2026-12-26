@@ -436,6 +436,12 @@ class AccessPointPlannerTest {
             says(listed, "the access point t::Desk.p is not deployed on ", "the aggregate LIST", " in a view's or a function's text:"
                     + " not yet shown to answer the same for a reader of other settings on ");
         }
+        // a full join on a parameter alone, which Postgres would make and never read
+        String joined = "p: LH(n: Integer[1]|" + rows + "->join(" + rows + "->select(~[ID])->rename(~ID, ~KEY), JoinKind.FULL,"
+                + " {a, b|$n == 1})->select(~[ID, KEY]))";
+        says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER, joined),
+                "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ", "a full join on no equality of its two"
+                        + " sides reached Postgres");
         // a unit no stranger has read a function of dates by
         String weeks = "p: LH(|" + rows + "->extend(~[W: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)]))";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {

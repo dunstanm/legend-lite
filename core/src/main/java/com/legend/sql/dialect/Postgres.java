@@ -289,7 +289,7 @@ public class Postgres extends AnsiSqlRenderer {
      *  arrays of one, equal where both elements are NULL. */
     @Override
     protected SqlExpr joinCondition(SqlSource.Join.Kind kind, SqlExpr on) {
-        if (kind != SqlSource.Join.Kind.FULL || sources(on).isEmpty()) {
+        if (kind != SqlSource.Join.Kind.FULL || sources(on).isEmpty() && !(keptText() && readsAParameter(on))) {
             return on;
         }
         List<SqlExpr> conjuncts = Conditions.conjuncts(on);
@@ -303,6 +303,11 @@ public class Postgres extends AnsiSqlRenderer {
         return Conditions.allOf(conjuncts.stream().map(c -> !ofBothSides(c, SqlFn.NULL_SAFE_EQUAL) ? c
                 : new SqlExpr.Call(SqlFn.NULL_SAFE_EQUAL, ((SqlExpr.Call) c).args().stream().map(a ->
                         (SqlExpr) new SqlExpr.ArrayLit(List.of(a))).toList())).toArray(SqlExpr[]::new));
+    }
+
+    /** Whether {@code e} reads a parameter: in a function's text it is no constant to a full join. */
+    private static boolean readsAParameter(SqlExpr e) {
+        return e instanceof SqlExpr.PlanParam || e.children().stream().anyMatch(Postgres::readsAParameter);
     }
 
     /** Whether {@code e} is {@code fn} of a value of one source and a value of another. */
