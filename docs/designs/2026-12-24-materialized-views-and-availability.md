@@ -26,7 +26,7 @@ forced, and a forced one is recorded) and their downsides.
 
 **Step 4 has their go,** 2026-12-26: asked whether to "merge the views that wait", built and told to them with what this
 page does not have (the row `ingest-barrier`), they answered "Yes to all, and we want to close the gaps you found too
-please".
+please" (the row says which gaps those are).
 
 ## The flow
 
