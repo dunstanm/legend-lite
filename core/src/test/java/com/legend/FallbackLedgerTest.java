@@ -70,7 +70,6 @@ class FallbackLedgerTest {
             // (ResolvedSet.java, 0 -> 1). The package's total stays 30
             Map.entry("ResolvedSet.java", 1),
             Map.entry("ResolvedPure.java", 1),
-            Map.entry("ImplicitInheritance.java", 1),
             // 2026-12-24, a filter through joins reads the table its joins end at: a view's filter refused by the
             // table its joins end at takes no empty answer now (4 -> 3)
             // 2026-12-25, the single walk of a relational set (PR #628): the build's two steps that emitted a
@@ -146,7 +145,11 @@ class FallbackLedgerTest {
             // the set's routes are gathered as it is resolved (ResolvedSet); the routes' classifier no longer
             // looks the property's owner up by name, so its empty answer for an owner the model lacks is gone.
             // The package's total went from 31 to 30
-            Map.entry("UnionSynthesis.java", 3),
+            // 2026-12-26, the same design, item 1.15: 3 -> 2, and ImplicitInheritance.java 1 -> 0. The inheritance
+            // sets a mapping's lines imply are read off what the sets' classes declare of them, found before; the
+            // step's own collection of the routes looked each line's class and property up by name again, with an
+            // empty answer for a class the model lacks. The package's total went from 30 to 28
+            Map.entry("UnionSynthesis.java", 2),
             Map.entry("ViewRelation.java", 5)));
 
     /** Loud "this default never fired" sites. Growth is GOOD (a silent

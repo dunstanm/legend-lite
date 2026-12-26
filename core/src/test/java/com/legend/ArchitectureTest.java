@@ -1803,11 +1803,7 @@ final class ArchitectureTest {
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
                     // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
                     // by the query whichever it is, so what is left to refuse is a set the mapping does not write
-                    "requireRoute")),
-            java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
-                    // shared with the record (MappingReferences), which calls it first; the expansion's caller
-                    // raises an IllegalStateException
-                    "collectRoutedJoins")));
+                    "requireRoute")));
 
     /**
      * <strong>The expansion raises no model error</strong> (2026-12-16, the normalizer on demand, step 1:
