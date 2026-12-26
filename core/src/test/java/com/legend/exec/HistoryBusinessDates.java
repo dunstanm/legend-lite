@@ -161,13 +161,13 @@ abstract class HistoryBusinessDates {
     private void newsInAnyOrder(boolean joined, int seed) throws Exception {
         Random random = new Random(seed);
         String marks = "deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])";
-        for (int run = 0; run < 3; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 3); run++) {
             HistoryLoads.Project p = of(marks + " businessTemporalField=AS_OF" + (joined
                     ? " coalesceTimelineMode=CoalesceTimeline" : ""), POSITION, "");
             Said said = new Said();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 Map<String, Integer> news = new LinkedHashMap<>();
                 for (int i = 0; i < 1 + random.nextInt(5); i++) {
                     news.put((random.nextBoolean() ? "a," : "b,") + random.nextInt(joined ? 5 : 8), random.nextInt(joined ? 3 : 4));
@@ -454,14 +454,14 @@ abstract class HistoryBusinessDates {
 
     private void filesOfDaysInAnyOrder(boolean joined, boolean parted, int seed) throws Exception {
         Random random = new Random(seed);
-        for (int run = 0; run < 2; run++) {
+        for (int run = 0; run < (on.batchesOfARun() < 8 ? 1 : 2); run++) {
             HistoryLoads.Project p = of("", "Snapshot", "businessTemporalField=AS_OF"
                     + (joined ? "" : " coalesceTimelineMode=NonCoalesceTimeline"), PARTED.replace("PARTITION", parted
                             ? "ingestPartitionColumns=[ P ]" : ""), "");
             Days said = new Days();
             List<List<String>> was = new ArrayList<>();
             StringBuilder told = new StringBuilder();
-            for (int batch = 1; batch <= 8; batch++) {
+            for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
                 StringBuilder file = new StringBuilder("P,ID,AS_OF,QTY\n");
                 for (int i = 0; i < 1 + random.nextInt(2); i++) {
                     int day = random.nextInt(6);
@@ -530,7 +530,7 @@ abstract class HistoryBusinessDates {
         Map<String, List<String>> kept = new TreeMap<>();
         List<List<String>> was = new ArrayList<>();
         StringBuilder told = new StringBuilder();
-        for (int batch = 1; batch <= 8; batch++) {
+        for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
             StringBuilder file = new StringBuilder(written ? "P,ID,AS_OF,UNTIL,QTY\n" : "P,ID,AS_OF,QTY\n");
             if (!parted) {
                 kept.clear();

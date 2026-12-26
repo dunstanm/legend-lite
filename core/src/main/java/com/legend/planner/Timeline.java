@@ -53,11 +53,11 @@ import static com.legend.planner.HistoryPlanner.Batch.value;
  * {@code key} those that tell one timeline from another; {@code day}: the day the delivery says it is of, where its rows
  * say none; {@code said}: the days something was said for that no row may show ({@link #SAID}), of this table by {@code
  * name}, or null where every one is some row's. {@code says}: what the file is of its table, within the columns {@code
- * scope} of each of its rows.
+ * scope} of each of its rows. {@code began}: its earliest date, where the batch holds it.
  */
 record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDdl.Column> own, List<SqlDdl.Column> key,
         IngestDefinition.BusinessDates holds, @Nullable String day, Protocol.@Nullable PIngestDeleteIndicator deletes,
-        SqlDdl.@Nullable CreateTable said, Says says, List<SqlDdl.Column> scope) {
+        SqlDdl.@Nullable CreateTable said, Says says, List<SqlDdl.Column> scope, @Nullable SqlExpr began) {
 
     /** What a file says: what changed; everything that holds on each of its days; or everything, on every day. */
     enum Says {
@@ -104,7 +104,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
             columns.add(new SqlDdl.Column(at, true, plain(SqlDdl.ColumnType.Kind.TIMESTAMP), false, false));
         }
         for (String flag : List.of(ADDS, CLOSES)) {
-            columns.add(new SqlDdl.Column(flag, false, plain(SqlDdl.ColumnType.Kind.INTEGER), false, false));
+            columns.add(new SqlDdl.Column(flag, true, plain(SqlDdl.ColumnType.Kind.INTEGER), false, false));
         }
         return HistoryPlanner.Batch.temporary(as, columns);
     }
@@ -595,8 +595,13 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
 
     /** The file's earliest date: a kept row that ended by then is none of its. */
     private SqlExpr earliest() {
-        return day != null ? midnight(day) : new SqlExpr.ScalarSubquery(select(file, null, List.of(value("day",
-                SqlType.Scalar.TIMESTAMP, new SqlAgg.Reducer(SqlAgg.Fn.MIN, List.of(at()), false, List.of())))));
+        return day != null ? midnight(day) : began != null ? began : new SqlExpr.ScalarSubquery(begins(file));
+    }
+
+    /** The earliest date of {@code rows}, as {@code s}. */
+    SqlSelect begins(SqlSource rows) {
+        return select(rows, null, List.of(value("day", SqlType.Scalar.TIMESTAMP, new SqlAgg.Reducer(SqlAgg.Fn.MIN, List.of(
+                at()), false, List.of()))));
     }
 
     private SqlExpr gone() {
