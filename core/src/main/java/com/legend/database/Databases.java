@@ -27,8 +27,9 @@ public final class Databases {
      *  (a {@code ModelStore}'s JSON, instances): its own in-process engine (SEMANTICS_REGISTER S27, decision D3). */
     public static final DatabaseType PLATFORM = DatabaseType.DuckDB;
 
-    /** The databases a browser's page has one of its own of, which keeps what a server's does. */
-    public static final java.util.Set<DatabaseType> IN_A_PAGE = java.util.Set.of(DatabaseType.DuckDB);
+    /** The databases a browser's page has one of its own of, which keeps what a server's does: the platform's own
+     *  in-process engine, which runs in a page too. */
+    public static final java.util.Set<DatabaseType> IN_A_PAGE = java.util.Set.of(PLATFORM);
 
     // (REPLAY_REFEREE, the database the SQL-text replay runs on: the test runner's since step 9's S7, 2026-11-30 --
     // testplan.RefereeCopy.DATABASE)
