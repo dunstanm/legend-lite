@@ -10,13 +10,13 @@ export type Road = { readonly by: 'server' | 'warehouse' | 'direct'; readonly wh
 
 /** The road `roads` says for a `database`, else the only one the page has. A page that has two and does not say which has
  *  none: lite never picks. */
-export function roadTo(database: string, { legendLite, warehouse, by }: Roads): Road {
+export function roadTo(database: string, { legendLite, linked, warehouse, by }: Roads): Road {
   const none = (why: string): Road => ({ why: `${database} is not reached from this page: ${why}` });
   const said = by[database];
   if (database === 'Snowflake') {
     if (said === undefined || said === 'direct') return { by: 'direct' };
-    return none(said === 'server' ? "config.json's roads say 'server', and lite's server reads no project's tables there yet: 'direct' goes straight from the page"
-      : `config.json's roads say '${said}', and it goes by 'direct' or by 'server'`);
+    if (said !== 'server') return none(`config.json's roads say '${said}', and it goes by 'direct' or by 'server'`);
+    if (linked) return none('your Snowflake token goes to the server that config.json names (legendLite), and this link names another');
   }
   if (said !== undefined && said !== 'server' && said !== 'warehouse') {
     return none(`config.json's roads say '${said}', and it goes by 'server' or by 'warehouse'`);

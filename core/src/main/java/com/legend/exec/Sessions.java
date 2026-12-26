@@ -861,6 +861,34 @@ public final class Sessions {
     }
 
     /** A session on a connection to the server {@code url} reaches, opened with {@code access} (the connector's
+     *  {@link DatabaseConnector#tokenAccess} of {@code token}), for this session alone: never pooled, so nothing signed in
+     *  outlives it. A failure says the token nowhere; one that is the server's refusal of it is said after {@code opens}. */
+    static Session withToken(Opening.Url url, DatabaseConnector connector, java.util.Properties access,
+            com.legend.caller.DatabaseToken token, String opens,
+            com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
+        com.legend.base.RunScope.opening("a session opened");
+        asDeclared(connector, settings);
+        java.util.Properties with = connector.serverAccess();
+        with.putAll(access);
+        Connection made;
+        try {
+            made = connection(url, connector, with);
+        } catch (SQLException e) {
+            // without the driver's own error, which may say what it was given
+            String why = String.valueOf(token.hiddenIn(e.getMessage()));
+            if (connector.refusesWhoAsks(e.getErrorCode())) {
+                throw new com.legend.error.NotSignedIn(opens + connector.type() + " does not take the token: " + why, true);
+            }
+            throw RaisedErrors.connectionError(new SQLException(why, e.getSQLState(), e.getErrorCode()));
+        }
+        try {
+            return openedAt(made, settings);
+        } catch (SQLException e) {
+            throw RaisedErrors.connectionError(e);
+        }
+    }
+
+    /** A session on a connection to the server {@code url} reaches, opened with {@code access} (the connector's
      *  {@link DatabaseConnector#callerAccess}) as {@code caller}, with their ticket, for this session alone. */
     static Session asCaller(Opening.Url url, DatabaseConnector connector, java.util.Properties access,
             com.legend.caller.Caller caller,

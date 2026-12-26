@@ -132,17 +132,22 @@ public final class PlanSessions {
         }
     }
 
-    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}), opened as
-     *  {@code caller} with their ticket, for this use alone: never pooled, so nothing signed in outlives
-     *  it. Null for any other connection, and on a database lite does not open so; refused where nobody signed in or
-     *  there is no ticket for it, before anything is opened. */
+    /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}, or a database
+     *  that takes a token of theirs: {@link #byToken}), opened as {@code caller} with their ticket, for this use alone:
+     *  never pooled, so nothing signed in outlives it. Null for any other connection, and on a database lite does not
+     *  open so; refused where nobody signed in or there is no ticket for it, before anything is opened. */
     private static Sessions.@com.legend.base.Nullable Session asCaller(ExecutionPlan.Target target,
             com.legend.caller.@com.legend.base.Nullable Caller caller) {
-        if (!(target.database() instanceof ExecutionPlan.Database.Declared d) || !(d.connection().authentication()
-                instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
+        if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
             return null;
         }
         DatabaseConnector connector = Connectors.of(d.connection().databaseType());
+        if (!connector.tokenKinds().isEmpty()) {
+            return byToken(target, d, connector, caller == null ? null : caller.token(connector.type().name()));
+        }
+        if (!(d.connection().authentication() instanceof com.legend.executionplan.AuthenticationSpec.DelegatedKerberos)) {
+            return null;
+        }
         java.util.Properties access = connector.callerAccess();
         if (access == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
             return null;
@@ -169,6 +174,28 @@ public final class PlanSessions {
             throw new com.legend.error.NotSignedIn(opens + refused, true);
         }
         return Sessions.asCaller(server, connector, access, caller, target.settings());
+    }
+
+    /** A session opened with {@code token}, its caller's own: never by the key or the password its connection names, which is
+     *  for whoever runs a command by hand. */
+    private static Sessions.Session byToken(ExecutionPlan.Target target, ExecutionPlan.Database.Declared d,
+            DatabaseConnector connector, com.legend.caller.@com.legend.base.Nullable DatabaseToken token) {
+        String opens = "connection '" + d.connection().qualifiedName() + "' opens as the person asking, and ";
+        String database = connector.type().name();
+        if (token == null) {
+            throw new com.legend.error.NotSignedIn(opens + "this request carried no " + database + " token of theirs: send"
+                    + " one (" + com.legend.caller.DatabaseToken.header(database) + ", and its kind in "
+                    + com.legend.caller.DatabaseToken.kindHeader(database) + ") to lite's own API", true);
+        }
+        if (!connector.tokenKinds().contains(token.kind())) {
+            throw new com.legend.error.NotSignedIn(opens + "a person signs in to " + database + " with a token of the kind "
+                    + String.join(" or ", connector.tokenKinds()) + ", not " + token.kind(), true);
+        }
+        if (!(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
+            throw new IllegalStateException(database + " is opened with a token at no address");
+        }
+        refuseFill(target, d, "a database reached by a URL");
+        return Sessions.withToken(server, connector, connector.tokenAccess(token), token, opens, target.settings());
     }
 
     /** A session of the plan's own for each target, never shared, opened as {@code signIn} says. */
@@ -234,8 +261,8 @@ public final class PlanSessions {
                 throw new IllegalArgumentException("the server runs a command as the person asking, and "
                         + (target.database() instanceof ExecutionPlan.Database.Declared d ? "connection '"
                                 + d.connection().qualifiedName() + "'" : "this database") + " does not open as them: that"
-                        + " is a Postgres connection with auth: DelegatedKerberos. On any other, run the command as"
-                        + " yourself: the server program's load, refresh and deploy, Python or a page");
+                        + " is a Postgres connection with auth: DelegatedKerberos, or a Snowflake one. On any other, run the"
+                        + " command as yourself: the server program's load, refresh and deploy, Python or a page");
             }
             return theirs;
         }

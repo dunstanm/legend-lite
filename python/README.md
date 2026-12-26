@@ -82,6 +82,10 @@ whoever asks. This package then needs no database driver:
 lite = ll.LiteServer("https://lite.example.com", signs_in=ticket)
 ll.run_query(model_text, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres", server=lite)
 ll.load(model_text, "trades::OnPostgres", "trades::Trades", {"TRADE": "trades.csv"}, server=lite)
+
+# on Snowflake, as whoever their own token says they are
+lite = ll.LiteServer("https://lite.example.com", snowflake=lambda: ("PROGRAMMATIC_ACCESS_TOKEN", token))
+ll.run_query(model_text, query, "trades::OnSnowflake", server=lite)
 ```
 
 `ticket` is a function of yours that answers the `Authorization` header of one request, which says who you are.
