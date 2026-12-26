@@ -125,6 +125,35 @@ class LoadCommandTest {
                 "ID,QTY\nc,3\n", "ID\n", "--request", "eod"));
     }
 
+    /** What a batch says of itself is the command's {@code --attributes}: the same again has landed, another is refused. */
+    @Test
+    void aDeliverySaysWhatItIs() throws Exception {
+        file("model/noted.pure", """
+                ###Pure
+                Class desk::Info { day: StrictDate[1]; }
+
+                ###Lakehouse
+                Ingest desk::Noted Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
+                    batchAttributesType=desk::Info
+                [ NOTED( ID: Varchar(20)[1] ) pk=[ ID ]; ]
+                Deployment desk::NotedOnFile { deploys: [ desk::Noted ]; history: desk::File; }
+                """);
+        List<String> noted = List.of("--model", model.toString(), "--deployment", "desk::NotedOnFile", "--ingest",
+                "desk::Noted", "--file", "NOTED=" + file("noted.csv", "ID\na\n"));
+        String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\nNOTED,1,%s,1,1,0,0\r\n";
+        for (String landed : List.of("false", "true")) {
+            assertEquals(new Answer(LoadCommand.LANDED, said.formatted(landed), ""), load(Map.of(), and(noted,
+                    "--attributes", "{\"day\": \"2026-12-24\"}")));
+        }
+        refused(LoadCommand.REFUSED, "has landed with other batch attributes", Map.of(), and(noted, "--attributes",
+                "{\"day\": \"2026-12-25\"}"));
+        refused(LoadCommand.REFUSED, "has landed with other batch attributes", Map.of(), noted);
+        refused(LoadCommand.NOT_UNDERSTOOD, "--attributes 2026-12-24 is no JSON", Map.of(), and(noted, "--attributes",
+                "2026-12-24"));
+        refused(LoadCommand.NOT_UNDERSTOOD, "--attributes [1] is no JSON object", Map.of(), and(noted, "--attributes",
+                "[1]"));
+    }
+
     /** A snapshot without a row lands where the command says that its dataset may have none, each by its name. */
     @Test
     void anEmptySnapshotLandsWhereItMay() throws Exception {
