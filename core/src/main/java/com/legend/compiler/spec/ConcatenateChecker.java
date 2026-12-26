@@ -47,38 +47,45 @@ final class ConcatenateChecker {
             // re-register typer state); the typed pair then picks the rule
             TypedSpec left = t.synth(af.parameters().get(0), env);
             TypedSpec right = t.synth(af.parameters().get(1), env);
-            Type.RelationType ls = Type.relationSchema(left.info().type());
-            if (ls != null) {
-                // n-ary TDS concatenate (ledger cluster 22): p1->concatenate(
-                // [p2, p3, p4]) — a relation-typed collection RHS (its own
-                // info reads as the element relation at [*]) folds into a
-                // LEFT-ASSOCIATIVE chain (engine tds.pure:480-496 returns
-                // TabularDataSet[1]). Guard on ALL elements relation-typed so
-                // a genuine scalar-collection concatenate is never captured.
-                if (right instanceof TypedCollection tc) {
-                    if (!tc.elements().isEmpty()
-                            && tc.elements().stream().allMatch(e ->
-                                    Type.relationSchema(e.info().type()) != null)) {
-                        TypedSpec acc = left;
-                        for (TypedSpec e : tc.elements()) {
-                            acc = positional(acc, e);
-                        }
-                        return acc;
-                    }
-                } else if (Type.relationSchema(right.info().type()) != null) {
-                    // two Relations unite by position or by name as the edition says; a legacy TDS on the left is no
-                    // Relation (both upstreams leave its columns untyped): by position in every edition. Its type says
-                    // which it is (Type.isLegacyTds: its class, TabularDataSet<schema>), whatever wraps the operand
-                    if (EditionRules.concatenation(t.edition()) == EditionRules.Concatenation.BY_NAME
-                            && !Type.isLegacyTds(left.info().type())) {
-                        sameNames(left, right);
-                    }
-                    return positional(left, right);
-                }
-            }
-            return generic(t, t.checkGenericTyped(af, List.of(left, right)));
+            return of(t, left, right, args -> t.checkGenericTyped(af, args));
         }
         return generic(t, t.checkGeneric(af, env));
+    }
+
+    /** {@code left} and {@code right}, typed already, concatenated; {@code plain} checks them as the call of the
+     *  function over plain collections. */
+    static TypedSpec of(Typer t, TypedSpec left, TypedSpec right,
+            java.util.function.Function<List<TypedSpec>, Application> plain) {
+        Type.RelationType ls = Type.relationSchema(left.info().type());
+        if (ls != null) {
+            // n-ary TDS concatenate (ledger cluster 22): p1->concatenate(
+            // [p2, p3, p4]) — a relation-typed collection RHS (its own
+            // info reads as the element relation at [*]) folds into a
+            // LEFT-ASSOCIATIVE chain (engine tds.pure:480-496 returns
+            // TabularDataSet[1]). Guard on ALL elements relation-typed so
+            // a genuine scalar-collection concatenate is never captured.
+            if (right instanceof TypedCollection tc) {
+                if (!tc.elements().isEmpty()
+                        && tc.elements().stream().allMatch(e ->
+                                Type.relationSchema(e.info().type()) != null)) {
+                    TypedSpec acc = left;
+                    for (TypedSpec e : tc.elements()) {
+                        acc = positional(acc, e);
+                    }
+                    return acc;
+                }
+            } else if (Type.relationSchema(right.info().type()) != null) {
+                // two Relations unite by position or by name as the edition says; a legacy TDS on the left is no
+                // Relation (both upstreams leave its columns untyped): by position in every edition. Its type says
+                // which it is (Type.isLegacyTds: its class, TabularDataSet<schema>), whatever wraps the operand
+                if (EditionRules.concatenation(t.edition()) == EditionRules.Concatenation.BY_NAME
+                        && !Type.isLegacyTds(left.info().type())) {
+                    sameNames(left, right);
+                }
+                return positional(left, right);
+            }
+        }
+        return generic(t, plain.apply(List.of(left, right)));
     }
 
     /** The COLLECTION overload (set1:T[*], set2:T[*]) is a plain value

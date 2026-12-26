@@ -2704,7 +2704,7 @@ final class Substitution {
     private static TypedSpec milestoneColumnRead(String column, String rowVar,
             Type.RelationType row, String prefix, TypedSpec original) {
         String name = prefix + column;
-        if (com.legend.compiler.spec.DatedReads.isABatch(column) && original instanceof TypedPropertyAccess read) {
+        if (column.equals(com.legend.compiler.spec.DatedReads.NO_TIME) && original instanceof TypedPropertyAccess read) {
             throw com.legend.compiler.spec.DatedReads.noTimesOfItsOwn(read.source().info().type().typeName(),
                     read.property());
         }

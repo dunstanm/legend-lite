@@ -414,7 +414,7 @@ final class IngestReads {
         }
         TypedTableReference kept = kept(table, ingest, declared, row);
         Type.RelationType keptRow = Type.requireRelationSchema(kept.info().type());
-        return shown(filter(kept, keptRow, current(model, keptRow, at)), row, true);
+        return shown(filter(kept, keptRow, current(model, keptRow, at)), row);
     }
 
     /** {@code table}, the read of {@code dataset} of {@code ingest} that shows {@code row}, as a history target keeps it:
@@ -443,14 +443,14 @@ final class IngestReads {
     }
 
     /** {@code rows}, of a table as {@link #kept} reads it, with the columns of {@code row}, its dataset's plain read; a
-     *  milestoned dataset's {@code open}, as rows are that were current at a batch. */
-    private static TypedSpec shown(TypedFilter rows, Type.RelationType row, boolean open) {
+     *  milestoned dataset's each open, as it was when it was current. */
+    private static TypedSpec shown(TypedFilter rows, Type.RelationType row) {
         boolean milestoned = row.columns().size() == Type.requireRelationSchema(rows.info().type()).columns().size();
         if (!milestoned) {
             return new TypedSelect(rows, row.columns().stream().map(Type.Column::name).toList(), ExprType.one(
                     Type.relation(row)));
         }
-        return open ? open(rows, row) : rows;
+        return open(rows, row);
     }
 
     // ---- at a date a class is asked with (docs/designs/2026-12-26-bitemporal-milestoning.md)
@@ -458,31 +458,32 @@ final class IngestReads {
     /** {@code table}, a dataset's, as it was known at a date: at the last batch its ingest had recorded by then, none of
      *  its rows before the first. */
     static TypedSpec known(ModelContext model, TypedTableReference table, TypedSpec date) {
-        Dataset of = dataset(model, table);
-        TypedTableReference kept = kept(table, of.ingest(), of.declared(), of.row()).atADate();
-        Type.RelationType row = Type.requireRelationSchema(kept.info().type());
-        return shown(filter(kept, row, current(model, row, recordedBy(model, table, of, date))), of.row(), true);
+        return atADate(model, table, (of, row) -> current(model, row, recordedBy(model, table, of, date)));
     }
 
     /** {@code table}, a dataset's, as it is known now: its rows that no batch has closed. */
     static TypedSpec knownNow(ModelContext model, TypedTableReference table) {
-        Dataset of = dataset(model, table);
-        TypedTableReference kept = kept(table, of.ingest(), of.declared(), of.row()).atADate();
-        Type.RelationType row = Type.requireRelationSchema(kept.info().type());
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
-        return shown(filter(kept, row, new TypedNativeCall(CallNodes.platformFunction(model,
+        return atADate(model, table, (of, row) -> new TypedNativeCall(CallNodes.platformFunction(model,
                 Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(new TypedPropertyAccess(new TypedVariable("r", ExprType.one(row)),
                         IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(IngestWords.OPEN_BATCH_ID, integer)),
-                ExprType.one(Type.Primitive.BOOLEAN), null)), of.row(), false);
+                ExprType.one(Type.Primitive.BOOLEAN), null));
     }
 
-    /** {@code table}, a dataset's: each version known at some time from {@code start} to {@code end}, as it stands now. */
+    /** {@code table}, a dataset's: each version known at some time from {@code start} to {@code end}. */
     static TypedSpec knownBetween(ModelContext model, TypedTableReference table, TypedSpec start, TypedSpec end) {
+        return atADate(model, table, (of, row) -> stood(model, row, recordedBy(model, table, of, end), recordedBy(model,
+                table, of, start)));
+    }
+
+    /** {@code table}'s rows that {@code keeps} holds of, however it is asked by date, each shown as it then stood, which
+     *  is open: a {@code latest()} over them is of the time asked, so it keeps every one. */
+    private static TypedSpec atADate(ModelContext model, TypedTableReference table, java.util.function.BiFunction<Dataset,
+            Type.RelationType, TypedSpec> keeps) {
         Dataset of = dataset(model, table);
         TypedTableReference kept = kept(table, of.ingest(), of.declared(), of.row()).atADate();
         Type.RelationType row = Type.requireRelationSchema(kept.info().type());
-        return shown(filter(kept, row, stood(model, row, recordedBy(model, table, of, end), recordedBy(model, table, of,
-                start))), of.row(), false);
+        return shown(filter(kept, row, keeps.apply(of, row)), of.row());
     }
 
     /** A dataset a class's rows are read from: its ingest, what declares it, and the row its plain read shows. */

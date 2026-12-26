@@ -48,7 +48,7 @@ final class ContextReading {
     /** A helper's raw body by name: the first overload with one (the setups' rule; the database type reads every
      *  overload of the call's arity). */
     private Optional<List<ValueSpecification>> fnBody(String fqn) {
-        return overloads.apply(fqn).stream().map(com.legend.compiler.element.TypedFunction::body)
+        return overloads.apply(fqn).stream().map(com.legend.compiler.element.TypedFunction::statements)
                 .filter(Optional::isPresent).map(Optional::get).findFirst();
     }
 
@@ -633,9 +633,9 @@ final class ContextReading {
             }
             return;
         }
-        if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
+        if (n instanceof TypedUserCall uc && uc.callee().statements().isPresent()) {
             Map<String, ValueSpecification> lets = new java.util.HashMap<>();
-            for (ValueSpecification b : uc.callee().body().get()) {
+            for (ValueSpecification b : uc.callee().statements().get()) {
                 collectSetupsRaw(b, lets, out, 0, csv, dbRef);
             }
             return;
@@ -775,8 +775,8 @@ final class ContextReading {
             TypedSpec b = chase(t);
             return b == t ? null : enumValue(b, depth);
         }
-        if (t instanceof TypedUserCall uc && uc.args().isEmpty() && uc.callee().body().isPresent() && depth < 3) {
-            List<ValueSpecification> body = uc.callee().body().get();
+        if (t instanceof TypedUserCall uc && uc.args().isEmpty() && uc.callee().statements().isPresent() && depth < 3) {
+            List<ValueSpecification> body = uc.callee().statements().get();
             return body.isEmpty() ? null : rawEnumValue(body.get(body.size() - 1), name -> null, depth + 1);
         }
         return null;
@@ -792,11 +792,11 @@ final class ContextReading {
             case com.legend.protocol.spec.AppliedFunction af when depth < 3 -> {
                 String agreed = null;
                 for (com.legend.compiler.element.TypedFunction f : overloads.apply(af.function())) {
-                    if (f.parameters().size() != af.parameters().size() || f.body().isEmpty()
-                            || f.body().get().isEmpty()) {
+                    if (f.parameters().size() != af.parameters().size() || f.statements().isEmpty()
+                            || f.statements().get().isEmpty()) {
                         continue;
                     }
-                    List<ValueSpecification> body = f.body().get();
+                    List<ValueSpecification> body = f.statements().get();
                     String r = rawEnumValue(body.get(body.size() - 1), rawParams(f, af, params, depth), depth + 1);
                     if (r == null || agreed != null && !agreed.equals(r)) {
                         yield null;
@@ -835,7 +835,7 @@ final class ContextReading {
             TypedSpec b = chase(n);
             return b == n ? null : helperDatabaseType(b);
         }
-        if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
+        if (n instanceof TypedUserCall uc && uc.callee().statements().isPresent()) {
             // the helper's parameters, each the enum value its argument names here (my::conn(DatabaseType.DuckDB))
             Function<String, @com.legend.base.Nullable String> params = name -> {
                 for (int i = 0; i < uc.callee().parameters().size(); i++) {
@@ -845,7 +845,7 @@ final class ContextReading {
                 }
                 return null;
             };
-            for (ValueSpecification b : uc.callee().body().get()) {
+            for (ValueSpecification b : uc.callee().statements().get()) {
                 RawType r = rawDatabaseType(b, 0, params);
                 if (r != null) {
                     return r.type();
@@ -892,11 +892,11 @@ final class ContextReading {
             // the database is theirs only when those that declare one agree (testRuntime(db)'s four answer H2)
             RawType agreed = null;
             for (com.legend.compiler.element.TypedFunction f : overloads.apply(af.function())) {
-                if (f.parameters().size() != af.parameters().size() || f.body().isEmpty()) {
+                if (f.parameters().size() != af.parameters().size() || f.statements().isEmpty()) {
                     continue;
                 }
                 RawType r = null;
-                for (ValueSpecification b : f.body().get()) {
+                for (ValueSpecification b : f.statements().get()) {
                     r = rawDatabaseType(b, depth + 1, rawParams(f, af, params, depth));
                     if (r != null) {
                         break;

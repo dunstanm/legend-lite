@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *  batch is looked up, and what is refused by name. What each answers is {@code exec.HistoryDates}'s. */
 class DatedClassTest {
 
-    private static final ModelContext MODEL = Compiler.compileModel("""
+    private static final String TEXT = """
             ###Lakehouse
             Ingest t::Feed Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
             [ POSITION( ID: Varchar(8)[1], QTY: Int ) pk=[ ID ]; TRADE( ID: Varchar(8)[1], POS: Varchar(8), BOOKED: Timestamp ) pk=[ ID ]; ]
@@ -39,7 +39,7 @@ class DatedClassTest {
             ###Pure
             Class <<temporal.processingtemporal>> t::Position { id: String[1]; qty: Integer[0..1]; }
             Class <<temporal.processingtemporal>> t::AtABatch { id: String[1]; }
-            Class <<temporal.processingtemporal>> t::OfAView { id: String[1]; }
+            Class <<temporal.processingtemporal>> t::OfAView { id: String[0..1]; }
             Class <<temporal.businesstemporal>> t::True { id: String[1]; }
             Class <<temporal.bitemporal>> t::Both { id: String[1]; }
             Class t::Undated { id: String[1]; }
@@ -66,7 +66,9 @@ class DatedClassTest {
 
             ###Runtime
             Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::Duck ] ]; }
-            """);
+            """;
+
+    private static final ModelContext MODEL = Compiler.compileModel(TEXT);
 
     private static String planned(String query, String where) {
         return Compiler.query(MODEL, "|" + query + "->from(t::M, t::RT)").plan(where).sql();
@@ -94,6 +96,46 @@ class DatedClassTest {
         for (String every : new String[]{"t::Undated.all()", "t::Position.allVersions()"}) {
             assertFalse(planned(every + ID, "t::OnDuckDb").contains("WHERE"), every);
             assertFalse(planned(every + ID, "t::Live").contains("WHERE"), every);
+        }
+    }
+
+    /** A function's own join is of the rows its class is mapped to, whatever is made of them after it: each dataset is
+     *  read at the date, once. */
+    @Test
+    void aFunctionsJoinIsReadAtTheDate() {
+        String join = "#I{t::Feed.POSITION}#->select(~[ID, QTY])->join(#I{t::Feed.TRADE}#->latest()->select(~[POS]),"
+                + " JoinKind.INNER, {a, b|$a.ID == $b.POS})";
+        for (String after : new String[]{"", "->extend(~N: r|$r.QTY->toOne() + 1)", "->rename(~QTY, ~N)", "->sort(~ID->ascending())",
+                "->limit(3)", "->extend(over(~ID), ~N: {p, w, r|$p->rowNumber($r)})"}) {
+            ModelContext model = Compiler.compileModel(TEXT.replace("#I{t::Views.OPEN}# }", join + after + " }"));
+            for (String date : new String[]{"%2026-12-01", "%latest", "%2026-12-01, %2026-12-02"}) {
+                String sql = Compiler.query(model, "|t::OfAView.all(" + date + ")" + ID + "->from(t::M, t::RT)").plan(
+                        "t::OnDuckDb").sql();
+                assertTrue(sql.split("LAKE_OUT_ID (>=|=) ", -1).length > 2, after + ", " + date + ": " + sql);
+            }
+        }
+    }
+
+    /** What a table's columns hold is what it declares, whatever they are called. */
+    @Test
+    void aTableOfTimesKeepsThemUnderTheBatchesNames() {
+        ModelContext model = Compiler.compileModel("""
+                ###Relational
+                Database t::DB ( Table OWN ( milestoning( processing(PROCESSING_IN = LAKE_IN_ID, PROCESSING_OUT = LAKE_OUT_ID) )
+                  ID VARCHAR(8) PRIMARY KEY, LAKE_IN_ID TIMESTAMP, LAKE_OUT_ID TIMESTAMP ) )
+                ###Connection
+                RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { path: '/t.duckdb'; }; auth: Test; }
+                ###Pure
+                Class <<temporal.processingtemporal>> t::Own { id: String[1]; }
+                ###Mapping
+                Mapping t::M ( t::Own: Relational { ~mainTable [t::DB]OWN id: [t::DB]OWN.ID } )
+                ###Runtime
+                Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+                """);
+        for (String asked : new String[]{"t::Own.all(%2026-12-01)->project(~[i: x|$x.milestoning.in])",
+                "t::Own.allVersions()->project(~[i: x|$x.processingDate])"}) {
+            String sql = Compiler.query(model, "|" + asked + "->from(t::M, t::RT)").plan("t::RT").sql();
+            assertTrue(sql.contains("LAKE_IN_ID AS i"), sql);
         }
     }
 

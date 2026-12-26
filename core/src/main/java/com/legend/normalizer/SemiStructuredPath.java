@@ -3,11 +3,9 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
-import com.legend.protocol.spec.CInteger;
-import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.ValueSpecification;
 
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -28,17 +26,17 @@ final class SemiStructuredPath {
     }
 
     /** {@code document}'s value at {@code path}, as Pure's {@code get}s. */
-    static ValueSpecification read(ValueSpecification document, String path) {
-        ValueSpecification value = document;
-        for (ValueSpecification step : steps(path)) {
-            value = Calls.platform("get", List.of(value, step));
+    static SetNode read(SetNode document, String path) {
+        SetNode value = document;
+        for (SetNode step : steps(path)) {
+            value = SetNodes.platform("get", List.of(value, step));
         }
         return value;
     }
 
     /** The keys {@code path} steps through, in order: a String each member, an Integer each element. */
-    static List<ValueSpecification> steps(String path) {
-        List<ValueSpecification> steps = new ArrayList<>();
+    static List<SetNode> steps(String path) {
+        List<SetNode> steps = new ArrayList<>();
         Matcher step = STEP.matcher(path);
         int read = 0;
         while (read < path.length()) {
@@ -48,8 +46,8 @@ final class SemiStructuredPath {
             }
             String element = step.group("element");
             String name = step.group("name");
-            steps.add(element != null ? new CInteger(Long.parseLong(element))
-                    : new CString(name != null ? name : step.group("quoted")));
+            steps.add(element != null ? new SetNode.Whole(Long.parseLong(element))
+                    : new SetNode.Text(name != null ? name : step.group("quoted")));
             read = step.end();
         }
         return steps;

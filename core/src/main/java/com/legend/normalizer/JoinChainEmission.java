@@ -2,8 +2,9 @@
 
 package com.legend.normalizer;
 
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.DynaFn;
-import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
@@ -20,16 +21,6 @@ import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PackageableElementPtr;
-import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -46,7 +37,7 @@ final class JoinChainEmission {
 
     static void emitHopsForStructuralPm(Pipeline p, PropertyMapping pm,
                                                String ownerClassFqn, String mainDb,
-                                               String mainTable, Variable rowBind,
+                                               String mainTable, SetNode.Row rowBind,
                                                ModelBuilder model, ResolvedMapping md) {
         switch (pm) {
             case PropertyMapping.Join j when p.droppedRoutedProps
@@ -181,7 +172,7 @@ final class JoinChainEmission {
     static void emitOtherwiseEmbeddedHop(Pipeline p,
                                                 PropertyMapping.OtherwiseEmbedded oe,
                                                 String ownerClassFqn, String mainDb,
-                                                String mainTable, Variable rowBind,
+                                                String mainTable, SetNode.Row rowBind,
                                                 ModelBuilder model, ResolvedMapping md) {
         if (!(oe.fallback() instanceof PropertyMapping.Join joinFallback)) {
             throw new NotImplementedException(
@@ -250,7 +241,7 @@ final class JoinChainEmission {
                                      @com.legend.base.Nullable String chainDb,
                                      @com.legend.base.Nullable String propName,
                                      @com.legend.base.Nullable String ownerClassFqn, String mainDb,
-                                     String mainTable, Variable rowBind,
+                                     String mainTable, SetNode.Row rowBind,
                                      ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
                                      boolean classTypedTerminus) {
         emitJoinChain(p, hops, chainDb, propName, ownerClassFqn, mainDb, mainTable,
@@ -269,7 +260,7 @@ final class JoinChainEmission {
                                      @com.legend.base.Nullable String chainDb,
                                      @com.legend.base.Nullable String propName,
                                      @com.legend.base.Nullable String ownerClassFqn, String mainDb,
-                                     String mainTable, Variable rowBind,
+                                     String mainTable, SetNode.Row rowBind,
                                      ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
                                      boolean classTypedTerminus,
                                      @com.legend.base.Nullable String routedSetId) {
@@ -392,15 +383,15 @@ final class JoinChainEmission {
             String targetTable = ht.table();
             viewTarget = ht.view();
 
-            Variable s = new Variable("s");
-            Variable t = new Variable("t");
+            SetNode.Row s = new SetNode.Row("s");
+            SetNode.Row t = new SetNode.Row("t");
             Joined joined = new Joined(hop.joinName(), joinCond, prevTable, prevAlias, targetTable,
                     RelOpTranslator.PipelineView.outside(md != null, p.names));
-            LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(joined.on(s, t)));
+            SetNode.Lambda condLambda = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
 
             if (emitNavigate) {
-                ColSpec slot = new ColSpec(Objects.requireNonNull(slotAlias, "slotAlias"),
-                        new LambdaFunction(List.of(), List.of(Calls.platform("getAll", List.of(new PackageableElementPtr(Objects
+                SetNode.Col slot = new SetNode.Col(Objects.requireNonNull(slotAlias, "slotAlias"),
+                        new SetNode.Lambda(List.of(), List.of(SetNodes.platform("getAll", List.of(new SetNode.Element(Objects
                                         .requireNonNull(targetClassFqn)))))), null);
                 // The condition speaks TABLE-row scope while the slot's
                 // thunk is the CLASS extent — spell the target's table row
@@ -409,9 +400,9 @@ final class JoinChainEmission {
                 // a VIEW target navigates over the view's RELATION (the
                 // same expansion the physical-hop arm uses — engine: views
                 // are subselects, joins accept Table OR View)
-                ValueSpecification targetRows = viewTarget != null
+                SetNode targetRows = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
-                        : Calls.tableRead(hopDb, targetTable);
+                        : SetNodes.tableRead(hopDb, targetTable);
                 // ROUTED union navigation: ONE navigate carries the OR over
                 // ALL the property's route entries, each entry's condition
                 // built from ITS OWN join with target-side reads suffixed by
@@ -419,34 +410,34 @@ final class JoinChainEmission {
                 // routed members' threads carry keys, the others read NULL.
                 List<UnionSynthesis.UnionRoute> routes = propName == null ? null
                         : p.unionRoutes.get(propName);
-                LambdaFunction navCond = condLambda;
+                SetNode.Lambda navCond = condLambda;
                 if (routes != null) {
                     // LEGACY ROUTES AS COMPOSITION: one navigate step carrying
                     // every route the author wrote — each names the target
                     // SET'S OWN FUNCTION, its rows (a per-arm chain's mids
                     // joined inside the route) and its join as written. The
                     // union publishes nothing; the navigator composed it.
-                    p.expr = Calls.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            List.of(p.expr, slot, new PureCollection(routeList(p, routes,
+                    p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
+                            List.of(p.expr, slot, new SetNode.Many(routeList(p, routes,
                                     propName, prevTable, prevAlias, mainTable, s, t, model,
                                     Objects.requireNonNull(owner)))));
                 } else {
-                    p.expr = Calls.exact(Pure.Lite.LEGACY_NAVIGATE,
+                    p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
                             routedSetId == null || com.legend.model.SetId.isDefault(routedSetId, targetClassFqn)
                                     ? List.of(p.expr, slot, targetRows, navCond)
-                                    : List.of(p.expr, slot, targetRows, navCond, new CString(routedSetId)));
+                                    : List.of(p.expr, slot, targetRows, navCond, new SetNode.Text(routedSetId)));
                 }
                 p.classSlots.add(slotAlias);
             } else {
-                ValueSpecification targetRel = viewTarget != null
+                SetNode targetRel = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
-                        : Calls.tableRead(hopDb, targetTable);
+                        : SetNodes.tableRead(hopDb, targetTable);
                 // a VIEW hop carries the frame identity in the spare
                 // alias channel — the checker lifts it onto the slot
-                ColSpec slot = new ColSpec(java.util.Objects.requireNonNull(slotAlias, "slotAlias"),
-                        new LambdaFunction(List.of(), List.of(targetRel)),
+                SetNode.Col slot = new SetNode.Col(java.util.Objects.requireNonNull(slotAlias, "slotAlias"),
+                        new SetNode.Lambda(List.of(), List.of(targetRel)),
                         null, viewTarget);
-                p.expr = Calls.exact(Pure.Lite.JOIN_SLOT,
+                p.expr = SetNodes.exact(Pure.Lite.JOIN_SLOT,
                         List.of(p.expr, slot, condLambda));
             }
             p.aliasToTargetTable.put(slotAlias, targetTable);
@@ -468,19 +459,19 @@ final class JoinChainEmission {
             @com.legend.base.Nullable String fromAlias, String toTable, RelOpTranslator.PipelineView view) {
 
         /** The join's own condition, between {@code row} and the {@code target} it looks for. */
-        ValueSpecification on(Variable row, Variable target) {
+        SetNode on(SetNode.Row row, SetNode.Row target) {
             return condition(row, target, null);
         }
 
         /** Whether {@code row} found its {@code target}. */
-        ValueSpecification found(Variable row, ValueSpecification target) {
+        SetNode found(SetNode.Row row, SetNode target) {
             return condition(row, target, row);
         }
 
-        private ValueSpecification condition(Variable row, ValueSpecification target,
-                @com.legend.base.Nullable Variable rowBind) {
-            Map<String, ValueSpecification> scope = new LinkedHashMap<>();
-            scope.put(fromTable, fromAlias == null ? row : new AppliedProperty(row, fromAlias));
+        private SetNode condition(SetNode.Row row, SetNode target,
+                @com.legend.base.Nullable SetNode.Row rowBind) {
+            Map<String, SetNode> scope = new LinkedHashMap<>();
+            scope.put(fromTable, fromAlias == null ? row : new SetNode.Read(row, fromAlias));
             if (!toTable.equals(fromTable)) {
                 scope.put(toTable, target);
             }
@@ -522,12 +513,12 @@ final class JoinChainEmission {
      *  names is the one the joins end at, where that one has its plain name (as legend-engine reads it: a chain may
      *  come back to the main table, or to a table the main view reads), before any other. {@code set} is the mapping
      *  whose class the filter is of, null where it is a view's. */
-    static ValueSpecification filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
-            RelationalOperation condition, Variable row, String mainDb, String mainTable, ModelBuilder model,
+    static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
+            RelationalOperation condition, SetNode.Row row, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping set) {
         String terminal = slotFor(p, filter.joins());
-        ValueSpecification terminalRow = new AppliedProperty(row, terminal);
-        Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+        SetNode terminalRow = new SetNode.Read(row, terminal);
+        Map<String, SetNode> scope = new LinkedHashMap<>();
         String terminalTable = p.aliasToTargetTable.get(terminal);
         if (terminalTable != null) {
             scope.put(terminalTable, terminalRow);
@@ -535,7 +526,7 @@ final class JoinChainEmission {
         condition = ViewRelation.onItsTables(condition, terminalTable, mainDb, mainTable, set, model);
         scope.putIfAbsent(mainTable, row);
         MappingNormalizer.seedAliasScope(scope, p, row, mainTable);
-        ValueSpecification out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
+        SetNode out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
         List<JoinChainElement> joins = filter.joins();
         RelationalOperation read = condition;
         boolean found = needs(read, op -> op instanceof RelationalOperation.TargetColumnRef
@@ -552,7 +543,7 @@ final class JoinChainEmission {
                 if (!needs(join.on(), join::readsWhatItFinds)) {
                     throw notHeldToItsJoin(filter, join, "whose condition may hold of a row it does not find");
                 }
-                out = Calls.platform("and", List.of(out, join.found(row, new AppliedProperty(row, slot))));
+                out = SetNodes.platform("and", List.of(out, join.found(row, new SetNode.Read(row, slot))));
                 found = true;
             }
             found = found && needs(join.on(), join::readsWhatItLeaves);
@@ -618,11 +609,11 @@ final class JoinChainEmission {
 
     /** A named relation of {@code db} as an expression: a VIEW's
      * projection, else a table reference. */
-    private static ValueSpecification relationRef(String db, String name, ModelBuilder model,
+    private static SetNode relationRef(String db, String name, ModelBuilder model,
             ResolvedMapping md) {
         return model.findView(db, name).isPresent()
                 ? md.views().body(model.findView(db, name).orElseThrow())
-                : Calls.tableRead(db, name);
+                : SetNodes.tableRead(db, name);
     }
 
     /**
@@ -639,14 +630,14 @@ final class JoinChainEmission {
      * The set's function is named by the mapping that DEFINES the set: a
      * plain function reference, resolved under the queried mapping.
      */
-    private static List<ValueSpecification> routeList(Pipeline p,
+    private static List<SetNode> routeList(Pipeline p,
             List<UnionSynthesis.UnionRoute> routes, @com.legend.base.Nullable String propName,
             @com.legend.base.Nullable String prevTable, @com.legend.base.Nullable String prevAlias,
-            String mainTable, Variable s, Variable t, ModelBuilder model,
+            String mainTable, SetNode.Row s, SetNode.Row t, ModelBuilder model,
             ResolvedMapping md) {
         boolean perArm = !UnionSynthesis.uniformChainedRoutes(
                 UnionSynthesis.memberJoins(routes));
-        List<ValueSpecification> out = new ArrayList<>(routes.size());
+        List<SetNode> out = new ArrayList<>(routes.size());
         for (UnionSynthesis.UnionRoute route : routes) {
             PropertyMapping.Join j = route.join();
             List<JoinChainElement> chain = j.joins();
@@ -683,23 +674,23 @@ final class JoinChainEmission {
             if (inArm || prevAlias == null) {
                 collectColumnsOf(mainTable, jd.operation(), p.joinKeys);   // each route starts from the set's table
             }
-            ValueSpecification rows;
-            ValueSpecification cond;
+            SetNode rows;
+            SetNode cond;
             if (inArm) {
                 LegacyMappingDefinition.TableReference mm = java.util.Objects.requireNonNull(memberMain);
                 List<UnionSynthesis.LiftMidStep> steps = UnionSynthesis.inboundArmSteps(
                         j, java.util.Objects.requireNonNull(propName), mm.table(), md, model);
                 rows = relationRef(mm.database(), mm.table(), model, md);
                 for (UnionSynthesis.LiftMidStep st : steps) {
-                    rows = Calls.exact(Pure.Lite.JOIN_SLOT, List.of(rows,
-                            new ColSpec(st.alias(), new LambdaFunction(List.of(),
+                    rows = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(rows,
+                            new SetNode.Col(st.alias(), new SetNode.Lambda(List.of(),
                                     List.of(relationRef(st.db(), st.table(), model, md))), null),
                             st.cond()));
                 }
                 UnionSynthesis.LiftMidStep landing = steps.get(steps.size() - 1);
-                Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+                Map<String, SetNode> scope = new LinkedHashMap<>();
                 scope.put(mainTable, s);
-                scope.put(landing.table(), new AppliedProperty(t, landing.alias()));
+                scope.put(landing.table(), new SetNode.Read(t, landing.alias()));
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
                         scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
@@ -716,9 +707,9 @@ final class JoinChainEmission {
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
                         ? md.views().body(model.findView(db, tgt).orElseThrow())
-                        : Calls.tableRead(db, tgt);
-                Map<String, ValueSpecification> scope = new LinkedHashMap<>();
-                scope.put(rPrev, prevAlias == null ? s : new AppliedProperty(s, prevAlias));
+                        : SetNodes.tableRead(db, tgt);
+                Map<String, SetNode> scope = new LinkedHashMap<>();
+                scope.put(rPrev, prevAlias == null ? s : new SetNode.Read(s, prevAlias));
                 if (!tgt.equals(rPrev)) {
                     scope.put(tgt, t);
                 }
@@ -728,11 +719,11 @@ final class JoinChainEmission {
             }
             // a ROOT route beside others names the root set's own function
             // (its class-level function); the queried mapping resolves it
-            ValueSpecification target = Calls.exact(
+            SetNode target = SetNodes.exact(
                     UnionSynthesis.memberFunction(java.util.Objects.requireNonNull(pin)),
                     List.of());
-            out.add(Calls.exact(Pure.Lite.ROUTE, List.of(target, rows,
-                    new LambdaFunction(List.of(s, t), List.of(cond)))));
+            out.add(SetNodes.exact(Pure.Lite.ROUTE, List.of(target, rows,
+                    new SetNode.Lambda(List.of(s, t), List.of(cond)))));
         }
         return out;
     }
@@ -1078,7 +1069,7 @@ final class JoinChainEmission {
      * pipeline joins, the condition kept to the rows they found
      * ({@link #filterThroughJoins}).
      */
-    static ValueSpecification innerFilteredSource(
+    static SetNode innerFilteredSource(
             ClassMapping.Relational rcm, FilterMapping.JoinMediated jm,
             ModelBuilder model, ResolvedMapping md, MappingLedger ledger) {
         var jmMain = java.util.Objects.requireNonNull(rcm.mainTable(),
@@ -1108,14 +1099,14 @@ final class JoinChainEmission {
 
     /** The rows an {@code (INNER)} filter keeps of the main table {@code p} starts from, each once for every row its
      *  joins find, with the table's own columns alone: a join a column writes is another join. */
-    static ValueSpecification rowsKept(Pipeline p, FilterMapping.JoinMediated filter, RelationalOperation condition,
+    static SetNode rowsKept(Pipeline p, FilterMapping.JoinMediated filter, RelationalOperation condition,
             @com.legend.base.Nullable String owner, String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping md) {
-        Variable r = new Variable("irow");
+        SetNode.Row r = new SetNode.Row("irow");
         emitJoinChain(p, filter.joins(), filter.sourceDb(), /* propName */ null, owner, mainDb, mainTable,
                 r, model, md, /* classTypedTerminus */ false);
-        ValueSpecification src = Calls.platform("filter", List.of(p.expr,
-                new LambdaFunction(List.of(r), List.of(
+        SetNode src = SetNodes.platform("filter", List.of(p.expr,
+                new SetNode.Lambda(List.of(r), List.of(
                         filterThroughJoins(p, filter, condition, r, mainDb, mainTable, model, md)))));
         // every base column under its original name: a table's columns, or
         // a view's declared columns (the frame's row)
@@ -1125,14 +1116,14 @@ final class JoinChainEmission {
                 .orElseGet(() -> model.knowledge().table(mainDb, mainTable)
                         .orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#4")).columns().stream()
                         .map(DatabaseDefinition.ColumnDefinition::name).toList());
-        Variable vd = new Variable("vd");
-        List<ColSpec> baseCols = new ArrayList<>(baseNames.size());
+        SetNode.Row vd = new SetNode.Row("vd");
+        List<SetNode.Col> baseCols = new ArrayList<>(baseNames.size());
         for (String name : baseNames) {
-            baseCols.add(new ColSpec(name,
-                    new LambdaFunction(List.of(vd), List.of(new AppliedProperty(vd, name))), null));
+            baseCols.add(new SetNode.Col(name,
+                    new SetNode.Lambda(List.of(vd), List.of(new SetNode.Read(vd, name))), null));
         }
-        return Calls.platform("project", List.of(src,
-                new ColSpecArray(baseCols)));
+        return SetNodes.platform("project", List.of(src,
+                new SetNode.Cols(baseCols)));
     }
 
     /** Whether a hop's target relation declares {@code column} — among a view's column mappings, else the

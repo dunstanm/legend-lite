@@ -2584,6 +2584,69 @@ class SystemArchitectureTest {
     }
 
     /**
+     * <strong>THE NORMALIZER BUILDS NO PURE.</strong> A set, an association's predicate and a check program it
+     * states as set nodes ({@code com.legend.model.SetNode}) and data, which the type-checker types directly, a
+     * person's expression carried in them as it was written and never re-written: a variable of it that stands for
+     * a set's row is stated beside it ({@code SetNode.View}). The Pure ({@code com.legend.protocol.spec..}) it
+     * BUILDS is counted here, every way of building one: a constructor call, a call of the type-checker's call
+     * builder ({@code compiler.spec.Calls}), and a changed copy of a node a person wrote ({@code with...},
+     * {@code mapChildren}), which is how an expression is re-written. The map is empty and stays empty
+     * ({@code docs/designs/2026-12-23-mapping-compile.md}, step 2: "The normalizer builds typed nodes, not Pure").
+     * Counted from bytecode, as {@link #PROTOCOL_DESUGAR_DEBT} is.
+     */
+    static final java.util.Map<String, Integer> NORMALIZER_PURE_DEBT =
+            // MEASURED 2026-12-25 (the mapping compile's step 2, PR 601), the day a relational set's Pure went
+            // and the writer that printed it: 6 classes / 44 constructor calls, the builder's calls and the
+            // changed copies not yet counted.
+            // 2026-12-25, PR 601, the same day: the check programs of a model-to-model mapping, a model join, an
+            // aggregation-aware view and a relation function are stated as data (MappingExpansion.Program, typed
+            // by SpecCompiler.typeProgram), a relation function's line reads its row by the name its expression
+            // gives it, and a variant read's coercion, a Boolean property's literals and a local property's
+            // binding are nodes around the person's expression: 44 -> 22 constructor calls. The count then
+            // widened to every way of building Pure (the builder's calls and the changed copies): 31 in five
+            // classes (M2mTypings 2, MappingNormalizer 7, ModelJoinNesting 2, RelationReads 10,
+            // XStorePureEnds 10).
+            // 2026-12-25, PR 601, the same day: 31 -> 0. A value a model-to-model line hands to another set is a
+            // node (SetNode.Handed), no cast (2). A cross-store association's and a model join's condition stays
+            // as the person wrote it, each of its variables a view of a set's row (SetNode.View, bound in the
+            // type-checker's environment), where it was re-written from the two classes' properties to the two
+            // sets' rows; the two direction lines of a cross-store association are compared as written, through
+            // their views, where each was re-written to an orientation-normal copy (29).
+            new java.util.TreeMap<>();
+
+    @Test
+    void theNormalizerBuildsNoPure() {
+        java.util.Map<String, Integer> actual = new java.util.TreeMap<>();
+        for (com.tngtech.archunit.core.domain.JavaClass c : CORE_PROD_CLASSES) {
+            String pkg = c.getPackageName();
+            if (!pkg.equals("com.legend.normalizer") && !pkg.startsWith("com.legend.normalizer.")) {
+                continue;
+            }
+            int n = 0;
+            for (com.tngtech.archunit.core.domain.JavaAccess<?> access : c.getAccessesFromSelf()) {
+                com.tngtech.archunit.core.domain.JavaClass owner = access.getTargetOwner();
+                boolean pure = owner.getPackageName().equals("com.legend.protocol.spec");
+                boolean called = access instanceof com.tngtech.archunit.core.domain.JavaMethodCall
+                        || access instanceof com.tngtech.archunit.core.domain.JavaMethodReference;
+                if (pure && constructs(".*").test(access)
+                        || called && owner.getName().equals("com.legend.compiler.spec.Calls")
+                        || called && pure && (access.getName().startsWith("with")
+                                || access.getName().equals("mapChildren"))) {
+                    n++;
+                }
+            }
+            if (n > 0) {
+                actual.merge(c.getName().split("\\$")[0], n, Integer::sum);
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(NORMALIZER_PURE_DEBT, actual,
+                "the normalizer builds Pure: generated code written as Pure, or a person's expression"
+                + " re-written, where a set node is built around it as it was written"
+                + " (com.legend.compiler.spec.SetNodes) and its variables are stated as views (SetNode.View)");
+    }
+
+
+    /**
      * ONE HOOK, ITS UPSTREAM SIDE THE EDGE'S (D's hook fold, 2026-11-16, agreed by D and E-Java: CompatForms, a second
      * road with a default, deleted; {@code com.legend.database.PlanStyle} the one hook): a class that implements the
      * plan style (or, until A2 of 2026-11-19 deleted it, printed legend-engine's text, EngineTextDialect), is the

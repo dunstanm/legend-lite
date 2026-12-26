@@ -2,9 +2,10 @@
 
 package com.legend.normalizer;
 
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
-import com.legend.protocol.spec.ValueSpecification;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,7 +18,7 @@ import java.util.function.Predicate;
  * {@code join} slot) or a class-instance slot ({@code legacyNavigate}).
  */
 final class Pipeline {
-    ValueSpecification expr;
+    SetNode expr;
     final Map<String, String> aliasToTargetTable = new LinkedHashMap<>();
     final Set<String> classSlots = new HashSet<>();
     // Structural identity of each emitted physical sub-row hop: the
@@ -85,11 +86,11 @@ final class Pipeline {
     /** The section the pipeline's text is written in: the mapping's, or a view's database's. */
     final SynthesizedNames.Section names;
 
-    Pipeline(ValueSpecification expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names) {
+    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names) {
         this(expr, ledger, false, views, names);
     }
 
-    private Pipeline(ValueSpecification expr, @com.legend.base.Nullable MappingLedger ledger,
+    private Pipeline(SetNode expr, @com.legend.base.Nullable MappingLedger ledger,
             boolean view, LiftedViews views, SynthesizedNames.Section names) {
         this.expr = expr;
         this.ledgerOrNull = view ? null : java.util.Objects.requireNonNull(ledger, "ledger");
@@ -98,7 +99,7 @@ final class Pipeline {
     }
 
     /** A VIEW's relation pipeline: physical hops only, no ledger. */
-    static Pipeline forView(ValueSpecification expr, LiftedViews views, SynthesizedNames.Section names) {
+    static Pipeline forView(SetNode expr, LiftedViews views, SynthesizedNames.Section names) {
         return new Pipeline(expr, null, true, views, names);
     }
 

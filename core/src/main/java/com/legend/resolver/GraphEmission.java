@@ -189,7 +189,7 @@ final class GraphEmission {
         if (col == null) {
             return null;
         }
-        if (com.legend.compiler.spec.DatedReads.isABatch(col)) {
+        if (col.equals(com.legend.compiler.spec.DatedReads.NO_TIME)) {
             throw com.legend.compiler.spec.DatedReads.noTimesOfItsOwn(cs.classFqn(), prop);
         }
         var colDef = rowType.columns().stream()

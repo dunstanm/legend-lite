@@ -107,7 +107,7 @@ class WrittenNamesTest {
             """;
 
     private static String statement(ModelContext ctx, String function) {
-        return PureComposer.valueSpecification(ctx.findFunction(function).get(0).body().orElseThrow().get(0),
+        return PureComposer.valueSpecification(PureWriter.body(ctx.findFunction(function).get(0).body().orElseThrow()).get(0),
                 PureComposer.Style.PRETTY);
     }
 

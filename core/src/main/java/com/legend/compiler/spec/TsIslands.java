@@ -444,7 +444,7 @@ public final class TsIslands {
                     }
                 }
                 out.add(new TsToPure.Overload(ps, gives, doc, aliases, facts, marks,
-                        f.body().map(b -> delegate(model, f, b)).orElse(null)));
+                        f.statements().map(b -> delegate(model, f, b)).orElse(null)));
             }
             return List.copyOf(out);
         }

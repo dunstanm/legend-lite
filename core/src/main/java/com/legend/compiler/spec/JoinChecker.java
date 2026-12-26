@@ -410,11 +410,6 @@ final class JoinChecker {
     private static TypedSpec slot(Typer t, AppliedFunction af, Env env) {
         // the slot overload is lite-INTERNAL vocabulary (not in the
         // user bare-name namespace) — resolve by exact identity
-        TypedFunction sig = t.model().findFunction(com.legend.builtin.Pure.Lite.JOIN_SLOT).stream()
-                .filter(c -> c.parameters().size() == 3)
-                .findFirst()
-                .orElseThrow(() -> new TypeInferenceException(
-                        "no 3-argument (slot) join overload is registered"));
         if (!(af.parameters().get(1) instanceof ColSpec cs)
                 || cs.function1() == null || !cs.function1().parameters().isEmpty()
                 || !(af.parameters().get(2) instanceof LambdaFunction condLam)) {
@@ -422,16 +417,36 @@ final class JoinChecker {
                     "join expects (rel1, rel2, JoinKind, {t,v|cond} [, 'prefix']) — or"
                             + " the pipeline slot form (rel, ~alias: <table>, {s,t|cond})");
         }
+        LambdaFunction target = cs.function1();
+        return slotOf(t, cs.name(), cs.alias(),
+                () -> t.synth(af.parameters().get(0), env),
+                (against, b) -> t.typeLambda(target, against, b, env),
+                (against, b) -> t.typeLambda(condLam, against, b, env));
+    }
+
+    /**
+     * The slot join over its parts: the rows joined from, the slot {@code slot} that holds one row of
+     * {@code targetOf}, and the condition over a row of each. {@code frame}: the name of the derived table a
+     * view-backed step reads.
+     */
+    static TypedSpec slotOf(Typer t, String slot, @com.legend.base.Nullable String frame,
+            Part.Value rows, Part.Function targetOf, Part.Function condition) {
+        // the slot overload is lite-INTERNAL vocabulary (not in the
+        // user bare-name namespace) — resolve by exact identity
+        TypedFunction sig = t.model().findFunction(com.legend.builtin.Pure.Lite.JOIN_SLOT).stream()
+                .filter(c -> c.parameters().size() == 3)
+                .findFirst()
+                .orElseThrow(() -> new TypeInferenceException(
+                        "no 3-argument (slot) join overload is registered"));
         Bindings b = new Bindings();
-        TypedSpec source = t.synth(af.parameters().get(0), env);
+        TypedSpec source = rows.typed();
         t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), b);
         t.kernel().unifyMult(sig.parameters().get(0).multiplicity(),
                 source.info().multiplicity(), source.info().type(), b);
 
         // The slot thunk {->Relation<T>[1]} — typing it binds T to the target row.
         Type.GenericType slotParam = (Type.GenericType) sig.parameters().get(1).type();
-        TypedLambda thunk = (TypedLambda) t.typeLambda(cs.function1(),
-                slotParam.arguments().get(0), b, env);
+        TypedLambda thunk = (TypedLambda) targetOf.typed(slotParam.arguments().get(0), b);
         Type targetRow = thunk.functionType().result().type();
         Type.RelationType targetSchema = Type.relationSchema(targetRow);
         if (targetSchema == null) {
@@ -444,13 +459,13 @@ final class JoinChecker {
         // the navigate slot's reads are per-row BY TYPE).
         String zVar = ((Type.TypeVar) slotParam.arguments().get(1)).name();
         b.bindType(zVar, new Type.RelationType(List.of(
-                new Type.Column(cs.name(), targetSchema,
+                new Type.Column(slot, targetSchema,
                         Multiplicity.Bounded.ONE))));
-        TypedLambda cond = (TypedLambda) t.typeLambda(condLam, sig.parameters().get(2).type(), b, env);
+        TypedLambda cond = (TypedLambda) condition.typed(sig.parameters().get(2).type(), b);
 
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
-        return new TypedJoinSlot(source, cs.name(), thunk.body().get(0), cond,
-                cs.alias(), out);
+        return new TypedJoinSlot(source, slot, thunk.body().get(0), cond,
+                frame, out);
     }
 
     private static TypedSpec withPrefix(Typer t, AppliedFunction af, Env env) {

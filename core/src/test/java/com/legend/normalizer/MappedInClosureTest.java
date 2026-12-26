@@ -99,7 +99,7 @@ class MappedInClosureTest {
         java.util.Map<String, Object> out = new java.util.TreeMap<>();
         for (var el : m.elements()) {
             if (el instanceof com.legend.model.FunctionDefinition fd && fd.isSynthesized()) {
-                out.put(fd.qualifiedName(), fd.body());
+                out.put(fd.qualifiedName(), PureWriter.body(fd));
             }
         }
         return out;

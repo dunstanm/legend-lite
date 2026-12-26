@@ -126,16 +126,17 @@ public final class SpecCompiler {
         return compile(fn, true);
     }
 
-    /** {@link #compile(TypedFunction)} with {@code fn} typed whole, from its body written as Pure: what a set typed
-     *  from its record, with its parent's parts, must type the same as ({@link #checkSet}; the comparison is
+    /** {@link #compile(TypedFunction)} with {@code fn} typed whole, from its own record alone: what a set typed
+     *  with its parent's parts must type the same as ({@link #checkSet}; the comparison is
      *  {@code ExtendedSetTest}'s). */
     CompiledFunction compileWhole(TypedFunction fn) {
         return compile(fn, false);
     }
 
-    private CompiledFunction compile(TypedFunction fn, boolean fromRecord) {
+    /** {@code sharing}: a set that extends another takes its parent's parts, and the typing is kept. */
+    private CompiledFunction compile(TypedFunction fn, boolean sharing) {
         com.legend.base.RunScope.planning("type a spec");
-        CompiledFunction cached = fromRecord ? memo.get(fn) : null;
+        CompiledFunction cached = sharing ? memo.get(fn) : null;
         if (cached != null) {
             return cached;
         }
@@ -151,8 +152,8 @@ public final class SpecCompiler {
         List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
             // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
-            cf = fromRecord && fn.body().orElse(null) instanceof com.legend.model.SetBody set
-                    ? checkSet(fn, set, refused) : check(fn, refused, false);
+            cf = sharing && fn.body().orElse(null) instanceof com.legend.model.SetBody set
+                    ? checkSet(fn, set, refused) : check(fn, refused);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -198,7 +199,7 @@ public final class SpecCompiler {
                 refusing.add(fn);
             }
         }
-        if (fromRecord) {
+        if (sharing) {
             memo.put(fn, cf);
         }
         return cf;
@@ -215,23 +216,23 @@ public final class SpecCompiler {
             @com.legend.base.Nullable List<TypedRefusal> refused) {
         TypedFunction parent = refused == null ? null : ExtendedSet.parentOf(fn, ctx);
         if (refused == null || parent == null || raised.contains(parent)) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         CompiledFunction typedParent;
         try {
             typedParent = compile(parent);
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             raised.add(parent);
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
-        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
+        Map<com.legend.model.SetNode, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
         if (shared.isEmpty()) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         List<TypedRefusal> met = new ArrayList<>();
-        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met, true));
+        CompiledFunction typed = typer.withPretypedNodes(shared, () -> check(fn, met));
         if (!ExtendedSet.sameRows(typed, typedParent)) {
-            return check(fn, refused, true);
+            return check(fn, refused);
         }
         refused.addAll(met);
         return typed;
@@ -335,9 +336,8 @@ public final class SpecCompiler {
      * are the common path; earlier statements in a multi-statement body are
      * inferred.
      */
-    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
-            boolean fromRecord) {
-        return typer.inFunctionScope(fn, () -> checkBody(fn, refused, fromRecord));
+    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
+        return typer.inFunctionScope(fn, () -> checkBody(fn, refused));
     }
 
     /** The scope {@code fn}'s body is typed in. {@code refused}: a relational set's function's refusals, added as the
@@ -400,11 +400,10 @@ public final class SpecCompiler {
         return value;
     }
 
+
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
-     *  function. {@code fromRecord}: a body held as a set's record is typed from the record ({@link SetChecker}),
-     *  its rows typed as a statement is; else from the Pure it reads as. */
-    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
-            boolean fromRecord) {
+     *  function. A body the normalizer built is typed from its nodes ({@link SetTyper}, {@link SetChecker}). */
+    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
         // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
         // or the model's error raised at run)
         RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
@@ -415,15 +414,17 @@ public final class SpecCompiler {
             throw new TypeInferenceException(
                     "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)");
         }
+        Env scope = scopeOf(fn, refused);
+        if (fn.body().get() instanceof com.legend.model.SetBody set) {
+            TypedSpec rows = SetTyper.direct(typer, set.rows(), scope);
+            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
+        }
+        if (fn.body().get() instanceof com.legend.model.NodeBody nodes) {
+            return new CompiledFunction(fn, List.of(returning(fn, SetTyper.direct(typer, nodes.expression(), scope))));
+        }
         List<ValueSpecification> body = typer.bodyOf(fn);
         if (body.isEmpty()) {
             throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
-        }
-
-        Env scope = scopeOf(fn, refused);
-        if (fromRecord && body instanceof com.legend.model.SetBody set) {
-            TypedSpec rows = statement(set.rows(), scope);
-            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
         }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());
@@ -1014,7 +1015,7 @@ public final class SpecCompiler {
         // step 5, 2026-11-25: 100 against a Float column is a valid SQL comparison), so never marked
         java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
-        query = withIslandPrograms(typer.takenUp(query), islandStatements);
+        query = withIslandPrograms(takenUp(query), islandStatements);
         // A query's PARAMETERS ({minQty: Integer[1]|...}) are in scope at their declared types:
         // the query's value is its BODY's, as legend-engine types it (lambdaReturnType,
         // lambdaRelationType) -- not the lambda's own function type. Undeclared parameters stay loud.
@@ -1022,67 +1023,123 @@ public final class SpecCompiler {
                 && lf.parameters().stream().allMatch(p -> p.type() != null)) {
             Env scope = Env.empty();
             for (com.legend.protocol.spec.Variable p : lf.parameters()) {
-                scope = scope.with(p.name(), typer.declaredType(p));
+                scope = scope.with(p.name(), declared(java.util.Objects.requireNonNull(p.type()), p.multiplicity()));
             }
-            List<TypedSpec> body = new ArrayList<>();
-            List<ValueSpecification> stmts = new ArrayList<>(lf.body());
-            // the names the query's statements bind, so a let a #TS island's lifting adds takes none of them
-            java.util.Set<String> taken = new java.util.HashSet<>(scope.names());
-            stmts.forEach(st -> {
-                com.legend.protocol.spec.CString n = SourceSubst.letName(st);
-                if (n != null) {
-                    taken.add(n.value());
-                }
-            });
-            for (int si = 0; si < stmts.size(); si++) {
-                ValueSpecification stmt = stmts.get(si);
-                if (TsIslands.holdsIsland(stmt)) {
-                    // a relation a #TS island's query reads again bound once, ahead of the statement (TsIslands.lifted)
-                    Env at = scope;
-                    TsIslands.Lifted lifted = TsIslands.lifted(stmt, typer, ctx, at, taken);
-                    stmts.set(si, lifted.statement());
-                    stmts.addAll(si, lifted.lets());
-                    stmt = stmts.get(si);
-                }
-                int lastStmt = stmts.size() - 1;
-                // bind-once (family A): a let whose rhs is a DEFERRED
-                // kind parks the raw syntax instead of dying typing it;
-                // consuming checkers resolve through the alias channel.
-                // Never the last statement — the query's value stays loud.
-                com.legend.protocol.spec.CString dn;
-                if (si < lastStmt
-                        && (dn = SourceSubst.letName(stmt)) != null
-                        && Typer.deferredLetRhs(
-                                ((com.legend.protocol.spec.AppliedFunction) stmt)
-                                        .parameters().get(1))) {
-                    scope = scope.withDeferred(dn.value(),
-                            ((com.legend.protocol.spec.AppliedFunction) stmt)
-                                    .parameters().get(1));
-                    continue;
-                }
-                ValueSpecification typing = stmt;
-                Env typingScope = scope;
-                TypedSpec typed = islandStatements.contains(stmt)
-                        ? typer.comparing(Typer.Compared.UNREAD, () -> typer.synth(typing, typingScope))
-                        : statement(stmt, scope);
-                body.add(typed);
-                if (typed instanceof TypedLet let) {
-                    // same syntax-carrying bind as the function-body fold
-                    // (TypedLet proves the letFunction(name, value) shape)
-                    scope = stmt instanceof com.legend.protocol.spec.AppliedFunction paf
-                            && paf.parameters().size() == 2
-                            ? scope.withLet(let.name(), let.value().info(),
-                                    selfAliasResolved(scope, let.name(),
-                                            paf.parameters().get(1)))
-                            : scope.with(let.name(), let.value().info());
-                }
-            }
-            if (body.isEmpty()) {
-                throw new TypeInferenceException("empty query lambda");
-            }
-            return body;
+            return statements(lf.body(), scope, islandStatements);
         }
         return List.of(statement(query, Env.empty()));
+    }
+
+    /**
+     * A program a mapping's record states ({@link com.legend.model.MappingExpansion.Program}), typed as a query of
+     * its parameters is ({@link #typeQueryBody}): each parameter in scope at its declared type, each derived variable
+     * at the type of the values its own program gives, any number of them; the statements in order, the program's
+     * value the last's.
+     */
+    public List<TypedSpec> typeProgram(com.legend.model.MappingExpansion.Program program) {
+        com.legend.base.RunScope.planning("type a spec");
+        Env scope = Env.empty();
+        for (com.legend.model.FunctionDefinition.ParameterDefinition p : program.parameters()) {
+            scope = scope.with(p.name(), declared(p.type(), p.multiplicity()));
+        }
+        for (com.legend.model.MappingExpansion.Derived derived : program.derived()) {
+            List<TypedSpec> values = typeProgram(derived.values());
+            scope = scope.with(derived.name(), new com.legend.compiler.element.type.ExprType(
+                    values.get(values.size() - 1).info().type(),
+                    com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
+        }
+        for (java.util.Map.Entry<String, com.legend.model.SetNode.View> view : program.views().entrySet()) {
+            scope = scope.withView(view.getKey(), SetTyper.direct(typer, view.getValue().row(), scope).info(),
+                    view.getValue());
+        }
+        java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<>());
+        List<ValueSpecification> read = new ArrayList<>(program.statements().size());
+        for (ValueSpecification statement : program.statements()) {
+            read.add(takenUp(statement));
+        }
+        return statements(islandPrograms(read, islandStatements), scope, islandStatements);
+    }
+
+    /** A node a mapping's record states for a check of its own ({@link com.legend.model.SetNode}), typed in no
+     *  scope. */
+    public TypedSpec typeNode(com.legend.model.SetNode node) {
+        com.legend.base.RunScope.planning("type a spec");
+        return SetTyper.direct(typer, node, Env.empty());
+    }
+
+    /** {@code code} as this compiler's edition reads it ({@link Typer#takenUp}). */
+    private ValueSpecification takenUp(ValueSpecification code) {
+        return typer.takenUp(code);
+    }
+
+    /** A parameter's declared type and multiplicity ([1] when unstated), as a value in scope. */
+    private com.legend.compiler.element.type.ExprType declared(com.legend.protocol.TypeExpression type,
+            com.legend.protocol.@com.legend.base.Nullable Multiplicity multiplicity) {
+        return typer.declared(type, multiplicity);
+    }
+
+    /** {@code statements} typed in order from {@code scope}, a let binding forward; {@code islandStatements}: the
+     *  ones an island program wrote. */
+    private List<TypedSpec> statements(List<ValueSpecification> statements, Env scope,
+            java.util.Set<ValueSpecification> islandStatements) {
+        List<TypedSpec> body = new ArrayList<>();
+        List<ValueSpecification> stmts = new ArrayList<>(statements);
+        // the names the query's statements bind, so a let a #TS island's lifting adds takes none of them
+        java.util.Set<String> taken = new java.util.HashSet<>(scope.names());
+        stmts.forEach(st -> {
+            com.legend.protocol.spec.CString n = SourceSubst.letName(st);
+            if (n != null) {
+                taken.add(n.value());
+            }
+        });
+        for (int si = 0; si < stmts.size(); si++) {
+            ValueSpecification stmt = stmts.get(si);
+            if (TsIslands.holdsIsland(stmt)) {
+                // a relation a #TS island's query reads again bound once, ahead of the statement (TsIslands.lifted)
+                Env at = scope;
+                TsIslands.Lifted lifted = TsIslands.lifted(stmt, typer, ctx, at, taken);
+                stmts.set(si, lifted.statement());
+                stmts.addAll(si, lifted.lets());
+                stmt = stmts.get(si);
+            }
+            int lastStmt = stmts.size() - 1;
+            // bind-once (family A): a let whose rhs is a DEFERRED
+            // kind parks the raw syntax instead of dying typing it;
+            // consuming checkers resolve through the alias channel.
+            // Never the last statement — the query's value stays loud.
+            com.legend.protocol.spec.CString dn;
+            if (si < lastStmt
+                    && (dn = SourceSubst.letName(stmt)) != null
+                    && Typer.deferredLetRhs(
+                            ((com.legend.protocol.spec.AppliedFunction) stmt)
+                                    .parameters().get(1))) {
+                scope = scope.withDeferred(dn.value(),
+                        ((com.legend.protocol.spec.AppliedFunction) stmt)
+                                .parameters().get(1));
+                continue;
+            }
+            ValueSpecification typing = stmt;
+            Env typingScope = scope;
+            TypedSpec typed = islandStatements.contains(stmt)
+                    ? typer.comparing(Typer.Compared.UNREAD, () -> typer.synth(typing, typingScope))
+                    : statement(stmt, scope);
+            body.add(typed);
+            if (typed instanceof TypedLet let) {
+                // same syntax-carrying bind as the function-body fold
+                // (TypedLet proves the letFunction(name, value) shape)
+                scope = stmt instanceof com.legend.protocol.spec.AppliedFunction paf
+                        && paf.parameters().size() == 2
+                        ? scope.withLet(let.name(), let.value().info(),
+                                selfAliasResolved(scope, let.name(),
+                                        paf.parameters().get(1)))
+                        : scope.with(let.name(), let.value().info());
+            }
+        }
+        if (body.isEmpty()) {
+            throw new TypeInferenceException("empty query lambda");
+        }
+        return body;
     }
 
     /** {@code query} with each of its statements that is a Cypher statement updating the graph replaced by that
@@ -1093,9 +1150,20 @@ public final class SpecCompiler {
     private ValueSpecification withIslandPrograms(ValueSpecification query, java.util.Set<ValueSpecification> island) {
         List<ValueSpecification> body = query instanceof com.legend.protocol.spec.LambdaFunction lf ? lf.body()
                 : List.of(query);
+        List<ValueSpecification> out = islandPrograms(body, island);
+        if (out == body) {
+            return query;
+        }
+        return query instanceof com.legend.protocol.spec.LambdaFunction lf ? lf.withBody(out)
+                : com.legend.protocol.spec.LambdaFunction.of(out);
+    }
+
+    /** {@link #withIslandPrograms} over a query's statements: {@code body} itself where none is such a statement. */
+    private List<ValueSpecification> islandPrograms(List<ValueSpecification> body,
+            java.util.Set<ValueSpecification> island) {
         if (body.stream().noneMatch(s -> s instanceof com.legend.protocol.spec.SqlIsland si
                 && (CypherIslands.updates(si) || SqlIslands.isProgram(si)))) {
-            return query;
+            return body;
         }
         List<ValueSpecification> out = new ArrayList<>();
         for (ValueSpecification stmt : body) {
@@ -1114,8 +1182,7 @@ public final class SpecCompiler {
                 out.add(stmt);
             }
         }
-        return query instanceof com.legend.protocol.spec.LambdaFunction lf ? lf.withBody(out)
-                : com.legend.protocol.spec.LambdaFunction.of(out);
+        return out;
     }
 
     /**

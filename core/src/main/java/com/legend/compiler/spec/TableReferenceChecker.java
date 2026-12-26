@@ -60,19 +60,24 @@ final class TableReferenceChecker {
                     "tableReference expects (database, ['SCHEMA',] 'TABLE'); got "
                     + af.parameters());
         }
+        return named(dbRef.fullPath(), n == 3 ? ((CString) af.parameters().get(1)).value() : null, tableName.value());
+    }
+
+    /** The names of a reference to the table {@code tableName} of {@code database}, in the schema {@code schema},
+     *  or where {@code schema} is null in the one its name says (the island form). */
+    static Named named(String database, @com.legend.base.Nullable String schema, String tableName) {
         // The names as the MODEL keeps them: bare, the quotes a spelling. The #>{db."my s"."my t"}#
         // desugar carries its parts as written (upstream keeps them quoted and compares the text);
         // they are read here as relational identifiers, as the Database declared them.
         // (a name with no quote in it is its own parts, each bare as written)
-        String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName.value())
-                : tableName.value().indexOf('"') < 0 ? tableName.value()
-                : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName.value()).stream()
+        String tableBare = schema != null ? com.legend.model.RelationalIdentifier.bare(tableName)
+                : tableName.indexOf('"') < 0 ? tableName
+                : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName).stream()
                         .map(com.legend.model.RelationalIdentifier::bare).toList());
         String name = tableBare;
         boolean strictDefault = false;
-        if (n == 3) {
-            String schemaName = com.legend.model.RelationalIdentifier.bare(
-                    ((CString) af.parameters().get(1)).value());
+        if (schema != null) {
+            String schemaName = com.legend.model.RelationalIdentifier.bare(schema);
             if (schemaName.isEmpty() || "default".equals(schemaName)) {
                 // ENGINE: schema('default') = TOP-LEVEL tables only
                 // (audit 22b F4 — the bare-name lookup fell back to ANY
@@ -85,7 +90,7 @@ final class TableReferenceChecker {
                 name = schemaName + "." + name;
             }
         }
-        return new Named(dbRef.fullPath(), name, tableBare, strictDefault, n == 2);
+        return new Named(database, name, tableBare, strictDefault, schema == null);
     }
 
     /** The materialized view of an ingest that {@code named} reads, which has no table in the model since its columns
@@ -99,14 +104,6 @@ final class TableReferenceChecker {
 
     /** {@code named} typed as a read of the table, or of the relational view, the model has by that name. */
     static TypedSpec check(Typer t, Named named) {
-        // Validate the call against the registered native signature — never
-        // ignored: upstream's tableReference(database:Database[1],
-        // schemaName:String[1], tableName:String[1]) — the #>{db.T}# desugar
-        // is the 'default' schema spelled once
-        // the island form carries two arguments and the native three (the default schema spelled once below),
-        // so the signature is the FORM's at arity 3, not the call's own record
-        InferenceKernel.Resolution sig = t.tableReferenceSignature();
-
         String database = named.database();
         final String resolvedName = named.resolved();
         java.util.Optional<com.legend.compiler.element.TypedTable> table =
@@ -144,7 +141,18 @@ final class TableReferenceChecker {
             throw new TypeInferenceException(
                     "unknown table '" + resolvedName + "' in database '" + database + "'");
         }
-        com.legend.compiler.element.TypedTable typed = table.get();
+        return reference(t, named, table.get());
+    }
+
+    private static TypedSpec reference(Typer t, Named named, com.legend.compiler.element.TypedTable typed) {
+        // Validate the call against the registered native signature — never
+        // ignored: upstream's tableReference(database:Database[1],
+        // schemaName:String[1], tableName:String[1]) — the #>{db.T}# desugar
+        // is the 'default' schema spelled once
+        // the island form carries two arguments and the native three (the default schema spelled once below),
+        // so the signature is the FORM's at arity 3, not the call's own record
+        InferenceKernel.Resolution sig = t.tableReferenceSignature();
+        String database = named.database();
         return new TypedTableReference(database, named.carried(),
                 // the literal IS the store accessor (upstream: RelationStoreAccessor<T>
                 // extends Relation<T>) — every Relation<T> formal admits it through the

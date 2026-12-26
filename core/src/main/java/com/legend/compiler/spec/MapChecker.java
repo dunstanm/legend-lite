@@ -15,7 +15,11 @@ final class MapChecker {
     }
 
     static TypedSpec check(Typer t, AppliedFunction af, Env env) {
-        Application a = t.checkGeneric(af, env);
+        return of(t, t.checkGeneric(af, env));
+    }
+
+    /** {@code map} applied as {@code a}. */
+    static TypedSpec of(Typer t, Application a) {
         com.legend.compiler.element.type.ExprType out = a.out();
         // map over a RELATION value is a ROW map: the result cardinality is
         // the (unknown) row count, never the relation VALUE's multiplicity —

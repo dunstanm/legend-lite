@@ -127,30 +127,29 @@ final class Overloads {
         // yet, so the call keeps its signature typing (the engine types
         // a closure body by signatures too; it pastes nothing)
         if (requiresNormalization(a.chosen()) && storedLambdas.isEmpty()) {
-            // a function's body typed into the call: a body the query reaches, for the comparison setting (the edition
-            // program's step 2b, 2026-11-26; until then never read, B3 step 5)
             // (a lambda the caller wrote into the call stays the caller's code inside the body: Typer.callerLambdas)
             af.parameters().forEach(t::writtenHere);
-            // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
-            // the body's edition is taken up)
-            boolean anotherEdition = t.ofAnotherEdition(a.chosen());
-            TypedSpec inlined = t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(t.whoseBody(a.chosen())
-                    == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
-                    a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
-            // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
-            return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
+            return expanded(a, af.parameters(), env);
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
             return shadow;
         }
-        TypedSpec call = rawGridOrSelf(CallNodes.mint(ctx.implementations(), a.chosen(), a.args(), a.out(), af.pos()),
-                env);
-        // the one equality (B3 step 5, the user's ruling of 2026-11-24): a comparison across types is what the door's
-        // comparison setting says it is (CrossTypeRule; the edition program's step 2b, 2026-11-26) -- lite's the marker
-        // its planner refuses, a compatibility door's the database's comparison or Pure's answer; in code the setting
-        // does not read (an island's translation, a planning-time frame, a mapping's operation) it is the call
-        return t.compared(call, a.chosen(), a.args(), af.pos());
+        return applied(a.chosen(), a.args(), a.out(), af.pos(), env);
+    }
+
+    /** The body of the function {@code a} applies, typed into its call ({@link #inlineNormalized}). */
+    private TypedSpec expanded(Application a, @com.legend.base.Nullable List<ValueSpecification> written, Env env) {
+        // a function's body typed into the call: a body the query reaches, for the comparison setting (the edition
+        // program's step 2b, 2026-11-26; until then never read, B3 step 5)
+        // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
+        // the body's edition is taken up)
+        boolean anotherEdition = t.ofAnotherEdition(a.chosen());
+        TypedSpec inlined = t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(t.whoseBody(a.chosen())
+                == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
+                a.chosen().qualifiedName(), () -> inlineNormalized(written, a, env, anotherEdition)));
+        // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
+        return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
     }
 
     /** Leg 6a — the receiver's OWN qualified property SHADOWS an
@@ -352,7 +351,10 @@ final class Overloads {
     private static final int MAX_NESTED_EXPANSIONS = 16;
 
 
-    private TypedSpec inlineNormalized(AppliedFunction af, Application a, Env env, boolean anotherEdition) {
+    /** {@code written}: the call's arguments as they were written; null for a set's call, whose arguments its body
+     *  reads as they are typed. */
+    private TypedSpec inlineNormalized(@com.legend.base.Nullable List<ValueSpecification> written, Application a, Env env,
+            boolean anotherEdition) {
         TypedFunction chosen = a.chosen();
         com.legend.model.FunctionId key = chosen.id();
         if (java.util.Collections.frequency(normalizing, key) >= MAX_NESTED_EXPANSIONS) {
@@ -384,8 +386,8 @@ final class Overloads {
         }
         java.util.Map<String, ValueSpecification> subst = new java.util.LinkedHashMap<>();
         java.util.IdentityHashMap<ValueSpecification, TypedSpec> typedArgs = new java.util.IdentityHashMap<>();
-        for (int i = 0; i < chosen.parameters().size(); i++) {
-            ValueSpecification arg = af.parameters().get(i);
+        for (int i = 0; written != null && i < chosen.parameters().size(); i++) {
+            ValueSpecification arg = written.get(i);
             TypedSpec typedArg = a.args().get(i);
             subst.put(chosen.parameters().get(i).name(), arg);
             if (!(arg instanceof LambdaFunction) && Type.schemaView(typedArg.info().type()) != null) {
@@ -411,9 +413,10 @@ final class Overloads {
         ValueSpecification own = alpha.apply(readTwice.isEmpty() ? folded.body().get(0) : folded);
         boolean generic = RelationGenerics.of(chosen);
         ColumnHygiene.Renamed hygienic = generic
-                ? columns.apply(own, chosen.returnType(), takenColumns(af, a))
+                ? columns.apply(own, chosen.returnType(), takenColumns(written == null ? List.of() : written, a))
                 : new ColumnHygiene.Renamed(own, java.util.Map.of());
-        ValueSpecification body = SourceSubst.substitute(hygienic.body(), subst);
+        ValueSpecification body = written == null ? standing(chosen, hygienic.body(), a.args(), typedArgs)
+                : SourceSubst.substitute(hygienic.body(), subst);
         normalizing.push(key);
         try {
             TypedSpec typed = t.withPretyped(typedArgs, () -> readTwice.isEmpty()
@@ -432,6 +435,21 @@ final class Overloads {
         } finally {
             normalizing.pop();
         }
+    }
+
+    /** {@code body}, {@code chosen}'s, whose parameters are variables of its own, each of them put in {@code typed}
+     *  with the argument it stands for. */
+    private ValueSpecification standing(TypedFunction chosen, ValueSpecification body, List<TypedSpec> args,
+            java.util.Map<ValueSpecification, TypedSpec> typed) {
+        AlphaRename.Apart own = alpha.apart(chosen.parameters().stream()
+                .map(com.legend.compiler.element.TypedParameter::name).toList(), body);
+        for (int i = 0; i < args.size(); i++) {
+            com.legend.protocol.spec.Variable read = own.parameters().get(i);
+            if (read != null) {
+                typed.put(read, args.get(i));
+            }
+        }
+        return own.body();
     }
 
     /** Whether every function {@code call} may be, of its arity, declares a table as its answer: a let of its value is a
@@ -500,7 +518,7 @@ final class Overloads {
     }
 
     /** Every column name a call's tables have and its arguments name: what an expansion's fresh names avoid. */
-    private static java.util.Set<String> takenColumns(AppliedFunction af, Application a) {
+    private static java.util.Set<String> takenColumns(List<ValueSpecification> written, Application a) {
         java.util.Set<String> taken = new java.util.HashSet<>();
         for (TypedSpec arg : a.args()) {
             Type.RelationType r = Type.schemaView(arg.info().type());
@@ -508,7 +526,7 @@ final class Overloads {
                 r.columns().forEach(c -> taken.add(c.name()));
             }
         }
-        af.parameters().forEach(p -> columnNamesIn(p, taken));
+        written.forEach(p -> columnNamesIn(p, taken));
         return taken;
     }
 
@@ -631,7 +649,7 @@ final class Overloads {
         // reach its consumer's shape rules)
         List<TypedFunction> cands = arityCands.stream()
                 .filter(c -> requiresNormalization(c)
-                        || (c.body().isPresent()
+                        || (c.statements().isPresent()
                                 && asFunctionType(c.returnType()) instanceof Type.FunctionType rft
                                 && isSchemaErased(rft)))
                 .toList();
@@ -714,24 +732,35 @@ final class Overloads {
 
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
             @com.legend.base.Nullable Type expected) {
+        return checkGenericTyped(af.function(), af.propertyCall(), functionCandidates(af), args, expected);
+    }
+
+    /** The generic check of a call a set's node makes of {@code function}, over arguments typed already. */
+    Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
+        return checkGenericTyped(function, false, candidatesOf(function, referents), args, null);
+    }
+
+    /** The generic check of a call of {@code function}, one of {@code candidates}, over arguments typed already:
+     *  the one rule for a call written as Pure and a call a set's node makes. */
+    private Application checkGenericTyped(String function, boolean propertyCall, List<TypedFunction> candidates,
+            List<TypedSpec> args, @com.legend.base.Nullable Type expected) {
         List<ExprType> argTypes = new ArrayList<>(args.size());
         for (TypedSpec arg : args) {
             argTypes.add(arg.info());
         }
-        List<TypedFunction> candidates = functionCandidates(af);
         if (candidates.isEmpty()) {
-            com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), "generic");
-            if (!com.legend.compiler.BareNames.catalogTiered(af.function()).stream()
+            com.legend.builtin.DecisionProbe.unknownFunction(function, propertyCall, "generic");
+            if (!com.legend.compiler.BareNames.catalogTiered(function).stream()
                     .allMatch(tier -> tier.getValue().isEmpty())) {
                 // the name exists at another arity (the record is at the call's): an arity error, as before
-                throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), new TypeInferenceException(
-                        "no overload of '" + af.function() + "' accepts " + args.size() + " argument(s)"));
+                throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args), new TypeInferenceException(
+                        "no overload of '" + function + "' accepts " + args.size() + " argument(s)"));
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args),
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args),
                     new com.legend.error.UnknownFunctionException("unknown function '"
-                    + af.function() + "' — no function of this name in the"
+                    + function + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
                     + " or a misspelling)"));
         }
@@ -742,13 +771,131 @@ final class Overloads {
             throw invariant;   // the program's defect, never an overload's mismatch
         } catch (TypeInferenceException noneAccepts) {
             // no overload the platform carries accepts the arguments: legend-engine's may (UpstreamOverloads)
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), noneAccepts);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(args), noneAccepts);
         }
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
+        return application(r, args);
+    }
+
+    /** The application of the overload {@code r} chose to {@code args}. */
+    private Application application(InferenceKernel.Resolution r, List<TypedSpec> args) {
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(r.chosen(), Typer.withOperatorRun(r.chosen(),
                 args));
         return new Application(r.chosen(), typedArgs, NumberKinds.refine(r.chosen(), typedArgs,
                 refineParseDate(r.chosen(), typedArgs, refineDecimalCarrier(r.chosen(), r.output()))));
+    }
+
+    /** The value of a function a set's nodes call, applied as {@code a}: what {@link #applyGeneric} makes of the same
+     *  call written as Pure. */
+    TypedSpec applied(Application a, Env env) {
+        return requiresNormalization(a.chosen()) && storedLambdas.isEmpty() ? expanded(a, null, env)
+                : applied(a.chosen(), a.args(), a.out(), null, env);
+    }
+
+    /** {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). */
+    Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
+            Env env) {
+        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
+        for (com.legend.model.SetNode node : raw) {
+            slots.add(slotOf(node, env));
+        }
+        return checkSlots(function, false, candidatesOf(function, referents), slots,
+                i -> SetTyper.direct(t, raw.get(i), env), (chosen, typed, out) -> out);
+    }
+
+    /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
+     *  ({@link DeferredArgs#deferredArg}). */
+    static boolean deferredNode(com.legend.model.SetNode node) {
+        return node instanceof com.legend.model.SetNode.Lambda
+                || node instanceof com.legend.model.SetNode.Col col && col.function1() != null
+                || node instanceof com.legend.model.SetNode.Cols cols && (cols.colSpecs().isEmpty()
+                        || cols.colSpecs().stream().anyMatch(c -> c.function1() != null));
+    }
+
+    /** {@code node}, an argument of a call over a set's nodes, as the argument typed after its call's overload is
+     *  chosen that it is; null for a value. */
+    private Part.@com.legend.base.Nullable Slot slotOf(com.legend.model.SetNode node, Env env) {
+        if (!deferredNode(node)) {
+            return null;
+        }
+        return switch (node) {
+            case com.legend.model.SetNode.Lambda lambda -> new Part.Lambda(lambda.parameters().size(),
+                    lambda.parameters().isEmpty(), () -> SetTyper.direct(t, lambda, env),
+                    (against, b) -> typeLambdaNode(lambda, against, b, env));
+            case com.legend.model.SetNode.Col one -> new Part.Columns(nodeColumns(List.of(one), env), false,
+                    () -> SetTyper.direct(t, one, env));
+            case com.legend.model.SetNode.Cols list -> new Part.Columns(nodeColumns(list.colSpecs(), env), true,
+                    () -> SetTyper.direct(t, list, env));
+            default -> throw new IllegalStateException(
+                    "an argument typed after its overload of no known kind: " + node.getClass().getSimpleName());
+        };
+    }
+
+    /** The columns of a set's nodes, each function typed as the node it is. */
+    private List<Part.Column> nodeColumns(List<com.legend.model.SetNode.Col> specs, Env env) {
+        List<Part.Column> columns = new ArrayList<>(specs.size());
+        for (com.legend.model.SetNode.Col col : specs) {
+            com.legend.model.SetNode.Lambda first = col.function1();
+            com.legend.model.SetNode.Lambda second = col.function2();
+            columns.add(new Part.Column(col.name(),
+                    first == null ? null : (against, bound) -> typeLambdaNode(first, against, bound, env),
+                    second == null ? null : (against, bound) -> typeLambdaNode(second, against, bound, env)));
+        }
+        return columns;
+    }
+
+    /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
+     *  typed against the function type its parameter declares. */
+    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType, Bindings b, Env env) {
+        Type.FunctionType ftype = extractFunctionType(functionParamType);
+        if (ftype.params().size() != lam.parameters().size()) {
+            throw new TypeInferenceException("lambda has " + lam.parameters().size()
+                    + " parameter(s) but the function type expects " + ftype.params().size());
+        }
+        if (lam.body().size() != 1) {
+            throw new IllegalStateException("a function of a set states " + lam.body().size() + " expressions, not one");
+        }
+        Env lambdaScope = env;
+        List<String> names = new ArrayList<>();
+        List<Type.Param> scopeParams = new ArrayList<>();
+        for (int i = 0; i < lam.parameters().size(); i++) {
+            Type.Param parameter = scopeParameter(ftype, i, b);
+            String name = lam.parameters().get(i).name();
+            names.add(name);
+            scopeParams.add(parameter);
+            lambdaScope = lambdaScope.with(name, new ExprType(parameter.type(), parameter.multiplicity()));
+        }
+        return closeLambda(ftype, names, scopeParams, new ArrayList<>(),
+                SetTyper.direct(t, lam.body().get(0), lambdaScope), b);
+    }
+
+    /** Parameter {@code i} of a function typed against {@code ftype}, as {@code b} has solved it. */
+    private Type.Param scopeParameter(Type.FunctionType ftype, int i, Bindings b) {
+        Type paramType = kernel.resolve(ftype.params().get(i).type(), b);   // T -> the solved element type
+        // C4 (STAMP_DISCIPLINE_PROGRAM): the TYPE resolves through
+        // the binding but the MULTIPLICITY was taken RAW from the
+        // signature — a Var("m") flowed into the lambda scope and
+        // survived to lowering (37 census events: sort comparators'
+        // y, fold accumulators). Resolve when bound; a var still
+        // OPEN here (bound only by the body's result) stays, and the
+        // census keeps counting it.
+        Multiplicity paramMult = ftype.params().get(i).multiplicity();
+        if (paramMult instanceof Multiplicity.Var mv) {
+            paramMult = b.mult(mv.name()).orElse(paramMult);
+        }
+        return new Type.Param(paramType, paramMult);
+    }
+
+    /** The call of {@code chosen} with {@code args} as typed and {@code out} its value: the node every generic call
+     *  of a native ends in, compared as every call is. */
+    private TypedSpec applied(TypedFunction chosen, List<TypedSpec> args, ExprType out,
+            com.legend.protocol.@com.legend.base.Nullable SourceInfo pos, Env env) {
+        TypedSpec call = rawGridOrSelf(CallNodes.mint(ctx.implementations(), chosen, args, out, pos), env);
+        // the one equality (B3 step 5, the user's ruling of 2026-11-24): a comparison across types is what the door's
+        // comparison setting says it is (CrossTypeRule; the edition program's step 2b, 2026-11-26) -- lite's the marker
+        // its planner refuses, a compatibility door's the database's comparison or Pure's answer; in code the setting
+        // does not read (an island's translation, a planning-time frame, a mapping's operation) it is the call
+        return t.compared(call, chosen, args, pos);
     }
 
     /** parseDate over a LITERAL refines its abstract Date output to the
@@ -782,29 +929,76 @@ final class Overloads {
     }
 
     /**
-     * A call carrying <em>deferred</em> arguments &mdash; lambdas and mapped column
-     * specifications ({@code ~alias:x|…}), whose types are not known until the
-     * surrounding call is partly resolved (the bidirectional step, §3.4). So: type
-     * the value args, pick the overload from them (plus the deferred args'
-     * <em>syntactic shape</em>), solve its type variables, then type each deferred
-     * slot against its now-concrete parameter &mdash; a lambda against its function
-     * type (binding any unbound return variable, e.g. {@code map}'s {@code V}), a
-     * mapped colspec against its {@code FuncColSpec<F,Z>} (binding {@code Z} from
-     * the checked lambda bodies).
+     * A call carrying arguments typed after its overload is chosen: functions written in place and columns that
+     * carry them, whose types are not known until the call is partly resolved (the bidirectional step, §3.4). So:
+     * type the value arguments, pick the overload from them (plus the <em>shape</em> of the others), solve its
+     * type variables, then type each of the others against its now-concrete parameter: a function against its
+     * function type (binding any unbound return variable, e.g. {@code map}'s {@code V}), a mapped column against
+     * its {@code FuncColSpec<F,Z>} (binding {@code Z} from the checked bodies).
      */
     private Application checkWithDeferred(AppliedFunction af, Env env) {
         List<ValueSpecification> raw = af.parameters();
-        List<TypedFunction> candidates = functionCandidates(af);
+        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
+        for (ValueSpecification p : raw) {
+            slots.add(slotOf(p, env));
+        }
+        return checkSlots(af.function(), af.propertyCall(), functionCandidates(af), slots,
+                i -> synth(raw.get(i), env),
+                (chosen, typed, out) -> refineImportDataFlow(chosen, raw, typed, env, out));
+    }
+
+    /** {@code p}, an argument written as Pure, as the argument typed after its call's overload is chosen that it
+     *  is; null for a value. */
+    private Part.@com.legend.base.Nullable Slot slotOf(ValueSpecification p, Env env) {
+        if (!DeferredArgs.deferredArg(p)) {
+            return null;
+        }
+        return switch (p) {
+            case LambdaFunction lam -> lambdaSlot(lam, env);
+            case PureCollection list -> {
+                List<Part.Lambda> each = new ArrayList<>(list.values().size());
+                for (ValueSpecification v : list.values()) {
+                    each.add(lambdaSlot((LambdaFunction) v, env));
+                }
+                yield new Part.Lambdas(each, () -> synth(list, env));
+            }
+            case AppliedFunction over -> new Part.Window(expected -> OverChecker.check(t, over, env, expected));
+            case ColSpec one -> new Part.Columns(columnsOf(List.of(one), env), false, () -> synth(one, env));
+            case ColSpecArray list ->
+                    new Part.Columns(columnsOf(list.colSpecs(), env), true, () -> synth(list, env));
+            default -> throw new IllegalStateException(
+                    "an argument typed after its overload of no known kind: " + p.getClass().getSimpleName());
+        };
+    }
+
+    private Part.Lambda lambdaSlot(LambdaFunction lam, Env env) {
+        return new Part.Lambda(lam.parameters().size(), DeferredArgs.selfTypable(lam), () -> synth(lam, env),
+                (against, b) -> typeLambda(lam, against, b, env));
+    }
+
+    /** What the output of a call's chosen overload is refined to from the call's own facts. */
+    private interface Refinement {
+        ExprType of(TypedFunction chosen, TypedSpec[] typed, ExprType out);
+    }
+
+    /**
+     * {@link #checkWithDeferred} over the call's parts, whoever holds them: {@code slots} holds each argument typed
+     * after the overload is chosen and null for a value, which {@code value} types.
+     */
+    private Application checkSlots(String function, boolean propertyCall, List<TypedFunction> candidates,
+            List<Part.@com.legend.base.Nullable Slot> slots, java.util.function.IntFunction<TypedSpec> value,
+            Refinement refinement) {
+        int n = slots.size();
         List<TypedFunction> arity = new ArrayList<>(candidates.size());
         for (TypedFunction c : candidates) {
-            if (c.parameters().size() == raw.size() && DeferredArgs.shapesMatch(t, c, raw)) {
+            if (c.parameters().size() == n && DeferredArgs.shapesMatch(t, c, slots)) {
                 arity.add(c);
             }
         }
         if (arity.isEmpty()) {
-            com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), candidates.isEmpty() ? "deferred-none" : "deferred-arity");
-            String noOverload = "no overload of '" + af.function()
-                    + "' matches " + raw.size() + " argument(s) of these shapes"
+            com.legend.builtin.DecisionProbe.unknownFunction(function, propertyCall, candidates.isEmpty() ? "deferred-none" : "deferred-arity");
+            String noOverload = "no overload of '" + function
+                    + "' matches " + n + " argument(s) of these shapes"
                     + (candidates.isEmpty() ? " (no candidates at all)"
                             : " — candidates: " + candidates.stream()
                                     .map(c -> c.qualifiedName() + "/"
@@ -816,20 +1010,20 @@ final class Overloads {
             RuntimeException refusal = candidates.isEmpty()
                     ? new com.legend.error.UnknownFunctionException(noOverload)
                     : new TypeInferenceException(noOverload);
-            if (com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), raw.size()).isEmpty()) {
+            if (com.legend.builtin.EngineHandlers.undeclaredAt(function, n).isEmpty()) {
                 throw refusal;
             }
-            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(raw.size());
-            for (ValueSpecification arg : raw) {
-                values.add(DeferredArgs.deferredArg(arg) ? null : synth(arg, env));
+            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                values.add(slots.get(i) != null ? null : value.apply(i));
             }
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(values), refusal);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(values), refusal);
         }
 
-        TypedSpec[] typed = new TypedSpec[raw.size()];
-        for (int i = 0; i < raw.size(); i++) {
-            if (!DeferredArgs.deferredArg(raw.get(i))) {
-                typed[i] = synth(raw.get(i), env);   // value args first
+        TypedSpec[] typed = new TypedSpec[n];
+        for (int i = 0; i < n; i++) {
+            if (slots.get(i) == null) {
+                typed[i] = value.apply(i);   // value args first
             }
         }
 
@@ -841,17 +1035,17 @@ final class Overloads {
         // in line (study #14; program meaning depended on source order).
         List<TypedFunction> ranked;
         try {
-            ranked = selectRankedByPresentArgs(af.function(), arity, typed, raw);
+            ranked = selectRankedByPresentArgs(function, arity, typed, slots);
         } catch (com.legend.error.SchemaInvariantException invariant) {
             throw invariant;
         } catch (TypeInferenceException noneAccepts) {
-            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
         }
         TypeInferenceException firstFailure = null;
         for (TypedFunction cand : ranked) {
             try {
-                Application built = bindDeferredAndBuild(cand, raw, typed.clone(), env);
-                com.legend.builtin.DecisionProbe.retryAccept(af.function(), ranked.get(0).id().qualified(), cand.id().qualified(), ranked.indexOf(cand));
+                Application built = bindSlots(cand, slots, typed.clone(), refinement);
+                com.legend.builtin.DecisionProbe.retryAccept(function, ranked.get(0).id().qualified(), cand.id().qualified(), ranked.indexOf(cand));
                 return built;
             } catch (SchemaInvariantException invariant) {
                 throw invariant;   // the program's defect, never a
@@ -872,14 +1066,15 @@ final class Overloads {
         throw java.util.Objects.requireNonNull(firstFailure);
     }
 
-    /** The post-selection phase: unify present args, type deferred slots
+    /** The post-selection phase: unify present args, type the others
      *  against the candidate, resolve the output. Throws
-     *  {@link TypeInferenceException} when the candidate cannot host the
-     *  deferred arguments — the caller's retry loop moves on. */
-    private Application bindDeferredAndBuild(TypedFunction chosen,
-            List<ValueSpecification> raw, TypedSpec[] typed, Env env) {
+     *  {@link TypeInferenceException} when the candidate cannot host
+     *  them — the caller's retry loop moves on. */
+    private Application bindSlots(TypedFunction chosen, List<Part.@com.legend.base.Nullable Slot> slots,
+            TypedSpec[] typed, Refinement refinement) {
         Bindings b = new Bindings();
-        for (int i = 0; i < raw.size(); i++) {
+        int n = slots.size();
+        for (int i = 0; i < n; i++) {
             if (typed[i] != null) {
                 kernel.unify(chosen.parameters().get(i).type(), typed[i].info().type(), b);
                 kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
@@ -887,96 +1082,69 @@ final class Overloads {
             }
         }
 
-        for (int i = 0; i < raw.size(); i++) {
-            if (typed[i] == null) {
-                if (DeferredArgs.isOverCall(raw.get(i))) {
-                    // the expected window type, its T resolved from the bindings the
-                    // relation argument made — real pure's context inference
-                    Type expected = kernel.resolve(chosen.parameters().get(i).type(), b);
-                    typed[i] = OverChecker.check(t, (AppliedFunction) raw.get(i), env, expected);
-                    kernel.unify(chosen.parameters().get(i).type(), typed[i].info().type(), b);
+        for (int i = 0; i < n; i++) {
+            if (typed[i] != null) {
+                continue;
+            }
+            Type pt = chosen.parameters().get(i).type();
+            // whether the argument's own type binds the parameter's: one typed alone, or against what the
+            // arguments before it solved, and not against a function type the parameter states
+            boolean binds = true;
+            switch (java.util.Objects.requireNonNull(slots.get(i))) {
+                // the expected window type, its T resolved from the bindings the
+                // relation argument made — real pure's context inference
+                case Part.Window window -> typed[i] = window.expecting().apply(kernel.resolve(pt, b));
+                // a type variable, and a NOMINAL function carrier (FunctionDefinition<Any> — no structural
+                // signature to solve the lambda's params from), take the lambda typed alone, then the carrier
+                // lattice judges (LambdaFunction ≤ FunctionDefinition)
+                case Part.Lambda lambda when pt instanceof Type.TypeVar || nominalFunctionCarrier(pt) ->
+                        typed[i] = lambda.alone().get();
+                // the TOP type takes a self-typed lambda as a VALUE (cast(lambda, @FunctionDefinition<Any>)):
+                // no signature to type against — the literal types itself, and binds nothing
+                case Part.Lambda lambda when pt instanceof Type.ClassType any
+                        && any.fqn().equals(com.legend.compiler.element.type.PlatformTypes.ANY) -> {
+                    typed[i] = lambda.alone().get();
                     kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
                             typed[i].info().multiplicity(), typed[i].info().type(), b);
-                    continue;
+                    binds = false;
                 }
-                if (raw.get(i) instanceof LambdaFunction
-                        || (DeferredArgs.isLambdaCollection(raw.get(i))
-                                && (chosen.parameters().get(i).type()
-                                        instanceof Type.TypeVar
-                                    || com.legend.compiler.element.type.PlatformTypes
-                                            .isAny(chosen.parameters().get(i).type())))) {
-                    // A NOMINAL function carrier (FunctionDefinition<Any> —
-                    // no structural signature to solve the lambda's params
-                    // from) types like a TypeVar slot: the lambda is
-                    // self-typable, then the carrier lattice judges
-                    // (LambdaFunction ≤ FunctionDefinition).
-                    // — and a lambda COLLECTION against Any (upstream's size(Any[*])
-                    // over lambdas): the values type themselves, Any takes them
-                    if (chosen.parameters().get(i).type()
-                            instanceof Type.TypeVar
-                            || nominalFunctionCarrier(
-                                    chosen.parameters().get(i).type())
-                            || (DeferredArgs.isLambdaCollection(raw.get(i))
-                                    && com.legend.compiler.element.type.PlatformTypes
-                                            .isAny(chosen.parameters().get(i).type()))) {
-                        // self-typable lambda against T: synthesize
-                        // standalone, bind the variable to its type
-                        typed[i] = synth(raw.get(i), env);
-                        kernel.unify(chosen.parameters().get(i).type(),
-                                typed[i].info().type(), b);
-                        kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                                typed[i].info().multiplicity(),
-                                typed[i].info().type(), b);
-                        continue;
-                    }
-                    if (!(raw.get(i) instanceof LambdaFunction lam)) {
-                        throw new IllegalStateException("typer bug: lambda"
-                                + " collection against a non-variable"
-                                + " non-function param slipped the shape gate");
-                    }
-                    // the TOP type takes a self-typed lambda as a VALUE
-                    // (cast(lambda, @FunctionDefinition<Any>)): no signature
-                    // to type against — the literal types itself
-                    if (chosen.parameters().get(i).type() instanceof Type.ClassType ac0
-                            && ac0.fqn().equals(com.legend.compiler.element.type.PlatformTypes.ANY)) {
-                        typed[i] = synth(lam, env);
-                        kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                                typed[i].info().multiplicity(),
-                                typed[i].info().type(), b);
-                        continue;
-                    }
-                    typed[i] = typeLambda(lam, chosen.parameters().get(i).type(), b, env);
-                } else if (DeferredArgs.isLambdaCollection(raw.get(i))) {
-                    // pure [f] ≡ f in call position — each element types
-                    // against the chosen signature's function parameter
-                    // (the corpus's filter([t|...]) / project([λ..], names));
-                    // a SINGLETON collapses to the bare lambda (downstream
-                    // consumers dispatch on TypedLambda)
-                    PureCollection pc = (PureCollection) raw.get(i);
-                    List<TypedSpec> els = new ArrayList<>(pc.values().size());
-                    for (ValueSpecification v : pc.values()) {
-                        els.add(typeLambda((LambdaFunction) v,
-                                chosen.parameters().get(i).type(), b, env));
+                case Part.Lambda lambda -> {
+                    typed[i] = lambda.against().typed(pt, b);
+                    binds = false;
+                }
+                // a list of them against a variable or Any (upstream's size(Any[*]) over lambdas): the values
+                // type themselves, the parameter takes them
+                case Part.Lambdas lambdas when pt instanceof Type.TypeVar
+                        || com.legend.compiler.element.type.PlatformTypes.isAny(pt) ->
+                        typed[i] = lambdas.alone().get();
+                // pure [f] ≡ f in call position — each element types against the chosen signature's function
+                // parameter (the corpus's filter([t|...]) / project([λ..], names)); a SINGLETON collapses to
+                // the bare lambda (downstream consumers dispatch on TypedLambda)
+                case Part.Lambdas lambdas -> {
+                    List<TypedSpec> els = new ArrayList<>(lambdas.each().size());
+                    for (Part.Lambda lambda : lambdas.each()) {
+                        els.add(lambda.against().typed(pt, b));
                     }
                     typed[i] = els.size() == 1 ? els.get(0)
                             : new TypedCollection(els, new ExprType(
                                     els.get(0).info().type(),
                                     new Multiplicity.Bounded(els.size(), els.size())));
-                } else if (genericRawIs(chosen.parameters().get(i).type(),
-                        com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY)) {
-                    // an empty colspec array chosen against a PLAIN
-                    // ColSpecArray param types as an ordinary value (it
-                    // deferred only because its flavor was parameter-
-                    // determined) — unify like the value loop would have
-                    typed[i] = synth(raw.get(i), env);
-                    kernel.unify(chosen.parameters().get(i).type(),
-                            typed[i].info().type(), b);
-                    kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
-                            typed[i].info().multiplicity(), typed[i].info().type(), b);
-                } else {
-                    typed[i] = typeFuncColSpec(raw.get(i),
-                            chosen.parameters().get(i).type(), b, env);
+                    binds = false;
                 }
+                // a list of no column chosen against a PLAIN ColSpecArray param types as an ordinary value (it
+                // waited only because its flavor was parameter-determined) — unify like the value loop would
+                case Part.Columns none when genericRawIs(pt,
+                        com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY) ->
+                        typed[i] = none.plain().get();
+                case Part.Columns columns -> {
+                    typed[i] = colSpecOf(columns.columns(), columns.array(), pt, b);
+                    binds = false;
+                }
+            }
+            if (binds) {
+                kernel.unify(pt, typed[i].info().type(), b);
+                kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
+                        typed[i].info().multiplicity(), typed[i].info().type(), b);
             }
         }
 
@@ -985,7 +1153,7 @@ final class Overloads {
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(chosen, Typer.withOperatorRun(chosen,
                 List.of(typed)));
         return new Application(chosen, typedArgs, NumberKinds.refine(chosen, typedArgs,
-                refineImportDataFlow(chosen, raw, typed, env, refineDecimalCarrier(chosen, out))));
+                refinement.of(chosen, typed, refineDecimalCarrier(chosen, out))));
     }
 
     /** The execute exeCtx overload under {@code importDataFlow}: the
@@ -1068,8 +1236,7 @@ final class Overloads {
      *  first-max semantics for the winner; a candidate a typed argument does not fit comes
      *  last); arity misfits filtered; empty = the same loud no-overload error. */
     private List<TypedFunction> selectRankedByPresentArgs(String name,
-            List<TypedFunction> arity, TypedSpec[] typed,
-            @com.legend.base.Nullable List<ValueSpecification> raw) {
+            List<TypedFunction> arity, TypedSpec[] typed, List<Part.@com.legend.base.Nullable Slot> slots) {
         List<ExprType> argTypes = new ArrayList<>(typed.length);
         for (TypedSpec t : typed) {
             argTypes.add(t == null ? null : t.info());
@@ -1080,9 +1247,9 @@ final class Overloads {
         String arityRejection = null;
         for (int i = 0; i < arity.size(); i++) {
             TypedFunction c = arity.get(i);
-            if (raw != null && !lambdaAritiesFit(c, raw, typed)) {
+            if (!lambdaAritiesFit(c, slots, typed)) {
                 if (arityRejection == null) {
-                    arityRejection = lambdaArityMismatch(c, raw, typed);
+                    arityRejection = lambdaArityMismatch(c, slots, typed);
                 }
                 continue;
             }
@@ -1107,13 +1274,13 @@ final class Overloads {
         return ranked.stream().map(Ranked::fn).toList();
     }
 
-    /** Whether every DEFERRED lambda argument's parameter count fits the
-     * candidate's function-typed parameter at that slot. TypeVar params
+    /** Whether every function written in place has the parameter count of the
+     * candidate's function-typed parameter at its place. TypeVar params
      * accept any lambda (self-typable); a non-function param facing a
      * lambda rejects the candidate. */
     private static boolean lambdaAritiesFit(TypedFunction c,
-            List<ValueSpecification> raw, TypedSpec[] typed) {
-        for (int i = 0; i < raw.size() && i < c.parameters().size(); i++) {
+            List<Part.@com.legend.base.Nullable Slot> slots, TypedSpec[] typed) {
+        for (int i = 0; i < slots.size() && i < c.parameters().size(); i++) {
             if (typed[i] != null) {
                 continue;
             }
@@ -1127,27 +1294,33 @@ final class Overloads {
                 // a deferred LAMBDA against a non-function, non-variable
                 // param can never type — except the TOP type: a lambda
                 // IS an Any (cast(lambda, @FunctionDefinition<Any>))
-                if (raw.get(i) instanceof LambdaFunction
+                if (slots.get(i) instanceof Part.Lambda
                         && !(com.legend.compiler.element.type.PlatformTypes.isAny(pt))) {
                     return false;
                 }
                 continue;
             }
-            int want = ft.params().size();
-            if (raw.get(i) instanceof LambdaFunction lf
-                    && lf.parameters().size() != want) {
+            if (misfit(slots.get(i), ft.params().size()) != null) {
                 return false;
-            }
-            if (raw.get(i) instanceof PureCollection pc) {
-                for (ValueSpecification v : pc.values()) {
-                    if (v instanceof LambdaFunction lf2
-                            && lf2.parameters().size() != want) {
-                        return false;
-                    }
-                }
             }
         }
         return true;
+    }
+
+    /** How many parameters the first function of {@code slot} that does not have {@code want} of them has; null
+     *  where each has, or {@code slot} is no function. */
+    private static @com.legend.base.Nullable Integer misfit(Part.@com.legend.base.Nullable Slot slot, int want) {
+        if (slot instanceof Part.Lambda one) {
+            return one.parameters() == want ? null : Integer.valueOf(one.parameters());
+        }
+        if (slot instanceof Part.Lambdas list) {
+            for (Part.Lambda each : list.each()) {
+                if (each.parameters() != want) {
+                    return each.parameters();
+                }
+            }
+        }
+        return null;
     }
 
     /** The first lambda-vs-function-type parameter-count mismatch that
@@ -1155,8 +1328,8 @@ final class Overloads {
      * no-overload diagnostic ("lambda has 2 parameter(s) but the
      * function type expects 1"). */
     private static @com.legend.base.Nullable String lambdaArityMismatch(
-            TypedFunction c, List<ValueSpecification> raw, TypedSpec[] typed) {
-        for (int i = 0; i < raw.size() && i < c.parameters().size(); i++) {
+            TypedFunction c, List<Part.@com.legend.base.Nullable Slot> slots, TypedSpec[] typed) {
+        for (int i = 0; i < slots.size() && i < c.parameters().size(); i++) {
             if (typed[i] != null
                     || c.parameters().get(i).type() instanceof Type.TypeVar) {
                 continue;
@@ -1166,16 +1339,9 @@ final class Overloads {
                 continue;
             }
             int want = ft.params().size();
-            LambdaFunction lf = raw.get(i) instanceof LambdaFunction l ? l
-                    : raw.get(i) instanceof PureCollection pc
-                            ? pc.values().stream()
-                                    .filter(v -> v instanceof LambdaFunction l2
-                                            && l2.parameters().size() != want)
-                                    .map(v -> (LambdaFunction) v)
-                                    .findFirst().orElse(null)
-                            : null;
-            if (lf != null && lf.parameters().size() != want) {
-                return "lambda has " + lf.parameters().size()
+            Integer has = misfit(slots.get(i), want);
+            if (has != null) {
+                return "lambda has " + has
                         + " parameter(s) but the function type expects " + want;
             }
         }
@@ -1219,18 +1385,9 @@ final class Overloads {
         List<String> names = new ArrayList<>();
         List<Type.Param> scopeParams = new ArrayList<>();
         for (int i = 0; i < lam.parameters().size(); i++) {
-            Type paramType = kernel.resolve(ftype.params().get(i).type(), b);   // T -> the solved element type
-            // C4 (STAMP_DISCIPLINE_PROGRAM): the TYPE resolves through
-            // the binding but the MULTIPLICITY was taken RAW from the
-            // signature — a Var("m") flowed into the lambda scope and
-            // survived to lowering (37 census events: sort comparators'
-            // y, fold accumulators). Resolve when bound; a var still
-            // OPEN here (bound only by the body's result) stays, and the
-            // census keeps counting it.
-            Multiplicity paramMult = ftype.params().get(i).multiplicity();
-            if (paramMult instanceof Multiplicity.Var mv) {
-                paramMult = b.mult(mv.name()).orElse(paramMult);
-            }
+            Type.Param solved = scopeParameter(ftype, i, b);
+            Type paramType = solved.type();
+            Multiplicity paramMult = solved.multiplicity();
             Variable pv = lam.parameters().get(i);
             // a SOURCE annotation refines a signature-side Any (real pure:
             // the declared annotation is authoritative for the lambda's
@@ -1277,6 +1434,13 @@ final class Overloads {
             body = com.legend.compiler.spec.typed.Evaluation.untrack(body, untracked);
         }
 
+        return closeLambda(ftype, names, scopeParams, typedStmts, body, b);
+    }
+
+    /** The lambda of {@code names} whose last statement is {@code body}, typed, after {@code typedStmts}: its value
+     *  checked against, or binding, the result {@code ftype} states. */
+    private TypedLambda closeLambda(Type.FunctionType ftype, List<String> names, List<Type.Param> scopeParams,
+            List<TypedSpec> typedStmts, TypedSpec body, Bindings b) {
         // An unbound return variable (map's V) is inferred from the body. A
         // solved return is resolved then CHECKED (subtype-friendly, bindings
         // untouched — the long-standing semantics; SchemaAlgebra always takes
@@ -1376,31 +1540,32 @@ final class Overloads {
      * is the one place unification <em>drives the lambda typer</em> &mdash; the
      * output schema stays signature-computed ({@code Relation<Z>}, {@code T+Z}).
      */
-    private TypedSpec typeFuncColSpec(ValueSpecification vs, Type formal, Bindings b, Env env) {
+    private TypedSpec colSpecOf(List<Part.Column> specs, boolean array, Type formal, Bindings b) {
         if (!(formal instanceof Type.GenericType g) || g.arguments().size() < 2) {
             throw new TypeInferenceException("expected a mapped column-spec parameter, got "
                     + formal.typeName());
         }
-        if (genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC) || genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY)) {
-            return typeAggColSpec(vs, g, b, env);
+        if (genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC)
+                || genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY)) {
+            return aggColSpecOf(specs, array, g, b);
         }
         Type.FunctionType f = extractFunctionType(g.arguments().get(0));
-        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
 
         List<TypedFuncCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
         // the names so far, looked up rather than scanned (2026-10-15, the IQ island's census scale suite: a
         // 4 MB report's ~[…] of thousands of columns spent most of its compile in the scan, quadratic in its width)
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ColSpec cs : specs) {
-            if (cs.function1() == null) {
+        for (Part.Column cs : specs) {
+            Part.Function first = cs.first();
+            if (first == null) {
                 throw new TypeInferenceException(
                         "~" + cs.name() + " needs a mapping expression (alias:x|…) here");
             }
             if (!seen.add(cs.name())) {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
-            TypedLambda lam = (TypedLambda) typeLambda(cs.function1(), f, b, env);
+            TypedLambda lam = (TypedLambda) first.typed(f, b);
             Type.Param result = lam.functionType().result();
             cols.add(new TypedFuncCol(cs.name(), lam));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));
@@ -1412,9 +1577,22 @@ final class Overloads {
         }
         b.bindType(z.name(), new Type.RelationType(schema));
         Type solved = new Type.GenericType(g.rawFqn(), List.of(f, new Type.RelationType(schema)));
-        return vs instanceof ColSpecArray
+        return array
                 ? new TypedFuncColSpecArray(cols, ExprType.one(solved))
                 : new TypedFuncColSpec(cols.get(0), ExprType.one(solved));
+    }
+
+    /** The columns of a column specification written as Pure, each function typed as the Pure it is. */
+    private List<Part.Column> columnsOf(List<ColSpec> specs, Env env) {
+        List<Part.Column> columns = new ArrayList<>(specs.size());
+        for (ColSpec cs : specs) {
+            LambdaFunction first = cs.function1();
+            LambdaFunction second = cs.function2();
+            columns.add(new Part.Column(cs.name(),
+                    first == null ? null : (against, bound) -> typeLambda(first, against, bound, env),
+                    second == null ? null : (against, bound) -> typeLambda(second, against, bound, env)));
+        }
+        return columns;
     }
 
     /**
@@ -1427,19 +1605,20 @@ final class Overloads {
      * aggregate's value type is its own (engine compiles each colspec independently).
      * {@code R} binds in the parent for the enclosing {@code Z+R}/{@code T+R} output.
      */
-    private TypedSpec typeAggColSpec(ValueSpecification vs, Type.GenericType g, Bindings b, Env env) {
+    private TypedSpec aggColSpecOf(List<Part.Column> specs, boolean array, Type.GenericType g, Bindings b) {
         if (g.arguments().size() != 3) {
             throw new TypeInferenceException("an aggregate column-spec parameter needs <map, reduce, R>, got "
                     + g.typeName());
         }
         Type.FunctionType mapF = extractFunctionType(g.arguments().get(0));
         Type.FunctionType reduceF = extractFunctionType(g.arguments().get(1));
-        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
 
         List<TypedAggCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
-        for (ColSpec cs : specs) {
-            if (cs.function1() == null || cs.function2() == null) {
+        for (Part.Column cs : specs) {
+            Part.Function first = cs.first();
+            Part.Function second = cs.second();
+            if (first == null || second == null) {
                 throw new TypeInferenceException("~" + cs.name()
                         + " needs a map and a reduce expression (alias:x|…:y|…) here");
             }
@@ -1447,8 +1626,8 @@ final class Overloads {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
             Bindings local = b.copy();   // K/V are per-column (see javadoc)
-            TypedLambda map = (TypedLambda) typeLambda(cs.function1(), mapF, local, env);
-            TypedLambda reduce = (TypedLambda) typeLambda(cs.function2(), reduceF, local, env);
+            TypedLambda map = (TypedLambda) first.typed(mapF, local);
+            TypedLambda reduce = (TypedLambda) second.typed(reduceF, local);
             Type.Param result = reduce.functionType().result();
             cols.add(new TypedAggCol(cs.name(), map, reduce, List.of()));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));
@@ -1461,10 +1640,9 @@ final class Overloads {
         b.bindType(r.name(), new Type.RelationType(schema));
         Type solved = new Type.GenericType(g.rawFqn(),
                 List.of(mapF, reduceF, new Type.RelationType(schema)));
-        return vs instanceof ColSpecArray
+        return array
                 ? new TypedAggColSpecArray(cols, ExprType.one(solved))
-                : new TypedAggColSpec(cols.get(0), ExprType.one(solved));
-    }
+                : new TypedAggColSpec(cols.get(0), ExprType.one(solved));    }
 
     // =====================================================================
     // Forms &mdash; the non-application ValueSpecification shapes
@@ -1504,14 +1682,17 @@ final class Overloads {
     }
 
     private List<TypedFunction> candidatesOf(AppliedFunction af) {
+        return candidatesOf(af.function(), af.referents());
+    }
+
+    List<TypedFunction> candidatesOf(String function, List<String> referents) {
         // THE RECORD IS THE ONLY SOURCE (L7 "resolve once"): a full name is its own referent, a bare call carries
         // the names the resolver or the builder recorded; a bare call with no record is one nothing declares, and
         // the caller reports it so. No lookup from the spelling.
         // one name's candidates are the model's own list: nothing to join, and every call asks
-        if (com.legend.compiler.ResolvedNames.full(af)) {
-            return functionCandidates(af.function());
+        if (com.legend.compiler.ResolvedNames.full(function)) {
+            return functionCandidates(function);
         }
-        List<String> referents = af.referents();
         if (referents.size() == 1) {
             return functionCandidates(referents.get(0));
         }

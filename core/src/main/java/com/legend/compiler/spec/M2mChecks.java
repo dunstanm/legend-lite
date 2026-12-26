@@ -49,7 +49,7 @@ final class M2mChecks {
             boolean engineOnlyToo, MilestonedEndChecks ends) {
         ExprType typed;
         try {
-            List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
+            List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeProgram(typing.program());
             typed = body.get(body.size() - 1).info();
             if (engineOnlyToo) {
                 // legend-engine's refusal of a milestoned association end read with no date
@@ -76,7 +76,7 @@ final class M2mChecks {
      *  multiplicity the constructor's own check holds): {@code value} its type, {@code engineRules} whether this
      *  edition holds legend-engine's own checks (a union's members), else legend-pure's edition, which holds its
      *  exact source class. */
-    static void handedOn(com.legend.protocol.spec.NewInstanceCast.Handoff handoff, Type value, boolean engineRules,
+    static void handedOn(com.legend.model.SetNode.Handoff handoff, Type value, boolean engineRules,
             com.legend.compiler.element.ModelContext ctx) {
         String actual = rawPath(value);
         for (String expected : handoff.sourceClasses()) {

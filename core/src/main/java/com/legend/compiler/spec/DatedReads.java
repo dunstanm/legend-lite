@@ -17,7 +17,6 @@ import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.IngestDefinition;
-import com.legend.protocol.IngestWords;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -110,10 +109,8 @@ public final class DatedReads {
                 + " LAKE_IN_ID and LAKE_OUT_ID, and no times");
     }
 
-    /** Whether {@code column}, one a row's dates are kept in, holds a batch's number and no date. */
-    public static boolean isABatch(String column) {
-        return IngestWords.BATCHES.contains(column);
-    }
+    /** What stands for the column of a time a row was known from or until where its table keeps batches: no column's name. */
+    public static final String NO_TIME = "";
 
     private static TypedSpec oneDate(TypedSpec rows, TypedSpec date) {
         if (date instanceof TypedCDate written && written.value().strictDatePart() == null) {

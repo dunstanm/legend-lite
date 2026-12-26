@@ -132,11 +132,11 @@ final class M2mRouteGuards {
 
     /** Mapping-LOCAL property field (+prodId: String[1]: expr — engine
      * local-property semantics; the XStore assoc-key idiom): typed by its
-     * own value via the isLocal KeyExpression, composed as an extra
+     * own value as a local binding, composed as an extra
      * binding column. A local COLLIDING with a declared property stays
      * the designed poison (audit 21a: the name-keyed binding table
      * cannot hold both, and silent retargeting was the original bug). */
-    static com.legend.protocol.spec.KeyExpression localField(
+    static com.legend.model.SetNode.Bound localField(
             com.legend.model.ClassMapping.Pure.PropertyBinding pb,
             com.legend.model.@com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md,
@@ -151,7 +151,7 @@ final class M2mRouteGuards {
                   + " and the shared binding table cannot hold both;"
                   + " mapping=" + md.qualifiedName());
         }
-        return new com.legend.protocol.spec.KeyExpression(
-                pb.expression(), false, true);
+        return new com.legend.model.SetNode.Bound(pb.propertyName(),
+                new com.legend.model.SetNode.Pure(pb.expression()), true);
     }
 }

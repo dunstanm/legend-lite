@@ -1661,9 +1661,14 @@ class OneSeamScoreboardTest {
             // CrossTypeRule 42 -> 41 and EditionRows 145 -> 144 (2026-12-23, PR #469, a runtime's model connections are
             // read off its inlined value; a shrink): the resolver, the edge and the harness each inlined an execute's
             // runtime argument, and ExecuteChainAssembly.contextOf does
+            // EditionRows 144 -> 145 (2026-12-26, PR #601, a mapping's functions are typed from set nodes, not from
+            // written Pure; the user, asked "Do you allow the scoreboard's count to rise from 144 to 145 for pull
+            // request 601?": "Yes on scoreboard count"): SetTyper hands an expression a person wrote in a mapping to
+            // the one type-checker (Typer.typeBody), which asks the rows. The ruled measure is still 0: the call is
+            // inside the type-checker
             Map.entry("com.legend.compiler.spec.CrossTypeRule", c(41, 38, 38, 0, 41, 0, 0)),
             Map.entry("com.legend.compiler.spec.OrderedAsserts$AtAssert", c(4, 4, 4, 0, 4, 0, 0)),
-            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(144, 144, 0, 0, 144, 0, 0)),
+            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(145, 145, 0, 0, 145, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedJudgedAtEdge$Judgment", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedPrinted$Print", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.error.ErrorRecord$Words", c(15, 15, 15, 0, 15, 0, 0)),
@@ -1719,11 +1724,14 @@ class OneSeamScoreboardTest {
     // 2026-12-25, deployment/plan (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step; a shrink):
     // ruled 158 -> 156, raw 309 -> 307, method level 306 -> 304 -- lite's operations ask for a request's model in one
     // place
+    // 2026-12-26, PR #601, a mapping's functions are typed from set nodes (the user: "Yes on scoreboard count"): raw
+    // 307 -> 308, method level 304 -> 305, layer 246 -> 247 -- SetTyper's one call of Typer.typeBody, for an
+    // expression a person wrote in a mapping
     static final int RULED_TOTAL = 156;
-    static final int RAW_TOTAL = 307;
-    static final int METHOD_TOTAL = 304;
+    static final int RAW_TOTAL = 308;
+    static final int METHOD_TOTAL = 305;
     static final int COUNTED_TOTAL = 23;
-    static final int LAYER_TOTAL = 246;
+    static final int LAYER_TOTAL = 247;
 
     /** M2's chain ends: every method where a wrapper's chain ends (the raw view), a label in effect. */
     static final Set<String> CHAIN_ENDS = Set.of(

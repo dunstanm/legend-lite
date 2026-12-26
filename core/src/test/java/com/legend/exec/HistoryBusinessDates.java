@@ -345,6 +345,34 @@ abstract class HistoryBusinessDates {
         assertEquals(4, known(p).size());
     }
 
+    /** Sent again with no id, a file whose row has another end by now is refused, not taken for one that landed. The end
+     *  tells no key from another, though the model's {@code pk} names it. */
+    @Test
+    void anEarlierFileOfBothDatesIsRefusedOnceItsEndHasChanged() throws Exception {
+        HistoryLoads.Project p = of("temporalPassThrough=TemporalPassThrough(lakeFrom='SINCE', lakeThru='UNTIL')",
+                "[ POSITION( ID: Varchar(8)[1], SINCE: StrictDate[1], UNTIL: StrictDate, QTY: Int ) pk=[ ID, SINCE, UNTIL ]; ]", "");
+        String first = "ID,SINCE,UNTIL,QTY\na,2026-11-01,,100\n";
+        assertEquals(List.of("POSITION,1,false,1,1,0,0"), p.load(null, "POSITION", first));
+        assertEquals(List.of("POSITION,1,true,1,1,0,0"), p.load(null, "POSITION", first));
+        assertEquals(List.of("POSITION,2,false,2,1,1,0"), p.load(null, "POSITION",
+                "ID,SINCE,UNTIL,QTY\na,2026-11-01,2026-11-15,100\na,2026-11-15,,120\n"));
+        String old = refused(p, first);
+        assertTrue(old.contains("landed before, and its rows or how it is read have changed since"), old);
+        assertEquals(List.of("a,100,2026-11-01,2026-11-15", "a,120,2026-11-15,on"), known(p));
+    }
+
+    /** A delete that was landed stays known once the model says no more what marks one. */
+    @Test
+    void aDeleteStaysKnownOnceTheModelMarksNone() throws Exception {
+        HistoryLoads.Project p = of("deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])"
+                + " businessTemporalField=AS_OF", POSITION, "");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,,Y\n");
+        HistoryLoads.Project after = on.new Project(p.database, List.of(new Declared("t::Feed", "Delta<" + HEADED
+                + "> businessTemporalField=AS_OF" + MODE, POSITION)), "");
+        after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,1\n");
+        assertEquals(List.of("a,1,2026-11-01,2026-11-05"), known(after));
+    }
+
     /** A dataset with no day of its own takes the delivery's, which is part of what tells one from another. */
     @Test
     void aDeliverySaysTheDayOfItsRows() throws Exception {

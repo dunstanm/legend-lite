@@ -395,4 +395,52 @@ class MaterializedViewTest {
         RuntimeException e = assertThrows(RuntimeException.class, () -> sql("|#>{m::Landed.BY_SECTOR}#"));
         assertTrue(String.valueOf(e.getMessage()).contains("unknown table 'BY_SECTOR'"), e.getMessage());
     }
+
+    /** No mapping maps a view: one whose table is a view is refused when the model is loaded, however it reaches it,
+     *  so the typing of a mapping's sets reads tables and stores' own views alone. */
+    @Test
+    void aMappingOntoAViewIsRefusedAtLoad() {
+        assertEquals(List.of(), Compiler.compileErrors(MODEL + MAPPED));
+        refusedAtLoad("", "~mainTable [m::Mapped] DESK.BUSY  name: [m::Mapped] DESK.BUSY.SYMBOL",
+                "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("", "name: [m::Mapped] DESK.BUSY.SYMBOL", "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("Join Busy(DESKS.SYMBOL = DESK.BUSY.SYMBOL)",
+                "~mainTable [m::Mapped] DESKS  name: [m::Mapped]@Busy | DESK.BUSY.SYMBOL",
+                "Can't find table 'DESK.BUSY'");
+        refusedAtLoad("View OF_BUSY (NAME: DESK.BUSY.SYMBOL)",
+                "~mainTable [m::Mapped] OF_BUSY  name: [m::Mapped] OF_BUSY.NAME",
+                "The table 'BUSY' can't be found in the schema 'DESK'");
+    }
+
+    /** A store of what the ingests' store includes and a table of its own, and a class mapped from that table. */
+    private static final String MAPPED = """
+
+            ###Relational
+            Database m::Mapped
+            (
+              include m::DB
+              Table DESKS (SYMBOL VARCHAR(12) PRIMARY KEY)
+            )
+
+            ###Pure
+            Class m::Symbol { name: String[1]; }
+
+            ###Mapping
+            Mapping m::M
+            (
+              *m::Symbol: Relational { ~mainTable [m::Mapped] DESKS  name: [m::Mapped] DESKS.SYMBOL }
+            )
+            """;
+
+    /** The model that maps the class by {@code set}, its store holding {@code store} too, has one error, which says
+     *  {@code words}. */
+    private static void refusedAtLoad(String store, String set, String words) {
+        String table = "Table DESKS (SYMBOL VARCHAR(12) PRIMARY KEY)";
+        String model = MODEL + MAPPED.replace(table, table + " " + store).replace(
+                "~mainTable [m::Mapped] DESKS  name: [m::Mapped] DESKS.SYMBOL", set);
+        assertTrue(model.contains(store) && model.contains(set), model);
+        List<String> errors = Compiler.compileErrors(model);
+        assertEquals(1, errors.size(), set + ": " + errors);
+        assertTrue(errors.get(0).contains(words), set + ": " + errors);
+    }
 }

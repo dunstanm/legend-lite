@@ -72,7 +72,7 @@ class LegacyCleanSheetConvergenceTest {
                 sansEnds(mapping(cm, mappingFqn).associationBindings()),
                 "association binding tables must converge");
         for (String fqn : liftedFqns) {
-            assertEquals(liftedFn(lm, fqn).body(), liftedFn(cm, fqn).body(),
+            assertEquals(PureWriter.body(liftedFn(lm, fqn)), PureWriter.body(liftedFn(cm, fqn)),
                     "lifted body must converge for " + fqn);
             // the provenance converges in everything but the LANGUAGE the body was written in: the legacy form is the
             // relational mapping language's translation, whose comparisons are SQL's (Synthesized.relationalLanguage;

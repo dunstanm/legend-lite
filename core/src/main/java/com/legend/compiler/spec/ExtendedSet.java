@@ -17,9 +17,8 @@ import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.MappingDefinition;
 import com.legend.model.SetBody;
+import com.legend.model.SetNode;
 import com.legend.model.SynthHat;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -85,7 +84,7 @@ final class ExtendedSet {
      * the child maps rows of the parent's type, which {@link #sameRows} tells once the child is typed. Empty where
      * the parent's function is not held as a set's record.
      */
-    static Map<ValueSpecification, TypedSpec> shared(SetBody c, TypedFunction parent,
+    static Map<SetNode, TypedSpec> shared(SetBody c, TypedFunction parent,
             CompiledFunction typedParent) {
         if (!(parent.body().orElse(null) instanceof SetBody p) || !c.row().equals(p.row())
                 || typedParent.body().size() != 1 || !(typedParent.body().get(0) instanceof TypedMap map)
@@ -94,11 +93,11 @@ final class ExtendedSet {
             return Map.of();
         }
         Own own = new Own();
-        Map<ValueSpecification, TypedSpec> shared = new IdentityHashMap<>();
+        Map<SetNode, TypedSpec> shared = new IdentityHashMap<>();
         // the child's rows are its parent's, or steps of its own over them: each step's source is its first argument
-        ValueSpecification rows = c.rows();
+        SetNode rows = c.rows();
         while (rows != null && !rows.equals(p.rows())) {
-            rows = rows instanceof AppliedFunction step && !step.parameters().isEmpty()
+            rows = rows instanceof SetNode.Call step && !step.parameters().isEmpty()
                     ? step.parameters().get(0) : null;
         }
         if (rows != null) {
@@ -111,8 +110,9 @@ final class ExtendedSet {
         for (SetBody.Line line : c.lines()) {
             SetBody.Line parentLine = parentLines.get(line.property());
             TypedSpec value = made.properties().get(line.property());
-            if (parentLine != null && value != null && line.value().equals(parentLine.value())) {
-                own.to(shared, line.value().value(), value);
+            if (parentLine != null && value != null && line.local() == parentLine.local()
+                    && line.value().equals(parentLine.value())) {
+                own.to(shared, line.value(), value);
             }
         }
         return shared;
@@ -142,7 +142,7 @@ final class ExtendedSet {
         private final Map<Object, Object> identities = new IdentityHashMap<>();
 
         /** {@code shared} with {@code written} standing as {@code typed}, where the part can be the child's. */
-        void to(Map<ValueSpecification, TypedSpec> shared, ValueSpecification written, TypedSpec typed) {
+        void to(Map<SetNode, TypedSpec> shared, SetNode written, TypedSpec typed) {
             if (!refused(typed)) {
                 shared.put(written, of(typed));
             }
