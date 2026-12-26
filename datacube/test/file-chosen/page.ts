@@ -1,7 +1,7 @@
 // A PAGE ON WHICH A PERSON CHOOSES A FILE AND LOADS IT INTO SNOWFLAKE BY WAY OF S3 (on-s3.mjs, beside this, drives it and says
 // what is checked): the client's own door with the planner in WebAssembly, handed a token and a link by whoever serves it.
 
-import { commandOnSnowflake, type FileLink, type SnowflakeToken } from '../../../engine-client/src/doors/snowflake.ts';
+import { runsOnSnowflake, type FileLink, type SnowflakeToken } from '../../../engine-client/src/doors/snowflake.ts';
 import { answer, type PlannerModule } from '../../../engine-client/src/legend/planner-answer.ts';
 import { WasmGrammar } from '../../../engine-client/src/legend/wasm-grammar.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
@@ -26,7 +26,7 @@ button.addEventListener('click', async () => {
   const file = chosen.files![0]!;
   const { model, deployment, ingest, dataset } = await served.loads();
   try {
-    const { rows } = await commandOnSnowflake({ signIn: served.signIn, link: served.link }, planner, model, deployment,
+    const { rows } = await runsOnSnowflake({ signIn: served.signIn, link: served.link }, planner).deploymentRun(model, deployment,
       { load: { ingest, files: [{ dataset, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] } });
     said.textContent = JSON.stringify(rows);
   } catch (e) {

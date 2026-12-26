@@ -642,11 +642,15 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  register S389; the user's word of 2026-12-19, above). Measured on Linux x86-64: 454,693 alone, 454,787 with a
  *  deployment's commands in the source picker; the rest is room for Linux arm64's 13 more and for the kinds the program's
  *  other steps add.
- *  455,000 -> 455,300 (2026-12-26, docs/designs/2026-12-26-bitemporal-milestoning.md, step 2: the raise table says why
- *  a file whose dates end before they start, or overlap for one key, is refused: two kinds more, and nothing else of
- *  the page's). Measured 455,046 on Linux x86-64; the rest is room for Linux arm64's 13 more and for the kinds the
- *  design's other steps add. */
-const BUDGET = 455_300;
+ *  455,000 -> 455,300 (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 2, on the user's standing word,
+ *  "Bump the download limits if needed"): where nobody is signed in to a grid's database, its notice offers to sign in and
+ *  runs what failed again. What asks for a token is fetched when a model on Snowflake is first read. Measured 455,112 on
+ *  Linux x86-64.
+ *  455,300 -> 455,500 (2026-12-26, docs/designs/2026-12-26-bitemporal-milestoning.md, step 2: the raise table says why a file
+ *  whose dates end before they start, or overlap for one key, is refused, and one for a table landed another way: three
+ *  kinds more, and nothing else of the page's). Measured 455,338 on Linux x86-64; the rest is room for Linux arm64's 13 more
+ *  and for the kinds the design's other steps add. */
+const BUDGET = 455_500;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -919,8 +923,10 @@ const DESK_OFFER_BUDGET = 3_000;
  *  435,450 -> 436,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
  *  note of the same date). Measured 435,988 on Linux x86-64.
  *  436,100 -> 436,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
- *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6. */
-const ENGINE_BUDGET = 436_200;
+ *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6.
+ *  436,200 -> 436,500 (2026-12-26, a sign-in offered where nobody is signed in: the grid-only page's note of the same
+ *  date). Measured 436,322 on Linux x86-64. */
+const ENGINE_BUDGET = 436_500;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1476,8 +1482,10 @@ const EXAMPLE_BUDGET = 4_000;
  *  464,500 -> 465,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
  *  note of the same date). Measured 465,009 on Linux x86-64.
  *  465,100 -> 465,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
- *  465,099 on Linux x86-64, 465,095 on main f8a8d01bb6. */
-const WIDGET_BUDGET = 465_200;
+ *  465,099 on Linux x86-64, 465,095 on main f8a8d01bb6.
+ *  465,200 -> 465,500 (2026-12-26, a sign-in offered where nobody is signed in: the grid-only page's note of the same
+ *  date). Measured 465,353 on Linux x86-64. */
+const WIDGET_BUDGET = 465_500;
 const LOADER_BUDGET = 10_000;
 
 /** What a size may be over its budget where it is not measured on Linux x86-64, as every pull request's is: the same files

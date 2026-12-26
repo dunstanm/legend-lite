@@ -50,10 +50,18 @@ export interface PageConfig {
   readonly contexts: Readonly<Record<string, string>>;
   /**
    * The road a grid's queries take to a database outside the page, by the database's name: `{"Postgres": "server"}`, by
-   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse. A database it does not name goes by the only one
-   * the page has; one that fails is said, and the other never taken in its place (src/roads.ts).
+   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse; `{"Snowflake": "direct"}`, straight there. A
+   * database it does not name goes by the only one the page has, Snowflake straight; one that fails is said, and the other
+   * never taken in its place (src/roads.ts).
    */
   readonly roads: Readonly<Record<string, string>>;
+  /**
+   * What gives this page a token of the person at it for a database, by the database's name: `{"Snowflake":
+   * "https://auth.example.com/snowflake"}`, a service of the company's own. It is asked with the person's cookies and the
+   * account (`?account=<address>`), and answers as OAuth does (`{"access_token": "..."}`), again where Snowflake refuses
+   * the last one. Left out, the person pastes a token of their own.
+   */
+  readonly signIn: Readonly<Record<string, string>>;
 }
 
 export interface DepotConfig {
@@ -64,11 +72,11 @@ export interface DepotConfig {
 }
 
 const EMPTY: PageConfig = {
-  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', vault: {}, contexts: {}, roads: {},
+  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', vault: {}, contexts: {}, roads: {}, signIn: {},
 };
 
 
-/** A JSON object of texts (`vault`, `contexts`, `roads`): an entry whose value is not a text is left out, not guessed at. */
+/** A JSON object of texts (`vault`, `contexts`, `roads`, `signIn`): an entry whose value is not a text is left out, not guessed at. */
 function textsByName(v: unknown): Record<string, string> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
   return Object.fromEntries(Object.entries(v).map(([k, t]) => [k, text(t)] as const).filter(([, t]) => t !== ''));
@@ -107,6 +115,7 @@ export async function pageConfig(location: Location = window.location): Promise<
         queryStore: text(raw['queryStore']), user: text(raw['user']),
         vendor: text(raw['vendor']) || EMPTY.vendor,
         vault: textsByName(raw['vault']), contexts: textsByName(raw['contexts']), roads: textsByName(raw['roads']),
+        signIn: textsByName(raw['signIn']),
         ...(byName ? { depot: byName } : {}),
       };
     }
@@ -124,6 +133,7 @@ export async function pageConfig(location: Location = window.location): Promise<
     vault: file.vault,
     contexts: file.contexts,
     roads: file.roads,
+    signIn: file.signIn,
     ...(file.depot ? { depot: file.depot } : {}),
   };
 }

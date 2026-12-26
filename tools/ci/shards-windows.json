@@ -941,7 +941,7 @@
     "product"
    ],
    "lanes": {
-    "datacube": 4,
+    "datacube": 5,
     "ui": 2,
     "checks": 1
    },
@@ -949,6 +949,7 @@
     "//datacube:cube_page_shell_test",
     "//datacube:duckdb_test",
     "//datacube:project_sources_test",
+    "//datacube:snowflake_grids_test",
     "//datacube:verify_smoke_test",
     "//engine-client:arrow_ipc_test",
     "//engine-client:cut_answer_test",
@@ -1629,6 +1630,7 @@
    "//datacube:share_link_test",
    "//datacube:sheet_tabs_test",
    "//datacube:shell_test",
+   "//datacube:snowflake_grids_test",
    "//datacube:sorting_test",
    "//datacube:source_picker_test",
    "//datacube:state_guardrail_test",
@@ -1920,6 +1922,7 @@
   "//datacube:project_sources_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//datacube:snowflake_grids_test",
   "//datacube:swaps_desk_test",
   "//engine-client:cut_answer_test",
   "//engine-client:deephaven_engine_test",
