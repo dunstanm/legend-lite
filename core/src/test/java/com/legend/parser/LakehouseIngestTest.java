@@ -5,6 +5,7 @@ package com.legend.parser;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.edition.Edition;
 import com.legend.error.ModelException;
 import com.legend.json.Json;
 import com.legend.model.DatabaseDefinition;
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -664,6 +666,63 @@ class LakehouseIngestTest {
                 + " writeMode=BatchMilestoned; ]", "which its batch milestoning adds");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Integer ); ]", "names no table type");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( ID: Varchar(8)[*] ); ]", "more than one value");
+    }
+
+    /** The tag {@code lake::landing.keepAtLeast}: the least share of a table's rows a snapshot leaves, of every dataset or
+     *  of the one it names, its profile the model's own; and each way one says nothing lite can hold a load to. */
+    @Test
+    void anIngestSaysTheLeastShareOfItsRowsASnapshotLeaves() {
+        String profile = "###Pure\nProfile lake::landing { tags: [keepAtLeast]; }\n";
+        String ingest = """
+                ###Lakehouse
+                Ingest {lake::landing.keepAtLeast = '50%%'%s} t::I Snapshot<CSV>
+                [
+                  D( ID: BigInt[1] ) pk=[ ID ] writeMode=BatchMilestoned;
+                  'THE BREACHES'( ID: BigInt[1] ) pk=[ ID ] writeMode=BatchMilestoned;
+                  ADDED( ID: BigInt[1] ) writeMode=AppendOnly;
+                ]
+                """;
+        String every = ", lake::landing.keepAtLeast = ";
+        var read = Compiler.compileModel(profile + ingest.formatted(every + "'THE BREACHES 0%'")).findIngest("t::I")
+                .orElseThrow();
+        assertEquals(List.of(50, 0), read.ingest().datasets().stream().limit(2).map(read::keepsAtLeast).toList());
+        // by an import, as any annotation; and an ingest that says none keeps no share
+        var imported = Compiler.compileModel(profile + ingest.formatted("").replace("###Lakehouse\n", "###Lakehouse\nimport"
+                + " lake::*;\n").replace("{lake::", "{")).findIngest("t::I").orElseThrow();
+        assertEquals(50, imported.keepsAtLeast(imported.ingest().datasets().getFirst()));
+        var none = Compiler.compileModel(ingest.formatted("").replace("{lake::landing.keepAtLeast = '50%'} ", "")).findIngest(
+                "t::I").orElseThrow();
+        assertNull(none.keepsAtLeast(none.ingest().datasets().getFirst()));
+        // the profile is the model's, and the tag one of its own
+        modelRefused(ingest.formatted(""), "Can't find the profile 'lake::landing'");
+        modelRefused(profile.replace("keepAtLeast", "keepAtleast") + ingest.formatted(""), "Can't find tag 'keepAtLeast'");
+        // each of its annotations as a class's, in every edition
+        for (Edition edition : Edition.values()) {
+            for (String annotation : List.of("<<gone::P.x>> ", "{gone::P.x = ''} ", "<<lake::landing.x>> ",
+                    "{lake::landing.x = ''} ")) {
+                assertEquals(said(profile + "###Pure\nClass " + annotation + "t::C { id: Integer[1]; }\n", edition),
+                        said(profile + ingest.formatted("").replace("{lake::landing.keepAtLeast = '50%'} ", annotation),
+                                edition), edition + " " + annotation);
+            }
+        }
+        for (String unsaid : List.of("50", "50 %", "101%", "1.5%", "-1%", "05%", "D", "", "half")) {
+            modelRefused(profile + ingest.formatted("").replace("'50%'", "'" + unsaid + "'"), "the ingest 't::I' is tagged"
+                    + " lake::landing.keepAtLeast = '" + unsaid + "': it is a share of a table's rows, 0% to 100%");
+        }
+        modelRefused(profile + ingest.formatted(every + "'BREACHES 0%'"), "= 'BREACHES 0%', and has no dataset 'BREACHES'");
+        modelRefused(profile + ingest.formatted(every + "'60%'"), "= '60%', and says another share of every dataset");
+        modelRefused(profile + ingest.formatted(every + "'D 1%'" + every + "'D 2%'"),
+                "= 'D 2%', and says another share of that dataset");
+        modelRefused(profile + ingest.formatted(every + "'ADDED 1%'"), "= 'ADDED 1%', and that dataset is not given whole");
+        modelRefused(profile + ingest.formatted("").replace("Snapshot<CSV>", "Delta<CSV>"),
+                "= '50%', and none of its datasets is given whole");
+    }
+
+    /** Why {@code edition} refuses {@code model}, which it does. */
+    private static List<String> said(String model, Edition edition) {
+        List<String> why = Compiler.compileFailures(model, edition).stream().map(e -> String.valueOf(e.getMessage())).toList();
+        assertEquals(1, why.size(), model);
+        return why;
     }
 
     private static void modelRefused(String text, String message) {

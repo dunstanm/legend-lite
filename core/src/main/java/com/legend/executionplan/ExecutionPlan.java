@@ -1020,6 +1020,12 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     i -> o.get(i) instanceof Operand.Text t && t.value().isEmpty());
         }
 
+        /** This site as a raise of it said it, its last operands the {@code counts} the raise sent. */
+        public Site counted(List<Long> counts) {
+            return counts.isEmpty() ? this : new Site(n, kind, java.util.stream.Stream.concat(operands.subList(0,
+                    operands.size() - counts.size()).stream(), counts.stream().map(Operand.Int::new)).toList());
+        }
+
         /** The error kind this site raises: its raise kind's twin of the one name (the catalog's, error.ErrorKind;
          *  stage B's BE, 2026-11-21), so a reader of the plan's errors words it without reading the SQL layer. */
         public com.legend.error.ErrorKind errorKind() {

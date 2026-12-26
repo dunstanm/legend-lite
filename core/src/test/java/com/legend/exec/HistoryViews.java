@@ -361,6 +361,33 @@ abstract class HistoryViews {
         assertEquals(List.of("ONE,2,false,1,1,0,0,t::Feed 2", "PAIRS,2,false,1,1,0,0,t::Feed 2"), p.refresh("t::Views"));
     }
 
+    /** The share an ingest keeps is of its views too: one that is said 0% is rightly empty, in a run too, where no command
+     *  is there to say so; one that would leave less of its rows is refused, and none of its ingest's views lands. */
+    @Test
+    void aRefreshLeavesTheShareItsIngestKeeps() throws Exception {
+        String row = "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;";
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Feed", FEED,
+                "[ T( ID: Varchar(4)[1], N: BigInt[1] ) pk=[ ID ]; ]"), new HistoryLoads.Declared("{lake::landing.keepAtLeast"
+                        + " = '50%', lake::landing.keepAtLeast = 'BREACHES 0%'} ", "t::Views", "autoTrigger=true",
+                        "[ BREACHES( |#I{t::Feed.T}#->latest()->filter(r | $r.N > 10)" + row + " COPY( |#I{t::Feed.T}#"
+                                + "->latest()" + row + " ]")), HistoryLoads.LANDING);
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\nc,3\n");
+        assertEquals(List.of("t::Views: BREACHES,1,false,0,0,0,0,t::Feed 1", "t::Views: COPY,1,false,3,3,0,0,t::Feed 1"),
+                goesOn(p));
+        p.loadOf("t::Feed", "T", "ID,N\na,11\n");
+        List<String> kept = p.everything();
+        assertEquals(List.of(), goesOn(p, "t::Views"));
+        String said = HistoryLoads.refused("a view that loses most of its rows", () -> p.refresh("t::Views"));
+        assertTrue(said.contains("the snapshot of COPY would leave 1 of the 3 rows it has now, and its ingest keeps at least"
+                + " 50%: say that it may (--may-be-empty COPY)"), said);
+        assertEquals(kept, p.everything());
+        assertEquals(List.of("BREACHES,2,false,1,1,0,0,t::Feed 2", "COPY,2,false,1,0,1,2,t::Feed 2"), p.refresh("t::Views",
+                "COPY"));
+    }
+
     /** A refresh before the first load of what its views read makes the tables it reads where their ingest's dataset
      *  group puts them, and reads no rows of them. */
     @Test
@@ -886,7 +913,13 @@ abstract class HistoryViews {
         RuntimeException query = assertThrows(RuntimeException.class, () -> p.query("|#I{t::Ticks.QUOTE|incoming}#"));
         assertTrue(String.valueOf(query.getMessage()).contains("that a materialized view has not read yet (|incoming): only"
                 + " a view's function reads them, as a refresh lands the view"), query.getMessage());
+        HistoryLoads.Project named = on.new Project(database, List.of(new HistoryLoads.Declared("t::Ref", FEED, "[ R( SYMBOL:"
+                + " Varchar(12)[1], SECTOR: Varchar(8) ) pk=[ SYMBOL ]; ]"), new HistoryLoads.Declared(
+                        "{lake::landing.keepAtLeast = 'NEW 50%'} ", "t::Views", "", "[ NEW( |#I{t::Ref.R|incoming}#"
+                                + "->select(~[SYMBOL, SECTOR]) )" + kept + " ]")), HistoryLoads.LANDING);
         Map<HistoryLoads.Project, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(named, "the view t::Views.NEW reads the batches it has not read yet (|incoming), so a refresh of it says only"
+                + " what is new or has changed: its ingest's tag lake::landing.keepAtLeast is of a view given whole");
         refused.put(declared.apply(NEWEST + "->select(~[SYMBOL, SEQ, BID])", more), "the view t::Views.LAST has no column"
                 + " 'GONE', the field its ingest's delete indicator reads: a view's function gives it among its rows");
         refused.put(declared.apply(all, "KEPT( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, LAKE_IN_ID]) )"

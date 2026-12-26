@@ -45,7 +45,9 @@ final class RefreshCommand {
                                    Snowflake
               --ingest NAME        the ingest whose materialized views are landed, one the deployment deploys
               --may-be-empty VIEW  a view whose function may give no rows: it ends every row kept, or, of a
-                                   partitioned view, none. Any other view that gives no rows is refused; repeatable
+                                   partitioned view, none. Any other view that gives no rows is refused. So is one that
+                                   gives fewer than its ingest keeps of the rows there (lake::landing.keepAtLeast), and
+                                   this lets that land too; repeatable
               --attributes JSON    what the batch says of itself, as legend-lite load takes it. A refresh that lands nothing
                                    keeps none
               --ignore-barrier     refreshes the views though the ingest's barrier does not hold, over the last batch

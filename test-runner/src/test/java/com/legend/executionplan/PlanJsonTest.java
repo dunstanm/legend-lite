@@ -433,17 +433,17 @@ class PlanJsonTest {
      *  table) never read as a v64 one (phase 5 of the Deephaven landing, its first unit, 2026-12-19); a v64 plan never
      *  read as a v65 one; a v65 plan (a csv format of one header line and a quote, always) never read as a v66 one; a
      *  v66 plan (a JSON array's keys of their own) never read as a v67 one; a v67 plan (no file its database reads where
-     *  it is) never read as a v68 one. */
+     *  it is) never read as a v68 one; a v68 plan (no count behind a raise's token) never read as a v69 one. */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67)) {
-            String older = json.replace("\"version\":68,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68)) {
+            String older = json.replace("\"version\":69,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
-            assertTrue(refused.getMessage().contains("not a legend-lite-plan v68 plan (format legend-lite-plan, version "
+            assertTrue(refused.getMessage().contains("not a legend-lite-plan v69 plan (format legend-lite-plan, version "
                     + old + ")"), refused.getMessage());
         }
     }
@@ -465,7 +465,7 @@ class PlanJsonTest {
     void anotherFormatIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class,
                 () -> PlanJson.read("{\"_type\":\"simple\",\"rootExecutionNode\":{}}"));
-        assertTrue(refused.getMessage().contains("not a legend-lite-plan v68 plan"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("not a legend-lite-plan v69 plan"), refused.getMessage());
     }
 
     /**

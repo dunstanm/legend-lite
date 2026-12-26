@@ -634,8 +634,12 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  table this page carries says why a delivery sent again with another document is refused and, with the step's second
  *  half, why the views of an ingest whose barrier does not hold are: two kinds more, and nothing else of the page's).
  *  Measured on Linux x86-64: 454,413 with the first and 454,496 with both; the rest is room for Linux arm64's 13 more
- *  and for the kinds the program's other steps add. */
-const BUDGET = 454_600;
+ *  and for the kinds the program's other steps add.
+ *  454,600 -> 454,800 (2026-12-26, the register's ingest-keep-at-least: the raise table says why a full load that would
+ *  leave too few of a table's rows is refused, one kind more, and the page reads the two counts that raise alone sends,
+ *  register S389; the user's word of 2026-12-19, above). Measured 454,693 on Linux x86-64; the rest is room for Linux
+ *  arm64's 13 more and for the kinds the program's other steps add. */
+const BUDGET = 454_800;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
