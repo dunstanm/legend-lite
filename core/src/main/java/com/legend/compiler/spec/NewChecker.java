@@ -135,42 +135,37 @@ final class NewChecker {
         String classFqn = ni.className();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
-        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression().isLocal(),
-                () -> kb.expression().value(), null, properties, env));
+        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression().isLocal(), kb.expression().value(),
+                () -> t.synthRecordField(kb.expression().value(), env), properties, env));
         return made(t, classFqn, ni.typeArguments(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(ni), env);
     }
 
     /** The instance a relational set builds from one row of type {@code row}, from the set's record: each line bound
-     *  as a construction written in Pure binds it, a line that reads one column typed as that read
-     *  ({@link Typer#declaredColumn}) where it does not stand typed already (its parent's, {@link ExtendedSet}). */
+     *  as a construction written in Pure binds it, its value typed as the node it is. */
     static TypedSpec ofSet(Typer t, com.legend.model.SetBody set, Type.RelationType row, Env env) {
         String classFqn = set.classFqn();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
         for (int i = 0; i < set.lines().size(); i++) {
             com.legend.model.SetBody.Line line = set.lines().get(i);
-            bind(t, classFqn, line.property(), line.local(),
-                    line.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
+            bind(t, classFqn, line.property(), line.local(), written(line.value()),
                     () -> value(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
     }
 
-    /** The instance a construction among a set's nodes builds, each binding typed as the node it is; null for a
-     *  construction no rule types. */
-    static @com.legend.base.Nullable TypedSpec ofMade(Typer t, com.legend.model.SetNode.Made made, Env env) {
+    /** The instance a construction among a set's nodes builds, each binding typed as the node it is. */
+    static TypedSpec ofMade(Typer t, com.legend.model.SetNode.Made made, Env env) {
         String classFqn = made.className();
-        if (classFqn.isEmpty() || JsonChecker.isArray(t, classFqn)) {
-            return null;
+        if (JsonChecker.isArray(t, classFqn)) {
+            return SetTyper.direct(t, JsonChecker.array(made), env);
         }
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
         for (com.legend.model.SetNode.Bound bound : made.properties()) {
-            // an expression a person wrote is the Pure a refusal of it shows
-            bind(t, classFqn, bound.name(), bound.isLocal(),
-                    bound.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
+            bind(t, classFqn, bound.name(), bound.isLocal(), written(bound.value()),
                     () -> value(t, bound.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
@@ -178,25 +173,17 @@ final class NewChecker {
     }
 
     /** A binding's value typed as the node it is: an expression a person wrote as a record's field is
-     *  ({@link Typer#synthRecordField}). Null where a node has no rule yet. */
-    private static @com.legend.base.Nullable TypedSpec value(Typer t, com.legend.model.SetNode value, Env env) {
-        return value instanceof com.legend.model.SetNode.Pure user ? field(t, t.takenUp(user.written()), env)
-                : SetTyper.direct(t, value, env);
+     *  ({@link Typer#synthRecordField}). */
+    private static TypedSpec value(Typer t, com.legend.model.SetNode value, Env env) {
+        return value instanceof com.legend.model.SetNode.Pure user && user.views().isEmpty()
+                ? t.synthRecordField(t.takenUp(user.written()), env) : SetTyper.direct(t, value, env);
     }
 
-    /** A binding's value written as Pure, typed as a record's field is. */
-    private static TypedSpec field(Typer t, com.legend.protocol.spec.ValueSpecification written, Env env) {
-        return t.synthRecordField(written, env);
-    }
-
-    /** The Pure {@code name}'s binding is written as. A binding the normalizer built has none, and is typed as the
-     *  node it is: one no rule types is an error of lite's own. */
-    private static com.legend.protocol.spec.ValueSpecification pure(String classFqn, String name,
-            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written) {
-        if (written == null) {
-            throw new IllegalStateException("no rule types the value of '" + name + "' of '" + classFqn + "'");
-        }
-        return written.get();
+    /** What a refusal of {@code value} shows: the expression a person wrote; null for a node the normalizer built,
+     *  which its property names. */
+    private static com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification written(
+            com.legend.model.SetNode value) {
+        return value instanceof com.legend.model.SetNode.Pure user ? user.written() : null;
     }
 
     private static void requireClass(Typer t, String classFqn) {
@@ -205,19 +192,17 @@ final class NewChecker {
         }
     }
 
-    /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. {@code read}: the
-     *  value's typing where its writer knows it without its Pure, or null where the Pure is typed. */
+    /** One binding of a construction of {@code classFqn}, typed ({@code typed}) and put among {@code properties}.
+     *  {@code written}: what a refusal of the value shows ({@link #written}). */
     private static void bind(Typer t, String classFqn, String name, boolean local,
-            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
-            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read,
-            Map<String, TypedSpec> properties, Env env) {
+            com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification written,
+            java.util.function.Supplier<TypedSpec> typed, Map<String, TypedSpec> properties, Env env) {
         if (local) {
             // mapping-LOCAL property (+id: Integer[1]: COL): owned by
             // the MAPPING, not the class (engine local-property
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
-            TypedSpec known = read == null ? null : read.get();
-            properties.put(name, known != null ? known : field(t, pure(classFqn, name, written), env));
+            properties.put(name, typed.get());
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -237,7 +222,7 @@ final class NewChecker {
                 new TypeInferenceException("class '" + classFqn + "' has no property '" + name + "'"));
         TypedSpec value;
         try {
-            value = conforming(t, classFqn, name, prop, written, read, env);
+            value = conforming(t, classFqn, name, prop, written, typed.get(), env);
         } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
             // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
             // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
@@ -365,10 +350,7 @@ final class NewChecker {
     }
 
     private static TypedSpec conforming(Typer t, String classFqn, String name, Property prop,
-            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
-            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
-        TypedSpec known = read == null ? null : read.get();
-        TypedSpec value = known != null ? known : field(t, pure(classFqn, name, written), env);
+            com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification written, TypedSpec value, Env env) {
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
@@ -376,7 +358,7 @@ final class NewChecker {
             if (written == null || env.setFunction()) {
                 throw new TypeInferenceException("property '" + name + "' of '" + classFqn + "': " + e.getMessage());
             }
-            String v = String.valueOf(written.get());
+            String v = String.valueOf(written);
             throw new TypeInferenceException("property '" + name + "' of '"
                     + classFqn + "': " + e.getMessage()
                     + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)

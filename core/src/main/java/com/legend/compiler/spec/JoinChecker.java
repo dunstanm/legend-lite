@@ -418,19 +418,18 @@ final class JoinChecker {
                             + " the pipeline slot form (rel, ~alias: <table>, {s,t|cond})");
         }
         LambdaFunction target = cs.function1();
-        TypedSpec joined = slotOf(t, cs.name(), cs.alias(),
+        return slotOf(t, cs.name(), cs.alias(),
                 () -> t.synth(af.parameters().get(0), env),
                 (against, b) -> t.typeLambda(target, against, b, env),
                 (against, b) -> t.typeLambda(condLam, against, b, env));
-        return java.util.Objects.requireNonNull(joined, "slot join");
     }
 
     /**
      * The slot join over its parts: the rows joined from, the slot {@code slot} that holds one row of
      * {@code targetOf}, and the condition over a row of each. {@code frame}: the name of the derived table a
-     * view-backed step reads. Null where a part has no typing.
+     * view-backed step reads.
      */
-    static @com.legend.base.Nullable TypedSpec slotOf(Typer t, String slot, @com.legend.base.Nullable String frame,
+    static TypedSpec slotOf(Typer t, String slot, @com.legend.base.Nullable String frame,
             Part.Value rows, Part.Function targetOf, Part.Function condition) {
         // the slot overload is lite-INTERNAL vocabulary (not in the
         // user bare-name namespace) — resolve by exact identity
@@ -441,18 +440,13 @@ final class JoinChecker {
                         "no 3-argument (slot) join overload is registered"));
         Bindings b = new Bindings();
         TypedSpec source = rows.typed();
-        if (source == null) {
-            return null;
-        }
         t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), b);
         t.kernel().unifyMult(sig.parameters().get(0).multiplicity(),
                 source.info().multiplicity(), source.info().type(), b);
 
         // The slot thunk {->Relation<T>[1]} — typing it binds T to the target row.
         Type.GenericType slotParam = (Type.GenericType) sig.parameters().get(1).type();
-        if (!(targetOf.typed(slotParam.arguments().get(0), b) instanceof TypedLambda thunk)) {
-            return null;
-        }
+        TypedLambda thunk = (TypedLambda) targetOf.typed(slotParam.arguments().get(0), b);
         Type targetRow = thunk.functionType().result().type();
         Type.RelationType targetSchema = Type.relationSchema(targetRow);
         if (targetSchema == null) {
@@ -467,9 +461,7 @@ final class JoinChecker {
         b.bindType(zVar, new Type.RelationType(List.of(
                 new Type.Column(slot, targetSchema,
                         Multiplicity.Bounded.ONE))));
-        if (!(condition.typed(sig.parameters().get(2).type(), b) instanceof TypedLambda cond)) {
-            return null;
-        }
+        TypedLambda cond = (TypedLambda) condition.typed(sig.parameters().get(2).type(), b);
 
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
         return new TypedJoinSlot(source, slot, thunk.body().get(0), cond,

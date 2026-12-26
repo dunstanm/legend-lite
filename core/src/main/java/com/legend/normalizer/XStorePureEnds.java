@@ -248,7 +248,7 @@ final class XStorePureEnds {
             locals.put(local, SetNodes.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY,
                     List.of(row, new SetNode.Text(local))));
         }
-        return new SetNode.View(row, locals, Map.of());
+        return new SetNode.View(row, true, locals, Map.of());
     }
 
     /** The one condition the lines of a cross-store association state: the first's, in its AUTHORED operand order.
@@ -267,6 +267,11 @@ final class XStorePureEnds {
         return first;
     }
 
+    /** The row {@code view}'s variable is; null where it is none, or no row whole. */
+    private static @com.legend.base.Nullable SetNode whole(SetNode.@com.legend.base.Nullable View view) {
+        return view != null && view.whole() ? view.row() : null;
+    }
+
     /** Whether {@code a} and {@code b}, each read through its own views, are one condition: the same expression
      *  over the same rows' reads, but for the order of the operands of an equality, a conjunction or a
      *  disjunction, which commute (the two direction lines write one predicate with {@code $this} and
@@ -275,10 +280,10 @@ final class XStorePureEnds {
     private static boolean sameCondition(ValueSpecification a, Map<String, SetNode.View> viewsA,
             ValueSpecification b, Map<String, SetNode.View> viewsB) {
         if (a instanceof Variable va && b instanceof Variable vb) {
-            SetNode.View viewA = viewsA.get(va.name());
-            SetNode.View viewB = viewsB.get(vb.name());
-            return viewA == null || viewB == null ? viewA == viewB && va.name().equals(vb.name())
-                    : viewA.row().equals(viewB.row());
+            // (a variable that is not its row whole is itself alone)
+            SetNode rowA = whole(viewsA.get(va.name()));
+            SetNode rowB = whole(viewsB.get(vb.name()));
+            return rowA == null || rowB == null ? rowA == rowB && va.name().equals(vb.name()) : rowA.equals(rowB);
         }
         if (a instanceof AppliedProperty pa && b instanceof AppliedProperty pb) {
             SetNode.View viewA = SetNode.View.of(pa.receiver(), viewsA::get);

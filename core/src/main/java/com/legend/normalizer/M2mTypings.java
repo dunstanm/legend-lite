@@ -241,7 +241,7 @@ final class M2mTypings {
             java.util.Map<String, com.legend.model.SetNode> reads = new java.util.LinkedHashMap<>();
             set.locals().keySet().forEach(local ->
                     reads.put(local, new com.legend.model.SetNode.Row(localName(name, local))));
-            views.put(name, new com.legend.model.SetNode.View(new com.legend.model.SetNode.Row(name), reads,
+            views.put(name, new com.legend.model.SetNode.View(new com.legend.model.SetNode.Row(name), true, reads,
                     java.util.Map.of()));
         });
         return new com.legend.model.MappingExpansion.Program(parameters, List.of(), views, lambda.body());

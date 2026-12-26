@@ -53,8 +53,8 @@ final class RelationReads {
             collect(read, var, derivedDepth, reads, slots);
             Map<String, SetNode.View> through = new LinkedHashMap<>();
             slots.forEach((slot, leaves) ->
-                    through.put(slot, new SetNode.View(new SetNode.Read(row, slot), leaves, Map.of())));
-            return new SetNode.View(row, reads, through);
+                    through.put(slot, new SetNode.View(new SetNode.Read(row, slot), false, leaves, Map.of())));
+            return new SetNode.View(row, false, reads, through);
         }
 
         private void collect(ValueSpecification v, String var, int derivedDepth, Map<String, SetNode> reads,

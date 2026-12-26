@@ -44,7 +44,8 @@ round-trip, and cannot be normalized:
 | `executionPlanTestSnowflake.pure:493-499` | a one-ended XStore, which the engine accepts |
 
 The rule is implemented once (`XStorePureEnds.agreed`, called by the column-space and the
-property-space path; it was two verbatim copies until 2026-12-25), and it has no test.
+property-space path; it was two verbatim copies until 2026-12-25), and `AssociationConditionTest`
+holds it.
 
 **Acceptance (what closes this row).** Per-end predicates carried to the resolver, set ids
 read per property mapping rather than from the first, ONE implementation, and the four

@@ -400,15 +400,6 @@ public final class SpecCompiler {
         return value;
     }
 
-    /** {@code node} of {@code fn}'s body, typed. Every node the normalizer builds has a rule: one without is an error
-     *  of lite's own, never typed another way. */
-    private TypedSpec typed(TypedFunction fn, com.legend.model.SetNode node, Env scope) {
-        TypedSpec typed = SetTyper.direct(typer, node, scope);
-        if (typed == null) {
-            throw new IllegalStateException("no rule types a node of '" + fn.qualifiedName() + "'");
-        }
-        return typed;
-    }
 
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
      *  function. A body the normalizer built is typed from its nodes ({@link SetTyper}, {@link SetChecker}). */
@@ -425,11 +416,11 @@ public final class SpecCompiler {
         }
         Env scope = scopeOf(fn, refused);
         if (fn.body().get() instanceof com.legend.model.SetBody set) {
-            TypedSpec rows = typed(fn, set.rows(), scope);
+            TypedSpec rows = SetTyper.direct(typer, set.rows(), scope);
             return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
         }
         if (fn.body().get() instanceof com.legend.model.NodeBody nodes) {
-            return new CompiledFunction(fn, List.of(returning(fn, typed(fn, nodes.expression(), scope))));
+            return new CompiledFunction(fn, List.of(returning(fn, SetTyper.direct(typer, nodes.expression(), scope))));
         }
         List<ValueSpecification> body = typer.bodyOf(fn);
         if (body.isEmpty()) {
@@ -1058,7 +1049,8 @@ public final class SpecCompiler {
                     com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
         }
         for (java.util.Map.Entry<String, com.legend.model.SetNode.View> view : program.views().entrySet()) {
-            scope = scope.withView(view.getKey(), typeNode(view.getValue().row(), scope).info(), view.getValue());
+            scope = scope.withView(view.getKey(), SetTyper.direct(typer, view.getValue().row(), scope).info(),
+                    view.getValue());
         }
         java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
@@ -1073,15 +1065,7 @@ public final class SpecCompiler {
      *  scope. */
     public TypedSpec typeNode(com.legend.model.SetNode node) {
         com.legend.base.RunScope.planning("type a spec");
-        return typeNode(node, Env.empty());
-    }
-
-    private TypedSpec typeNode(com.legend.model.SetNode node, Env scope) {
-        TypedSpec typed = SetTyper.direct(typer, node, scope);
-        if (typed == null) {
-            throw new IllegalStateException("no rule types a node of a mapping's record");
-        }
-        return typed;
+        return SetTyper.direct(typer, node, Env.empty());
     }
 
     /** {@code code} as this compiler's edition reads it ({@link Typer#takenUp}). */
