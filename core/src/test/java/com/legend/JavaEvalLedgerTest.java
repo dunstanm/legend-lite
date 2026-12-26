@@ -872,6 +872,10 @@ class JavaEvalLedgerTest {
                     // loaded and its rows added, its record; the statements' trees and the files' digests in, no row and no
                     // value: the database numbers, converts, checks, counts and dates everything
                     "HistoryPlanner.java",
+                    // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, signed by the user that day): what a
+                    // file changes of the periods a table keeps, as the statements' trees a batch's plan is made of; the
+                    // model's column names in, no row and no value: the database works out every day and every period
+                    "Timeline.java",
                     // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md, signed by the user that day): a
                     // deployment's access points as one writing plan -- each one's view or function, its text the
                     // statement lite's own read of it plans, the names checked and the sentences of its raises from the

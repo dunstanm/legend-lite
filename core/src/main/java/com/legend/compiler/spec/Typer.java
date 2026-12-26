@@ -1426,6 +1426,7 @@ final class Typer {
             case DROP -> SlicingChecker.drop(this, af, env);
             case SLICE -> SlicingChecker.slice(this, af, env);
             case LATEST -> IngestReads.latest(this, af, env);
+            case AS_OF -> IngestReads.holding(this, af, env);
             case FOR_VECTOR_JSON -> IngestReads.forVector(this, af, env);
             case FILTER -> {
                 // the meta::json member idiom (keyValuePairs->filter by key)

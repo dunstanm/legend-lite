@@ -48,6 +48,19 @@ public final class DatedReads {
         return found[0];
     }
 
+    /** Whether {@code dataset}'s rows say the dates they hold for. */
+    public static boolean keepsBusinessDates(ModelContext model, TypedTableReference dataset) {
+        return dates(model, dataset).filter(kept -> kept.business() != null).isPresent();
+    }
+
+    /** {@code rows}, where they are a dataset's that keeps business dates and is not read at a date yet, as they are known
+     *  now: what holds on a day is asked of what is known, so of no row a batch has closed. Any others as they are. */
+    public static TypedSpec settled(ModelContext model, TypedSpec rows) {
+        TypedTableReference dataset = dataset(model, rows);
+        return dataset == null || dataset.dated() || !keepsBusinessDates(model, dataset) ? rows
+                : eachDataset(model, rows, table -> IngestReads.knownNow(model, table), other -> other);
+    }
+
     /** The dates {@code table} keeps: those it declares, or a materialized view's, which is no table a mapping names and
      *  is read inside a function. */
     public static Optional<DatabaseDefinition.TableDefinition.Milestoning> dates(ModelContext model,

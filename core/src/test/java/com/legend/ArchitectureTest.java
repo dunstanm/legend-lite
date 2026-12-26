@@ -3560,6 +3560,10 @@ final class ArchitectureTest {
             "com.legend.testdatagen.TestDataPlanner",
             // a plan's own literal, read back from the plan's JSON
             "com.legend.executionplan.MirJson",
+            // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, step 2): the midnight a day begins at, the day
+            // a StrictDate the batch's attributes were checked for or one java.time.LocalDate wrote, and lite's own constant
+            // for no end
+            "com.legend.planner.Timeline",
             // a literal's own text, re-spelled to the millisecond
             "com.legend.sql.dialect.MongoDb");
 

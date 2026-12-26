@@ -10,6 +10,8 @@ import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testing.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -255,5 +257,13 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
                 + " relnamespace = pg_my_temp_schema()"));
         assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,NAME\n1,\n"));
+    }
+
+    @Nested
+    @Tag("milestoned")
+    class BusinessDates extends HistoryBusinessDates {
+        BusinessDates() {
+            super(HistoryLoadsPostgresTest.this);
+        }
     }
 }
