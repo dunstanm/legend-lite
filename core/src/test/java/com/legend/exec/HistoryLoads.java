@@ -336,10 +336,16 @@ abstract class HistoryLoads {
         return Map.of();
     }
 
-    /** {@code p}'s database for a person who from here on may do in each schema of it what {@link #MAY} says, and may make
-     *  nothing; null where these tests have nobody like that. */
-    @com.legend.base.Nullable Db toAWriter(Project p) throws Exception {
+    /** What the database says to a person who may make no table, of one of {@code adds} that they would have to make; null
+     *  where these tests have nobody like that. */
+    @com.legend.base.Nullable String mayNotMake() {
         return null;
+    }
+
+    /** {@code p}'s database for that person, who from here on may do in each schema of it what {@link #MAY} says, and may make
+     *  nothing. */
+    Db toAWriter(Project p) throws Exception {
+        throw new IllegalStateException("nobody here may make no table");
     }
 
     /** What a person who loads and refreshes is granted on every table of a schema, by the schema, the default one's name empty:
@@ -348,16 +354,15 @@ abstract class HistoryLoads {
     static final Map<String, String> MAY = Map.of("", "SELECT", "adds", "SELECT, INSERT, UPDATE", "views",
             "SELECT, INSERT, UPDATE");
 
-    /** What the database says to such a person of a table of {@code adds} that they would have to make. */
-    String mayNotMake() {
-        throw new IllegalStateException("nobody here is refused one");
-    }
-
     /** The ordinary case: whoever runs the lakehouse has made each table, and the person who loads may write to those they
      *  load and read those a view reads. Their loads land, and their refresh; an ingest whose table nobody has made yet is
      *  refused in the database's own words, and leaves nothing. */
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        String refused = mayNotMake();
+        if (refused == null) {
+            return;
+        }
         String delta = "Delta<" + HEADED + "> writeMode=";
         String keyed = "( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
         List<Declared> ingests = List.of(new Declared("t::Feed", delta + "BatchMilestoned", "[ T" + keyed),
@@ -372,18 +377,14 @@ abstract class HistoryLoads {
         p.load(null, "T", "ID,N\na,2\nb,3\n");
         p.loadOf("t::Adds", "A", "ID,N\na,1\n");
         p.loadOf("t::Keeps", "K", "ID,N\na,1\n");
-        Db as = toAWriter(p);
-        if (as == null) {
-            return;
-        }
-        Project theirs = new Project(as, ingests, "");
+        Project theirs = new Project(toAWriter(p), ingests, "");
         assertEquals(List.of("V,2,false,2,1,1,0,t::Feed 2"), theirs.refresh("t::Views"));
         assertEquals(List.of("A,2,false,1,1,0,0"), theirs.loadOf("t::Adds", "A", "ID,N\nb,1\n"));
         assertEquals(List.of("K,2,false,2,1,1,0"), theirs.loadOf("t::Keeps", "K", "ID,N\na,2\nb,3\n"));
         List<String> before = p.everything();
         String said = String.valueOf(assertThrows(DataError.class, () -> theirs.loadOf("t::New", "W", "ID,N\nx,1\n"))
                 .getMessage());
-        assertTrue(said.contains(mayNotMake()), said);
+        assertTrue(said.contains(refused), said);
         assertEquals(before, p.everything());
     }
 
