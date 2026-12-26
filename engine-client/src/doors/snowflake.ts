@@ -8,15 +8,17 @@
 import type { Lambda } from '../../../pure-protocol/src/index.ts';
 import { stated, type LiteAnswer } from '../legend/browser-engine.ts';
 import { readUnlike, runPlanRows, wholePlan, type PlanRows, type PlanSession, type WholePlan } from '../plan-runner.ts';
-import type { DeploymentSource, FileLinesCheck, QuerySource } from '../planner-sources.ts';
-import type { DeploymentCommand } from '../requests.ts';
+import type { QuerySource } from '../planner-sources.ts';
+import type { DeploymentCommand, ParameterValue } from '../requests.ts';
 import type { Scalar } from '../result.ts';
 import { inRun } from '../run-frame.ts';
-import { snowflakeRows, type SnowflakePerson } from '../snowflake.ts';
+import { snowflakeRows } from '../snowflake.ts';
+import type { SnowflakePerson } from '../snowflake-person.ts';
 import { commandRun, type RunAnswer } from './command-run.ts';
-import { heldFile, type HeldFile, type PageFile } from './deployment.ts';
+import { heldFile, type HeldFile, type PageFile, type PagePlanner } from './deployment.ts';
+import { outcomeUnknown, type LiteRuns } from './runs.ts';
 
-export type { SnowflakePerson, SnowflakeToken } from '../snowflake.ts';
+export type { SignInAsked, SnowflakePerson, SnowflakeToken } from '../snowflake-person.ts';
 
 /** Where one file is sent: a link that takes it, the headers the link was signed with, and the address that Snowflake reads
  *  the file at then. The address is another each time, for the same file too: a load takes away what is there as it ends, and
@@ -33,20 +35,6 @@ export interface PageSnowflake extends SnowflakePerson {
   readonly link?: (file: { readonly name: string; readonly size: number; readonly digest: string }) => Promise<FileLink>;
 }
 
-/** `query` of `model` run on the Snowflake account that `runtime` names, a deployment or a runtime, as the person signed in
- *  there: its answer in lite's own form, as a page's own DuckDB (TabEngine) and lite's server give one. A query that takes
- *  parameters is refused, and so is a pivot whose columns only the data names: write their values into the query. Stopped by
- *  `signal`, it is stopped on Snowflake. */
-export async function queryOnSnowflake(on: SnowflakePerson, planner: QuerySource, model: string, runtime: string, query: Lambda,
-  signal?: AbortSignal): Promise<LiteAnswer> {
-  const planned = await planner.queryPlan(model, query, runtime);
-  const { shape, sql } = stated(planned);
-  // a value that the plan holds itself is asked of no database
-  const { columns, rows } = sql === '' ? (await runPlanRows(planned, UNASKED))! : await inRun('a query', () =>
-    answered(on, wholePlan(planned, 'Snowflake'), (why, cause) => new Error(`how the query ended is not known (${why})`, { cause }), signal));
-  return { shape, columns: columns.map((c) => ({ name: c.name, type: c.type })), rows };
-}
-
 const UNASKED: PlanSession = { databaseType: 'Snowflake', run: () => Promise.reject(new Error('a value that a plan holds asks nothing')) };
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
@@ -56,13 +44,35 @@ export type SnowflakeCommand =
   | { readonly load: Omit<Load, 'files'> & { readonly files: readonly (PageFile | Load['files'][number])[] } }
   | DeploymentCommand;
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the Snowflake account the model names; then what
- *  follows it, each command the same way, a request of its own. A file it is given by its bytes is there for its load alone,
- *  which takes it away as it ends. Stopped by `signal`, the one that runs has Snowflake stop it, and is answered as ever
- *  where it had ended by then; what would follow is not sent. Where how one ended cannot be learnt, its failure says that it
- *  may have landed. */
-export async function commandOnSnowflake(on: PageSnowflake, planner: DeploymentSource & FileLinesCheck, model: string, deployment: string,
-  command: SnowflakeCommand, signal?: AbortSignal): Promise<RunAnswer<PlanRows>> {
+/** The Snowflake account that a model names, as the person signed in there: what runs lite's queries and commands, planned by
+ *  `planner`. */
+export const runsOnSnowflake = (on: PageSnowflake, planner: QuerySource & PagePlanner): SnowflakeRuns => ({
+  queryRun: (...asked) => queried(on, planner, ...asked),
+  deploymentRun: (...asked) => commanded(on, planner, ...asked),
+});
+
+export interface SnowflakeRuns extends LiteRuns {
+  /** A query that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into
+   *  the query. Stopped by `signal`, it is stopped on Snowflake. */
+  queryRun: LiteRuns['queryRun'];
+  /** Each command that follows is a request of its own. A file given by its bytes is there for its load alone, which takes it
+   *  away as it ends. Stopped by `signal`, the one that runs has Snowflake stop it, and is answered as ever where it had
+   *  ended by then. */
+  deploymentRun(model: string, deployment: string, command: SnowflakeCommand, signal?: AbortSignal): Promise<RunAnswer<PlanRows>>;
+}
+
+async function queried(on: SnowflakePerson, planner: QuerySource, model: string, query: Lambda, runtime: string,
+  _params?: Readonly<Record<string, ParameterValue>>, signal?: AbortSignal): Promise<LiteAnswer> {
+  const planned = await planner.queryPlan(model, query, runtime);
+  const { shape, sql } = stated(planned);
+  // a value that the plan holds itself is asked of no database
+  const { columns, rows } = sql === '' ? (await runPlanRows(planned, UNASKED))! : await inRun('a query', () =>
+    answered(on, wholePlan(planned, 'Snowflake'), (why, cause) => new Error(`how the query ended is not known (${why})`, { cause }), signal));
+  return { shape, columns: columns.map((c) => ({ name: c.name, type: c.type })), rows };
+}
+
+async function commanded(on: PageSnowflake, planner: PagePlanner, model: string, deployment: string, command: SnowflakeCommand,
+  signal?: AbortSignal): Promise<RunAnswer<PlanRows>> {
   const files = 'load' in command ? await Promise.all(command.load.files.map((f) => ('bytes' in f ? linked(on, f) : f))) : [];
   const chosen = files.filter((f) => 'to' in f);
   const asked = 'load' in command ? { load: { ...command.load,
@@ -73,7 +83,7 @@ export async function commandOnSnowflake(on: PageSnowflake, planner: DeploymentS
     for (const { file, format } of sent) if (readUnlike(format) !== undefined) await planner.fileLines('Snowflake', { name: file.name, format }, file.bytes);
     for (const each of sent) await send(on, each, signal);
     return inRun("a deployment's command", () => answered(on, plan, (why, cause) =>
-      new Error(`how the command ended is not known (${why}): it may still be running, or have landed. The same command again lands nothing twice`, { cause }), signal));
+      outcomeUnknown(`How the command ended is not known (${why}): it may still be running, or have landed. The same command again lands nothing twice.`, cause), signal));
   });
 }
 

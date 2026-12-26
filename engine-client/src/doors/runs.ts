@@ -1,8 +1,8 @@
 // WHAT RUNS A QUERY OR A DEPLOYMENT'S COMMAND FOR A PAGE, whichever database is behind it: the two calls of lite's API that
 // run (docs/records/lite-api-v1-2026-11-17.md section 5), the same in and the same out from each place that can: the page's
-// own DuckDB (doors/deployment.ts), lite's server (doors/server-deployment.ts) and lite's warehouse
-// (doors/warehouse-deployment.ts). A page chooses one of them by where the rows are, once. What differs is how a person
-// signs in and how a file gets there, which is settled as each is made.
+// own DuckDB (doors/deployment.ts), lite's server (doors/server-deployment.ts), lite's warehouse
+// (doors/warehouse-deployment.ts) and a person's Snowflake (doors/snowflake.ts). A page chooses one of them by where the rows
+// are, once. What differs is how a person signs in and how a file gets there, which is settled as each is made.
 
 import type { Lambda } from '../../../pure-protocol/src/index.ts';
 import type { LiteAnswer } from '../legend/browser-engine.ts';

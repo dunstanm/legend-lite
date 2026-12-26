@@ -194,11 +194,13 @@ export interface EngineService {
 }
 
 /** The ways a page has to a database outside it, as its settings say (config.json): where lite's server and lite's
- *  warehouse are, each empty where it names none, and `by`, the one each database goes by, where it says. */
+ *  warehouse are, each empty where it names none; `by`, the one each database goes by, where it says; and what gives the
+ *  page a token of the person's for a database it reaches by itself, where it says. */
 export interface Roads {
   readonly legendLite: string;
   readonly warehouse: string;
   readonly by: Readonly<Record<string, string>>;
+  readonly signIn: Readonly<Record<string, string>>;
 }
 
 /** The page's own planner and database (the tab's: its module or a server, and DuckDB-WASM). */

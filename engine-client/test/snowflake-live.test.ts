@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 
-import { commandOnSnowflake, queryOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
+import { runsOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
 import { ACCOUNT, asked as askedAs, connection, endOf, signedIn } from './snowflake-account.ts';
@@ -48,6 +48,9 @@ ${connection(`${OWN}::Cloud`, `${OWN}::DB`)}`;
 
 let on: PageSnowflake;
 let planner: WasmGrammar;
+/** The planner, but for what `its` answers in its place. */
+const but = (its: Partial<Pick<WasmGrammar, 'queryPlan' | 'deploymentPlan'>>): Pick<WasmGrammar, 'queryPlan' | 'deploymentPlan' | 'fileLines'> => ({
+  queryPlan: (...of) => planner.queryPlan(...of), deploymentPlan: (...of) => planner.deploymentPlan(...of), fileLines: (...of) => planner.fileLines(...of), ...its });
 
 const asked = (statement: string): Promise<(string | null)[][]> => askedAs(on, statement);
 
@@ -75,7 +78,7 @@ describe("a page's query on a Snowflake account", () => {
         said.push(await answer.clone().json() as (typeof said)[number]);
         return answer;
       } };
-      holds(its, await queryOnSnowflake(heard, planner, model, runtime, await planner.queryParse(its.query)));
+      holds(its, await runsOnSnowflake(heard, planner).queryRun(model, await planner.queryParse(its.query), runtime));
       const last = said.at(-1);
       assert.deepEqual(last === undefined ? null : { rowType: last.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: last.data }, its.snowflake);
     });
@@ -85,7 +88,7 @@ describe("a page's query on a Snowflake account", () => {
     it(`is read whole where it comes in parts, and is stopped where the page stops it, sent ${alone ? 'alone' : 'after its settings'}`, async () => {
       // a plan's statement changed to one of many rows, and to one that takes a minute
       const many = 400_000;
-      const instead = (statement: string) => ({ queryPlan: async (...asked: Parameters<WasmGrammar['queryPlan']>) => {
+      const instead = (statement: string) => but({ queryPlan: async (...asked) => {
         const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string; alone?: object } } };
         plan.root.sql.statement = statement;
         if (alone) plan.root.sql.alone = { TIMEZONE: 'UTC' };
@@ -98,12 +101,12 @@ describe("a page's query on a Snowflake account", () => {
         return answer;
       } };
       const number = await planner.queryParse('|1 + 1');
-      const { rows } = await queryOnSnowflake(heard, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`), model, runtime, number);
+      const { rows } = await runsOnSnowflake(heard, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`)).queryRun(model, number, runtime);
       assert.ok(sent.some((s) => s.to.includes('?partition=')), 'the answer comes in more parts than one');
       assert.deepEqual([rows.length, rows.every(([n], i) => n === i + 1)], [many, true]);
       const started = performance.now();
       sent.length = 0;
-      await assert.rejects(queryOnSnowflake(heard, instead('SELECT SYSTEM$WAIT(60) AS "value"'), model, runtime, number, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
+      await assert.rejects(runsOnSnowflake(heard, instead('SELECT SYSTEM$WAIT(60) AS "value"')).queryRun(model, number, runtime, {}, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
       assert.ok(performance.now() - started < 30_000, 'and does not wait for its end');
       const [again, stopped] = sent;
       assert.match(again!.to, /&retry=true&async=true$/, 'the request that was given up is asked for again');
@@ -127,7 +130,7 @@ describe("a page's commands on a Snowflake account", () => {
   });
 
   it('land a file where it is, once, refresh the views of it, and deploy them for any tool to read', async () => {
-    const command = (address: string, request: string) => commandOnSnowflake(on, planner, MODEL, `${OWN}::OnSnowflake`,
+    const command = (address: string, request: string) => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`,
       { load: { ingest: `${OWN}::Trades`, request, files: [{ dataset: 'TRADE', address }] } });
     const landed = await command('@LANDING/day/trades.csv', 'eod');
     assert.deepEqual(landed.columns.map((c) => c.name), ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated']);
@@ -142,7 +145,7 @@ describe("a page's commands on a Snowflake account", () => {
       return fetch(to, init);
     } };
     const query = await planner.queryParse(`|#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[held: t|$t.QTY : y|$y->sum()])->extend(~[today: t|today()])->sort(ascending(~SYMBOL))`);
-    const { columns, rows } = await queryOnSnowflake(heard, planner, MODEL, `${OWN}::OnSnowflake`, query);
+    const { columns, rows } = await runsOnSnowflake(heard, planner).queryRun(MODEL, query, `${OWN}::OnSnowflake`);
     assert.deepEqual([columns.map((c) => c.name), rows], [['SYMBOL', 'held', 'today'], [['AAPL', 11, new Date().toISOString().slice(0, 10)], ['MSFT', 5, new Date().toISOString().slice(0, 10)]]]);
     assert.equal(asks.length, 1);
     assert.doesNotMatch(asks[0]!, /ALTER SESSION/);
@@ -152,16 +155,16 @@ describe("a page's commands on a Snowflake account", () => {
     await assert.rejects(command('@LANDING/day/trades.csv_old', 'eod'), { message: 'the request eod has landed with other files: another delivery needs an id of its own' });
     await assert.rejects(command('@LANDING/day/gone.csv', 'gone'), { message: "there is no file at '@LANDING/day/gone.csv'" });
     // stopped while it runs, it lands nothing: the load's plan, with a wait before its rows are read as its one change
-    const slow = { fileLines: planner.fileLines.bind(planner), deploymentPlan: async (...asked: Parameters<WasmGrammar['deploymentPlan']>) => {
+    const slow = but({ deploymentPlan: async (...asked) => {
       const planned = await planner.deploymentPlan(...asked);
       return { ...planned, plan: unplannedPlan(planned.plan.replace('COPY INTO', 'CALL SYSTEM$WAIT(60); COPY INTO')) };
-    } };
-    await assert.rejects(commandOnSnowflake(on, slow, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Trades`, request: 'stopped', files: [{ dataset: 'TRADE', address: '@LANDING/day/trades.csv' }] } },
+    } });
+    await assert.rejects(runsOnSnowflake(on, slow).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Trades`, request: 'stopped', files: [{ dataset: 'TRADE', address: '@LANDING/day/trades.csv' }] } },
       AbortSignal.timeout(6000)), { name: 'TimeoutError' });
     assert.deepEqual(await asked(`SELECT COUNT(*) FROM ${OWN}.TRADE`), [['3']]);
-    const refreshed = await commandOnSnowflake(on, planner, MODEL, `${OWN}::OnSnowflake`, { refresh: { ingest: `${OWN}::Views` } });
+    const refreshed = await runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { refresh: { ingest: `${OWN}::Views` } });
     assert.deepEqual(refreshed.rows.map((r) => r.slice(0, 5)), [['BY_SYMBOL', 1, false, 2, 2]]);
-    const deploy = () => commandOnSnowflake(on, planner, MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
+    const deploy = () => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
     // a name the second product needs is somebody else's: its own check says so, of the two that a deploy of two makes
     await asked(`CREATE SCHEMA ${OWN}__RISK`);
     await asked(`CREATE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
@@ -182,7 +185,7 @@ describe("a page's commands on a Snowflake account", () => {
       await written(`LANDING/lite/${name}`, text);
       return kept(text);
     } };
-    const load = (text: string) => commandOnSnowflake(page, planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name: 'notes (1).csv', bytes: new TextEncoder().encode(text) }] } });
+    const load = (text: string) => runsOnSnowflake(page, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name: 'notes (1).csv', bytes: new TextEncoder().encode(text) }] } });
     const there = async (): Promise<unknown[]> => (await asked(`LIST '@${OWN}.LANDING/lite'`)).map(([name]) => name);
     const others = ['landing/lite/my notes (1).csv', 'landing/lite/notes (1).csv_old'];
     await Promise.all(others.map((name) => file(name.slice('landing/'.length), "('z', 'IBM', 9)")));
@@ -204,9 +207,9 @@ describe("a page's commands on a Snowflake account", () => {
     const role = (await asked('SELECT CURRENT_ROLE()'))[0]![0];
     for (const statement of [`CREATE DATABASE ROLE ${OWN}_OWNER`, `GRANT DATABASE ROLE ${OWN}_OWNER TO ROLE ${role}`, `GRANT OWNERSHIP ON STAGE ${OWN}.KEPT TO DATABASE ROLE ${OWN}_OWNER`,
       `GRANT READ ON STAGE ${OWN}.KEPT TO ROLE ${role}`, `REVOKE DATABASE ROLE ${OWN}_OWNER FROM ROLE ${role}`]) await asked(statement);
-    const load = (name: string, body: string) => commandOnSnowflake({ ...on, link: async () => ({ link: 'https://store.test/', headers: {}, address: `@KEPT/${name}` }),
+    const load = (name: string, body: string) => runsOnSnowflake({ ...on, link: async () => ({ link: 'https://store.test/', headers: {}, address: `@KEPT/${name}` }),
       fetch: async (to, init) => (String(to) === 'https://store.test/' ? kept(body) : fetch(to, init)) },
-    planner, MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name, bytes: new TextEncoder().encode(body) }] } });
+    planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Notes`, files: [{ dataset: 'NOTE', name, bytes: new TextEncoder().encode(body) }] } });
     const landed = (await load('kept.csv', text)).rows[0]!;
     assert.deepEqual([landed[0], landed[2], landed[3]], ['NOTE', false, 1]);
     await assert.rejects(load('longer.csv', longer), /too long .*\n {2}File 'longer\.csv', line 2/);
