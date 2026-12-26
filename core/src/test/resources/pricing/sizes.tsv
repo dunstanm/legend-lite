@@ -22,3 +22,6 @@ sqlite	fitEquations	139174
 sqlite	fitRound	6584
 sqlite	fitPivot	1304
 sqlite	fitJacobian	4299
+duckdb	fitFxEquations	16595
+postgres	fitFxEquations	21154
+sqlite	fitFxEquations	17906

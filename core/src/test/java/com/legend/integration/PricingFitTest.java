@@ -32,7 +32,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *  contract is stated once and dated from the market's day, the pricing library rolls it out as it does a trade, and the
  *  solver finds the zero rates at which each is worth nothing at its quote. Two blocks: a dollar overnight curve alone, and
  *  a euro overnight curve with the six-month curve whose swaps are discounted on it, and the three-month curve, each
- *  point of it set by a tenor basis swap: the three-month rate and a quoted spread against the six-month rate. */
+ *  point of it set by a tenor basis swap: the three-month rate and a quoted spread against the six-month rate. The
+ *  dollar block holds a second curve too, the euro's under dollar collateral, set by the points of FX swaps. */
 class PricingFitTest {
     private static final String MODEL = "FIT";
     private static final String MARKETS = "['NOON']";
@@ -43,7 +44,10 @@ class PricingFitTest {
     /** A fit is done when its largest step is within this of a rate, and no quoted contract's own rate is further than the next from its quote. */
     private static final String TOL = "1.0e-12, 1.0e-10";
 
-    private static final String EQUATIONS = "pricing::fit::equations(" + AT_NOON + ", market_model::fit::quotes('" + MODEL + "')->select(~[QUOTE_ID, CSA])->distinct(), '" + MODEL + "')";
+    private static final String QUOTED = AT_NOON + ", market_model::fit::quotes('" + MODEL + "')->select(~[QUOTE_ID, CSA])->distinct(), '" + MODEL + "')";
+    private static final String EQUATIONS = "pricing::fit::equations(" + QUOTED;
+    /** An FX swap's points as equations of the same form: each function takes the quotes it has terms for. */
+    private static final String FX_EQUATIONS = "pricing::fit::fxEquations(" + QUOTED;
 
     private static final Lean.Held MODELS = new Lean.Held();
 
@@ -160,7 +164,7 @@ class PricingFitTest {
             // characters of SQL and minutes on DuckDB, where their read is under a second. Until that is fixed in core the
             // rows are read and written back as a literal table: a part with its numbers, and a refusal with its reason's
             // name alone (REASON: detail), since a literal table's cell holds no comma
-            List<String> parts = run(EQUATIONS + "->project(~[MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR,"
+            List<String> parts = run(EQUATIONS + "->concatenate(" + FX_EQUATIONS + ")->project(~[MARKET_ID: p|$p.MARKET_ID, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR,"
                     + " C0: p|$p.C0, C1: p|$p.C1, W: p|$p.W, WHY: p|$p.WHY->coalesce('')])");
             List<String> taken = new ArrayList<>();
             List<String> refused = new ArrayList<>();
@@ -239,7 +243,7 @@ class PricingFitTest {
         assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         try (Desk desk = new Desk(fitted(s -> s))) {
             desk.seedKnots();
-            assertEquals(16, desk.knots().size(), "a point for each quote, dated from the market's day");
+            assertEquals(19, desk.knots().size(), "a point for each quote, dated from the market's day");
             desk.equate();
             assertEquals(List.of(), desk.run("#>{market_model::Store.MM_FIT_PART}#->filter(p|$p.WHY->isNotEmpty() && ($p.MODEL_ID == '" + MODEL + "'))->select(~[QUOTE_ID, WHY])"), "no quote is refused");
             assertEquals(List.of(), desk.run("market_model::fit::refused('" + MODEL + "')"));
@@ -254,7 +258,7 @@ class PricingFitTest {
             desk.solve();
             desk.equate();
             Map<String, Double> out = desk.numbers(OUT_BY);
-            assertEquals(16, out.size());
+            assertEquals(19, out.size());
             assertTrue(out.values().stream().allMatch(o -> o <= 1e-9), "each quoted contract's rate is at its quote: " + out);
 
             // QUANTLIB'S FIT of the same quotes (pricing/quantlib-fit.py): each point on the day its node's recipe puts it, which
@@ -272,7 +276,7 @@ class PricingFitTest {
             // THE JACOBIAN against QuantLib's fits of each quote moved, and against a fit of a quote moved: a basis point on the dollar five-year
             desk.invert(12);
             Map<String, Double> moves = desk.numbers("market_model::solver::jacobian(" + MARKETS + ", '" + MODEL + "')->select(~[CURVE_ID, PILLAR, QUOTE_ID, MOVES])");
-            assertEquals(4 * 4 + 12 * 12, moves.size(), "each point of a block by each quote of it");
+            assertEquals(7 * 7 + 12 * 12, moves.size(), "each point of a block by each quote of it");
             Map<String, Double> gains = quantLib("quantlib-fit-deltas.csv");
             for (Map.Entry<String, Double> m : moves.entrySet()) {
                 double said = gains.getOrDefault("NOON|" + m.getKey(), 0.0);
@@ -326,7 +330,7 @@ class PricingFitTest {
         String unplaced = fitted(s -> s.replace("MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,TENOR,", "MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,SWAP_END,"));
         try (Desk desk = new Desk(unplaced)) {
             desk.seedKnots();
-            assertEquals(15, desk.knots().size());
+            assertEquals(18, desk.knots().size());
             desk.equate();
             List<String> refused = desk.run("market_model::fit::refused('" + MODEL + "')->select(~[what, why])");
             assertEquals(1, refused.size(), refused.toString());
@@ -345,6 +349,7 @@ class PricingFitTest {
         }
         Map<String, String> queries = Map.of(
                 "fitEquations", EQUATIONS,
+                "fitFxEquations", FX_EQUATIONS,
                 "fitRound", "market_model::solver::round('" + MODEL + "', " + CAP + ", " + TOL + ")",
                 "fitPivot", "market_model::solver::pivoted('" + MODEL + "')",
                 "fitJacobian", "market_model::solver::jacobian(" + MARKETS + ", '" + MODEL + "')");

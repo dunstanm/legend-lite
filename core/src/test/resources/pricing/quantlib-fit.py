@@ -61,6 +61,9 @@ def day(text):
 
 @lru_cache(None)
 def calendar(name):
+    joined = [calendar(j["JOINED_CALENDAR_ID"]) for j in rows("PR_JOINT_CALENDAR", CALENDAR_ID=name)]
+    if joined:
+        return ql.JointCalendar(joined[0], joined[1], ql.JoinHolidays)
     c = ql.BespokeCalendar(name)
     for d in one("CC_CALENDAR", CALENDAR_ID=name)["WEEKEND_DAYS"].split(","):
         c.addWeekend(WEEK[d])
@@ -100,6 +103,9 @@ def knot(node, today):
 def reads(model, node):
     """The curves a node's quoted contract reads besides its own: the one it is discounted on, and each its rates are read from."""
     out = set()
+    for x in rows("PR_QUOTE_FX_SWAP", QUOTE_ID=node["QUOTE_ID"]):
+        for ccy in (x["UNDER_CCY"], x["OVER_CCY"]):
+            out.add(one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=ccy, CSA=node["CSA"])["DISCOUNT_CURVE_ID"])
     for p in rows("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=node["QUOTE_ID"]):
         out.add(one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=p["CCY"], CSA=node["CSA"])["DISCOUNT_CURVE_ID"])
         if p["RATE_INDEX"]:
@@ -107,10 +113,30 @@ def reads(model, node):
     return out - {node["CURVE_ID"]}
 
 
+def fx_helper(model, market, node, curves, moved, pillar):
+    """An FX swap's points: the curve of the currency whose collateral it is not, from the other's and the spot rate.  A pair
+    is written UNDER then OVER, its rate OVER/UNDER: QuantLib's base currency is UNDER."""
+    quote = node["QUOTE_ID"]
+    x = one("PR_QUOTE_FX_SWAP", QUOTE_ID=quote)
+    bound = lambda ccy: one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=ccy, CSA=node["CSA"])["DISCOUNT_CURVE_ID"]
+    if x["QUOTED"] != "FORWARD_POINTS" or bound(x["UNDER_CCY"]) != node["CURVE_ID"]:
+        raise ValueError("%s: only forward points, their point on the curve of the currency bought at spot" % quote)
+    value = lambda q: float(one("MD_QUOTE", MARKET_ID=market, QUOTE_ID=q)["QUOTE_VALUE"]) + moved.get(q, 0.0)
+    h = ql.FxSwapRateHelper(ql.QuoteHandle(ql.SimpleQuote(value(quote))), ql.QuoteHandle(ql.SimpleQuote(value(x["SPOT_QUOTE_ID"]))),
+                            ql.Period(int(x["TENOR_MONTHS"]), ql.Months), int(x["SPOT_LAG_DAYS"]), calendar(x["CALENDAR_ID"]),
+                            MOVE[x["BUSINESS_DAY_CONVENTION"]], False, False, curves[bound(x["OVER_CCY"])])
+    # QuantLib puts this helper's point on the swap's far day, and takes no other: the node must say the same
+    if pillar and h.pillarDate() != pillar:
+        raise ValueError("%s: QuantLib puts its point on %s, the node on %s" % (quote, h.pillarDate().ISO(), pillar.ISO()))
+    return h
+
+
 def helper(model, market, node, today, curves, moved, pillar):
     """The contract a node's quote is the rate of, as QuantLib's rate helper, its point where the node says (or, with no
     pillar given, where QuantLib would put it)."""
     quote = node["QUOTE_ID"]
+    if rows("PR_QUOTE_FX_SWAP", QUOTE_ID=quote):
+        return fx_helper(model, market, node, curves, moved, pillar)
     payouts = rows("PR_QUOTE_RATE_PAYOUT", QUOTE_ID=quote)
     quoted = [p for p in payouts if p["QUOTED"]]
     if len(payouts) != 2 or len(quoted) != 1:
