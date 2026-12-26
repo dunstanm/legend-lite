@@ -5,7 +5,7 @@
 Snowflake exchange" beside four other questions: "Yes to everything except instead of 50% hard coded maybe a tag value or
 something that let's users choose the threshold including empty?  What do you think" (the exception is another
 question's). So this is merged as built, a `403` for a ticket not handed on and all; the Windows kind is built next; and
-of the section on Snowflake only the exchange, for tests alone. Neither of those two is built here.
+of the section on Snowflake only the exchange, for tests alone. The Windows kind is built, below; the exchange is not.
 
 ## The problem
 
@@ -62,15 +62,15 @@ Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's 
 `Caller` is a library of its own that only exec, `Execution` and the server depend on, by the build's pinned list. Two
 tests hold it: `ArchitectureTest`, class by class, shown to fail on classes planted in the compiler, the planner and the
 browser's API; and `KerberosClosureTest`, over every form the compiler ships in. Apache Kerby may be used by one library
-of test support, `//testing:kerberos_postgres`, and is in nothing that ships.
+of test support, `//testing:kerberos_postgres`, as may the tests' other login server, MIT's; neither is in anything that
+ships.
 
 **What this kind costs, and the kind it does not do.** The caller hands on a whole ticket: until the request ends, the
 server could use it for anything that caller may do, so whoever took over the server could act as the people calling it
 then, and as nobody else. The narrower kind, where a company's login server lets lite act for a caller only towards
 services it names (constrained delegation), works another way: no ticket is handed on, and the server asks for one. It
-is not built: Kerby, the tests' login server, cannot do it, so nothing here could test it. A company that allows only
-that kind is refused as "not handed on" until it is built and tried against a login server that can. legend-engine takes
-both. The server speaks plain HTTP, as today, and goes behind the company's TLS.
+is "The restricted kind" below. legend-engine takes both.
+The server speaks plain HTTP, as today, and goes behind the company's TLS.
 
 ## A caller that does not come through lite's server
 
@@ -108,8 +108,10 @@ views, functions and row policies need no change. A person who does hand their t
   in by. Without it the server signs in nowhere and takes only tickets handed on, as today.
 
 **What is refused, with nothing opened.** A database that is not on the list, or a person the company has marked as
-never to be acted for: `403`, naming the person, the service asked for and the list to put it on (the driver says only
-that the connection could not be set up). A server that cannot sign in with its name and key does not start. The session
+never to be acted for: `403`, naming the person, the service asked for and the list to put it on. The driver says only
+that the connection could not be set up, so the server asks for the ticket itself before the database is reached: 24.1 ms
+a request in all, and 24.3 for a ticket handed on (medians of 40). A server that cannot sign in with its
+name and key does not start; a running one signs in again when half its ticket's life is over. The session
 is opened with that one person's right and no other, so it can never open as lite's own account.
 
 **The downside.** lite's account now can ask for something. Whoever took over the server could act as anyone who has
@@ -128,13 +130,18 @@ ticket on:
 | alice asks to be bob, and bob alice | Postgres refuses both |
 | Postgres taken off the list | refused, nothing opened |
 
-**What the test would prove, and what not.** Each line above, on every pull request, through lite's server, beside the
-kind built today. Its login server is MIT's, unmodified, its accounts in OpenLDAP: 2,833,488 bytes of Debian's packages,
-started in 1.4 seconds, used by tests alone. Kerby cannot do this kind, and Heimdal 7.8 checks the person's ticket
-against the server's name. **It is not a real Windows login server:** that is shown only by a trial at a company that has
-one. Licences, read in the packages: MIT's for Kerberos; the OpenLDAP Public License 2.8; for the small libraries they
-load, MIT's (libverto), BSD's by choice (libev) and TCP Wrappers' own, which allows use and copying. Libraries of the
-machine's own that they load (SASL, GnuTLS and others) are still to be pinned or shown to be on CI's machines.
+**What the test proves, and what not.** `//core:kerberos_restricted_test`, on every pull request, through lite's
+server: alice and bob, in turn and forty at once, each get only their own rows and hand nothing on; the session is never
+lite's own account's; the same Postgres by a name that is not listed, and a person marked as never to be acted for, are
+refused with nothing opened; the account signs in again after its ticket of 10 seconds has ended; a ticket handed on is
+served as before; without the setting nothing is asked for. That one cannot ask to be the other is Postgres's own answer,
+tried by hand above: lite's server only ever asks for the name on the ticket.
+
+Its login server is MIT's, unmodified, its accounts in OpenLDAP: Debian 12's packages with every library they load but
+the C library's own, each by checksum, 9,195,592 bytes, used by tests alone (`tools/postgres/mit_kerberos.bzl`, with each
+one's licence: MIT, BSD, OpenLDAP's, Apache-2.0, and LGPL for some libraries). Kerby cannot do this kind, and Heimdal 7.8
+checks the person's ticket against the server's name. **It is not a real Windows login server:** that is shown only by a
+trial at a company that has one. Such a trial may find that the account's name there is not `HTTP/<its name>`.
 
 ## Snowflake, next (signed 2026-12-26 for tests only; not built)
 

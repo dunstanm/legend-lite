@@ -42,7 +42,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A COMPANY'S SIGN-IN, FOR A TEST: a Kerberos server in this process (Apache Kerby) that knows alice, bob, lite's server
+ * A COMPANY'S SIGN-IN, FOR A TEST: a Kerberos server in this process (Apache Kerby; or MIT's, {@link #restricted}) that knows alice, bob, lite's server
  * and a database, and that database: a Postgres that lets a person in by their ticket alone, and its own administrator
  * freely.
  */
@@ -74,31 +74,23 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
     }
 
     private final Path dir;
-    private final SimpleKdcServer kdc = new SimpleKdcServer();
+    private final AutoCloseable loginServer;
     private final Process postgres;
     private final int port;
 
     public EmbeddedKerberosPostgres(Path tmp) throws Exception {
+        this(tmp, false);
+    }
+
+    /** A company whose login server is MIT's and lets lite's account act for people towards the services it lists
+     *  ({@link MitLoginServer}), which Kerby cannot. */
+    public static EmbeddedKerberosPostgres restricted(Path tmp) throws Exception {
+        return new EmbeddedKerberosPostgres(tmp, true);
+    }
+
+    private EmbeddedKerberosPostgres(Path tmp, boolean restricted) throws Exception {
         dir = Files.createTempDirectory(tmp, "realm");
         int kdcPort = freePort();
-        kdc.setWorkDir(Files.createDirectory(dir.resolve("kdc")).toFile());
-        kdc.setKdcHost("localhost");
-        kdc.setKdcRealm(REALM);
-        kdc.setAllowUdp(false);
-        kdc.setAllowTcp(true);
-        kdc.setKdcTcpPort(kdcPort);
-        kdc.getBackendConfig().setString("kdc_identity_backend", Backend.class.getName());
-        // Kerby asks for a proof of the password without naming the kind MIT's kinit gives, and kinit then gives none: it is
-        // not asked for, and only who knows the password can open the ticket
-        kdc.getKdcConfig().setBoolean(KdcConfigKey.PREAUTH_REQUIRED, false);
-        kdc.init();
-        kdc.start();
-        for (String person : List.of("alice", "bob", LATE)) {
-            kdc.createPrincipal(person, password(person));
-        }
-        kdc.createPrincipals("HTTP/localhost", "postgres/localhost");
-        kdc.exportPrincipal("HTTP/localhost", dir.resolve("lite.keytab").toFile());
-        kdc.exportPrincipal("postgres/localhost", dir.resolve("postgres.keytab").toFile());
         // a host is the name as it is written: MIT's library otherwise adds this machine's own DNS domain to `localhost`
         Path conf = Files.writeString(dir.resolve("krb5.conf"), """
                 [libdefaults]
@@ -117,9 +109,34 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
                 [domain_realm]
                  localhost = LITE.TEST
                 """.replace("KDC", String.valueOf(kdcPort)));
+        loginServer = restricted ? new MitLoginServer(dir, conf, kdcPort, freePort(), dir) : kerby(kdcPort);
+        // once it has started: Kerby names a file of its own there
         System.setProperty("java.security.krb5.conf", conf.toString());
         port = freePort();
         postgres = postgres(conf);
+    }
+
+    private AutoCloseable kerby(int kdcPort) throws Exception {
+        SimpleKdcServer kdc = new SimpleKdcServer();
+        kdc.setWorkDir(Files.createDirectory(dir.resolve("kdc")).toFile());
+        kdc.setKdcHost("localhost");
+        kdc.setKdcRealm(REALM);
+        kdc.setAllowUdp(false);
+        kdc.setAllowTcp(true);
+        kdc.setKdcTcpPort(kdcPort);
+        kdc.getBackendConfig().setString("kdc_identity_backend", Backend.class.getName());
+        // Kerby asks for a proof of the password without naming the kind MIT's kinit gives, and kinit then gives none: it is
+        // not asked for, and only who knows the password can open the ticket
+        kdc.getKdcConfig().setBoolean(KdcConfigKey.PREAUTH_REQUIRED, false);
+        kdc.init();
+        kdc.start();
+        for (String person : List.of("alice", "bob", LATE)) {
+            kdc.createPrincipal(person, password(person));
+        }
+        kdc.createPrincipals("HTTP/localhost", "postgres/localhost");
+        kdc.exportPrincipal("HTTP/localhost", dir.resolve("lite.keytab").toFile());
+        kdc.exportPrincipal("postgres/localhost", dir.resolve("postgres.keytab").toFile());
+        return kdc::stop;
     }
 
     /** The file of the server's own key. */
@@ -318,6 +335,6 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
         if (!postgres.waitFor(10, TimeUnit.SECONDS)) {
             postgres.destroyForcibly();
         }
-        kdc.stop();
+        loginServer.close();
     }
 }

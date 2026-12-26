@@ -104,7 +104,7 @@ final class BusyTest {
             carried.server().stop();
         }
         IllegalArgumentException refused = org.junit.jupiter.api.Assertions.assertThrows(
-                IllegalArgumentException.class, () -> KerberosKey.in(dir.resolve("none").toString()));
+                IllegalArgumentException.class, () -> KerberosKey.in(dir.resolve("none").toString(), null));
         assertTrue(refused.getMessage().contains("no such file"), refused.getMessage());
     }
 

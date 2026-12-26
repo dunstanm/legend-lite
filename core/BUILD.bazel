@@ -804,6 +804,7 @@ legend_java_library(
             "src/test/java/com/legend/server/Firefox.java",
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
             "src/test/java/com/legend/server/KerberosPostgresTest.java",
+            "src/test/java/com/legend/server/KerberosRestrictedPostgresTest.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
@@ -1962,6 +1963,38 @@ junit_test(
     ],
     jvm_flags = ["-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)"],
     select = ["--select-class=com.legend.server.KerberosPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//testing:kerberos_postgres",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# THE SAME FOR PEOPLE WHO HAND NOTHING ON (the page's "The restricted kind"): lite's own account asks for the ticket, of
+# MIT's login server (tools/postgres/mit_kerberos.bzl)
+junit_test(
+    name = "kerberos_restricted_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/KerberosRestrictedPostgresTest.java",
+        "src/test/java/com/legend/server/Served.java",
+    ],
+    data = [
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+        "@mit_kerberos//:mit/MIT_ROOT",
+        "@mit_kerberos",
+    ],
+    jvm_flags = [
+        "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+        "-Dmit.kerberos.root=$(rlocationpath @mit_kerberos//:mit/MIT_ROOT)",
+    ],
+    select = ["--select-class=com.legend.server.KerberosRestrictedPostgresTest"],
     runtime_deps = [":drivers"],
     target_compatible_with = compatible_with(["linux_x86_64"]),
     deps = [
