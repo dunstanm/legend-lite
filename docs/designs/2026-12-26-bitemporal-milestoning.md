@@ -115,7 +115,8 @@ Closing a row changes its `LAKE_OUT_ID` and nothing else.
   delivery's own id, so the same file again for another day is a new delivery: an empty Monday, a full Tuesday and an
   empty Wednesday all land.
 - **With partitions** a full file is everything within each partition it has a row of. Another desk's rows and days are
-  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`).
+  untouched. An empty file has no partition's rows, so there it changes nothing, as today (row `snapshot-empty`). With
+  no partitions, an empty file whose rows alone would say its day is refused.
 - **A day on which nothing changed** adds no row, from a file of a day. Among changes, each row sent keeps its own.
   `coalesceTimelineMode` says otherwise for either.
 - **The least share to keep** (`keepAtLeast`) is asked of a file's day: its rows against those known for that day
@@ -131,6 +132,12 @@ changes: positions, ratings, limits, reference data.
 - **A view that keeps business dates** names its function's columns, the start or both. Its function gives the whole
   timeline at each refresh, or what changed where it reads `|incoming`. Its days come from its rows, never from the
   delivery it follows, whose day may be an old one put right.
+- **A view that names the start alone does not know that a key ended.** Over a dataset where one is deleted, it goes on
+  showing it: nothing in its rows says that it ended. Over a dataset with ends, name both dates. (Amended 2026-12-26.)
+- **What a refresh takes** (measured 2026-12-26 on a DuckDB file, 4 cores: a new day of each of a million keys, six days
+  running). A view that reads `|incoming`: 1.2 to 1.5 s a day, however long its history. One that gives the whole timeline
+  grows with it: 1.1 s at one million periods and 3.2 s at six million where it names the start, 0.8 s and 2.6 s where
+  it names both dates. Postgres and Snowflake were not timed.
 - **Barriers and the trigger** do not change.
 
 ## Data products
@@ -150,6 +157,7 @@ positionsOn: LH({day: StrictDate[1]|#I{desk::Positions.POSITION}#->asOf($day)})
 |---|---|
 | `->latest()` | every period, as known now |
 | `->asOf(%2026-11-25)` | what was true that day, as known now: 120 |
+| `->asOf(%latest)` | the last we know, the rows with no end: 150 |
 | `->asOf(%2026-11-25)->forVectorJSON('{"desk__Positions": {"batchId": 2}}')` | that day, as known at batch 2: 100 |
 
 `asOf` is Legend's name: "Only the rows of its input in effect on the business date it is given" (legend-studio's words;
@@ -175,8 +183,17 @@ its declaration is not public). Lite's gives them as known now, so a forgotten `
   each row's own day works: `$trade.position(%latest, $trade.day)`.
 - Whoever asks by a processing date reads `batch_metadata`, so needs to be allowed to.
 
-**DataCube** asks a dated class for its dates already. It will ask a dataset that keeps business dates for its day and,
-if wanted, its batch. **Query and Python** need nothing.
+**The last we know** (amended 2026-12-26, the user, of what a dataset is asked for unless another day is said: "Business
+date I think should default to equals infinity date for fast query, like out=99991231 , you should only take the query
+speed hit of in<date, out>date if you truly want to do asof - what do you think?"). `asOf(%latest)` gives the rows with
+no end that no batch has closed; at a batch, those that had no end then. That is what `%latest` means for a class's
+business date. *Downside:* it is not what is true today. A change dated ahead shows before its day (150, even on
+25 November), and a row whose end is known ahead is left out though it still holds. Whoever wants what is true today
+types the day.
+
+**DataCube** asks a dated class for its dates already. It asks a dataset that keeps business dates for its day, which
+starts at `%latest` as a class's does (amended 2026-12-26, on the same words), and, if wanted, its batch. **Query and
+Python** need nothing.
 
 **Every road.** The planner writes all of it, so it works wherever that database's loads and queries do, with lite's
 server or without: DuckDB (a browser's own too), Postgres and Snowflake.
@@ -189,14 +206,21 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
 - **A batch's recorded time** is when its transaction began on Postgres, which two loads that wait for each other can
   put out of order. It becomes the clock's.
 - **A batch lands** under the present lock, transaction and record. Between the file's private table and the record are
-  three statements, whatever the number of days or versions: the new timeline of the keys it touches, into a second
-  private table; an `UPDATE` that closes what no longer stands; an `INSERT` of what stands instead. On Snowflake the
-  last two are one `MERGE`. A row that is right already is left alone.
+  three statements, whatever the number of days or versions: what changes, worked out once into a second private table;
+  an `UPDATE` that closes what no longer stands; an `INSERT` of what stands instead. For changes that is one join of the
+  file with the row that stands on each of its dates, whose end is the next date known. For days that are joined, and for
+  files of a day, only the keys that change are worked through. A row that is right already is left alone. (Amended
+  2026-12-26, when the shape was settled by trial: this said the timeline of every key the file touches, and a `MERGE`
+  on Snowflake.)
 - **`batch_dates`,** a small table of lite's own, keeps the days that something was said for and no row may show: each
   file of a day (by its partition, where there are any), each delete, and each change where changes are joined. Without
   it 3 November's file, which changed nothing for A, would be forgotten, and the correction to the 2nd would run on over
   it; and a row that comes in after its own delete would never end. It is only ever added to, by one more `INSERT`, and
   whoever loads is granted it as `batch_metadata`.
+- **One way for a table's whole life.** `batch_metadata` keeps how a dataset's files say their dates, and a file is refused
+  by name once the model says another way (its read mode, its partitions, days joined or not, one date or both): each
+  way remembers only what it needs, so going on would lose days without a word. The dataset is then landed under
+  another name. (Amended 2026-12-26, in step 2's review, which found three such losses.)
 
 **Tried by hand,** with scratch statements of this shape. Random batches, each held to an answer worked out day by day
 in Python, every earlier batch read again after each: changes and files of days, 7,539 batches on DuckDB, 1,514 on
@@ -211,18 +235,56 @@ on the rule alone, in Python: up to five pieces of news on a key, in every order
 | Changes: corrections in the last five days / on any of the 50 | 26 s / 57 s | 3.5 s / not run |
 | A file of a day: a new one / one ten days back, 1% changed | 10 s / 22 s | not run |
 
-Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Reading every key on one day took 0.3 to 0.5 s on
-Snowflake. The file's own copy, the lock and the record come on top, and so does keeping those days, which these
-statements did not do yet. The table is kept sorted by its partitions, `LAKE_OUT_ID` and `LAKE_THRU`.
+Postgres, a tenth of that: 5.5 s a new day, 6.5 s corrections. Those were the first statements to leave the right rows.
+The shape above, tried after them (amended 2026-12-26; the statements that change the table alone, beside today's shipped
+load of as many rows into its own history):
+
+| | Snowflake, Small | today's there | DuckDB, 4 cores | Postgres, a tenth |
+|---|---|---|---|---|
+| Changes: a new day of every key | 7 to 10 s | 6 and 14 s | 0.5 s | 5 s |
+| Changes: corrections in the last five days / any of the 50 | 13 s / 29 s | not run | 0.4 s / 0.5 s | 5 s / 9 s |
+| A file of a day: a new one / one ten days back, 1% changed | 7.5 s / 17 s | 6 s / not run | 0.4 s / 0.4 s | 1 s / 3 s |
+
+Of Snowflake's first 22 seconds nearly all went into writing its files again: the rows with no end were spread over every
+partition. So the table is kept sorted by `LAKE_OUT_ID`, `LAKE_THRU` and then its partitions, and every key on one day
+reads 2 of its 48 files, as known now or then. *Downside:* one key of one partition reads 25, where partitions first read
+4 (0.2 s, not 0.1). Others used that warehouse meanwhile, so a time there is good to about a half. On Postgres the index of
+current rows begins with `LAKE_THRU`.
+
+**The whole command, as built in step 2** (amended 2026-12-26), beside today's of the same rows into its own history. On
+Postgres, 100 thousand rows into 10 million: 9 to 10 s a new day and 8 s corrections, where today's takes 10. On DuckDB, a
+million into 99 million: **19 s a new day and 14 s corrections, where today's takes 11**. That stays slower because a new
+day writes two rows a key, the old one with its end and the new one, and DuckDB writes each new row into the table's
+primary key: about 8 of the 19 seconds, 0.1 without the key. One day of it is read in 0.4 s and 0.1 s.
+So DuckDB's tables have no index of their key any more, of both kinds of history: 6 to 7 s a new day and corrections, where
+today's takes 3 to 4 (amended 2026-12-26).
+
+**As built in step 3** (amended 2026-12-26), 1% of the file changed, beside today's full file of as many rows, 1%
+changed: a file of a day, for a new day and for one gone by, 7.5 and 6 s on Postgres where today's takes 5, and 4 and
+5 s on DuckDB where today's takes 3 (measured again without the index of the key; with it 10, 11 and 6). One desk's whole
+timelines: 0.5 million rows in 10 s on Postgres, 5 million in 20 s on DuckDB, with the index still.
+
+**As built in step 4** (amended 2026-12-26), on Snowflake (Small), a file of a million rows into 99 million, the whole
+command:
+
+| | as built | today's |
+|---|---|---|
+| Changes: a new day of every key, the first / the tenth in a row | 24 s / 24 s | 27 to 30 s |
+| Changes: corrections in the last five days, before / after those ten | 29 s / 26 s | not run |
+| A file of a day, 1% changed: a new one / one ten days gone | 24 s / 29 s | 19 s / not run |
+
+Ten new days in a row took 20 to 28 s each, the tenth 24 s as the first did. Snowflake's own background sorting is on for
+such a table (`CLUSTER BY` turns it on) and keeps up: a day is spread over 1.7 of its files on average before the ten and
+after them, 4.4 just after corrections on top, and 1.3 five minutes later. *Downside:* that sorting is paid for apart from
+the warehouse. What it costs our role cannot say: Snowflake's own list of it was still empty for this table.
+One day of it is read in 0.2 s.
 
 **Fast,** as the user asked with their yes. Those statements were the first to leave the right rows, not the quickest
 that do.
 
-- **Their shape is settled by trial before they are built,** over the same 99 million rows: where the 22 seconds go, and
-  whether others that leave the same rows take less. To try: the new timeline worked out inside the `MERGE`, with no
-  second private table; closing and adding apart; and, for news later than all that is known, the everyday kind, reading
-  only the rows with no end.
-- **A load names its file's earliest date and its partitions as values,** so that a database can pass over what cannot
+- **Their shape is settled by trial before they are built,** over the same 99 million rows: the table above. A `MERGE`,
+  and new rows written in the table's order, bought nothing.
+- **Every statement asks only for what ends after the file's earliest date,** so that a database can pass over what cannot
   change: whole files of the table on Snowflake, by the index of current rows on Postgres.
 - **The aim is today's history:** a new day, of changes or a whole file, lands in the time that takes for the same file,
   and a question of one day reads only what can hold it. Each pull request gives its times beside today's, and what

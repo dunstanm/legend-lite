@@ -169,6 +169,9 @@ public final class IngestTopics {
         }
         DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name())
                 .orElseThrow(() -> new IllegalStateException(where + " makes no table"));
+        if (ingest.keepsBusinessDates(d)) {
+            throw new IllegalArgumentException(where + " " + IngestPlanner.NO_PERIODS);
+        }
         String mode = ingest.writeModeOf(d);
         boolean keyed = "batch_milestoned".equals(mode);
         List<DatabaseDefinition.ColumnDefinition> own = table.columns().stream().filter(c -> !keyed

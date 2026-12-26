@@ -149,7 +149,7 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 
 | # | Item | Old mechanism that goes | Share of a lite-door check today (JVM profile, trading / projects) | Status |
 |---|---|---|---|---|
-| 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | done in pull request 601, not landed |
+| 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
 | 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
 | 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
 | 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | not started |

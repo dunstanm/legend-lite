@@ -130,6 +130,55 @@ class HistoryPlannerTest {
         }
     }
 
+    /** Rows that say the dates they hold for: on DuckDB, Postgres and Snowflake. */
+    @Test
+    void whoKeepsBusinessDates() {
+        String dated = "Ingest t::Trades Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal"
+                + " [ TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1], QTY: BigInt ) pk=[ ID ]; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
+                assertEquals(List.of(), problems(dated.replace("Delta", read), on));
+            }
+        }
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, true, List.of("t::D"), null)),
+                    DeploymentPlanner.tables(model(dated, "t::Trades", on)), on);
+        }
+        refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
+        List<String> billed = problems(dated, "t::Billed");
+        assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
+        String view = appended("TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1] );") + "\nIngest t::Views"
+                + " [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            assertEquals(List.of(), DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D"), on);
+            assertTrue(DeploymentPlanner.tables(model(view, "t::Trades, t::Views", on)).contains(new DeploymentPlanner.Table(
+                    "t::Views", "V", false, true, true, List.of("t::D"), null)), on);
+        }
+        for (String on : List.of("t::Bricks", "t::Billed")) {
+            List<String> not = DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D");
+            assertTrue(not.stream().anyMatch(p -> p.contains("V") && p.contains("keeps business dates, which lite does not land")),
+                    not.toString());
+        }
+        // a key has one row at most on any one day, whatever its partition
+        String outside = "is partitioned by [P] (ingestPartitionColumns), which its key [ID] does not hold";
+        for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
+            refused(dated.replace("Delta", read).replace("QTY: BigInt", "P: Varchar(8)[1]").replace("pk=[ ID ]",
+                    "pk=[ ID ] ingestPartitionColumns=[ P ]"), "t::File", outside);
+        }
+        List<String> said = DeploymentPlanner.validate(model(view.replace("AS_OF: StrictDate[1]", "AS_OF: StrictDate[1], P:"
+                + " Varchar(8)[1]").replace("pk=[ ID ] businessTemporalField", "pk=[ ID ] ingestPartitionColumns=[ P ]"
+                        + " businessTemporalField"), "t::Trades, t::Views", "t::File"), "t::D");
+        assertTrue(said.stream().anyMatch(p -> p.contains("t::Views.V " + outside)), said.toString());
+        // a view's rows are none of the ingest's files, however those are read
+        assertEquals(List.of(), problems("Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned [ TRADES( ID: Varchar(20)[1],"
+                + " AS_OF: StrictDate[1], TILL: StrictDate ) pk=[ ID ]; V( |#I{t::Trades.TRADES}#->latest()->select(~[ID, AS_OF,"
+                + " TILL]) ) pk=[ ID ] temporalPassThrough=TemporalPassThrough(lakeFrom='AS_OF', lakeThru='TILL')"
+                + " writeMode=BatchMilestonedBusinessTemporal; ]", "t::File"));
+        String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";
+        refused(dated.replace("QTY: BigInt", "V: BigInt[1]").replace("pk=[ ID ]", "pk=[ ID ] " + version), "t::File",
+                "lite does not compare a version with those kept of a day yet");
+    }
+
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
         String only = "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
@@ -164,6 +213,7 @@ class HistoryPlannerTest {
                     + " reads, but Gone, the same name to a database: write the field as the column is");
             assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
         }
+        refused(appended(TRADES.replace("TRADES", "BATCH_DATES")), "t::File", "is named as a table of lite's own");
         for (String group : List.of("", " datasetGroup=main")) {
             refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
                     "is named as a table of lite's own");
@@ -944,6 +994,73 @@ class HistoryPlannerTest {
                 () -> DatasetFile.Located.of("@LANDING/a.csv", null, true)).getMessage());
     }
 
+    /** A file that a page sends as a statement's text is written into a folder of its own in the storage of whoever runs the
+     *  load, read there as one sent for its load alone is, and known by its own name and its bytes, as any file a run is
+     *  handed. What a page that was closed left there goes with a later load, once it is a day old. */
+    @Test
+    void aFileSentAsAStatementsTextIsReadWhereItIsWritten() {
+        String folder = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        String its = "@~/legend-lite/" + folder + "/";
+        for (String kind : List.of("CSV(parseHeader=true)", "JSON")) {
+            ModelContext ctx = model(snapshots(TRADES).replace("CSV", kind), "t::Trades", "t::Cloud");
+            ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", asText("day's (1).csv", 2,
+                    folder)), Set.of(), null);
+            PlanJson.requireRoundTrip(plan);
+            List<ExecutionPlan.LoadStep> steps = ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
+                    .getFirst()).steps();
+            assertEquals(3, steps.size());
+            assertEquals("BEGIN LIST '@~/legend-lite/'; LET old CURSOR FOR SELECT \"name\" AS name FROM TABLE(RESULT_SCAN("
+                    + "LAST_QUERY_ID())) WHERE TO_TIMESTAMP_TZ(\"last_modified\", 'DY, DD MON YYYY HH24:MI:SS TZD') < DATEADD("
+                    + "DAY, -1, CURRENT_TIMESTAMP()); FOR f IN old DO LET away VARCHAR := 'REMOVE ''@~/' || REPLACE(f.name, '''',"
+                    + " '\\\\''') || ''''; EXECUTE IMMEDIATE :away; END FOR; EXCEPTION WHEN OTHER THEN NULL; END",
+                    ((ExecutionPlan.LoadStep.Statement) steps.getFirst()).sql());
+            ExecutionPlan.LoadStep.File sent = (ExecutionPlan.LoadStep.File) steps.getLast();
+            assertEquals("day's (1).csv", sent.ref().name());
+            assertEquals(kind.equals("JSON") ? DataRef.Json.RECORDS : new DataRef.Csv(',', null, null, true, 0),
+                    sent.ref().format());
+            assertEquals(new ExecutionPlan.LoadStep.Delivery.AsText("COPY INTO '" + its + "day_s (1).csv' FROM (SELECT ?) FILE_FORMAT ="
+                    + " (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE = NONE"
+                    + " ESCAPE_UNENCLOSED_FIELD = NONE FIELD_OPTIONALLY_ENCLOSED_BY = NONE NULL_IF = () EMPTY_FIELD_AS_NULL ="
+                    + " FALSE) SINGLE = TRUE OVERWRITE = TRUE MAX_FILE_SIZE = 1073741824", "REMOVE '" + its + "'"),
+                    sent.delivery());
+            String text = text(plan);
+            assertTrue(text.contains(" FROM '" + its + "') FILES = ('day_s (1).csv') FILE_FORMAT = ("), text);
+            assertTrue(text.endsWith(" EXCEPTION WHEN OTHER THEN ROLLBACK; BEGIN REMOVE '" + its + "day_s (1).csv' PATTERN ="
+                    + " '.*day_s..1..csv'; EXCEPTION WHEN OTHER THEN NULL; END; RAISE; END"), text);
+            assertTrue(text.contains("'day''s (1).csv'") && text.contains("'file_digest', '" + "a".repeat(64) + "'"), text);
+            // the load's id is made of its files and not of where they are written
+            String id = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null))
+                    .replaceAll("(?s).*('[0-9a-f]{64}' AS \"ingest_request_id\").*", "$1");
+            assertTrue(text.contains(id), id + " in: " + text);
+        }
+        ModelContext ctx = model(snapshots(TRADES), "t::Trades", "t::Cloud");
+        String otherwise = ". Load it by the address Snowflake reads it at, from the command line or Python, or give the page a"
+                + " link to send it by";
+        for (Map.Entry<Long, String> size : Map.of(0L, "has 0 bytes, and Snowflake writes no file of a text of fewer than 2",
+                1L, "has 1 byte, and Snowflake writes no file of a text of fewer than 2", 134_217_729L,
+                "has 134217729 bytes, and Snowflake takes 134217728 (128 MB) at most as a text").entrySet()) {
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", asText("a.csv", size.getKey(), folder)), null, "the file a.csv "
+                    + size.getValue() + otherwise);
+        }
+        HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", asText("a.csv", 134_217_728L, folder)), Set.of(), null);
+        refusedLoad(model(snapshots(TRADES).replace("CSV", "Parquet"), "t::Trades", "t::Cloud"), "t::Trades", Map.of("TRADES",
+                asText("a.parquet", 9, folder)), null, "the file a.parquet is a Parquet file, whose bytes are no text" + otherwise);
+        for (Map.Entry<String, String> on : Map.of("t::File", "DuckDB", "t::Server", "Postgres", "t::Billed", "BigQuery")
+                .entrySet()) {
+            refusedLoad(model(snapshots(TRADES), "t::Trades", on.getKey()), "t::Trades", Map.of("TRADES", asText("a.csv", 9,
+                    folder)), null, "the file a.csv is sent as a statement's text, of which a " + on.getValue()
+                            + " database writes no file");
+        }
+        for (String other : List.of("", "short", "../0f8fad5b-d9cb-469f", "0f8fad5b' OR '1'='1")) {
+            assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> asText("a.csv", 9, other)).getMessage())
+                    .startsWith("a file sent as a text is written into a folder of its own"), other);
+        }
+    }
+
+    private static DatasetFile asText(String name, long size, String folder) {
+        return new DatasetFile.AsText(new DataRef(DataRef.Namespace.HOST, name, "a".repeat(64), size, DataRef.Csv.DEFAULT), folder);
+    }
+
     /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one
      *  file of its name, whose checksum is asked for before and once its rows are read. Its record says that checksum; where
      *  its caller says the file's SHA-256, its record says that, and the load's id is made of it as of a file the run is
@@ -1309,9 +1426,9 @@ class HistoryPlannerTest {
         ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
         ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
         assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null)),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null)),
                 DeploymentPlanner.tables(ctx));
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of(),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of(),
                 "the deployment t::D keeps its history alone, with no live tables to open")),
                 DeploymentPlanner.tables(model(appended(TRADES), "t::Trades", "t::Billed")));
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
@@ -1325,8 +1442,8 @@ class HistoryPlannerTest {
     void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
         ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
                 + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null),
-                new DeploymentPlanner.Table("t::Views", "BIG", false, true, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, true, false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
         assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
         assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }

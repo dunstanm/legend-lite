@@ -37,7 +37,7 @@ final class ImplicitInheritance {
      * merge — unlike explicit extends, the extents are the child's). */
     static LegacyMappingDefinition apply(ResolvedMapping resolved, ModelBuilder model) {
         LegacyMappingDefinition md = resolved.raw();
-        Map<String, ClassMapping> bySetId = new HashMap<>(resolved.visibleSets());
+        Map<String, ClassMapping> bySetId = resolved.visibleSets();
         // class fqn -> its Relational mappings in scope
         Map<String, List<ClassMapping.Relational>> byClass = new HashMap<>();
         for (ClassMapping cm : bySetId.values()) {
@@ -110,7 +110,7 @@ final class ImplicitInheritance {
     static LegacyMappingDefinition implicitOpsForRoutedTargets(
             ResolvedMapping r, ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
-        Map<String, ClassMapping> bySetId = new HashMap<>(r.visibleSets());
+        Map<String, ClassMapping> bySetId = r.visibleSets();
         Set<String> mappedClasses = new HashSet<>();
         for (ClassMapping cm : bySetId.values()) {
             mappedClasses.add(cm.className());

@@ -229,6 +229,12 @@ public class Snowflake extends AnsiSqlRenderer {
         }
     }
 
+    /** {@inheritDoc} As one call with them ({@link SnowflakeCall}). */
+    @Override
+    public RenderedStatement renderNamed(SqlQuery query) {
+        return named(query, new SnowflakeCall(sessionSetup(), Snowflake::inQuotes));
+    }
+
     @Override
     public BatchLanding batchLanding() {
         return new SnowflakeBatchLanding();
@@ -511,7 +517,11 @@ public class Snowflake extends AnsiSqlRenderer {
     }
 
     private static String quoted(String value) {
-        return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
+        return "'" + inQuotes(value) + "'";
+    }
+
+    private static String inQuotes(String value) {
+        return value.replace("\\", "\\\\").replace("'", "''");
     }
 
     // A timestamp literal is the base's TIMESTAMP '...', TIMESTAMP_NTZ under the session's mapping (TIMESTAMP_NTZ '...' is
@@ -1850,7 +1860,7 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
-            case NOW -> writer.append(anySession() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW, CLOCK -> writer.append(anySession() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds

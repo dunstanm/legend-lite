@@ -364,27 +364,17 @@ final class UnionSynthesis {
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {
         // ROOT class mapping per class, includes first (own definitions win)
-        Map<String, ClassMapping> rootByClass = new LinkedHashMap<>();
-        rootByClass.putAll(md.roots());
-        // strict specializations of base, and their leaves — over the
-        // WHOLE class universe (user classes AND the native catalog: a
-        // mapped metaclass's subclasses are natives; engine
-        // getMappedLeafTypes walks every class)
-        // the strict subtree of base off the two DIRECT subclass indexes
-        // (model + native catalog, each built once); then the universe
-        // order (model classes, then natives — the member order the
-        // rosters pin) restricted to it. Was: isSubclassOf per universe
-        // class per call — 45% of the metamodel's 22ms normalization.
+        Map<String, ClassMapping> rootByClass = md.roots();
+        // the strict subtree of base, the model's classes in the model's order and then the natives (a mapped
+        // metaclass's subclasses): the order the rosters pin the members in
         java.util.Set<String> subtree = model.knowledge().subtree(base);
-        List<String> subs = new ArrayList<>();
-        model.classes().forEach(cd -> {
-            if (subtree.contains(cd.qualifiedName())) {
-                subs.add(cd.qualifiedName());
-            }
-        });
-        for (ClassDefinition nc : com.legend.builtin.Pure.allNativeClasses()) {
-            if (subtree.contains(nc.qualifiedName()) && !subs.contains(nc.qualifiedName())) {
-                subs.add(nc.qualifiedName());
+        List<String> subs = new ArrayList<>(subtree.size());
+        model.classesInOrder(subtree).forEach(subs::add);
+        if (subs.size() < subtree.size()) {     // the others are natives
+            for (ClassDefinition nc : com.legend.builtin.Pure.allNativeClasses()) {
+                if (subtree.contains(nc.qualifiedName()) && !subs.contains(nc.qualifiedName())) {
+                    subs.add(nc.qualifiedName());
+                }
             }
         }
         // a leaf has no subclass at all (every subclass of a member of the
@@ -481,9 +471,8 @@ final class UnionSynthesis {
         String prevTable = memberTable;
         String prevAlias = null;
         for (int h = chain.written().size() - 1; h >= 1; h--) {
-            ResolvedSet.Hop mid = chain.hop(h);
-            RelationalOperation joined = mid.join().operation();
-            String join = mid.written().joinName();
+            RelationalOperation joined = chain.join(h).operation();
+            String join = chain.written().get(h).joinName();
             String midTgt = MappingNormalizer.determineTargetTable(joined, prevTable, join, prop, h,
                     md.qualifiedName());
             SetNode.Row ms = new SetNode.Row("s");
@@ -497,7 +486,7 @@ final class UnionSynthesis {
             SetNode midCond = RelOpTranslator.translate(joined, midScope, mt, null,
                     RelOpTranslator.PipelineView.outside(true, md.names()));
             String midAlias = "nl__" + prop + "__inb__" + join;
-            steps.add(new LiftMidStep(midAlias, mid.db(), midTgt,
+            steps.add(new LiftMidStep(midAlias, chain.db(h), midTgt,
                     new SetNode.Lambda(List.of(ms, mt),
                             List.of(midCond))));
             prevTable = midTgt;

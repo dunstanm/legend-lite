@@ -355,7 +355,10 @@ class CatalogUpstreamDiffTest {
     // 193 -> 194 (2026-12-24, step 2(e) of docs/designs/2026-12-22-lakehouse-end-to-end.md, "Reading the past", signed by
     // the user 2026-12-22; register: lakehouse-for-vector-json): meta::lakehouse::forVectorJSON, the lakehouse's function
     // as legend-studio calls it, its declaration lite's own -- no open upstream source declares it
-    private static final int NOT_UPSTREAM_MAX = 194;
+    // 194 -> 195 (2026-12-26, step 2 of docs/designs/2026-12-26-bitemporal-milestoning.md, signed by the user that day;
+    // register: lakehouse-as-of): meta::external::catalog::dataProduct::transformation::asOf, the lakehouse's function as
+    // legend-studio calls it, its declaration lite's own -- no open upstream source declares it
+    private static final int NOT_UPSTREAM_MAX = 195;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 

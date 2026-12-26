@@ -37,6 +37,7 @@ import java.util.List;
  *              other read. Only a history target holds what such a read names
  * @param incoming how this read shows the rows of the batches of its dataset that a materialized view has not read
  *              yet, or null for any other read
+ * @param dated this reads a dataset's history at a date a class is asked with, which its batches' times say
  */
 public record TypedTableReference(String store, String table, ExprType info,
                                   boolean accessor, @com.legend.base.Nullable String frame,
@@ -44,7 +45,7 @@ public record TypedTableReference(String store, String table, ExprType info,
                                   java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes,
                                   boolean quotedTable, boolean quotedSchema, List<String> key,
                                   String connectedStore, @com.legend.base.Nullable String historyOf,
-                                  @com.legend.base.Nullable Incoming incoming)
+                                  @com.legend.base.Nullable Incoming incoming, boolean dated)
         implements TypedSpec {
     /** How a read of the batches a materialized view has not read yet shows their rows: as they were appended, with the
      *  batch each came in and its time after the dataset's own columns; or as a plain read of the dataset shows rows. */
@@ -72,7 +73,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, null, null);
+                connectedStore, null, null, false);
     }
 
     public TypedTableReference(String store, String table, ExprType info, boolean accessor,
@@ -80,7 +81,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore, @com.legend.base.Nullable String historyOf) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, historyOf, null);
+                connectedStore, historyOf, null, false);
     }
 
     /** {@code key}: the table's declared primary key, its columns in declaration order (none: no key declared) -- a
@@ -109,26 +110,26 @@ public record TypedTableReference(String store, String table, ExprType info,
 
     public TypedTableReference withFrame(String frame) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, dated);
     }
 
     /** The same table, its rows read on {@code other}'s connection. */
     public TypedTableReference onConnectionOf(String other) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, other, historyOf, incoming);
+                quotedTable, quotedSchema, key, other, historyOf, incoming, dated);
     }
 
     /** The same read of a table kept with no key: no two of its rows are known to differ by one. */
     public TypedTableReference withoutKey() {
         return key.isEmpty() ? this : new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call,
-                storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf, incoming);
+                storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf, incoming, dated);
     }
 
     /** The same read, each column in the type {@code held} says its table holds it in: a table the model keeps none
      *  for, made by a plan that says its columns. */
     public TypedTableReference heldAs(java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> held) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, held, quotedTable,
-                quotedSchema, key, connectedStore, historyOf, incoming);
+                quotedSchema, key, connectedStore, historyOf, incoming, dated);
     }
 
     /** This read, with the row {@code info} says, as one of the rows of the batches of its dataset that a
@@ -136,14 +137,21 @@ public record TypedTableReference(String store, String table, ExprType info,
      *  other plan reads one. */
     public TypedTableReference readingIncoming(ExprType info, Incoming shown) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, shown);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, shown, dated);
     }
 
     /** This read as one of the history of {@code dataset}'s table ({@link #historyOf}). */
     public TypedTableReference readingHistoryOf(String dataset) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, dataset, incoming);
+                quotedTable, quotedSchema, key, connectedStore, dataset, incoming, dated);
     }
+
+    /** This read, one of a dataset's history, as made at a date a class is asked with ({@link #dated}). */
+    public TypedTableReference atADate() {
+        return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, true);
+    }
+
     /** {@code accessor}: the {@code #>{db.TABLE}#} relation-accessor
      * spelling (engine: columns typed as precisePrimitives from the
      * DDL) versus {@code tableReference(db, schema, table)} (the Table
@@ -162,7 +170,7 @@ public record TypedTableReference(String store, String table, ExprType info,
                 + storedTypes + ", quotedTable=" + quotedTable + ", quotedSchema=" + quotedSchema + ", key=" + key
                 + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore)
                 + (historyOf == null ? "" : ", historyOf=" + historyOf)
-                + (incoming == null ? "" : ", incoming=" + incoming) + "]";
+                + (incoming == null ? "" : ", incoming=" + incoming) + (dated ? ", dated" : "") + "]";
     }
 
     @Override
@@ -178,6 +186,6 @@ public record TypedTableReference(String store, String table, ExprType info,
     @Override
     public TypedSpec withInfo(ExprType info) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, dated);
     }
 }

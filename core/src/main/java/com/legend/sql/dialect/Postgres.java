@@ -236,6 +236,11 @@ public class Postgres extends AnsiSqlRenderer {
         return List.of("SET DateStyle='ISO'", "SET extra_float_digits=3");
     }
 
+    @Override
+    public RenderedStatement renderNamed(com.legend.sql.SqlQuery query) {
+        return named(query, new NumberedValues());
+    }
+
     /** Postgres DDL is transactional: an effect segment is one transaction, so a
      * failing statement applies nothing (DuckDB's form). */
     @Override
@@ -1026,6 +1031,7 @@ public class Postgres extends AnsiSqlRenderer {
 
             // ---- temporal
             case NOW -> writer.append("(now() AT TIME ZONE 'UTC')");
+            case CLOCK -> writer.append("(clock_timestamp() AT TIME ZONE 'UTC')");
             case STRFTIME -> strftime(writer, c);
             case DAYNAME -> writer.append("to_char(").piece(naive(a.get(0))).append(", 'FMDay')");
             case MONTHNAME -> writer.append("to_char(").piece(naive(a.get(0))).append(", 'FMMonth')");

@@ -125,6 +125,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** What a Parquet file's text in a column of documents is refused for not being. */
     static final String DOCUMENT = "a JSON document";
 
+    /** Whether a class over what is landed here is asked as known on a date: not where nothing of it is tried. */
+    public boolean readsAtADate() {
+        return true;
+    }
+
     /** Why no Parquet file lands on the database, as the end of a sentence that says an ingest's files are such; or null
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();
@@ -138,6 +143,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** Whether a file that was sent there for one load is taken away by that load's own text as it ends: on none until its
      *  landing says that it is, so such a file is refused by name there. */
     public boolean takesAway() {
+        return false;
+    }
+
+    /** Whether a dataset whose rows say the dates they hold for lands on the database. */
+    public boolean keepsBusinessDates() {
         return false;
     }
 
@@ -197,8 +207,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
-     *  {@code never}. */
-    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
+     *  {@code never}. {@code until}: where one says the day it holds up to, a key's current rows are one for each of its
+     *  periods, and a batch looks for those that end after a day; or null. */
+    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never, SqlDdl.@Nullable Column until) {
         public OpenRows {
             key = List.copyOf(key);
         }

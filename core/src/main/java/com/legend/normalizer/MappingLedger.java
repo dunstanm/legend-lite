@@ -119,7 +119,7 @@ final class MappingLedger {
                 out.add(cm.className());
             }
         }
-        return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out));
+        return java.util.Collections.unmodifiableSet(out);
     }
 
     /** The compiled mapping's facts: what this synthesis recorded, plus

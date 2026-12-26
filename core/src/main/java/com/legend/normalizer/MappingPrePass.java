@@ -167,7 +167,7 @@ final class MappingPrePass {
         // set-ids resolve within this mapping AND its includes (transitive,
         // own definitions win) — extends [set] across an include is the
         // union::extend corpus family's normal shape
-        Map<String, ClassMapping> bySetId = new HashMap<>(r.visibleSets());
+        Map<String, ClassMapping> bySetId = r.visibleSets();
         List<ClassMapping> rewritten = new ArrayList<>(md.classMappings().size());
         for (ClassMapping cm : md.classMappings()) {
             if (cm.extendsSetId() == null) {

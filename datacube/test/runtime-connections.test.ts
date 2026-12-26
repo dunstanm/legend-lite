@@ -28,7 +28,7 @@ const runtime = (name: string, bindings: readonly (readonly [string, string])[])
 });
 
 const noWarehouse = { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } };
-const road = (o: Partial<Roads>): Roads => ({ legendLite: '', warehouse: '', by: {}, ...o });
+const road = (o: Partial<Roads>): Roads => ({ legendLite: '', warehouse: '', by: {}, signIn: {}, ...o });
 
 const elements = [
   connection('Duck', relational('DuckDB', { _type: 'duckDB' })),
@@ -138,7 +138,7 @@ describe('what a deployment runs on', () => {
     assert.equal((await at.read(model)).rows('model', 'p::Kept')?.engine, kept.engine);
     assert.notEqual(engines.rows('model', 'p::Other')?.engine, kept.engine);
     assert.throws(() => engines.rows('model', 'p::OnServer'),
-      /^Error: the deployment p::OnServer has no live tables to read, and its history is on BigQuery: a page reads one on DuckDB or Postgres$/);
+      /^Error: the deployment p::OnServer has no live tables to read, and its history is on BigQuery: a page reads one on DuckDB or Postgres or Snowflake$/);
   });
 
   it("in the tab, the source that loads it; one nothing loads is refused, never read as the project's own rows", async () => {
@@ -173,14 +173,22 @@ describe('the road to a database outside the page', () => {
     assert.match(why({ legendLite: lite, by: { Postgres: 'Server' } }), /roads say 'Server', and it goes by 'server' or by 'warehouse'$/);
   });
 
+  it('goes straight to Snowflake, whatever servers the page names; by lite\'s server it is refused with why', () => {
+    const to = (o: Partial<Roads>) => roadTo('Snowflake', road(o));
+    for (const o of [{}, { legendLite: lite, warehouse }, { by: { Snowflake: 'direct' } }]) assert.deepEqual(to(o), { by: 'direct' });
+    assert.match(to({ legendLite: lite, by: { Snowflake: 'server' } }).why ?? '', /^Snowflake is not reached from this page: config\.json's roads say 'server', and lite's server reads no project's tables there yet/);
+    assert.match(to({ by: { Snowflake: 'warehouse' } }).why ?? '', /roads say 'warehouse', and it goes by 'direct' or by 'server'$/);
+  });
+
   const model = [connection('Server', relational('Postgres', { _type: 'static' })), connection('Duck', relational('DuckDB', { _type: 'duckDB' })),
     deployment('OnServer', undefined, 'p::Server'), deployment('Kept', undefined, 'p::Duck'), runtime('Asks', [['s::DB', 'p::Server']]),
-    runtime('Here', [['s::DB', 'p::Duck']]), runtime('Both', [['s::DB', 'p::Server'], ['s::Other', 'p::Duck']])];
+    runtime('Here', [['s::DB', 'p::Duck']]), runtime('Both', [['s::DB', 'p::Server'], ['s::Other', 'p::Duck']]),
+    connection('Cloud', relational('Snowflake', { _type: 'snowflake' })), deployment('OnCloud', undefined, 'p::Cloud')];
 
   it('is said where a person chooses, or why there is none', () => {
     const runs = whereRuns(model, road({ legendLite: lite }));
-    assert.deepEqual(['p::OnServer', 'p::Kept', 'p::Asks', 'p::Here'].map(runs),
-      [{ on: "Postgres, through lite's server" }, { on: 'DuckDB' }, { on: "Postgres, through lite's server" }, {}]);
+    assert.deepEqual(['p::OnServer', 'p::Kept', 'p::Asks', 'p::Here', 'p::OnCloud'].map(runs),
+      [{ on: "Postgres, through lite's server" }, { on: 'DuckDB' }, { on: "Postgres, through lite's server" }, {}, { on: 'Snowflake, straight from this page' }]);
     assert.match(whereRuns(model, road({}))('p::OnServer').why ?? '', /^Postgres is not reached from this page/);
   });
 

@@ -80,7 +80,11 @@ class SqlFnSortedTest {
             // by the lowering's named rules for the plain parses (NamedRules, which a door's table names) -- product
             // code alone writes them: PRODUCT, by the user's standing rule of 2026-11-23 (dated here and reported)
             "CAST_FLOAT", "CAST_INT",
-            "CBRT", "CEILING", "CELL_TEXT", "CHR", "COALESCE", "CONCAT", "CONCAT_JOIN",
+            "CBRT", "CEILING", "CELL_TEXT", "CHR",
+            // CLOCK (2026-12-26, bitemporal milestoning's step 1, docs/designs/2026-12-26-bitemporal-milestoning.md): when a
+            // batch is recorded, written by planner.HistoryPlanner -- product code alone writes it: PRODUCT, by the
+            // user's standing rule of 2026-11-23 (dated here and reported)
+            "CLOCK", "COALESCE", "CONCAT", "CONCAT_JOIN",
             "CONCAT_WS", "COS", "COSH", "COT", "CURRENT_USER_FN", "DATETIME_CANON_TEXT", "DATETIME_TO_TEXT",
             "DATE_AT_TIME", "DATE_DIFF", "DATE_TRUNC", "DATE_TRUNC_DAY", "DAYNAME", "DECIMAL_TO_TEXT",
             "DECODE_BASE64", "DEGREES", "DIVIDE", "ENCODE_BASE64", "ENDS_WITH", "EPOCH_MS", "EPOCH_NS",
@@ -244,6 +248,9 @@ class SqlFnSortedTest {
                     "com.legend.lowering.PureTexts",   // 2026-12-03, L4 (census C08): legend-pure's texts as the core's functions, moved from the edge's EdgePureOnlyTexts as they stood
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move
                     "com.legend.lowering.Equalities",   // 2026-11-27, step 6: see COALESCE above
+                    // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, step 2): a key's columns as the one
+                    // text whose digest batch_dates keeps, compared with itself alone
+                    "com.legend.planner.Timeline",
                     // 2026-12-24, phase 6's step 4 (docs/designs/2026-12-24-materialized-views-and-availability.md, step
                     // 2): a refresh's answer says the batch each view read of each ingest as one text, "md::Ticks 3",
                     // the names lite's own and each batch a number its record holds, joined by the database
@@ -288,6 +295,9 @@ class SqlFnSortedTest {
             // IS_NULL: + lowering.AsWritten (2026-11-28, step 6B's slice 7, as EQUAL above): a door's equality against
             // the written [] is the other side's absence, a line that stood in the shared equality rule
             Map.entry("IS_NULL", Set.of(
+                    // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, step 2): a day of a file that no kept
+                    // period holds, a join's missing side
+                    "com.legend.planner.Timeline",
                     // 2026-12-25, the same page's step 4: an ingest's barrier -- a feed that has landed no batch, or that no refresh has read
                     "com.legend.planner.IngestBarrier",
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move

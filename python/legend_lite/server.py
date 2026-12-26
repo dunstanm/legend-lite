@@ -110,10 +110,13 @@ class LiteServer:
     def __repr__(self) -> str:
         return f"LiteServer({self.address!r})"
 
-    def rows_of(self, model: str, query: str | Tree, runtime: str) -> list[dict[str, Any]]:
+    def rows_of(
+        self, model: str, query: str | Tree, runtime: str, params: Mapping[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
         """``run_query``'s rows (queries.py), run there."""
         tree = self._asked("query/parse", {"text": query}, signed=False)["query"] if isinstance(query, str) else query
-        answer = self._asked("query/run", {"model": model, "query": tree, "runtime": runtime, "format": "json"})
+        asked = {"model": model, "query": tree, "runtime": runtime, "format": "json"}
+        answer = self._asked("query/run", asked | ({"params": params} if params else {}))
         columns = [(c["name"], _reader(c["type"])) for c in answer["columns"]]
         return [
             {name: None if cell is None else read(cell) for (name, read), cell in zip(columns, row, strict=True)}

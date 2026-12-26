@@ -98,6 +98,12 @@ public enum RaiseKind {
     FILE_DOCUMENT_NOT_KEPT,
     /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
+    /** A delivered file that gives both dates of its rows, one of whose ends no later than it starts. Operands: the file,
+     *  the key's columns. */
+    FILE_PERIOD_BACKWARDS,
+    /** A delivered file that gives both dates of its rows, after which two of one key would hold on one day. Operands: the
+     *  file, the key's columns. */
+    FILE_PERIODS_OVERLAP,
     /** A delivery's file named by its address, and none there. Operand: the address. */
     FILE_NOT_THERE,
     /** A delivery's file named by its address, whose bytes there changed while it was read. Operand: the address. */
@@ -107,6 +113,9 @@ public enum RaiseKind {
     /** A table a load lands in that holds another ingest's rows, or rows of no batch it knows of. Operands: the table, and
      *  for the second where its batches are recorded. */
     TABLE_OF_ANOTHER_INGEST,
+    /** A load or a refresh of a table whose periods were landed from files that say their dates another way. Operand: the
+     *  table. */
+    PERIODS_LANDED_OTHERWISE,
     /** A load whose request has landed with other files. Operand: the request's id. */
     REQUEST_LANDED_OTHERWISE,
     /** A load whose request has landed with other batch attributes, or none, or some where it has none. Operand: the

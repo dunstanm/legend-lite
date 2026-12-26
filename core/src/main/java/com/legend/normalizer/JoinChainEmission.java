@@ -24,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 /**
  * Join-chain hop emission (Pass 1 structural, Pass 2 nested JoinNav): slot minting, path dedup, chain walking. Split from MappingNormalizer (the Doors split).
@@ -89,42 +90,35 @@ final class JoinChainEmission {
             }
         }
         int lastIdx = carried - 1;
-        List<String> prefixPath = new ArrayList<>();
+        List<String> prefixPath = pipeline == null ? List.of() : new ArrayList<>();
         String prevAlias = null;
         String prevTable = mainTable;
         boolean held = fromTable && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
-            if (i == chain.hops().size()) {
+            if (i == chain.joins().size()) {
                 if (chain.refusal() != null) {
                     throw chain.refusal();
                 }
                 return;     // no database to look in: the set has no main table, a gap the pipeline meets first
             }
-            ResolvedSet.Hop found = chain.hops().get(i);
-            JoinChainElement hop = found.written();
-            String hopDb = found.db();
-            DatabaseDefinition.JoinDefinition jd = found.join();
+            JoinChainElement hop = hops.get(i);
+            String hopDb = chain.db(i);
+            DatabaseDefinition.JoinDefinition jd = chain.joins().get(i);
             Pipeline building = i < carried ? pipeline : null;
             if (held) {
                 String reached = Objects.requireNonNull(prevTable, "a held chain has reached a table");
-                if (model.findView(hopDb, reached).isPresent() || namesAView(jd.operation(), hopDb, model)) {
-                    held = false;       // the view resolution lands this hop
-                } else {
-                    try {
-                        Set<String> read = new LinkedHashSet<>();
-                        RelOpTranslator.collectTablesIn(jd.operation(), read);
-                        if (!read.contains(reached)) {
-                            throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(),
-                                    reached, propName, Objects.requireNonNull(md, "a held chain is a mapping's")
-                                            .qualifiedName()));
-                        }
-                        if (building == null) {
-                            prevTable = MappingNormalizer.determineTargetTable(jd.operation(), reached,
-                                    hop.joinName(), propName == null ? "<nested>" : propName, i + 1,
-                                    ViewRelation.owner(md, hopDb));
-                        }
-                    } catch (NotImplementedException gap) {
-                        held = false;   // a join navigation in the condition, a join over several tables
+                Reads reads = model.findView(hopDb, reached).isPresent() ? null
+                        : reads(jd.operation(), hopDb, reached, model);
+                if (reads == null) {
+                    held = false;       // the pipeline resolves the view, or the join the condition navigates
+                } else if (!reads.here()) {
+                    throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
+                            propName, Objects.requireNonNull(md, "a held chain is a mapping's").qualifiedName()));
+                } else if (building == null && !reads.target()) {
+                    if (reads.other() == null || reads.several()) {
+                        held = false;   // a gap of lite's: the join reads its one table alone, or several others
+                    } else {
+                        prevTable = reads.other();
                     }
                 }
             }
@@ -142,8 +136,6 @@ final class JoinChainEmission {
             // it starts from. Class-instance hops dedup on the property name, since
             // their slot is the property, not a flattened chain.
             Pipeline.Step step = emitNavigate ? null : new Pipeline.Step(prevAlias, jd);
-            Pipeline.Written upToHere = emitNavigate ? null
-                    : new Pipeline.Written(chain.db(), List.copyOf(hops.subList(0, i + 1)));
             String navAlias = emitNavigate
                     ? mintNavSlotAlias(p, model, setDb, setTable, Objects
                             .requireNonNull(propName, "nav hop needs propName")) : null;
@@ -166,7 +158,6 @@ final class JoinChainEmission {
             } else {
                 String existing = p.slotOfStep.get(step);
                 if (existing != null) {
-                    p.slotOfChain.put(upToHere, existing);
                     prevTable = p.aliasToTargetTable.get(existing);
                     prevAlias = existing;
                     continue;
@@ -262,7 +253,6 @@ final class JoinChainEmission {
                     column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
             if (!emitNavigate) {
                 p.slotOfStep.put(step, slotAlias);
-                p.slotOfChain.put(upToHere, slotAlias);
                 p.joined.put(slotAlias, joined);
             }
             prevTable = targetTable;
@@ -270,21 +260,51 @@ final class JoinChainEmission {
         }
     }
 
-    /** Whether a column reference of {@code condition} names a view, by any spelling the hop's view resolution
-     *  looks it up by. */
-    private static boolean namesAView(RelationalOperation condition, String hopDb, ModelBuilder model) {
+    /**
+     * What a hop's join condition reads, seen from the table its chain has reached. {@code here}: whether it reads
+     * that table; {@code other}: another it reads, null for none; {@code several}: whether it reads more than that
+     * one; {@code target}: whether it has a {@code {target}}, which stands for the table reached.
+     */
+    private record Reads(boolean here, @com.legend.base.Nullable String other, boolean several, boolean target) {
+    }
+
+    /** What the {@code condition} of a join of {@code joinDb} reads, in one pass; null where it reads a view or
+     *  navigates a join. */
+    private static @com.legend.base.Nullable Reads reads(RelationalOperation condition, String joinDb, String reached,
+            ModelBuilder model) {
+        boolean here = false;
+        String other = null;
+        boolean several = false;
+        boolean target = false;
         for (RelationalOperation o : condition.descendants()) {
-            if (o instanceof RelationalOperation.ColumnRef cr) {
-                String db = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : hopDb;
-                String canonical = MappingNormalizer.canonicalTable(cr.table());
-                if (model.findView(db, cr.table()).isPresent() || model.findView(db, canonical).isPresent()
-                        || model.findView(hopDb, cr.table()).isPresent()
-                        || model.findView(hopDb, canonical).isPresent()) {
-                    return true;
+            if (o instanceof RelationalOperation.JoinNavigation
+                    || o instanceof RelationalOperation.ColumnRef view && readsAView(view, joinDb, model)) {
+                return null;
+            }
+            if (o instanceof RelationalOperation.TargetColumnRef) {
+                target = true;
+            } else if (o instanceof RelationalOperation.ColumnRef cr) {
+                if (cr.table().equals(reached)) {
+                    here = true;
+                } else if (other == null) {
+                    other = cr.table();
+                } else if (!other.equals(cr.table())) {
+                    several = true;
                 }
             }
         }
-        return false;
+        return new Reads(here, other, several, target);
+    }
+
+    private static boolean readsAView(RelationalOperation.ColumnRef cr, String joinDb, ModelBuilder model) {
+        String db = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : joinDb;
+        return isView(db, cr.table(), model) || !db.equals(joinDb) && isView(joinDb, cr.table(), model);
+    }
+
+    private static boolean isView(String db, String table, ModelBuilder model) {
+        String canonical = MappingNormalizer.canonicalTable(table);
+        return model.findView(db, table).isPresent()
+                || !canonical.equals(table) && model.findView(db, canonical).isPresent();
     }
 
     /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to
@@ -495,9 +515,9 @@ final class JoinChainEmission {
                 throw new NotImplementedException("route '" + propName + "[" + route.setId()
                         + "]' pushes a chain into a ~func member; mapping=" + md.qualifiedName());
             }
-            ResolvedSet.Hop hop = chain.hop(inArm ? 0 : last);
-            String db = hop.db();
-            RelationalOperation on = hop.join().operation();
+            int at = inArm ? 0 : last;
+            RelationalOperation on = chain.join(at).operation();
+            String db = chain.db(at);
             if (inArm || prevAlias == null) {
                 collectColumnsOf(mainTable, on, p.joinKeys);   // each route starts from the set's table
             }
@@ -529,7 +549,7 @@ final class JoinChainEmission {
                 String tgt = tables.size() == 1 && model.findView(db, tables.iterator().next()).isPresent()
                         ? tables.iterator().next()
                         : MappingNormalizer.determineTargetTable(on, rPrev,
-                                hop.written().joinName(), propName, last + 1, md.qualifiedName());
+                                chain.written().get(at).joinName(), propName, last + 1, md.qualifiedName());
                 rows = rfMember != null
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
@@ -640,16 +660,30 @@ final class JoinChainEmission {
 
     /**
      * Recover the pipeline slot name a physical chain, written from the
-     * database {@code db}, was emitted under.
+     * database {@code db}, was emitted under: hop by hop, through the joins
+     * it takes, so that one chain has one slot however it is spelled (a view
+     * leaves its own database out of its expressions, a line names it).
      * A miss is LOUD: emitted chains are always registered, so a miss
      * means some translated expression navigates a join that was never
      * hoisted — the old flattened-name fallback let the terminal read
      * silently bind through ANOTHER chain's slot (audit 18 finding 2).
      */
     static String slotFor(Pipeline p, @com.legend.base.Nullable String db, List<JoinChainElement> hops) {
-        String slot = p.slotOfChain.get(new Pipeline.Written(db, hops));
-        if (slot == null) {
-            throw new NotImplementedException("join chain " + hops.stream().map(JoinChainElement::joinName).toList()
+        return slotFor(p, ResolvedSet.chain(hops, db, null, p.mainDb, p.model, null));
+    }
+
+    /** {@link #slotFor(Pipeline, String, List)} of a chain that is resolved. */
+    static String slotFor(Pipeline p, ResolvedSet.Chain chain) {
+        String slot = null;
+        for (DatabaseDefinition.JoinDefinition join : chain.joins()) {
+            slot = p.slotOfStep.get(new Pipeline.Step(slot, join));
+            if (slot == null) {
+                break;
+            }
+        }
+        if (slot == null || chain.joins().size() < chain.written().size()) {
+            throw new NotImplementedException("join chain " + chain.written().stream()
+                    .map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"
                     + " navigates a join that was not hoisted as a slot");
         }
@@ -850,7 +884,8 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names()),
+        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names(),
+                        mainDb, model),
                 jm,
                 nullSafe(fd.condition(), dbFqn, model), mainDb, mainTable, model, md);
     }

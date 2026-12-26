@@ -5,6 +5,7 @@ import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
@@ -102,14 +103,14 @@ final class ViewRelation {
                     + " neither declares nor includes, is not supported yet");
         }
         if (through != null && throughCondition != null && through.inner()) {
-            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, views.names(db)), through,
+            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, db, model), through,
                     throughCondition, db, phys, model, md);
         }
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves
         // them through the pipeline view (V1c).
-        Pipeline vp = Pipeline.forView(source, views, views.names(db));
+        Pipeline vp = Pipeline.forView(source, views, db, model);
         for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc0
                 : view.columnMappings()) {
             List<JoinChainEmission.JoinNavSpec> navs0 = new ArrayList<>();
@@ -285,7 +286,9 @@ final class ViewRelation {
      * join condition written against a VIEW of {@code db}) substituted by
      * the view column's underlying expression, recursively (a view on a
      * view): the flattened set reads the base tables, so its filter must
-     * too. Non-view references pass through. */
+     * too. Non-view references pass through. A column that is no one row's
+     * ({@link #noRowsOwn}) is refused, as a join over such a view is
+     * ({@link MappingNormalizer#resolveViewRefsInJoin}). */
     static RelationalOperation inlineViewRefs(RelationalOperation op, String db,
             ModelBuilder model) {
         if (op instanceof RelationalOperation.ColumnRef cr) {
@@ -293,6 +296,12 @@ final class ViewRelation {
             if (view != null) {
                 for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
                     if (vc.name().equals(cr.column())) {
+                        String why = noRowsOwn(view, vc.expression());
+                        if (why != null) {
+                            throw new NotImplementedException(CatalogFeature.FILTER, "a ~filter of a table's set that"
+                                    + " reads column '" + cr.column() + "' of view '" + cr.table() + "', which " + why
+                                    + ", is not supported yet");
+                        }
                         return inlineViewRefs(vc.expression(), db, model);
                     }
                 }
@@ -300,6 +309,38 @@ final class ViewRelation {
             return op;
         }
         return op.mapChildren(x -> inlineViewRefs(x, db, model));
+    }
+
+    /** Why a view's {@code column} is not a value each row of the base table has of its own: the view leaves rows out,
+     *  or makes one row of several; null where it is. */
+    private static @com.legend.base.Nullable String noRowsOwn(DatabaseDefinition.ViewDefinition view,
+            RelationalOperation column) {
+        if (view.filter() != null) {
+            return "has a ~filter of its own";
+        }
+        if (GroupBySynthesis.aggregates(column)) {
+            return "aggregates it";
+        }
+        return view.groupByColumns().isEmpty() || ofTheKeys(column, view.groupByColumns()) ? null
+                : "groups by other columns";
+    }
+
+    /** Whether {@code op} is one of a group's keys or worked out from them: every row of the group has it. */
+    private static boolean ofTheKeys(RelationalOperation op, List<RelationalOperation> keys) {
+        for (RelationalOperation key : keys) {
+            if (GroupBySynthesis.groupByOpsMatch(op, key)) {
+                return true;
+            }
+        }
+        if (op instanceof RelationalOperation.ColumnRef || op instanceof RelationalOperation.JoinNavigation) {
+            return false;
+        }
+        for (RelationalOperation part : op.children()) {
+            if (!ofTheKeys(part, keys)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -144,6 +144,11 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     private static final Pattern ITS_OWN_WORDS = Pattern.compile("'[^']*'|\"([^\"]*)\"|\\bVARCHAR\\b|information_schema\\.tables"
             + "|current_schema\\(\\)");
 
+    @Override
+    boolean datesAClass() {
+        return false;
+    }
+
     /** {@inheritDoc} A name goes between backquotes, and every change says which rows. */
     @Override
     String asked(String sql) {
