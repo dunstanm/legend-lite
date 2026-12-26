@@ -236,6 +236,13 @@ Each piece is held to one rule, told to the user before the first landed: a quer
 query over its tables, and nothing `main` answers right is lost. What a query over plain tables gets wrong too is the
 planner's: it goes on the list of `FOLLOW-UPS.md` and does not hold a piece up.)
 
+(Amended 2026-12-26: what is left, in what order and with which finish lines, is in the plan of record,
+`docs/records/parity-program-2026-12-23/MODEL-TO-MODEL-PLAN.md`. The user: "Let's write this down as the formal execution
+plan". The steps above are renumbered there: what this page calls step 3 and step 4 are its steps 2 to 7. The question of a
+dated class made from one that keeps no dates is answered: Pure gives the object, at any date, as legend-engine does over
+JSON. A property with no line, "empty" in this page's table, is to take the source's property of the same name where it can
+hold it, as Pure and legend-engine do: the plan's step 2, once the user has said yes to the plan.)
+
 ## For your decision
 
 1. **Sign the design and its build order.**

@@ -3,19 +3,21 @@
 Written when step 2's first piece landed (#665), kept as each later piece lands. The user, 2026-12-26: "Let's do nested json but let's not lose all the
 planner fixes as follow-up / Let's also not lose pure m2m and typed m2m/graph fetch as later follow-ups too".
 
-An item leaves this page in the pull request that settles it.
+An item leaves this page in the pull request that settles it. **The order, and what each step has to reach:
+`MODEL-TO-MODEL-PLAN.md`**, the plan of record; the steps named here are its steps.
 
 ## The order
 
 | | What | Its page |
 |---|---|---|
-| Next: step 2, third piece | classes put together from two sources, and an association between two mapped classes | `docs/designs/2026-12-24-model-to-model-whole.md` |
-| Step 3 | a source that is JSON, nested or not; a dated class made of one that keeps no dates | the same |
-| Step 4 | the rest, one at a time: **section 1 first**, then checked fetches, merges and explosions, JSON in a table's column, computed properties in a table's mapping | the same |
-| Then | computed properties of an object that is not there | section 3; needs a design page |
+| Step 1 | classes put together from two sources, and an association between two mapped classes (#696) | `MODEL-TO-MODEL-PLAN.md` |
+| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | the same |
+| Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
+| Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
+| Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
 | Then | what only Pure has of model to model; typed objects in place of JSON text | sections 4 and 5 |
 
-## 1. The planner, after a step (step 4, first)
+## 1. The planner, after a step (step 7, first)
 
 `F.all().people->…` asks of other objects than it starts from. After such a step the planner has faults, and they are
 `main`'s: a query over plain tables shows each. In these rows firm 1 has Ann (1) and Bob (2), Ann the pets rex and tom
@@ -83,6 +85,12 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
 where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
 
+**A filter the query or a mapping's line writes, under `!`, `!=` or `||`.** `$x.pets->filter(t|$t.age > 3).pn != 'rex'`
+leaves out a person none of whose pets the filter keeps; Pure and legend-engine keep them. Over plain tables too, where one old
+test expects the wrong answer (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). The fix is built
+in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`); the plan takes it out of
+#696 and puts it in step 7.
+
 **Refused, or an internal error.** Asked again the same day:
 
 - An internal error: `$x.friends->filter(c|$c.boss.boss.firm.nm == 'one').staff->size()`; `$x.tags->tail()->count()`, and
@@ -109,7 +117,7 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   second in words that name no feature.
 - Refused, over the class of the tables too: a fetch of what a step leads to whose tree goes on through a join
   (`S.all().ws->graphFetch(#{W{lab,zs{zz}}}#)`), so a line of two steps (`ws: $src.next.ws`) whose objects are fetched with such a list.
-- Refused, and step 4's, with the checked fetches: a checked fetch of the object itself (`view: $src`), or of an embedded one, whose
+- Refused, and step 3's, with the checked fetches: a checked fetch of the object itself (`view: $src`), or of an embedded one, whose
   class has constraints, and of a list of one (`views: $src`) with constraints below it. legend-engine reports them, the path of a list's with
   its index, 0. The place is `GraphEmission.ofTheRow`; `CheckedDefectsToLists.prefixed` writes no index but a path's last.
 - A computed property of a class over tables that gives a list (`$this.tags->map(…)`): refused; with `first()`, `sort()` or
@@ -212,7 +220,7 @@ What Pure's mapping language has and legend-engine keeps only in part. A trial o
 | Subtypes (`instanceOf`, a cast, `match`) | 12 | `typeName()`; a `match` that gives a list |
 | JSON held in a table's column | 41 of 156 (32 before) | a table with no single key; a column reached through a join; `extractFromSemiStructured` |
 
-Step 4 takes what legend-engine has of these. What only Pure has comes after it: the same over tables, and whatever else
+Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, and whatever else
 legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still to be read through for it.
 
 ## 5. Typed objects in place of JSON text
@@ -240,5 +248,6 @@ json strings from m2m and graph fetch - I'm not 100% sure it's possible or even 
 
 - #603, chains of joins between sets: green and reviewed, a draft. Six answers move, each `main`'s and legend-engine's.
 - `claude/parity-union-direct-join` (`679460f73f`) and `claude/parity-gathered-lists`: no pull request.
-- #604, the first whole draft of model to model: steps 2 to 4 take parts from it. Not to be merged.
-- #495, #545, #586; and #486, #521, #565, #567, whose place JSON in a table's column takes (step 4).
+- #604, the first whole draft of model to model: its parts are taken by the steps. Not to be merged.
+- #495, #545, #586; and #486, #521, #565, #567, whose place JSON in a table's column takes: under a class mapped in Pure in
+  step 2, under a table's mapping in a project of its own after the plan.

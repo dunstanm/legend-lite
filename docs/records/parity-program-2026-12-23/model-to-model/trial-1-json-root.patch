@@ -1,0 +1,233 @@
+From a75acab08830c91c61883cfccce7830f058745ca Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Sat, 26 Dec 2026 22:59:59 +0000
+Subject: [PATCH 1/2] trial: the root over JSON (scratch, never pushed)
+
+---
+ .../com/legend/resolver/ClassSources.java     | 16 +++++++--
+ .../com/legend/resolver/QuestionPlanner.java  | 16 ++++++++-
+ .../com/legend/resolver/SourceQueries.java    | 33 ++++++++++++-------
+ .../com/legend/resolver/StoreResolver.java    |  9 ++---
+ 4 files changed, 55 insertions(+), 19 deletions(-)
+
+diff --git a/core/src/main/java/com/legend/resolver/ClassSources.java b/core/src/main/java/com/legend/resolver/ClassSources.java
+index c0b382ce97..b53b4b1069 100644
+--- a/core/src/main/java/com/legend/resolver/ClassSources.java
++++ b/core/src/main/java/com/legend/resolver/ClassSources.java
+@@ -1165,10 +1165,17 @@ public final class ClassSources {
+                 .anyMatch(m -> ctx.mixedUnionMembers(m.qualifiedName(), classFqn) != null);
+     }
+ 
+-    /** The context the class {@code set} maps from is read in; null where a JSON connection gives it. */
+-    StoreResolver.@com.legend.base.Nullable Context contextOf(PureSet set, StoreResolver.Context context) {
++    /** The rows of the class {@code set} maps from where a JSON connection gives them; null where a mapping does. */
++    @com.legend.base.Nullable ClassSource jsonSource(PureSet set, StoreResolver.Context context) {
++        String from = set.from().fqn();
++        String url = jsonConnection(from, context);
++        return url == null ? null : JsonSourceFrame.frame(ctx, set.mappingFqn(), from, url, context);
++    }
++
++    /** The context the class {@code set} maps from is read in: the query's own where a JSON connection gives it. */
++    StoreResolver.Context contextOf(PureSet set, StoreResolver.Context context) {
+         if (jsonConnection(set.from().fqn(), context) != null) {
+-            return null;
++            return context;
+         }
+         boolean itself = set.from().equals(set.ctor().info().type());
+         if (context.explicitMapping() == null && !itself && chainOf(context).isEmpty()) {
+@@ -1199,6 +1206,9 @@ public final class ClassSources {
+                         instanceof com.legend.compiler.element.Property.Stored)) {
+             return false;
+         }
++        if (jsonConnection(classFqn, context) != null) {
++            return false;   // a record's key that is not there is no value
++        }
+         List<String> mappings = new ArrayList<>(chainOf(context));
+         mappings.add(set.mappingFqn());
+         if (context.explicitMapping() != null) {
+diff --git a/core/src/main/java/com/legend/resolver/QuestionPlanner.java b/core/src/main/java/com/legend/resolver/QuestionPlanner.java
+index dabefd4eb1..14caf90ef4 100644
+--- a/core/src/main/java/com/legend/resolver/QuestionPlanner.java
++++ b/core/src/main/java/com/legend/resolver/QuestionPlanner.java
+@@ -67,6 +67,8 @@ final class QuestionPlanner {
+     private final Questions questions;
+     /** The rows each question is over, by the name its extent carries. */
+     private final Map<String, Rows> extents = new HashMap<>();
++    /** The rows a query's root is read from where a JSON text gives them, by the name they are given. */
++    private final Map<String, ClassSource> roots = new HashMap<>();
+     /** Those of a question with one answer whatever their order. */
+     private final Set<String> inAnyOrder = new LinkedHashSet<>();
+     /** The enclosing queries' rows, by the variable each is read by. */
+@@ -102,7 +104,19 @@ final class QuestionPlanner {
+         return all.setId() == null ? null : extents.get(all.setId());
+     }
+ 
+-    /** Whether {@code all} are the objects a question asks about, read by the name they are given here. */
++    /** The name a query reads {@code rows} by as its root's. */
++    String named(ClassSource rows) {
++        String id = EXTENT + fresh.getAsInt();
++        roots.put(id, rows);
++        return id;
++    }
++
++    /** The rows {@link #named} gave the name {@code all} carries; null where they are a class's own. */
++    @Nullable ClassSource root(TypedGetAll all) {
++        return all.setId() == null ? null : roots.get(all.setId());
++    }
++
++    /** Whether {@code all} are read by a name given here: a question's own objects, or a JSON text's. */
+     static boolean holds(TypedGetAll all) {
+         return all.setId() != null && all.setId().startsWith(EXTENT);
+     }
+diff --git a/core/src/main/java/com/legend/resolver/SourceQueries.java b/core/src/main/java/com/legend/resolver/SourceQueries.java
+index 6af83431c0..a084d42179 100644
+--- a/core/src/main/java/com/legend/resolver/SourceQueries.java
++++ b/core/src/main/java/com/legend/resolver/SourceQueries.java
+@@ -46,6 +46,7 @@ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+ import java.util.function.BiFunction;
++import java.util.function.Function;
+ import java.util.function.IntSupplier;
+ 
+ /** A query over a class mapped in Pure, written as the same query over the class it maps from: each read of a
+@@ -146,6 +147,8 @@ final class SourceQueries {
+     private final AssociationJoins joins;
+     private final IntSupplier fresh;
+     private final BiFunction<StoreResolver.Context, String, String> dispatch;
++    /** The name a query reads some rows by, as those of its root's class. */
++    private final Function<ClassSource, String> asRoot;
+     private final StoreResolver.Context context;
+     /** What the classes the sets map from are read in. */
+     private final StoreResolver.Context sourceContext;
+@@ -166,13 +169,15 @@ final class SourceQueries {
+ 
+     private SourceQueries(TypedSpec query, TypedGetAll root, ClassSources sources, AssociationJoins joins,
+             IntSupplier fresh,
+-            BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
++            BiFunction<StoreResolver.Context, String, String> dispatch, Function<ClassSource, String> asRoot,
++            StoreResolver.Context context,
+             StoreResolver.Context sourceContext, boolean fromPure, List<String> among) {
+         Questions.Places.variables(query, named);
+         this.among = among;
+         this.context = context;
+         this.joins = joins;
+         this.dispatch = dispatch;
++        this.asRoot = asRoot;
+         this.sources = sources;
+         this.fresh = fresh;
+         this.sourceContext = sourceContext;
+@@ -191,7 +196,7 @@ final class SourceQueries {
+      *  was. */
+     static @com.legend.base.Nullable Written of(TypedSpec n, List<String> among, ClassSources sources,
+             AssociationJoins joins, IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
+-            StoreResolver.Context context) {
++            Function<ClassSource, String> asRoot, StoreResolver.Context context) {
+         TypedGetAll root = root(n);
+         if (root == null || QuestionPlanner.holds(root)) {
+             return null;
+@@ -204,8 +209,8 @@ final class SourceQueries {
+         if (in == null) {
+             return null;
+         }
+-        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, context, in, set != null,
+-                among);
++        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, asRoot, context, in,
++                set != null, among);
+         try {
+             Val over = queries.eval(n, Env.QUERY);
+             TypedSpec step = queries.stepOf(n);
+@@ -438,7 +443,7 @@ final class SourceQueries {
+     }
+ 
+     /** What {@code value} gives of each of {@code objects}, one of them called {@code each}. */
+-    private Val each(TypedSpec objects, String each, java.util.function.Function<TypedVariable, Val> value) {
++    private Val each(TypedSpec objects, String each, Function<TypedVariable, Val> value) {
+         TypedVariable v = new TypedVariable(each, ExprType.one(objects.info().type()));
+         return over(value.apply(v), n -> {
+             TypedSpec path = Type.asClassType(n.info().type()) instanceof Type.ClassType ? walkedOn(n, each, objects) : null;
+@@ -867,14 +872,14 @@ final class SourceQueries {
+         if (!fromPure) {
+             throw new NotHere();
+         }
+-        StoreResolver.Context in = sources.contextOf(set, context);
+-        if (in == null) {
+-            throw new NotHere();
+-        }
+-        if (!in.equals(sourceContext)) {
++        if (!sources.contextOf(set, context).equals(sourceContext)) {
+             throw new Cannot("two contexts");
+         }
+         TypedSpec extent = set.extent();
++        ClassSource records = sources.jsonSource(set, context);
++        if (records != null) {
++            extent = named(extent, asRoot.apply(records));
++        }
+         boolean datedClass = datesOf(g.classFqn()) != null;
+         if (!g.milestoning().isEmpty() || g.versionSweep() || g.forEachDate()) {
+             extent = dated(extent, g);
+@@ -890,6 +895,12 @@ final class SourceQueries {
+         return g.setId() == null ? List.of() : among;
+     }
+ 
++    /** {@code extent}, a set's own, its objects read by the name {@code id}. */
++    private static TypedSpec named(TypedSpec extent, String id) {
++        return extent instanceof TypedGetAll g ? new TypedGetAll(g.classFqn(), g.milestoning(), g.versionSweep(),
++                g.forEachDate(), g.info(), id) : extent.mapChildren(k -> named(k, id));
++    }
++
+     /** {@code extent}, the source's, read by a class that keeps no dates: every version of a source that does. */
+     private TypedSpec everyVersion(TypedSpec extent) {
+         return switch (extent) {
+@@ -947,7 +958,7 @@ final class SourceQueries {
+         String named = from instanceof TypedPropertyAccess pa ? pa.property() : ((TypedMilestonedAccess) from).property();
+         // every version of an object is behind the dates its owner is
+         List<TypedSpec> in = !sweep ? dates : dates.isEmpty() && m.at() != null ? passed(set, m.at(), property) : null;
+-        java.util.function.Function<TypedSpec, Val> read = objects -> {
++        Function<TypedSpec, Val> read = objects -> {
+             ExprType info = of(objects, from.info());
+             return given(handedDown ? new TypedPropertyAccess(objects, named, info)
+                     : new TypedMilestonedAccess(objects, named, dates, sweep, info), cast, set.mappingFqn(), in);
+diff --git a/core/src/main/java/com/legend/resolver/StoreResolver.java b/core/src/main/java/com/legend/resolver/StoreResolver.java
+index 4dc6b97b74..133aba35db 100644
+--- a/core/src/main/java/com/legend/resolver/StoreResolver.java
++++ b/core/src/main/java/com/legend/resolver/StoreResolver.java
+@@ -535,7 +535,7 @@ public final class StoreResolver {
+      *  read as it is. {@code among}: the sets of the union it asks one of. */
+     private @com.legend.base.Nullable TypedSpec overSource(TypedSpec n, List<String> among, Context context) {
+         SourceQueries.Written over = SourceQueries.of(n, among, sources, assocMaterial, () -> freshVarCounter++,
+-                this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
++                this::dispatch, questions::named, RoutingContext.spineContext(n, context, this::fromContext));
+         return over == null ? null : resolveNode(over.query(), over.context());
+     }
+ 
+@@ -2938,6 +2938,7 @@ public final class StoreResolver {
+         }
+ 
+         QuestionPlanner.Rows extent = questions.extent(g);
++        ClassSource records = questions.root(g);
+         FlattenOps.sortAboveCuts(extent == null ? List.of(ops) : java.util.stream.Stream.concat(
+                 java.util.stream.Stream.of(ops), flatSegs.stream()).toList(), top, extent != null,
+                 extent == null ? FlattenOps.tellsOrder(top) : !questions.isInAnyOrder(g));
+@@ -2958,15 +2959,15 @@ public final class StoreResolver {
+         final Context fctx = chainContext;
+         // AGGREGATION-AWARE rewrite: a groupBy over an aggregation-aware root
+         // re-roots at the view whose specification covers the query
+-        String aggSet = extent != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
++        String aggSet = extent != null || records != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
+                 dispatch(fctx, g.classFqn()), g, ops, top);
+-        String mainSet = extent != null ? null
++        String mainSet = extent != null || records != null ? null
+                 : AggregationAwareRouting.mainSet(ctx, dispatch(fctx, g.classFqn()), g.classFqn());
+         if (mainSet != null) {
+             // the routing, a fact of the resolution (census C15, 2026-12-03): the view chosen, else the main set
+             routedSets.add(aggSet != null ? aggSet : mainSet);
+         }
+-        ClassSource cs = extent != null ? extent.of()
++        ClassSource cs = extent != null ? extent.of() : records != null ? records
+                 : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet != null ? aggSet : g.setId(), fctx);
+         if (extent == null && fctx.extentFrame() != null) {
+             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
+-- 
+2.43.0
+
