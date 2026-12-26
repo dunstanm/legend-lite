@@ -24,14 +24,18 @@ is a yes or no function over each feed's newest batch; an ingest's views land to
 one document of a class its ingest names, kept in the batch's record; a `refresh` by hand obeys the barrier unless it is
 forced, and a forced one is recorded) and their downsides.
 
+**Step 4 has their go,** 2026-12-26: asked whether to "merge the views that wait", built and told to them with what this
+page does not have (the row `ingest-barrier`), they answered "Yes to all, and we want to close the gaps you found too
+please" (the row says which gaps those are).
+
 ## The flow
 
 | Step | After it | Built |
 |---|---|---|
 | 1. `load` | a delivery's files are a batch of their ingest, with history | on `main` |
-| 2. `refresh` | a view's SQL runs in the database and lands as a batch, as a load does; each view's record says which batch of each source it read | now: the first version |
-| 3. The trigger | a `load` goes on to refresh every marked ingest whose views are behind, an ingest after those its views read | next, after `refresh` |
-| 4. An ingest's barrier | the views of an ingest wait, together, until a condition of its author's holds, such as "both feeds have landed the same business date" | on the user's go |
+| 2. `refresh` | a view's SQL runs in the database and lands as a batch, as a load does; each view's record says which batch of each source it read | on `main` |
+| 3. The trigger | a `load` goes on to refresh every marked ingest whose views are behind, an ingest after those its views read | on `main` |
+| 4. An ingest's barrier | the views of an ingest wait, together, until a condition of its author's holds, such as "both feeds have landed the same business date" | on the user's go, given 2026-12-26 |
 | 5. Watermarks | readers get one complete picture of several datasets and views, the same whenever it is read, and a rule keeps a bad batch from them without stopping a load | on the user's go |
 
 Nothing runs in the background: `load`, `refresh`, `check` and `publish` are commands that a person or a scheduler of
@@ -247,7 +251,7 @@ done in browser duckdb - like hold history and milestone and incremental matview
   `Ingest {lake::landing.keepAtLeast = 'UNPRICED 0%'} md::Views autoTrigger=true [ … ]`, the same tag that says how much
   of a table a full load or a refresh must leave, `'50%'` of each say (the register's `ingest-keep-at-least`).
 
-## Step 4: an ingest's barrier, a function (on the user's go)
+## Step 4: an ingest's barrier, a function
 
 With step 3 alone, a view of trades and prices is recomputed when trades land, over yesterday's prices, and again when
 prices land. The user: "barriers will need to have complex logic like wait for business date and other boolean logic".
