@@ -139,6 +139,36 @@ class DatedClassTest {
         }
     }
 
+    /** Along a link as at the class itself, {@code %latest} of a table that does not say what it writes for no end is
+     *  refused, whichever of the two dates it is and whatever the other. */
+    @Test
+    void latestOfATableThatDeclaresNoEndIsRefused() {
+        ModelContext model = Compiler.compileModel("""
+                ###Relational
+                Database t::DB ( Table OWN ( milestoning( processing(PROCESSING_IN = I, PROCESSING_OUT = O), business(BUS_FROM = F, BUS_THRU = T) )
+                  ID VARCHAR(8) PRIMARY KEY, I TIMESTAMP, O TIMESTAMP, F TIMESTAMP, T TIMESTAMP )
+                  Table TRADE ( ID VARCHAR(8) PRIMARY KEY, OWN VARCHAR(8), DAY DATE ) Join Its(TRADE.OWN = OWN.ID) )
+                ###Connection
+                RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { path: '/t.duckdb'; }; auth: Test; }
+                ###Pure
+                Class <<temporal.bitemporal>> t::Own { id: String[1]; }
+                Class t::Trade { id: String[1]; day: StrictDate[1]; }
+                Association t::Its { own: t::Own[0..1]; trades: t::Trade[*]; }
+                ###Mapping
+                Mapping t::M ( t::Own: Relational { ~mainTable [t::DB]OWN id: [t::DB]OWN.ID }
+                  t::Trade: Relational { ~mainTable [t::DB]TRADE id: [t::DB]TRADE.ID, day: [t::DB]TRADE.DAY }
+                  t::Its: Relational { AssociationMapping ( own: [t::DB]@Its, trades: [t::DB]@Its ) } )
+                ###Runtime
+                Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+                """);
+        for (String asked : new String[]{"t::Trade.all()->project(~[i: x|$x.own(%latest, $x.day).id])",
+                "t::Trade.all()->project(~[i: x|$x.own($x.day, %latest).id])", "t::Own.all(%latest, %2026-12-01)" + ID}) {
+            String said = String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(model, "|" + asked
+                    + "->from(t::M, t::RT)").plan("t::RT"), asked).getMessage());
+            assertTrue(said.contains("requires table 'OWN' to specify a milestoning 'INFINITY_DATE'"), asked + ": " + said);
+        }
+    }
+
     @Test
     void aViewIsReadAtItsOwnIngestsBatch() {
         String sql = planned("t::OfAView.all(%2026-12-01)" + ID, "t::OnDuckDb");
