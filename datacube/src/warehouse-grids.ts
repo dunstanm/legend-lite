@@ -4,7 +4,7 @@
 // reached so is first read.
 
 import { unfold } from '../../engine-client/src/legend/wasm-grammar.ts';
-import { sessionExpired, type CatalogObject, type LiveWarehouse, type WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
+import type { CatalogObject, LiveWarehouse, WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
 import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { GridRows } from './app/services.ts';
 import type { LitePlanner } from './lite-planner.ts';
@@ -18,7 +18,6 @@ import { PlanThenRun } from './runner.ts';
 export interface PageWarehouses {
   signedIn(): { readonly session: WarehouseSession; readonly objects: readonly CatalogObject[] } | undefined;
   live(session: WarehouseSession, catalog: string, databaseType: string): LiveWarehouse;
-  connect(url: string, user: string, password: string): Promise<unknown>;
 }
 
 /** A database of the warehouse opened by one person (`who`), and the session it was opened or last renewed with. */
@@ -60,8 +59,6 @@ export class WarehouseGrids {
     };
     let its: Opened | undefined;
     const said = async (e: unknown): Promise<never> => {
-      const expired = sessionExpired(e);
-      if (expired) expired.signInAgain = async (password) => { await this.#warehouse.connect(expired.baseUrl, expired.principal, password); };
       throw await neverLanded(e, this.#module, model, runtime) ?? e;
     };
     const engine = new LaterEngine('warehouse', async () => {

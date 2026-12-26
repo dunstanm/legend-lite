@@ -298,11 +298,12 @@ RelationalDatabaseConnection t::Lake { store: t::DB; type: Postgres; specificati
     const read: string[] = [];
     return { read, warehouse: {
       signedIn: () => on.session && { session: on.session, objects: [{ schema: 'public', name: 'fill', kind: 'TABLE', catalog: 'shop', databaseType: 'Postgres', columns: [] }] },
-      connect: async (url, user) => { on.session = session(user, 'again', url); on.expired = false; },
       live: (first) => {
         let its = first;
         const execute = async (): Promise<unknown> => {
-          if (on.expired) throw new SessionExpired(its.baseUrl, its.principal);
+          if (on.expired) {
+            throw Object.assign(new SessionExpired(its.baseUrl, its.principal), { signInAgain: async () => { on.session = its = session(its.principal, 'again'); on.expired = false; } });
+          }
           read.push(`${its.principal} ${its.token}`);
           return { columns: [], rowCount: 0 };
         };
