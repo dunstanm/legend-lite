@@ -940,6 +940,7 @@ public final class Boundary {
                             o.put("name", t.name());
                             o.put("accessPoint", t.accessPoint());
                             o.put("view", t.view());
+                            o.put("businessDates", t.businessDates());
                             o.put("on", t.on());
                             o.put("why", t.why());
                             return (Object) o;

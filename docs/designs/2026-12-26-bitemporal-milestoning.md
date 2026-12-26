@@ -134,6 +134,10 @@ changes: positions, ratings, limits, reference data.
   delivery it follows, whose day may be an old one put right.
 - **A view that names the start alone does not know that a key ended.** Over a dataset where one is deleted, it goes on
   showing it: nothing in its rows says that it ended. Over a dataset with ends, name both dates. (Amended 2026-12-26.)
+- **What a refresh takes** (measured 2026-12-26 on a DuckDB file, 4 cores: a new day of each of a million keys, six days
+  running). A view that reads `|incoming`: 1.2 to 1.5 s a day, however long its history. One that gives the whole timeline
+  grows with it: 1.1 s at one million periods and 3.2 s at six million where it names the start, 0.8 s and 2.6 s where
+  it names both dates. Postgres and Snowflake were not timed.
 - **Barriers and the trigger** do not change.
 
 ## Data products
@@ -153,6 +157,7 @@ positionsOn: LH({day: StrictDate[1]|#I{desk::Positions.POSITION}#->asOf($day)})
 |---|---|
 | `->latest()` | every period, as known now |
 | `->asOf(%2026-11-25)` | what was true that day, as known now: 120 |
+| `->asOf(%latest)` | the last we know, the rows with no end: 150 |
 | `->asOf(%2026-11-25)->forVectorJSON('{"desk__Positions": {"batchId": 2}}')` | that day, as known at batch 2: 100 |
 
 `asOf` is Legend's name: "Only the rows of its input in effect on the business date it is given" (legend-studio's words;
@@ -178,8 +183,17 @@ its declaration is not public). Lite's gives them as known now, so a forgotten `
   each row's own day works: `$trade.position(%latest, $trade.day)`.
 - Whoever asks by a processing date reads `batch_metadata`, so needs to be allowed to.
 
-**DataCube** asks a dated class for its dates already. It will ask a dataset that keeps business dates for its day and,
-if wanted, its batch. **Query and Python** need nothing.
+**The last we know** (amended 2026-12-26, the user, of what a dataset is asked for unless another day is said: "Business
+date I think should default to equals infinity date for fast query, like out=99991231 , you should only take the query
+speed hit of in<date, out>date if you truly want to do asof - what do you think?"). `asOf(%latest)` gives the rows with
+no end that no batch has closed; at a batch, those that had no end then. That is what `%latest` means for a class's
+business date. *Downside:* it is not what is true today. A change dated ahead shows before its day (150, even on
+25 November), and a row whose end is known ahead is left out though it still holds. Whoever wants what is true today
+types the day.
+
+**DataCube** asks a dated class for its dates already. It asks a dataset that keeps business dates for its day, which
+starts at `%latest` as a class's does (amended 2026-12-26, on the same words), and, if wanted, its batch. **Query and
+Python** need nothing.
 
 **Every road.** The planner writes all of it, so it works wherever that database's loads and queries do, with lite's
 server or without: DuckDB (a browser's own too), Postgres and Snowflake.

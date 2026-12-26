@@ -69,7 +69,7 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
     list.replaceChildren();
     const form = el(doc, 'form', 'dc-picker-form', list);
     el(doc, 'span', 'dc-picker-row-name', form, offer.name);
-    const inputs = offer.asks.map((a) => p.field(form, `${a.name} (${a.type})`, 'text', a.value));
+    const inputs = offer.asks.map((a) => p.field(form, `${a.name} (${a.type}${a.means === undefined ? '' : `; ${a.means}`})`, 'text', a.value));
     const actions = el(doc, 'div', 'dc-picker-actions', form);
     p.button(actions, 'Open', 'dc-primary').type = 'submit';
     p.button(actions, 'Back', 'dc-quiet').addEventListener('click', show);
