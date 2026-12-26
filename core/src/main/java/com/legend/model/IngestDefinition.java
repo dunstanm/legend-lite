@@ -148,8 +148,8 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
      *  which their functions say as they are planned, and no sooner. */
     public void checkKept(java.util.function.Predicate<Protocol.PIngestDataset> isView, java.util.Set<String> changes) {
         List<String> whole = ingest.datasets().stream().filter(d -> milestoned(d)
-                && (isView.test(d) ? !changes.contains(d.name()) : ingest.readMode() != null && ingest.readMode().kind()
-                        .equals("Snapshot"))).map(Protocol.PIngestDataset::name).toList();
+                && (isView.test(d) ? !changes.contains(d.name()) : ingest.readMode() != null && !ingest.readMode().kind()
+                        .equals("Delta"))).map(Protocol.PIngestDataset::name).toList();
         java.util.Set<String> said = new java.util.HashSet<>();
         for (Kept k : kept()) {
             String as = tagged((k.dataset() == null ? "" : k.dataset() + " ") + k.percent() + "%");

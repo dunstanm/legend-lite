@@ -182,7 +182,9 @@ public enum ErrorKind implements ErrorCode {
     BARRIER_DOES_NOT_HOLD(Form.of(2, "the views of %1$s wait, and none is refreshed: their barrier does not hold over the"
             + " last batches of %2$s (--ignore-barrier refreshes them all the same)")),
     /** [the dataset]: lite's own. */
-    SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)")),
+    SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)"),
+            Form.of(2, "the snapshot of %1$s is empty, and only its rows say its day (%2$s): a day with nothing in it lands"
+                    + " where the delivery says the day (batchAttributesType)")),
     /** [the dataset, the share its ingest keeps, the rows it would leave, those it has], or, of a partitioned one, [the
      *  dataset, the share, its partitions' columns, the rows it would leave, those its partitions have]: lite's own. */
     SNAPSHOT_TOO_SMALL(Form.of(4, "the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at"
