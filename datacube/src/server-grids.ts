@@ -7,7 +7,6 @@ import type { DeploymentCommands } from '../../engine-client/src/doors/history.t
 import { LiteServer } from '../../engine-client/src/doors/lite-server.ts';
 import { commandOnServer } from '../../engine-client/src/doors/server-deployment.ts';
 import { WasmGrammar } from '../../engine-client/src/legend/wasm-grammar.ts';
-import { nothingLanded } from '../../engine-client/src/nothing-landed.ts';
 import { typedByPlan } from '../../engine-client/src/query-engine.ts';
 import { hostOf, type Receipt } from '../../engine-client/src/receipt.ts';
 import type { Plan } from '../../engine-client/src/relation-type.ts';
@@ -15,6 +14,7 @@ import type { ResultTable, Scalar } from '../../engine-client/src/result.ts';
 import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { GridRows } from './app/services.ts';
 import type { LitePlanner } from './lite-planner.ts';
+import { neverLanded } from './never-landed.ts';
 import type { ModelOptions } from './planner.ts';
 import { callsLibrary, loadLibrary, withLibrary } from './pure-library.ts';
 import { PlanAndRun, QueryFailure } from './runner.ts';
@@ -49,7 +49,7 @@ export class ServerGrids {
         }, plan) };
       } catch (e) {
         if (signal?.aborted) throw e;
-        throw new QueryFailure(await this.#empty(e, model, runtime) ?? e, query, plan?.sql);
+        throw new QueryFailure(await neverLanded(e, this.#module, model, runtime) ?? e, query, plan?.sql);
       }
     };
     return {
@@ -66,15 +66,6 @@ export class ServerGrids {
   /** What a person asks of `deployment` of `model` beside its queries, run there as they are. */
   commands(model: string, deployment: string): DeploymentCommands {
     return { run: (command) => commandOnServer(this.#server, new WasmGrammar(this.#module.port), model, deployment, command) };
-  }
-
-  /** Postgres's refusal `e` of a table that nothing has landed in yet, said by the dataset's name. */
-  async #empty(e: unknown, model: string, runtime: string): Promise<Error | undefined> {
-    const table = e instanceof Error ? /relation "(?:[^"]*\.)?([^".]+)" does not exist/.exec(e.message)?.[1] : undefined;
-    if (table === undefined) return undefined;
-    const lands = (await this.#module.tables(model)).filter((t) => !t.accessPoint && t.on.includes(runtime));
-    const said = lands.length === 0 ? undefined : nothingLanded(table, runtime, lands);
-    return said === undefined ? undefined : new Error(said, { cause: e });
   }
 
   #planner(model: string, runtime: string, how: ModelOptions): LitePlanner {
