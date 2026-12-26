@@ -70,10 +70,54 @@ class WritePlansTest {
         assertEquals(PlanJson.write(plan), PlanJson.write(PlanJson.read(PlanJson.write(plan))));
     }
 
+    /** A write's SQL grows as its program does, no faster: a relation joined to itself, by a relation joined to itself,
+     *  is written once a level, as a read's is. Twice the levels is about twice the SQL; before the write shared its
+     *  relations it was sixteen times. Planned for DuckDB whatever the lane: nothing runs. */
+    @Test
+    void aWritesSqlGrowsAsItsProgramDoes() {
+        var ctx = com.legend.Compiler.compileModel(
+                MODEL.formatted("type: DuckDB; specification: DuckDB { }; auth: Test;"));
+        int four = writtenSql(ctx, 4).length();
+        int eight = writtenSql(ctx, 8).length();
+        assertTrue(eight <= 2.2 * four, "a write of 8 levels is " + eight + " characters of SQL, of 4 levels " + four
+                + ": more than 2.2 times as long, so a relation read twice is written at each read");
+    }
+
+    /** The statement that writes {@code levels} relations, each the one before joined to itself. */
+    private static String writtenSql(com.legend.compiler.element.ModelContext ctx, int levels) {
+        StringBuilder program = new StringBuilder("{|let t0 = #>{w::DB.SRC}#->filter(r|$r.AGE > 0); ");
+        for (int i = 1; i <= levels; i++) {
+            program.append("let t").append(i).append(" = $t").append(i - 1).append("->join($t").append(i - 1)
+                    .append("->select(~[ID])->rename(~ID, ~K), JoinKind.INNER, {a, b|$a.ID == $b.K})")
+                    .append("->select(~[ID, NAME, AGE])->filter(r|$r.AGE > ").append(i).append("); ");
+        }
+        program.append("$t").append(levels).append("->write(#>{w::DB.T}#);}");
+        ExecutionPlan plan = com.legend.Compiler.query(ctx, program.toString()).executionPlan("w::RT");
+        for (ExecutionPlan.Node step : ((ExecutionPlan.Sequence) plan.root()).steps()) {
+            if (step instanceof ExecutionPlan.Update u) {
+                return u.sql().statement();
+            }
+        }
+        throw new AssertionError("no statement writes: " + plan.root());
+    }
+
     /** Every check, on {@code backend}'s own workspace. */
     static void plans(TestBackend backend) throws Exception {
         String model = MODEL.formatted(backend.connectionBody());
         String name = backend.name();
+        // a relation read twice inside ->write or ->merge is hoisted to WITH __let0 (not inlined twice), matching read lowering
+        var ctx = com.legend.Compiler.compileModel(model);
+        String sharedBody = "let s = #>{w::DB.SRC}#->filter(r|$r.AGE >= 20);"
+                + " $s->join($s->select(~[ID, AGE])->rename(~ID, ~RID)->rename(~AGE, ~RAGE), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.RID})->project(~[ID: r|$r.ID, NAME: r|$r.NAME, AGE: r|$r.RAGE])";
+        for (String tail : List.of("->write(#>{w::DB.T}#)", "->merge(#>{w::DB.T}#, ~[ID])")) {
+            ExecutionPlan plan = com.legend.Compiler.query(ctx, "{|" + sharedBody + tail + ";}").executionPlan("w::RT");
+            ExecutionPlan.Update u = (ExecutionPlan.Update) ((ExecutionPlan.Sequence) plan.root()).steps().get(0);
+            String sql = u.sql().statement();
+            assertTrue(sql.contains("__let0"), name + " " + tail + ": expected shared CTE __let0 in " + sql);
+            int first = sql.indexOf("SRC");
+            assertEquals(-1, sql.indexOf("SRC", first + 1), name + " " + tail + ": SRC should be scanned once in " + sql);
+        }
         try (Sessions.Session c = backend.openWorkspaceSession()) {
             run(c, "CREATE TABLE T (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), AGE INTEGER)");
             run(c, "CREATE TABLE SRC (ID INTEGER, NAME VARCHAR(20), AGE INTEGER)");
