@@ -462,7 +462,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         filed.add(plain("until", inner("d", "until")));
         SqlSelect its = select(new SqlSource.Join(file, cte("days", "d"), SqlSource.Join.Kind.INNER, inItsPartition(c ->
                 staged(c.name()), EqSame.ofThePlansOwn(inner("d", "at"), at()))), null, filed);
-        List<SqlSelect.Projection> stood = new ArrayList<>(keys("t"));
+        List<SqlSelect.Projection> stood = new ArrayList<>(keptKeys());
         stood.add(plain("digest", kept(IngestWords.LAKE_DIGEST)));
         stood.add(plain("kept_from", kept(IngestWords.LAKE_FROM)));
         stood.add(plain("at", inner("d", "at")));
