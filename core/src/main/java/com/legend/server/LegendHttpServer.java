@@ -819,7 +819,8 @@ public class LegendHttpServer {
                             + exchange.method() + " " + exchange.path());
                 }
                 try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
-                    return CommandRun.answer(body, who, sent, response.control());
+                    return CommandRun.answer(body, known(who, "a command is run as the person who asks for it"), sent,
+                            response.control());
                 }
             }), response);
         }
@@ -843,11 +844,7 @@ public class LegendHttpServer {
                         throw new LiteV1Api.MalformedRequest("a load's file is sent by PUT " + FILES + "<the SHA-256 of its"
                                 + " bytes, in lowercase hex>, not " + exchange.method() + " " + exchange.path());
                     }
-                    if (who == null || !who.known()) {
-                        throw new com.legend.error.NotSignedIn("a file is kept for the person who sends it, and " + (who == null
-                                ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a"
-                                        + " server started with --kerberos-keytab" : who.unproven()), false);
-                    }
+                    known(who, "a file is kept for the person who sends it");
                     return "{}";
                 });
                 if (answer.status() == 200 && who != null) {
@@ -863,6 +860,16 @@ public class LegendHttpServer {
             }
             respond(exchange, answer, Streamed.of(exchange));
         }
+    }
+
+    /** {@code who}, whose request showed who they are; else refused, {@code why} said first. */
+    private static com.legend.caller.Caller known(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
+        if (who == null || !who.known()) {
+            throw new com.legend.error.NotSignedIn(why + ", and " + (who == null
+                    ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a server"
+                            + " started with --kerberos-keytab" : who.unproven()), false);
+        }
+        return who;
     }
 
     /** Lite's {@code user} operation: {@code {user}}, who the store keeps saved queries for -- its user, the owner of

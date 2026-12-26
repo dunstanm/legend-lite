@@ -3,7 +3,6 @@
 
 package com.legend.server;
 
-import com.legend.base.Nullable;
 import com.legend.caller.Caller;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
@@ -82,10 +81,10 @@ final class SentFiles implements AutoCloseable {
     }
 
     /** The files {@code command} delivers, taken from those {@code who} sent, for one run of it: one they did not send, or
-     *  sent too long ago, is refused by name. None where nobody knows who asks, whom the run then refuses. */
-    Taken take(@Nullable Caller who, DeploymentCommand command) {
+     *  sent too long ago, is refused by name. */
+    Taken take(Caller who, DeploymentCommand command) {
         Map<String, Path> taken = new LinkedHashMap<>();
-        if (who != null && who.known() && command instanceof DeploymentCommand.Load load) {
+        if (command instanceof DeploymentCommand.Load load) {
             Map<Key, LiteV1Api.MalformedRequest> wanted = new LinkedHashMap<>();
             load.files().forEach((dataset, file) -> {
                 if (file instanceof DeploymentCommand.DatasetFile.Handed handed) {

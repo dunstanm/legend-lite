@@ -3,8 +3,6 @@
 
 package com.legend.caller;
 
-import com.legend.base.Nullable;
-
 import java.util.Map;
 
 /** WHO A COMMAND'S DATABASE IS OPENED AS. */
@@ -19,8 +17,7 @@ public sealed interface SignIn {
         }
     }
 
-    /** The person who asks for it and nobody else, so that a server never does for them what they may not do themselves;
-     *  null where nobody signed in. */
-    record Asking(@Nullable Caller who) implements SignIn {
+    /** The person who asks for it and nobody else, so that a server never does for them what they may not do themselves. */
+    record Asking(Caller who) implements SignIn {
     }
 }
