@@ -6,6 +6,7 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.compiler.element.ModelContext;
 import com.legend.database.Databases;
 import com.legend.executionplan.DataRef;
@@ -410,7 +411,8 @@ abstract class HistoryLoads {
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
             if (own == null) {
-                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+                ProductRun.run(plan, DataStores.files(files), new SignIn.Environment(environment), new Output.Csv(out),
+                        UUID.randomUUID(), control);
             } else {
                 Output written = new Output.Csv(out);
                 UUID run = UUID.randomUUID();

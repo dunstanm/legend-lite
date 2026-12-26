@@ -443,6 +443,7 @@
     "//core:core_tests_parser",
     "//core:core_tests_resolver",
     "//core:kerberos_callers_test",
+    "//core:kerberos_deployment_test",
     "//core:kerberos_postgres_test",
     "//core:server_pool_postgres_test",
     "//pct:pct_channel_b_postgres_grammar",
@@ -1813,6 +1814,7 @@
    "//core:is_numeric_probe_test",
    "//core:javaclasses_test",
    "//core:kerberos_callers_test",
+   "//core:kerberos_deployment_test",
    "//core:kerberos_postgres_test",
    "//core:keyed_expansion_conformance_test",
    "//core:lite_api_conformance_test",
@@ -2428,6 +2430,7 @@
  "unmeasured": [
   "//core:deployment_cases_test",
   "//core:kerberos_callers_test",
+  "//core:kerberos_deployment_test",
   "//core:kerberos_postgres_test",
   "//engine-client:deployment_cases_test",
   "//engine-client:snowflake_commands_test",

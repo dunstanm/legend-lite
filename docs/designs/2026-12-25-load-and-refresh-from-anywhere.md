@@ -151,9 +151,29 @@ holds the digest and the address, and the page checks the lines itself once thos
 
 ### The server call
 
-Once sign-in is on `main`: `deployment/run`, the same request, run in the database as the caller and answered with the
-rows the command prints, on the databases sign-in reaches, Postgres first. A file goes up first, by its digest, and is
-kept until the run that names it ends. A DuckDB file has no users to grant to, so it is refused there by name.
+`deployment/run`, the same request as `deployment/plan`'s, run in the database as the person who asks, on the databases
+sign-in reaches, Postgres first; then what follows it. It answers the rows the command prints.
+
+```
+curl --negotiate -u : --delegation always -T trades.csv https://lite.example.com/api/lite/v1/deployment/files/9f2c...
+curl --negotiate -u : --delegation always -d @load.json https://lite.example.com/api/lite/v1/deployment/run
+→ {"rows": [{"dataset": "TRADE", "batch": 1, "already_landed": false, "incoming": 2, "inserted": 2, "updated": 0, "terminated": 0}],
+   "next": [{"name": "trades::Views", "rows": [...]}, {"name": "trades::Late", "failed": "..."}]}
+```
+
+- **A file goes up first, by its SHA-256,** and is its sender's alone. It serves one run: the run takes it, and it is gone
+  when the run ends. One that no run takes is gone after an hour. Downside: a load that fails is sent its files again.
+- **The server does nothing as itself.** A connection that does not open as the caller is refused by name: a DuckDB file,
+  which has no users to grant to, and one that names a password.
+- **The ordinary caller may write to the tables that stand, and may make none.** The user, 2026-12-25: "Obviously some
+  lakehouse service identity is going to create the views, users are not going to be able to create stuff". That identity
+  loads each ingest once and deploys. From then on such a caller's load lands, and refreshes; an ingest whose tables nobody
+  has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays. So a load on Postgres asks to make a
+  table or a schema only where it is missing: Postgres refuses `CREATE TABLE IF NOT EXISTS` to whoever may make none, though
+  the table is there.
+- **What landed stays landed.** So an answer whose `next` holds `failed` is still an answer, `200`; a refusal of the
+  command itself is a refusal, and nothing follows it.
+- **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set), and a run by `--run-deadline`.
 
 ## What was tried, 2026-12-25
 

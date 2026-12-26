@@ -61,6 +61,8 @@ public class LegendHttpServer {
     private final java.time.Duration busyWait;
     /** The server's own Kerberos key, which reads who is asking, or null ({@code --kerberos-keytab}). */
     private final @com.legend.base.Nullable KerberosKey kerberos;
+    /** The files people sent for their loads ({@link #FILES}). */
+    private final SentFiles sent = new SentFiles(java.time.Clock.systemUTC());
     /**
      * A module of routes the server mounts beside lite's own (phase D's D1.0b, 2026-11-12): everything under its
      * {@link #prefix}, answered by {@link #answer}. Lite's own server mounts none; the shipped binary's root, the edge's
@@ -111,8 +113,12 @@ public class LegendHttpServer {
     /** Lite's own server: no module beside its own routes. */
     public static final Mount LITE = context -> new Mounted(List.of(), List.of());
 
-    /** Lite's own routes that run a query on a database ({@link Mounted#runs}'s meaning): {@code query/run}. */
-    static final List<String> RUNS = List.of("/api/lite/v1/query/run");
+    /** Lite's own routes that run a query on a database ({@link Mounted#runs}'s meaning): {@code query/run}, and a
+     *  deployment's command. */
+    static final List<String> RUNS = List.of("/api/lite/v1/query/run", "/api/lite/v1/deployment/run");
+
+    /** Where a person sends a file for a load, by the SHA-256 of its bytes after this. */
+    static final String FILES = "/api/lite/v1/deployment/files/";
 
     /** The paths answered whatever is inside, under no limit of the transport's ({@link Transport.Binder}): health,
      *  which whoever watches the server asks while every turn is taken (the serving path's step 2, D4). */
@@ -302,6 +308,10 @@ public class LegendHttpServer {
         // (LiteV1Api.route); legend-engine's pure/v1 routes are the edge's module, mounted by the shipped binary's root
         // (phase D's D1.0b, 2026-11-12; spec §6)
         route("/api/lite/v1/", new LiteHandler(liteSources, busyWait, kerberos));
+        // a command on a deployment run as the person asking, and the files they send for one
+        // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10)
+        route("/api/lite/v1/deployment/run", new CommandHandler());
+        route("/api/lite/v1/deployment/files/", new FileHandler());
         // the saved queries and DataCube's saved pages at lite's own route, queries/ (spec §2 and §7: the same store and
         // the same records; the orchestrator's ruling of 2026-11-12: the store is the product's, legend-engine's
         // /api/pure/v1/query the edge's adapter over it)
@@ -771,13 +781,86 @@ public class LegendHttpServer {
             // This door also says how long its run waits for a database other requests hold before it is answered
             // busy (D13, the user's ruling of 2026-12-15: the wait is the door's; legend-engine's names none)
             LiteV1Planning.Runner runner = ConnectionResolver.liteRunner(sources,
-                    () -> response.control().busyAfter(busyWait), () -> kerberos == null ? null : kerberos.caller(
-                            exchange.header("Authorization"), proof -> exchange.header("WWW-Authenticate", proof)));
+                    () -> response.control().busyAfter(busyWait), () -> asking(kerberos, exchange));
             LiteV1Api.Answer answer = "POST".equals(exchange.method())
                     ? LiteV1Api.route(path, body, runner, LiteV1Api.Models.COMPILED, response)
                     : LiteV1Api.refuse(LiteV1Api.Kind.REQUEST, "lite's operations take POST, not "
                             + exchange.method() + ": " + path);
             respond(exchange, answer, response);
+        }
+    }
+
+    /** Who sent {@code exchange}'s request, by their Kerberos ticket: null where it carries none, or the server has no key to
+     *  read one with. */
+    private static com.legend.caller.@com.legend.base.Nullable Caller asking(
+            @com.legend.base.Nullable KerberosKey kerberos, Exchange exchange) {
+        return kerberos == null ? null : kerberos.caller(exchange.header("Authorization"), proof -> exchange.header(
+                "WWW-Authenticate", proof));
+    }
+
+    /** {@code POST /api/lite/v1/deployment/run} ({@link CommandRun#answer}). */
+    private final class CommandHandler implements RouteHandler {
+        @Override
+        public void handle(Exchange exchange) throws IOException {
+            addCorsHeaders(exchange);
+            if ("OPTIONS".equals(exchange.method())) {
+                exchange.none(204);
+                return;
+            }
+            String body;
+            try (InputStream in = exchange.body()) {
+                body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            LiteV1Api.Response response = Streamed.of(exchange);
+            respond(exchange, LiteV1Api.answer(() -> {
+                if (!"POST".equals(exchange.method()) || !exchange.path().equals("/api/lite/v1/deployment/run")) {
+                    throw new LiteV1Api.MalformedRequest("a deployment's command is run by POST /api/lite/v1/deployment/run, not "
+                            + exchange.method() + " " + exchange.path());
+                }
+                try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
+                    return CommandRun.answer(body, who, sent, response.control());
+                }
+            }), response);
+        }
+    }
+
+    /** {@code PUT /api/lite/v1/deployment/files/<sha256>}: a file sent for a load, its bytes the body, kept for its sender
+     *  alone until the run that names it ({@link SentFiles}). */
+    private final class FileHandler implements RouteHandler {
+        @Override
+        public void handle(Exchange exchange) throws IOException {
+            addCorsHeaders(exchange);
+            if ("OPTIONS".equals(exchange.method())) {
+                exchange.none(204);
+                return;
+            }
+            String digest = exchange.path().substring(FILES.length());
+            LiteV1Api.Answer answer;
+            try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
+                answer = LiteV1Api.answer(() -> {
+                    if (!"PUT".equals(exchange.method()) || !digest.matches("[0-9a-f]{64}")) {
+                        throw new LiteV1Api.MalformedRequest("a load's file is sent by PUT " + FILES + "<the SHA-256 of its"
+                                + " bytes, in lowercase hex>, not " + exchange.method() + " " + exchange.path());
+                    }
+                    if (who == null || !who.known()) {
+                        throw new com.legend.error.NotSignedIn("a file is kept for the person who sends it, and " + (who == null
+                                ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a"
+                                        + " server started with --kerberos-keytab" : who.unproven()), false);
+                    }
+                    return "{}";
+                });
+                if (answer.status() == 200 && who != null) {
+                    // read once it is known whose it is, and here: a body that stops coming, or is over the transport's
+                    // limit, is the transport's to answer
+                    try (InputStream bytes = exchange.body()) {
+                        if (!sent.keep(who, digest, bytes)) {
+                            answer = LiteV1Api.refuse(LiteV1Api.Kind.REQUEST, "the bytes sent are not those of the SHA-256 "
+                                    + digest);
+                        }
+                    }
+                }
+            }
+            respond(exchange, answer, Streamed.of(exchange));
         }
     }
 
@@ -1007,6 +1090,7 @@ public class LegendHttpServer {
     /** Stopped: its connections closed, its handlers interrupted and waited for ({@link Transport#stop}). */
     public void stop() {
         transport.stop();
+        sent.close();
     }
 
     public int getPort() {

@@ -5,6 +5,7 @@ package com.legend.exec;
 
 import com.legend.Compiler;
 import com.legend.Execution;
+import com.legend.caller.SignIn;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
@@ -223,8 +224,9 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         com.legend.executionplan.ExecutionPlan untold = com.legend.executionplan.PlanJson.read(plan.substring(0, question)
                 + "CAST(NULL AS VARCHAR)" + plan.substring(question + asked.length()));
         String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
-                ProductRun.run(untold, com.legend.executionplan.DataStores.none(), environment(), new Output.Csv(
-                        new java.io.StringWriter()), UUID.randomUUID(), new com.legend.base.RunControl())).getMessage());
+                ProductRun.run(untold, com.legend.executionplan.DataStores.none(), new SignIn.Environment(environment()),
+                        new Output.Csv(new java.io.StringWriter()), UUID.randomUUID(), new com.legend.base.RunControl()))
+                .getMessage());
         assertEquals("the database tells a view no user here, so an access point that asks who reads it would answer"
                 + " nobody's rows (" + p.point("who") + ", " + p.point("who_up_to") + ", " + p.point("mine") + ", "
                 + p.point("mine_up_to") + "): none is deployed", said);

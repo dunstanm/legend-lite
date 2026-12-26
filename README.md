@@ -392,6 +392,18 @@ command does, and answers in `next` what each of them did or why it failed.
 
 Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
 
+Lite's server runs one too, in Postgres as the person who asks, so Postgres's own grants say what they may do. It knows them
+by the Kerberos ticket their request hands on, so the server is started with a key (`--kerberos-keytab`) and the model's
+connection says `auth: DelegatedKerberos;`. A load's file goes first, by its SHA-256:
+
+```bash
+curl --negotiate -u : --delegation always -T trades.csv \
+  http://lite.example.com:8080/api/lite/v1/deployment/files/$(sha256sum trades.csv | cut -d' ' -f1)
+curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:8080/api/lite/v1/deployment/run
+```
+
+`load.json` is what `deployment/plan` takes: the model's text, the deployment and the command.
+
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
 may define the schemas of the tables lite's loader makes there.

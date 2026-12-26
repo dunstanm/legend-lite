@@ -44,6 +44,11 @@ public final class Caller implements AutoCloseable {
         return !principal.isEmpty();
     }
 
+    /** Who they are, as Kerberos names them: what is kept for them is told by it from what is kept for anybody else. */
+    public String principal() {
+        return principal;
+    }
+
     /** Why no session can be opened as them, or null where one can. */
     public @Nullable String unproven() {
         return unproven;

@@ -34,6 +34,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -223,12 +224,36 @@ public final class EmbeddedKerberosPostgres implements AutoCloseable {
     }
 
     private Connection administrator() throws SQLException {
-        return DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + port + "/postgres?user=postgres");
+        return administrator("postgres");
+    }
+
+    private Connection administrator(String database) throws SQLException {
+        return DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + port + "/" + database + "?user=postgres");
+    }
+
+    /** What {@code query} answers the database's administrator in {@code database}: each row's values as text, or null. */
+    public List<List<String>> asked(String database, String query) throws SQLException {
+        try (Connection c = administrator(database); Statement s = c.createStatement(); ResultSet r = s.executeQuery(query)) {
+            List<List<String>> rows = new ArrayList<>();
+            while (r.next()) {
+                List<String> row = new ArrayList<>();
+                for (int i = 1; i <= r.getMetaData().getColumnCount(); i++) {
+                    row.add(r.getString(i));
+                }
+                rows.add(row);
+            }
+            return rows;
+        }
     }
 
     /** {@code statements} run by the database's administrator: its people, its tables and what each may read. */
     public void change(String... statements) throws SQLException {
-        try (Connection c = administrator(); Statement s = c.createStatement()) {
+        changeIn("postgres", statements);
+    }
+
+    /** {@link #change} in {@code database}. */
+    public void changeIn(String database, String... statements) throws SQLException {
+        try (Connection c = administrator(database); Statement s = c.createStatement()) {
             for (String statement : statements) {
                 s.execute(statement);
             }

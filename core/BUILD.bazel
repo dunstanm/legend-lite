@@ -803,6 +803,7 @@ legend_java_library(
             # a query run as the person who sent it is :kerberos_postgres_test's alone
             "src/test/java/com/legend/server/Firefox.java",
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
+            "src/test/java/com/legend/server/KerberosDeploymentPostgresTest.java",
             "src/test/java/com/legend/server/KerberosPostgresTest.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
@@ -1974,6 +1975,40 @@ junit_test(
     deps = [
         ":core",
         ":jetty_transport",
+        "//testing:kerberos_postgres",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A LOAD, A REFRESH AND A DEPLOY ASKED OF THE SERVER, run as the person who asks
+# (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): the runners' shared cases, on the same Kerberos
+# server and Postgres
+junit_test(
+    name = "kerberos_deployment_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/server/KerberosDeploymentPostgresTest.java",
+        "src/test/java/com/legend/server/Served.java",
+    ],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+        "-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+    ],
+    select = ["--select-class=com.legend.server.KerberosDeploymentPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":core",
+        ":jetty_transport",
+        "//json",
+        "//testing",
         "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],

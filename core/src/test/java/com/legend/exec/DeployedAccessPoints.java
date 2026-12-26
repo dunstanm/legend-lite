@@ -6,6 +6,7 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.compiler.element.ModelContext;
 import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
@@ -279,15 +280,15 @@ abstract class DeployedAccessPoints {
             Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
             ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset,
-                    new DeploymentCommand.DatasetFile.Handed(ref)), Set.of(), null), DataStores.files(Map.of(ref.digest(), file)), environment(), new Output.Csv(
-                            new StringWriter()), UUID.randomUUID(), new RunControl());
+                    new DeploymentCommand.DatasetFile.Handed(ref)), Set.of(), null), DataStores.files(Map.of(ref.digest(), file)),
+                    new SignIn.Environment(environment()), new Output.Csv(new StringWriter()), UUID.randomUUID(), new RunControl());
         }
 
         /** What the deploy says it did, a line for each access point, any name in small letters. */
         List<String> deploy() throws IOException {
             StringWriter out = new StringWriter();
-            ProductRun.run(AccessPointPlanner.deploy(ctx, deployment()), DataStores.none(), environment(),
-                    new Output.Csv(out), UUID.randomUUID(), new RunControl());
+            ProductRun.run(AccessPointPlanner.deploy(ctx, deployment()), DataStores.none(),
+                    new SignIn.Environment(environment()), new Output.Csv(out), UUID.randomUUID(), new RunControl());
             return out.toString().lines().skip(1).map(l -> l.toLowerCase(Locale.ROOT)).toList();
         }
 

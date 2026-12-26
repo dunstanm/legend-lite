@@ -56,6 +56,8 @@ curl --negotiate -u : --delegation always https://lite.example.com/api/lite/v1/q
    never tells the browser that such a page may read an answer got with a ticket. So a page that uses tickets is served
    from lite's own address, which the server is told of (`LEGEND_LITE_ALLOWED_ORIGINS`).
 7. **`load`, `deploy`, `refresh`, `check` and `publish`** stay commands a person runs, signed in as they are today.
+   (Amended 2026-12-26: a load, a refresh and a deploy are a call of the server's too, run in the database as its caller
+   as a query is: `deployment/run`, `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md`.)
 
 **Who may use Kerberos in the code.** The user, 2026-12-25: "Need to make sure can't leak into compiler in any way".
 Two classes name Java's Kerberos: `Caller`, a person's ticket, and the server's `KerberosKey`, which reads it.
@@ -122,7 +124,8 @@ rows".
 - Build anything for Snowflake, BigQuery or Databricks; show a sign-in page; serve TLS; decide who may read what.
 - Keep signed-in sessions between requests.
 - Sign a command in by Kerberos: `load`, `deploy` and `refresh` have no way in yet to a database that takes only that.
-  The natural next step is to sign them in with the ticket the person already holds.
+  The natural next step is to sign them in with the ticket the person already holds. (Since 2026-12-26 the server's call
+  is a way in for them; the commands themselves still have none.)
 - Open such a connection from legend-engine's own route, which goes on refusing it by name.
 - Change a plan, or what `currentUserId()` writes: the views' page says that.
 

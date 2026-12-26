@@ -1,0 +1,109 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.server;
+
+import com.legend.caller.Caller;
+import com.legend.executionplan.DataRef;
+import com.legend.executionplan.DataStores;
+import com.legend.planner.DeploymentCommand;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** How long the server keeps a file sent for a load, by a clock the test moves, and whose it is. */
+class SentFilesTest {
+
+    private static final Caller ALICE = Caller.unproven("alice@A.TEST", "it was not handed on");
+    private static final Caller HER_NAMESAKE = Caller.unproven("alice@B.TEST", "it was not handed on");
+
+    private static final class Moved extends Clock {
+        private Instant now = Instant.parse("2026-01-01T00:00:00Z");
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    private static String keep(SentFiles files, Caller who, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        String digest = HexFormat.of().formatHex(DataStores.sha256().digest(bytes));
+        assertTrue(files.keep(who, digest, new ByteArrayInputStream(bytes)));
+        return digest;
+    }
+
+    private static DeploymentCommand load(String digest) {
+        return new DeploymentCommand.Load("t::I", Map.of("D", new DeploymentCommand.DatasetFile.Handed(new DataRef(
+                DataRef.Namespace.HOST, "d.csv", digest, 1, DataRef.Csv.DEFAULT))), Set.of(), null);
+    }
+
+    @Test
+    void aFileIsItsSendersUntilItsRunEndsOrAnHourHasPassed() throws Exception {
+        Moved clock = new Moved();
+        SentFiles files = new SentFiles(clock);
+        String one = keep(files, ALICE, "one");
+        assertThrows(LiteV1Api.MalformedRequest.class, () -> files.take(HER_NAMESAKE, load(one)));
+        Path at;
+        try (SentFiles.Taken taken = files.take(ALICE, load(one))) {
+            at = taken.files().get(one);
+            assertEquals("one", Files.readString(at));
+            // sent again while the first is read: another copy, for another run
+            assertEquals(one, keep(files, ALICE, "one"));
+            assertEquals("one", Files.readString(at));
+        }
+        assertFalse(Files.exists(at), "the run has ended");
+        clock.now = clock.now.plus(Duration.ofMinutes(59));
+        String two = keep(files, ALICE, "two");
+        try (SentFiles.Taken taken = files.take(ALICE, load(one))) {
+            assertNotEquals(at, taken.files().get(one));
+        }
+        clock.now = clock.now.plus(Duration.ofMinutes(61));
+        String last = "sent after " + at;
+        String three = keep(files, ALICE, last);
+        assertThrows(LiteV1Api.MalformedRequest.class, () -> files.take(ALICE, load(two)), "an hour has passed");
+        assertEquals(Map.of(), files.take(null, load(three)).files(), "a run nobody signed in for is refused by the run");
+        assertEquals(1, holding(at.getParent(), last));
+        files.close();
+        assertEquals(0, holding(at.getParent(), last), "nothing outlives the server");
+    }
+
+    private static int holding(Path folder, String text) throws IOException {
+        int found = 0;
+        try (DirectoryStream<Path> each = Files.newDirectoryStream(folder, "legend-lite-sent*")) {
+            for (Path file : each) {
+                found += Files.readString(file).equals(text) ? 1 : 0;
+            }
+        }
+        return found;
+    }
+}

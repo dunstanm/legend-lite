@@ -23,7 +23,7 @@ public final class PlanSessions {
      *  a write runs on a database of its own, a database the user names or a URL reaches keeps it). A closed set of
      *  exec's own (2026-11-09, the user's question "why do we have any callbacks?"): a caller names one, exec decides by
      *  its rule; until then a caller's function decided, inside the run, which session a statement went to. */
-    public sealed interface Source permits Marked, Admitting, Shared, SignedIn, Given, Acquired, Refusing, Lane,
+    public sealed interface Source permits Marked, Admitting, Shared, SignedIn, Asking, Given, Acquired, Refusing, Lane,
             OnCatalog {
         Sessions.Session open(ExecutionPlan.Target target);
 
@@ -161,13 +161,17 @@ public final class PlanSessions {
         return Sessions.asCaller(server, connector, access, caller, target.settings());
     }
 
-    /** A session of the plan's own for each target, never shared: where a connection's model names its secrets by
-     *  reference and its database is signed in to so ({@link DatabaseConnector#signsIn}), signed in with the values
-     *  {@code environment} holds under those names, as legend-engine's environment vault reads them. */
-    public static Source signedIn(java.util.Map<String, String> environment) {
-        return new SignedIn(environment);
+    /** A session of the plan's own for each target, never shared, opened as {@code signIn} says. */
+    static Source signedIn(com.legend.caller.SignIn signIn) {
+        return switch (signIn) {
+            case com.legend.caller.SignIn.Environment e -> new SignedIn(e.values());
+            case com.legend.caller.SignIn.Asking a -> new Asking(a.who());
+        };
     }
 
+    /** Where a connection's model names its secrets by reference and its database is signed in to so
+     *  ({@link DatabaseConnector#signsIn}), signed in with the values {@code environment} holds under those names, as
+     *  legend-engine's environment vault reads them. */
     private record SignedIn(java.util.Map<String, String> environment) implements Source {
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
@@ -201,6 +205,22 @@ public final class PlanSessions {
         @Override
         public String toString() {
             return "SignedIn";
+        }
+    }
+
+    /** Opened as {@code caller}, for this run alone: a connection that opens as anybody else is refused by name. */
+    private record Asking(com.legend.caller.@com.legend.base.Nullable Caller caller) implements Source {
+        @Override
+        public Sessions.Session open(ExecutionPlan.Target target) {
+            Sessions.Session theirs = asCaller(target, caller);
+            if (theirs == null) {
+                throw new IllegalArgumentException("the server runs a command as the person asking, and "
+                        + (target.database() instanceof ExecutionPlan.Database.Declared d ? "connection '"
+                                + d.connection().qualifiedName() + "'" : "this database") + " does not open as them: that"
+                        + " is a Postgres connection with auth: DelegatedKerberos. On any other, run the command as"
+                        + " yourself: the server program's load, refresh and deploy, Python or a page");
+            }
+            return theirs;
         }
     }
 

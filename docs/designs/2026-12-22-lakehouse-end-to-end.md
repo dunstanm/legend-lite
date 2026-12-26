@@ -503,6 +503,11 @@ Five questions, put on 2026-12-22 and answered "Yes" the same day, each as recom
 4. **Loading is a command, not a web address.** Lite's server does not know who is calling, so anyone who could reach it
    could write to the database. Downsides: whoever runs the command needs the model and the database's password on that
    machine, and a DuckDB file must not be open in a running lite server.
+   (Amended 2026-12-26: it is a call too, and the command stays. The user, 2026-12-25: "But aren't load and refresh API
+   calls that should be able to be run from anywhere?", and of the database's own grants deciding who may load through the
+   server, the same day: "3- agreed". A server that knows who is calling, by their Kerberos ticket, runs it in Postgres as
+   them, so whoever may not write there by hand may not through it: `deployment/run`,
+   `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md`.)
 5. **A snapshot keeps history only in a dataset declared `BatchMilestoned`.** The user's words of 2026-12-18 gave an
    append-only one the same. Its rows are never closed, and a plain read of it would show every snapshot's rows with
    nothing to tell the current ones by, so a history target refuses the pair by name and says which word to write.

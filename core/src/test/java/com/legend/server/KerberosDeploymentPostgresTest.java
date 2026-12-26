@@ -1,0 +1,319 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.server;
+
+import com.legend.executionplan.DataStores;
+import com.legend.json.Json;
+import com.legend.testing.EmbeddedKerberosPostgres;
+import com.legend.testing.Runfile;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+import javax.security.auth.Subject;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A LOAD, A REFRESH AND A DEPLOY ASKED OF THE SERVER (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10):
+ * run in Postgres as the person who asks, by the Kerberos ticket their request hands on, with the files they sent first; the
+ * runners' shared cases, and who may.
+ */
+class KerberosDeploymentPostgresTest {
+
+    private static final String RUN = LiteV1Planning.API + "deployment/run";
+
+    private static EmbeddedKerberosPostgres realm;
+    private static Served.Carried lite;
+    private static HttpClient client;
+    private static Subject alice;
+    private static Subject bob;
+    private static Json.Obj fixture;
+    private static int databases;
+
+    @BeforeAll
+    static void aCompany() throws Exception {
+        realm = new EmbeddedKerberosPostgres(Path.of(System.getenv("TEST_TMPDIR")));
+        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN");
+        alice = EmbeddedKerberosPostgres.signIn("alice");
+        bob = EmbeddedKerberosPostgres.signIn("bob");
+        lite = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES, Transport.Listen.DEFAULT_STALL,
+                Transport.Listen.DEFAULT_KEEP_ALIVE, new Transport.Limits(4, 4, 64L << 20, Duration.ofSeconds(1),
+                        Duration.ofMinutes(1)), LegendHttpServer.BUSY_WAIT, realm.keytab());
+        lite.server().start();
+        client = HttpClient.newHttpClient();
+        fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"), StandardCharsets.UTF_8));
+    }
+
+    @AfterAll
+    static void closed() throws Exception {
+        client.close();
+        lite.server().stop();
+        realm.close();
+    }
+
+    /** An empty database of alice's own. */
+    private static String database() throws Exception {
+        String name = "d" + ++databases;
+        realm.change("CREATE DATABASE " + name + " OWNER alice");
+        return name;
+    }
+
+    private static String model(String connection) {
+        return fixture.getString("model").replace("{CONNECTION}", connection);
+    }
+
+    private static String on(String database) {
+        return model("type: Postgres; specification: Static { name: '" + database + "'; host: 'localhost'; port: "
+                + realm.port() + "; }; auth: DelegatedKerberos;");
+    }
+
+    private static HttpResponse<String> send(String method, String path, byte[] body, String... headers) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder().timeout(Duration.ofMinutes(1)).uri(URI.create(
+                "http://localhost:" + lite.transport().port() + path)).method(method,
+                        HttpRequest.BodyPublishers.ofByteArray(body));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String[] as(Subject person) {
+        return new String[] {"Authorization", EmbeddedKerberosPostgres.ticket(person, "HTTP", true)};
+    }
+
+    private static String digest(byte[] bytes) {
+        return HexFormat.of().formatHex(DataStores.sha256().digest(bytes));
+    }
+
+    private static HttpResponse<String> sendFile(byte[] bytes, String... headers) throws Exception {
+        return send("PUT", LegendHttpServer.FILES + digest(bytes), bytes, headers);
+    }
+
+    private static HttpResponse<String> run(String model, String deployment, Object command, String... headers)
+            throws Exception {
+        return send("POST", RUN, Json.toCompact(Map.of("model", model, "deployment", deployment, "command", command))
+                .getBytes(StandardCharsets.UTF_8), headers);
+    }
+
+    /** A load of {@code ingest} of the one file {@code bytes}, as a request says it. */
+    private static Map<String, Object> load(String ingest, String dataset, byte[] bytes) {
+        return Map.of("load", Map.of("ingest", ingest, "files", List.of(Map.of("dataset", dataset, "name", "a.csv", "size",
+                bytes.length, "digest", digest(bytes)))));
+    }
+
+    private static final byte[] TWO = "ID,SYMBOL,QTY,PX,AT\na,AAPL,10,,\nb,MSFT,5,,\n".getBytes(StandardCharsets.UTF_8);
+    private static final Map<String, Object> TRADES = load("feed::Trades", "TRADE", TWO);
+
+    private static void refused(int status, String words, HttpResponse<String> answer) {
+        assertEquals(status, answer.statusCode(), answer.body());
+        assertTrue(answer.body().contains(words), answer.body());
+    }
+
+    @Test
+    void theServerAnswersEachCaseAsJavasRunnerDoes() {
+        List<Executable> each = new ArrayList<>();
+        for (Json.Node n : fixture.getArr("cases").items()) {
+            Json.Obj one = (Json.Obj) n;
+            if (!one.has("notOn") || !Json.toCompact(one.get("notOn")).contains("Postgres")) {
+                each.add(() -> answers(one));
+            }
+        }
+        assertTrue(each.size() > 1, "the file holds cases");
+        assertAll(each);
+    }
+
+    private static void answers(Json.Obj one) throws Exception {
+        String database = database();
+        String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
+        for (Json.Node n : one.getArr("steps").items()) {
+            Json.Obj step = (Json.Obj) n;
+            String says = one.getString("name") + " -- " + step.getString("says");
+            HttpResponse<String> answer = asked(on(database), deployment, step.getObj("command"));
+            if (step.has("refused")) {
+                // another file than the one it says is refused as it comes, before any run
+                String words = Json.toCompact(step.get("command")).contains("\"handed\"")
+                        ? "the bytes sent are not those of the SHA-256" : step.has("refusedOn") && step.getObj("refusedOn").has(
+                                "Postgres") ? step.getObj("refusedOn").getString("Postgres") : step.getString("refused");
+                assertTrue(answer.statusCode() >= 400, says + ": " + answer.body());
+                assertTrue(Json.parseObject(answer.body()).getString("message").contains(words), says + ": " + answer.body());
+            } else {
+                assertEquals(200, answer.statusCode(), says + ": " + answer.body());
+                Json.Obj landed = Json.parseObject(answer.body());
+                assertEquals(Json.toCompact(step.get("answer")), cells(landed), says);
+                wentOn(step.has("next") ? step.getArr("next").items() : List.of(), landed.getArr("next").items(), says);
+            }
+            for (Json.Node t : step.getArr("tables").items()) {
+                Json.Obj table = (Json.Obj) t;
+                assertEquals(Json.toCompact(table.get("rows")), Json.toCompact(realm.asked(database, table.getString("sql"))),
+                        says);
+            }
+        }
+    }
+
+    private static void wentOn(List<Json.Node> says, List<Json.Node> went, String step) {
+        assertEquals(says.size(), went.size(), step + ": " + went);
+        for (int i = 0; i < says.size(); i++) {
+            Json.Obj said = (Json.Obj) says.get(i);
+            Json.Obj did = (Json.Obj) went.get(i);
+            assertEquals(said.getStringOr("name", null), did.getStringOr("name", null), step);
+            if (said.has("refused")) {
+                assertTrue(did.getString("failed").contains(said.getString("refused")), step + ": " + did);
+            } else {
+                assertEquals(Json.toCompact(said.get("answer")), cells(did), step);
+            }
+        }
+    }
+
+    /** The cells of an answer's rows, as the shared cases write them. */
+    private static String cells(Json.Obj answer) {
+        return Json.toCompact(answer.getArr("rows").items().stream().map(row -> List.copyOf(((Json.Obj) row).fields()
+                .values())).toList());
+    }
+
+    /** {@code command} asked by alice, each file it delivers sent first: the answer of the first that is refused, or the
+     *  run's. */
+    private static HttpResponse<String> asked(String model, String deployment, Json.Obj command) throws Exception {
+        if (!command.has("load")) {
+            return run(model, deployment, command, as(alice));
+        }
+        Map<String, Object> load = new LinkedHashMap<>(command.getObj("load").fields());
+        List<Object> files = new ArrayList<>();
+        for (Json.Node n : command.getObj("load").getArr("files").items()) {
+            Json.Obj file = (Json.Obj) n;
+            byte[] bytes = file.has("text") ? file.getString("text").getBytes(StandardCharsets.UTF_8)
+                    : Base64.getDecoder().decode(file.getString("base64"));
+            files.add(Map.of("dataset", file.getString("dataset"), "name", file.getString("name"), "size", bytes.length,
+                    "digest", digest(bytes)));
+            HttpResponse<String> sent = send("PUT", LegendHttpServer.FILES + digest(bytes), file.has("handed")
+                    ? file.getString("handed").getBytes(StandardCharsets.UTF_8) : bytes, as(alice));
+            if (sent.statusCode() != 200) {
+                return sent;
+            }
+        }
+        load.put("files", files);
+        return run(model, deployment, Map.of("load", load), as(alice));
+    }
+
+    /** What the server does for a person Postgres holds to their own rights: what alice lands is hers, and bob, who may
+     *  write nothing there, is refused in Postgres's words. */
+    @Test
+    void eachMayWhatTheDatabaseLetsThemAlone() throws Exception {
+        String database = database();
+        assertEquals(200, sendFile(TWO, as(alice)).statusCode());
+        HttpResponse<String> landed = run(on(database), "feed::Deployed", TRADES, as(alice));
+        assertEquals("{\"rows\":[{\"dataset\":\"TRADE\",\"batch\":1,\"already_landed\":false,\"incoming\":2,\"inserted\":2,"
+                + "\"updated\":0,\"terminated\":0}],\"next\":[]}", landed.body());
+        assertEquals(List.of(List.of("alice")), realm.asked(database, "SELECT tableowner FROM pg_tables WHERE tablename = 'trade'"));
+        assertEquals(200, sendFile(TWO, as(bob)).statusCode());
+        refused(422, "permission denied", run(on(database), "feed::Deployed", TRADES, as(bob)));
+        refused(422, "permission denied", run(on(database), "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
+        assertEquals(List.of(List.of("2")), realm.asked(database, "SELECT count(*) FROM trade"));
+        assertEquals(0, realm.sessions());
+    }
+
+    /** The ordinary case: a person who may write to the tables that stand and may make none. Their load lands, and a view of it
+     *  is refreshed; an ingest whose tables nobody has made yet, and a deploy, are refused in Postgres's words, and leave
+     *  nothing. */
+    @Test
+    void whoeverMayMakeNoTableLoadsIntoThoseThatStand() throws Exception {
+        String database = database();
+        String model = on(database).replaceFirst("(Ingest feed::Trades [^\n]*)", "$1 datasetGroup=desk")
+                .replaceFirst("Ingest feed::Views", "Ingest feed::Views datasetGroup=views");
+        Map<String, Object> refresh = Map.of("refresh", Map.of("ingest", "feed::Views"));
+        assertEquals(200, sendFile(TWO, as(alice)).statusCode());
+        assertEquals(200, run(model, "feed::Deployed", TRADES, as(alice)).statusCode());
+        assertEquals(200, run(model, "feed::Deployed", refresh, as(alice)).statusCode());
+        for (String schema : List.of("desk", "views")) {
+            realm.changeIn(database, "GRANT USAGE ON SCHEMA " + schema + " TO bob",
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA " + schema + " TO bob");
+        }
+        byte[] one = "ID,SYMBOL,QTY,PX,AT\nc,AAPL,1,,\n".getBytes(StandardCharsets.UTF_8);
+        assertEquals(200, sendFile(one, as(bob)).statusCode());
+        HttpResponse<String> landed = run(model, "feed::Deployed", load("feed::Trades", "TRADE", one), as(bob));
+        assertEquals(200, landed.statusCode(), landed.body());
+        HttpResponse<String> refreshed = run(model, "feed::Deployed", refresh, as(bob));
+        assertEquals(200, refreshed.statusCode(), refreshed.body());
+        assertEquals(List.of(List.of("10"), List.of("11")), realm.asked(database, "SELECT qty FROM views.by_symbol WHERE symbol ="
+                + " 'AAPL' ORDER BY lake_in_id"));
+
+        String made = "SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind"
+                + " IN ('r', 'v') AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2";
+        List<List<String>> before = realm.asked(database, made);
+        byte[] rate = "ID,N\nr,1\n".getBytes(StandardCharsets.UTF_8);
+        assertEquals(200, sendFile(rate, as(bob)).statusCode());
+        refused(422, "permission denied for schema public", run(model, "feed::Deployed", load("feed::Rates", "RATE", rate),
+                as(bob)));
+        refused(422, "permission denied", run(model, "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
+        assertEquals(before, realm.asked(database, made));
+    }
+
+    /** A file is its sender's alone, serves one run, and is what its SHA-256 says. */
+    @Test
+    void aFileIsItsSendersForOneRun() throws Exception {
+        String model = on(database());
+        assertEquals(200, sendFile(TWO, as(alice)).statusCode());
+        refused(400, "the file a.csv of TRADE is not here: send it first (PUT " + LegendHttpServer.FILES + digest(TWO),
+                run(model, "feed::Deployed", TRADES, as(bob)));
+        assertEquals(200, run(model, "feed::Deployed", TRADES, as(alice)).statusCode());
+        refused(400, "is not here: send it first", run(model, "feed::Deployed", TRADES, as(alice)));
+        refused(400, "the bytes sent are not those of the SHA-256 " + "0".repeat(64), send("PUT", LegendHttpServer.FILES
+                + "0".repeat(64), TWO, as(alice)));
+        for (String path : List.of(LegendHttpServer.FILES + "9F", LegendHttpServer.FILES + digest(TWO) + "/x")) {
+            refused(400, "a load's file is sent by PUT", send("PUT", path, TWO, as(alice)));
+        }
+        refused(400, "a load's file is sent by PUT", send("GET", LegendHttpServer.FILES + digest(TWO), new byte[0], as(alice)));
+        refused(400, "is run by POST", send("PUT", RUN, new byte[0], as(alice)));
+        refused(400, "is run by POST", send("POST", RUN + "ning", new byte[0], as(alice)));
+    }
+
+    @Test
+    void whoeverDoesNotShowWhoTheyAreIsRefused() throws Exception {
+        String model = on(database());
+        long before = opened();
+        refused(401, "a file is kept for the person who sends it", sendFile(TWO));
+        refused(401, "forged", sendFile(TWO, "Authorization", "Negotiate bGV0IG1lIGlu"));
+        refused(401, "carried no Kerberos ticket", run(model, "feed::Deployed", TRADES));
+        refused(401, "carried no Kerberos ticket", run(model, "feed::Deployed", Map.of("deploy", Map.of())));
+        // a ticket that is not handed on says who sends a file, and opens no database
+        String[] kept = {"Authorization", EmbeddedKerberosPostgres.ticket(alice, "HTTP", false)};
+        assertEquals(200, sendFile(TWO, kept).statusCode());
+        kept[1] = EmbeddedKerberosPostgres.ticket(alice, "HTTP", false);
+        refused(403, "alice@LITE.TEST was not handed on", run(model, "feed::Deployed", TRADES, kept));
+        assertEquals(before, opened());
+    }
+
+    /** The server does nothing as itself: a deployment on a connection that opens as whoever holds a password is refused. */
+    @Test
+    void aDatabaseThatDoesNotOpenAsThemIsRefusedByName() throws Exception {
+        long before = opened();
+        String connection = "type: Postgres; specification: Static { name: 'postgres'; host: 'localhost'; port: " + realm.port()
+                + "; }; auth: UserNamePassword { baseVaultReference: 'L_'; userNameVaultReference: 'U'; passwordVaultReference: 'P'; };";
+        refused(400, "the server runs a command as the person asking, and connection 'feed::History' does not open as them",
+                run(model(connection), "feed::Deployed", Map.of("refresh", Map.of("ingest", "feed::Views")), as(alice)));
+        refused(400, "no key password", run(on("postgres"), "feed::Deployed", Map.of("deploy", Map.of("password", "x")), as(alice)));
+        assertEquals(before, opened());
+    }
+
+    private static long opened() throws Exception {
+        return realm.log().lines().filter(l -> l.contains("connection received")).count();
+    }
+}

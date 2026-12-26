@@ -103,14 +103,12 @@ public final class Execution {
     }
 
     /** {@code command} done on {@code deployment}: planned ({@code planner.DeploymentCommand#plan}: a delivery's files
-     *  landed, its access points deployed), then run where its plan says. {@code stores}: where each file the command
-     *  names is, by its digest; {@code environment}: the user and the password the target's connection names, by
-     *  those names. */
+     *  landed, its access points deployed), then run where its plan says, the database opened as {@code signIn} says.
+     *  {@code stores}: where each file the command names is, by its digest. */
     public static ExecutionPlan command(com.legend.compiler.element.ModelContext ctx, String deployment,
             com.legend.planner.DeploymentCommand command, com.legend.executionplan.DataStores stores,
-            java.util.Map<String, String> environment, Output output, com.legend.base.RunControl control)
-            throws IOException {
-        return ProductRun.run(com.legend.planner.DeploymentCommand.plan(ctx, deployment, command), stores, environment,
+            com.legend.caller.SignIn signIn, Output output, com.legend.base.RunControl control) throws IOException {
+        return ProductRun.run(com.legend.planner.DeploymentCommand.plan(ctx, deployment, command), stores, signIn,
                 output, java.util.UUID.randomUUID(), control);
     }
 

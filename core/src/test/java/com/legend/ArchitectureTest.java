@@ -560,7 +560,11 @@ final class ArchitectureTest {
      *  it. {@code com.legend.server} holds the browser's own API too (//core:lite_v1), so each is named. */
     private static final java.util.Set<String> CALLER_CLASSES = java.util.Set.of("com.legend.caller.Caller",
             "com.legend.Execution", "com.legend.server.KerberosKey", "com.legend.server.ConnectionResolver",
-            "com.legend.server.LegendHttpServer");
+            "com.legend.server.LegendHttpServer",
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): who a command's database is
+            // opened as, the two that run a command, and the files a person sent for one
+            "com.legend.caller.SignIn", "com.legend.server.CommandRun", "com.legend.server.DeployCommand",
+            "com.legend.server.SentFiles");
 
     private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass> beside(
             java.util.Set<String> named) {
@@ -1233,6 +1237,10 @@ final class ArchitectureTest {
             "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
             "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): the files a load is handed, read
+            // by what keeps those people sent to the server, so that a load is run with its caller's own
+            "planner.DeploymentCommand$Load#files()", "com.legend.server.SentFiles",
+            "planner.DeploymentCommand$DatasetFile$Handed#ref()", "com.legend.server.SentFiles",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

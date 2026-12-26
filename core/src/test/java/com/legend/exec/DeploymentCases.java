@@ -6,12 +6,15 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.TypedQuery;
 import com.legend.base.RunControl;
+import com.legend.caller.Caller;
+import com.legend.caller.SignIn;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 import com.legend.server.CommandRun;
 import com.legend.server.LiteV1Api;
@@ -73,6 +76,19 @@ abstract class DeploymentCases {
             }
         }
         assertAll(each);
+    }
+
+    /** What lite's server refuses: a command on a database that does not open as the person who asks. */
+    @Test
+    void aDatabaseThatOpensAsNobodyInParticularIsNotOpenedForWhoeverAsks() throws IOException {
+        Json.Obj fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"),
+                StandardCharsets.UTF_8));
+        ExecutionPlan plan = DeploymentCommand.plan(Compiler.compileModel(fixture.getString("model").replace("{CONNECTION}",
+                database())), fixture.getString("deployment"), new DeploymentCommand.Deploy());
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> ProductRun.run(plan, DataStores.none(),
+                new SignIn.Asking(Caller.unproven("alice@LITE.TEST", "it was not handed on")), new Output.Csv(
+                        new StringWriter()), UUID.randomUUID(), new RunControl())).getMessage().startsWith("the server runs a"
+                                + " command as the person asking, and connection 'feed::History' does not open as them: "));
     }
 
     /** {@code one}'s steps, in order, on a database of its own. */
@@ -146,7 +162,8 @@ abstract class DeploymentCases {
         Json.Obj planned = (Json.Obj) Json.parse(answered, DEEP);
         ExecutionPlan plan = PlanJson.read(Json.toCompact(planned.get("plan")), Map.of());
         StringWriter out = new StringWriter();
-        ProductRun.run(plan, DataStores.files(handed), Map.of(), new Output.Csv(out), UUID.randomUUID(), new RunControl());
+        ProductRun.run(plan, DataStores.files(handed), new SignIn.Environment(Map.of()), new Output.Csv(out),
+                UUID.randomUUID(), new RunControl());
         return new Answer(out.toString().lines().skip(1).toList(), planned.getObj("next"));
     }
 

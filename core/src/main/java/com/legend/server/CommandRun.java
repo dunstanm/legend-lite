@@ -3,16 +3,23 @@
 
 package com.legend.server;
 
+import com.legend.Compiler;
 import com.legend.Execution;
+import com.legend.base.Nullable;
 import com.legend.base.RunControl;
+import com.legend.caller.Caller;
+import com.legend.caller.SignIn;
 import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataStores;
+import com.legend.json.Json;
 import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,10 +93,49 @@ public final class CommandRun {
         return goOn(commands, (name, why) -> err.println("ERROR: " + name + " is not refreshed: " + why));
     }
 
+    /** {@code deployment/run}'s answer: the command its request names, run as {@code who}, who asks, with the files they
+     *  {@code sent}; then what follows it, the same way: {@code {rows, next}}, the command's own rows, then each {@code
+     *  {name, rows}} or, where one failed, {@code {name, failed}}; and {@code {failed}} alone where the run could go on to
+     *  none. What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
+     *  failure of the command's own is thrown, and nothing follows it. */
+    static String answer(String body, @Nullable Caller who, SentFiles sent, RunControl control) {
+        LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/run request", Set.of(), "model", "deployment", "command");
+        String deployment = LiteV1Api.text(in, "deployment");
+        DeploymentCommand command = CommandRequest.read(LiteV1Api.object(in, "command"));
+        ModelContext ctx = Compiler.compileModel(LiteV1Api.text(in, "model"));
+        try (SentFiles.Taken files = sent.take(who, command)) {
+            DeploymentCommand.Next next = DeploymentCommand.next(ctx, deployment, command);
+            String rows = rows(ctx, deployment, command, files.stores(), who, control);
+            List<String> went = new ArrayList<>();
+            if (next.refused() != null) {
+                went.add("{\"failed\":" + Json.toCompact(next.refused()) + "}");
+            } else {
+                goOn(next.commands().stream().map(f -> new Follower(f.name(), f.after(), () -> went.add("{\"name\":"
+                        + Json.toCompact(f.name()) + ",\"rows\":" + rows(ctx, deployment, f.command(), DataStores.none(), who,
+                                control) + "}"))).toList(), (name, why) -> went.add("{\"name\":" + Json.toCompact(name)
+                                        + ",\"failed\":" + Json.toCompact(why) + "}"));
+            }
+            return "{\"rows\":" + rows + ",\"next\":[" + String.join(",", went) + "]}";
+        } catch (IllegalArgumentException e) {
+            // the planner's refusal of the command, in its words
+            throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String rows(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
+            @Nullable Caller who, RunControl control) throws IOException {
+        StringWriter rows = new StringWriter();
+        Execution.command(ctx, deployment, command, files, new SignIn.Asking(who), new Output.JsonRows(rows), control);
+        return rows.toString();
+    }
+
     private static void print(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
             Map<String, String> environment, PrintStream out) throws IOException {
         StringWriter answer = new StringWriter();
-        Execution.command(ctx, deployment, command, files, environment, new Output.Csv(answer), new RunControl());
+        Execution.command(ctx, deployment, command, files, new SignIn.Environment(environment), new Output.Csv(answer),
+                new RunControl());
         out.print(answer);
         out.flush();
     }
