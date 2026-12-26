@@ -28,8 +28,9 @@ export interface DeploymentAsks {
   run(command: AskedCommand): Promise<readonly SaidLine[]>;
 }
 
-/** The buttons of what `asks` offers, in `bar`; each asks and answers in `list`, and `back` shows the section's own again. */
-export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 'field'>, bar: HTMLElement, list: HTMLElement, asks: DeploymentAsks, back: () => void): void {
+/** The buttons of what `asks` offers, in `bar`; each asks and answers in `list`, `taken` told as it takes it, and `back`
+ *  shows the section's own again. */
+export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 'field'>, bar: HTMLElement, list: HTMLElement, asks: DeploymentAsks, taken: () => void, back: () => void): void {
   const { doc } = p;
   const add = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -49,7 +50,10 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
   const run = async (command: AskedCommand, doing: string, form?: HTMLElement): Promise<void> => {
     // what is in the list now: a person who chose another deployment meanwhile is told nothing of this one
     const at = form ?? add(list, 'div', 'dc-picker-form');
-    if (form === undefined) list.replaceChildren(at);
+    if (form === undefined) {
+      taken();
+      list.replaceChildren(at);
+    }
     at.querySelector('.dc-picker-note')?.remove();
     const controls = [...buttons, ...at.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')];
     for (const c of controls) c.disabled = true;
@@ -73,6 +77,7 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
 
   /** A form in the list: `fields` painted for the ingest chosen among `ingests`; `go` told of it. */
   const form = (title: string, ingests: readonly string[], fields: (host: HTMLElement, ingest: string) => void, go: (ingest: string, form: HTMLElement) => void): void => {
+    taken();
     list.replaceChildren();
     const f = add(list, 'form', 'dc-picker-form');
     add(f, 'span', 'dc-picker-row-name', title);

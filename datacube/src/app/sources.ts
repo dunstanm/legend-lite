@@ -287,6 +287,8 @@ export interface PageSources {
   /** The frames a grid reads, by its id -- its leaves' (cube-document.ts leavesOf): what following the host's frames
    *  refreshes. */
   framesOf(id: string): string[];
+  /** Whether a grid reads a deployment's tables, itself or through another grid's rows. */
+  readsDeployment(id: string): boolean;
   /** A frame's version as the page last read it; undefined when no grid has read it. */
   frameVersion(name: string): number | undefined;
   /** A frame read again, its host having moved it: whether its model is the one its grids read (its new version noted,
@@ -1564,6 +1566,11 @@ export function pageSources(d: SourcesOf): PageSources {
       const place = gridPlaces.get(id);
       const src = place ? readsOf(place) : undefined;
       return src ? leavesOf(src).flatMap((l) => (l._type === 'frame' ? [l.name] : [])) : [];
+    },
+    readsDeployment: (id) => {
+      const place = gridPlaces.get(id);
+      const src = place ? readsOf(place) : undefined;
+      return src !== undefined && leavesOf(src).some((l) => l._type === 'savedQuery' && l.deployment !== undefined);
     },
     frameVersion: (name) => framesRead.get(name)?.version,
     frameAgain: async (name) => {

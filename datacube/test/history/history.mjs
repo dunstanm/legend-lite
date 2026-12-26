@@ -141,6 +141,7 @@ const load = (text, id = '') => asked(async (button) => {
   await button('Load a file…').click();
   await page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'trades.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
   await page.locator('.dc-picker-list input[type=text]').fill(id);
+  if (await page.locator('.dc-picker-search').isEnabled()) throw new Error('a search would throw away the form and what its command answers');
   await button('Load').click();
 });
 const refresh = () => asked(async (button) => {
@@ -207,6 +208,46 @@ try {
   same('a saved page reads them again: every version', await filled(trades, EVERY), VERSIONS);
   same('and as of batch 1', await filled(then, ['ID', 'QTY']), ['a 10', 'b 5']);
   same('and the first grid opened', await filled(empty, EVERY), VERSIONS);
+
+  // what reads the table through another grid, and a grid kept off the page for the chart that reads it
+  await menu('New Page');
+  const charted = await table('desk::Trades::TRADE');
+  await filled(charted, EVERY);
+  await page.locator(`[data-tile="${charted}"], .dc-app`).first().locator('.dc-row .dc-cell').first().click({ button: 'right' });
+  await item('Create').hover();
+  await page.locator('.dc-menu-item:has(> .dc-menu-label:text-is("Create")) .dc-menu-item:has(> .dc-menu-label:text-is("Visualization"))').first().click();
+  const state = page.locator('[data-tile^="chart-"] .dc-tile-state').first();
+  await state.click();
+  await page.locator('.dc-menu .dc-menu-item', { has: page.locator(':scope > .dc-menu-label', { hasText: /^Pinned$/ }) }).first().click();
+  await page.locator(`[data-tile="${charted}"] .dc-tile-remove`).click();
+  await until(async () => (await state.textContent()) === 'Detached', 'the chart detached');
+
+  await menu('Flow', 'Create');
+  const drag = async (tool, onto) => {
+    const [from, to] = [await page.locator(`.dc-flow-tool[data-tool="${tool}"]`).boundingBox(), await page.locator(onto).boundingBox()];
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+  };
+  const boxes = (n) => until(async () => (await page.locator('.dc-flow-box').count()) === n, `${n} boxes`);
+  await page.locator('.dc-flow-palette').waitFor();
+  await drag('input', '.dc-flow-canvas');
+  await page.locator('.dc-picker-tab[data-section="tables"]').click();
+  await tables('desk::Kept');
+  await page.locator('.dc-picker-row[data-offer="desk::Trades::TRADE"]').click();
+  await boxes(1);
+  const input = await page.locator('.dc-flow-box').first().getAttribute('data-tile');
+  await drag('browse', `.dc-flow-box[data-tile="${input}"]`);
+  await boxes(2);
+  const after = await page.locator(`.dc-flow-box:not([data-tile="${input}"])`).getAttribute('data-tile');
+  same('a box over the table shows its rows', await filled(after, EVERY), VERSIONS);
+  await load('ID,SYMBOL,QTY\nc,IBM,7\n');
+  const MORE = [...VERSIONS, `c 7 3 ${OPEN}`];
+  for (const [what, tile] of [['the box after it', after], ["the detached chart's grid", charted]]) {
+    await until(async () => JSON.stringify(await rowsOf(tile, EVERY)) === JSON.stringify(MORE), `${what} read again`);
+    said.check(`${what} reads the new row`, true);
+  }
 } catch (e) {
   said.check('the page did what a person asks of it', false, e instanceof Error ? e.stack : String(e));
   await page.screenshot({ path: outPath('failed.png') });

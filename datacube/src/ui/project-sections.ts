@@ -81,6 +81,8 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
   };
 
   const show = (): void => {
+    // a command's form or its answer was in the list, which a search would have painted over
+    search.disabled = false;
     if (shelf === undefined) return;
     const wanted = search.value.trim().toLowerCase();
     let offers: readonly Offer[];
@@ -120,7 +122,7 @@ export function projectSection<T>(p: PickerParts<T>, o: ProjectSection<T>): void
     commands.replaceChildren();
     if (of[1] === '') return;
     o.asks?.(...of).then((asks) => {
-      if (asks !== undefined && project.value === of[0] && place.value === of[1]) commandButtons(p, commands, list, asks, show);
+      if (asks !== undefined && project.value === of[0] && place.value === of[1]) commandButtons(p, commands, list, asks, () => { search.disabled = true; }, show);
     }, refuse);
   };
 
