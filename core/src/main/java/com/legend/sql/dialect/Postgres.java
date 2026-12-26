@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 import com.legend.sql.Draws;
 
@@ -276,6 +277,38 @@ public class Postgres extends AnsiSqlRenderer {
         return READ_BY_A_STRANGER;
     }
 
+
+    /** {@inheritDoc} Postgres joins in full only on an equality it can hash or sort by, which {@code IS NOT DISTINCT FROM} is
+     *  not: two keys of which both may be missing are compared as arrays of one, equal where both elements are NULL. */
+    @Override
+    protected SqlExpr joinCondition(SqlSource.Join.Kind kind, SqlExpr on) {
+        if (kind != SqlSource.Join.Kind.FULL) {
+            return on;
+        }
+        List<SqlExpr> conjuncts = Conditions.andOperands(on);
+        if (conjuncts.stream().anyMatch(c -> calls(c, SqlFn.EQUAL))) {
+            return on;
+        }
+        if (conjuncts.stream().noneMatch(c -> calls(c, SqlFn.NULL_SAFE_EQUAL))) {
+            throw new DialectCapability("a full join on no equality reached Postgres, which joins in full only on one it"
+                    + " can hash or sort by");
+        }
+        return conjuncts.stream().map(c -> !calls(c, SqlFn.NULL_SAFE_EQUAL) ? c : new SqlExpr.Call(SqlFn.NULL_SAFE_EQUAL,
+                ((SqlExpr.Call) c).args().stream().map(a -> (SqlExpr) new SqlExpr.ArrayLit(List.of(a))).toList()))
+                .reduce((a, b) -> SqlExpr.Call.of(SqlFn.AND, a, b)).orElseThrow();
+    }
+
+    /** A null-safe comparison. Two arrays written out are never NULL: their plain equality is the same, and a full join can
+     *  hash it. */
+    private SqlWriter sameOrBothMissing(SqlWriter writer, SqlExpr.Call c) {
+        return c.fn() == SqlFn.NULL_SAFE_EQUAL && c.args().stream().allMatch(side -> side instanceof SqlExpr.ArrayLit)
+                ? writer.append("(").expr(c.args().get(0), 4).append(" = ").expr(c.args().get(1), 4).append(")")
+                : nullSafe(writer, c);
+    }
+
+    private static boolean calls(SqlExpr e, SqlFn fn) {
+        return e instanceof SqlExpr.Call c && c.fn() == fn;
+    }
 
     /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
      *  DateStyle the reader's has; a text read as a date is not written so far. */
@@ -896,7 +929,7 @@ public class Postgres extends AnsiSqlRenderer {
             case IS_NULL -> isNullTest(writer, c.args());
             case IS_NOT_NULL -> isNotNullTest(writer, c.args());
             case IN -> inList(writer, c.args(), parentPrec);
-            case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL, SAME_IN_ORDER, SAME_IN_ANY_ORDER -> nullSafe(writer, c);
+            case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL, SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameOrBothMissing(writer, c);
             case XOR -> xorAsAndOr(writer, c.args(), parentPrec);
             // NULL-skipping flat concat (the database's concat skips NULL arguments)
             case CONCAT -> concatFlat(writer, c.args());

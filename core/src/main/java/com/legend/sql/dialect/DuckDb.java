@@ -209,6 +209,11 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    protected com.legend.sql.SqlQuery withArguments(com.legend.sql.SqlQuery body) {
+        return new ArgumentsBesideGroups().rewrite(body);
+    }
+
+    @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         return "CAST(" + storedName(parameter.name(), false) + " AS " + castTypeName(parameter.type()) + ")";
     }
@@ -1285,7 +1290,9 @@ public class DuckDb extends AnsiSqlRenderer {
             case LIST_BOOL_OR -> writer.append("list_aggregate(").expr(args.get(0), 0).append(", 'bool_or')");
             case LIST_REVERSE -> writer.function("list_reverse", args);
             case TYPEOF -> writer.function("typeof", args);
-            case LIST_SORT -> writer.function("list_sort", args);
+            // a text the database keeps says the order that a reader's session may otherwise choose
+            case LIST_SORT -> keptText() ? writer.append("list_sort(").list(args).append(", 'ASC', 'NULLS LAST')")
+                    : writer.function("list_sort", args);
             case LIST_SORT_DESC -> writer.function("list_reverse_sort", args);
             case LIST_TAIL -> writer.expr(args.get(0), 8).append("[2:]");
             case LIST_INIT -> writer.expr(args.get(0), 8).append("[:-2]");

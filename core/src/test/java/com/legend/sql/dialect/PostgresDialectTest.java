@@ -277,6 +277,17 @@ class PostgresDialectTest {
     }
 
     @Test
+    void aFullJoinOfKeysThatMayBeMissingIsOnAnEqualityPostgresCanHash() {
+        String other = "->join(#>{pg::DB.trades}#->select(~[sym, qty])->rename(~sym, ~sym2)->rename(~qty, ~qty2), JoinKind.";
+        String sql = plan(other + "FULL, {a,b|$a.sym == $b.sym2})->select(~[id, sym2])");
+        assertTrue(sql.contains("CAST(ARRAY[") && !sql.contains("IS NOT DISTINCT FROM"), sql);
+        assertTrue(plan(other + "LEFT, {a,b|$a.sym == $b.sym2})->select(~[id, sym2])").contains("IS NOT DISTINCT FROM"));
+        var refused = org.junit.jupiter.api.Assertions.assertThrows(com.legend.sql.DialectCapability.class,
+                () -> plan(other + "FULL, {a,b|$a.qty > $b.qty2})->select(~[id, sym2])"));
+        assertTrue(refused.getMessage().contains("a full join on no equality reached Postgres"), refused.getMessage());
+    }
+
+    @Test
     void temporalFunctionsAvoidTheSessionZone() {
         // a DATE is cast to a naive TIMESTAMP before date_trunc/to_char (whose date
         // argument would otherwise resolve to timestamptz); date arithmetic is amount

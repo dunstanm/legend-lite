@@ -117,7 +117,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
 
     /** {@code read}'s answer in the suite's session given each of {@code others} first, and after them lite's own setup
      *  where {@code thenLitesSetup}; the session is lite's own again afterwards. */
-    private static <T> T otherwise(Map<String, String> others, boolean thenLitesSetup, java.util.function.Supplier<T> read) {
+    private static <T extends @com.legend.base.Nullable Object> T otherwise(Map<String, String> others, boolean thenLitesSetup, java.util.function.Supplier<T> read) {
         Fixture asked = account();
         asked.execute("ALTER SESSION SET " + String.join(", ", others.entrySet().stream().map(e -> e.getKey() + " = "
                 + e.getValue()).toList()));
@@ -200,8 +200,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     @org.junit.jupiter.api.Test
     void aStatementThatGoesAloneAnswersTheSameWhateverItsSessionIsSetTo() throws Exception {
         Project p = new Project(database(), points());
-        p.load(TRADES);
-        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
                 + "\"{\"\"px\"\":2.5}\"\n");
         com.legend.compiler.element.ModelContext classes = classes(p.database);
         java.util.function.Function<String, com.legend.executionplan.ExecutionPlan.Sql> planned = query ->
@@ -219,21 +218,29 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
         com.legend.sql.dialect.SqlDialect dialect = com.legend.database.Databases.dialect(type());
         java.util.Set<Object> read = new java.util.LinkedHashSet<>();
+        Map<String, List<List<String>>> lites = new java.util.LinkedHashMap<>();
+        Map<String, String> sent = new java.util.LinkedHashMap<>();
         asked.forEach(query -> {
             com.legend.executionplan.ExecutionPlan.Sql sql = planned.apply(query);
             assertEquals(Map.of("TIMEZONE", "UTC"), sql.alone(), query);
             // every value of its rows and their number, whichever way the session would show them
             String rows = "SELECT CAST(COUNT(*) AS VARCHAR), CAST(HASH_AGG(*) AS VARCHAR) FROM (" + sql.statement() + ")";
-            List<List<String>> lites = account().texts(rows);
-            assertTrue(!lites.getFirst().getFirst().equals("0"), query);
-            for (String zone : ZONES) {
-                assertEquals(lites, otherwise(strangers(zone), false, () -> account().texts(rows)), query + " in " + zone);
-            }
+            sent.put(query, rows);
+            lites.put(query, account().texts(rows));
+            assertTrue(!lites.get(query).getFirst().getFirst().equals("0"), query);
             read.addAll(all(com.legend.sql.dialect.KeptForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
                     java.util.Objects.requireNonNull(sql.tree())))));
         });
-        // a value handed to a statement keeps it from going alone, and a date-time's text is written as a format's
-        read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT));
+        for (String zone : ZONES) {
+            otherwise(strangers(zone), false, () -> {
+                Fixture stranger = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
+                sent.forEach((query, rows) -> assertEquals(lites.get(query), stranger.texts(rows), query + " in " + zone));
+                return null;
+            });
+        }
+        // a value handed to a statement keeps it from going alone, a date-time's text is written as a format's, and a pivot
+        // as groups
+        read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot"));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
     }

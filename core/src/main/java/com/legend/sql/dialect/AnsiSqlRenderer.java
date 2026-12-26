@@ -182,8 +182,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, texts, the clock, a
-     *  date's parts, its arithmetic and its text, a member of a document, a count, a sum, an average, the least and the
-     *  most. And the one that answers each reader with their own name: the user who is querying. */
+     *  date's parts, its arithmetic and its text, a member of a document, a text read as a number, a group's aggregates,
+     *  functions over a window, joins, unions, a pivot whose values are written. And the one that answers each reader with
+     *  their own name: the user who is querying. */
     protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
                     SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
@@ -194,15 +195,21 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
                     SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
                     SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
-                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET)),
+                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET, SqlFn.PARSE_INT, SqlFn.RTRIM)),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
-                    SqlAgg.Fn.MAX)),
+                    SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
+                    SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
+                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG)),
             java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
                     SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
                     SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
-                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class),
+                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class, SqlExpr.NullLit.class,
+                    SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
+                    SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
             java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE"),
+                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE",
+                    "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
+                    "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
             java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
                     "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
                     "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
@@ -210,7 +217,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"),
+            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
+                    "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
+                    "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
+                    "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
+                    "ROW_NUMBER over a window", "RANK over a window", "DENSE_RANK over a window",
+                    "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
+                    "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
+                    "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
+                    "a window framed by RANGE of DAYS"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
@@ -292,13 +307,19 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
                     + " runs " + (beyond.size() == 1 ? "it" : "them"));
         }
-        RenderedStatement written = forAStranger(new Kept(parameters, raises), () -> renderStatement(body));
+        RenderedStatement written = forAStranger(new Kept(parameters, raises), () -> renderStatement(
+                parameters.isEmpty() ? body : withArguments(body)));
         if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
             throw new DialectCapability("a view's or a function's text holds every value it reads, and this one would"
                     + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
                     + " when it runs");
         }
         return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
+    }
+
+    /** A function's body as this database takes one that reads its arguments: as it is. */
+    protected SqlQuery withArguments(SqlQuery body) {
+        return body;
     }
 
     /** A function's argument where its body reads it: the {@code position}th, from 1. */
