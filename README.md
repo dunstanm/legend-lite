@@ -387,6 +387,9 @@ await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, pla
 });
 ```
 
+Either then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the server's
+command does, and answers in `next` what each of them did or why it failed.
+
 Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read

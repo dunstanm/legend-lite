@@ -4,6 +4,9 @@ the deployment's database, all of it or nothing. The plan holds all the SQL: thi
 files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector; any other
 database is refused by name.
 
+A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
+refreshes each: their rows come after its own.
+
     import legend_lite as ll
 
     ll.load(model, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22")
@@ -29,6 +32,17 @@ from ._runs import LoadRefused, command_connection, run_command
 Rows = list[dict[str, Any]]
 
 
+class NotRefreshed(RuntimeError):
+    """A load or a refresh has landed, and an ingest that follows it is not refreshed. Nothing is undone: ``rows`` are what
+    landed, the command's own and then each refresh's, and ``failed`` says why each of the others is not, by its name. The
+    same command given again brings them up."""
+
+    def __init__(self, rows: Rows, failed: Mapping[str, str], why: str) -> None:
+        super().__init__(f"this has landed, and what follows it is not refreshed: {why}")
+        self.rows = rows
+        self.failed = dict(failed)
+
+
 def load(
     model: str,
     deployment: str,
@@ -46,9 +60,9 @@ def load(
 
     ``request`` is the delivery's id: one that has landed lands nothing again, and is refused with other files. It is made
     of the files' SHA-256 unless said, and must be said where one is named by its address. ``may_be_empty``: the datasets
-    whose snapshot may have no rows. ``opens`` opens the session, a connection of its own to the deployment's database as
-    whoever loads, closed when the load ends: DuckDB's, without which the file the model names is opened, psycopg's, or that
-    of Snowflake's connector."""
+    whose snapshot may have no rows. ``opens`` opens a session, a connection of its own to the deployment's database as
+    whoever loads, for the load and for each refresh that follows it, closed when that ends: DuckDB's, without which the
+    file the model names is opened, psycopg's, or that of Snowflake's connector."""
     held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]
@@ -86,7 +100,35 @@ def _run(
     files: Mapping[str, Path],
     opens: Callable[[], Any] | None,
 ) -> Rows:
-    plan = compiler.command_plan(model, deployment, command)
+    """``command`` run, then each command that follows it, sent back as it stands: one that fails undoes nothing, what reads
+    its views is passed by, and the rest run."""
+    rows, following = _landed(model, deployment, command, files, opens)
+    if "refused" in following:
+        raise NotRefreshed(rows, {}, following["refused"])
+    failed: dict[str, str] = {}
+    for each in following["commands"]:
+        reads = [name for name in each["after"] if name in failed]
+        if reads:
+            failed[each["name"]] = f"it reads the views of {' and '.join(reads)}, not refreshed"
+            continue
+        try:
+            rows += _landed(model, deployment, each["command"], {}, opens)[0]
+        except Exception as e:  # noqa: BLE001 -- said by NotRefreshed, once the rest has run
+            failed[each["name"]] = str(e)
+    if failed:
+        raise NotRefreshed(rows, failed, "; ".join(f"{name}: {why}" for name, why in failed.items()))
+    return rows
+
+
+def _landed(
+    model: str,
+    deployment: str,
+    command: dict[str, Any],
+    files: Mapping[str, Path],
+    opens: Callable[[], Any] | None,
+) -> tuple[Rows, dict[str, Any]]:
+    """One command planned and run on a session of its own: its rows, and what follows it."""
+    plan, following = compiler.command_plan(model, deployment, command)
     connection = command_connection(plan)
     database_type = connection["databaseType"]
     session = _SESSIONS.get(database_type)
@@ -96,7 +138,7 @@ def _run(
             " load, refresh and deploy commands run it"
         )
     with contextlib.closing(session(connection["specification"], opens)) as database:
-        return run_command(plan, database, files, compiler.file_lines(database_type))
+        return run_command(plan, database, files, compiler.file_lines(database_type)), following
 
 
 def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None) -> Database:

@@ -34,7 +34,9 @@ Ingest {OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=
 [ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
 Ingest {OWN}::Views datasetGroup={OWN}
 [ BY_SYMBOL( |#I{{{OWN}::Trades.TRADE}}#->groupBy(~[SYMBOL], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned; ]
-Deployment {AT} {{ deploys: [ {OWN}::Trades, {OWN}::Views, {OWN}::Desk ]; history: {OWN}::Cloud; }}
+Ingest {OWN}::Follows datasetGroup={OWN} autoTrigger=true
+[ BY_QTY( |#I{{{OWN}::Trades.TRADE}}#->groupBy(~[QTY], ~[TRADES: x | $x.ID : y | $y->count()]) ) pk=[ QTY ] writeMode=BatchMilestoned; ]
+Deployment {AT} {{ deploys: [ {OWN}::Trades, {OWN}::Views, {OWN}::Follows, {OWN}::Desk ]; history: {OWN}::Cloud; }}
 ###DataProduct
 DataProduct {OWN}::Desk
 {{
@@ -105,8 +107,16 @@ class OnAnAccount(unittest.TestCase):
     def test_a_large_file_a_file_at_its_address_a_refresh_and_a_deploy(self):
         many = 1_500_000  # 26 MB, more than a part holds
         rows = "".join(f'"r{n}","S{n % 5}",{n % 10}\n' for n in range(many))
-        self.assertEqual(self.load("large.csv", rows, "large"), [["TRADE", 1, False, many, many, 0, 0]])
-        self.assertEqual(self.load("large.csv", rows, "large"), [["TRADE", 1, True, many, many, 0, 0]])
+        # the marked ingest that reads it follows, and is left as it is where the same load is given again
+        follows = [10, 10, 0, 0, f"{OWN}::Trades 1"]
+        self.assertEqual(
+            self.load("large.csv", rows, "large"),
+            [["TRADE", 1, False, many, many, 0, 0], ["BY_QTY", 1, False, *follows]],
+        )
+        self.assertEqual(
+            self.load("large.csv", rows, "large"),
+            [["TRADE", 1, True, many, many, 0, 0], ["BY_QTY", 1, True, *follows]],
+        )
         with self.assertRaisesRegex(Exception, "^the request large has landed with other files"):
             self.load("small.csv", "x,S1,1\n", "large")
         with self.assertRaisesRegex(Exception, "^the file 'bad.csv': "):
@@ -117,7 +127,9 @@ class OnAnAccount(unittest.TestCase):
             " FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_OPTIONALLY_ENCLOSED_BY = '\"') SINGLE = TRUE HEADER = TRUE"
         )
         more = {"addresses": {"TRADE": "@LANDING/day/more.csv"}, "request": "more", "opens": opens_otherwise}
-        self.assertEqual(self.landed(ll.load(MODEL, AT, f"{OWN}::Trades", **more)), [["TRADE", 2, False, 1, 1, 0, 0]])
+        landed, followed = self.landed(ll.load(MODEL, AT, f"{OWN}::Trades", **more))
+        self.assertEqual(landed, ["TRADE", 2, False, 1, 1, 0, 0])
+        self.assertEqual((followed[:3], followed[-1]), (["BY_QTY", 2, False], f"{OWN}::Trades 2"))
         (refreshed,) = self.landed(ll.refresh(MODEL, AT, f"{OWN}::Views", opens=opens_otherwise))
         self.assertEqual(refreshed[:5], ["BY_SYMBOL", 1, False, 6, 6])
         desk = f"{OWN.upper()}__DESK"

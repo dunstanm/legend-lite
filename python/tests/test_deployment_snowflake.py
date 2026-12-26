@@ -64,7 +64,7 @@ class OnSnowflake(test_deployment.OnAFile):
 
     def texts(self, command):
         """The statements of a command's plan, its session's first."""
-        steps = compiler.deployment_plan(self.model(), DEPLOYMENT, command)["root"]["steps"]
+        steps = compiler.deployment_plan(self.model(), DEPLOYMENT, command)["plan"]["root"]["steps"]
         first = steps[0]
         out = [*(first["target"] if first["_type"] == "load" else first["sql"]["target"])["session"]]
         for step in steps:
@@ -88,6 +88,30 @@ class OnSnowflake(test_deployment.OnAFile):
         deployed = StandIn([("feed::desk.trades", "FEED__DESK.TRADES", "view")])
         ll.deploy(self.model(), DEPLOYMENT, opens=lambda: deployed)
         self.assertEqual(deployed.sent, self.texts({"deploy": {}}))
+
+    def test_what_follows_a_load_is_refreshed_each_on_a_session_of_its_own(self):
+        opened = []
+
+        def opens():
+            n = len(opened) + 1
+            row = (f"of {n}", 1, False, 1, 1, 0, 0)
+            opened.append(
+                StandIn(
+                    [row if n == 1 else (*row, "feed::Moves 1")],
+                    # the load is the first, and the second refresh is refused
+                    refuses=lambda sql: "LOW is locked" if n == 3 and sql.startswith("DECLARE") else None,
+                )
+            )
+            return opened[-1]
+
+        with self.assertRaises(ll.NotRefreshed) as ended:
+            self.load(None, ("MOVE", "moves.csv", "ID,SKU,QTY\na,X,1\n"), ingest="feed::Moves", opens=opens)
+        self.assertEqual([row["dataset"] for row in ended.exception.rows], ["of 1", "of 2", "of 4"])
+        passed_by = "it reads the views of feed::Low, not refreshed"
+        self.assertEqual(ended.exception.failed, {"feed::Low": "LOW is locked", "feed::Calls": passed_by})
+        for on, ingest in zip(opened[1:], ["feed::Moves", "feed::Low", "feed::Busy"], strict=True):
+            self.assertEqual(on.sent, self.texts({"refresh": {"ingest": ingest}}))
+        self.assertTrue(all(on.closed for on in opened))
 
     def test_a_large_file_is_sent_in_parts_cut_between_its_rows(self):
         on = StandIn()

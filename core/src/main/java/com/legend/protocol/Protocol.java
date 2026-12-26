@@ -2070,6 +2070,9 @@ public final class Protocol {
                           @com.legend.base.Nullable String datasetGroup,
                           /** the wire's write mode for every dataset that names none; null when unwritten */
                           @com.legend.base.Nullable String writeMode,
+                          /** whether a load or a refresh of what its views read goes on to refresh them; null when
+                           *  unwritten, which is no */
+                          @com.legend.base.Nullable Boolean autoTrigger,
                           List<PIngestDataset> datasets,
                           @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements Element {
@@ -2080,7 +2083,7 @@ public final class Protocol {
         /** This ingest with {@code datasets} in place of its own (the name resolver's rewrite of their functions). */
         public PIngest withDatasets(List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
-                    datasets, sourceInformation);
+                    autoTrigger, datasets, sourceInformation);
         }
     }
 
