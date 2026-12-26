@@ -113,6 +113,9 @@ public enum RaiseKind {
     /** A table a load lands in that holds another ingest's rows, or rows of no batch it knows of. Operands: the table, and
      *  for the second where its batches are recorded. */
     TABLE_OF_ANOTHER_INGEST,
+    /** A load or a refresh of a table whose periods were landed from files that say their dates another way. Operand: the
+     *  table. */
+    PERIODS_LANDED_OTHERWISE,
     /** A load whose request has landed with other files. Operand: the request's id. */
     REQUEST_LANDED_OTHERWISE,
     /** A load whose request has landed with other batch attributes, or none, or some where it has none. Operand: the
