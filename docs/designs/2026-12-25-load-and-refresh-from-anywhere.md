@@ -179,7 +179,7 @@ curl --negotiate -u : --delegation always -d @load.json https://lite.example.com
   when the run ends. One that no run takes is gone after an hour, and all are when the server stops; one that is killed
   leaves them in its temporary folder, where its own user alone may read them. Downside: a load that fails is sent its
   files again.
-- **The server does nothing as itself.** Whoever does not show who they are is refused before anything is read. A
+- **The server does nothing as itself.** Whoever does not show who they are is refused before their request is looked at. A
   connection that does not open as the caller is refused by name: a DuckDB file, which has no users to grant to, and one
   that names a password. So is a view that reads a file of the server's machine (`sourceUrl('file:...')`), in the same
   words whether the file is there or not.
