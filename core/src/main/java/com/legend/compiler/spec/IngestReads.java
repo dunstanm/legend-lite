@@ -546,8 +546,9 @@ final class IngestReads {
         boolean milestoned = ingest.milestoned(dataset);
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
-        // the dataset's own columns and its digest: what the read shows before the two columns it or a batch adds
-        List<Type.Column> own = shown.columns().subList(0, shown.columns().size() - (appended || milestoned ? 2 : 0));
+        // what the read shows but the two columns that it adds at its end, or that a batch does by their names
+        List<Type.Column> own = appended ? shown.columns().subList(0, shown.columns().size() - 2) : !milestoned
+                ? shown.columns() : shown.columns().stream().filter(c -> !IngestWords.BATCHES.contains(c.name())).toList();
         List<String> names = shown.columns().stream().map(Type.Column::name).toList();
         List<Type.Column> kept = new ArrayList<>(own);
         Map<String, com.legend.sql.SqlDdl.ColumnType> stored = new LinkedHashMap<>(table.storedTypes());
@@ -586,10 +587,13 @@ final class IngestReads {
             with.add(new Type.Column(stood, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
             List<Type.Column> chosen = new ArrayList<>(kept.subList(0, kept.size() - 1));
             chosen.add(with.get(with.size() - 1));
-            return new TypedRename(new TypedSelect(new TypedExtend(window, List.of(new TypedFuncCol(stood, valueOf(keptRow,
-                    asItStood, integer))), ExprType.one(Type.relation(new Type.RelationType(with)))), chosen.stream().map(
-                            Type.Column::name).toList(), ExprType.one(Type.relation(new Type.RelationType(chosen)))),
-                    List.of(new TypedRename.ColRename(stood, IngestWords.LAKE_OUT_ID)), ExprType.one(Type.relation(shown)));
+            TypedSpec open = new TypedRename(new TypedSelect(new TypedExtend(window, List.of(new TypedFuncCol(stood, valueOf(
+                    keptRow, asItStood, integer))), ExprType.one(Type.relation(new Type.RelationType(with)))),
+                    chosen.stream().map(Type.Column::name).toList(), ExprType.one(Type.relation(new Type.RelationType(
+                            chosen)))), List.of(new TypedRename.ColRename(stood, IngestWords.LAKE_OUT_ID)), ExprType.one(
+                                    Type.relation(keptRow)));
+            return names.equals(kept.stream().map(Type.Column::name).toList()) ? open
+                    : new TypedSelect(open, names, ExprType.one(Type.relation(shown)));
         }
         // each batch's number and time, named as the incoming rows have them, which no dataset's column is
         TypedTable record = recordsTable();
