@@ -3453,7 +3453,8 @@ esbuild_bundle(
     srcs = [
         "test/deephaven/held-plan.ts",
         "test/deephaven/views-page.ts",
-        ":planner",
+        # the app's grids on the server, left open over its restart (src/deephaven-grids.ts)
+        ":src",
         "//engine-client:engine_client",
         "//engine-client:unplanned",
     ],
