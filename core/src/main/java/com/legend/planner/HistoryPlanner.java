@@ -344,6 +344,7 @@ public final class HistoryPlanner {
                 after.put(d.name(), read);
             }
         }
+        declared.checkKept(ctx::isView, reads.changes);
         // each view after the views of this refresh that it reads
         List<Landing> ordered = new ArrayList<>();
         Set<String> placed = new LinkedHashSet<>();
@@ -457,6 +458,8 @@ public final class HistoryPlanner {
         private final Places places;
         final Map<String, Held> held = new LinkedHashMap<>();
         final Map<String, Kept> read = new LinkedHashMap<>();
+        /** The views whose functions read the batches they have not read yet. */
+        final Set<String> changes = new LinkedHashSet<>();
 
         Reads(ModelContext ctx, String deployment, String ingest, ConnectionDefinition connection, SqlDialect dialect,
                 Places places) {
@@ -502,10 +505,8 @@ public final class HistoryPlanner {
                             + " are added to a view declared AppendOnly or matched by key in one declared"
                             + " BatchMilestoned: its write mode is " + mode);
                 }
-                if (incremental[0] && view.ingest().keepsByName(d)) {
-                    throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming), so a"
-                            + " refresh of it says only what is new or has changed: its ingest's tag "
-                            + IngestDefinition.LANDING + "." + IngestDefinition.KEEP_AT_LEAST + " is of a view given whole");
+                if (incremental[0]) {
+                    changes.add(d.name());
                 }
                 TypedSpec asOf = ViewReads.landed(ctx, view, inlined.getFirst(), of -> {
                     ingests.add(of);

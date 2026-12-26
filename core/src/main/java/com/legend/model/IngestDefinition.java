@@ -105,11 +105,6 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         return every;
     }
 
-    /** Whether a tag says a share of {@code d} by its name. */
-    public boolean keepsByName(Protocol.PIngestDataset d) {
-        return kept().stream().anyMatch(k -> d.name().equals(k.dataset()));
-    }
-
     private List<Kept> kept() {
         List<Kept> all = new ArrayList<>();
         for (Protocol.PTaggedValue tv : ingest.taggedValues()) {
@@ -130,11 +125,12 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     }
 
     /** Refused by name: a share of a dataset the ingest has not, one said twice, and one that would guard nothing, of
-     *  what no load or refresh gives whole. */
-    private void checkKept(java.util.function.Predicate<TableRead> ingestMakes) {
+     *  what no load or refresh gives whole. {@code changes}: the views known to give only what is new or has changed,
+     *  which their functions say as they are planned, and no sooner. */
+    public void checkKept(java.util.function.Predicate<Protocol.PIngestDataset> isView, java.util.Set<String> changes) {
         List<String> whole = ingest.datasets().stream().filter(d -> "batch_milestoned".equals(writeModeOf(d))
-                && (isView(d, ingestMakes) || ingest.readMode() != null && ingest.readMode().kind().equals("Snapshot")))
-                .map(Protocol.PIngestDataset::name).toList();
+                && (isView.test(d) ? !changes.contains(d.name()) : ingest.readMode() != null && ingest.readMode().kind()
+                        .equals("Snapshot"))).map(Protocol.PIngestDataset::name).toList();
         java.util.Set<String> said = new java.util.HashSet<>();
         for (Kept k : kept()) {
             String as = tagged((k.dataset() == null ? "" : k.dataset() + " ") + k.percent() + "%");
@@ -147,8 +143,8 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             }
             if (k.dataset() == null ? whole.isEmpty() : !whole.contains(k.dataset())) {
                 throw new IllegalArgumentException(as + ", and " + (k.dataset() == null ? "none of its datasets is" : "that"
-                        + " dataset is not") + " given whole (a snapshot, writeMode=BatchMilestoned): any other delivery says"
-                        + " only what is new or has changed");
+                        + " dataset is not") + " given whole (a snapshot, or a view that does not read |incoming, landed"
+                        + " BatchMilestoned): any other delivery says only what is new or has changed");
             }
         }
     }
@@ -260,7 +256,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                         + " one, the newest batch of each ingest its views read ({latest | ...})");
             }
         }
-        checkKept(ingestMakes);
+        checkKept(d -> isView(d, ingestMakes), java.util.Set.of());
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
         for (Protocol.PIngestDataset d : ingest.datasets()) {
