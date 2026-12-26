@@ -114,11 +114,13 @@ public final class PmcdParser {
     }
 
     /**
-     * A text parsed at a dialect: its records (every element in section order, then the section index), and the
+     * A text parsed at a dialect: its records (every element in section order, then the section index), the
      * sections no grammar claims, which the platform dialect records instead of refusing (the engine's and lite's
-     * refuse them by name).
+     * refuse them by name), and where each line of the text starts (a line's offset, -1 for a line the text has
+     * not), from the line index its lex made.
      */
-    public record Parsed(Protocol.PureModelContextData model, List<UnclaimedSection> unclaimed) {
+    public record Parsed(Protocol.PureModelContextData model, List<UnclaimedSection> unclaimed,
+            java.util.function.IntUnaryOperator lineStart) {
     }
 
     /** A {@code ###} section no registered grammar claims, recorded and counted (the platform dialect), never
@@ -173,7 +175,8 @@ public final class PmcdParser {
      */
     public static Parsed parse(String source, GrammarLevel dialect) {
         List<UnclaimedSection> unclaimed = new ArrayList<>();
-        List<DocSection> sections = parseSections(source, dialect, unclaimed);
+        TokenStream tokens = Lexer.tokenize(source);
+        List<DocSection> sections = parseSections(tokens, source, dialect, unclaimed);
         List<Protocol.Element> elements = new ArrayList<>();
         for (DocSection s : sections) {
             for (DocElement e : s.elements()) {
@@ -194,17 +197,17 @@ public final class PmcdParser {
                     new ArrayList<>(paths), s.imports(), s.span()));
         }
         elements.add(new Protocol.PSectionIndex("__internal__", "SectionIndex", pSections));
-        return new Parsed(new Protocol.PureModelContextData(elements), List.copyOf(unclaimed));
+        return new Parsed(new Protocol.PureModelContextData(elements), List.copyOf(unclaimed), tokens::lineStart);
     }
 
     /** The ordered section list with parsed elements — the assembly
      *  {@link #parseDocument} serializes (the engine's dialect). */
     public static List<DocSection> parseSections(String source) {
-        return parseSections(source, LEVEL, new ArrayList<>());
+        return parseSections(Lexer.tokenize(source), source, LEVEL, new ArrayList<>());
     }
 
-    private static List<DocSection> parseSections(String source, GrammarLevel dialect, List<UnclaimedSection> unclaimed) {
-        TokenStream ts = Lexer.tokenize(source);
+    private static List<DocSection> parseSections(TokenStream ts, String source, GrammarLevel dialect,
+            List<UnclaimedSection> unclaimed) {
 
         // section boundaries from the LEXER's records: every ###X header in
         // source order; the implicit leading section is Pure

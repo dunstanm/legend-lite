@@ -29,13 +29,14 @@ public final class ModelFromProtocol {
     /** A model given as records, as the compiler's parsed model. A shape the model cannot represent is refused by
      *  name ({@link Unrepresentable}), never dropped. */
     public static ParsedModel of(Protocol.PureModelContextData model) {
-        return of(model, null, List.of());
+        return of(model, null, line -> -1, List.of());
     }
 
     /** {@link #of(Protocol.PureModelContextData)} for a model parsed from {@code source}: the text kept on the model,
-     *  and the sections no grammar claimed (the platform dialect records them). */
+     *  where each of its lines starts as its parse found it ({@code lineStart}: a line's offset, -1 for a line the
+     *  text has not), and the sections no grammar claimed (the platform dialect records them). */
     public static ParsedModel of(Protocol.PureModelContextData model, @com.legend.base.Nullable String source,
-            List<ParsedModel.UnclaimedSection> unclaimed) {
+            java.util.function.IntUnaryOperator lineStart, List<ParsedModel.UnclaimedSection> unclaimed) {
         Map<String, Protocol.PSection> sectionOf = new HashMap<>();
         // the model's whole import scope: every section's, a section with no element included
         ImportScope.Builder all = new ImportScope.Builder();
@@ -89,11 +90,10 @@ public final class ModelFromProtocol {
             // a model parsed from a text keeps where each element starts as an offset into that text, as it always
             // has (what reads a model's text by offset goes on working); one kind of position per model
             Map<String, Integer> offsets = new LinkedHashMap<>();
-            int[] lineStarts = lineStarts(source);
             for (Map.Entry<String, ParsedModel.Position> p : spans.entrySet()) {
                 int line = p.getValue().line();
-                int offset = line >= 1 && line <= lineStarts.length
-                        ? lineStarts[line - 1] + p.getValue().column() - 1 : -1;
+                int start = lineStart.applyAsInt(line);
+                int offset = start >= 0 ? start + p.getValue().column() - 1 : -1;
                 if (offset < 0 || offset > source.length()) {
                     // the spans were parsed from this text: one outside it is the parser's bug, never clamped
                     throw new IllegalStateException(p.getKey() + "'s span " + line + ":" + p.getValue().column()
@@ -105,19 +105,6 @@ public final class ModelFromProtocol {
                     Map.of());
         }
         return new ParsedModel(elements, all.build(), null, Map.of(), elementImports, Map.of(), unclaimed, spans);
-    }
-
-    /** The char offset each line of {@code text} starts at (line 1 at index 0). */
-    private static int[] lineStarts(String text) {
-        int[] at = new int[Math.max(16, text.length() / 32)];
-        int n = 1;
-        for (int nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', nl + 1)) {
-            if (n == at.length) {
-                at = java.util.Arrays.copyOf(at, n * 2);
-            }
-            at[n++] = nl + 1;
-        }
-        return n == at.length ? at : java.util.Arrays.copyOf(at, n);
     }
 
     /**
