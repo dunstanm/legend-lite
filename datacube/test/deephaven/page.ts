@@ -787,6 +787,7 @@ try {
     const engines = new RuntimeEngines({
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
+      histories: () => Promise.reject(new Error('no history here')),
     });
     const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
@@ -853,6 +854,7 @@ try {
     const engines = new RuntimeEngines({
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
       deephaven: () => import('../../src/deephaven-grids.ts'),
+      histories: () => Promise.reject(new Error('no history here')),
     });
     const rows = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
     if (rows?.runner === undefined || rows.live === undefined) throw new Error('the runtime was not routed to its server');

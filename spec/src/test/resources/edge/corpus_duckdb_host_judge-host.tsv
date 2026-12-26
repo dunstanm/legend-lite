@@ -3737,8 +3737,7 @@ meta::relational::tests::projection::exists::testExistsEmbeddedOnSameTable	0	met
 meta::relational::tests::projection::exists::testExistsEmbeddedOnSameTable	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::projection::exists::testExistsEmbeddedOnSameTable	2	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::projection::exists::testSimpleExists	0	meta::pure::functions::asserts::assertSize	PASS
-meta::relational::tests::projection::exists::testSimpleExists	1	meta::pure::functions::asserts::assertSameElements	PASS
-meta::relational::tests::projection::exists::testSimpleExists	2	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::projection::exists::testSimpleExists	1	meta::pure::functions::asserts::assertSameElements	FAIL	AssertFailed: expected the elements ["Anthony Allen true", "David Harris false", "Fabrice Roberts false", "John Johnson true", "John Hill true", "Oliver Hill false", "Peter Smith true"] in any order, got ["Peter Smith true", "John Johnson false", "John Hill false", "Anthony Allen false", "Fabrice Roberts false", "Oliver Hill false", "David Harris false"]
 meta::relational::tests::projection::filter::dates::adjust::testAdjust	0	meta::relational::functions::sqlQueryToString::h2::assertEqualsH2Compatible	PASS
 meta::relational::tests::projection::filter::dates::adjust::testAdjust	1	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::projection::filter::dates::adjust::testAdjust	2	meta::pure::functions::asserts::assertSameElements	PASS
@@ -4071,8 +4070,7 @@ meta::relational::tests::projection::union::testSimpleRelationalUnion	0	meta::pu
 meta::relational::tests::projection::view::testAssnToViewWithGroupBy	0	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::projection::view::testAssnToViewWithGroupBy	1	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::projection::view::testJoinThroughView	0	meta::pure::functions::asserts::assertSize	PASS
-meta::relational::tests::projection::view::testJoinThroughView	1	meta::pure::functions::asserts::assertSameElements	PASS
-meta::relational::tests::projection::view::testJoinThroughView	2	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::projection::view::testJoinThroughView	1	meta::pure::functions::asserts::assertSameElements	FAIL	AssertFailed: expected the elements ["Account 1,1,Peter Smith", "Account 1,3, ", "Account 2,2,John Johnson", "Account 2,4,John Johnson"] in any order, got ["Account 1,1,Peter Smith", "Account 2,4,John Johnson", "Account 2,2,John Johnson", "Account 1,3,TDSNull"]
 meta::relational::tests::projection::view::testJoinToView	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::projection::view::testJoinToView	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::projection::view::testJoinToView	2	meta::pure::functions::asserts::assertEquals	PASS
@@ -4276,10 +4274,7 @@ meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndF
 meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditions	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditions	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditions	2	meta::relational::functions::asserts::assertSameSQL	PASS
-meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditionsDeep	0	meta::pure::functions::asserts::assertSize	PASS
-meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditionsDeep	1	meta::pure::functions::asserts::assert	PASS
-meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditionsDeep	2	meta::pure::functions::asserts::assertFalse	PASS
-meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditionsDeep	3	meta::relational::functions::asserts::assertSameSQL	PASS
+meta::relational::tests::query::filter::exists::testExistsToManyPropertyWithAndFilterAndLiteralConditionsDeep	0	meta::pure::functions::asserts::assertSize	FAIL	AssertFailed: expected size: 7, actual size: 4
 meta::relational::tests::query::filter::exists::testExistsWithAttributesFromLeftInAndCondition	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::query::filter::exists::testExistsWithAttributesFromLeftInAndCondition	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::filter::exists::testExistsWithAttributesFromLeftInAndCondition	2	meta::relational::functions::asserts::assertSameSQL	PASS
@@ -4307,9 +4302,7 @@ meta::relational::tests::query::filter::exists::testIsEmpty	0	meta::relational::
 meta::relational::tests::query::filter::exists::testIsEmpty	1	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::query::filter::exists::testIsEmpty	2	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::filter::exists::testIsEmpty	3	meta::relational::functions::asserts::assertSameSQL	PASS
-meta::relational::tests::query::filter::exists::testIsEmptyNested	0	meta::pure::functions::asserts::assertSize	PASS
-meta::relational::tests::query::filter::exists::testIsEmptyNested	1	meta::pure::functions::asserts::assertSameElements	PASS
-meta::relational::tests::query::filter::exists::testIsEmptyNested	2	meta::relational::functions::asserts::assertSameSQL	PASS
+meta::relational::tests::query::filter::exists::testIsEmptyNested	0	meta::pure::functions::asserts::assertSize	FAIL	AssertFailed: expected size: 5, actual size: 1
 meta::relational::tests::query::filter::exists::testIsNotEmpty	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::query::filter::exists::testIsNotEmpty	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::filter::exists::testIsNotEmpty	2	meta::relational::functions::asserts::assertSameSQL	PASS
@@ -4730,8 +4723,7 @@ meta::relational::tests::query::routing::testCompositionInFilterCondition	0	meta
 meta::relational::tests::query::routing::testCompositionInFilterCondition	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::routing::testCompositionInFilterCondition	2	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::query::routing::testCompositionInGetAll	0	meta::pure::functions::asserts::assertSize	PASS
-meta::relational::tests::query::routing::testCompositionInGetAll	1	meta::pure::functions::asserts::assertSameElements	PASS
-meta::relational::tests::query::routing::testCompositionInGetAll	2	meta::pure::functions::asserts::assertEquals	PASS
+meta::relational::tests::query::routing::testCompositionInGetAll	1	meta::pure::functions::asserts::assertSameElements	FAIL	AssertFailed: expected: [["Peter Smith"], ["John Johnson"], ["John Hill"], ["Anthony Allen"], ["New York"], ["Don New York"], ["Fabrice Roberts"], ["Oliver Hill"], ["Elena Firm B"], ["David Harris"], ["No address Smith"], [" "]], actual: [["Peter Smith"], ["John Johnson"], ["John Hill"], ["Anthony Allen"], ["Fabrice Roberts"], ["Oliver Hill"], ["David Harris"], ["No address Smith"], ["New York"], ["Elena Firm B"], ["Don New York"], [[]]]
 meta::relational::tests::query::routing::testCompositionInGetAllAndColSpecs	0	meta::pure::functions::asserts::assertSize	PASS
 meta::relational::tests::query::routing::testCompositionInGetAllAndColSpecs	1	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::tests::query::routing::testCompositionInGetAllAndColSpecs	2	meta::pure::functions::asserts::assertEquals	PASS
@@ -5594,7 +5586,7 @@ meta::relational::tests::typeInference::testSumAggregationWithJoinInference	0	me
 meta::relational::tests::typeInference::testTableAliasColumnInference	0	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::typeInference::testViewOnViewInference	0	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::validation::complex::validateComplexValidation1	0	meta::pure::functions::asserts::assertSameElements	PASS
-meta::relational::validation::complex::validateComplexValidation10	0	meta::pure::functions::asserts::assertSameElements	PASS
+meta::relational::validation::complex::validateComplexValidation10	0	meta::pure::functions::asserts::assertSameElements	FAIL	AssertFailed: expected the elements ["CONSTRAINT_ID,ENFORCEMENT_LEVEL,MESSAGE,ID", "constraint8,Error,,1", "constraint8,Error,,1", ""] in any order, got ["CONSTRAINT_ID,ENFORCEMENT_LEVEL,MESSAGE,ID", "", ""]
 meta::relational::validation::complex::validateComplexValidation2	0	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::validation::complex::validateComplexValidation3	0	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::validation::complex::validateComplexValidation4	0	meta::pure::functions::asserts::assertSameElements	PASS

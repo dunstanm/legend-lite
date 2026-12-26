@@ -243,6 +243,12 @@ public interface DatabaseConnector {
         return null;
     }
 
+    /** The name the server database {@code def} declares has at a company's login server ({@code postgres/its-host}),
+     *  where a session is opened with {@link #callerAccess}. */
+    default String callerService(com.legend.executionplan.Connection def) {
+        throw new IllegalStateException(type() + " opens no session as the person asking");
+    }
+
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
      *  ({@link ConnectionPool#borrow}, as {@link Sessions#SERVER_CONNECTIONS}; the serving path's step 6, pooling):
      *  where a request leaves nothing on its connection but what its transaction held, and its target's session

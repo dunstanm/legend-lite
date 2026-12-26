@@ -22,6 +22,9 @@ import java.util.concurrent.TimeUnit;
  *  the environment of the person signed in. */
 final class Firefox implements AutoCloseable {
 
+    /** How long a page's script may take to answer. */
+    private static final Duration SCRIPT = Duration.ofMinutes(4);
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final Process driver;
     private final String at;
@@ -54,7 +57,8 @@ final class Firefox implements AutoCloseable {
                 List.of("-headless"), "prefs", settings);
         try {
             session = ((Json.Obj) ask("/session", Map.of("capabilities", Map.of("alwaysMatch",
-                    Map.of("moz:firefoxOptions", options))))).getString("sessionId");
+                    Map.of("moz:firefoxOptions", options, "timeouts", Map.of("script", SCRIPT.toMillis())))))).getString(
+                            "sessionId");
         } catch (IllegalStateException | java.io.IOException e) {
             driver.destroyForcibly();
             throw new IllegalStateException("Firefox did not start: " + Files.readString(log), e);
@@ -63,7 +67,7 @@ final class Firefox implements AutoCloseable {
 
     private Json.Node ask(String path, Map<String, Object> request) throws Exception {
         HttpResponse<String> answer = client.send(HttpRequest.newBuilder(URI.create(at + path))
-                .timeout(Duration.ofMinutes(1)).POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(request))).build(),
+                .timeout(SCRIPT.plusSeconds(30)).POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(request))).build(),
                 HttpResponse.BodyHandlers.ofString());
         if (answer.statusCode() != 200) {
             throw new IllegalStateException(path + ": " + answer.body());
@@ -78,12 +82,18 @@ final class Firefox implements AutoCloseable {
     /** The answer the page now open reads when it posts {@code body} to {@code url}, its status and its text; or the
      *  browser's own refusal to send it or to let the page read it. */
     String post(String url, String body, String contentType) throws Exception {
-        return ((Json.Str) ask("/session/" + session + "/execute/async", Map.of("args", List.of(url, body, contentType),
-                "script", """
+        return script("""
                 const [url, body, type, done] = arguments;
                 fetch(url, {method: 'POST', body, headers: {'Content-Type': type}, credentials: 'include'})
                     .then(async answer => done(answer.status + '\\n' + await answer.text()), refused => done(String(refused)));
-                """))).value();
+                """, url, body, contentType);
+    }
+
+    /** The text {@code script} answers with in the page now open: it is given {@code args}, and last a function to answer
+     *  by. */
+    String script(String script, String... args) throws Exception {
+        return ((Json.Str) ask("/session/" + session + "/execute/async",
+                Map.of("args", List.of(args), "script", script))).value();
     }
 
     @Override

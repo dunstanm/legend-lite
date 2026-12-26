@@ -352,6 +352,7 @@ type LoadStep =
   | { readonly _type: 'statement'; readonly sql: string }
   | { readonly _type: 'statements'; readonly ref: DataRef; readonly table: string }
   | { readonly _type: 'file'; readonly ref: DataRef }
+  | ({ readonly _type: 'located' } & FileAtAddress)
   | BoundStep
   | StreamStep
   | AttachStep
@@ -371,6 +372,8 @@ export interface DataRef {
   readonly namespace: string; readonly name: string; readonly digest: string; readonly size: number;
   readonly format: { readonly _type: string; readonly escape?: string; readonly skipped?: number };
 }
+/** A file that a plan's database reads by itself, where it is. */
+interface FileAtAddress { readonly address: string; readonly format: DataRef['format'] }
 /** A database's transaction as a plan writes it (PlanJson's `transaction`): each step's statements, in order. */
 interface Transaction { readonly begin: readonly string[]; readonly commit: readonly string[]; readonly rollback: readonly string[] }
 /** A target as a plan's statement writes it: its loads by identity, into the plan's load section; its database's
@@ -795,10 +798,12 @@ interface PlanConnection { readonly name: string; readonly specification: unknow
 /** A statement of a plan sent whole, and what a raise of its own means. */
 export interface WholeStatement { readonly sql: PlannedSql; readonly sites: readonly Site[] }
 
-/** A plan to be sent whole: the connection it runs on, its statements in order, and the columns its last one answers. */
+/** A plan to be sent whole: the connection it runs on, its statements in order, the files they have the database read where
+ *  they are, and the columns the last one answers. */
 export interface WholePlan {
   readonly connection: PlanConnection;
   readonly statements: readonly WholeStatement[];
+  readonly files: readonly FileAtAddress[];
   readonly columns: readonly Column[];
 }
 
@@ -821,11 +826,13 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
   const target = checkTarget(last.sql, { databaseType, run: async () => [] }, {});
   if (target.transaction !== undefined && target.transaction !== null) throw new PlanRefusal('a plan whose runner opens its transaction is not sent whole');
   const statements: { readonly text: string; readonly sites?: readonly Site[] }[] = required(target.session, "its target's session").map((text) => ({ text }));
+  const files: FileAtAddress[] = [];
   for (const step of steps) {
     const its = isLoad(step) ? step.target : stepSql(step).target;
     if (JSON.stringify(its) !== JSON.stringify(target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
     if (isLoad(step)) {
       statements.push(...carried(step).map((text) => ({ text })));
+      files.push(...step.steps.filter((s) => s._type === 'located') as Extract<LoadStep, { _type: 'located' }>[]);
       continue;
     }
     const sql = stepSql(step);
@@ -835,7 +842,7 @@ export function wholePlan(plan: PlanText, databaseType: string): WholePlan {
     statements.push({ text: sql.statement, ...(sql.sites && { sites: sql.sites }) });
   }
   const { connection } = target.database as { readonly connection: PlanConnection };
-  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), columns: last.columns };
+  return { connection, statements: statements.map(({ text, sites = [] }) => ({ sql: fromPlan(text), sites })), files, columns: last.columns };
 }
 
 /** The statements of a load sent with the rest of its plan: a file its database reads where it is sends none. */
@@ -1117,10 +1124,15 @@ function isLoad(s: Step): s is LoadNode {
   return s._type === 'load';
 }
 
+/** What a file's `format` does that databases do not all read alike, so that whoever sends the file checks its lines first. */
+export function readUnlike(format: DataRef['format']): string | undefined {
+  return format.escape !== undefined ? 'names an escape character' : format.skipped !== undefined ? 'leaves lines out at its top' : undefined;
+}
+
 /** What checks the lines of `ref`'s file, where databases do not all read them alike: refused by name where its host has
  *  no such check. */
 function linesCheck(ref: DataRef, files: HostFiles | undefined): HostFiles['lines'] {
-  const unlike = ref.format.escape !== undefined ? 'names an escape character' : ref.format.skipped !== undefined ? 'leaves lines out at its top' : undefined;
+  const unlike = readUnlike(ref.format);
   if (unlike === undefined) return undefined;
   if (files?.lines === undefined) throw new PlanRefusal(`the file '${ref.name}': its format ${unlike}, and this runner does not check such lines: the load command does`);
   return files.lines;

@@ -350,6 +350,53 @@ public final class Pipelines {
         };
     }
 
+    /** The name a class's rows give the join {@code step}, a class's own or a table's; null where it is none. */
+    static @com.legend.base.Nullable String stepAlias(TypedSpec step) {
+        return step instanceof TypedNavigate nv ? nv.alias().orElse(null)
+                : step instanceof TypedJoinSlot js ? js.alias() : null;
+    }
+
+    /** Whether {@code n} joins something to a class's rows: a step of its mapping, or one made for what is read. */
+    static boolean isStep(TypedSpec n) {
+        return stepAlias(n) != null || n instanceof TypedJoin;
+    }
+
+    /** The rows the join {@code step} is made to. */
+    static TypedSpec stepSource(TypedSpec step) {
+        return step instanceof TypedNavigate nv ? nv.source() : step instanceof TypedJoin j ? j.left()
+                : ((TypedJoinSlot) step).source();
+    }
+
+    /** What the join {@code step} is made by. */
+    static TypedLambda stepCondition(TypedSpec step) {
+        return step instanceof TypedNavigate nv ? nv.predicate() : step instanceof TypedJoin j ? j.condition()
+                : ((TypedJoinSlot) step).condition();
+    }
+
+    /** {@code steps}, joins and filters of a class's rows, topmost first, over {@code rows}: each join's row is the row
+     *  beneath it and the columns the join itself adds. */
+    static TypedSpec stepsOver(TypedSpec rows, List<TypedSpec> steps) {
+        TypedSpec out = rows;
+        for (TypedSpec step : steps.reversed()) {
+            if (step instanceof TypedFilter f) {
+                out = f.rebuilt(out, f.predicate(), out.info());
+                continue;
+            }
+            Set<String> before = Type.requireRelationSchema(stepSource(step).info().type()).columns().stream()
+                    .map(Type.Column::name).collect(java.util.stream.Collectors.toSet());
+            List<Type.Column> row = new ArrayList<>(Type.requireRelationSchema(out.info().type()).columns());
+            Type.requireRelationSchema(step.info().type()).columns().stream().filter(c -> !before.contains(c.name()))
+                    .forEach(row::add);
+            ExprType info = new ExprType(Type.relation(new Type.RelationType(row)), step.info().multiplicity());
+            out = step instanceof TypedNavigate nv ? nv.withSource(out, info)
+                    : step instanceof TypedJoin j ? new TypedJoin(out, j.right(), j.kind(), j.condition(), j.prefix(),
+                            j.frameName(), info, j.userCondition())
+                    : new TypedJoinSlot(out, ((TypedJoinSlot) step).alias(), ((TypedJoinSlot) step).target(),
+                            ((TypedJoinSlot) step).condition(), ((TypedJoinSlot) step).frameName(), info);
+        }
+        return out;
+    }
+
     static Materialized materialize(TypedSpec pipeline, Set<String> demanded,
                                     String classFqn) {
         return materialize(pipeline, demanded, Set.of(), classFqn, null);
@@ -435,15 +482,22 @@ public final class Pipelines {
         Set<String> filterSlots = new LinkedHashSet<>();
         Set<String> filterNavs = new LinkedHashSet<>();
         collectFilterDemand(pipeline, all, navs.keySet(), filterSlots, filterNavs);
-        if (!filterSlots.isEmpty()) {
-            Set<String> withFilters = new LinkedHashSet<>(demanded);
-            withFilters.addAll(filterSlots);
-            demanded = closeOverConditions(pipeline, withFilters);
-        }
         if (!filterNavs.isEmpty() && targets != null) {
             Set<String> withFilters = new LinkedHashSet<>(demandedNavs);
             withFilters.addAll(filterNavs);
             demandedNavs = withFilters;
+        }
+        // a step's own condition reads the tables joined before it, and those come with the step
+        for (String alias : demandedNavs) {
+            TypedNavigate step = navs.get(alias);
+            if (step != null) {
+                OccurrenceBundling.demandSiblingSlots(step, all, filterSlots);
+            }
+        }
+        if (!filterSlots.isEmpty()) {
+            Set<String> withFilters = new LinkedHashSet<>(demanded);
+            withFilters.addAll(filterSlots);
+            demanded = closeOverConditions(pipeline, withFilters);
         }
         Map<String, String> prefixes = new LinkedHashMap<>();
         Set<String> stripped = new LinkedHashSet<>();
@@ -560,9 +614,11 @@ public final class Pipelines {
      * pipeline (mapping ~filters and spliced below-hop filters alike). */
     private static void collectFilterDemand(TypedSpec n, Set<String> slotUniverse,
             Set<String> navUniverse, Set<String> outSlots, Set<String> outNavs) {
-        if (n instanceof TypedFilter f) {
-            String rv = f.predicate().parameters().get(0);
-            for (TypedSpec b : f.predicate().body()) {
+        TypedLambda read = n instanceof TypedFilter f ? f.predicate()
+                : n instanceof com.legend.compiler.spec.typed.TypedSortBy sb ? sb.key() : null;
+        if (read != null) {
+            String rv = read.parameters().get(0);
+            for (TypedSpec b : read.body()) {
                 collectSlotReads(b, rv, slotUniverse, outSlots);
                 collectSlotReads(b, rv, navUniverse, outNavs);
             }
@@ -706,7 +762,7 @@ public final class Pipelines {
                                     UnaryOperator.identity())).toList(),
                             pred.info());
                 }
-                yield new TypedFilter(src, pred, src.info(), TypedFilter.Stamp.NONE /* union arm predicate */);
+                yield f.rebuilt(src, pred, src.info());
             }
             // UNION pipelines: each concatenate branch materializes
             // INDEPENDENTLY (its projection's own slot reads are its demand)
@@ -823,9 +879,10 @@ public final class Pipelines {
             // ROW-SET wrappers a below-op splice leaves above the slots
             // (first()/take → limit, drop, slice): the source materializes
             // beneath them unchanged — they read no column
-            case TypedLimit l -> new TypedLimit(
-                    walk(l.source(), demanded, demandedNavs, targets,
-                            prefixes, stripped, classFqn), l.count(), l.info());
+            case TypedLimit l -> {
+                TypedSpec src = walk(l.source(), demanded, demandedNavs, targets, prefixes, stripped, classFqn);
+                yield new TypedLimit(src, l.count(), src.info());
+            }
             case com.legend.compiler.spec.typed.TypedDrop d -> walkRowSetWrapper(
                     d, demanded, demandedNavs, targets, prefixes, stripped, classFqn);
             case com.legend.compiler.spec.typed.TypedSlice sl -> walkRowSetWrapper(
@@ -873,16 +930,12 @@ public final class Pipelines {
     private static TypedSpec walkRowSetWrapper(TypedSpec n, Set<String> demanded,
             Set<String> demandedNavs, @com.legend.base.Nullable TargetResolver targets,
             Map<String, String> prefixes, Set<String> stripped, String classFqn) {
+        TypedSpec src = walk(n.children().get(0), demanded, demandedNavs, targets, prefixes, stripped, classFqn);
         return switch (n) {
-            case com.legend.compiler.spec.typed.TypedDrop d -> new com.legend
-                    .compiler.spec.typed.TypedDrop(
-                    walk(d.source(), demanded, demandedNavs, targets,
-                            prefixes, stripped, classFqn), d.count(), d.info());
-            case com.legend.compiler.spec.typed.TypedSlice sl -> new com.legend
-                    .compiler.spec.typed.TypedSlice(
-                    walk(sl.source(), demanded, demandedNavs, targets,
-                            prefixes, stripped, classFqn), sl.start(), sl.stop(),
-                    sl.info(), sl.function());
+            case com.legend.compiler.spec.typed.TypedDrop d ->
+                    new com.legend.compiler.spec.typed.TypedDrop(src, d.count(), src.info());
+            case com.legend.compiler.spec.typed.TypedSlice sl -> new com.legend.compiler.spec.typed.TypedSlice(src,
+                    sl.start(), sl.stop(), src.info(), sl.function());
             default -> throw new IllegalStateException("not a row-set wrapper: "
                     + n.getClass().getSimpleName());
         };

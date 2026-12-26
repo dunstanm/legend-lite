@@ -3,7 +3,8 @@
 // its own. A runtime binds each store to a connection, by name (or written in place); a connection says its database
 // type, its datasource and its sign-in, lite's own words among them as lite's own JSON (D1: a Deephaven server's host,
 // port and TLS, its key by vault reference). What a grid's rows run on is decided from this alone (`engineOf`). A
-// lakehouse deployment is a place to run too: on its live connection, over the tables it loads.
+// lakehouse deployment is a place to run too: on its live connection, over the tables it loads, or, where it has none, on
+// the tab's DuckDB, which keeps its history as a server's would.
 
 /** One store a runtime binds, and the connection it binds it to. */
 export interface StoreConnection {
@@ -121,12 +122,13 @@ export function engineOf(runtime: string, all: readonly StoreConnection[]): Engi
   return { kind: 'deephaven', server: first!.deephaven! };
 }
 
-/** What a runtime or a deployment runs on: where its grids run, and each store's connection (a deployment's live one).
- *  `loads`: a deployment, whose tables hold what it loads and nothing else. */
+/** What a runtime or a deployment runs on: where its grids run, and each store's connection (a deployment's live one, or
+ *  the one its history is on). `loads`: a deployment, whose tables hold what it loads and nothing else: its live tables,
+ *  or its history. */
 export interface RuntimeOn {
   readonly engine: EngineOf;
   readonly connections: readonly StoreConnection[];
-  readonly loads?: true;
+  readonly loads?: 'live' | 'history';
 }
 
 /** What every runtime and deployment the elements declare runs on, by its path -- or why it cannot run, said when its
@@ -137,9 +139,10 @@ export function runtimesOf(elements: readonly unknown[]): ReadonlyMap<string, Ru
     if (!isObject(e) || (e['_type'] !== 'runtime' && e['_type'] !== 'lakehouseDeployment')) continue;
     const path = pathOf(e);
     try {
-      const loads = e['_type'] === 'lakehouseDeployment';
-      const connections = loads ? [liveConnection(elements, path, e['live'])] : runtimeConnections(elements, path);
-      out.set(path, { engine: engineOf(path, connections), connections, ...(loads ? { loads } : {}) });
+      const loads = e['_type'] !== 'lakehouseDeployment' ? undefined : isObject(e['live']) || !isObject(e['history']) ? 'live' : 'history';
+      const connections = loads === undefined ? runtimeConnections(elements, path)
+        : [loads === 'live' ? liveConnection(elements, path, e['live']) : historyConnection(elements, path, e['history'])];
+      out.set(path, { engine: engineOf(path, connections), connections, ...(loads === undefined ? {} : { loads }) });
     } catch (error) {
       out.set(path, error instanceof Error ? error : new Error(String(error)));
     }
@@ -152,4 +155,15 @@ function liveConnection(elements: readonly unknown[], deployment: string, live: 
   if (!isObject(live)) throw new Error(`the deployment ${deployment} has no live tables to read`);
   return connectionOf(elements, `the deployment ${deployment} runs live on`, deployment,
     { _type: 'connectionPointer', connection: live['connection'] });
+}
+
+/** The connection a deployment with no live tables keeps its history on: DuckDB's, which the tab has one of its own of;
+ *  any other is refused by name. */
+function historyConnection(elements: readonly unknown[], deployment: string, history: unknown): StoreConnection {
+  const on = connectionOf(elements, `the deployment ${deployment} keeps its history on`, deployment,
+    { _type: 'connectionPointer', connection: (history as Json)['connection'] });
+  if (on.databaseType !== 'DuckDB') {
+    throw new Error(`the deployment ${deployment} has no live tables to read, and its history is on ${on.databaseType}: a page reads one on DuckDB`);
+  }
+  return on;
 }

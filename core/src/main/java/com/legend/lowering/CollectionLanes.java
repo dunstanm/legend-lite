@@ -160,6 +160,8 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedTestDataGen g -> true;
             // a planned statement's one cell (B2d.2): a scalar value
             case com.legend.compiler.spec.typed.TypedPlannedValue v -> true;
+            case com.legend.compiler.spec.typed.TypedSubQuery q -> throw new IllegalStateException(
+                    "resolver bug: a sub-query's reads were not put in their places");
             case TypedDistinct d -> valueLane(d.source());
             case TypedDrop d -> valueLane(d.source());
             // take()/limit() — the DEEP_AUDIT catch: the whitelist had

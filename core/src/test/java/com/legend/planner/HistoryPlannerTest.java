@@ -463,7 +463,7 @@ class HistoryPlannerTest {
     }
 
     private static DatasetFile at(String address, String digest) {
-        return DatasetFile.Located.of(address, digest);
+        return DatasetFile.Located.of(address, digest, false);
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
@@ -701,6 +701,9 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(no, null)), Set.of(), "one", "a file is named by its path"
                     + " (dbfs:/landing/2026-12-22/fills.csv)");
         }
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", DatasetFile.Located.of("dbfs:/landing/a.csv", "a".repeat(64), true)),
+                Set.of(), null, "no load on a Databricks database takes its file away as it ends, so none is sent there for it"
+                        + " alone");
     }
 
     /** Where a statement costs what it looks through, a partitioned table is kept sorted by its partitions, in the model's
@@ -871,11 +874,34 @@ class HistoryPlannerTest {
         for (Map.Entry<String, String> layout : Map.of("quoteCharacter='\"', escapeCharacter='\\\\'",
                 "names an escape character (escapeCharacter)", "headerRowsToSkipCount=2",
                 "leaves out lines at its top (headerRowsToSkipCount)").entrySet()) {
-            refusedLoad(model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud"),
-                    "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), "eod", ", and its format " + layout.getValue()
-                            + ": legend-lite checks the lines of such a file itself, so the load is given the file, not its"
-                            + " address");
+            ModelContext unlike = model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud");
+            refusedLoad(unlike, "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", "a".repeat(64))), "eod", ", and its format "
+                    + layout.getValue() + ": legend-lite checks the lines of such a file itself, so the load is given the file,"
+                    + " not its address");
+            // whoever sent it for this load has checked its lines
+            HistoryPlanner.load(unlike, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of("@LANDING/a.csv",
+                    "a".repeat(64), true)), Set.of(), null);
         }
+    }
+
+    /** A file its caller sent for one load is taken away as the load ends, landed, landed before or refused: it, and no
+     *  other whose name begins as its own does. It is read as the bytes its caller has read, and another's file stays. */
+    @Test
+    void aFileSentForOneLoadIsTakenAwayAsTheLoadEnds() {
+        ModelContext ctx = model(snapshots(TRADES), "t::Trades", "t::Cloud");
+        String digest = "a".repeat(64);
+        String sent = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of(
+                "@LANDING/lite/3f/day's (1).csv", digest, true)), Set.of(), null));
+        String gone = "BEGIN REMOVE '@LANDING/lite/3f/day''s (1).csv' PATTERN = '.*day.s..1..csv'; EXCEPTION WHEN OTHER THEN"
+                + " NULL; END; ";
+        assertTrue(sent.contains("COMMIT; ELSE ROLLBACK; END IF; " + gone + "answer := ("), sent);
+        assertTrue(sent.endsWith(" EXCEPTION WHEN OTHER THEN ROLLBACK; " + gone + "RAISE; END"), sent);
+        assertTrue(sent.contains("TYPE = CSV COMPRESSION = NONE "), sent);
+        String there = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", at("@LANDING/lite/3f/day's (1).csv",
+                digest)), Set.of(), null));
+        assertFalse(there.contains("REMOVE"), there);
+        assertEquals("a file sent for one load names its digest: @LANDING/a.csv", assertThrows(IllegalArgumentException.class,
+                () -> DatasetFile.Located.of("@LANDING/a.csv", null, true)).getMessage());
     }
 
     /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one
@@ -1021,18 +1047,23 @@ class HistoryPlannerTest {
         // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
         // where the feed's tables are, which the text names with no schema
         List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
-        assertTrue(mixed.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"VIEWS\\\"; USE SCHEMA"
-                + " \\\"PUBLIC\\\"; END"), mixed.getFirst());
-        for (String named : List.of("Create Table if not exists \"TRADES\"(", "Create Table if not exists"
-                + " \"BATCH_LOCK_T__TRADES\"(", "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
-                "Create Table if not exists \"VIEWS\".\"BIG\"(", "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ",
-                "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
+        // (whoever may make none is refused an IF NOT EXISTS too: each is asked for only where what it makes is missing)
+        String entered = "BEGIN USE SCHEMA %1$s; EXCEPTION WHEN OTHER THEN CREATE SCHEMA IF NOT EXISTS %1$s; USE SCHEMA %1$s; END; ";
+        assertTrue(mixed.getFirst().contains("BEGIN " + entered.formatted("\\\"VIEWS\\\"") + "USE SCHEMA \\\"PUBLIC\\\"; END"),
+                mixed.getFirst());
+        String made = "BEGIN DESC TABLE %1$s; EXCEPTION WHEN OTHER THEN ";
+        for (String named : List.of(made.formatted("\"TRADES\"") + "Create Table if not exists \"TRADES\"(",
+                made.formatted("\"BATCH_LOCK_T__TRADES\"") + "BEGIN Create Table if not exists \"BATCH_LOCK_T__TRADES\"(",
+                "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
+                made.formatted("\"VIEWS\".\"BATCH_METADATA\"") + "Create Table if not exists \"VIEWS\".\"BATCH_METADATA\"(",
+                made.formatted("\"VIEWS\".\"BIG\"") + "Create Table if not exists \"VIEWS\".\"BIG\"(",
+                "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ", "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
             assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
         }
         // each in a group of its own: every table says its schema, and the session is in the views' own
         List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
-        assertTrue(apart.getFirst().contains("BEGIN CREATE SCHEMA IF NOT EXISTS \\\"FEED\\\"; CREATE SCHEMA IF NOT EXISTS"
-                + " \\\"VIEWS\\\"; USE SCHEMA \\\"VIEWS\\\"; END"), apart.getFirst());
+        assertTrue(apart.getFirst().contains("BEGIN " + entered.formatted("\\\"FEED\\\"") + entered.formatted(
+                "\\\"VIEWS\\\"") + "END"), apart.getFirst());
         assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
                 apart.getLast());
         // neither in a group: the session is where both are
@@ -1243,5 +1274,17 @@ class HistoryPlannerTest {
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
         assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
                 "t::D")).getMessage()).contains("the deployment t::D has no live target"));
+    }
+
+    /** A deployment that keeps its history alone, on a database a page has one of its own of, is a place a page opens its
+     *  datasets and its views. */
+    @Test
+    void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
+        ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
+                + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
+        assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }
 }

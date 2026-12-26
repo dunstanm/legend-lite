@@ -247,7 +247,10 @@ class KerberosPostgresTest {
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Basic YWxpY2U6cHc="), "carried no Kerberos ticket");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Negotiate bGV0IG1lIGlu"), "forged");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Negotiate ???"), "forged");
-        refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(EmbeddedKerberosPostgres.signIn("late"))), "ended");
+        HttpResponse<String> late = send(ask(lite, "run", SERVER, ASKED), "Authorization",
+                ticket(EmbeddedKerberosPostgres.signIn("late")));
+        refused(late, "ended");
+        refused(late, "expired"); // Java's own word for which of them it is
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "postgres", true)),
                 "for another service");
         HttpResponse<String> kept = send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "HTTP", false));

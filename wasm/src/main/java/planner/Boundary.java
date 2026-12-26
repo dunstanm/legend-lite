@@ -942,7 +942,9 @@ public final class Boundary {
                             o.put("on", t.on());
                             o.put("why", t.why());
                             return (Object) o;
-                        }).toList())));
+                        }).toList(),
+                        // the deployments of them a page reads from a history, each with the database it is in
+                        "histories", com.legend.planner.DeploymentPlanner.histories(ctx))));
             }
             // a class's properties its mapping maps, as a query on the runtime reads them
             case "mapped" -> {

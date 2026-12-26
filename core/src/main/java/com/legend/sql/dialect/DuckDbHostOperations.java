@@ -114,6 +114,11 @@ final class DuckDbHostOperations implements HostOperations {
                 case COMMIT -> "COMMIT";
                 case ROLLBACK -> "ROLLBACK";
             });
+            case HostOperation.OwnDatabase d -> switch (d.step()) {
+                case OPEN -> openDatabase(d.name());
+                case USE -> useDatabase(d.name());
+                case CLOSE -> closeDatabase(d.name());
+            };
             case HostOperation.NameTaken t -> List.of("SELECT"
                     + " (SELECT count(*) FROM duckdb_tables() WHERE database_name IN (current_database(), 'temp')"
                     + " AND lower(table_name) = lower(" + literal(t.name()) + "))"

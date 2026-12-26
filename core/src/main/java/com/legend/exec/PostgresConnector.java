@@ -93,6 +93,12 @@ final class PostgresConnector implements DatabaseConnector {
         return access;
     }
 
+    @Override
+    public String callerService(com.legend.executionplan.Connection def) {
+        // the driver's own name for the service (its kerberosServerName), at the host opening() let through
+        return "postgres/" + ((ConnectionSpecification.StaticDatasource) def.specification()).host();
+    }
+
     /** {@inheritDoc} Yes: PostgreSQL's dialect leaves nothing on a session but what its transaction holds (a staged
      *  table is dropped within it), and its session statement (the time zone) holds once run as the connection opens
      *  ({@code ServerPoolPostgresTest} proves both). */

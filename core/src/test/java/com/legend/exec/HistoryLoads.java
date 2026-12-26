@@ -6,8 +6,10 @@ package com.legend.exec;
 import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.compiler.element.ModelContext;
 import com.legend.database.Databases;
+import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
@@ -46,6 +48,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -211,7 +214,7 @@ abstract class HistoryLoads {
         /** The plan of {@link #loadAt}. */
         Planned plannedAt(String request, String dataset, String address) throws IOException {
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null)), Set.of(), request), Map.of(), environment(), signedIn());
+                    null, false)), Set.of(), request), Map.of(), environment(), signedIn());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
@@ -356,6 +359,43 @@ abstract class HistoryLoads {
         return Map.of();
     }
 
+    /** What a person who loads and refreshes is granted on every table of a schema, by the schema, the default one's name empty:
+     *  what a page of ours says they need (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, "What a person is
+     *  granted"). */
+    static final Map<String, String> MAY = Map.of("", "SELECT", "adds", "SELECT, INSERT, UPDATE", "views",
+            "SELECT, INSERT, UPDATE");
+
+    /** The ordinary case, for a database whose tests have a person who may make no table: whoever runs the lakehouse has made
+     *  each, and that person may write to those they load and read those a view reads. Their loads land, and their refresh; an
+     *  ingest whose table nobody has made yet is refused in the database's own words, and leaves nothing. {@code toThem}: a
+     *  project's database as they sign in to it, who from then on may do in each schema of it what {@link #MAY} says and may make
+     *  nothing; {@code refused}: what it says of a table of {@code adds} that they would have to make. */
+    void aWriterLandsInTheTablesThatStand(Function<Project, Db> toThem, String refused) throws Exception {
+        String delta = "Delta<" + HEADED + "> writeMode=";
+        String keyed = "( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        List<Declared> ingests = List.of(new Declared("t::Feed", delta + "BatchMilestoned", "[ T" + keyed),
+                new Declared("t::Adds", delta + "AppendOnly", "datasetGroup=adds [ A" + keyed),
+                new Declared("t::Keeps", delta + "BatchMilestoned", "datasetGroup=adds [ K" + keyed),
+                new Declared("t::Views", "", "datasetGroup=views [ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned; ]"),
+                new Declared("t::New", delta + "AppendOnly", "datasetGroup=adds [ W" + keyed));
+        Project p = new Project(database(), ingests, "");
+        p.load(null, "T", "ID,N\na,1\n");
+        p.refresh("t::Views");
+        p.load(null, "T", "ID,N\na,2\nb,3\n");
+        p.loadOf("t::Adds", "A", "ID,N\na,1\n");
+        p.loadOf("t::Keeps", "K", "ID,N\na,1\n");
+        Project theirs = new Project(toThem.apply(p), ingests, "");
+        assertEquals(List.of("V,2,false,2,1,1,0,t::Feed 2"), theirs.refresh("t::Views"));
+        assertEquals(List.of("A,2,false,1,1,0,0"), theirs.loadOf("t::Adds", "A", "ID,N\nb,1\n"));
+        assertEquals(List.of("K,2,false,2,1,1,0"), theirs.loadOf("t::Keeps", "K", "ID,N\na,2\nb,3\n"));
+        List<String> before = p.everything();
+        String said = String.valueOf(assertThrows(DataError.class, () -> theirs.loadOf("t::New", "W", "ID,N\nx,1\n"))
+                .getMessage());
+        assertTrue(said.contains(refused), said);
+        assertEquals(before, p.everything());
+    }
+
     /** {@code query} answered in {@code runtime}, as a server answers it. */
     void answer(Project p, String query, String runtime, Output output) throws IOException {
         Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), runtime, output);
@@ -432,7 +472,8 @@ abstract class HistoryLoads {
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
             if (own == null) {
-                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+                ProductRun.run(plan, DataStores.files(files), new SignIn.Environment(environment), new Output.Csv(out),
+                        UUID.randomUUID(), control);
             } else {
                 Output written = new Output.Csv(out);
                 UUID run = UUID.randomUUID();

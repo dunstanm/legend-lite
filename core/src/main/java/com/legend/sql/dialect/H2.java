@@ -397,6 +397,18 @@ public class H2 extends AnsiSqlRenderer {
         return m;
     }
 
+    /** A table inside a query reads its own rows alone in H2, never the row around that query. */
+    @Override
+    protected SqlWriter subselectSource(SqlWriter writer, com.legend.sql.SqlSource.Subselect sub, int depth) {
+        // what else H2 has no form of is the reason first
+        SqlWriter written = super.subselectSource(writer, sub, depth);
+        if (com.legend.sql.OuterReads.in(sub.inner())) {
+            throw new DialectCapability("rows of each row's own, sorted, cut or told apart, reached H2, where a table inside"
+                    + " a query does not read the row around it");
+        }
+        return written;
+    }
+
     /** A list's elements with their places ({@link com.legend.sql.SqlSource.ListElements}): a list literal as a UNION
      *  ALL of one-row selects, each the element under the element's column and its place -- the explosion it replaces,
      *  with the place (H2 holds a list as JSON, whose UNNEST answers JSON values, and an array would keep each

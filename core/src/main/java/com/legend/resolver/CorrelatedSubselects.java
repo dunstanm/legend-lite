@@ -2149,9 +2149,14 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
      * isNotEmpty, leaf = stc column) so the park machinery mints a
      * per-cast join identity. Total-membership casts return {@code n}
      * unchanged (row-neutral — the plain stc-leaf path serves them).
-     * Node-local: runs as the liftFilteredHeads canonicalizer hook.
      */
-    TypedSpec subTypeNavCastCanon(TypedSpec n, StoreResolver.Context context,
+    TypedSpec castsAsFilters(TypedSpec n, StoreResolver.Context context,
+            Function<String, String> mappingOf, TypedFunction isNotEmpty) {
+        return subTypeNavCastCanon(n, context, mappingOf, isNotEmpty)
+                .mapChildren(c -> castsAsFilters(c, context, mappingOf, isNotEmpty));
+    }
+
+    private TypedSpec subTypeNavCastCanon(TypedSpec n, StoreResolver.Context context,
             Function<String, String> mappingOf, TypedFunction isNotEmpty) {
         // FLATTENED-EMBEDDED leaf (ledger cluster 45): union synthesis
         // publishes an embedded subtype property ONLY as flat per-leaf

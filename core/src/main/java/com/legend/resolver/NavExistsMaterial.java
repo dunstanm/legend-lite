@@ -179,12 +179,12 @@ final class NavExistsMaterial {
         TypedLambda navCond = nav.predicate();
         TypedLambda corrNav = corrNav0;
         if (corrNav != null) {
-            navCond = assocMaterial.andCorrelatedIntoCondition(
+            navCond = assocMaterial.andCorrelatedIntoCondition(temporal, registerKey,
                     navCond, corrNav, cs, t, tMat0.slotPrefixes(),
                     parentAssocs, tSubNavs);
         }
         final Map<String, Substitution.SubNav> ftSubNavs = tSubNavs;
-        tTemporal = synthetics.applyToPipe(registerKey, tTemporal,
+        tTemporal = synthetics.applyToPipe(registerKey, tTemporal, ft, temporal.nestedFrame(ft.classFqn(), registerKey),
                 (p, pred) -> CorrelatedSubselects.predFilteredPipe(p, ft,
                         tMat0.slotPrefixes(), ftSubNavs,
                         pred));

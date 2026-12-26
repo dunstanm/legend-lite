@@ -755,6 +755,15 @@ public final class LiteV1Api {
         throw new MalformedRequest("the request's " + key + " is not a string");
     }
 
+    /** {@code request}'s {@code key}, a whole number, else refused by name. */
+    static long whole(Request request, String key) {
+        JsonCursor c = request.at(key);
+        if (c != null && c.kind() == JsonCursor.NUMBER && c.tree() instanceof Json.Num n && n.isInteger()) {
+            return n.longValue();
+        }
+        throw new MalformedRequest("the request's " + key + " is not a whole number");
+    }
+
     /** {@code request}'s {@code key}, an array of strings, else refused by name. */
     public static java.util.Set<String> texts(Request request, String key) {
         JsonCursor c = request.at(key);

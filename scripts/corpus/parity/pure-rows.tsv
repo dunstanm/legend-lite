@@ -371,7 +371,7 @@ mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctUni
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::dropGraphFetch	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::dropTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::existsRecursiveTDS	same	refused	an exists back to the class itself, over an embedded mapping
+mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::existsRecursiveTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::existsTDS	left out	answers	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::filterAssociationGraphFetch	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::filterAssociationIsEmptyGraphFetch	same	same	

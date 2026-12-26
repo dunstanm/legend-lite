@@ -41,7 +41,7 @@ public interface Transport {
     static final long STACK = 16L << 20;
 
     /** The name of the logger every request's lines go to: the transport's one line a request, and the server's own
-     *  where an answer was cut short. */
+     *  where an answer was cut short or its own account is not signed in again. */
     static final String REQUESTS = "com.legend.server.request";
 
     /** Requests are taken from now on. */

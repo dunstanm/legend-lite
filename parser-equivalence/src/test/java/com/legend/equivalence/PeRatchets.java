@@ -309,7 +309,12 @@ public final class PeRatchets {
                     + " legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads"
                     + " them; legend-engine's grammar reads none on a function, so the reference parser refuses the"
                     + " piece. A table's first() written in such a function is what the test asserts. The file's"
-                    + " other elements match");
+                    + " other elements match",
+            "own_corpus.rejected:src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java 0 -> 1 (2026-12-26, step 10"
+                    + " of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user 2026-12-25): its"
+                    + " model of a materialized view that reads a file, a ###Lakehouse ingest and a Deployment, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

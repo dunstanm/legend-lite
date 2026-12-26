@@ -47,6 +47,28 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                 + "; }; auth: Test;", null);
     }
 
+    @Test
+    void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        aWriterLandsInTheTablesThatStand(this::toAWriter, "permission denied for schema adds");
+    }
+
+    /** A role of their own, who signs in with a password. */
+    private Db toAWriter(Project p) {
+        server().execute("CREATE ROLE its_writer LOGIN PASSWORD 'theirs'");
+        MAY.forEach((group, what) -> {
+            String schema = group.isEmpty() ? "public" : group;
+            server().execute("GRANT USAGE ON SCHEMA " + schema + " TO its_writer");
+            server().execute("GRANT " + what + " ON ALL TABLES IN SCHEMA " + schema + " TO its_writer");
+        });
+        return new Db(p.database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'ITS_';"
+                + " userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null);
+    }
+
+    @Override
+    Map<String, String> environment() {
+        return Map.of("ITS_USER", "its_writer", "ITS_PASSWORD", "theirs");
+    }
+
     private Fixture server() {
         return Fixture.on(databases.getLast());
     }

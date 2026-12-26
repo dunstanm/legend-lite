@@ -395,7 +395,7 @@ public final class DeploymentPlanner {
      * @param of          the ingest or the data product
      * @param name        the dataset's name, or the access point's id
      * @param accessPoint whether it is an access point
-     * @param on          the deployments that hold it live
+     * @param on          the deployments a page reads it on: live, or, of one that keeps history alone, its history
      * @param why         why there is none; null where there is one
      */
     public record Table(String of, String name, boolean accessPoint, List<String> on,
@@ -406,7 +406,8 @@ public final class DeploymentPlanner {
      *  dataset it reads and, where the access point names the engine it is served on, whose live target is that engine --
      *  what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The tables a
      *  class is mapped to are known only then, so an access point that reads one is not held to them here. A deployment
-     *  that keeps history alone is no place a page opens one: its database is a server's to read. */
+     *  that keeps history alone holds them where its history is on a database a page has one of its own of; any other is a
+     *  server's to read. */
     public static List<Table> tables(ModelContext ctx) {
         com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
                 + " tables are listed from its index, and this context has none"));
@@ -429,9 +430,10 @@ public final class DeploymentPlanner {
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
-                // a view is held live where its deployment's live target lands views
+                boolean opensHistory = openedHistory(ctx, deployment) != null;
+                // a view is held live where its deployment's live target lands views, and in any history it is refreshed in
                 if (!read.datasets().stream().allMatch(d -> landed.datasets().contains(d) || landed.views().contains(d)
-                        && landsViewsLive(ctx, deployment))) {
+                        && (opensHistory || landsViewsLive(ctx, deployment)))) {
                     return;
                 }
                 if (!landed.problems().isEmpty()) {
@@ -439,7 +441,7 @@ public final class DeploymentPlanner {
                             landed.problems()));
                     return;
                 }
-                if (ctx.findDeployment(deployment).orElseThrow().deployment().live() == null) {
+                if (!opensHistory && ctx.findDeployment(deployment).orElseThrow().deployment().live() == null) {
                     why.add("the deployment " + deployment + " keeps its history alone, with no live tables to open");
                     return;
                 }
@@ -450,7 +452,8 @@ public final class DeploymentPlanner {
                 }
                 // a view the live target cannot land opens nowhere there, nor does what reads it: its plans say why
                 for (DataProducts.Dataset d : read.datasets()) {
-                    String unlanded = landed.views().contains(d) ? unlandedView(ctx, deployment, d) : null;
+                    String unlanded = !opensHistory && landed.views().contains(d) ? unlandedView(ctx, deployment, d)
+                            : null;
                     if (unlanded != null) {
                         why.add("the deployment " + deployment + "'s live target cannot land " + (accessPoint
                                 ? "the materialized view " + d + ", which it reads" : "it") + ": " + unlanded);
@@ -465,6 +468,28 @@ public final class DeploymentPlanner {
                     .map(DataProducts.Dataset::toString).toList()) : "it"));
         }
         return new Table(of, name, accessPoint, on, on.isEmpty() ? String.join("; ", why) : null);
+    }
+
+    /** The connection a page reads {@code deployment}'s tables on from its history: it has no live target, and its
+     *  history is on a database a page has one of its own of. Null where it reads none so. */
+    private static @com.legend.base.Nullable ConnectionDefinition openedHistory(ModelContext ctx, String deployment) {
+        Protocol.PDeployment d = find(ctx, deployment).deployment();
+        Protocol.PDeploymentTarget history = d.history();
+        return d.live() != null || history == null ? null : ctx.findConnection(history.connection())
+                .filter(c -> com.legend.database.Databases.IN_A_PAGE.contains(c.databaseType())).orElse(null);
+    }
+
+    /** Each deployment a page reads from its history, with the database that history is in: two of one database share it,
+     *  as they do on a server ({@link #sameDatabase}). */
+    public static Map<String, String> histories(ModelContext ctx) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (DeploymentDefinition d : ctx.deployments().toList()) {
+            ConnectionDefinition on = openedHistory(ctx, d.qualifiedName());
+            if (on != null) {
+                out.put(d.qualifiedName(), on.specification().databaseIdentity().toString());
+            }
+        }
+        return out;
     }
 
     /**

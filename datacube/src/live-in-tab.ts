@@ -9,7 +9,6 @@
 // LAZY: a source served starts when a grid first reads its rows (or its own owner starts it): its model held, its tables
 // made, its writer begun. Until then it is a name and a way to start.
 
-import type { PlannedSql } from '../../engine-client/src/planned-sql.ts';
 import type { openLiveDuckDb } from '../../engine-client/src/doors/live-duckdb.ts';
 import type { QueryEngine, RawTable } from '../../engine-client/src/query-engine.ts';
 import type { Plan } from '../../engine-client/src/relation-type.ts';
@@ -90,10 +89,10 @@ export function liveRows(source: LiveSource, model: string, on: string): GridRow
         void opened?.then((r) => r.close(), () => undefined);
       },
     };
-    return { runner: new PlanThenRun(later(held), new Reading(own)), rows };
+    return { runner: new PlanThenRun(later(held), new LaterEngine('duckdb-live', own)), rows };
   };
 
-  return { runner: new PlanThenRun(later(held), new Reading(shared)), live: grid };
+  return { runner: new PlanThenRun(later(held), new LaterEngine('duckdb-live', shared)), live: grid };
 }
 
 /** A planner whose module is had later: each question waits for it. */
@@ -106,26 +105,27 @@ function later(planner: () => Promise<Planner>): Planner {
   };
 }
 
-/** A reader of the live engine, opened when first asked to run: each run waits for it. Closing it is its owner's (the
- *  grid's rows, or the page's end): a runner's engine is never closed by the runner. */
-class Reading implements QueryEngine {
-  readonly name = 'duckdb-live';
-  readonly #reader: () => Promise<DuckDbLiveReader>;
+/** An engine of the tab's DuckDB opened when first asked to run (a live source's reader, a history): each run waits for
+ *  it. Closing it is its owner's: a runner's engine is never closed by the runner. */
+export class LaterEngine implements QueryEngine {
+  readonly name: string;
+  readonly #open: () => Promise<Pick<QueryEngine, 'execute' | 'stream' | 'run'>>;
 
-  constructor(reader: () => Promise<DuckDbLiveReader>) {
-    this.#reader = reader;
+  constructor(name: string, open: () => Promise<Pick<QueryEngine, 'execute' | 'stream' | 'run'>>) {
+    this.name = name;
+    this.#open = open;
   }
 
   async execute(plan: Plan, epoch: number, signal?: AbortSignal): Promise<ResultTable> {
-    return (await this.#reader()).execute(plan, epoch, signal);
+    return (await this.#open()).execute(plan, epoch, signal);
   }
 
   async stream(plan: Plan, epoch: number, onChunk: (chunk: ResultTable) => void, signal?: AbortSignal): Promise<void> {
-    return (await this.#reader()).stream(plan, epoch, onChunk, signal);
+    return (await this.#open()).stream(plan, epoch, onChunk, signal);
   }
 
-  async run(sql: PlannedSql, epoch: number, signal?: AbortSignal): Promise<RawTable> {
-    return (await this.#reader()).run(sql, epoch, signal);
+  async run(...args: Parameters<QueryEngine['run']>): Promise<RawTable> {
+    return (await this.#open()).run(...args);
   }
 
   async close(): Promise<void> {

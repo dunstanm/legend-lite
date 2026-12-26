@@ -8,6 +8,7 @@
 
 import type { TsItemAnswer } from '../lite-planner.ts';
 import type { openDuckDbInTab } from '../../../engine-client/src/doors/tab-duckdb.ts';
+import type { HistoryDoor } from '../../../engine-client/src/doors/history.ts';
 import type { ProjectDoor } from '../../../engine-client/src/doors/project-data.ts';
 import type { ProjectDataSource } from '../../../engine-client/src/planner-sources.ts';
 import type { QueriesModule, QueryReader } from '../../../query-store/src/index.ts';
@@ -99,7 +100,18 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       throw e;
     }));
   let projectKeeper: Promise<ProjectDoor> | undefined;
-  const engines = tabEngines(o);
+  /** The tab's DuckDB, as what keeps databases of their own inside it takes it. */
+  const inTab = {
+    databaseType: o.duckdb.engine.databaseType, engine: o.duckdb.engine, data: o.duckdb.db, connect: () => o.duckdb.connect(),
+  };
+  let historyKeeper: Promise<HistoryDoor> | undefined;
+  const histories = (): Promise<HistoryDoor> => (historyKeeper ??= lazily(() => import('../../../engine-client/src/doors/history.ts'))
+    .then((m) => new m.HistoryDoor(inTab, o.planner.module))
+    .catch((e: unknown) => {
+      historyKeeper = undefined;
+      throw e;
+    }));
+  const engines = tabEngines(o, histories);
   return {
     engine: {
       plane: o.plane,
@@ -123,11 +135,8 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
         // a project's own rows, in a database of their own inside this tab's DuckDB (C5): the keeper fetched with the
         // first saved query a page opens by name, never with the grid's start
         projects: () => (projectKeeper ??= lazily(() => import('../../../engine-client/src/doors/project-data.ts')).then(({ ProjectDoor: Keeper }) =>
-          new Keeper({
-            databaseType: o.duckdb.engine.databaseType,
-            engine: o.duckdb.engine,
-            connect: () => o.duckdb.connect(),
-          }, o.planner.projects))),
+          new Keeper(inTab, o.planner.projects))),
+        histories,
         engine: o.duckdb.engine,
         live: engines.live,
       },
@@ -158,7 +167,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * query's mapping and enumerations) reach the tab's planner; the live engines' planners hold the model as their
  * source's start or the server's first grid held it (as before step 5).
  */
-function tabEngines(o: BrowserServicesOptions): {
+function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>): {
   elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
   readonly live: { serve(source: LiveSource): void };
@@ -171,7 +180,7 @@ function tabEngines(o: BrowserServicesOptions): {
     const [elements, at] = await Promise.all([o.planner.models.elements(model, kinds),
       engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
         new m.RuntimeEngines({
-          module: o.planner.module, vault: o.config.vault, served,
+          module: o.planner.module, vault: o.config.vault, served, histories,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
         }))]);
     known.set(model, await at.read(elements));
@@ -191,8 +200,11 @@ function tabEngines(o: BrowserServicesOptions): {
     },
     // a model planned over DataCube's Pure library (sources.ts, ModelOptions.overLibrary) is read as its own text: what
     // its runtimes run on is the model's, the library adding none
-    rows: (model, runtime, how) => known.get(how?.overLibrary?.model ?? model)?.(how?.overLibrary?.model ?? model, runtime)
-      ?? { planner: o.planner.models.another(model, runtime, how), engine: o.duckdb.engine },
+    rows: (model, runtime, how) => {
+      const of = how?.overLibrary?.model ?? model;
+      const on = known.get(of)?.(of, runtime);
+      return on?.runner ? on : { planner: o.planner.models.another(model, runtime, how), engine: on?.engine ?? o.duckdb.engine };
+    },
     live: {
       serve: (source) => {
         for (const on of source.on) {

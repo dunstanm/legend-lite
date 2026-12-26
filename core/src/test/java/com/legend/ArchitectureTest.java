@@ -560,7 +560,13 @@ final class ArchitectureTest {
      *  it. {@code com.legend.server} holds the browser's own API too (//core:lite_v1), so each is named. */
     private static final java.util.Set<String> CALLER_CLASSES = java.util.Set.of("com.legend.caller.Caller",
             "com.legend.Execution", "com.legend.server.KerberosKey", "com.legend.server.ConnectionResolver",
-            "com.legend.server.LegendHttpServer");
+            "com.legend.server.LegendHttpServer",
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): who a command's database is
+            // opened as, the two that run a command, and the files a person sent for one
+            "com.legend.caller.SignIn", "com.legend.server.CommandRun", "com.legend.server.DeployCommand",
+            "com.legend.server.SentFiles",
+            // 2026-12-26, the same step: the folder each person's files go to, decided from who they are
+            "com.legend.server.UploadLinks");
 
     private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass> beside(
             java.util.Set<String> named) {
@@ -1212,7 +1218,8 @@ final class ArchitectureTest {
             "planner.DeploymentCommand$DatasetFile$Handed#<init>(com.legend.executionplan.DataRef)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-25, the same step: or one its database reads where it is, by its address, by the same two readers
-            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String)",
+            // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
+            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String, boolean)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
@@ -1248,6 +1255,10 @@ final class ArchitectureTest {
             "planner.DeploymentCommand$AtItsBarrier#WAITS", "com.legend.server.CommandRequest",
             "planner.DeploymentCommand$AtItsBarrier#IGNORES",
             "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
+            // 2026-12-26 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): the files a load is handed, read
+            // by what keeps those people sent to the server, so that a load is run with its caller's own
+            "planner.DeploymentCommand$Load#files()", "com.legend.server.SentFiles",
+            "planner.DeploymentCommand$DatasetFile$Handed#ref()", "com.legend.server.SentFiles",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
@@ -1341,6 +1352,8 @@ final class ArchitectureTest {
             // its tables (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the datasets and access
             // points DataCube lists, each with the deployments that serve it, or why there is none
             "planner.DeploymentPlanner#tables(com.legend.compiler.element.ModelContext)", "planner.Boundary",
+            // 2026-12-26: beside them, the deployments a page reads from a history in its own DuckDB, and which database
+            "planner.DeploymentPlanner#histories(com.legend.compiler.element.ModelContext)", "planner.Boundary",
             "planner.DeploymentPlanner$Table#accessPoint()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
