@@ -2,13 +2,20 @@
 // each asked for in a line by its type, and the document they make. The planner reads it by the class again and says what
 // is wrong with it.
 
+import { parameterKind, plainType, type ParameterKind } from '../../../engine-client/src/types.ts';
 import { className, pathOf, supertypesOf, type ClassElement } from '../class-tree.ts';
 import type { DocumentField, DocumentForm } from '../ui/deployment-commands.ts';
 
-/** How a value of each primitive is asked for; any other type is not. */
-const ASKED: Readonly<Record<string, DocumentField['as']>> = {
-  String: 'text', StrictDate: 'date', Date: 'date', DateTime: 'datetime-local', Integer: 'integer', Float: 'number', Decimal: 'number', Number: 'number', Boolean: 'choice',
+/** How a value of each kind is asked for. */
+const ASKED: Readonly<Record<ParameterKind, DocumentField['as']>> = {
+  string: 'text', day: 'date', date: 'date', instant: 'datetime-local', integer: 'integer', float: 'number', decimal: 'number', number: 'number', boolean: 'truth',
 };
+
+/** How a value of the primitive `type` is asked for; undefined for one no batch's document holds, a precise one among them. */
+function askedAs(type: string): DocumentField['as'] | undefined {
+  const kind = parameterKind(type);
+  return kind === undefined || plainType(type) !== type ? undefined : ASKED[kind];
+}
 
 /** The form of a document of the class `cls`. */
 export function documentForm(elements: readonly unknown[], cls: string): DocumentForm {
@@ -25,10 +32,10 @@ export function documentForm(elements: readonly unknown[], cls: string): Documen
     const type = raw._type === 'packageableType' ? raw.fullPath ?? '' : '';
     const required = p.multiplicity.lowerBound > 0;
     const values = enumerations.get(type)?.values?.map((v) => v.value);
-    const as = values ? 'choice' : ASKED[type];
+    const as = values ? 'choice' : askedAs(type);
     if (p.multiplicity.upperBound !== 1) left.push({ name: p.name, why: 'holds many values', required });
     else if (as === undefined) left.push({ name: p.name, why: `is a ${className(type)}`, required });
-    else fields.push({ name: p.name, type: className(type), as, required, ...(as === 'choice' ? { choices: values ?? ['true', 'false'] } : {}) });
+    else fields.push({ name: p.name, type: className(type), as, required, ...(as === 'choice' ? { choices: values! } : as === 'truth' ? { choices: ['true', 'false'] } : {}) });
   }
   const said = left.map((l) => `${l.name} ${l.why}`).join(', ');
   return {
@@ -49,7 +56,7 @@ export function documentOf(fields: readonly DocumentField[], typed: ReadonlyMap<
 }
 
 function valueOf(f: DocumentField, text: string): unknown {
-  if (f.type === 'Boolean') return text === 'true';
+  if (f.as === 'truth') return text === 'true';
   if (f.as === 'integer') return /^-?\d+$/.test(text) ? BigInt(text) : Number(text);
   if (f.as !== 'number') return text;
   // a double holds fifteen digits of any number typed: one of more would be sent as another

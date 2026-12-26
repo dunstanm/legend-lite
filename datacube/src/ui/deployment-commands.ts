@@ -26,7 +26,7 @@ export interface SaidLine {
 export interface DocumentField {
   readonly name: string;
   readonly type: string;
-  readonly as: 'text' | 'date' | 'datetime-local' | 'integer' | 'number' | 'choice';
+  readonly as: 'text' | 'date' | 'datetime-local' | 'integer' | 'number' | 'choice' | 'truth';
   readonly choices?: readonly string[];
   readonly required: boolean;
 }
@@ -102,8 +102,8 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
 
   /** One value of a batch's document, asked for by its type; one it need not have may be left blank. */
   const documentInput = (host: HTMLElement, d: DocumentField): HTMLInputElement | HTMLSelectElement => {
-    const label = `${d.name} (${d.type}${d.type === 'DateTime' ? ', in UTC' : ''}${d.required ? '' : ', optional'})`;
-    if (d.as !== 'choice') {
+    const label = `${d.name} (${d.type}${d.as === 'datetime-local' ? ', in UTC' : ''}${d.required ? '' : ', optional'})`;
+    if (d.as !== 'choice' && d.as !== 'truth') {
       const input = p.field(host, label, d.as === 'integer' ? 'number' : d.as);
       if (d.as === 'number') input.step = 'any';
       if (d.as === 'datetime-local') input.step = '1';
