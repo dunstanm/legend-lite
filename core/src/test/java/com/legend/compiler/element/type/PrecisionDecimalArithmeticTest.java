@@ -69,6 +69,16 @@ class PrecisionDecimalArithmeticTest {
     }
 
     @Test
+    void holding_keepsTheDigitsOfBoth_onEachSideOfThePoint() {
+        assertPS(new PrecisionDecimal(10, 1).holding(new PrecisionDecimal(10, 4)), 13, 4);
+        assertPS(new PrecisionDecimal(10, 4).holding(new PrecisionDecimal(10, 1)), 13, 4);
+        assertPS(new PrecisionDecimal(10, 2).holding(new PrecisionDecimal(10, 2)), 10, 2);
+        // more than 38 of them: the digits after the point stay
+        assertPS(new PrecisionDecimal(38, 1).holding(new PrecisionDecimal(38, 10)), 38, 10);
+        assertPS(new PrecisionDecimal(50, 2).holding(new PrecisionDecimal(10, 4)), 50, 4);
+    }
+
+    @Test
     void everyOperationYieldsAValidPrecisionDecimal() {
         // Property check: across a grid that exercises both the normal and overflow-clamp
         // paths, no operation may produce an invalid result (the ctor enforces 0 <= scale <= prec,

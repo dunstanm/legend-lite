@@ -2,6 +2,7 @@ package com.legend.compiler.spec.typed;
 
 import com.legend.compiler.element.type.ExprType;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -44,6 +45,11 @@ public record TypedTds(List<List<String>> rows, ExprType info, List<Parameter> p
             }
         }
         return null;
+    }
+
+    /** The number that {@code cell} of a Decimal column writes, with Pure's {@code D} after it or without. */
+    public static BigDecimal decimal(String cell) {
+        return new BigDecimal(cell.endsWith("d") || cell.endsWith("D") ? cell.substring(0, cell.length() - 1) : cell);
     }
 
     @Override

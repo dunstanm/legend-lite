@@ -2677,7 +2677,7 @@ final class Typer {
      * (e.g. {@code 1E3d}) normalizes to 0; a scale that genuinely exceeds 38 cannot be represented
      * as a {@code DECIMAL(38, s)} &mdash; reject it loudly rather than silently truncate the value.
      */
-    private static Type decimalType(BigDecimal value) {
+    static Type decimalType(BigDecimal value) {
         int scale = Math.max(0, value.scale());
         if (scale > Type.PrecisionDecimal.MAX_PRECISION) {
             throw new TypeInferenceException("decimal literal '" + value.toPlainString()
