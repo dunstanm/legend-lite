@@ -900,8 +900,7 @@ public final class HistoryPlanner {
             return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.kind(c)
                     == SqlDdl.ColumnType.Kind.TIMESTAMP)).toList();
         }
-        if (change instanceof Change.Milestoned m && table.columns().stream().anyMatch(c -> c.name().equals(
-                IngestWords.LAKE_THRU))) {
+        if (change instanceof Change.Milestoned m && openRows(table).until() != null) {
             // what has no end lies together whatever its partition: it is what the next batch closes
             return Stream.concat(Stream.of(IngestWords.LAKE_OUT_ID, IngestWords.LAKE_THRU), m.partitions().stream()).map(c ->
                     new BatchLanding.Part(column.apply(c), false)).toList();

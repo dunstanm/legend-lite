@@ -368,7 +368,8 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             String where = "the ingest '" + qualifiedName + "''s dataset '" + d.name() + "'";
             boolean milestoned = milestoned(d);
             BusinessDates holds = keepsBusinessDates(d) ? businessDates(d) : null;
-            String kind = ingest.readMode() == null ? null : ingest.readMode().kind();
+            // how the ingest's files are read, which a view's rows are none of
+            String kind = ingest.readMode() == null || isView(d, ingestMakes) ? null : ingest.readMode().kind();
             if (holds == null && ("TemporalSnapshot".equals(kind) || d.businessTime() != null)) {
                 throw new IllegalArgumentException(where + (d.businessTime() != null ? " says the dates its rows hold for"
                         : " is read from a TemporalSnapshot, everything true on every day") + ", which only"

@@ -344,7 +344,7 @@ public final class IngestPlanner {
     static @com.legend.base.Nullable String unlanded(com.legend.model.IngestDefinition ingest,
             Protocol.PIngestDataset dataset, List<String> key) {
         List<String> outside = dataset.ingestPartitionColumns().stream().filter(p -> !key.contains(p)).toList();
-        return outside.isEmpty() || !"batch_milestoned".equals(ingest.writeModeOf(dataset)) ? null
+        return outside.isEmpty() || !ingest.milestoned(dataset) ? null
                 : "is partitioned by " + outside + " (ingestPartitionColumns), which its key " + key + " does not hold: a"
                         + " key could be current in two partitions at once (add it to pk)";
     }

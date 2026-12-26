@@ -736,6 +736,88 @@ abstract class HistoryBusinessDates {
         assertEquals(p.query("|#I{t::Feed.POSITION}" + day), p.query("|#I{t::Views.ONE}" + day));
     }
 
+    /** A class over a view is asked with its dates as one over what the view reads, a link to it of each row's own day too. */
+    @Test
+    void aClassOverAViewIsAskedWithItsDates() throws Exception {
+        String relation = "meta::pure::metamodel::relation::Relation<Any>[1]";
+        StringBuilder mappings = new StringBuilder("###Mapping\n");
+        for (String over : List.of("Direct", "View")) {
+            mappings.append("""
+                    Mapping t::Over%1$s
+                    (
+                      *t::True[true]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Known[known]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Both[both]: Relation { ~func t::rows%1$s():Relation<Any>[1] id: ID, qty: QTY }
+                      *t::Trade[trade]: Relation { ~func t::trades():Relation<Any>[1] id: ID, pos: POS, day: DAY }
+                      t::TradeTrue: XStore { is[trade, true]: $this.pos == $that.id }
+                      t::TradeBoth: XStore { both[trade, both]: $this.pos == $that.id }
+                    )
+                    """.formatted(over));
+        }
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator("
+                        + "deleteField='GONE', deleteValues=['Y'])" + MODE, POSITION),
+                new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                        "[ TRADE( ID: Varchar(8)[1], POS: Varchar(8)[1], DAY: StrictDate[1] ); ]"),
+                new Declared("t::Views", MODE.strip(), "[ BOTH( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE:"
+                        + " x|$x.LAKE_FROM, UNTIL: x|$x.LAKE_THRU, QTY: x|$x.QTY]) ) pk=[ ID ]"
+                        + " temporalPassThrough=TemporalPassThrough(lakeFrom='SINCE', lakeThru='UNTIL')" + MODE + "; ]")), """
+                ###Pure
+                Class <<temporal.businesstemporal>> t::True { id: String[1]; qty: Integer[0..1]; }
+                Class <<temporal.processingtemporal>> t::Known { id: String[1]; qty: Integer[0..1]; }
+                Class <<temporal.bitemporal>> t::Both { id: String[1]; qty: Integer[0..1]; }
+                Class t::Trade { id: String[1]; pos: String[1]; day: StrictDate[1]; }
+                Association t::TradeTrue { is: t::True[0..1]; of: t::Trade[*]; }
+                Association t::TradeBoth { both: t::Both[0..1]; its: t::Trade[*]; }
+                ###Relational
+                Database t::Lake ( include Ingest t::Feed include Ingest t::Log include Ingest t::Views )
+                ###Runtime
+                Runtime t::RT { mappings: [ t::OverView ]; connections: [ t::Lake: [ c: t::History ] ]; }
+                ###Pure
+                function t::rowsDirect(): RELATION { #I{t::Feed.POSITION}# }
+                function t::rowsView(): RELATION { #I{t::Views.BOTH}# }
+                function t::trades(): RELATION { #I{t::Log.TRADE}# }
+                """.replace("RELATION", relation) + mappings);
+        String header = "ID,AS_OF,QTY,GONE\n";
+        List<String> files = List.of("a,2026-11-01,100,N\nb,2026-11-03,10,N\n", "a,2026-12-01,150,N\nb,2026-11-20,,Y\n",
+                "a,2026-11-15,120,N\n");
+        List<String> times = List.of("2026-11-02 09:00:00", "2026-11-20 00:00:00", "2026-12-05 09:00:00");
+        for (int i = 1; i <= files.size(); i++) {
+            p.load(null, "POSITION", header + files.get(i - 1));
+            p.refresh("t::Views");
+            for (String table : List.of("position", "both")) {
+                p.change("UPDATE batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times.get(i - 1) + "' WHERE table_name = '"
+                        + p.recorded(table) + "' AND table_batch_id = " + i);
+            }
+        }
+        p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,b,2026-11-04\n");
+        String its = "->project(~[id: x|$x.id, qty: x|$x.qty])";
+        List<String> asked = new ArrayList<>(List.of("t::True.allVersions()" + its, "t::True.all(%2026-11-10, %2026-11-20)" + its,
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.is($x.day).qty])",
+                "t::Trade.all()->filter(x|$x.is($x.day).qty > 110)->project(~[id: x|$x.id])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(%latest, $x.day).qty])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.both(%2026-12-01, $x.day).qty])",
+                "t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.is(%2026-11-25).qty])",
+                "t::Known.all(%2026-12-01)" + its, "t::Known.all(%latest)" + its,
+                "t::True.all(%2026-11-25)->project(~[id: x|$x.id, day: x|$x.businessDate, from: x|$x.milestoning.from])"));
+        for (String day : List.of("%2026-11-01", "%2026-11-04", "%2026-11-25", "%2026-12-02", "%latest")) {
+            asked.add("t::True.all(" + day + ")" + its);
+            asked.add("t::Both.all(%latest, " + day + ")" + its);
+            asked.add("t::Both.all(%2026-12-01, " + day + ")" + its);
+        }
+        List<String> wrong = new ArrayList<>();
+        for (String q : asked) {
+            List<String> direct = answered(p, q, "t::OverDirect", "t::Deployed");
+            List<String> view = answered(p, q, "t::OverView", "t::Deployed");
+            if (!direct.equals(view) || direct.toString().contains("refused")) {
+                wrong.add(q + "\n  over the dataset: " + direct + "\n  over the view: " + view);
+            }
+        }
+        assertEquals("", String.join("\n", wrong));
+        assertEquals(List.of("a,120", "id,qty"), answered(p, "t::Both.all(%latest, %2026-11-25)" + its, "t::OverView",
+                "t::Deployed"), "and not both wrong alike");
+    }
+
     /** A view that names the start alone goes on with what it reads as ended, since nothing its rows say tells of the end;
      *  one that names both dates ends it. */
     @Test
