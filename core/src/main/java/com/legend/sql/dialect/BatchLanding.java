@@ -122,6 +122,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  where its own reader is handed one. */
     public abstract @Nullable String noParquet();
 
+    /** Why no load is done on the database for whoever asks for one, as the end of a sentence that says it keeps no history
+     *  there: a load that breaks halfway would leave some of what it did. Null where it leaves nothing. */
+    public @Nullable String notWhole() {
+        return null;
+    }
+
     /** Whether a JSON file lands on the database: on none until its landing says that it does, so an ingest of such
      *  files is refused by name there. */
     public boolean readsJson() {

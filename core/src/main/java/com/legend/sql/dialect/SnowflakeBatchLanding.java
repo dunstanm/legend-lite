@@ -52,6 +52,16 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     @Override
+    public boolean countsBefore() {
+        return false;
+    }
+
+    @Override
+    public boolean changesATableAtOnce() {
+        return false;
+    }
+
+    @Override
     public boolean landsViews() {
         return true;
     }
