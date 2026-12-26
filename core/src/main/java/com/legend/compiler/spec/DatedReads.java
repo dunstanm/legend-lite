@@ -62,11 +62,13 @@ public final class DatedReads {
     }
 
     /** The dates {@code table} keeps: those it declares, or a materialized view's, which is no table a mapping names and
-     *  is read inside a function. */
+     *  is read inside a function. Whoever dates a read asks here: the model's own answer knows of no view, and a date
+     *  asked of one would be passed over without a word. */
     public static Optional<DatabaseDefinition.TableDefinition.Milestoning> dates(ModelContext model,
             TypedTableReference table) {
-        return model.findIngestView(table.store(), table.table()).isPresent() ? Optional.of(IngestDefinition.KEPT_BY_BATCH)
-                : model.findTableMilestoning(table.store(), table.table());
+        Optional<IngestDefinition.View> view = model.findIngestView(table.store(), table.table());
+        return view.isEmpty() ? model.findTableMilestoning(table.store(), table.table()) : Optional.of(view.get().ingest()
+                .keepsBusinessDates(view.get().dataset()) ? IngestDefinition.KEPT_BY_BOTH : IngestDefinition.KEPT_BY_BATCH);
     }
 
     /** {@code rows}, read from a dataset, as they were known at {@code date}; {@code other}: how any other table among

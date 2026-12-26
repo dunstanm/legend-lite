@@ -226,6 +226,17 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 never(where, both));
     }
 
+    /** {@link #businessDates} of {@code d}, a materialized view: whether days on which nothing changed are joined is what
+     *  the model says alone, since the ingest's read mode is of its files. */
+    public BusinessDates businessDatesOfAView(Protocol.PIngestDataset d) {
+        BusinessDates holds = businessDates(d);
+        Protocol.PIngestBusinessTime own = d.businessTime();
+        String mode = own != null && own.coalesceTimelineMode() != null ? own.coalesceTimelineMode()
+                : ingest.businessTime() == null ? null : ingest.businessTime().coalesceTimelineMode();
+        return new BusinessDates(holds.from(), holds.thru(), false, holds.thru() == null
+                && com.legend.protocol.IngestWords.COALESCE.equals(mode), holds.checked(), holds.never());
+    }
+
     private static String never(String where, Protocol.PIngestPassThrough both) {
         String said = both.lakeThruInfinityCutoff();
         if (said == null && both.infinityDate() != null) {
@@ -357,7 +368,8 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             String where = "the ingest '" + qualifiedName + "''s dataset '" + d.name() + "'";
             boolean milestoned = milestoned(d);
             BusinessDates holds = keepsBusinessDates(d) ? businessDates(d) : null;
-            String kind = ingest.readMode() == null ? null : ingest.readMode().kind();
+            // how the ingest's files are read, which a view's rows are none of
+            String kind = ingest.readMode() == null || isView(d, ingestMakes) ? null : ingest.readMode().kind();
             if (holds == null && ("TemporalSnapshot".equals(kind) || d.businessTime() != null)) {
                 throw new IllegalArgumentException(where + (d.businessTime() != null ? " says the dates its rows hold for"
                         : " is read from a TemporalSnapshot, everything true on every day") + ", which only"
@@ -390,15 +402,14 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 }
                 case Protocol.PIngestFunction f -> {
                     if (isView(d, ingestMakes)) {
-                        if (holds != null) {
-                            throw new IllegalArgumentException(where + " is a materialized view that keeps business dates,"
-                                    + " which lite does not land yet");
-                        }
                         if (!f.function().parameters().isEmpty()) {
                             throw new IllegalArgumentException(where + " is a materialized view whose function takes"
                                     + " parameters: a view is computed with none");
                         }
-                        if (milestoned && key.isEmpty()) {
+                        if (holds != null) {
+                            daysOfItsOwn(where, holds, d);
+                        }
+                        if (milestoned && key.stream().allMatch(k -> holds != null && holds.names(k))) {
                             throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=["
                                     + " ... ]): its versions are each key's");
                         }
@@ -516,6 +527,11 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         if (holds.thru() != null) {
             dated(where, read, holds.thru(), false);
         }
+        daysOfItsOwn(where, holds, d);
+    }
+
+    /** Refused by name: a partition by the day a row starts, and a batch that would close every day kept. */
+    private static void daysOfItsOwn(String where, BusinessDates holds, Protocol.PIngestDataset d) {
         if (d.ingestPartitionColumns().contains(holds.from())) {
             throw new IllegalArgumentException(where + " is partitioned by '" + holds.from() + "', the day a row starts: a"
                     + " file says what it says of its days already, in every partition");
