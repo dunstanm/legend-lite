@@ -1761,7 +1761,7 @@ final class ArchitectureTest {
                     // IllegalStateException
                     // (2026-12-26, the mapping compile's plan, item 1.15's steps 5 and 6: inferMainTable's refusals are
                     // made by mainTableByColumns, which answers them beside the table so that a set's frame keeps
-                    // them, SetFrame; inferMainTable raises what it answers and constructs none itself)
+                    // them, SetFrame; inferMainTable, which raised what it answers, is deleted with that item's part C)
                     "mainTableByColumns")),
                     // (2026-12-17, the second audit of PR #323, M1: determineTargetTable and mainTableDefOf left this
                     // list. A landing with no table but the source is a gap of lite's view resolution in a mapping

@@ -454,7 +454,7 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm),
                                         declaredKeys.getOrDefault(SetKeyFacts.setKey(rSrc),
                                                 MappingDefinition.ClassBinding.DeclaredKeys.NONE),
-                                        relationalSourceOf(rSrc),
+                                        relationalSourceOf(md, rSrc),
                             List.of(), propertyPinsOf(rSrc))
                                 : isOperation(cm)
                                 ? new MappingDefinition.ClassBinding.Operation(
@@ -524,7 +524,7 @@ public final class MappingNormalizer {
                             declaredPrimaryKeyColumns(cm),
                             declaredKeys.getOrDefault(SetKeyFacts.setKey(rSrc),
                                     MappingDefinition.ClassBinding.DeclaredKeys.NONE),
-                            relationalSourceOf(rSrc),
+                            relationalSourceOf(md, rSrc),
                             AggregateViewLift.facts(rSrc), propertyPinsOf(rSrc))
                     : isOperation(cm)
                     ? new MappingDefinition.ClassBinding.Operation(
@@ -1419,9 +1419,8 @@ public final class MappingNormalizer {
                                                     ClassMapping.Relational rcm,
                                                     ModelBuilder model,
                                                     MappingLedger ledger) {
-        ResolvedSet resolved = md.resolved(rcm);
-        LegacyMappingDefinition.TableReference main = resolved != null ? resolved.main()
-                : SetWalk.mainTableOf(rcm, SetFrame.of(rcm, md, model), model);
+        ResolvedSet resolved = resolvedOf(md, rcm);
+        LegacyMappingDefinition.TableReference main = resolved.main();
         if (main == null) {
             throw new NotImplementedException(
                     "Relational mapping without ~mainTable or an"
@@ -1445,28 +1444,17 @@ public final class MappingNormalizer {
         return synthTableBackedMapping(md, rcm, resolved, model, ledger, null);
     }
 
-    /**
-     * The RESOLVED main source of a relational set: explicit
-     * {@code ~mainTable}, or the engine-parity inference when absent
-     * (real engine: the table of the first direct column binding when
-     * all agree; corpus mappings rarely spell {@code ~mainTable}). Null
-     * for sets with nothing to infer from (the synthesis walls loudly). THE one resolution &mdash;
-     * both the function synthesis and the {@code ClassBinding} stamp
-     * read this, so the derivation logic exists in exactly one place.
-     */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference
-            resolvedMainTable(ClassMapping.Relational rcm) {
-        return rcm.mainTable() != null ? rcm.mainTable() : inferMainTable(rcm);
+    /** A relational set whose function is written, as the mapping's record resolved it. */
+    private static ResolvedSet resolvedOf(ResolvedMapping md, ClassMapping.Relational rcm) {
+        return java.util.Objects.requireNonNull(md.resolved(rcm), "a set the mapping's record resolved");
     }
 
-    /** The {@code ClassBinding} STAMP for a relational set — cached
-     * answers computed by the SAME resolution the function synthesis
-     * uses ({@link #resolvedMainTable}); consumers read them verbatim
-     * (the {@code RelationalSource} razor). TOTAL: a set whose synthesis
+    /** The {@code ClassBinding} STAMP for a relational set, from the resolution its function is written from;
+     * consumers read it verbatim (the {@code RelationalSource} razor). TOTAL: a set whose synthesis
      * is about to wall never reaches it (the wall poisons first). */
     static MappingDefinition.RelationalSource
-            relationalSourceOf(ClassMapping.Relational rcm) {
-        var main = resolvedMainTable(rcm);
+            relationalSourceOf(ResolvedMapping md, ClassMapping.Relational rcm) {
+        var main = resolvedOf(md, rcm).main();
         if (main == null) {
             // unreachable on a lifted binding: synthRelational THROWS on
             // exactly this condition before the binding is constructed
@@ -1486,39 +1474,20 @@ public final class MappingNormalizer {
                 main.table(), rcm.aggregationAwareMain(), ecs);
     }
 
-    /**
-     * The engine's inferred main table when {@code ~mainTable} is absent:
-     * every property mapping's DIRECT (non-join) table must agree on ONE
-     * table (RelationalCompilerExtension collects all aliases and errors on
-     * more than one distinct table — "Please specify a main table"). First
-     * table wins only when it is the SOLE table; disagreement is loud.
-     */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference inferMainTable(
-            ClassMapping.Relational rcm) {
-        return inferMainTable(rcm, null);
-    }
-
-    /** {@link #inferMainTable(ClassMapping.Relational)}, told by {@code model} (where given) whether one table's name
-     *  under two databases is ONE table, which a database includes from another (upstream's inconsistent databases),
-     *  or two tables, each database declaring its own (upstream's two tables: no main table). legend-pure's
-     *  RelationalInstanceSetImplementationProcessor collects table OBJECTS, then databases (the BE audit 5's M4(a),
-     *  2026-11-21: lite, comparing names alone, called both inconsistent databases). */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference inferMainTable(
-            ClassMapping.Relational rcm, @com.legend.base.Nullable ModelBuilder model) {
-        Inferred found = mainTableByColumns(rcm, model);
-        if (found.refusal() != null) {
-            throw found.refusal();
-        }
-        return found.table();
-    }
-
     /** The table a set's columns name as its main table, or why they name none; both null where no line reads a
      *  column directly. */
     record Inferred(LegacyMappingDefinition.@com.legend.base.Nullable TableReference table,
             @com.legend.base.Nullable ModelException refusal) {
     }
 
-    /** {@link #inferMainTable(ClassMapping.Relational, ModelBuilder)}'s answer, its refusal beside it. */
+    /**
+     * The engine's inferred main table when {@code ~mainTable} is absent: every property mapping's DIRECT (non-join)
+     * table must agree on ONE table (RelationalCompilerExtension collects all aliases and errors on more than one
+     * distinct table, "Please specify a main table"). {@code model}, where given, tells whether one table's name
+     * under two databases is ONE table, which a database includes from another (upstream's inconsistent databases),
+     * or two tables, each database declaring its own (upstream's two tables: no main table), as legend-pure's
+     * RelationalInstanceSetImplementationProcessor collects table OBJECTS, then databases.
+     */
     static Inferred mainTableByColumns(ClassMapping.Relational rcm, @com.legend.base.Nullable ModelBuilder model) {
         List<LegacyMappingDefinition.TableReference> refs = new ArrayList<>();
         for (PropertyMapping pm : rcm.propertyMappings()) {
@@ -1810,10 +1779,10 @@ public final class MappingNormalizer {
      * A relational set as its mapping's expansion built it, kept while the mapping is expanded: a set that extends
      * it and maps nothing of its own is built from it ({@link #extended}), not expanded again. {@code set}: the set
      * as it was expanded; {@code lines}: its record's lines; {@code resolved}: the set as the mapping's record
-     * resolved it, null for a set the record did not resolve.
+     * resolved it.
      */
     record Built(ClassMapping.Relational set, RelationalParts parts, List<com.legend.model.SetBody.Line> lines,
-            @com.legend.base.Nullable ResolvedSet resolved) {
+            ResolvedSet resolved) {
     }
 
     /** A binding as the set's record holds it, its column named where its value reads one column of the set's own
@@ -1833,35 +1802,33 @@ public final class MappingNormalizer {
                                                               ModelBuilder model,
                                                               MappingLedger ledger,
                                                               @com.legend.base.Nullable SetNode sourceOverride) {
-        String classFqn = rcm.className();
-        Built parent = sourceOverride == null ? ledger.built(rcm.extendsSetId()) : null;
-        Built built = parent == null ? null : extended(md, rcm, resolved, parent, model);
-        if (built == null) {
-            int written = ledger.written();
-            RelationalParts parts = synthTableBackedParts(md, rcm, resolved, model, ledger, sourceOverride);
-            java.util.Set<String> trusted = new java.util.HashSet<>();
-            Map<String, SetNode.Bound> declared = declaredValues(parts.fields(), parts.declared(), trusted);
-            Map<String, SetNode.Bound> again = parts.again();
-            List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
-            declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
-            again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key.value(),
-                    key.isLocal(), null, false)));
-            built = new Built(rcm, parts, List.copyOf(lines), resolved);
-            if (sourceOverride != null || ledger.written() != written) {
-                // what the expansion recorded is recorded against this set's class: a set built from this one
-                // would record nothing
-                return body(built);
-            }
+        Built parent = resolved == null ? null : ledger.built(rcm.extendsSetId());
+        Built extended = resolved == null || parent == null ? null : extended(md, rcm, resolved, parent, model);
+        if (extended != null) {
+            ledger.built(ResolvedMapping.idOf(rcm), extended);
+            return body(rcm, extended.parts(), extended.lines());
         }
-        ledger.built(ResolvedMapping.idOf(rcm), built);
-        return body(built);
+        int written = ledger.written();
+        RelationalParts parts = synthTableBackedParts(md, rcm, resolved, model, ledger, sourceOverride);
+        java.util.Set<String> trusted = new java.util.HashSet<>();
+        Map<String, SetNode.Bound> declared = declaredValues(parts.fields(), parts.declared(), trusted);
+        Map<String, SetNode.Bound> again = parts.again();
+        List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
+        declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key.value(),
+                key.isLocal(), null, false)));
+        List<com.legend.model.SetBody.Line> kept = List.copyOf(lines);
+        // what the expansion recorded is recorded against this set's class: a set built from this one would record
+        // nothing
+        if (resolved != null && ledger.written() == written) {
+            ledger.built(ResolvedMapping.idOf(rcm), new Built(rcm, parts, kept, resolved));
+        }
+        return body(rcm, parts, kept);
     }
 
-    private static com.legend.model.SetBody body(Built built) {
-        String classFqn = built.set().className();
-        RelationalParts parts = built.parts();
-        List<com.legend.model.SetBody.Line> lines = built.lines();
-        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines);
+    private static com.legend.model.SetBody body(ClassMapping.Relational rcm, RelationalParts parts,
+            List<com.legend.model.SetBody.Line> lines) {
+        return new com.legend.model.SetBody(rcm.className(), parts.pipeline(), parts.rowBind(), lines);
     }
 
     /**
@@ -1876,13 +1843,13 @@ public final class MappingNormalizer {
      * against the set's own.
      */
     private static @com.legend.base.Nullable Built extended(ResolvedMapping md, ClassMapping.Relational rcm,
-            @com.legend.base.Nullable ResolvedSet resolved, Built parent, ModelBuilder model) {
+            ResolvedSet resolved, Built parent, ModelBuilder model) {
         ClassMapping.Relational of = parent.set();
         if (!ResolvedSet.sameLines(rcm.propertyMappings(), of.propertyMappings())
                 || !java.util.Objects.equals(rcm.mainTable(), of.mainTable())
                 || rcm.distinct() || of.distinct() || !rcm.groupBy().isEmpty() || !of.groupBy().isEmpty()
                 || rcm.aggregation() != null || of.aggregation() != null
-                || !declaredAlike(rcm, resolved, of, parent.resolved(), model)) {
+                || !declaredAlike(rcm, resolved, of, parent.resolved())) {
             return null;
         }
         RelationalParts parts = parent.parts();
@@ -1899,10 +1866,8 @@ public final class MappingNormalizer {
             case FilterPointer.Local l -> mainDb;
         };
         // the set's resolution found the filter; a set whose database lacks it is refused and never built
-        ResolvedSet.Direct found = (resolved != null ? resolved
-                : ResolvedSet.of(rcm, main, null, md, model, null)).direct();
         DatabaseDefinition.FilterDefinition filter = java.util.Objects.requireNonNull(
-                java.util.Objects.requireNonNull(found, "a direct filter resolved in no database").filter(),
+                java.util.Objects.requireNonNull(resolved.direct(), "a direct filter resolved in no database").filter(),
                 "a set built with a filter its database lacks");
         List<JoinChainEmission.JoinNavSpec> walked = new ArrayList<>();
         JoinChainEmission.collectJoinNavigations(filter.condition(), walked);
@@ -1918,13 +1883,13 @@ public final class MappingNormalizer {
     /** Whether {@code set}'s class declares the property of each of its lines as {@code other}'s does: the same
      *  type, and the same stored property where it is one. The two hold the same lines. A class the model lacks is
      *  like no other: its set is expanded as any set is. */
-    private static boolean declaredAlike(ClassMapping.Relational set, @com.legend.base.Nullable ResolvedSet resolved,
-            ClassMapping.Relational other, @com.legend.base.Nullable ResolvedSet otherResolved, ModelBuilder model) {
+    private static boolean declaredAlike(ClassMapping.Relational set, ResolvedSet resolved,
+            ClassMapping.Relational other, ResolvedSet otherResolved) {
         if (set.className().equals(other.className())) {
             return true;
         }
-        Declared own = resolved != null ? resolved.declared() : Declared.ofSet(set, null, model);
-        Declared others = otherResolved != null ? otherResolved.declared() : Declared.ofSet(other, null, model);
+        Declared own = resolved.declared();
+        Declared others = otherResolved.declared();
         return own != null && others != null && own.alike(others);
     }
 
