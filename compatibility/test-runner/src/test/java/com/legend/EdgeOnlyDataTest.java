@@ -191,9 +191,10 @@ class EdgeOnlyDataTest {
                     "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Named$Value$Parameter#perKey: by none",
                     "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
-            // (plan JSON v73, the same day: what the page's own DuckDB takes)
+            // 2026-12-26 (plan JSON v73, the same page: values on the page's own DuckDB): whether a value comes with its type
             Map.entry("component com.legend.executionplan.ExecutionPlan$Named$Value$Parameter#typed: by none",
                     "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
+            // 2026-12-26 (plan JSON v73, the same): the rows that a query has itself, handed over there as a value
             Map.entry("component com.legend.executionplan.ExecutionPlan$Named$Value$Payload#digest: by none",
                     "RULED (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, by the roads rule; the user, 2026-12-26: \"we should find ways if possible to have all features\", \"Python should work in both modes fully\"): a query's values, each named once, handed over by a page's sender and by Python's; Java's driver takes one for each ?"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#named: by none",
