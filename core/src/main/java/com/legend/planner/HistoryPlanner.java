@@ -747,8 +747,7 @@ public final class HistoryPlanner {
             Dated dated = Objects.requireNonNull(m.dated());
             boolean asWritten = dated.holds().thru() != null;
             return new Timeline(Batch.kept(this), name, Batch.read(Batch.temporary(staged, List.of()), "s"), own(), key(),
-                    dated.holds(), dated.day(), m.deletes(), !asWritten && (dated.holds().joined() || m.deletes() != null)
-                            ? Batch.said(table) : null);
+                    dated.holds(), dated.day(), m.deletes(), asWritten ? null : Batch.said(table));
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
@@ -951,7 +950,7 @@ public final class HistoryPlanner {
             static Milestoned delta(Protocol.PIngestDataset d, Protocol.@Nullable PIngestDeleteIndicator deletes,
                     @Nullable Dated dated) {
                 return new Milestoned(d.ingestPartitionColumns(), dated == null ? d.primaryKey() : d.primaryKey()
-                        .stream().filter(k -> !k.equals(dated.holds().from())).toList(), false, deletes, true, 0, dated);
+                        .stream().filter(k -> !dated.holds().names(k)).toList(), false, deletes, true, 0, dated);
             }
         }
     }
@@ -1107,7 +1106,7 @@ public final class HistoryPlanner {
                 return cut;
             }
         }
-        if (d.name().equalsIgnoreCase(lock) || d.name().equalsIgnoreCase(METADATA)) {
+        if (Stream.of(lock, METADATA, Timeline.SAID).anyMatch(d.name()::equalsIgnoreCase)) {
             return "is named as a table of lite's own on a history target";
         }
         return IngestPlanner.unlanded(ingest, d, d.primaryKey());
