@@ -766,3 +766,52 @@ t::T.all()->filter(x|$x.nxts->filter(n|($n.name == $n.nxt.name) || ($n.boss.k > 
 @@a
 [1]
 [3]
+@@q D plain_a_sort_by_two_links_then_one_of_them t::RT
+t::S.all()->sortBy(x|$x.nxt.k->toOne() * 10 + $x.boss.k->toOne()).nxt->project(~[k: x|$x.k])
+@@a
+!! NotImplementedException: hop-colliding below-op kind TypedSortBy is not supported yet
+@@seed H
+S|1|a|2
+S|2|b|3
+S|3|c|1
+O|1|p
+O|2|q
+O|3|r
+@@model H
+###Pure
+Class t::S { k: Integer[1]; name: String[1]; o: t::O[0..1]; os: t::O[*]; }
+Class t::O { id: Integer[1]; nm: String[1]; }
+Class t::P { k: Integer[1]; o: t::O[0..1]; os: t::O[*]; }
+###Relational
+Database t::DB ( Table S (K INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, KY INTEGER) Table O (ID INTEGER PRIMARY KEY, NM VARCHAR(20) NOT NULL) Join SO (S.KY = O.ID) )
+###Mapping
+Mapping t::M
+(
+  *t::S: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, name: [t::DB]S.NAME, o: [t::DB]@SO, os: [t::DB]@SO }
+  *t::O: Relational { ~mainTable [t::DB]O id: [t::DB]O.ID, nm: [t::DB]O.NM }
+  *t::P: Pure { ~src t::S k: $src.k, o: $src.o, os: $src.os }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+@@q H mapped_a_step_to_a_table_set t::RT
+t::P.all().o->project(~[i: x|$x.id, n: x|$x.nm])
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::P', reads the objects that 'o' leads to as its rows, which is not supported yet
+@@q H mapped_a_step_to_a_table_set_from_a_cut t::RT
+t::P.all()->sortBy(x|-$x.k)->take(2).os.nm
+@@a
+!! NotImplementedException: a query over a class mapped in Pure, 't::P', reads the objects that 'os' leads to as its rows, which is not supported yet
+@@q H mapped_a_path_to_a_table_set t::RT
+t::P.all().os.nm
+@@a
+[p]
+[q]
+[r]
+@@q H mapped_a_list_of_a_table_set t::RT
+t::P.all()->project(~[k: x|$x.k, v: x|$x.o.nm, w: x|$x.os->filter(o|$o.id > 1)->size()])
+@@a
+[1, q, 1]
+[2, r, 1]
+[3, p, 0]

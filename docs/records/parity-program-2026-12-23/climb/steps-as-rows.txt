@@ -125,3 +125,14 @@ t::T.all()->map(x|$x.boss)->project(~[k: n|$n.k, v: n|$n.avs($n.nxt.d->toOne()).
 [1, new]
 [2, two-old]
 [3, three-old]
+@@q H mapped_a_step_to_a_table_set t::RT
+t::P.all().o->project(~[i: x|$x.id, n: x|$x.nm])
+@@a
+[1, p]
+[2, q]
+[3, r]
+@@q H mapped_a_step_to_a_table_set_from_a_cut t::RT
+t::P.all()->sortBy(x|-$x.k)->take(2).os.nm
+@@a
+[p]
+[r]

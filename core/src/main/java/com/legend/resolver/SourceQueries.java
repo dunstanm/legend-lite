@@ -128,8 +128,8 @@ final class SourceQueries {
     private final Set<String> named = new java.util.LinkedHashSet<>();
     /** What the sets' own filters ask, as they are written here. */
     private final Set<TypedLambda> ofSets = new java.util.LinkedHashSet<>();
-    /** The reads that lead to objects mapped in Pure. */
-    private final Set<TypedSpec> toMapped = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** The reads that lead to objects of another set of the mapping. */
+    private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceQueries(TypedSpec query, ClassSources sources, AssociationJoins joins, IntSupplier fresh,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
@@ -175,7 +175,7 @@ final class SourceQueries {
         }
     }
 
-    /** The step by which the query {@code n} comes to ask of other objects mapped in Pure than its root's, as
+    /** The step by which the query {@code n} comes to ask of the objects of another set than its root's, as
      *  {@code people} in {@code Firm.all().people->filter(...)}; null where none does. A path to a value is read of the
      *  objects it starts from, but for what leads to the last list of it, where those are cut. */
     private @com.legend.base.Nullable TypedSpec stepOf(TypedSpec n) {
@@ -195,7 +195,7 @@ final class SourceQueries {
 
     private @com.legend.base.Nullable TypedSpec stepAmong(@com.legend.base.Nullable TypedSpec objects) {
         TypedSpec cur = objects;
-        while (cur != null && !toMapped.contains(cur)) {
+        while (cur != null && !toAnother.contains(cur)) {
             TypedSpec each = cur instanceof TypedMap m ? stepAmong(m.mapper().body().get(0)) : null;
             if (each != null) {
                 return each;
@@ -205,10 +205,11 @@ final class SourceQueries {
         return cur;
     }
 
-    /** {@code to}, which {@code read} gives. */
-    private Val led(TypedSpec read, Val to) {
-        if (to instanceof Mapped) {
-            toMapped.add(read);
+    /** {@code to}, which {@code read} gives of the {@code property} of {@code of}. */
+    private Val led(TypedSpec read, Val of, String property, Val to) {
+        TypedSpec line = of instanceof Mapped m ? m.set().ctor().properties().get(property) : null;
+        if (to instanceof Mapped || line != null && Pipelines.unwrapToOne(line) instanceof TypedNewInstanceCast) {
+            toAnother.add(read);
         }
         return to;
     }
@@ -300,10 +301,14 @@ final class SourceQueries {
                         .toList();
                 yield new Plain(new TypedGroupBy(base, keys, aggs, g.info()));
             }
-            case TypedPropertyAccess pa -> led(pa, read(eval(pa.source(), env), pa));
+            case TypedPropertyAccess pa -> {
+                Val of = eval(pa.source(), env);
+                yield led(pa, of, pa.property(), read(of, pa));
+            }
             case TypedMilestonedAccess ma -> {
                 List<TypedSpec> dates = ma.dates().stream().map(d -> plain(d, env)).toList();
-                yield led(ma, read(eval(ma.source(), env), ma, dates));
+                Val of = eval(ma.source(), env);
+                yield led(ma, of, ma.property(), read(of, ma, dates));
             }
             case TypedNewInstanceCast c when c.source() instanceof TypedNewInstance made ->
                     new Plain(c.withChildren(List.of(made.mapChildren(k -> plain(k, env)))));

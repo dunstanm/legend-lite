@@ -33,9 +33,10 @@ import java.util.function.Function;
 final class FlattenOps {
 
     /** BELOW-OP SPLIT for a nav-slot flatten: ops whose reads pass
-     * through the HOP head, and through no other, hoist ABOVE the materialization
+     * through the HOP head hoist ABOVE the materialization
      * (row-equivalent under the INNER hop) with the hop's AssocSub for
-     * dispatch; the rest splice below with factory materials. Collects
+     * dispatch, but for a filter that reads through another head too; the
+     * rest splice below with factory materials. Collects
      * the non-colliding paths ({@code spliceFull}) and the colliding
      * heads/tail-heads that extend the hop's own demand. {@code isAnEnd}
      * tells an association's end among {@code src}'s properties. */
@@ -86,7 +87,11 @@ final class FlattenOps {
                     ofAnother |= pp.size() > 1 && (hb == null ? isAnEnd.test(head) : leads != null);
                 }
             }
-            if (!ofTheHop.isEmpty() && !ofAnother) {
+            // what a filter keeps is the same on either side of the hop; an order is not
+            if (ofTheHop.isEmpty() || ofAnother && op instanceof TypedFilter) {
+                spliceOps.add(op);
+                spliceFull.addAll(opPaths);
+            } else {
                 hoisted.add(op);
                 for (List<String> pp : ofTheHop) {
                     hopHeads.add(pp.get(0));
@@ -94,9 +99,6 @@ final class FlattenOps {
                         hopTailHeads.add(pp.get(1));
                     }
                 }
-            } else {
-                spliceOps.add(op);
-                spliceFull.addAll(opPaths);
             }
         }
         return new BelowSplit(hoisted, spliceOps, spliceFull,

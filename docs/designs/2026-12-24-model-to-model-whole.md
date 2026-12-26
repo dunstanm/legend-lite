@@ -142,13 +142,14 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   own (`$x->filter(y|$y.amt > 10).tags`), over tables or over a mapped class, such a list stays as `main` reads it, which
   is wrong: an object left out has a row for each of its values, where legend-engine gives it one, and a question about
   the list is asked a row at a time. The list needs the filter as the condition of its join: a change of its own.
-- **Another mapped class's objects as a query's rows** (`Firm.all().people->filter(…)`, both classes mapped in Pure).
-  Refused by name, as `main` refuses it. The rewrite is right; the planner is not, after such a step: over plain tables,
-  on `main` too, a cut counts rows in place of objects, an order is lost, an object's own date is taken for the query's.
-  Step 4 fixes those first and then lets the step through
-  (`docs/records/parity-program-2026-12-23/FOLLOW-UPS.md`, section 1). What is read of such objects for the query's own
-  rows answers (`Firm.all().people.name`, or `$f.people->size()` in a column or a filter), and so does a step to a class
-  of the source's own. (Added 2026-12-26. The refusal is `main`'s, put back; the user: "First 2 changes for sure".)
+- **Another set's objects as a query's rows** (`Firm.all().people->filter(…)`, where `people`'s line hands them to a set
+  of the mapping, written in Pure or over a table, or an association leads to a set written in Pure). Refused by name, as
+  `main` refuses it. The rewrite is right; the planner is not, after such a step: over plain tables, on `main` too, a cut
+  counts rows in place of objects, an order is lost, an object's own date is taken for the query's. Step 4 fixes those
+  first and then lets the step through (`docs/records/parity-program-2026-12-23/FOLLOW-UPS.md`, section 1). What is read
+  of such objects for the query's own rows answers (`Firm.all().people.name`, or `$f.people->size()` in a column or a
+  filter), and so does a step to objects of the source's that no set of the mapping takes, as on `main`. (Added
+  2026-12-26. The refusal is `main`'s, put back; the user: "First 2 changes for sure".)
 - The parts marked "not" in the table. Out of this design: XML (12 tests), units of measure (6), a model connection
   of objects (7). 58 more fail on something else: 48 outside model to model, 10 small ones inside it, each listed in
   the record.

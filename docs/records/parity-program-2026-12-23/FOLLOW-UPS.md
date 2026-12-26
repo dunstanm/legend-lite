@@ -27,22 +27,30 @@ and the tags x and y, Bob the pet rex and the tag x.
 | a | `F.all().people->sortBy(p\|$p.id)->first()->project([y\|$y.id, y\|$y.pets.pn],['id','v'])` | `[1, rex]` | `[1, rex] [1, tom]` |
 | b | `F.all().people->sortBy(p\|$p.id)->take(2).tags` | `x, y` | `x, y, x` |
 | c | `F.all().people->sortBy(p\|$p.id)->drop(1)->project(…)`, the columns of a | from `[1, tom]` on | from `[2, rex]` on |
-| d | `P.all()->sortBy(p\|-$p.id)->take(5).pets.pn` | the pets in any order | in the order of the people |
+| d | `P.all()->sortBy(p\|-$p.id)->take(5).pets.pn`; with no cut too: `S.all()->sortBy(x\|-$x.k).nxt->project(~[k: x\|$x.k])` | the pets in any order | in the order of the people |
 | e | `F.all().people->toOne()->project([y\|$y.id],['id'])` | every person | an error: there are several |
 | f | `V.all(%2020-06-01)->map(v\|$v.of)->project(~[a: s\|$s.vs(%2021-06-01).now])`, `now` being `$this.same($this.businessDate).txt` | the version of 2020 | the version of 2021 |
 | g | `$x.boss.nxt->filter(z\|$z.k > 1).nxt.name`, a column | an internal error, "converted-slot read in unrecognized shape" | an answer, or a refusal by name |
 | h | `$x.boss.nxt->filter(z\|$z.nxt.name == 'b').name`, a column | refused; before #665 the filter was dropped | an answer |
+| i | `S.all().nxts->filter(y\|$y.boss.k > 1).nxts->project(~[k: x\|$x.k])`, and `$x.nxts.nxts->filter(y\|$y.boss.k > 1).nxts->size()`, a column; `boss` is an association's end | asks the boss of the object the step was made from | the boss of the object it leads to |
+| j | `$x.nxts->drop(1).boss.reports.name->joinStrings(',')`, a column | drops one of the reports | drops one of `nxts` |
 
 - a to c: a cut after a step counts the rows of the joins above it. `StoreResolver.cutFirst` puts a cut beneath them, but
   not after a step.
 - d: `FlattenOps.sortAboveCuts` does not state the sort again where the next thing is a step.
 - f: `TemporalFrame.inForceAt` gives an object reached by a step the query's own dates.
+- i: `StoreResolver.scopeMaterials` joins what an operation before the next step reads. The association's condition reads
+  the first object's columns there: it is not put over the step's (`overRowOf`), as the two other places that join an
+  association do. Of 3,000 random chains in a column over plain tables, 73 are wrong on `main`: 72 have this form, one is j.
+- A filter that reads two objects, before a step to one of them (`S.all()->filter(x|$x.nxt.k == $x.boss.k).nxt`), answers
+  since #665, where `main` fails inside. With a sort or a cut beside it, it has the faults of a to d, as a filter of one
+  object has.
 - g is not of a step alone: `main` refused it by name over a class mapped in Pure, and since #665 it fails there as it
   does over tables. The user was told and agreed that it waits.
 
-**Then lift the refusal.** Because of these, a query over a class mapped in Pure still refuses to take another mapped
-class's objects as its rows (`SourceQueries.stepOf`), as `main` does. The user, 2026-12-26, to putting it back: "First 2
-changes for sure". What it holds back is known to be right already: the 19 queries of `climb/steps-as-rows.txt`, each
+**Then lift the refusal.** Because of these, a query over a class mapped in Pure still refuses to take the objects of
+another set of the mapping as its rows (`SourceQueries.stepOf`), as `main` does. The user, 2026-12-26, to putting it back:
+"First 2 changes for sure". What it holds back is known to be right already: the 21 queries of `climb/steps-as-rows.txt`, each
 asked and refused in `WorkedAnswersTest` under the same name, three of
 `ModelToModelNavigationTest.whatIsNotReadYetIsRefused`, and 782 of the 5,100 random questions.
 
@@ -110,6 +118,17 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   leads to nobody. `$y->first()` over a window ordered descending: 3 on DuckDB, 1 on SQLite. H2: a concatenate of a joined
   value repeats rows (its floor, #1344).
 - A query's variable named `_o` could be taken for the planner's own (`Questions.each`).
+- Refused: a function mapped over a kept object that itself maps over a filtered step; whether one object behind a kept one
+  is there (`$x.next->isEmpty()` of it); the row's own object given through `toOne`, `first`, `distinct`, `[$x]` or an `if`
+  before a list is read of it; an embedded object given to a union.
+- An internal or a raw error: `$x.people->concatenate($x.others)->first().name` where a column's name has a dot in it; a
+  cast, at a query's root, of an object that is not there; `median` on SQLite; on H2, grouping by whether a list is empty and
+  then filtering on that; a mapping's line over a derived property, or a `map` of an optional object; a question about
+  `$v.milestoning`; a value the database cannot compute for a row that a filter leaves out.
+- Over a record of a JSON source: a column that filters the record's own list, and a filtered list of a class mapped in Pure
+  over JSON, are internal errors; `$src.best.size->distinct()` of an object that is not there gives a list of one null.
+- `sort()->limit(n)->sum()` and `drop(n)` of no values give 0 where a plain sum gives null. An association asked about
+  through another reads the table between them twice.
 - SQL that is right but more than it needs to be: `7 IS NOT NULL` for a constant; `coalesce(x IN (…), FALSE)`; DuckDB lists
   for a `+` of texts that may be absent; `ORDER BY 1` for `sortBy(x|1)`.
 - At a root, what a step after a sort or a cut leads to comes in no stated order.
