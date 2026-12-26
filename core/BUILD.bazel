@@ -786,6 +786,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/DataLoadsPostgresTest.java",
             # a batch landed on a history target is the history_loads targets' alone: they read legend-engine's own
             # cases, and one of them the embedded Postgres
+            "src/test/java/com/legend/exec/HistoryDates.java",
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistoryViews.java",
@@ -2288,6 +2289,7 @@ junit_test(
     shard_count = 2,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
@@ -2318,6 +2320,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
@@ -2359,6 +2362,7 @@ junit_test(
     shard_count = shards,
     size = "enormous",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoads%sTest.java" % database,
@@ -2401,9 +2405,9 @@ junit_test(
 ) for database, env, others, milestoned in [
     # a load there signs in as every client of Google's does; the test's own session by the account's properties.
     # Its cases have a shard each: two in a shard made the job's longest (346 s)
-    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 42),
-    ("Snowflake", [], 30, 40),
-    ("Databricks", [], 30, 40),
+    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 43),
+    ("Snowflake", [], 30, 41),
+    ("Databricks", [], 30, 41),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),

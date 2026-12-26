@@ -1215,7 +1215,7 @@ public class MongoDb extends AnsiSqlRenderer {
             // ---- dates
             case EXTRACT -> extract(writer, a);
             case TODAY -> writer.append("{\"$dateTrunc\": {\"date\": \"$$NOW\", \"unit\": \"day\"}}");
-            case NOW -> writer.append("\"$$NOW\"");
+            case NOW, CLOCK -> writer.append("\"$$NOW\"");
             case DATE_TRUNC_DAY -> dateTrunc(writer, a.get(0), com.legend.sql.DatePart.DAY);
             case DATE_TRUNC -> dateTrunc(writer, a.get(1), part(a.get(0)));
             case MAKE_DATE, MAKE_TIMESTAMP -> dateFromParts(writer, a);

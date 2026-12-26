@@ -1,0 +1,137 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.compiler.spec;
+
+import com.legend.base.Nullable;
+import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.typed.TypedCDate;
+import com.legend.compiler.spec.typed.TypedCLatestDate;
+import com.legend.compiler.spec.typed.TypedJoin;
+import com.legend.compiler.spec.typed.TypedJoinSlot;
+import com.legend.compiler.spec.typed.TypedNavigate;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.error.LakehouseFeature;
+import com.legend.error.NotImplementedException;
+import com.legend.protocol.IngestWords;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+
+/**
+ * The rows of a class that are read from an ingest's datasets, at the dates the class is asked with
+ * (docs/designs/2026-12-26-bitemporal-milestoning.md, "A class"; register: lakehouse-dated-classes). A dataset counts in
+ * batches, so a processing date is applied where the dataset is read, inside whatever the class is mapped to: a filter
+ * over a function's rows would come after the function's own {@code latest()} had left out what was open then.
+ */
+public final class DatedReads {
+
+    private DatedReads() {
+    }
+
+    /** A dataset that {@code rows}, a class's or a joined table's, are read from; null where they are of other tables
+     *  alone. A table joined to them by the mapping is no part of them: it has dates of its own. */
+    public static @Nullable TypedTableReference dataset(ModelContext model, TypedSpec rows) {
+        TypedTableReference[] found = new TypedTableReference[1];
+        eachTable(rows, table -> {
+            if (found[0] == null && model.findTableMilestoning(table.store(), table.table()).filter(
+                    kept -> kept.batches() != null).isPresent()) {
+                found[0] = table;
+            }
+            return table;
+        });
+        return found[0];
+    }
+
+    /** {@code rows}, read from a dataset, as they were known at {@code date}; {@code other}: how any other table among
+     *  them is read then. */
+    public static TypedSpec known(ModelContext model, TypedSpec rows, TypedSpec date, UnaryOperator<TypedSpec> other) {
+        if (date instanceof TypedCLatestDate) {
+            return eachDataset(model, rows, table -> IngestReads.knownNow(model, table), other);
+        }
+        TypedSpec by = oneDate(rows, date);
+        return eachDataset(model, rows, table -> IngestReads.known(model, table, by), other);
+    }
+
+    /** {@code rows}, read from a dataset: each version known at some time from {@code start} to {@code end}. */
+    public static TypedSpec knownBetween(ModelContext model, TypedSpec rows, TypedSpec start, TypedSpec end,
+            UnaryOperator<TypedSpec> other) {
+        TypedSpec from = oneDate(rows, start);
+        TypedSpec to = oneDate(rows, end);
+        return eachDataset(model, rows, table -> IngestReads.knownBetween(model, table, from, to), other);
+    }
+
+    /** The refusal of a business date asked of {@code dataset}. */
+    public static NotImplementedException keepsNoBusinessDate(TypedTableReference dataset, String of) {
+        return new NotImplementedException(LakehouseFeature.READING_THE_PAST, "'" + of + "' is asked with a business date,"
+                + " and " + named(dataset) + " keeps none: it keeps when each row was known, so a class over it is"
+                + " <<temporal.processingtemporal>>, or has no dates");
+    }
+
+    /** The refusal of a processing date of {@code dataset} that another row gives, or a list of dates. */
+    public static NotImplementedException manyDates(TypedTableReference dataset) {
+        return new NotImplementedException(LakehouseFeature.READING_THE_PAST, "a processing date that is each row's own"
+                + " is not read yet from " + named(dataset) + ": its batch is looked up once a query, so give one date for"
+                + " all of them (a date, %latest, or a parameter)");
+    }
+
+    /** The refusal of the times a row of {@code dataset} was known from and until ({@code milestoning.in}, {@code .out},
+     *  or its own {@code processingDate} among every version). */
+    public static NotImplementedException noTimesOfItsOwn(String of, String read) {
+        return new NotImplementedException(LakehouseFeature.READING_THE_PAST, "'" + read + "' of '" + of + "' is not read"
+                + " yet: its rows are a dataset's, which keeps the numbers of the batches a row came in with and stood until,"
+                + " LAKE_IN_ID and LAKE_OUT_ID, and no times");
+    }
+
+    /** Whether {@code column}, one a row's dates are kept in, holds a batch's number and no date. */
+    public static boolean isABatch(String column) {
+        return IngestWords.BATCHES.contains(column);
+    }
+
+    private static TypedSpec oneDate(TypedSpec rows, TypedSpec date) {
+        if (date instanceof TypedCDate written && written.value().strictDatePart() == null) {
+            throw new NotImplementedException(LakehouseFeature.READING_THE_PAST, "the processing date %"
+                    + written.value().canonicalText() + " names no day: a dataset is read as it was known at a day or a"
+                    + " time");
+        }
+        if (date.anyNode(n -> n instanceof TypedPropertyAccess)) {
+            TypedTableReference[] of = new TypedTableReference[1];
+            eachTable(rows, table -> {
+                of[0] = of[0] == null ? table : of[0];
+                return table;
+            });
+            throw manyDates(of[0]);
+        }
+        return date;
+    }
+
+    private static String named(TypedTableReference dataset) {
+        return "the dataset " + dataset.table() + " of " + dataset.store();
+    }
+
+    private static TypedSpec eachDataset(ModelContext model, TypedSpec rows, Function<TypedTableReference, TypedSpec> its,
+            UnaryOperator<TypedSpec> other) {
+        return eachTable(rows, table -> dataset(model, table) == null ? other.apply(table) : its.apply(table));
+    }
+
+    private static TypedSpec eachTable(TypedSpec rows, Function<TypedTableReference, TypedSpec> read) {
+        return switch (rows) {
+            case TypedTableReference table -> read.apply(table);
+            // what the mapping joins to the rows, and not a function's own join
+            case TypedJoin join when !join.userCondition() -> first(join, read);
+            case TypedJoinSlot slot -> first(slot, read);
+            case TypedNavigate step -> first(step, read);
+            default -> rows.mapChildren(child -> eachTable(child, read));
+        };
+    }
+
+    private static TypedSpec first(TypedSpec step, Function<TypedTableReference, TypedSpec> read) {
+        List<TypedSpec> of = new ArrayList<>(step.children());
+        of.set(0, eachTable(of.getFirst(), read));
+        return step.withChildren(of);
+    }
+}
