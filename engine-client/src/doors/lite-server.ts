@@ -10,12 +10,19 @@ import type { PureModelContextData } from '../legend/pmcd.ts';
 import type { LiteAnswer, LiteEngine } from '../legend/browser-engine.ts';
 import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
-import type { ParameterValue } from '../requests.ts';
+import type { DeploymentCommand, ParameterValue } from '../requests.ts';
 import { parseExact } from '../exact-json.ts';
 import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
 import { toRawTable } from '../duckdb.ts';
 import type { FileLink } from './snowflake.ts';
+
+/** What `deployment/run` answers: the command's rows, then each command that followed: its rows, or why it failed, by the
+ *  kind of its raise too where it is one; with no name, why the run could go on to none. */
+export interface ServerRun {
+  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  readonly next: readonly { readonly name?: string; readonly rows?: ServerRun['rows']; readonly failed?: string; readonly raise?: string }[];
+}
 
 /** How `query/run` answers: Arrow IPC (the apps' ask) or JSON rows. */
 export type RunFormat = 'arrow' | 'json';
@@ -39,10 +46,12 @@ export class LiteServer implements LiteEngine {
 
   /** One operation asked at its route (`a/b`): its answer, or its refusal thrown as lite's (a body in no refusal's shape
    *  refused by name). */
-  async #ask(route: string, request: unknown, signal?: AbortSignal): Promise<Response> {
-    const res = await this.#fetch(`${this.#base}/lite/v1/${route}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: toJson(request), ...(signal ? { signal } : {}),
-    }).catch((e: unknown) => {
+  #ask(route: string, request: unknown, signal?: AbortSignal): Promise<Response> {
+    return this.#send(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: toJson(request) }, signal);
+  }
+
+  async #send(route: string, sent: RequestInit, signal?: AbortSignal): Promise<Response> {
+    const res = await this.#fetch(`${this.#base}/lite/v1/${route}`, { ...sent, ...(signal ? { signal } : {}) }).catch((e: unknown) => {
       if (signal?.aborted) throw e;
       throw new Error(`lite's server at ${this.#base} did not answer: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     });
@@ -93,6 +102,20 @@ export class LiteServer implements LiteEngine {
    *  `--uploads`. It is given to a person the server knows, whose browser says who they are to the page's own address alone. */
   async deploymentLink(file: { readonly name: string; readonly size: number; readonly digest: string }): Promise<FileLink> {
     return JSON.parse(await this.#text('deployment/link', file)) as FileLink;
+  }
+
+  /** A file sent for the load that names it by its SHA-256, its sender's alone: one run takes it, and it is gone then. */
+  async deploymentFile(digest: string, bytes: Uint8Array): Promise<void> {
+    await this.#send(`deployment/files/${digest}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as Uint8Array<ArrayBuffer> })
+      .catch((e: unknown) => {
+        if (!(e instanceof LiteRefusal) || e.status !== 413) throw e;
+        throw new LiteRefusal({ kind: 'request', message: `lite's server takes no file as large as this one, of ${Math.ceil(bytes.length / 2 ** 20)} MiB: its --max-body says how large one may be` }, 413);
+      });
+  }
+
+  /** `command` on `deployment`, run in its database as the person who asks, then what follows it. */
+  async deploymentRun(model: string, deployment: string, command: DeploymentCommand): Promise<ServerRun> {
+    return parseExact(await this.#text('deployment/run', { model, deployment, command })) as ServerRun;
   }
 
   async queryRun(model: string, query: Lambda, runtime: string, params: Readonly<Record<string, ParameterValue>> = {},

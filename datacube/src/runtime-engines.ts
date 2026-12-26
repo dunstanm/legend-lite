@@ -8,7 +8,7 @@
 
 import type { GridRows, Roads } from './app/services.ts';
 import type { DeephavenGrids, DeephavenGridsOptions } from './deephaven-grids.ts';
-import type { HistoryDoor } from '../../engine-client/src/doors/history.ts';
+import type { DeploymentCommands, HistoryDoor } from '../../engine-client/src/doors/history.ts';
 import type { QueryEngine } from '../../engine-client/src/query-engine.ts';
 import { LaterEngine, liveRows, type LiveSource } from './live-in-tab.ts';
 import type { ModelOptions } from './planner.ts';
@@ -30,12 +30,16 @@ export interface RuntimeEnginesOptions extends DeephavenGridsOptions {
   readonly server: () => Promise<typeof import('./server-grids.ts')>;
 }
 
-/** A model's runtimes and deployments, read: a grid's rows where its runtime runs elsewhere than on the tab's DuckDB; the
- *  engine alone where the page plans them and a database of their own in that DuckDB runs them (a history); undefined
- *  where the tab's own connection does. A runtime the model does not declare, or cannot run (runtime-connections.ts), is
+/** A model's runtimes and deployments, read. One the model does not declare, or that cannot run (runtime-connections.ts), is
  *  refused by name, and so is a deployment of this tab's that nothing here loads. */
-export type ModelEngines = (model: string, runtime: string, how?: ModelOptions) =>
-  Extract<GridRows, { readonly runner: object }> | { readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined } | undefined;
+export interface ModelEngines {
+  /** A grid's rows where its runtime runs elsewhere than on the tab's DuckDB; the engine alone where the page plans them and
+   *  a database of their own in that DuckDB runs them (a history); undefined where the tab's own connection does. */
+  rows(model: string, runtime: string, how?: ModelOptions):
+    Extract<GridRows, { readonly runner: object }> | { readonly engine: QueryEngine; readonly runner?: undefined; readonly live?: undefined } | undefined;
+  /** `deployment`'s commands, run where its rows are; undefined where the page runs none. */
+  commands(model: string, deployment: string): Promise<DeploymentCommands | undefined>;
+}
 
 export class RuntimeEngines {
   readonly #o: RuntimeEnginesOptions;
@@ -68,7 +72,19 @@ export class RuntimeEngines {
       through = await this.#throughServer().catch((e: unknown) =>
         new Error(`the code that reads through lite's server was not fetched: ${e instanceof Error ? e.message : String(e)}`));
     }
-    return (model, runtime, how) => {
+    /** The road to a `database` outside the page, refused where there is none. */
+    const by = (database: string): ServerGrids => {
+      const { why } = roadTo(database, this.#o.roads);
+      if (why !== undefined) throw new Error(why);
+      if (through === undefined || through instanceof Error) throw through ?? new Error('unreachable: a road by a server fetches its code');
+      return through;
+    };
+    const commands: ModelEngines['commands'] = async (model, deployment) => {
+      const on = runtimes.get(deployment);
+      return on !== undefined && !(on instanceof Error) && on.engine.kind === 'reached' ? by(on.engine.database).commands(model, deployment)
+        : (await this.#o.histories()).commands(model, deployment);
+    };
+    const rows: ModelEngines['rows'] = (model, runtime, how) => {
       const on = runtimes.get(runtime);
       if (on === undefined) throw new Error(`the model declares no runtime or deployment ${runtime}`);
       if (on instanceof Error) throw on;
@@ -78,18 +94,14 @@ export class RuntimeEngines {
         }
         return this.#grids.rows(on.engine.server, model, runtime);
       }
-      if (on.engine.kind === 'reached') {
-        const { why } = roadTo(on.engine.database, this.#o.roads);
-        if (why !== undefined) throw new Error(why);
-        if (through === undefined || through instanceof Error) throw through ?? new Error('unreachable: a road by a server fetches its code');
-        return through.rows(on.engine.database, model, runtime, how);
-      }
+      if (on.engine.kind === 'reached') return by(on.engine.database).rows(on.engine.database, model, runtime, how);
       const source = this.#o.served.get(runtime);
       if (source !== undefined) return liveRows(source, model, runtime);
       if (on.loads === 'history') return { engine: this.#history(model, runtime) };
       if (on.loads === 'live') throw new Error(`the deployment ${runtime} lands its tables in this tab, and nothing here loads them`);
       return undefined;
     };
+    return { rows, commands };
   }
 
   #history(model: string, deployment: string): QueryEngine {

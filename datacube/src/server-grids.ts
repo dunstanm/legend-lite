@@ -1,9 +1,13 @@
 // A GRID'S ROWS THROUGH LITE'S SERVER (docs/designs/2026-12-26-query-from-anywhere.md): each query sent as Pure with its
 // model, planned and run there in the database as the person who asks, typed rows answered. The page's own planner types
 // a grid's columns, refuses what no grid runs before anything is sent, and shows the SQL: the server's compiler is the
-// same one. Fetched when a model whose rows are reached so is first read.
+// same one. A deployment's load, refresh and deploy are asked of it too. Fetched when a model whose rows are reached so is first read.
 
+import type { DeploymentCommands } from '../../engine-client/src/doors/history.ts';
 import { LiteServer } from '../../engine-client/src/doors/lite-server.ts';
+import { commandOnServer } from '../../engine-client/src/doors/server-deployment.ts';
+import { WasmGrammar } from '../../engine-client/src/legend/wasm-grammar.ts';
+import { nothingLanded } from '../../engine-client/src/nothing-landed.ts';
 import { typedByPlan } from '../../engine-client/src/query-engine.ts';
 import { hostOf, type Receipt } from '../../engine-client/src/receipt.ts';
 import type { Plan } from '../../engine-client/src/relation-type.ts';
@@ -45,7 +49,7 @@ export class ServerGrids {
         }, plan) };
       } catch (e) {
         if (signal?.aborted) throw e;
-        throw new QueryFailure(e, query, plan?.sql);
+        throw new QueryFailure(await this.#empty(e, model, runtime) ?? e, query, plan?.sql);
       }
     };
     return {
@@ -57,6 +61,20 @@ export class ServerGrids {
         stream: async (query, epoch, onChunk, signal) => { onChunk((await planAndRun(query, epoch, signal)).rows); },
       }),
     };
+  }
+
+  /** What a person asks of `deployment` of `model` beside its queries, run there as they are. */
+  commands(model: string, deployment: string): DeploymentCommands {
+    return { run: (command) => commandOnServer(this.#server, new WasmGrammar(this.#module.port), model, deployment, command) };
+  }
+
+  /** Postgres's refusal `e` of a table that nothing has landed in yet, said by the dataset's name. */
+  async #empty(e: unknown, model: string, runtime: string): Promise<Error | undefined> {
+    const table = e instanceof Error ? /relation "(?:[^"]*\.)?([^".]+)" does not exist/.exec(e.message)?.[1] : undefined;
+    if (table === undefined) return undefined;
+    const lands = (await this.#module.tables(model)).filter((t) => !t.accessPoint && t.on.includes(runtime));
+    const said = lands.length === 0 ? undefined : nothingLanded(table, runtime, lands);
+    return said === undefined ? undefined : new Error(said, { cause: e });
   }
 
   #planner(model: string, runtime: string, how: ModelOptions): LitePlanner {

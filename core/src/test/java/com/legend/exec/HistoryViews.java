@@ -710,7 +710,7 @@ abstract class HistoryViews {
                 () -> p.refresh(f.command().ingest()).forEach(line -> said.add(f.name() + ": " + line)))).toList(),
                 (name, why) -> {
                     failed.add(name);
-                    assertTrue(failed.size() == 1 || why.contains(failed.getFirst()), why);
+                    assertTrue(failed.size() == 1 || why.message().contains(failed.getFirst()), why.message());
                 });
         assertEquals(List.of(failing), failed);
         assertEquals(failing.length == 0, landed);
