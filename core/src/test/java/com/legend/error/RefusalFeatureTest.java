@@ -144,8 +144,7 @@ class RefusalFeatureTest {
             "d::View.all()->project(~[v: x|$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount])",
             "d::Item.all()->project(~[v: x|$x.prices($x.prices(%2020-06-01)->concatenate($x.prices(%2021-06-01))->first()"
                     + "->toOne().businessDate).amount])",
-            "d::View.all()->project(~[v: x|$x.prices($x.prices(%2020-06-01)->concatenate($x.prices(%2021-06-01))->first()"
-                    + "->toOne().businessDate).amount])"})
+            "d::View.all()->project(~[v: x|$x.prices(d::Shown.all(%2020-06-01)->toOne().businessDate).amount])"})
     void aDateItsJoinCannotReadNamesIt(String query) {
         assertEquals(CatalogFeature.DATED_NAVIGATION, of(DATED, "|" + query, "d::R"));
     }
