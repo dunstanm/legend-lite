@@ -20,9 +20,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Properties;
-import java.util.Set;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Snowflake's sessions: signed in to at its account's address, or a test harness's; a session handed to execution is
@@ -188,13 +186,13 @@ final class SnowflakeConnector implements DatabaseConnector {
     /** Where Java's old calendar and today's part, the driver is out by days: about the end of February of a century's year
      *  that has no leap day today, and where the calendars change (4.4.0, each day of the years 1 to 2400 run through its
      *  readers). */
-    private static final Set<YearMonth> MISREAD = Stream.concat(
+    private static final List<YearMonth> MISREAD = Stream.concat(
             Stream.of(100, 200, 300, 500, 600, 700, 900, 1000, 1100, 1300, 1400, 1500).flatMap(year -> Stream.of(
                     YearMonth.of(year, 2), YearMonth.of(year, 3))),
-            Stream.of(YearMonth.of(1582, 9), YearMonth.of(1582, 10))).collect(Collectors.toUnmodifiableSet());
+            Stream.of(YearMonth.of(1582, 9), YearMonth.of(1582, 10))).toList();
 
     @Override
-    public Set<YearMonth> monthsMisread() {
+    public List<YearMonth> monthsMisread() {
         return MISREAD;
     }
 

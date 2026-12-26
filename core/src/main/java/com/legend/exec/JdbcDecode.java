@@ -301,7 +301,7 @@ final class JdbcDecode {
             }
             Object answered = answered(rs, i + 1, kinds[i]);
             if (answered instanceof java.sql.Date d) {
-                certain(day(d), c);
+                certain(java.time.YearMonth.from(day(d)), c, connector);
             }
             if (timestamps[i] == UNSEEN && answered != null) {
                 timestamps[i] = timestampSlot[i] && answered instanceof java.sql.Timestamp
@@ -316,22 +316,12 @@ final class JdbcDecode {
          *  carrier. */
         private void timestamp(ResultSet rs, int i, Batch.Builder b) throws SQLException {
             ExecutionPlan.Column c = columns.get(i);
-            LocalDateTime t = driver.javaTime() ? javaTime(rs, i + 1, LocalDateTime.class, c, true) : atUtc(rs, i + 1);
+            LocalDateTime t = driver.javaTime() ? javaTime(rs, i + 1, LocalDateTime.class, c, true)
+                    : atUtc(rs, i + 1, c, connector);
             if (t == null) {
                 b.setNull(i);
-                return;
-            }
-            certain(t.toLocalDate(), c);
-            if (!b.setTimestamp(i, t.toEpochSecond(ZoneOffset.UTC), t.getNano())) {
+            } else if (!b.setTimestamp(i, t.toEpochSecond(ZoneOffset.UTC), t.getNano())) {
                 b.setCell(i, temporal(t, c));
-            }
-        }
-
-        /** Refuses by name a {@code day} that the driver may have given for another. */
-        private void certain(LocalDate day, ExecutionPlan.Column c) {
-            if (connector != null && connector.monthsMisread().contains(java.time.YearMonth.from(day))) {
-                throw new IllegalStateException("column '" + c.name() + "': the driver of " + connector.type() + " gives some"
-                        + " days of " + java.time.YearMonth.from(day) + " for others, so none of that month is read");
             }
         }
     }
@@ -445,7 +435,7 @@ final class JdbcDecode {
         if (v instanceof java.sql.Time) {
             // as a timestamp it has its microseconds too, where the driver re-reads it no other way
             return driver.javaTime() ? javaTime(rs, i, LocalTime.class, c, false)
-                    : java.util.Objects.requireNonNull(atUtc(rs, i)).toLocalTime();
+                    : java.util.Objects.requireNonNull(atUtc(rs, i, c, null)).toLocalTime();
         }
         return v;
     }
@@ -465,7 +455,8 @@ final class JdbcDecode {
     /** Result column {@code i}'s date-time or time of day, null where it is SQL's null, from a driver that reads none as
      *  {@code java.time}: its {@code Timestamp} asked for at UTC and read by a clock there. This process's own clock skips an
      *  hour a year. */
-    private static @com.legend.base.Nullable LocalDateTime atUtc(ResultSet rs, int i) throws SQLException {
+    private static @com.legend.base.Nullable LocalDateTime atUtc(ResultSet rs, int i, ExecutionPlan.Column c,
+            @com.legend.base.Nullable DatabaseConnector connector) throws SQLException {
         java.util.GregorianCalendar utc = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone(ZoneOffset.UTC));
         java.sql.Timestamp t = rs.getTimestamp(i, utc);
         if (t == null) {
@@ -473,11 +464,20 @@ final class JdbcDecode {
         }
         utc.setTime(t);
         int year = utc.get(java.util.Calendar.YEAR);
-        // counted from the first: the old calendar has a 29 February that today's has not
-        return LocalDate.of(utc.get(java.util.Calendar.ERA) == java.util.GregorianCalendar.BC ? 1 - year : year,
-                utc.get(java.util.Calendar.MONTH) + 1, 1).plusDays(utc.get(java.util.Calendar.DAY_OF_MONTH) - 1L).atTime(
-                utc.get(java.util.Calendar.HOUR_OF_DAY), utc.get(java.util.Calendar.MINUTE),
-                utc.get(java.util.Calendar.SECOND), t.getNanos());
+        return certain(java.time.YearMonth.of(utc.get(java.util.Calendar.ERA) == java.util.GregorianCalendar.BC ? 1 - year
+                : year, utc.get(java.util.Calendar.MONTH) + 1), c, connector).atDay(utc.get(java.util.Calendar.DAY_OF_MONTH))
+                .atTime(utc.get(java.util.Calendar.HOUR_OF_DAY), utc.get(java.util.Calendar.MINUTE),
+                        utc.get(java.util.Calendar.SECOND), t.getNanos());
+    }
+
+    /** {@code month}, refused by name where the database's driver gives some of its days for others. */
+    private static java.time.YearMonth certain(java.time.YearMonth month, ExecutionPlan.Column c,
+            @com.legend.base.Nullable DatabaseConnector connector) {
+        if (connector != null && connector.monthsMisread().contains(month)) {
+            throw new IllegalStateException("column '" + c.name() + "': the driver of " + connector.type() + " gives some days"
+                    + " of " + month + " for others, so none of that month is read");
+        }
+        return month;
     }
 
     private static IllegalStateException refused(ExecutionPlan.Column c, Class<?> as) {
