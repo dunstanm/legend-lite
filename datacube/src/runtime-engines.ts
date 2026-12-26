@@ -10,11 +10,13 @@ import type { GridRows, Roads } from './app/services.ts';
 import type { DeephavenGrids, DeephavenGridsOptions } from './deephaven-grids.ts';
 import type { DeploymentCommands, HistoryDoor } from '../../engine-client/src/doors/history.ts';
 import type { QueryEngine } from '../../engine-client/src/query-engine.ts';
+import { lazily } from './lazily.ts';
 import { LaterEngine, liveRows, type LiveSource } from './live-in-tab.ts';
 import type { ModelOptions } from './planner.ts';
 import { runtimesOf } from './runtime-connections.ts';
 import { roadTo } from './roads.ts';
 import type { ServerGrids } from './server-grids.ts';
+import type { PageWarehouses, WarehouseGrids } from './warehouse-grids.ts';
 
 export interface RuntimeEnginesOptions extends DeephavenGridsOptions {
   /** The runtimes and deployments sources have made live in this tab (services/browser.ts `live.serve`), by their
@@ -26,8 +28,7 @@ export interface RuntimeEnginesOptions extends DeephavenGridsOptions {
   readonly histories: () => Promise<HistoryDoor>;
   /** What the page's settings say of its way to a database outside it. */
   readonly roads: Roads;
-  /** The code of grids whose rows come through lite's server, fetched. */
-  readonly server: () => Promise<typeof import('./server-grids.ts')>;
+  readonly warehouse: PageWarehouses;
 }
 
 /** A model's runtimes and deployments, read. One the model does not declare, or that cannot run (runtime-connections.ts), is
@@ -45,7 +46,8 @@ export class RuntimeEngines {
   readonly #o: RuntimeEnginesOptions;
   #code: Promise<DeephavenGrids> | undefined;
   #grids: DeephavenGrids | undefined;
-  #server: Promise<ServerGrids> | undefined;
+  /** The code of each road, by the road, fetched when a model that takes it is first read. */
+  readonly #roads = new Map<string, Promise<ServerGrids | WarehouseGrids>>();
   /** One engine a history, by its deployment and its model's text, so grids on it are known to share it. */
   readonly #histories = new Map<string, Map<string, QueryEngine>>();
 
@@ -67,22 +69,24 @@ export class RuntimeEngines {
         unfetched = new Error(`the Deephaven grids' code was not fetched: ${e instanceof Error ? e.message : String(e)}`);
       });
     }
-    let through: ServerGrids | Error | undefined;
-    if (this.#o.roads.legendLite && [...runtimes.values()].some((on) => !(on instanceof Error) && on.engine.kind === 'reached')) {
-      through = await this.#throughServer().catch((e: unknown) =>
-        new Error(`the code that reads through lite's server was not fetched: ${e instanceof Error ? e.message : String(e)}`));
+    // each database outside the page, by its road: its code, or why there is none
+    const roads = new Map<string, ServerGrids | WarehouseGrids | Error>();
+    for (const on of runtimes.values()) {
+      if (on instanceof Error || on.engine.kind !== 'reached' || roads.has(on.engine.database)) continue;
+      const { by, why } = roadTo(on.engine.database, this.#o.roads);
+      roads.set(on.engine.database, why !== undefined ? new Error(why) : await this.#road(by).catch((e: unknown) =>
+        new Error(`the code that reads through lite's ${by} was not fetched: ${e instanceof Error ? e.message : String(e)}`)));
     }
-    /** The road to a `database` outside the page, refused where there is none. */
-    const by = (database: string): ServerGrids => {
-      const { why } = roadTo(database, this.#o.roads);
-      if (why !== undefined) throw new Error(why);
-      if (through === undefined || through instanceof Error) throw through ?? new Error('unreachable: a road by a server fetches its code');
-      return through;
+    const by = (database: string): ServerGrids | WarehouseGrids => {
+      const road = roads.get(database)!;
+      if (road instanceof Error) throw road;
+      return road;
     };
     const commands: ModelEngines['commands'] = async (model, deployment) => {
       const on = runtimes.get(deployment);
-      return on !== undefined && !(on instanceof Error) && on.engine.kind === 'reached' ? by(on.engine.database).commands(model, deployment)
-        : (await this.#o.histories()).commands(model, deployment);
+      if (on === undefined || on instanceof Error || on.engine.kind !== 'reached') return (await this.#o.histories()).commands(model, deployment);
+      const road = by(on.engine.database);
+      return 'commands' in road ? road.commands(model, deployment) : undefined;
     };
     const rows: ModelEngines['rows'] = (model, runtime, how) => {
       const on = runtimes.get(runtime);
@@ -94,7 +98,14 @@ export class RuntimeEngines {
         }
         return this.#grids.rows(on.engine.server, model, runtime);
       }
-      if (on.engine.kind === 'reached') return by(on.engine.database).rows(on.engine.database, model, runtime, how);
+      if (on.engine.kind === 'reached') {
+        const { database } = on.engine;
+        const road = by(database);
+        if ('commands' in road) return road.rows(database, model, runtime, how);
+        const names = [...new Set(on.connections.map((c) => c.database))];
+        if (names.length > 1 || names[0] === undefined) throw new Error(`${runtime} names no one ${database} database by its name, which lite's warehouse knows it by`);
+        return road.rows(database, names[0], model, runtime, how);
+      }
       const source = this.#o.served.get(runtime);
       if (source !== undefined) return liveRows(source, model, runtime);
       if (on.loads === 'history') return { engine: this.#history(model, runtime) };
@@ -115,9 +126,14 @@ export class RuntimeEngines {
     return engine;
   }
 
-  #throughServer(): Promise<ServerGrids> {
-    const code = (this.#server ??= this.#o.server().then((m) => new m.ServerGrids(this.#o.module, this.#o.roads.legendLite)));
-    code.catch(() => { if (this.#server === code) this.#server = undefined; });
+  #road(by: 'server' | 'warehouse'): Promise<ServerGrids | WarehouseGrids> {
+    let code = this.#roads.get(by);
+    if (code === undefined) {
+      code = by === 'server' ? lazily(() => import('./server-grids.ts')).then((m) => new m.ServerGrids(this.#o.module, this.#o.roads.legendLite))
+        : lazily(() => import('./warehouse-grids.ts')).then((m) => new m.WarehouseGrids(this.#o.module, this.#o.warehouse));
+      this.#roads.set(by, code);
+      code.catch(() => { this.#roads.delete(by); });
+    }
     return code;
   }
 

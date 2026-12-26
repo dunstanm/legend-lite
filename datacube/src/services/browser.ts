@@ -20,6 +20,7 @@ import { writesModels, type ModelWriter } from '../model-writer.ts';
 import type { ModelOptions } from '../planner.ts';
 import { PlanThenRun } from '../runner.ts';
 import type { ModelEngines, RuntimeEngines } from '../runtime-engines.ts';
+import type { PageWarehouses } from '../warehouse-grids.ts';
 import { forgetUpload, ingestFile, mountRemoteView, type DuckDbFiles } from '../upload.ts';
 import { browserBasics, tabTitle } from './browser-basics.ts';
 import { browserPages } from './browser-pages.ts';
@@ -116,7 +117,8 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       throw e;
     }));
   const roads: Roads = { legendLite: config.legendLite, warehouse: config.warehouse, by: config.roads };
-  const engines = tabEngines(o, histories, roads);
+  const warehouse = warehouseService(config, o.location);
+  const engines = tabEngines(o, histories, roads, warehouse);
   return {
     engine: {
       plane: o.plane,
@@ -150,7 +152,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
     pages: browserPages(storeRules),
     queries: queryService(config, storeRules),
     ...(modelHome ? { modelHome } : {}),
-    warehouse: warehouseService(config, o.location),
+    warehouse,
     browser: {
       ...browserBasics,
       address: () => o.location.href,
@@ -172,7 +174,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * query's mapping and enumerations) reach the tab's planner; the live engines' planners hold the model as their
  * source's start or the server's first grid held it (as before step 5).
  */
-function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>, roads: Roads): {
+function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryDoor>, roads: Roads, warehouse: PageWarehouses): {
   elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
   commands: LocalEngine['commands'];
@@ -186,9 +188,8 @@ function tabEngines(o: BrowserServicesOptions, histories: () => Promise<HistoryD
     const [elements, at] = await Promise.all([o.planner.models.elements(model, kinds),
       engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
         new m.RuntimeEngines({
-          module: o.planner.module, vault: o.config.vault, served, histories, roads,
+          module: o.planner.module, vault: o.config.vault, served, histories, roads, warehouse,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
-          server: () => lazily(() => import('../server-grids.ts')),
         }))]);
     known.set(model, await at.read(elements));
     return elements;
@@ -294,13 +295,14 @@ function depotHome(depot: { readonly sdlc: string; readonly releases?: string },
  *  to -- a convenience kept in this browser only; storage may be refused. */
 const REMEMBERED = 'datacube.warehouse.url';
 
-function warehouseService(config: TabConfig, location: { readonly href: string }): WarehouseService {
+function warehouseService(config: TabConfig, location: { readonly href: string }): WarehouseService & PageWarehouses {
   // THE WAREHOUSE'S DRIVER AND ITS API: the driver (engine-client's warehouse.ts, through its door, doors/warehouse.ts:
   // the C5-T last round's T1) and the one binding (vendor/warehouse/, docs/ONE_PLATFORM_PROGRAM_2026_10_12.md C3), both
   // fetched at the first sign-in (a load that failed is tried again at the next): a page that never signs in to a
   // warehouse loads neither. A table is opened only once signed in, so its live engine finds them loaded
   type Warehouse = Awaited<ReturnType<typeof import('../../../engine-client/src/doors/warehouse.ts')['warehouseAt']>>;
   let ready: Warehouse | undefined;
+  let signedIn: ReturnType<PageWarehouses['signedIn']>;
   let loading: Promise<Warehouse> | undefined;
   const loaded = (): Promise<Warehouse> => (loading ??=
     lazily(() => import('../../../engine-client/src/doors/warehouse.ts'))
@@ -325,10 +327,11 @@ function warehouseService(config: TabConfig, location: { readonly href: string }
         // storage refused: not remembered, nothing else changes
       }
     },
-    connect: async (url, user, password) => (await loaded()).connect(url, user, password),
+    signedIn: () => signedIn,
+    connect: async (url, user, password) => (signedIn = await (await loaded()).connect(url, user, password)),
     signInWithKey: async (key) => {
       if (!config.warehouse) throw new Error('this page was not served by a warehouse: its config.json names none');
-      return (await loaded()).signInWithKey(config.warehouse, key);
+      return (signedIn = await (await loaded()).signInWithKey(config.warehouse, key));
     },
     live: (session, catalog, databaseType) => {
       if (ready === undefined) throw new Error('the warehouse is read once signed in: sign in first');

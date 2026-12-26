@@ -15,6 +15,8 @@ export interface StoreConnection {
   /** Its database type (a relational connection's), or the connection's own kind (a model's JSON connection: its
    *  `_type`). */
   readonly databaseType: string;
+  /** The database its server is asked for by name (a `Static` connection's). */
+  readonly database?: string;
   /** A Deephaven server's: where it is, and its key's vault reference -- never the key. */
   readonly deephaven?: DeephavenServerOf;
 }
@@ -81,7 +83,8 @@ function connectionOf(elements: readonly unknown[], binds: string, store: string
   const spec = connection['datasourceSpecification'];
   if (!isObject(spec) || spec['_type'] !== 'deephaven') {
     if (databaseType === 'Deephaven') throw new Error(`${path || store}: a Deephaven connection names no Deephaven server`);
-    return { store, connection: path, databaseType };
+    const database = isObject(spec) && spec['_type'] === 'static' ? spec['databaseName'] : undefined;
+    return { store, connection: path, databaseType, ...(typeof database === 'string' ? { database } : {}) };
   }
   const auth = connection['authenticationStrategy'];
   if (!isObject(auth) || auth['_type'] !== 'preSharedKey') {

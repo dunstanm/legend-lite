@@ -165,7 +165,10 @@ class BoundaryRequestsAreClosedTest {
                         ON_A_SERVER)),
                 new Case("deephaven mapped", json -> planner.Boundary.deephaven("mapped", json), obj("model", TABLES
                         + PERSON, "lambda", com.legend.parser.SpecParser.lambdaJson("|x::Person.all()", false),
-                        "mapping", "x::M", "runtime", "x::RT")));
+                        "mapping", "x::M", "runtime", "x::RT")),
+                new Case("deephaven asksWho", json -> planner.Boundary.deephaven("asksWho", json), obj("model", TABLES,
+                        "lambda", com.legend.parser.SpecParser.lambdaJson("|currentUserId()", false), "runtime",
+                        "x::RT")));
     }
 
     /** Every JSON object of {@code node}, by its path from {@code at}. */
