@@ -503,7 +503,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         return periods(all);
     }
 
-    /** What the file says of a column, or else what is kept of it. */
+    /** What the file says of a column that is never empty, or else what is kept of it. */
     private static SqlExpr either(String column) {
         return SqlExpr.Call.of(SqlFn.COALESCE, inner("n", column), inner("k", column));
     }
@@ -550,8 +550,11 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         SqlExpr isNew = SqlExpr.Call.of(SqlFn.IS_NULL, inner("k", "at"));
         SqlExpr isGone = SqlExpr.Call.of(SqlFn.IS_NULL, inner("n", "at"));
         List<SqlSelect.Projection> values = new ArrayList<>();
+        List<String> keys = keyNames().toList();
         for (int i = 0; i < own.size(); i++) {
-            values.add(plain("c" + i, either("c" + i)));
+            // of a row that is gone its key alone is asked; an empty value of the file's is one
+            String c = "c" + i;
+            values.add(plain(c, keys.contains(c) ? either(c) : inner("n", c)));
         }
         values.add(plain("digest", either("digest")));
         values.add(plain("starts", either("at")));

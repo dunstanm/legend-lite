@@ -125,6 +125,11 @@ abstract class HistoryBusinessDates {
         return FIRST.plusDays(n).toString();
     }
 
+    /** A value as a file and an answer write it: 1 stands for one that is empty. */
+    private static String written(int value) {
+        return value == 1 ? "" : String.valueOf(value);
+    }
+
     /** What was last said of each day of a key: a value, or null where the key was said to be gone. */
     private static final class Said {
         private final Map<String, TreeMap<Integer, Integer>> of = new TreeMap<>();
@@ -150,7 +155,7 @@ abstract class HistoryBusinessDates {
                 turns.forEach((day, value) -> {
                     if (value != null) {
                         Integer next = turns.higherKey(day);
-                        all.add(key + "," + value + "," + day(day) + "," + (next == null ? "on" : day(next)));
+                        all.add(key + "," + written(value) + "," + day(day) + "," + (next == null ? "on" : day(next)));
                     }
                 });
             });
@@ -176,7 +181,7 @@ abstract class HistoryBusinessDates {
                 news.forEach((at, value) -> {
                     String[] of = at.split(",");
                     file.append(of[0]).append(',').append(day(Integer.parseInt(of[1]))).append(',').append(value == 0 ? ",Y"
-                            : value + ",N").append('\n');
+                            : written(value) + ",N").append('\n');
                     said.say(of[0], Integer.parseInt(of[1]), value == 0 ? null : value);
                 });
                 told.append(file);
@@ -529,7 +534,7 @@ abstract class HistoryBusinessDates {
                 while (joined && next != null && value.equals(days.get(next).get(key))) {
                     next = days.higherKey(next);
                 }
-                all.add(key + "," + value + "," + day(day) + "," + (next == null ? "on" : day(next)));
+                all.add(key + "," + written(value) + "," + day(day) + "," + (next == null ? "on" : day(next)));
             })));
             all.sort(null);
             return all;
@@ -557,12 +562,12 @@ abstract class HistoryBusinessDates {
                     TreeMap<String, Integer> holds = new TreeMap<>();
                     for (String key : List.of(part + "a", part + "b", part + "c")) {
                         if (random.nextInt(3) > 0 || holds.isEmpty() && key.endsWith("c")) {
-                            holds.put(key, 1 + random.nextInt(2));
+                            holds.put(key, 1 + random.nextInt(3));
                         }
                     }
                     days.put(day, holds);
                     holds.forEach((key, value) -> file.append(part).append(',').append(key).append(',').append(day(day)).append(
-                            ',').append(value).append('\n'));
+                            ',').append(written(value)).append('\n'));
                 }
                 told.append(file);
                 landsAs(p, "r" + batch, file.toString(), said.periods(joined), was, told + "of seed " + seed);
@@ -624,7 +629,7 @@ abstract class HistoryBusinessDates {
                 for (String key : List.of(part + "a", part + "b")) {
                     TreeMap<Integer, Integer> starts = new TreeMap<>();
                     for (int i = 0; i < (key.endsWith("a") ? 1 : 0) + random.nextInt(3); i++) {
-                        starts.put(random.nextInt(6), 1 + random.nextInt(2));
+                        starts.put(random.nextInt(6), 1 + random.nextInt(3));
                     }
                     Integer last = null;
                     for (Map.Entry<Integer, Integer> e : starts.entrySet()) {
@@ -635,12 +640,12 @@ abstract class HistoryBusinessDates {
                         if (written) {
                             file.append(',').append(until == null ? "" : day(until));
                         }
-                        file.append(',').append(e.getValue()).append('\n');
+                        file.append(',').append(written(e.getValue())).append('\n');
                         if (!joined || !e.getValue().equals(last)) {
                             while (joined && until != null && e.getValue().equals(starts.get(until))) {
                                 until = starts.higherKey(until);
                             }
-                            its.add(key + "," + e.getValue() + "," + day(e.getKey()) + "," + (until == null ? "on" : day(until)));
+                            its.add(key + "," + written(e.getValue()) + "," + day(e.getKey()) + "," + (until == null ? "on" : day(until)));
                         }
                         last = e.getValue();
                     }
