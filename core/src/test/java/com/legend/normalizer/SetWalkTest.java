@@ -266,16 +266,15 @@ class SetWalkTest {
                 """));
     }
 
-    @Test
-    void aLineRoutedToAnIncludedInheritanceSetReadsItsMembers() {
-        assertEquals("SELECT t0.N AS n, t3.a AS a FROM T AS t0 LEFT OUTER JOIN ( SELECT t1.A AS a, t1.ID AS __route0_0,"
-                + " CAST(NULL AS BIGINT) AS __route1_0 FROM B AS t1 UNION ALL SELECT t2.A AS a, CAST(NULL AS BIGINT) AS"
-                + " __route0_0, t2.ID AS __route1_0 FROM S AS t2 ) AS t3 ON t0.X = t3.__route0_0 OR t0.Y ="
-                + " t3.__route1_0", sql("""
+    /** {@code m::M} of {@code mapping}, over {@code m::Base}: it maps {@code m::Firm} by its subclasses' sets, and holds
+     *  {@code included}. */
+    private static String overAnIncludedHierarchy(String included, String mapping) {
+        return """
                 Class m::Firm { a: String[0..1]; }
                 Class m::Bank extends m::Firm { b: String[0..1]; }
                 Class m::Shop extends m::Firm { s: String[0..1]; }
                 Class m::P { n: String[1]; firm: m::Firm[*]; }
+                Class m::PS extends m::P { }
                 ###Relational
                 Database m::D0
                 (
@@ -294,13 +293,50 @@ class SetWalkTest {
                   { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
                   m::Bank[bk]: Relational { ~mainTable [m::D0] B  a: [m::D0] B.A }
                   m::Shop[sh]: Relational { ~mainTable [m::D0] S  a: [m::D0] S.A }
+                %s
                 )
                 Mapping m::M
                 (
                   include m::Base
-                  *m::P[p]: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N, firm[bk]: [m::D0] @TB, firm[sh]: [m::D0] @TS }
+                %s
                 )
-                """, "n: x|$x.n, a: x|$x.firm.a"));
+                """.formatted(included, mapping);
+    }
+
+    private static final String TO_EACH_MEMBER =
+            "~mainTable [m::D0] T  n: [m::D0] T.N, firm[bk]: [m::D0] @TB, firm[sh]: [m::D0] @TS";
+
+    private static final String ROWS_OF_EACH_MEMBER = "SELECT t0.N AS n, t3.a AS a FROM T AS t0 LEFT OUTER JOIN ( SELECT"
+            + " t1.A AS a, t1.ID AS __route0_0, CAST(NULL AS BIGINT) AS __route1_0 FROM B AS t1 UNION ALL SELECT t2.A AS"
+            + " a, CAST(NULL AS BIGINT) AS __route0_0, t2.ID AS __route1_0 FROM S AS t2 ) AS t3 ON t0.X = t3.__route0_0"
+            + " OR t0.Y = t3.__route1_0";
+
+    @Test
+    void aLineRoutedToAnIncludedInheritanceSetReadsItsMembers() {
+        assertEquals(ROWS_OF_EACH_MEMBER, sql(overAnIncludedHierarchy("",
+                "*m::P[p]: Relational { " + TO_EACH_MEMBER + " }"), "n: x|$x.n, a: x|$x.firm.a"));
+    }
+
+    @Test
+    void anInheritanceSetsOnlyMemberReadsAnIncludedInheritanceSetsMembers() {
+        String model = overAnIncludedHierarchy("m::PS[ps]: Relational { " + TO_EACH_MEMBER + " }",
+                "*m::P[p]: Operation { meta::pure::router::operations::"
+                        + "inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }");
+        assertEquals(List.of(), refusals(model));
+        assertEquals(ROWS_OF_EACH_MEMBER, sql(model, "n: x|$x.n, a: x|$x.firm.a"));
+    }
+
+    @Test
+    void anAggregatesViewReadsAnIncludedInheritanceSetsMembers() {
+        assertEquals(List.of(), refusals(overAnIncludedHierarchy("", """
+                *m::P[p]: AggregationAware
+                {
+                  Views: [ ( ~modelOperation: { ~canAggregate true, ~groupByFunctions ( $this.n ),
+                                                ~aggregateValues ( ( ~mapFn: $this.n, ~aggregateFn: $mapped->count() ) ) },
+                             ~aggregateMapping: Relational { @LINES@ } ) ],
+                  ~mainMapping: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N }
+                }
+                """.replace("@LINES@", TO_EACH_MEMBER))));
     }
 
     private static String overAFunction(String line) {

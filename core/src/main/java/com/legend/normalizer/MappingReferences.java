@@ -653,7 +653,7 @@ final class MappingReferences {
         switch (cm) {
             case ClassMapping.Relational rcm -> {
                 String id = ResolvedMapping.idOf(cm);
-                ResolvedSet resolved = relational(rcm, md, model, mapped, associationLines,
+                ResolvedSet resolved = relational(rcm, md, model, mapped, associationLines, resolvedSets,
                         rcm.extendsSetId() != null && resolvedSets.get(md.set(rcm.extendsSetId()))
                                 instanceof ResolvedSet parent ? parent : null, id, columns);
                 if (aggregateViews && rcm.aggregation() != null) {
@@ -663,7 +663,7 @@ final class MappingReferences {
                         if (lines != null) {
                             embeddedEach(lines, md.qualifiedName(), model);
                         }
-                        relational(view.set(), md, model, mapped, associationLines, null, id, columns);
+                        relational(view.set(), md, model, mapped, associationLines, resolvedSets, null, id, columns);
                     }
                 }
                 return resolved;
@@ -681,10 +681,10 @@ final class MappingReferences {
             }
             case ClassMapping.Inheritance ih -> {
                 // UnionSynthesis.synthInheritance: a sole member's own synthesis is the operation's function
-                UnionSynthesis.Members found = UnionSynthesis.membersOf(md, ih, model);
+                UnionSynthesis.Members found = members(ih, md, model, resolvedSets);
                 if (found.sets().size() == 1) {
                     relational((ClassMapping.Relational) found.sets().get(0), md, model, mapped, associationLines,
-                            null, null, null);
+                            resolvedSets, null, null, null);
                 }
                 return found;
             }
@@ -783,7 +783,8 @@ final class MappingReferences {
      *  once the set's rules hold, a gap of lite's among them; null where the set is checked for another's sake. */
     private static @com.legend.base.Nullable ResolvedSet relational(ClassMapping.Relational rcm, ResolvedMapping md,
             ModelBuilder model, Set<String> mapped, Map<String, List<List<JoinChainElement>>> associationLines,
-            @com.legend.base.Nullable ResolvedSet parent, @com.legend.base.Nullable String id,
+            Map<ClassMapping, Resolved> resolvedSets, @com.legend.base.Nullable ResolvedSet parent,
+            @com.legend.base.Nullable String id,
             @com.legend.base.Nullable Map<String, ModelException> columns) {
         // the table a set writes as the set it extends wrote it was found for that set
         LegacyMappingDefinition.TableReference main = parent != null && rcm.mainTable() != null
@@ -801,7 +802,28 @@ final class MappingReferences {
         if (columns != null && id != null && lacks != null) {
             columns.putIfAbsent(id, lacks);
         }
+        // the writing of a set reads the members of each inheritance set its lines go to: of every set that is
+        // written, one the record does not keep too (an inheritance set's sole member, an aggregate's view, a set
+        // whose routes as written are a gap)
+        for (String target : resolved.routedRead().targets().values()) {
+            ClassMapping.Inheritance to = md.unionOf(target) == null ? md.inheritanceOf(target) : null;
+            if (to != null) {
+                members(to, md, model, resolvedSets);
+            }
+        }
         return held ? resolved : null;
+    }
+
+    /** The member sets of {@code hierarchy}, the mapping's own inheritance set or an included one's, as the mapping
+     *  sees them: found where the record first meets the set. */
+    private static UnionSynthesis.Members members(ClassMapping.Inheritance hierarchy, ResolvedMapping md,
+            ModelBuilder model, Map<ClassMapping, Resolved> resolvedSets) {
+        if (resolvedSets.get(hierarchy) instanceof UnionSynthesis.Members found) {
+            return found;
+        }
+        UnionSynthesis.Members found = UnionSynthesis.membersOf(md, hierarchy, model);
+        resolvedSets.put(hierarchy, found);
+        return found;
     }
 
     /** A written {@code ~mainTable}: its database, then the relation it names, as the expansion's accessor

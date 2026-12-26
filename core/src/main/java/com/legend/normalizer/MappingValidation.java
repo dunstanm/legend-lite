@@ -194,24 +194,6 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        // a line routed to a class goes to the members of the class's inheritance set, as this mapping sees them: of
-        // a set the record refused too, and of an included mapping's
-        boolean unfound = !view.closure.inheritances().isEmpty();
-        for (ClassMapping cm : view.classMappings()) {
-            unfound |= cm instanceof ClassMapping.Inheritance && !resolved.containsKey(cm);
-        }
-        if (unfound) {
-            for (ClassMapping cm : view.classMappings()) {
-                if (resolved.get(cm) instanceof ResolvedSet set) {
-                    for (String target : set.routedRead().targets().values()) {
-                        ClassMapping.Inheritance to = view.inheritanceOf(target);
-                        if (to != null && !resolved.containsKey(to) && view.unionOf(target) == null) {
-                            resolved.put(to, UnionSynthesis.membersOf(view, to, model));
-                        }
-                    }
-                }
-            }
-        }
         // the association mappings, by position (MappingNormalizer.normalizeMapping's association loop)
         Map<Integer, ModelException> invalidAssociations = new LinkedHashMap<>();
         List<AssociationMapping> associations = view.associationMappings();
