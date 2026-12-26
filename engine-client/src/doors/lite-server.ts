@@ -15,6 +15,7 @@ import { parseExact } from '../values.ts';
 import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
 import { toRawTable } from '../duckdb.ts';
+import type { FileLink } from './snowflake.ts';
 
 /** How `query/run` answers: Arrow IPC (the apps' ask) or JSON rows. */
 export type RunFormat = 'arrow' | 'json';
@@ -83,6 +84,12 @@ export class LiteServer implements LiteEngine {
   async queryPlan(model: string, query: Lambda, runtime: string): Promise<string> {
     // the plan's JSON, its numbers exact (a constant's 2^63-1 stays its digits)
     return toJson((fromJson(await this.#text('query/plan', { model, query, runtime })) as { readonly plan: unknown }).plan);
+  }
+
+  /** What sends `file`, one a person chose, to where Snowflake reads it (`PageSnowflake.link`), on a server started with
+   *  `--uploads`. It is given to a person the server knows, whose browser says who they are to the page's own address alone. */
+  async deploymentLink({ name, digest }: { readonly name: string; readonly digest: string }): Promise<FileLink> {
+    return JSON.parse(await this.#text('deployment/link', { name, digest })) as FileLink;
   }
 
   async queryRun(model: string, query: Lambda, runtime: string, params: Readonly<Record<string, ParameterValue>> = {},

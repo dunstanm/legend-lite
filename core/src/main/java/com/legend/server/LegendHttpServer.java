@@ -61,6 +61,8 @@ public class LegendHttpServer {
     private final java.time.Duration busyWait;
     /** The server's own Kerberos key, which reads who is asking, or null ({@code --kerberos-keytab}). */
     private final @com.legend.base.Nullable KerberosKey kerberos;
+    /** What gives links to send a load's file to S3 by, or null ({@code --uploads}). */
+    private final @com.legend.base.Nullable UploadLinks uploads;
     /** The files people sent for their loads ({@link #FILES}). */
     private final SentFiles sent = new SentFiles(java.time.Duration.ofHours(1));
     /**
@@ -144,11 +146,13 @@ public class LegendHttpServer {
      *
      * <p>{@code keytab}: the file of the server's own Kerberos key ({@code --kerberos-keytab}), or null: a connection
      * that opens as the person asking is then refused. {@code principal}: the account that key signs in as
-     * ({@code --kerberos-principal}), or null: only a ticket handed on is then used.
+     * ({@code --kerberos-principal}), or null: only a ticket handed on is then used. {@code uploads}: the file that says where
+     * a page sends a load's files ({@code --uploads}, {@link UploadLinks}), or null: no link is then given.
      */
     public LegendHttpServer(Origins origins, java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
             Mount mount, Transport.Binder transport, java.time.Duration busyWait,
-            @com.legend.base.Nullable String keytab, @com.legend.base.Nullable String principal) throws IOException {
+            @com.legend.base.Nullable String keytab, @com.legend.base.Nullable String principal,
+            @com.legend.base.Nullable String uploads) throws IOException {
         // the folders validated once, where the server starts: a folder that is none refuses the start, never every
         // query after it (the A delta audit's 5, 2026-11-11)
         validateSources(sources);
@@ -158,6 +162,7 @@ public class LegendHttpServer {
         }
         this.busyWait = busyWait;
         this.kerberos = KerberosKey.in(keytab, principal);
+        this.uploads = UploadLinks.in(uploads, java.time.Clock.systemUTC());
         this.liteSources = sources;
         this.lspServer = new PureLspServer();
         this.origins = origins;
@@ -313,6 +318,7 @@ public class LegendHttpServer {
         // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10)
         route("/api/lite/v1/deployment/run", new CommandHandler());
         route("/api/lite/v1/deployment/files/", new FileHandler());
+        route("/api/lite/v1/deployment/link", new LinkHandler());
         // the saved queries and DataCube's saved pages at lite's own route, queries/ (spec §2 and §7: the same store and
         // the same records; the orchestrator's ruling of 2026-11-12: the store is the product's, legend-engine's
         // /api/pure/v1/query the edge's adapter over it)
@@ -843,11 +849,7 @@ public class LegendHttpServer {
                         throw new LiteV1Api.MalformedRequest("a load's file is sent by PUT " + FILES + "<the SHA-256 of its"
                                 + " bytes, in lowercase hex>, not " + exchange.method() + " " + exchange.path());
                     }
-                    if (who == null || !who.known()) {
-                        throw new com.legend.error.NotSignedIn("a file is kept for the person who sends it, and " + (who == null
-                                ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a"
-                                        + " server started with --kerberos-keytab" : who.unproven()), false);
-                    }
+                    known(who, "a file is kept for the person who sends it");
                     return "{}";
                 });
                 if (answer.status() == 200 && who != null) {
@@ -863,6 +865,45 @@ public class LegendHttpServer {
             }
             respond(exchange, answer, Streamed.of(exchange));
         }
+    }
+
+    /** {@code POST /api/lite/v1/deployment/link}: a link by which a page sends a load's file to S3 ({@link UploadLinks}). */
+    private final class LinkHandler implements RouteHandler {
+        @Override
+        public void handle(Exchange exchange) throws IOException {
+            addCorsHeaders(exchange);
+            if ("OPTIONS".equals(exchange.method())) {
+                exchange.none(204);
+                return;
+            }
+            String body;
+            try (InputStream in = exchange.body()) {
+                body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            respond(exchange, LiteV1Api.answer(() -> {
+                if (!"POST".equals(exchange.method()) || !exchange.path().equals("/api/lite/v1/deployment/link")) {
+                    throw new LiteV1Api.MalformedRequest("a link to send a load's file by is asked for by POST"
+                            + " /api/lite/v1/deployment/link, not " + exchange.method() + " " + exchange.path());
+                }
+                if (uploads == null) {
+                    throw new LiteV1Api.MalformedRequest("this server gives no link to send a file by: it was started without"
+                            + " --uploads");
+                }
+                try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
+                    return uploads.answer(body, known(who, "a link is given to a person the server knows"));
+                }
+            }), Streamed.of(exchange));
+        }
+    }
+
+    /** {@code who}, whose request showed who they are; else refused, {@code why} said first. */
+    private static com.legend.caller.Caller known(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
+        if (who == null || !who.known()) {
+            throw new com.legend.error.NotSignedIn(why + ", and " + (who == null
+                    ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a server"
+                            + " started with --kerberos-keytab" : who.unproven()), false);
+        }
+        return who;
     }
 
     /** Lite's {@code user} operation: {@code {user}}, who the store keeps saved queries for -- its user, the owner of
@@ -983,7 +1024,7 @@ public class LegendHttpServer {
                                 [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
                                 [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
                                 [--busy-wait SECONDS] [--kerberos-keytab FILE] [--kerberos-principal NAME]
-                                [--duckdb-library FILE] [--help]
+                                [--uploads FILE] [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -1038,6 +1079,11 @@ public class LegendHttpServer {
                                   too, on the databases the login server lists for this account (postgres/<its host>;
                                   Windows: "Trust this user for delegation to specified services only"). Without it
                                   the server signs in nowhere
+              --uploads FILE      where a page sends a load's files for Snowflake to read: FILE says the S3 bucket, its
+                                  region, the folder in it, the address Snowflake reads that folder at (address =
+                                  @db.schema.stage) and a key (keyId, secretKey) that may put files there and do nothing
+                                  else, each a line name = value. A person signed in by Kerberos is then given a link for
+                                  one file at a time (POST /api/lite/v1/deployment/link); without FILE nobody is
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the
                                   native library DuckDB's JDBC jar carries for this platform
@@ -1217,6 +1263,7 @@ public class LegendHttpServer {
         String library = null;
         String keytab = null;
         String principal = null;
+        String uploads = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -1262,6 +1309,8 @@ public class LegendHttpServer {
                 keytab = args[++i];
             } else if ("--kerberos-principal".equals(args[i]) && i + 1 < args.length) {
                 principal = args[++i];
+            } else if ("--uploads".equals(args[i]) && i + 1 < args.length) {
+                uploads = args[++i];
             } else if ("--query-log".equals(args[i]) && i + 1 < args.length) {
                 // the query log (step 9's S11, 2026-11-30): the planner's typed observer heard by the server, which
                 // owns the file; off unless named
@@ -1304,7 +1353,7 @@ public class LegendHttpServer {
             server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
                     sources, mount,
                     transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),
-                            Transport.Listen.keepAlive(keepAlive), limits)), busy, keytab, principal);
+                            Transport.Listen.keepAlive(keepAlive), limits)), busy, keytab, principal, uploads);
         } catch (IllegalArgumentException refused) {
             // a startup setting that names no folder, a --write-stall that is no whole number of seconds from 1 to
             // 29, a --keep-alive out of its range, a limit out of its range, or a --busy-wait out of its: refused by

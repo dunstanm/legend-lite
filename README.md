@@ -406,6 +406,25 @@ The headers hold the file's SHA-256 (`x-amz-checksum-sha256`), so that S3 takes 
 once: it takes files with such headers from your page's address, and lets the page read that one of the answer; Snowflake may
 read the folder and delete in it, since a load takes its file away as it ends; and what is left there is deleted after a day.
 
+Lite's server gives such links too, to a person it knows by their Kerberos ticket, so to a page on the server's own address. It is
+started with `--kerberos-keytab` and with `--uploads FILE`, which says where the files go and with which key:
+
+```
+bucket = acme-uploads
+region = us-east-2
+folder = lite
+address = @LAKE.LANDING.UPLOADS
+keyId = ...
+secretKey = ...
+```
+
+`address` is the stage that reads that folder, and the key needs one right, `s3:PutObject` on `arn:aws:s3:::acme-uploads/lite/*`.
+
+```ts
+const lite = new LiteServer('/api');
+await commandOnSnowflake({ signIn, link: (file) => lite.deploymentLink(file) }, planner, model, 'trades::OnSnowflake', load);
+```
+
 Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
 server's command does, and answers in `next` what each of them did or why it failed.
 

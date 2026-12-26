@@ -148,8 +148,12 @@ holds the digest and the address, and the page checks the lines itself, before i
   one file). Downside: it stays until the bucket's own settings delete it where Snowflake may not delete there, where the
   load is stopped, and where it never begins: another of its files is not taken, the person is signed in no longer, or
   they may not use the schema.
-- **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
-  folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
+- **Lite's server gives links too** (`POST /api/lite/v1/deployment/link`: a file's name and its SHA-256), to a caller it
+  knows by their Kerberos ticket. It is started with `--uploads FILE`, which says the bucket, its region, the folder in it,
+  the address Snowflake reads that folder at, and a key. The key needs one right, to add files to that folder
+  (`s3:PutObject`), and is read anew for each link, so another can take its place. A link lasts five minutes. It lets whoever
+  holds it send, so it is in no plan, no log line and no error. Downside: a browser says who a person is to the page's own
+  address alone, so the page and the server have to share one.
 - **The bucket's own settings, made once:** it takes files, with a link's headers, from the page's address, and lets the
   page read `x-amz-checksum-sha256` of its answer; it deletes the folder's files after a day; and Snowflake may read the
   folder and delete in it.

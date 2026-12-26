@@ -57,7 +57,9 @@ class KerberosDeploymentPostgresTest {
         bob = EmbeddedKerberosPostgres.signIn("bob");
         lite = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES, Transport.Listen.DEFAULT_STALL,
                 Transport.Listen.DEFAULT_KEEP_ALIVE, new Transport.Limits(4, 4, 64L << 20, Duration.ofSeconds(1),
-                        Duration.ofMinutes(1)), LegendHttpServer.BUSY_WAIT, realm.keytab());
+                        Duration.ofMinutes(1)), LegendHttpServer.BUSY_WAIT, realm.keytab(), null, Files.writeString(Path.of(System.getenv(
+                                "TEST_TMPDIR"), "uploads"), "bucket=b\nregion=us-east-2\nfolder=callers\naddress=@LANDING\n"
+                                        + "keyId=its-id\nsecretKey=its-secret\n").toString());
         lite.server().start();
         client = HttpClient.newHttpClient();
         fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"), StandardCharsets.UTF_8));
@@ -299,6 +301,21 @@ class KerberosDeploymentPostgresTest {
         kept[1] = EmbeddedKerberosPostgres.ticket(alice, "HTTP", false);
         refused(403, "alice@LITE.TEST was not handed on", run(model, "feed::Deployed", TRADES, kept));
         assertEquals(before, opened());
+    }
+
+    /** A link to send a file to S3 by is for a person the server knows, and for their own folder. */
+    @Test
+    void aLinkIsGivenToAPersonTheServerKnows() throws Exception {
+        String path = LiteV1Planning.API + "deployment/link";
+        byte[] asked = ("{\"name\":\"a.csv\",\"digest\":\"" + digest(TWO) + "\"}").getBytes(StandardCharsets.UTF_8);
+        for (Map.Entry<String, Subject> each : Map.of("alice", alice, "bob", bob).entrySet()) {
+            HttpResponse<String> given = send("POST", path, asked, as(each.getValue()));
+            assertEquals(200, given.statusCode(), given.body());
+            assertTrue(Json.parseObject(given.body()).getString("address").startsWith("@LANDING/" + each.getKey() + "=40LITE.TEST/"),
+                    given.body());
+        }
+        refused(401, "a link is given to a person the server knows", send("POST", path, asked));
+        refused(400, "is asked for by POST", send("GET", path, new byte[0], as(alice)));
     }
 
     /** The server does nothing as itself: a deployment on a connection that opens as whoever holds a password is refused. */

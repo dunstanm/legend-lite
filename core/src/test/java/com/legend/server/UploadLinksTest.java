@@ -1,0 +1,110 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.server;
+
+import com.legend.caller.Caller;
+import com.legend.json.Json;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The links that lite's server gives, held to the one AWS publishes, and whose folder each is for. */
+class UploadLinksTest {
+
+    private static final Instant THEN = Instant.parse("2013-05-24T00:00:00Z");
+    private static final String SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+    private static final Caller ALICE = Caller.unproven("alice@LITE.TEST", "it was not handed on");
+
+    @TempDir
+    Path dir;
+
+    private UploadLinks links(String... lines) throws IOException {
+        return Objects.requireNonNull(UploadLinks.in(Files.writeString(dir.resolve("uploads"), String.join("\n", lines))
+                .toString(), Clock.fixed(THEN, ZoneOffset.UTC)));
+    }
+
+    private static final String[] SAID = {"bucket = b", "region = us-east-2", "folder = callers", "address = @LANDING",
+            "keyId = AKIAIOSFODNN7EXAMPLE", "secretKey = " + SECRET};
+
+    private static String asked(String name, String digest) {
+        return Json.toCompact(Map.of("name", name, "digest", digest));
+    }
+
+    /** Amazon S3 API Reference, "Authenticating Requests: Using Query Parameters (AWS Signature Version 4)". */
+    @Test
+    void aLinkIsSignedAsAwsSignsItsOwnExample() {
+        assertEquals("https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential="
+                + "AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+                + "&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404",
+                new S3Folder.Key("us-east-1", "AKIAIOSFODNN7EXAMPLE", SECRET, null).link("GET",
+                        "examplebucket.s3.amazonaws.com", "test.txt", Map.of(), Duration.ofDays(1), THEN));
+    }
+
+    /** The same link as the signer's of datacube/test/file-chosen/on-s3.mjs, whose links are sent to S3 itself. */
+    @Test
+    void aLinkThatTakesAFileSignsWhatIsSentWithIt() {
+        assertEquals("https://b.s3.us-east-2.amazonaws.com/callers/x/notes%20%281%29.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential="
+                + "AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-2%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=300"
+                + "&X-Amz-Security-Token=a%2B%2F%3D&X-Amz-SignedHeaders=host%3Bif-none-match%3Bx-amz-checksum-sha256&X-Amz-Signature="
+                + "6e18eb1b6fb6025f80d14aef7393e8ce1fc78ae82424628abfeb7b1afb2e0ca1", new S3Folder.Key("us-east-2",
+                        "AKIAIOSFODNN7EXAMPLE", SECRET, "a+/=").link("PUT", "b.s3.us-east-2.amazonaws.com",
+                                "callers/x/notes (1).csv", Map.of("if-none-match", "*", "x-amz-checksum-sha256", "abc="),
+                                Duration.ofMinutes(5), THEN));
+    }
+
+    @Test
+    void eachCallersFilesGoIntoAFolderOfTheirOwn() throws Exception {
+        UploadLinks links = links(SAID);
+        String digest = "0123456789abcdef".repeat(4);
+        Json.Obj hers = Json.parseObject(links.answer(asked("notes (1).csv", digest), ALICE));
+        assertEquals("@LANDING/alice=40LITE.TEST/20130524T000000000-0123456789abcdef/notes (1).csv", hers.getString("address"));
+        assertTrue(hers.getString("link").startsWith("https://b.s3.us-east-2.amazonaws.com/callers/alice%3D40LITE.TEST/"
+                + "20130524T000000000-0123456789abcdef/notes%20%281%29.csv?"), hers.getString("link"));
+        assertEquals("{\"if-none-match\":\"*\",\"x-amz-checksum-sha256\":\"ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8=\"}",
+                Json.toCompact(hers.get("headers")));
+        assertTrue(Json.parseObject(links.answer(asked("what?'s \u00e9.csv", digest), ALICE)).getString("address").endsWith(
+                "/what=3F=27s =C3=A9.csv"), "a name whose every character is itself in an address");
+        String his = Json.parseObject(links.answer(asked("notes (1).csv", digest), Caller.unproven("alice=40LITE.TEST",
+                "it was not handed on"))).getString("address");
+        assertTrue(his.startsWith("@LANDING/alice=3D40LITE.TEST/"), "no two people's folder is one: " + his);
+        for (String name : new String[] {"", "..", "a/b.csv", "a\\b.csv", "a\nb.csv"}) {
+            assertThrows(LiteV1Api.MalformedRequest.class, () -> links.answer(asked(name, digest), ALICE), name);
+        }
+        assertThrows(LiteV1Api.MalformedRequest.class, () -> links.answer(asked("a.csv", "0123"), ALICE));
+    }
+
+    /** What the file says is read for each link, and nothing it holds is said to anybody. */
+    @Test
+    void aKeyPutInTheOthersPlaceSignsTheNextLink() throws Exception {
+        UploadLinks links = links(SAID);
+        String first = links.answer(asked("a.csv", "0".repeat(64)), ALICE);
+        String[] another = SAID.clone();
+        another[5] = "secretKey = another";
+        links(another);
+        String second = links.answer(asked("a.csv", "0".repeat(64)), ALICE);
+        assertFalse(first.equals(second));
+        assertEquals("--uploads " + dir.resolve("uploads") + " does not say its region", assertThrows(IllegalArgumentException.class,
+                () -> links("bucket = b", "folder = f", "address = @s", "secretKey = " + SECRET)).getMessage());
+        String[] more = Arrays.copyOf(SAID, 7);
+        more[6] = "colour = blue";
+        assertEquals("--uploads " + dir.resolve("uploads") + " says colour, which this server does not read", assertThrows(
+                IllegalArgumentException.class, () -> links(more)).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> UploadLinks.in(dir.resolve("none").toString(), Clock.systemUTC()));
+    }
+}

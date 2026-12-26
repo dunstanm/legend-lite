@@ -905,6 +905,8 @@ class PlannerSurfaceTest {
                     OPTION)),
             // 2026-12-26, step 10 of the same page: deployment/run's request, deployment/plan's own
             "CommandRun.java", new TreeMap<>(fields("model", MODEL_TEXT, "deployment", NAME, "command", OBJECT)),
+            // 2026-12-26, the same step: a file by its name and its SHA-256, which no plan holds
+            "UploadLinks.java", new TreeMap<>(fields("name", DATA_REFERENCE, "digest", DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -951,6 +953,8 @@ class PlannerSurfaceTest {
             Map.entry("/api/lite/v1/deployment/run", "a command on a deployment, planned and run as its caller: its request"
                     + " closed in CommandRun.java"),
             Map.entry("/api/lite/v1/deployment/files/", "a load's file by the SHA-256 of its bytes, kept: no planner"),
+            Map.entry("/api/lite/v1/deployment/link", "a link to send a load's file to S3 by, its request closed in"
+                    + " UploadLinks.java: no planner"),
             Map.entry("/api/pure/v1/query", "the saved queries' and saved cubes' store: no planner"),
             // lite's API v1 (2026-11-17): the store at queries/, and the user its own operation (until then the store
             // at /api/lite/v1/query, its user GET query/currentUser)
@@ -995,8 +999,8 @@ class PlannerSurfaceTest {
             "CreateAssociation.java", "CreateDataSpace.java",
             // 2026-12-25: deployment/plan's command (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
             "CommandRequest.java",
-            // 2026-12-26: deployment/run's request, step 10 of the same page
-            "CommandRun.java");
+            // 2026-12-26: deployment/run's request and deployment/link's, step 10 of the same page
+            "CommandRun.java", "UploadLinks.java");
 
     /** LITE'S OWN ROUTES, EACH BY ITS REASON (the final audit of 9af16fbe58's J4, 2026-11-14: #TS's two sat under the
      *  {@code LiteV1Api.java} row of {@link #UPSTREAM_PROTOCOL}, open, though upstream has no #TS): every
@@ -2395,8 +2399,9 @@ class PlannerSurfaceTest {
     private static final List<String> SERVER_FILES = List.of("LiteV1Api.java", "TestDataRoutes.java",
             "ModelChanges.java", "ModelInput.java", "CreateClass.java", "CreateAssociation.java",
             "CreateDataSpace.java", "CommandRequest.java",
-            // 2026-12-26: deployment/run's request (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10)
-            "CommandRun.java");
+            // 2026-12-26: deployment/run's request (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10), and
+            // deployment/link's
+            "CommandRun.java", "UploadLinks.java");
 
     /** The server's route files by name. Phase D's D1.0b (2026-11-12) moved pure/v1's upstream routes and
      *  TestDataRoutes to the compatibility edge ({@code com.legend.edge}): a file is read where it lives, and pure/v1's

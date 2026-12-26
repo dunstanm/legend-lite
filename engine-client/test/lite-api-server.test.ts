@@ -212,6 +212,13 @@ RelationalDatabaseConnection late::Conn { store: late::DB; type: H2; specificati
 Runtime late::RT { mappings: []; connections: [ late::DB: [ db: late::Conn ] ]; }
 `;
 
+describe('deployment/link through the TS client', () => {
+  it('is refused by name on a server that was told of nowhere to send a file', async () => {
+    await assert.rejects(new LiteServer(server.api()).deploymentLink({ name: 'trades.csv', digest: '0'.repeat(64) }),
+      (e) => e instanceof LiteRefusal && e.kind === 'request' && e.message.includes('started without --uploads'));
+  });
+});
+
 describe("query/run on legend-lite's server through the TS client, in Arrow and in JSON", () => {
   const arrow = (): LiteServer => new LiteServer(server.api());
   const json = (): LiteServer => new LiteServer(server.api(), globalThis.fetch.bind(globalThis), 'json');
