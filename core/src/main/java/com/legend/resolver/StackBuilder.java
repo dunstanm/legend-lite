@@ -1936,24 +1936,16 @@ final class StackBuilder {
         }
         return switch (pipeline) {
             case TypedConcatenate cat -> demandForKeys(cat, cols);
-            case TypedFilter f -> {
-                TypedSpec inner = demandBelow(f.source(), cols);
-                yield inner == f.source() ? pipeline
-                        : f.rebuilt(inner, f.predicate(),
-                                new ExprType(inner.info().type(), Multiplicity.Bounded.ONE));
-            }
-            case TypedNavigate nav -> {
-                TypedSpec inner = demandBelow(nav.source(), cols);
-                yield inner == nav.source() ? pipeline : nav.withSource(inner, nav.info());
-            }
-            case TypedJoinSlot js -> {
-                TypedSpec inner = demandBelow(js.source(), cols);
-                yield inner == js.source() ? pipeline
-                        : new TypedJoinSlot(inner, js.alias(), js.target(),
-                                js.condition(), js.frameName(), js.info());
-            }
+            case TypedFilter f -> stepOver(f, f.source(), cols);
+            case TypedNavigate nav -> stepOver(nav, nav.source(), cols);
+            case TypedJoinSlot js -> stepOver(js, js.source(), cols);
             default -> pipeline;
         };
+    }
+
+    private static TypedSpec stepOver(TypedSpec step, TypedSpec rows, Set<String> cols) {
+        TypedSpec widened = demandBelow(rows, cols);
+        return widened == rows ? step : Pipelines.stepsOver(widened, List.of(step));
     }
 
     static TypedSpec demandForKeys(TypedSpec pipeline, Set<String> cols) {
