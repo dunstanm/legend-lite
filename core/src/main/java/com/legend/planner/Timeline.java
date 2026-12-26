@@ -114,7 +114,7 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
         SqlExpr its = and(closes("c"), and(same(key, "c", "t"), EqSame.ofThePlansOwn(changes("c", IngestWords.LAKE_FROM),
                 kept(IngestWords.LAKE_FROM))));
         return new SqlDml.Update(kept.schema(), kept.table(), kept.quoting(), "t", Map.of(), List.of(new SqlDml.Update.Assignment(
-                IngestWords.LAKE_OUT_ID, false, before)), and(open(), and(after(kept(IngestWords.LAKE_THRU), earliest()),
+                IngestWords.LAKE_OUT_ID, false, before)), and(open(), and(reaches(),
                         new SqlExpr.Exists(select(read(changed, "c"), its, List.of(one()))))));
     }
 
@@ -446,6 +446,12 @@ record Timeline(SqlDdl.CreateTable kept, String name, SqlSource file, List<SqlDd
     /** The kept row {@code t} holds {@code on} a date. */
     private static SqlExpr covers(SqlExpr on) {
         return and(SqlExpr.Call.of(SqlFn.LESS_EQUAL, kept(IngestWords.LAKE_FROM), on), after(kept(IngestWords.LAKE_THRU), on));
+    }
+
+    /** The kept row {@code t} is one the file may change: it holds on its earliest date or after, or ends then, where what
+     *  the file says may go on from it. */
+    private SqlExpr reaches() {
+        return SqlExpr.Call.of(holds.joined() ? SqlFn.GREATER_EQUAL : SqlFn.GREATER, kept(IngestWords.LAKE_THRU), earliest());
     }
 
     private static SqlExpr digests(String alias) {

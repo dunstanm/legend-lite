@@ -166,7 +166,7 @@ abstract class HistoryBusinessDates {
             for (int batch = 1; batch <= 8; batch++) {
                 Map<String, Integer> news = new LinkedHashMap<>();
                 for (int i = 0; i < 1 + random.nextInt(5); i++) {
-                    news.put((random.nextBoolean() ? "a," : "b,") + random.nextInt(8), random.nextInt(4));
+                    news.put((random.nextBoolean() ? "a," : "b,") + random.nextInt(joined ? 5 : 8), random.nextInt(joined ? 3 : 4));
                 }
                 StringBuilder file = new StringBuilder("ID,AS_OF,QTY,GONE\n");
                 news.forEach((at, value) -> {
@@ -201,6 +201,18 @@ abstract class HistoryBusinessDates {
     @Test
     void newsJoinedInAnyOrderLeavesWhatWasLastSaidOfEachDay() throws Exception {
         newsInAnyOrder(true, 2);
+    }
+
+    /** A key put back on the day it was said to be gone goes on as it was, and its period that had ended then is closed. */
+    @Test
+    void aKeyPutBackOnTheDayItEndedIsOnePeriodWhereDaysAreJoined() throws Exception {
+        HistoryLoads.Project p = of("deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])"
+                + " businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline", POSITION, "");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-01,100,N\n");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,,Y\n");
+        assertEquals(List.of("a,100,2026-11-01,2026-11-05"), known(p));
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,100,N\n");
+        assertEquals(List.of("a,100,2026-11-01,on"), known(p));
     }
 
     // ---- classes, beside the same classes over an ordinary table of the same rows
