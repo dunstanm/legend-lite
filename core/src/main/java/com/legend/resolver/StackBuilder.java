@@ -263,7 +263,7 @@ final class StackBuilder {
         }
         List<Col> cols = new ArrayList<>();
         Map<String, Col> byName = new LinkedHashMap<>();
-        Set<String> locals = new LinkedHashSet<>();
+        Map<String, Map<Integer, TypedSpec>> locals = new LinkedHashMap<>();
         // A3 — the scalar properties the arms bind, first appearance first
         for (int i = 0; i < arms.size(); i++) {
             ClassSource a = srcs.get(i);
@@ -273,8 +273,9 @@ final class StackBuilder {
                     continue;
                 }
                 Property p = ctx.findProperty(classFqn, e.getKey()).orElse(null);
-                if (p == null && isValue(e.getValue().info().type())) {
-                    locals.add(e.getKey());
+                if (p == null && isValue(e.getValue().info().type())
+                        && ctx.findProperty(a.classFqn(), e.getKey()).isEmpty()) {
+                    locals.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>()).put(i, e.getValue());
                     continue;
                 }
                 if (p == null || Type.asClassType(p.type()) instanceof Type.ClassType) {
@@ -289,7 +290,7 @@ final class StackBuilder {
                 c.perArm().put(i, coerce(e.getValue(), p.type()));
             }
         }
-        addLocals(locals, srcs, cols, byName);
+        addLocals(locals, cols, byName);
         // A4 — embedded constructors' leaves per arm
         Embedded emb = collectEmbedded(classFqn, srcs);
         for (var pe : emb.subs().entrySet()) {
@@ -457,7 +458,7 @@ final class StackBuilder {
                         new ExprType(c.type(), c.mult())));
                 continue;
             }
-            if (locals.contains(c.name()) || ctx.findProperty(classFqn, c.name()).isPresent()
+            if (locals.containsKey(c.name()) || ctx.findProperty(classFqn, c.name()).isPresent()
                     && !c.name().startsWith("emb__") && !c.name().startsWith("__s_")) {
                 bindings.put(c.name(), new TypedPropertyAccess(row, c.name(),
                         new ExprType(c.type(), c.mult())));
@@ -490,30 +491,17 @@ final class StackBuilder {
         return !(Type.asClassType(t) instanceof Type.ClassType) && !Type.isRelation(t) && !(t instanceof Type.RelationType);
     }
 
-    /** The values the arms bind by names of their mapping's own, which an association's condition reads: a column each
-     *  where the arms that have one of a name give it one type. */
-    private static void addLocals(Set<String> locals, List<ClassSource> arms, List<Col> cols, Map<String, Col> byName) {
-        for (String name : List.copyOf(locals)) {
-            Col c = null;
-            boolean alike = true;
-            for (int i = 0; i < arms.size(); i++) {
-                TypedSpec v = arms.get(i).bindings().get(name);
-                if (v == null) {
-                    continue;
-                }
-                if (c == null) {
-                    c = new Col(name, v.info().type(), Multiplicity.Bounded.ZERO_ONE);
-                }
-                alike &= c.type().equals(v.info().type());
-                c.perArm().put(i, v);
-            }
-            if (c == null || !alike || byName.containsKey(name)) {
-                locals.remove(name);
-                continue;
-            }
+    /** {@code locals}: the values the arms bind by names of their mapping's own, which an association's condition reads,
+     *  each by its arm; a column each where the arms that have one of a name give it one type. */
+    private static void addLocals(Map<String, Map<Integer, TypedSpec>> locals, List<Col> cols, Map<String, Col> byName) {
+        locals.entrySet().removeIf(e -> byName.containsKey(e.getKey())
+                || e.getValue().values().stream().map(v -> v.info().type()).distinct().count() > 1);
+        locals.forEach((name, perArm) -> {
+            Col c = new Col(name, perArm.values().iterator().next().info().type(), Multiplicity.Bounded.ZERO_ONE);
+            c.perArm().putAll(perArm);
             byName.put(name, c);
             cols.add(c);
-        }
+        });
     }
 
     /** What the stack refuses because a model-to-model arm does, by the stack's own name for it (a property, or a

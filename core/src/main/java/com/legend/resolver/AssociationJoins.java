@@ -13,6 +13,7 @@ import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.SetNode;
@@ -1233,7 +1234,7 @@ final class AssociationJoins {
             return null;
         }
         if (sets.size() > 1) {
-            throw new NotImplementedException(com.legend.error.CatalogFeature.SEVERAL_SETS, "property '" + property
+            throw new NotImplementedException(CatalogFeature.SEVERAL_SETS, "property '" + property
                     + "' of class '" + classFqn + "' leads to the sets '" + String.join("', '", sets) + "' of '"
                     + targetClass + "', which no union of the mapping '" + mappingFqn + "' puts together: that is not"
                     + " supported yet");
@@ -1304,7 +1305,7 @@ final class AssociationJoins {
         }
         PredMaterial pm = predicateMaterial(cs.mappingFqn(), cs.classFqn(), of, assoc, real, targetClass);
         if (pm.propertySpace() && !sources.eachHasLinesOf(cs, sets)) {
-            throw new NotImplementedException(com.legend.error.CatalogFeature.SEVERAL_SETS, "property '" + real
+            throw new NotImplementedException(CatalogFeature.SEVERAL_SETS, "property '" + real
                     + "' of class '" + cs.classFqn() + "', which its association maps for some of the sets of a union"
                     + " alone, '" + String.join("', '", sets) + "', is not supported yet");
         }

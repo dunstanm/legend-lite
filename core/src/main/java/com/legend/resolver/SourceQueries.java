@@ -160,8 +160,9 @@ final class SourceQueries {
     private final List<String> among;
     /** Whether the query's root class is mapped in Pure. */
     private final boolean fromPure;
-    /** Whether the query reads a class mapped in Pure, or what only another of the sets it is {@link #among} maps. */
-    private boolean readsPure;
+    /** What the query reads that is not in tables as it stands: classes mapped in Pure, and properties that only another
+     *  of the sets it is {@link #among} maps. */
+    private final List<String> notInTables = new ArrayList<>();
     private final SourceTrees trees;
 
     private SourceQueries(TypedSpec query, TypedGetAll root, ClassSources sources, AssociationJoins joins,
@@ -178,7 +179,9 @@ final class SourceQueries {
         this.sourceContext = sourceContext;
         this.rootDates = root.milestoning();
         this.fromPure = fromPure;
-        this.readsPure = fromPure;
+        if (fromPure) {
+            notInTables.add(root.classFqn());
+        }
         this.trees = new SourceTrees(this, sources);
     }
 
@@ -191,7 +194,7 @@ final class SourceQueries {
             AssociationJoins joins, IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
             StoreResolver.Context context) {
         TypedGetAll root = root(n);
-        if (root == null || context.isNone() || QuestionPlanner.holds(root)) {
+        if (root == null || QuestionPlanner.holds(root)) {
             return null;
         }
         String mapping = mappingOf(root, dispatch, context);
@@ -211,12 +214,12 @@ final class SourceQueries {
                 throw new Cannot(CatalogFeature.M2M_NESTED_SET, "the objects that '" + Questions.propertyOf(step)
                         + "' leads to as its rows");
             }
-            return queries.readsPure ? new Written(over instanceof Mapped m ? queries.trees.values(m) : base(over), in)
-                    : null;
+            return queries.notInTables.isEmpty() ? null
+                    : new Written(over instanceof Mapped m ? queries.trees.values(m) : base(over), in);
         } catch (NotHere asItWas) {
             return null;
         } catch (Cannot why) {
-            if (!queries.readsPure) {
+            if (queries.notInTables.isEmpty()) {
                 return null;
             }
             throw new NotImplementedException(why.feature, "a query over " + (set != null ? "a class mapped in Pure, '"
@@ -267,16 +270,11 @@ final class SourceQueries {
         return to;
     }
 
-    /** What {@code written} writes, where that reads a class mapped in Pure; null where it reads none. */
+    /** What {@code written} writes, where that reads what is {@link #notInTables}; null where it reads none. */
     <T> @com.legend.base.Nullable T ofPure(java.util.function.Supplier<T> written) {
-        boolean before = readsPure;
-        readsPure = false;
-        try {
-            T out = written.get();
-            return readsPure ? out : null;
-        } finally {
-            readsPure |= before;
-        }
+        int before = notInTables.size();
+        T out = written.get();
+        return notInTables.size() > before ? out : null;
     }
 
     private static NotImplementedException refused(ClassSources.PureSet set, String property, Cannot why) {
@@ -658,7 +656,7 @@ final class SourceQueries {
                 || !c.fqn().equals(by.of().classFqn()) || !isAnothers(by.mapping(), by.of(), property)) {
             return false;
         }
-        readsPure = true;
+        notInTables.add(property);
         return true;
     }
 
@@ -822,6 +820,9 @@ final class SourceQueries {
      *  it there says. */
     static @com.legend.base.Nullable String mappingOf(TypedGetAll g,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context) {
+        if (context.isNone()) {
+            return null;
+        }
         try {
             return dispatch.apply(context, g.classFqn());
         } catch (MappingResolutionException unmapped) {
@@ -1089,7 +1090,7 @@ final class SourceQueries {
         if (from == null && set == null) {
             return known == null ? null : new Plain(step(objects, property, dates, sweep, to, many), there);
         }
-        readsPure = true;
+        notInTables.add(to);
         StoreResolver.Context in = set == null ? there.context() : sources.contextOf(set, there.context());
         String target = set == null ? to : set.from().fqn();
         MilestoningStrategy keeps = datesOf(to);

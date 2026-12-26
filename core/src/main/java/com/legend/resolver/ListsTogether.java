@@ -298,7 +298,8 @@ final class ListsTogether {
 
     private TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
         if (t.onAll().isEmpty()) {
-            return named(each(t, p.info(), l -> answer(on(p, l), t, context)));
+            TypedSpec rows = each(t, p.info(), l -> answer(on(p, l), t, context));
+            return t.union() == null ? rows : named(rows);   // a union's is the table of one class
         }
         OnRows on = onRows(t.onAll());
         List<TypedFuncCol> columns = new ArrayList<>(p.columns());
