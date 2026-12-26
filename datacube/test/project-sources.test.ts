@@ -219,6 +219,42 @@ describe('the tables a project offers, each on a deployment', () => {
     }
   });
 
+  it('a dataset that keeps business dates is asked for a day, today\'s here, and a batch; either may be left empty', async () => {
+    const dated = `###Lakehouse
+Ingest t::Positions Delta<CSV> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal
+[ POSITION( ID: Varchar(12)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]
+Ingest t::Plain Delta<CSV> writeMode=BatchMilestoned [ PLAIN( ID: Varchar(12)[1] ) pk=[ ID ]; ]
+Deployment t::Kept { deploys: [ t::Positions, t::Plain ]; history: t::Lake; }
+###Relational
+Database t::Store ( )
+###Connection
+RelationalDatabaseConnection t::Lake { store: t::Store; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test; }
+`;
+    const offers = tableShelf(await planner.modelElements(dated), await planner.tables(dated)).at('t::Kept');
+    assert.deepEqual(named(offers, 'PLAIN').asks, []);
+    const position = named(offers, 'POSITION');
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    assert.deepEqual(position.asks, [
+      { name: 'Business date', type: 'Date', value: today, empty: 'every row' },
+      { name: 'Batch', type: 'Integer', value: '', empty: 'as known now' },
+    ]);
+    const every = '|#I{t::Positions.POSITION}#';
+    const day = '->meta::external::catalog::dataProduct::transformation::asOf(%2026-11-25)';
+    const batch = `->meta::lakehouse::forVectorJSON('{"t__Positions": {"batchId": 2}}')`;
+    for (const [values, content] of [[['2026-11-25', ''], every + day], [['%2026-11-25', ' 2 '], every + day + batch],
+      [['', ' '], every], [['', '2'], every + batch]] as const) {
+      const q = await record(position, values);
+      assert.equal(q.content, content);
+      assert.deepEqual(q.executionContext, { _type: 'ingestExecutionContext', ingestDefinitionPath: 't::Positions', dataSet: 'POSITION' });
+      const read = await planner.parse(q.content);
+      assert.deepEqual((await sourceColumns(plannerFor(dated, 't::Kept'), read.body[0]!)).map((c) => c.name).slice(0, 3), ['ID', 'AS_OF', 'QTY'], content);
+    }
+    for (const wrong of ['1.5', '0', '-2', 'two', "2}}')"]) {
+      await assert.rejects(record(position, ['', wrong]), { message: `Batch is a whole number from 1, or empty for now: '${wrong}' is neither` });
+    }
+  });
+
   it('a saved query over a table is refused by a host that reads no deployment', async () => {
     const q = await record(named((await tables()).at('t::OnServer'), 'all'));
     await assert.rejects(savedQueryRead(q, MODEL, reading),
@@ -262,7 +298,7 @@ describe('the deployment a query over a table runs on', () => {
     const read = (elements: unknown[], names: string[]) => ({
       parse: () => Promise.reject(new Error('unasked')), tsItem: () => Promise.reject(new Error('unasked')), elements: async () => elements,
       roads: { legendLite: '', warehouse: '', by: {}, signIn: {} },
-      project: { mapped: async () => [], tables: async () => [{ of: 't::Feed', name: 'ORDERS', accessPoint: false, view: false, on: names, why: null }] },
+      project: { mapped: async () => [], tables: async () => [{ of: 't::Feed', name: 'ORDERS', accessPoint: false, view: false, businessDates: false, on: names, why: null }] },
     });
     const asks = () => assert.fail('a window was opened') as never;
     const [dev, prod, more] = [on('Dev', 'Duck', 'DuckDB'), on('Prod', 'Pg', 'Postgres'), on('More', 'Pg2', 'Postgres')];

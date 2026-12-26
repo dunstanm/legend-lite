@@ -1366,6 +1366,9 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
             // 2026-12-26: which of them are materialized views, which DataCube offers a refresh and no file
             "planner.DeploymentPlanner$Table#view()", "planner.Boundary",
+            // 2026-12-26 (step 6 of docs/designs/2026-12-26-bitemporal-milestoning.md): which of them keep business dates,
+            // which DataCube asks for a day before it opens them
+            "planner.DeploymentPlanner$Table#businessDates()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
             // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
             "planner.MappedProperties#of(com.legend.TypedQuery, java.lang.String, java.lang.String)", "planner.Boundary",

@@ -140,6 +140,8 @@ class HistoryPlannerTest {
                 assertEquals(List.of(), problems(dated.replace("Delta", read), on));
             }
         }
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, true, List.of("t::D"), null)),
+                DeploymentPlanner.tables(model(dated, "t::Trades", "t::File")));
         refused(dated, "t::Cloud", "keeps business dates, which lite does not land on a Snowflake database");
         refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
@@ -1396,9 +1398,9 @@ class HistoryPlannerTest {
         ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
         ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
         assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null)),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null)),
                 DeploymentPlanner.tables(ctx));
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of(),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of(),
                 "the deployment t::D keeps its history alone, with no live tables to open")),
                 DeploymentPlanner.tables(model(appended(TRADES), "t::Trades", "t::Billed")));
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
@@ -1412,8 +1414,8 @@ class HistoryPlannerTest {
     void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
         ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
                 + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null),
-                new DeploymentPlanner.Table("t::Views", "BIG", false, true, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, true, false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
         assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
         assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }
