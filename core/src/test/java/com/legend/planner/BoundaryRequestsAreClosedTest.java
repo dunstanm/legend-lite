@@ -242,7 +242,8 @@ class BoundaryRequestsAreClosedTest {
         // 58 -> 60 (2026-12-25, step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a file's lines, and
         // the format they are in. 60 -> 62 (the same day, its step 9): a file's parts, and its format.
         // 62 -> 63 (2026-12-26, a history in a page's own DuckDB): the host operation that makes, uses or drops a database
-        // of its own
-        assertEquals(63, refused, "the objects walked");
+        // of its own. 63 -> 64 (the same day, step 5 of docs/designs/2026-12-26-query-from-anywhere.md): whether a query
+        // asks who is querying
+        assertEquals(64, refused, "the objects walked");
     }
 }
