@@ -202,7 +202,7 @@ server or without: DuckDB (a browser's own too), Postgres and Snowflake.
   it; and a row that comes in after its own delete would never end. It is only ever added to, by one more `INSERT`, and
   whoever loads is granted it as `batch_metadata`.
 - **One way for a table's whole life.** `batch_metadata` keeps how a dataset's files say their dates, and a file is refused
-  by name once the model says another way: each way remembers only what it needs, so going on would lose days without a
+  by name once the model says another way (its read mode, its partitions, days joined or not, one date or both): each way remembers only what it needs, so going on would lose days without a
   word. The dataset is then landed under another name. (Amended 2026-12-26, in step 2's review, which found three such
   losses.)
 
