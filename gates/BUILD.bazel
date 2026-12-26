@@ -504,6 +504,9 @@ test_suite(
         # embedded Postgres 16 and on DuckDB (docs/designs/2026-12-26-query-from-anywhere.md)
         "//python:queries_postgres_test",
         "//python:queries_test",
+        # Python through lite's server: the same values, and on Postgres as each person who asks
+        "//python:server_kerberos_test",
+        "//python:server_test",
         "//python:tools_build_test",
         # #TS's Python builders: gs-quant's names over core's catalog, every Show Python fixture read back (item 13;
         # found in no lane by CI's lane guard on #81, 2026-11-09)

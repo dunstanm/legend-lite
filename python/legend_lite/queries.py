@@ -7,6 +7,9 @@ other database is refused by name.
 
     ll.run_query(model, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres",
                  opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
+    ll.run_query(model, "|#I{trades::Trades.TRADE}#->latest()", "trades::OnPostgres", server=lite)
+
+Given lite's server (server.py), it is planned and run there instead, on any database the server reaches.
 """
 
 from __future__ import annotations
@@ -18,11 +21,17 @@ from typing import Any
 from . import compiler
 from ._plans import PlanParamsRefused
 from ._runs import LoadRefused, constant_rows, run_rows
-from ._sessions import session
+from ._sessions import one_road, session
+from .server import LiteServer
 
 
 def run_query(
-    model: str, query: str | compiler.Tree, runtime: str, *, opens: Callable[[], Any] | None = None
+    model: str,
+    query: str | compiler.Tree,
+    runtime: str,
+    *,
+    opens: Callable[[], Any] | None = None,
+    server: LiteServer | None = None,
 ) -> list[dict[str, Any]]:
     """``query`` of ``model``, Pure text or its tree, run on ``runtime``, a deployment or a runtime: its rows, each by its
     columns' names. A whole number is an ``int`` of any size, a decimal a ``Decimal`` with its digits, a date-time a
@@ -30,7 +39,11 @@ def run_query(
 
     ``opens`` opens a session, a connection of its own to the runtime's database as whoever asks, closed when the query has
     ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector. A query
-    that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into it."""
+    that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into it.
+    ``server`` in its place is lite's server, which runs the query as whoever asks it."""
+    if server is not None:
+        one_road(opens)
+        return server.rows_of(model, query, runtime)
     tree = compiler.parse(query) if isinstance(query, str) else query
     planned = compiler.operation("query/plan", {"model": model, "query": tree, "runtime": runtime})["plan"]
     if planned["parameters"]:
