@@ -79,22 +79,6 @@ final class AlphaRename {
         return new Apart(fresh, SourceSubst.substitute(own, ren));
     }
 
-    /** {@code written} with no name of its own among {@code around}, the names of the scope it stands in: as it was
-     *  written where it binds none of them, else with its functions' parameters renamed ({@link #apply}). */
-    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
-        if (around.isEmpty() || java.util.Collections.disjoint(around, SourceSubst.binders(written))) {
-            return written;
-        }
-        ValueSpecification own = apply(written);
-        for (String kept : SourceSubst.binders(own)) {
-            if (around.contains(kept)) {
-                throw new com.legend.error.NotImplementedException("a value named '" + kept
-                        + "' in an expression over a set's row is not supported yet: the row has that name");
-            }
-        }
-        return own;
-    }
-
     private static com.legend.protocol.spec.@com.legend.base.Nullable Variable firstRead(ValueSpecification v, String name) {
         if (v instanceof com.legend.protocol.spec.Variable var) {
             return var.name().equals(name) ? var : null;

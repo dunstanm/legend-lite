@@ -49,23 +49,23 @@ public final class CommandRun {
     /** {@code commands} run in turn, and whether each has landed or had nothing to land. One that fails undoes nothing:
      *  {@code failed} is told its name and why, and so it is of each that reads it, which is passed by; the rest
      *  run. */
-    public static boolean goOn(List<Follower> commands, BiConsumer<String, String> failed) {
+    public static boolean goOn(List<Follower> commands, BiConsumer<String, LiteV1Api.Refusal> failed) {
         Set<String> behind = new LinkedHashSet<>();
         for (Follower each : commands) {
             List<String> reads = each.after().stream().filter(behind::contains).toList();
-            String why = reads.isEmpty() ? null : "it reads the views of " + String.join(" and ", reads)
-                    + ", not refreshed";
+            LiteV1Api.Refusal why = reads.isEmpty() ? null : because("it reads the views of "
+                    + String.join(" and ", reads) + ", not refreshed");
             if (why == null) {
                 try {
                     each.command().run();
                 } catch (IllegalArgumentException e) {
                     // the planner's refusal of the command, in its words
-                    why = String.valueOf(e.getMessage());
+                    why = because(String.valueOf(e.getMessage()));
                 } catch (RuntimeException | StackOverflowError e) {
                     // whatever it is, it is this one's: the rest do not wait on it
-                    why = LiteV1Api.refusal(e).message();
+                    why = LiteV1Api.refusal(e);
                 } catch (IOException e) {
-                    why = e.toString();
+                    why = because(e.toString());
                 }
             }
             if (why != null) {
@@ -74,6 +74,10 @@ public final class CommandRun {
             }
         }
         return behind.isEmpty();
+    }
+
+    private static LiteV1Api.Refusal because(String why) {
+        return new LiteV1Api.Refusal(LiteV1Api.Kind.REQUEST, why, null, null);
     }
 
     /** {@code command} run on {@code deployment}, its {@code files} by their digests, then what follows it: each answer
@@ -89,13 +93,14 @@ public final class CommandRun {
         }
         List<Follower> commands = next.commands().stream().map(f -> new Follower(f.name(), f.after(),
                 () -> print(ctx, deployment, f.command(), DataStores.none(), environment, out))).toList();
-        return goOn(commands, (name, why) -> err.println("ERROR: " + name + " is not refreshed: " + why));
+        return goOn(commands, (name, why) -> err.println("ERROR: " + name + " is not refreshed: "
+                + why.message()));
     }
 
     /** {@code deployment/run}'s answer: the command its request names, run as {@code who}, who asks, with the files they
      *  {@code sent}; then what follows it, the same way: {@code {rows, next}}, the command's own rows, then each {@code
-     *  {name, rows}} or, where one failed, {@code {name, failed}}; and {@code {failed}} alone where the run could go on to
-     *  none. What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
+     *  {name, rows}} or, where one failed, {@code {name, failed, raise?}}, its raise's kind as a refusal has it ({@link
+     *  LiteV1Api.Refusal}); and {@code {failed}} alone where the run could go on to none. What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
      *  failure of the command's own is thrown, and nothing follows it. */
     static String answer(String body, Caller who, SentFiles sent, RunControl control) {
         LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/run request", Set.of(), "model", "deployment", "command");
@@ -112,7 +117,8 @@ public final class CommandRun {
                 goOn(next.commands().stream().map(f -> new Follower(f.name(), f.after(), () -> went.add("{\"name\":"
                         + Json.toCompact(f.name()) + ",\"rows\":" + rows(ctx, deployment, f.command(), DataStores.none(), who,
                                 control) + "}"))).toList(), (name, why) -> went.add("{\"name\":" + Json.toCompact(name)
-                                        + ",\"failed\":" + Json.toCompact(why) + "}"));
+                                        + ",\"failed\":" + Json.toCompact(why.message()) + (why.raise() == null ? ""
+                                                : ",\"raise\":" + Json.toCompact(why.raise())) + "}"));
             }
             return "{\"rows\":" + rows + ",\"next\":[" + String.join(",", went) + "]}";
         } catch (IllegalArgumentException e) {

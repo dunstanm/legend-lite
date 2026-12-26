@@ -130,7 +130,7 @@ abstract class DeploymentCases {
             landed = CommandRun.goOn(next.getArr("commands").items().stream().map(n -> (Json.Obj) n).map(each ->
                     new CommandRun.Follower(each.getString("name"), each.getArr("after").items().stream().map(a ->
                             ((Json.Str) a).value()).toList(), () -> said.put(each.getString("name"), answer(model,
-                                    deployment, each.getObj("command")).rows()))).toList(), said::put);
+                                    deployment, each.getObj("command")).rows()))).toList(), (name, why) -> said.put(name, why.message()));
         } else {
             said.put("", next.getString("refused"));
         }

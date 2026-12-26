@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * A set's nodes ({@link SetNode}) typed as the nodes they are, each by one rule from its parts typed: what the general
@@ -89,10 +88,7 @@ final class SetTyper {
         for (Map.Entry<String, SetNode.View> view : user.views().entrySet()) {
             scope = scope.withView(view.getKey(), direct(t, view.getValue().row(), env).info(), view.getValue());
         }
-        // a name the expression binds itself is none of the scope's: the views read rows by their names there
-        Set<String> around = new java.util.LinkedHashSet<>(env.names());
-        around.removeAll(user.views().keySet());
-        return t.typeBody(t.apartFrom(around, user.written()), scope, Expected.infer());
+        return t.typeBody(user.written(), scope, Expected.infer());
     }
 
     /** A call, by the rule of the form it names where it has the form's shape; any other is a function's

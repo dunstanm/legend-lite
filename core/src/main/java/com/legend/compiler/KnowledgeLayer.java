@@ -424,8 +424,9 @@ public final class KnowledgeLayer {
 
     /**
      * Property {@code name} as seen from {@code cd}, into slot {@code at} of both arrays: {@link #propertyType}'s
-     * answer into {@code types} and {@link #propertyDef}'s into {@code stored}, each left null where there is none.
-     * One walk of the class's ancestors answers both: a mapping asks both of every line it holds.
+     * answer into {@code types}, and into {@code stored} the property itself where it is a stored one and no
+     * association's end; each left null where there is none. One walk of the class's ancestors answers both: a
+     * mapping asks both of every line it holds.
      */
     public void declared(ClassDefinition cd, String name,
             com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
@@ -433,8 +434,7 @@ public final class KnowledgeLayer {
         declared(cd, name, types, stored, at, null);
     }
 
-    /** Whether the stored property is found, which ends the walk: the type is found by then, by the stored
-     *  property or by an association end met before it. */
+    /** Whether the property is found, which ends the walk: an ancestor's of the same name is another property. */
     private boolean declared(@com.legend.base.Nullable ClassDefinition cd, String name,
             com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
             ClassDefinition.@com.legend.base.Nullable PropertyDefinition[] stored, int at,
@@ -444,14 +444,14 @@ public final class KnowledgeLayer {
         }
         ClassDefinition.PropertyDefinition own = ownProperty(cd, name);
         if (own != null) {
-            if (types[at] == null) {
-                types[at] = own.type();
-            }
+            types[at] = own.type();
             stored[at] = own;
             return true;
         }
-        if (types[at] == null) {
-            types[at] = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
+        TypeExpression end = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
+        if (end != null) {
+            types[at] = end;
+            return true;
         }
         if (cd.superClasses().isEmpty()) {
             return false;

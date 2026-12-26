@@ -35,7 +35,10 @@ before(async () => { planner = await loadPlanner(); });
 const described = (...types: readonly string[]): object => ({ rowType: types.map((type) => ({ name: 'C', type, scale: type === 'fixed' ? 0 : null })), partitionInfo: [{}] });
 const AS_A_LOAD = described('text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed', 'text');
 
-interface Asked { readonly method: string; readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly body?: { readonly statement: string } }
+interface Asked { readonly method: string; readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly body?: { readonly statement: string; readonly parameters?: object } }
+
+/** What a request asked for, its own id left out. */
+const asks = (method: string, url: string): string => `${method} ${url.replace(/^.*\/statements/, '').replace(/requestId=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/, 'requestId=ID')}`;
 
 /** Snowflake as this test has it: a request taken, `waits` times not done yet, then its answer. */
 function standIn(waits: number, ends: { readonly rows?: readonly (readonly (string | null)[])[]; readonly refused?: string; readonly status?: number }): { readonly on: PageSnowflake; readonly asked: Asked[] } {
@@ -74,7 +77,7 @@ function inTurn(...answers: readonly (readonly [number, object | string])[]): { 
   return { asked, on: {
     signIn: async () => ({ token: 't', kind: 'OAUTH' }),
     fetch: async (input, init) => {
-      const [status, body] = answers[asked.push(`${init!.method} ${String(input).replace(/^.*\/statements/, '')}`) - 1]!;
+      const [status, body] = answers[asked.push(asks(init!.method!, String(input))) - 1]!;
       return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
     },
   } };
@@ -90,25 +93,100 @@ const among = (own: string, line = 5): string => 'JavaScript execution error: Un
 
 describe("a page's query on Snowflake", () => {
   const VALUES = modelOn(snowflake(ACCOUNT));
-  const asks = async (on: PageSnowflake, text: string, signal?: AbortSignal) => queryOnSnowflake(on, planner, VALUES, runtime, await planner.queryParse(text), signal);
+  const query = async (on: PageSnowflake, text: string, signal?: AbortSignal) => queryOnSnowflake(on, planner, VALUES, runtime, await planner.queryParse(text), signal);
+  // the rows of a table there, a statement that asks nothing of its session
+  const TRADES = "|#I{feed::Trades.TRADE}#->select(~[ID, QTY])";
+  const trades = async (on: PageSnowflake, text = TRADES, signal?: AbortSignal) => queryOnSnowflake(on, planner, MODEL, FIXTURE.deployment, await planner.queryParse(text), signal);
+  const TWO = { statementHandle: 'one', code: '090001', data: [['a', '1'], ['b', null]], resultSetMetaData: described('text', 'fixed') };
 
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
       const { snowflake } = its;
-      holds(its, await asks((snowflake === null ? inTurn() : inTurn(TAKEN, DONE, [200, { data: snowflake.data, resultSetMetaData: { rowType: snowflake.rowType, partitionInfo: [{}] } }])).on, its.query));
+      holds(its, await query((snowflake === null ? inTurn() : inTurn(TAKEN, DONE, [200, { data: snowflake.data, resultSetMetaData: { rowType: snowflake.rowType, partitionInfo: [{}] } }])).on, its.query));
     });
   }
 
-  it("goes whole, its session's settings before it, and its answer is read part by part", async () => {
-    const { query } = cases[0]!;
+  it('goes alone where it asks nothing of its session, and its answer comes at once', async () => {
+    const { on, asked } = inTurn([200, TWO]);
+    const sent: unknown[] = [];
+    const heard: PageSnowflake = { ...on, fetch: (to, init) => {
+      sent.push(JSON.parse(String(init!.body)));
+      return on.fetch!(to, init);
+    } };
+    assert.deepEqual((await trades(heard)).rows, [['a', 1], ['b', null]]);
+    assert.deepEqual(asked, ['POST ?requestId=ID']);
+    const { root } = JSON.parse(await planner.queryPlan(MODEL, await planner.queryParse(TRADES), FIXTURE.deployment)) as { readonly root: { readonly sql: { readonly statement: string } } };
+    assert.deepEqual(sent, [{ statement: root.sql.statement, database: 'LAKE', warehouse: 'LOAD_WH', role: 'Loader', parameters: { MULTI_STATEMENT_COUNT: '0', TIMEZONE: 'UTC' } }]);
+    // the parts after its first are asked for by its own name
+    const parts = inTurn([200, { ...TWO, resultSetMetaData: { ...described('text', 'fixed'), partitionInfo: [{}, {}] } }], [200, { data: [['c', '3']] }]);
+    assert.deepEqual((await trades(parts.on)).rows, [['a', 1], ['b', null], ['c', 3]]);
+    assert.deepEqual(parts.asked, ['POST ?requestId=ID', 'GET /one?partition=1']);
+    // one that runs on is asked after
+    const long = inTurn([202, { statementHandle: 'one' }], [202, {}], [200, TWO]);
+    assert.deepEqual((await trades(long.on)).rows, [['a', 1], ['b', null]]);
+    assert.deepEqual(long.asked, ['POST ?requestId=ID', 'GET /one', 'GET /one']);
+  });
+
+  it('is asked again by the id of its request where the page stops it as it is waited for, or its connection is cut', async () => {
+    const AGAIN = 'POST ?requestId=ID&retry=true&async=true';
+    // the first request answers nothing: it is given up as the page stops it, or fails as `cut` says
+    const unanswered = (cut: boolean, ...answers: readonly (readonly [number, object])[]): { readonly on: PageSnowflake; readonly asked: string[]; readonly ids: Set<string> } => {
+      const { on, asked } = inTurn([200, {}], ...answers);
+      const ids = new Set<string>();
+      return { asked, ids, on: { ...on, fetch: async (to, init) => {
+        const id = /requestId=([^&]*)/.exec(String(to))?.[1];
+        if (id !== undefined) ids.add(id);
+        const answer = await on.fetch!(to, init);
+        if (asked.length > 1) return answer;
+        if (cut) throw new TypeError('Failed to fetch');
+        return new Promise((_, no) => { init!.signal!.addEventListener('abort', () => no(init!.signal!.reason as Error)); });
+      } } };
+    };
+    const stop = (): AbortSignal => {
+      const by = new AbortController();
+      setTimeout(() => by.abort(new Error('the grid moved on')), 50);
+      return by.signal;
+    };
+    const running = unanswered(false, [202, { statementHandle: 'one' }], [200, {}], [422, { code: '000604', message: 'SQL execution canceled' }]);
+    await assert.rejects(trades(running.on, TRADES, stop()), { message: 'the grid moved on' });
+    assert.deepEqual(running.asked, ['POST ?requestId=ID', AGAIN, 'POST /one/cancel', 'GET /one']);
+    assert.equal(running.ids.size, 1, 'it is the same request');
+    // one that had ended by then is answered, and one that Snowflake had stopped by itself is stopped
+    assert.deepEqual((await trades(unanswered(false, [200, TWO]).on, TRADES, stop())).rows, [['a', 1], ['b', null]]);
+    await assert.rejects(trades(unanswered(false, [200, { code: '000604', message: 'SQL execution canceled' }]).on, TRADES, stop()), { message: 'the grid moved on' });
+    const cut = unanswered(true, [200, TWO]);
+    assert.deepEqual((await trades(cut.on)).rows, [['a', 1], ['b', null]]);
+    assert.deepEqual(cut.asked, ['POST ?requestId=ID', AGAIN]);
+    // its failure is one in an answer of 200 too
+    await assert.rejects(trades(unanswered(true, [200, { code: '002003', message: "Object 'TRADE' does not exist or not authorized." }]).on), { message: "Object 'TRADE' does not exist or not authorized." });
+    // Snowflake busy as it is asked again, it is asked once more; turned away otherwise, how the first one ended is not known
+    const BUSY = [429, { message: 'Too many requests' }] as const;
+    const busy = unanswered(false, BUSY, BUSY, [202, { statementHandle: 'one' }], [200, {}], [422, { code: '000604', message: 'SQL execution canceled' }]);
+    await assert.rejects(trades(busy.on, TRADES, stop()), { message: 'the grid moved on' });
+    assert.deepEqual(busy.asked, ['POST ?requestId=ID', AGAIN, AGAIN, AGAIN, 'POST /one/cancel', 'GET /one']);
+    assert.equal(busy.ids.size, 1);
+    for (const [status, message] of [[401, 'OAuth access token expired.'], [403, 'Forbidden'], [400, 'Bad request']] as const) {
+      await assert.rejects(trades(unanswered(true, [status, { message }]).on), { message: `how the query ended is not known (${message})` });
+    }
+    await assert.rejects(commandOnSnowflake(unanswered(true, [401, { message: 'OAuth access token expired.' }]).on, planner, MODEL, FIXTURE.deployment, AT),
+      { message: 'how the command ended is not known (OAuth access token expired.): it may still be running, or have landed. The same command again lands nothing twice' });
+    const lost: PageSnowflake = { signIn: async () => ({ token: 't', kind: 'OAUTH' }), fetch: () => Promise.reject(new TypeError('Failed to fetch')) };
+    await assert.rejects(trades(lost), { message: 'how the query ended is not known (Failed to fetch)' });
+    // stopped as somebody signs in, nothing is sent
+    const early = new AbortController();
+    await assert.rejects(trades({ signIn: async () => { early.abort(new Error('never mind')); return { token: 't', kind: 'OAUTH' }; }, fetch: () => assert.fail('nothing is sent') }, TRADES, early.signal), { message: 'never mind' });
+  });
+
+  it("goes whole, its session's settings before it where it needs them, and its answer is read part by part", async () => {
+    const { query: values } = cases[0]!;
     const rows = (...numbers: readonly string[]): object => ({ data: numbers.map((n) => [n]) });
     const { on, asked } = standIn(1, { rows: [] });
-    await asks(on, query);
-    const plan = JSON.parse(await planner.queryPlan(VALUES, await planner.queryParse(query), runtime)) as { root: { sql: { statement: string; target: { session: string[] } } } };
+    await query(on, values);
+    const plan = JSON.parse(await planner.queryPlan(VALUES, await planner.queryParse(values), runtime)) as { root: { sql: { statement: string; target: { session: string[] } } } };
     assert.deepEqual(asked[0]!.body, { statement: [...plan.root.sql.target.session, plan.root.sql.statement].join('\n;\n'), database: 'LAKE', warehouse: 'LOAD_WH', role: 'Loader',
       parameters: { MULTI_STATEMENT_COUNT: '0' } });
     const parts = inTurn(TAKEN, DONE, [200, { ...rows('1', '2'), resultSetMetaData: { ...described('fixed'), partitionInfo: [{}, {}, {}] } }], [200, rows('3')], [429, {}], [200, rows('4')]);
-    assert.deepEqual((await asks(parts.on, '|[1, 2, 3, 4]')).rows, [[1], [2], [3], [4]]);
+    assert.deepEqual((await query(parts.on, '|[1, 2, 3, 4]')).rows, [[1], [2], [3], [4]]);
     assert.deepEqual(parts.asked.slice(2), ['GET /last', 'GET /last?partition=1', 'GET /last?partition=2', 'GET /last?partition=2']);
     // a deployment is its runtime too
     const kept = standIn(0, { rows: [] });
@@ -120,11 +198,11 @@ describe("a page's query on Snowflake", () => {
     const { on, asked } = standIn(Infinity, {});
     const stop = new AbortController();
     setTimeout(() => stop.abort(new Error('the grid moved on')), 150);
-    await assert.rejects(asks(on, '|1 + 1', stop.signal), { message: 'the grid moved on' });
+    await assert.rejects(query(on, '|1 + 1', stop.signal), { message: 'the grid moved on' });
     assert.ok(asked.some((a) => a.method === 'POST' && a.url.endsWith('/whole/cancel')));
     const reading = new AbortController();
     const parts = inTurn(TAKEN, DONE, [200, { data: [['1']], resultSetMetaData: { ...described('fixed'), partitionInfo: [{}, {}] } }]);
-    await assert.rejects(asks({ ...parts.on, fetch: async (to, init) => {
+    await assert.rejects(query({ ...parts.on, fetch: async (to, init) => {
       if (String(to).endsWith('/last')) reading.abort(new Error('the grid moved on'));
       return parts.on.fetch!(to, init);
     } }, '|1 + 1', reading.signal), { message: 'the grid moved on' });
@@ -132,9 +210,13 @@ describe("a page's query on Snowflake", () => {
   });
 
   it("fails in lite's words by the plan's own meaning, in Snowflake's, or says that how it ended is not known", async () => {
-    const said = (on: PageSnowflake, text = '|1 + 1'): Promise<string> => asks(on, text).then(() => 'answered', (e: Error) => e.message);
+    const told = (answered: Promise<unknown>): Promise<string> => answered.then(() => 'answered', (e: Error) => e.message);
+    const said = (on: PageSnowflake, text = '|1 + 1'): Promise<string> => told(query(on, text));
     const raised = standIn(0, { refused: among(`Numeric value '${RAISE.SENTINEL}${RAISE.TOKEN}1${RAISE.SENTINEL}' is not recognized`, 3) });
     assert.equal(await said(raised.on, '|#TDS\n  s:String\n  x\n#->extend(~n: r|$r.s->parseFloat())'), "Could not convert string '<computed>' to DOUBLE");
+    // alone, a statement's failure is in Snowflake's words with no splitter's around them
+    const own = `Numeric value '${RAISE.SENTINEL}${RAISE.TOKEN}1${RAISE.SENTINEL}' is not recognized`;
+    assert.equal(await told(trades(inTurn([422, { code: '100038', message: own }]).on, "|#I{feed::Trades.TRADE}#->extend(~n: r|$r.QTY->toOne() / ($r.QTY->toOne() - 1))->select(~[n])")), 'Division by zero');
     assert.equal(await said(standIn(0, { refused: among("SQL compilation error:\nObject 'T' does not exist or not authorized.", 3) }).on), "SQL compilation error:\nObject 'T' does not exist or not authorized.");
     assert.equal(await said(inTurn([401, { code: '390303', message: 'Invalid OAuth access token.' }]).on), 'Invalid OAuth access token.');
     assert.equal(await said(inTurn(TAKEN, [503, '<html>busy</html>']).on), 'how the query ended is not known (Snowflake answered 503)');
@@ -147,11 +229,11 @@ describe("a page's query on Snowflake", () => {
 
   it('is refused by name, before anybody is signed in, where it takes a value or only the data names its columns', async () => {
     const nobody: PageSnowflake = { signIn: () => assert.fail('no token is asked for'), fetch: () => assert.fail('nothing is sent') };
-    const refused = (text: string, message: string): Promise<void> => assert.rejects(asks(nobody, text), (e: unknown) => e instanceof PlanRefusal && e.message === message);
+    const refused = (text: string, message: string): Promise<void> => assert.rejects(query(nobody, text), (e: unknown) => e instanceof PlanRefusal && e.message === message);
     await refused('{n: Integer[1], s: String[1]|$n + $s->length()}', "the query takes 'n', 's', and a plan sent whole binds no value: write each into the query");
     await refused('|#TDS\n  g:String, v:Integer\n  a, 1\n#->pivot(~[g], ~[total: x|$x.v : y|$y->sum()])', 'a pivot whose columns only the data names is not sent whole: name its columns in the query');
     // a value that the plan holds itself is asked of nobody
-    assert.deepEqual(await asks(nobody, '|true'), { shape: 'VALUE', columns: [{ name: 'value', type: 'Boolean' }], rows: [[true]] });
+    assert.deepEqual(await query(nobody, '|true'), { shape: 'VALUE', columns: [{ name: 'value', type: 'Boolean' }], rows: [[true]] });
   });
 });
 
@@ -164,7 +246,8 @@ describe("a page's commands on Snowflake", () => {
     assert.deepEqual(answered.rows, [['TRADE', 1, false, 2, 2, 0, 9007199254740993n], ['FILL', 1, true, null, null, null, null]]);
     await assert.rejects(commandOnSnowflake(standIn(0, { rows: [['TRADE', '1', 'Y']] }).on, planner, MODEL, FIXTURE.deployment, AT), { message: "Snowflake answered 'Y' for a Boolean" });
     const at = 'https://my_org-acme.us-east-2.aws.snowflakecomputing.com/api/v2/statements';
-    assert.deepEqual(asked.map((a) => `${a.method} ${a.url}`), [`POST ${at}?async=true`, `GET ${at}/whole`, `GET ${at}/whole`, `GET ${at}/whole`, `GET ${at}/last`]);
+    assert.ok(asked.every((a) => a.url.startsWith(at)));
+    assert.deepEqual(asked.map((a) => asks(a.method, a.url)), ['POST ?requestId=ID', 'GET /whole', 'GET /whole', 'GET /whole', 'GET /last']);
     assert.deepEqual(asked.map((a) => [a.headers.Authorization, a.headers['X-Snowflake-Authorization-Token-Type']]), [1, 2, 3, 4, 5].map((n) => [`Bearer token-${n}`, 'OAUTH']));
     // every statement of the plan, in its order, and nothing else; the names as Snowflake reads them where they are written
     const plan = JSON.parse((await planner.deploymentPlan(MODEL, FIXTURE.deployment, AT)).plan) as { root: { steps: { steps?: { _type: string; sql?: string }[]; sql?: { statement: string; target: { session: string[] } } }[] } };
@@ -278,7 +361,11 @@ describe("a page's commands on Snowflake", () => {
     const busy = [429, { message: 'Too many requests' }] as const;
     const { on: snowflake, asked } = inTurn(TAKEN, busy, DONE, busy, ROWS);
     assert.deepEqual((await commandOnSnowflake(snowflake, planner, MODEL, FIXTURE.deployment, AT)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
-    assert.deepEqual(asked, ['POST ?async=true', 'GET /whole', 'GET /whole', 'GET /last', 'GET /last']);
+    assert.deepEqual(asked, ['POST ?requestId=ID', 'GET /whole', 'GET /whole', 'GET /last', 'GET /last']);
+    // one that ends while it is waited for is asked after no more
+    const soon = inTurn(DONE, ROWS);
+    assert.deepEqual((await commandOnSnowflake(soon.on, planner, MODEL, FIXTURE.deployment, AT)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual(soon.asked, ['POST ?requestId=ID', 'GET /last']);
     await assert.rejects(commandOnSnowflake(inTurn(busy).on, planner, MODEL, FIXTURE.deployment, AT), { message: 'Too many requests' }, 'one not taken is a refusal');
   });
 

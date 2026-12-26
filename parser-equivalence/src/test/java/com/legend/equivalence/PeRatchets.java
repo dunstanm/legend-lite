@@ -245,6 +245,10 @@ public final class PeRatchets {
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
                     + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/server/KerberosDataCubePostgresTest.java 0 -> 1, a new test file"
+                    + " (2026-12-26, step 3 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that"
+                    + " day): its model, a ###Lakehouse ingest and the Deployment that lands it on Postgres, lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
                     + " whose model is several files): a class no parser reads, for the test that its refusal names the"
                     + " file it is in",
@@ -314,7 +318,11 @@ public final class PeRatchets {
                     + " of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user 2026-12-25): its"
                     + " model of a materialized view that reads a file, a ###Lakehouse ingest and a Deployment, lite's own"
                     + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
-                    + " LITE-DESIGN-lakehouse)");
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java 0 -> 1 (2026-12-26,"
+                    + " step 1 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its model of"
+                    + " classes over the tables a test loads on the account, plain Legend, whose package, schema and"
+                    + " connection are each a %s the test fills, which the reference parser cannot read");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

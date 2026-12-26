@@ -48,6 +48,8 @@ for name in (
     "LEGEND_LITE_API_CASES",
     "LEGEND_LITE_ENGINE_LIBRARY",
     "LEGEND_LITE_ENGINE_WHEEL",
+    "LEGEND_LITE_SERVER",
+    "LEGEND_LITE_SERVER_DUCKDB",
 ):
     if name not in os.environ:
         continue

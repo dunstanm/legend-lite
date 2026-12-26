@@ -2,17 +2,16 @@
 // Load a file, Refresh and Deploy, each asked for in the section's own list, and what it did said there. What a command
 // does, and which database it runs on, is the host's.
 
-import type { DeploymentCommands } from '../../../engine-client/src/doors/history.ts';
+import type { PageCommand } from '../../../engine-client/src/doors/deployment.ts';
 import type { PickerParts } from './source-picker.ts';
 
-type Given = DeploymentCommands extends { run(command: infer C): unknown } ? C : never;
-type Load = Extract<Given, { readonly load: unknown }>['load'];
+type Load = Extract<PageCommand, { readonly load: unknown }>['load'];
 
 /** A command as a person gives it: a load's files as they chose them, `typed` what they typed of its batch's document. */
 export type AskedCommand =
   | { readonly load: Omit<Load, 'files'> & { readonly files: readonly { readonly dataset: string; readonly file: File }[] }; readonly typed?: ReadonlyMap<string, string> }
-  | (Extract<Given, { readonly refresh: unknown }> & { readonly typed?: ReadonlyMap<string, string> })
-  | Extract<Given, { readonly deploy: unknown }>;
+  | (Extract<PageCommand, { readonly refresh: unknown }> & { readonly typed?: ReadonlyMap<string, string> })
+  | Extract<PageCommand, { readonly deploy: unknown }>;
 
 /** A line of what a command did; `bad`: something it did not do; `anyway`: the command that does it all the same, where a
  *  person may say so. */

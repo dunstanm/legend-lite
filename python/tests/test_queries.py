@@ -47,13 +47,13 @@ def value(column_type, text):
 class TheValues(unittest.TestCase):
     """What every database answers, for the test case of each."""
 
-    def said(self, connection, opens):
+    def said(self, connection, opens=None, **road):
         """Each case's rows as they were answered and as they should be, written alike: a type beside each value (a
         decimal's digits and a NaN are in its text), and a document by what it holds."""
         for case in TYPED["cases"]:
             with self.subTest(case["name"]):
                 rows = ll.run_query(
-                    TYPED["model"].replace("{CONNECTION}", connection), case["query"], RUNTIME, opens=opens
+                    TYPED["model"].replace("{CONNECTION}", connection), case["query"], RUNTIME, opens=opens, **road
                 )
                 names, types = zip(*case["columns"], strict=True)
                 self.assertEqual([list(row) for row in rows], [list(names)] * len(case["rows"]))

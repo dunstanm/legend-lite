@@ -625,8 +625,9 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   async pullRequest(query: Lambda): Promise<SnapPull> {
     const over = await this.#over(query);
     if (over !== this) return over.pullRequest(query);
-    const { lambda, model, runtime } = await this.planRequest(query);
-    return { lambda, model, runtime };
+    const { lambda, runtime } = await this.planRequest(query);
+    // this planner's own text: the library is in it where the query calls it (`#over`), and `planRequest`'s apart from it
+    return { lambda, model: this.#options.model, runtime };
   }
 
   /** A plan's answer (`query/plan`'s, tagged) read as this planner reads its own: its SQL and the compiler's columns. */

@@ -911,6 +911,9 @@ class JavaEvalLedgerTest {
                     // 2026-12-22 (PR #430's review): which of a class's properties a mapping maps, the names the resolver
                     // binds for a query over the class; model text alone, no row and no value
                     "MappedProperties.java",
+                    // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 5): whether a query's statement
+                    // asks its database who is querying; model text alone, no row and no value
+                    "AsksWho.java",
                     // 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user
                     // 2026-12-17: "2 okay", amended the same day): a statement as a database that reads a binary
                     // protocol is sent it -- the bytes the wire wrote from the dialect's rendered operations, and the

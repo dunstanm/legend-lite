@@ -312,7 +312,10 @@ class PlanTypesAreDataTest {
                     // for reads") a held table's identity, the identity of the statement that made it, read by a
                     // request's place and by the typed tree's held source: a digest as a request's identity is
                     "ExecutionPlan$Request$Read.identity", "SqlSource$Held.identity",
-                    "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session")),
+                    "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session",
+                    // the settings a request gives beside a statement that goes alone, by name (2026-12-26, v70, step 1 of
+                    // docs/designs/2026-12-26-query-from-anywhere.md): a session's settings, as the target's are
+                    "ExecutionPlan$Sql.alone")),
             Map.entry("a code: a kind, a form, a type's spelling, a slot, a style's name", Set.of(
                     // (Appeal$Rows.planBindings and .sortKeys: the door's record's since 2026-12-04, build 1, a move;
                     // its contract the dialect a reference cannot replay, by name -- a new row as a code, RULED by the user

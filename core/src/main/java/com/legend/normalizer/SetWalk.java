@@ -47,7 +47,7 @@ final class SetWalk {
     private final @com.legend.base.Nullable String mainTable;
     private final @com.legend.base.Nullable String mainDb;
     /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
-    private final Set<AssociationLine> associationLines;
+    private final Map<String, List<List<JoinChainElement>>> associationLines;
 
     /** What the mapping's expansion records into; none while the walk only decides. */
     private final @com.legend.base.Nullable MappingLedger ledger;
@@ -78,7 +78,7 @@ final class SetWalk {
 
     /** A walk that only decides. */
     SetWalk(ResolvedSet tree, ResolvedMapping md, ModelBuilder model, Set<String> mapped,
-            Set<AssociationLine> associationLines) {
+            Map<String, List<List<JoinChainElement>>> associationLines) {
         this.tree = tree;
         this.rcm = tree.set();
         this.main = tree.main();
@@ -137,7 +137,7 @@ final class SetWalk {
     /** Whether {@code j} is a line of an association mapping of the closure, which the expansion's view injects
      *  into its source set (AssociationSynthesis.injectMultiHopAssociationPMs). */
     private boolean associationLine(PropertyMapping.Join j) {
-        return associationLines.contains(new AssociationLine(j.propertyName(), j.joins()));
+        return associationLines.getOrDefault(j.propertyName(), List.of()).contains(j.joins());
     }
 
     /**

@@ -129,6 +129,8 @@ PLANNER_DOORS = {
         ("", "deployment"),
         # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): a query on its runtime's own database
         ("queries", "run_query"),
+        # 2026-12-26 (the same page, step 4): lite's server, which plans and runs both
+        ("server", "LiteServer"),
         ("notebook", "DataCube"),
         ("page", "Page"),
     },

@@ -1094,8 +1094,8 @@ public final class MappingNormalizer {
             // route A (docs/XSTORE_LEG.md): property-space emission, sets pinned by id
             return XStorePureEnds.synthesize(md, xs, resolved, classA, classB, endA, endB);
         }
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
+        SetNode.Row srcRow = SetNode.Row.own("srcRow");
+        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         // ORIENTATION (the resolver's associationJoin contract): for
         // DISTINCT end classes the cond binds (srcRow=classA-row,
@@ -1158,8 +1158,8 @@ public final class MappingNormalizer {
             // golden's side subselect: person ⟕ address on Person_Address's condition), the stock NAVIGATE step
             // every @Join property emission uses, so demand/materialization/prefixing are the ONE slot machinery
             ResolvedAssociation.Nested hop = found.found();
-            SetNode.Row from = new SetNode.Row("_mj0");
-            SetNode.Row to = new SetNode.Row("_mj1");
+            SetNode.Row from = SetNode.Row.own("_mj0");
+            SetNode.Row to = SetNode.Row.own("_mj1");
             SetNode nested = java.util.Objects.requireNonNull(ResolvedEnd.rows(hop.end(), md, model),
                     "the nested end's rows");
             SetNode beside = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(
@@ -1172,8 +1172,8 @@ public final class MappingNormalizer {
                 rowsB = beside;
             }
         }
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
+        SetNode.Row srcRow = SetNode.Row.own("srcRow");
+        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         SetNode cond = read.condition().found().over(srcRow, tgtRow);
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 new SetNode.Row("a"), new SetNode.Row("b"),

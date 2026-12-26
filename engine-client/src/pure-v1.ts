@@ -6,7 +6,7 @@
 
 import type { Lambda } from '../../pure-protocol/src/index.ts';
 import { CUT_SHORT } from './legend/engine-api.ts';
-import { parseExact as parseExactValues } from './values.ts';
+import { parseExact as parseExactValues } from './exact-json.ts';
 import { PureV1Planning } from './pure-v1-planning.ts';
 
 export { PureV1Planning, type Failure, type PrintStyle, type PureV1Options } from './pure-v1-planning.ts';

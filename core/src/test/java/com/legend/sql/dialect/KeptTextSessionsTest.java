@@ -92,9 +92,13 @@ class KeptTextSessionsTest {
             List<String> statements = new ArrayList<>(dialect.sessionSetup());
             statements.addAll(dialect.landingSessionSetup());
             for (String statement : statements) {
-                String settings = statement.startsWith("ALTER SESSION SET ") ? statement.substring("ALTER SESSION SET ".length())
-                        : statement;
-                set.addAll(List.of(settings.split(", ")));
+                String settings = "ALTER SESSION SET ";
+                if (statement.startsWith(settings)) {
+                    List.of(statement.substring(settings.length()).split(",")).forEach(one ->
+                            set.add(one.replaceFirst("=", " = ")));
+                } else {
+                    set.add(statement);
+                }
             }
             assertEquals(new java.util.TreeSet<>(java.util.Objects.requireNonNull(SET_BY_LITE.get(type)).keySet()),
                     new java.util.TreeSet<>(set), type + ": a session"

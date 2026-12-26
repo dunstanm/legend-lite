@@ -12,7 +12,7 @@ import { after, before, describe, it } from 'node:test';
 import { commandOnSnowflake, queryOnSnowflake, type PageSnowflake } from '../src/doors/snowflake.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { loadPlanner } from './planner.ts';
-import { ACCOUNT, asked as askedAs, connection, signedIn } from './snowflake-account.ts';
+import { ACCOUNT, asked as askedAs, connection, endOf, signedIn } from './snowflake-account.ts';
 import { cases, holds, modelOn, runtime } from './typed-answers.ts';
 import { unplannedPlan } from './unplanned.ts';
 
@@ -81,27 +81,36 @@ describe("a page's query on a Snowflake account", () => {
     });
   }
 
-  it('is read whole where it comes in parts, and is stopped where the page stops it', async () => {
-    // a plan's statement changed to one of many rows, and to one that takes a minute
-    const many = 400_000;
-    const instead = (statement: string) => ({ queryPlan: async (...asked: Parameters<WasmGrammar['queryPlan']>) => {
-      const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string } } };
-      plan.root.sql.statement = statement;
-      return unplannedPlan(JSON.stringify(plan));
-    } });
-    let parts = 0;
-    const counted: PageSnowflake = { ...on, fetch: (to, init) => {
-      if (String(to).includes('?partition=')) parts += 1;
-      return fetch(to, init);
-    } };
-    const number = await planner.queryParse('|1 + 1');
-    const { rows } = await queryOnSnowflake(counted, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`), model, runtime, number);
-    assert.ok(parts > 0, 'the answer comes in more parts than one');
-    assert.deepEqual([rows.length, rows.every(([n], i) => n === i + 1)], [many, true]);
-    const started = performance.now();
-    await assert.rejects(queryOnSnowflake(on, instead('SELECT SYSTEM$WAIT(60) AS "value"'), model, runtime, number, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
-    assert.ok(performance.now() - started < 30_000, 'and does not wait for its end');
-  });
+  for (const alone of [true, false]) {
+    it(`is read whole where it comes in parts, and is stopped where the page stops it, sent ${alone ? 'alone' : 'after its settings'}`, async () => {
+      // a plan's statement changed to one of many rows, and to one that takes a minute
+      const many = 400_000;
+      const instead = (statement: string) => ({ queryPlan: async (...asked: Parameters<WasmGrammar['queryPlan']>) => {
+        const plan = JSON.parse(await planner.queryPlan(...asked)) as { readonly root: { readonly sql: { statement: string; alone?: object } } };
+        plan.root.sql.statement = statement;
+        if (alone) plan.root.sql.alone = { TIMEZONE: 'UTC' };
+        return unplannedPlan(JSON.stringify(plan));
+      } });
+      const sent: { readonly to: string; readonly handle?: string }[] = [];
+      const heard: PageSnowflake = { ...on, fetch: async (to, init) => {
+        const answer = await fetch(to, init);
+        sent.push({ to: `${init!.method} ${String(to).replace(/^.*\/statements/, '')}`, handle: (await answer.clone().json() as { readonly statementHandle?: string }).statementHandle } as (typeof sent)[number]);
+        return answer;
+      } };
+      const number = await planner.queryParse('|1 + 1');
+      const { rows } = await queryOnSnowflake(heard, instead(`SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS "value" FROM TABLE(GENERATOR(ROWCOUNT => ${many})) ORDER BY 1`), model, runtime, number);
+      assert.ok(sent.some((s) => s.to.includes('?partition=')), 'the answer comes in more parts than one');
+      assert.deepEqual([rows.length, rows.every(([n], i) => n === i + 1)], [many, true]);
+      const started = performance.now();
+      sent.length = 0;
+      await assert.rejects(queryOnSnowflake(heard, instead('SELECT SYSTEM$WAIT(60) AS "value"'), model, runtime, number, AbortSignal.timeout(2000)), { name: 'TimeoutError' });
+      assert.ok(performance.now() - started < 30_000, 'and does not wait for its end');
+      const [again, stopped] = sent;
+      assert.match(again!.to, /&retry=true&async=true$/, 'the request that was given up is asked for again');
+      assert.equal(stopped!.to, `POST /${again!.handle}/cancel`);
+      assert.equal(await endOf(on, again!.handle!), 'SQL execution canceled', 'and what it ran is stopped');
+    });
+  }
 });
 
 describe("a page's commands on a Snowflake account", () => {
@@ -126,6 +135,17 @@ describe("a page's commands on a Snowflake account", () => {
     // the marked ingest that reads it follows, and is left as it is where the same load is given again
     const followed = (run: typeof landed) => run.next.map((n) => [n.name, 'answer' in n ? n.answer.rows : n.failed]);
     assert.deepEqual(followed(landed), [[`${OWN}::Follows`, [['LARGE', 1, false, 2, 2, 0, 0, `${OWN}::Trades 1`]]]]);
+    // a query of its rows goes alone, as one request that answers them
+    const asks: string[] = [];
+    const heard: PageSnowflake = { ...on, fetch: (to, init) => {
+      asks.push(JSON.stringify(JSON.parse(String(init!.body))));
+      return fetch(to, init);
+    } };
+    const query = await planner.queryParse(`|#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[held: t|$t.QTY : y|$y->sum()])->extend(~[today: t|today()])->sort(ascending(~SYMBOL))`);
+    const { columns, rows } = await queryOnSnowflake(heard, planner, MODEL, `${OWN}::OnSnowflake`, query);
+    assert.deepEqual([columns.map((c) => c.name), rows], [['SYMBOL', 'held', 'today'], [['AAPL', 11, new Date().toISOString().slice(0, 10)], ['MSFT', 5, new Date().toISOString().slice(0, 10)]]]);
+    assert.equal(asks.length, 1);
+    assert.doesNotMatch(asks[0]!, /ALTER SESSION/);
     const again = await command('@LANDING/day/trades.csv', 'eod');
     assert.deepEqual(again.rows, [['TRADE', 1, true, 3, 3, 0, 0]]);
     assert.deepEqual(followed(again), [[`${OWN}::Follows`, [['LARGE', 1, true, 2, 2, 0, 0, `${OWN}::Trades 1`]]]]);

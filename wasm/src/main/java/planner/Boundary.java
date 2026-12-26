@@ -955,8 +955,16 @@ public final class Boundary {
                                 com.legend.protocol.ProtocolReader.lambda(a.getString("lambda"))),
                                 a.getString("mapping"), a.getString("runtime")))));
             }
+            // whether a query asks its database who is querying
+            case "asksWho" -> {
+                only(a, "whether a query asks who is querying", "model", "lambda", "runtime");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "asks", com.legend.planner.AsksWho.of(com.legend.Compiler.query(ctx,
+                                com.legend.protocol.ProtocolReader.lambda(a.getString("lambda"))),
+                                a.getString("runtime")))));
+            }
             default -> throw new IllegalArgumentException("no Deephaven planning operation '" + op
-                    + "': topics, plan, holds, validate, tables, mapped");
+                    + "': topics, plan, holds, validate, tables, mapped, asksWho");
         };
     }
 

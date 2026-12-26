@@ -15,6 +15,8 @@ import type { PlanValue } from './requests.ts';
 export class SessionExpired extends Error {
   readonly baseUrl: string;
   readonly principal: string;
+  /** The same person signed in again by their password, where who raised this can. */
+  signInAgain?: (password: string) => Promise<void>;
   constructor(baseUrl: string, principal: string) {
     super(`the warehouse session for ${principal} has expired — sign in again`);
     this.name = 'SessionExpired';

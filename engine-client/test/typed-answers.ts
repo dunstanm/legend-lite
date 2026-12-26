@@ -7,7 +7,8 @@ import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import type { LiteAnswer } from '../src/legend/browser-engine.ts';
 import type { SnowflakeColumn } from '../src/snowflake.ts';
 import { isBoolean, isNumeric, isVariant, plainType } from '../src/types.ts';
-import { exactInteger, parseExact } from '../src/values.ts';
+import { parseExact } from '../src/exact-json.ts';
+import { exactInteger } from '../src/values.ts';
 
 export interface TypedCase {
   readonly name: string;

@@ -95,8 +95,14 @@ query that the grid has moved on from is stopped. The answer is read part by par
 company's own could change an answer. Snowflake's API has no session, so they go with every query, and take about half
 of each click. The request itself can carry five of the fourteen: the time zone, how a day, a time and a date-time are
 written, and the count of statements. Lite's plan says which of the other nine its own SQL depends on, and a query that
-depends on none is sent alone. No SQL is written differently. **Downside:** the plan has to be right about the nine, so
-each is held to a check on the account; and a query that does depend on one stays at 2.4 seconds.
+depends on none is sent alone. In such a query a date is written with its format,
+`TO_DATE('2026-12-10', 'YYYY-MM-DD')`, which no setting changes; no other query is written differently. (Amended
+2026-12-26: this said that no SQL is written differently. The user, asked whether to "write dates the longer, safe way
+in the faster Snowflake queries": "Yes go for bitemporal including whatever fixes or pins or changes needed to fix to
+make it super fast".) **Downsides:** the plan has to be right about the nine, so each is held to a check on the account;
+and a query that does depend on one stays at 2.4 seconds. A table can also be a view of the company's own that leans on
+one of the fourteen: a query sent alone carries the time zone and no other, so it answers from that view as the account
+is set, where lite's Java and Python set all fourteen first.
 
 **One reader of Snowflake's values.** Its API writes each value as text, by its type. The reader makes of it what a page
 has for the browser's own DuckDB (`values.ts`): a whole number past 2^53 with every digit, a decimal's digits, a day, a
@@ -105,7 +111,11 @@ command's three types today becomes this one.
 
 **An average on Snowflake keeps its digits.** Lite writes an average as legend-engine does, `avg(1.0 * x)`. Snowflake
 reads that `1.0` as an exact decimal and cuts the answer: 2.3333333, where DuckDB answers 2.3333333333333335. Lite will
-write a floating-point one there. It is a difference from legend-engine's answer on Snowflake, with a row of its own.
+average whole numbers and decimals in 38 digits there, since a floating-point number only comes near most decimals, and
+near a sum of whole numbers past 2^53. It is a difference from legend-engine's answer on Snowflake, with a row of its
+own. What it costs: 50 million whole numbers in a thousand groups take 0.7 s for 0.4 s, and decimals no longer than they
+did; in 5 million groups either takes about 1.2 s for 0.7 s; an average of the last 20 rows, 2 million times, 0.9 s for
+0.4 s; and one of every row so far 3 s for 0.4 s.
 
 **Through lite's server** (`query/run`, `deployment/run`), a grid sends its query and not its SQL, and typed rows come
 back, which a page reads already. On Postgres the connection says `auth: DelegatedKerberos`; one that names a password
@@ -121,8 +131,8 @@ that answers a connection.
 that share a page do today. Downside: to see more, a person raises the grid's limit, and pays for the wait: a million
 rows are 185 MB.
 
-**The buttons** are more answers behind the interface that the browser's own history has (#667: `commands`):
-`commandOnSnowflake`, and `deployment/run`.
+**The buttons** are more answers behind the interface that the browser's own history has (#667; `LiteRuns` since #680):
+Snowflake's, and `deployment/run`.
 
 **A file chosen on the computer needs no server on Snowflake.** The page sends a CSV or a JSON file's text as the one
 value of a statement that has Snowflake write it as a file, byte for byte, into the person's own storage there (`@~`),

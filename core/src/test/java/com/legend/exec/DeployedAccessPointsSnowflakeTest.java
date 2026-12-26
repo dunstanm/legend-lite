@@ -194,6 +194,120 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
+    /** A statement that a page sends alone ({@code sql.dialect.SnowflakeLoneStatements}) asks nothing of its session: each
+     *  of these, in a session that has every one of {@link #strangers} and was never set up by lite, answers what a session
+     *  of lite's does. Between them they hold every form that such a statement may hold. */
+    @org.junit.jupiter.api.Test
+    void aStatementThatGoesAloneAnswersTheSameWhateverItsSessionIsSetTo() throws Exception {
+        Project p = new Project(database(), points());
+        p.load(TRADES);
+        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+                + "\"{\"\"px\"\":2.5}\"\n");
+        com.legend.compiler.element.ModelContext classes = classes(p.database);
+        java.util.function.Function<String, com.legend.executionplan.ExecutionPlan.Sql> planned = query ->
+                ((com.legend.executionplan.ExecutionPlan.TdsResult) (query.contains(".all()")
+                        ? Compiler.query(classes, query).plan(p.database.own() + "::Classes")
+                        : Compiler.query(p.ctx, query).plan(p.deployment())).plan().root()).sql();
+        List<String> asked = new java.util.ArrayList<>();
+        read().forEach((point, columns) -> asked.add("|#P{" + p.point(point) + (point.equals("up_to") ? "(2)" : "") + "}#->select(~["
+                + String.join(", ", columns) + "])"));
+        asked.add("|#P{" + p.point("whole") + "}#");
+        aGridsQueries().forEach(query -> asked.add(query.formatted(p.database.own())));
+        for (String query : List.of("->filter(t|$t.qty > 1)->project(~[id: t|$t.id, word: t|$t.word, day: t|$t.day])",
+                "->filter(t|$t.ticks->exists(k|$k.symbol == 'XLON'))->project(~[id: t|$t.id, n: t|$t.ticks.symbol->count()])")) {
+            asked.add("|" + p.database.own() + "::Trade.all()" + query);
+        }
+        com.legend.sql.dialect.SqlDialect dialect = com.legend.database.Databases.dialect(type());
+        java.util.Set<Object> read = new java.util.LinkedHashSet<>();
+        asked.forEach(query -> {
+            com.legend.executionplan.ExecutionPlan.Sql sql = planned.apply(query);
+            assertEquals(Map.of("TIMEZONE", "UTC"), sql.alone(), query);
+            // every value of its rows and their number, whichever way the session would show them
+            String rows = "SELECT CAST(COUNT(*) AS VARCHAR), CAST(HASH_AGG(*) AS VARCHAR) FROM (" + sql.statement() + ")";
+            List<List<String>> lites = account().texts(rows);
+            assertTrue(!lites.getFirst().getFirst().equals("0"), query);
+            for (String zone : ZONES) {
+                assertEquals(lites, otherwise(strangers(zone), false, () -> account().texts(rows)), query + " in " + zone);
+            }
+            read.addAll(all(com.legend.sql.dialect.KeptForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
+                    java.util.Objects.requireNonNull(sql.tree())))));
+        });
+        // a value handed to a statement keeps it from going alone, and a date-time's text is written as a format's
+        read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT));
+        assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
+                "a form that a statement may hold and go alone, which none here holds");
+    }
+
+    /** What a grid asks of the trades: its rows, its groups by each of its aggregates, and its window columns. */
+    private static List<String> aGridsQueries() {
+        String trades = "|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])";
+        String byOk = "->extend(over(~OK, ascending(~ID)), ~[r: {p,w,r|";
+        return List.of(trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
+                trades + "->concatenate(" + trades.substring(1) + "->filter(t|$t.DAY == %%2026-12-23))",
+                trades + "->join(" + trades.substring(1) + "->select(~[ID, PX])->filter(t|$t.ID > 1)->rename(~ID, ~other)->rename(~PX, ~its),"
+                        + " JoinKind.LEFT, {a, b|$a.ID == $b.other})",
+                trades + "->groupBy(~[OK], ~[ids: x|$x.ID : y|$y->sum(), px: x|$x.PX : y|$y->sum(), one: x|$x.VENUE : y|$y->uniqueValueOnly(),"
+                        + " mid: x|$x.PX : y|$y->median(), q1: x|$x.QTY : y|$y->percentile(0.25), all: x|$x.VENUE : y|$y->joinStrings(',')])",
+                trades + "->groupBy(~[OK], ~[a: x|$x.ID : y|$y->average(), b: x|$x.PX : y|$y->average(), c: x|$x.QTY : y|$y->average()])",
+                trades + "->groupBy(~[OK], ~[a: x|$x.QTY : y|$y->stdDevSample(), b: x|$x.QTY : y|$y->stdDevPopulation(),"
+                        + " c: x|$x.QTY : y|$y->varianceSample(), d: x|$x.QTY : y|$y->variancePopulation()])",
+                trades + "->groupBy(~[OK], ~[a: x|rowMapper($x.QTY, $x.ID) : y|$y->corr(), b: x|rowMapper($x.QTY, $x.ID) : y|$y->covarSample(),"
+                        + " c: x|rowMapper($x.QTY, $x.ID) : y|$y->covarPopulation(), d: x|rowMapper($x.ID, $x.QTY) : y|$y->maxBy(),"
+                        + " e: x|rowMapper($x.ID, $x.QTY) : y|$y->minBy()])",
+                trades + "->groupBy(~[OK], ~[n: x|$x.ID : y|$y->count()])->filter(g|$g.n > 1)",
+                trades + byOk + "$p->rowNumber($r)}])->filter(x|$x.r <= 1)", trades + byOk + "$p->rank($w, $r)}])",
+                trades + byOk + "$p->denseRank($w, $r)}])", trades + byOk + "$p->percentRank($w, $r)}])",
+                trades + byOk + "$p->cumulativeDistribution($w, $r)}])", trades + byOk + "$p->ntile($r, 2)}])",
+                trades + byOk + "$p->lag($r).QTY}])", trades + byOk + "$p->lead($r).DAY}])",
+                trades + byOk + "$p->first($w, $r).QTY}])", trades + byOk + "$p->last($w, $r).QTY}])",
+                trades + "->extend(over(~OK, ascending(~ID), rows(-1, 0)), ~[r: {p,w,r|$r.QTY} : y|$y->average()])");
+    }
+
+    /** The tables of {@code database} as any other store's, and classes over them: a trade's word for whether it is OK, and
+     *  the ticks of its venue. */
+    private static com.legend.compiler.element.ModelContext classes(Db database) {
+        return Compiler.compileModel("""
+                ###Relational
+                Database %1$s::Tables
+                (
+                  Schema %2$s
+                  (
+                    Table TRADE ( ID BIGINT PRIMARY KEY, VENUE VARCHAR(8), QTY DOUBLE, DAY DATE )
+                    Table TICK ( TS TIMESTAMP PRIMARY KEY, SYMBOL VARCHAR(8) PRIMARY KEY )
+                  )
+                  Join Ticks ( %2$s.TRADE.VENUE = %2$s.TICK.SYMBOL )
+                )
+                ###Pure
+                Enum %1$s::Word { LONDON, ELSEWHERE }
+                Class %1$s::Tick { symbol: String[1]; }
+                Class %1$s::Trade { id: Integer[1]; qty: Float[0..1]; day: StrictDate[0..1]; word: %1$s::Word[0..1]; }
+                Association %1$s::Ticks { trade: %1$s::Trade[*]; ticks: %1$s::Tick[*]; }
+                ###Mapping
+                Mapping %1$s::Mapped
+                (
+                  *%1$s::Trade: Relational
+                  {
+                    ~primaryKey ( [%1$s::Tables]%2$s.TRADE.ID )
+                    ~mainTable [%1$s::Tables]%2$s.TRADE
+                    id: [%1$s::Tables]%2$s.TRADE.ID, qty: [%1$s::Tables]%2$s.TRADE.QTY, day: [%1$s::Tables]%2$s.TRADE.DAY,
+                    word: EnumerationMapping Words: [%1$s::Tables]%2$s.TRADE.VENUE
+                  }
+                  *%1$s::Tick: Relational
+                  {
+                    ~primaryKey ( [%1$s::Tables]%2$s.TICK.TS, [%1$s::Tables]%2$s.TICK.SYMBOL )
+                    ~mainTable [%1$s::Tables]%2$s.TICK
+                    symbol: [%1$s::Tables]%2$s.TICK.SYMBOL
+                  }
+                  %1$s::Ticks: Relational { AssociationMapping ( trade: [%1$s::Tables]@Ticks, ticks: [%1$s::Tables]@Ticks ) }
+                  %1$s::Word: EnumerationMapping Words { LONDON: ['XLON'], ELSEWHERE: ['XNYS'] }
+                )
+                ###Connection
+                RelationalDatabaseConnection %1$s::There { store: %1$s::Tables; %3$s }
+                ###Runtime
+                Runtime %1$s::Classes { mappings: [ %1$s::Mapped ]; connections: [ %1$s::Tables: [ db: %1$s::There ] ]; }
+                """.formatted(database.own(), database.group(), database.body()));
+    }
+
     /** A view and a function that ask who reads them are secure ones, which show a reader nothing of what is behind
      *  them, and no other is. */
     @org.junit.jupiter.api.Test

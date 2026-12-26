@@ -205,7 +205,8 @@ final class MappingValidation {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
         // the closure's association lines, which the view injects into their source sets: read once, for every set
-        Set<MappingReferences.AssociationLine> associationLines = MappingReferences.associationLines(view);
+        Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines =
+                MappingReferences.associationLines(view);
         // the first column each set reads that its store lacks, found as the set was resolved, in the sets' order
         Map<String, ModelException> columns = new LinkedHashMap<>();
         for (ClassMapping cm : view.classMappings()) {
@@ -416,10 +417,11 @@ final class MappingValidation {
         List<PropertyMapping> pms = rcm.propertyMappings();
         Declared extending = parent == null ? null : Declared.extending(cd, pms, parent, model);
         Declared declared = extending != null ? extending : new Declared(cd, pms);
-        for (int i = 0; i < pms.size(); i++) {
-            PropertyMapping pm = pms.get(i);
+        int at = 0;
+        for (PropertyMapping pm : pms) {
+            int i = at++;
             com.legend.protocol.TypeExpression type =
-                    extending != null ? declared.type(i) : declared.resolve(i, model);
+                    extending != null ? declared.type(i) : declared.resolve(i, pm, model);
             if (pm instanceof PropertyMapping.LocalProperty
                     || type != null && extending != null && parent != null && declared.inherits(parent, i)) {
                 continue;

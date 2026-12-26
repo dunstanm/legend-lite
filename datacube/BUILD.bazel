@@ -5,6 +5,7 @@
 # parallel on its own, and `bazel test //datacube:<name>_test` runs one.
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary")
 load("//tools/js:defs.bzl", "node_test")
+load("//tools/junit:defs.bzl", "junit_test")
 load("//tools/java:defs.bzl", "legend_java_binary", "legend_java_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@pypi//:requirements.bzl", "all_whl_requirements")
@@ -3017,6 +3018,32 @@ browser_test(
     ],
     entry_point = "test/history/history.mjs",
     env = _SITE_ENV,
+)
+
+# DATACUBE ON POSTGRES THROUGH LITE'S SERVER, as alice and as bob, in Firefox (//core:kerberos_datacube says how)
+junit_test(
+    name = "kerberos_datacube_test",
+    memory_mb = 2048,
+    size = "large",
+    data = [
+        "demo/index.html",
+        ":site",
+        "@firefox_linux64//:firefox",
+        "@firefox_linux64//:firefox/firefox",
+        "@firefox_linux64//:geckodriver/bin/geckodriver",
+        "@kerberos_postgres//:pg/PG_ROOT",
+        "@kerberos_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Ddatacube.page=$(rlocationpath demo/index.html)",
+        "-Dfirefox=$(rlocationpath @firefox_linux64//:firefox/firefox)",
+        "-Dgeckodriver=$(rlocationpath @firefox_linux64//:geckodriver/bin/geckodriver)",
+        "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
+    ],
+    select = ["--select-class=com.legend.server.KerberosDataCubePostgresTest"],
+    runtime_deps = ["//core:kerberos_datacube"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//gates:__pkg__"],
 )
 
 # the browser tests' guard bites (tools/browser/pinned-chromium.mjs): a page cannot reach extensions.duckdb.org, under

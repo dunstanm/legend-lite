@@ -208,12 +208,25 @@ public class Snowflake extends AnsiSqlRenderer {
      *  a date written in a statement would be read as another date, and a date's text written otherwise. */
     @Override
     public List<String> sessionSetup() {
-        return List.of("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
-                + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE,"
-                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE,"
-                + " DATE_INPUT_FORMAT = 'AUTO', TIME_INPUT_FORMAT = 'AUTO', TIMESTAMP_INPUT_FORMAT = 'AUTO',"
-                + " DATE_OUTPUT_FORMAT = 'YYYY-MM-DD', TIME_OUTPUT_FORMAT = 'HH24:MI:SS',"
-                + " TIMESTAMP_NTZ_OUTPUT_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF3'");
+        return List.of("ALTER SESSION SET TIMEZONE='UTC',WEEK_START=1,WEEK_OF_YEAR_POLICY=1,"
+                + "TIMESTAMP_TYPE_MAPPING='TIMESTAMP_NTZ',QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE,MULTI_STATEMENT_COUNT=0,"
+                + "JSON_INDENT=0,STRICT_JSON_OUTPUT=TRUE,DATE_INPUT_FORMAT='AUTO',TIME_INPUT_FORMAT='AUTO',"
+                + "TIMESTAMP_INPUT_FORMAT='AUTO',DATE_OUTPUT_FORMAT='YYYY-MM-DD',TIME_OUTPUT_FORMAT='HH24:MI:SS',"
+                + "TIMESTAMP_NTZ_OUTPUT_FORMAT='YYYY-MM-DD HH24:MI:SS.FF3'");
+    }
+
+    /** {@inheritDoc} Each request of Snowflake's SQL API is a session of its own: a statement that needs the settings of
+     *  {@link #sessionSetup} is sent after them, in one script. One that goes alone ({@link SnowflakeLoneStatements}) asks
+     *  for none of them itself, but a table it reads may be a view that asks what day it is: the time zone goes beside it,
+     *  the one setting that a request can give and that an account leaves otherwise. */
+    @Override
+    public RenderedStatement renderAlone(SqlQuery query) {
+        roots.push(query.outputs());
+        try {
+            return alone(query, written -> SnowflakeLoneStatements.keptBy(written, this).isEmpty(), Map.of("TIMEZONE", "UTC"));
+        } finally {
+            roots.pop();
+        }
     }
 
     @Override
@@ -506,14 +519,14 @@ public class Snowflake extends AnsiSqlRenderer {
     // orchestrator's note, 2026-11-09, upstream fidelity: until then the finer digits were cut to a microsecond, and a
     // literal and its parameter answered apart).
 
-    /** {@inheritDoc} In a text the database keeps, the type by its own name and the text with its format: a reader's
-     *  session may map TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
+    /** {@inheritDoc} In a text any session reads, the type by its own name and the text with its format: a session may map
+     *  TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
     @Override
     protected String timestampLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.timestampLit(iso);
         }
-        if (!plain(iso, "dddd-dd-dd?dd:dd:dd") || (iso.charAt(10) != 'T' && iso.charAt(10) != ' ')) {
+        if (!plainDateTime(iso)) {
             throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
                     + " this dialect writes with its format");
         }
@@ -521,23 +534,23 @@ public class Snowflake extends AnsiSqlRenderer {
                 + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
     }
 
-    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a date's text by its own. */
+    /** {@inheritDoc} In a text any session reads, with its format: a session reads a date's text by its own. */
     @Override
     protected String dateLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.dateLit(iso);
         }
-        if (!plain(iso, "dddd-dd-dd") || iso.length() != 10) {
+        if (!plainDate(iso)) {
             throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
                     + " dialect writes with its format");
         }
         return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
     }
 
-    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a time's text by its own. */
+    /** {@inheritDoc} In a text any session reads, with its format: a session reads a time's text by its own. */
     @Override
     protected String timeLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.timeLit(iso);
         }
         if (!plain(iso, "dd:dd:dd")) {
@@ -545,6 +558,16 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " dialect writes with its format");
         }
         return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
+    }
+
+    /** Whether a date-time's text is one this dialect writes with its format. */
+    static boolean plainDateTime(String iso) {
+        return plain(iso, "dddd-dd-dd?dd:dd:dd") && (iso.charAt(10) == 'T' || iso.charAt(10) == ' ');
+    }
+
+    /** Whether a date's text is one this dialect writes with its format. */
+    static boolean plainDate(String iso) {
+        return plain(iso, "dddd-dd-dd") && iso.length() == 10;
     }
 
     /** Whether {@code text} begins as {@code shape} says, a {@code d} a digit and a {@code ?} any character, and holds
@@ -1681,7 +1704,7 @@ public class Snowflake extends AnsiSqlRenderer {
             // the binary collation (the B2d.3 audit's M4, 2026-11-12): not measured on Snowflake, so refused by name
             case BINARY_COLLATE -> throw new com.legend.sql.DialectCapability("a binary collation (texts ordered by their"
                     + " code points) reached Snowflake, whose binary collation is not measured");
-            case TODAY -> writer.append(keptText() ? "CAST(SYSDATE() AS DATE)" : "current_date");
+            case TODAY -> writer.append(anySession() ? "CAST(SYSDATE() AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DECIMAL_TO_TEXT -> writer.expr(varcharCast(c.args().get(0)), parentPrec);
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
@@ -1827,7 +1850,7 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
-            case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW -> writer.append(anySession() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds
@@ -1948,9 +1971,9 @@ public class Snowflake extends AnsiSqlRenderer {
         if (a.size() != 6) {
             throw wall(c.fn(), "make_timestamp of " + a.size() + " arguments");
         }
-        // in a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to another
+        // in a text any session reads, the type by its own name: a session may map TIMESTAMP to another
         return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6).append(" * 1000000), "
-                + (keptText() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
+                + (anySession() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
     }
 
     /** The {@code STRFTIME} arm of {@link #call}. */
@@ -2652,8 +2675,8 @@ public class Snowflake extends AnsiSqlRenderer {
         DatePart part = part(a.get(0));
         SqlExpr x = a.get(1);
         String unit = unit(part).toLowerCase(java.util.Locale.ROOT);
-        if (part == DatePart.WEEK && keptText()) {
-            // the Monday, whichever day the reader's session begins a week on
+        if (part == DatePart.WEEK && anySession()) {
+            // the Monday, whichever day the session begins a week on
             return w -> w.append("CAST(DATEADD(DAY, 1 - DAYOFWEEKISO(").expr(x, 0).append("), ").expr(x, 0)
                     .append(") AS DATE)");
         }
@@ -2857,8 +2880,7 @@ public class Snowflake extends AnsiSqlRenderer {
     // ==================================================================
 
     /** A Float aggregate over a NUMBER answers a fixed scale here (AVG and VAR_POP six digits, MEDIAN three,
-     *  measured): its integer or Float argument is a DOUBLE first, as DuckDB computes; a decimal's exact result is
-     *  cast (Postgres's finding: 3.14 stays 3.14). */
+     *  measured): its argument is a DOUBLE first, as DuckDB computes. */
     private static final Set<SqlAgg.Fn> MOMENTS = Set.of(SqlAgg.Fn.STDDEV_SAMP, SqlAgg.Fn.STDDEV_POP,
             SqlAgg.Fn.STDDEV, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.VARIANCE, SqlAgg.Fn.CORR,
             SqlAgg.Fn.COVAR_SAMP, SqlAgg.Fn.COVAR_POP);
@@ -2879,7 +2901,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case MIN -> aggregate(unordered(writer, r), "MIN", r);
             case MAX -> aggregate(unordered(writer, r), "MAX", r);
             case ANY_VALUE -> aggregate(unordered(writer, r), "ANY_VALUE", r);
-            case AVG -> avg(unordered(writer, r), r);
+            case AVG -> avg(unordered(writer, r), r, null);
             case STDDEV_SAMP -> aggregate(unordered(writer, r), "STDDEV_SAMP", doubleArgs(r));
             case STDDEV_POP -> aggregate(unordered(writer, r), "STDDEV_POP", doubleArgs(r));
             case VAR_SAMP -> aggregate(unordered(writer, r), "VAR_SAMP", doubleArgs(r));
@@ -2921,11 +2943,30 @@ public class Snowflake extends AnsiSqlRenderer {
         return writer;
     }
 
-    /** The {@code AVG} arm of {@link #reducer}: a DOUBLE, a Decimal's average cast to one. */
-    private SqlWriter avg(SqlWriter writer, SqlAgg.Reducer r) {
-        return r.args().size() == 1 && typeOf(r.args().get(0)) instanceof SqlType.Decimal
-                ? aggregate(writer.append("CAST("), "AVG", r).append(" AS DOUBLE)")
-                : aggregate(writer, "AVG", doubleArgs(r));
+    /** An average, over {@code win} where there is one: the double nearest to it. Snowflake cuts its average of a NUMBER to
+     *  a fixed scale (2.333333 of 1, 2 and 4, measured), and doubles round their sum as it grows (0 of 2^60, 1 and -2^60,
+     *  measured): anything but a DOUBLE is averaged in 38 digits. */
+    private SqlWriter avg(SqlWriter writer, SqlAgg.Reducer r, @com.legend.base.Nullable Window win) {
+        SqlExpr value = averaged(r.args().get(0));
+        boolean asItIs = isDouble(value);
+        writer.append(asItIs ? "AVG(" : "CAST(AVG(").append(r.distinct() ? "DISTINCT " : "");
+        if (asItIs) {
+            writer.expr(value, 0);
+        } else {
+            writer.append("CAST(").expr(value, 0).append(" AS DECFLOAT)");
+        }
+        writer.append(")");
+        if (win != null) {
+            over(writer, win);
+        }
+        return asItIs ? writer : writer.append(" AS DOUBLE)");
+    }
+
+    /** What an average is of. The lowering multiplies it by 1.0, for the databases whose average of whole numbers is a
+     *  whole number: here that makes a NUMBER of it, which {@link #avg} is to avoid. */
+    private static SqlExpr averaged(SqlExpr e) {
+        return e instanceof SqlExpr.Call c && c.fn() == SqlFn.TIMES && c.args().size() == 2
+                && c.args().get(0) instanceof SqlExpr.FloatLit f && f.value() == 1.0 ? c.args().get(1) : e;
     }
 
     /** {@code name(level) WITHIN GROUP (ORDER BY value[ DESC])}, the value a number when {@code numeric}. Its level
@@ -3154,11 +3195,8 @@ public class Snowflake extends AnsiSqlRenderer {
             writer.append("ARRAY_AGG(").piece(keepNull(r.args().get(0))).append(")");
             return over(writer, win);
         }
-        if (r.fn() == SqlAgg.Fn.AVG && r.args().size() == 1 && typeOf(r.args().get(0)) instanceof SqlType.Decimal) {
-            writer.append("CAST(");
-            aggregate(writer, "AVG", r);
-            over(writer, win);
-            return writer.append(" AS DOUBLE)");
+        if (r.fn() == SqlAgg.Fn.AVG) {
+            return avg(unordered(writer, r), r, win);
         }
         reducer(writer, r);
         return over(writer, win);
@@ -3735,8 +3773,9 @@ public class Snowflake extends AnsiSqlRenderer {
                     if (args.isEmpty()) {
                         return s;   // COUNT(*)-style using: the writer refuses the pivot by name
                     }
+                    SqlExpr arg = agg.fn() == SqlAgg.Fn.AVG ? averaged(args.get(0)) : args.get(0);
                     args.set(0, new SqlExpr.Case(List.of(new SqlExpr.Case.When(
-                            SqlExpr.Call.of(SqlFn.EQUAL, p.on().get(0), v), args.get(0))), null, SqlExpr.Reason.DIALECT));
+                            SqlExpr.Call.of(SqlFn.EQUAL, p.on().get(0), v), arg)), null, SqlExpr.Reason.DIALECT));
                     String name = valueText(v) + "__|__" + u.alias();
                     ps.add(new SqlSelect.Projection(new SqlAgg.Reducer(agg.fn(), args, agg.distinct(), agg.orderBy()),
                             name, CarrierStrategies.generatedSlot(p, u, name)));

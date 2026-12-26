@@ -2387,11 +2387,6 @@ final class Typer {
         return overloads.applied(a, env);
     }
 
-    /** {@link AlphaRename#apartFrom}. */
-    ValueSpecification apartFrom(java.util.Set<String> around, ValueSpecification written) {
-        return overloads.apartFrom(around, written);
-    }
-
     /** The functions a call that names {@code function} may mean. */
     List<TypedFunction> functionCandidates(String function, List<String> referents) {
         return overloads.candidatesOf(function, referents);
