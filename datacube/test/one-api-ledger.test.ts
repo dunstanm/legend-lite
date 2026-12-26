@@ -969,7 +969,6 @@ const HOST_BRANCHES: Readonly<Record<string, { readonly count?: number; readonly
   'src/app/sources.ts:openedFrame:rows.runner': { other: `${NATURE} a dataframe lives in Python: a frame's grid is read by its runner` },
   // -- a grid (app.ts) --
   'src/app.ts:constructor:options.runner': { count: 3, other: `${BOTH} a grid's rows run by the host's runner, or the tab's planner`, ability: 'rows' },
-  'src/app.ts:#signInOffer:options.runner': { other: `${BOTH} signed in again by the tab's warehouse engine, or the host's own sign-in`, ability: 'warehouse' },
   // 2026-10-25 (the one tile header, docs/DATACUBE_UI_REVIEW_2026_10_24.md §1a): #snapPill's two and its paint's two,
   // moved as they were into #plane -- one description of where a grid's rows are, for a grid alone's pill and a tile's
   // state -- no branch added
