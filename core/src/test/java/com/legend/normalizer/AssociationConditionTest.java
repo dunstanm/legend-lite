@@ -94,10 +94,22 @@ class AssociationConditionTest {
     }
 
     @Test
-    void aLetOfARowsNameIsRefusedByName() {
-        RuntimeException refused = assertThrows(RuntimeException.class, () -> plan(
-                "XStore { firm[p, f]: if($this.fk == 1, |let srcRow = 2; $srcRow == $that.id;, |$this.fk == $that.id) }"));
-        assertTrue(String.valueOf(refused.getMessage()).contains("a value named 'srcRow'"), refused::toString);
+    void aLetOfTheConditionIsItsOwnWhateverItsName() {
+        for (String condition : List.of(
+                "XStore { firm[p, f]: if($this.fk == 1, |let k = 2; $k == $this.fk && $k == $that.id;, "
+                        + "|$this.fk == $that.id) }",
+                "ModelJoin { {firm: m::F[1], staff: m::P[1] | if($staff.fk == 1, "
+                        + "|let k = 2; $k == $staff.fk && $k == $firm.id;, |$staff.fk == $firm.id)} }")) {
+            for (String line : List.of(COLUMN, EXPRESSION)) {
+                String plan = plan(line, condition);
+                assertTrue(plan.replaceAll("\\s+", " ").contains("CASE WHEN t0.FK = 1 THEN 2 = t0.FK AND 2 = t1.OTHER "
+                        + "ELSE t0.FK = t1.OTHER END"), plan);
+                for (String own : List.of("srcRow", "tgtRow", "a", "b", "row")) {
+                    assertEquals(plan, plan(line, condition.replace("let k", "let " + own).replace("$k", "$" + own)),
+                            condition + " " + own);
+                }
+            }
+        }
     }
 
     @Test
@@ -124,7 +136,11 @@ class AssociationConditionTest {
 
     /** The plan of a query that crosses the association, whose condition reads columns. */
     private static String plan(String association) {
-        return String.valueOf(Compiler.query(Compiler.compileModel(model(COLUMN, association)),
+        return plan(COLUMN, association);
+    }
+
+    private static String plan(String name, String association) {
+        return String.valueOf(Compiler.query(Compiler.compileModel(model(name, association)),
                 "|m::P.all()->project(~[l: p|$p.firm.legal])->from(m::M, m::RT)").plan("m::RT").sql());
     }
 }

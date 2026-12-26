@@ -576,7 +576,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTe
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	13
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	389
 

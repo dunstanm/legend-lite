@@ -462,6 +462,21 @@ public final class SourceSubst {
         return subst(v, env, Map.of(), new Call(env, folder));
     }
 
+    /**
+     * {@code v}, its variables as they are written, with a binder renamed where it would hide from a variable it
+     * covers a name that variable stands for; {@link #substitute}'s rule, for variables that are read where they
+     * stand and never replaced. {@code stands}: by variable, the names what it stands for mentions.
+     */
+    static ValueSpecification apart(ValueSpecification v, Map<String, java.util.Set<String>> stands) {
+        java.util.Set<String> binders = binders(v);
+        if (stands.values().stream().allMatch(names -> java.util.Collections.disjoint(names, binders))) {
+            return v;
+        }
+        Map<String, ValueSpecification> entries = new LinkedHashMap<>();
+        stands.keySet().forEach(name -> entries.put(name, new Variable(name)));
+        return subst(v, entries, Map.of(), new Call(entries, stands));
+    }
+
     /** One {@link #substitute} call: the entries it started with and the
      * names their values mention free, read ONCE and only when the walk
      * first meets a binder (most substitutions pass no binder that any
@@ -469,12 +484,24 @@ public final class SourceSubst {
     private static final class Call {
         private final Map<String, ValueSpecification> entries;
         private final @com.legend.base.Nullable PostFold folder;
-        private final Map<String, java.util.Set<String>> free = new java.util.HashMap<>();
+        private final Map<String, java.util.Set<String>> free;
+        /** Whether each entry's variable stays, only standing for something ({@link SourceSubst#apart}). */
+        private final boolean stays;
         private java.util.@com.legend.base.Nullable Set<String> mentioned;
 
         Call(Map<String, ValueSpecification> entries, @com.legend.base.Nullable PostFold folder) {
             this.entries = entries;
             this.folder = folder;
+            this.free = new java.util.HashMap<>();
+            this.stays = false;
+        }
+
+        /** {@code stands}: by entry, the names its variable stands for. */
+        Call(Map<String, ValueSpecification> entries, Map<String, java.util.Set<String>> stands) {
+            this.entries = entries;
+            this.folder = null;
+            this.free = new java.util.HashMap<>(stands);
+            this.stays = true;
         }
 
         /** The free variables of one entry's value. */
@@ -510,15 +537,16 @@ public final class SourceSubst {
         ValueSpecification r = switch (v) {
             case Variable var -> {
                 String to = renames.get(var.name());
-                yield to != null ? var.renamed(to) : env.getOrDefault(var.name(), var);
+                yield to != null ? var.renamed(to) : call.stays ? var : env.getOrDefault(var.name(), var);
             }
             case AppliedFunction af -> af.withParameters(
                     af.parameters().stream()
                             .map(p -> subst(p, env, renames, call))
                             .toList());
-            // the owner class (older JSON's written detail) rides through; the position does not, as before
-            case AppliedProperty ap -> new AppliedProperty(
-                    subst(ap.receiver(), env, renames, call), ap.property(), null, ap.ownerClass());
+            // the owner class (older JSON's written detail) rides through; the position does not, as before, but
+            // where nothing is replaced
+            case AppliedProperty ap -> new AppliedProperty(subst(ap.receiver(), env, renames, call), ap.property(),
+                    call.stays ? ap.pos() : null, ap.ownerClass());
             case LambdaFunction lf -> {
                 Map<String, ValueSpecification> inner = new LinkedHashMap<>(env);
                 Map<String, String> renamed = new LinkedHashMap<>(renames);
