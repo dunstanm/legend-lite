@@ -147,16 +147,15 @@ final class JoinChainEmission {
         String prevTable = mainTable;
         boolean held = fromTable && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
-            if (i == chain.hops().size()) {
+            if (i == chain.joins().size()) {
                 if (chain.refusal() != null) {
                     throw chain.refusal();
                 }
                 return;     // no database to look in: the set has no main table, a gap the pipeline meets first
             }
-            ResolvedSet.Hop found = chain.hops().get(i);
-            JoinChainElement hop = found.written();
-            String hopDb = found.db();
-            DatabaseDefinition.JoinDefinition jd = found.join();
+            JoinChainElement hop = hops.get(i);
+            String hopDb = chain.db(i);
+            DatabaseDefinition.JoinDefinition jd = chain.joins().get(i);
             Pipeline building = i < written.size() ? pipeline : null;
             if (held) {
                 String reached = Objects.requireNonNull(prevTable, "a held chain has reached a table");
@@ -744,13 +743,13 @@ final class JoinChainEmission {
     /** {@link #slotFor(Pipeline, String, List)} of a chain that is resolved. */
     static String slotFor(Pipeline p, ResolvedSet.Chain chain) {
         String slot = null;
-        for (ResolvedSet.Hop hop : chain.hops()) {
-            slot = p.slotOfStep.get(new Pipeline.Step(slot, hop.join()));
+        for (DatabaseDefinition.JoinDefinition join : chain.joins()) {
+            slot = p.slotOfStep.get(new Pipeline.Step(slot, join));
             if (slot == null) {
                 break;
             }
         }
-        if (slot == null || chain.hops().size() < chain.written().size()) {
+        if (slot == null || chain.joins().size() < chain.written().size()) {
             throw new NotImplementedException("join chain " + chain.written().stream()
                     .map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"

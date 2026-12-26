@@ -32,18 +32,19 @@ import java.util.Set;
  */
 final class ResolvedSet implements Resolved {
 
-    /** One hop of a join chain: the join it names and the database the join is in. */
-    record Hop(JoinChainElement written, String db, DatabaseDefinition.JoinDefinition join) {
-    }
-
     /**
-     * A join chain, as {@code written} from the database {@code db}, null where it names none. {@code hops}: the
-     * chain's hops resolved, in order, each of them unless one could not be.
-     * {@code refusal} says why the next one is not (a join its database lacks); it is null where every hop is
-     * resolved, and where the chain has no database to look in (the set has no main table).
+     * A join chain as {@code written}, and the join each hop names: {@code joins}, in order, every hop's unless one
+     * could not be found. {@code db}: the database the join of a hop that names none is looked for in, null where
+     * there is none to look in. {@code refusal} says why the next hop's join is not found (its database lacks it);
+     * it is null where every one is, and where the chain has no database to look in (the set has no main table).
      */
-    record Chain(@Nullable String db, List<JoinChainElement> written, List<Hop> hops,
+    record Chain(@Nullable String db, List<JoinChainElement> written, List<DatabaseDefinition.JoinDefinition> joins,
             @Nullable ModelException refusal) {
+        /** The database hop {@code at}'s join is found in. */
+        String db(int at) {
+            String own = written.get(at).databaseName();
+            return own != null ? own : java.util.Objects.requireNonNull(db, "a join is found in a database");
+        }
     }
 
     /**
@@ -380,7 +381,7 @@ final class ResolvedSet implements Resolved {
                 new In(own, set.className(), false, inLines, relation, stored));
         Routed read = routes.routed(set.className());
         Gathered written = routes.apart;
-        return resolver.resolve(set, main, lines, own, inLines,
+        return resolver.resolve(set, main, lines, own, inLines.isEmpty() ? List.of() : inLines,
                 written == null ? read : written.routed(set.className()), read, written != null, relation,
                 routes.missing, stored);
     }
@@ -402,22 +403,25 @@ final class ResolvedSet implements Resolved {
      *  the set's main table's). {@code property}: the property the chain is a line of, for the refusal's words. */
     static Chain chain(List<JoinChainElement> hops, @Nullable String chainDb, @Nullable String property,
             @Nullable String mainDb, ModelBuilder model, @Nullable ResolvedMapping md) {
-        List<Hop> found = new ArrayList<>(hops.size());
-        for (JoinChainElement hop : hops) {
-            String db = hop.databaseName() != null ? hop.databaseName() : chainDb != null ? chainDb : mainDb;
-            if (db == null) {
-                return new Chain(chainDb, hops, found, null);    // a gap the pipeline meets first
+        String db = chainDb != null ? chainDb : mainDb;
+        DatabaseDefinition.JoinDefinition[] joins = new DatabaseDefinition.JoinDefinition[hops.size()];
+        for (int at = 0; at < joins.length; at++) {
+            JoinChainElement hop = hops.get(at);
+            String in = hop.databaseName() != null ? hop.databaseName() : db;
+            if (in == null) {   // a gap the pipeline meets first
+                return new Chain(null, hops, java.util.Arrays.asList(joins).subList(0, at), null);
             }
             // the view lift's chain (no mapping) names its store: the view's record refuses a join the view
             // itself navigates, so what is refused here is one inside a database filter's condition
-            Optional<DatabaseDefinition.JoinDefinition> join = model.findJoin(db, hop.joinName());
+            Optional<DatabaseDefinition.JoinDefinition> join = model.findJoin(in, hop.joinName());
             if (join.isEmpty()) {
-                return new Chain(chainDb, hops, found, MappingReferences.refused("Join '" + hop.joinName()
-                        + "' not found in db '" + db + "'; PM='" + property + "', " + ViewRelation.owner(md, db)));
+                return new Chain(db, hops, java.util.Arrays.asList(joins).subList(0, at),
+                        MappingReferences.refused("Join '" + hop.joinName() + "' not found in db '" + in + "'; PM='"
+                                + property + "', " + ViewRelation.owner(md, in)));
             }
-            found.add(new Hop(hop, db, join.get()));
+            joins[at] = join.get();
         }
-        return new Chain(chainDb, hops, found, null);
+        return new Chain(db, hops, joins.length == 1 ? List.of(joins[0]) : List.of(joins), null);
     }
 
     /**
@@ -428,14 +432,15 @@ final class ResolvedSet implements Resolved {
      */
     private static final class Gathered {
         private final String mapping;
-        private final Map<String, List<PropertyMapping.Join>> byProperty = new java.util.LinkedHashMap<>();
+        /** A property's one line is an immutable list, several a list that grows. */
+        private Map<String, List<PropertyMapping.Join>> byProperty = Map.of();
         /** The class a routed property is routed under: one for each, the first. */
-        private final Map<String, String> owners = new java.util.HashMap<>();
-        private final Map<String, String> targets = new java.util.HashMap<>();
+        private Map<String, String> owners = Map.of();
+        private Map<String, String> targets = Map.of();
         /** The lines that name no set, and the class each is a line of. */
-        private final List<PropertyMapping.Join> unnamed = new ArrayList<>();
-        private final List<String> unnamedUnder = new ArrayList<>();
-        private final Set<String> under = new HashSet<>();
+        private List<PropertyMapping.Join> unnamed = List.of();
+        private List<String> unnamedUnder = List.of();
+        private Set<String> under = Set.of();
         private @Nullable String gap;
         private @Nullable String refusal;
         /** The routes of every line the set writes, where a line of its is not read. */
@@ -455,12 +460,20 @@ final class ResolvedSet implements Resolved {
         void unread() {
             if (apart == null) {
                 Gathered copy = new Gathered(mapping);
-                byProperty.forEach((property, lines) -> copy.byProperty.put(property, new ArrayList<>(lines)));
-                copy.owners.putAll(owners);
-                copy.targets.putAll(targets);
-                copy.unnamed.addAll(unnamed);
-                copy.unnamedUnder.addAll(unnamedUnder);
-                copy.under.addAll(under);
+                if (!byProperty.isEmpty()) {
+                    copy.byProperty = new java.util.LinkedHashMap<>(byProperty);
+                    copy.byProperty.replaceAll((property, lines) -> lines.size() == 1 ? lines
+                            : new ArrayList<>(lines));
+                    copy.owners = new java.util.HashMap<>(owners);
+                    copy.targets = new java.util.HashMap<>(targets);
+                }
+                if (!unnamed.isEmpty()) {
+                    copy.unnamed = new ArrayList<>(unnamed);
+                    copy.unnamedUnder = new ArrayList<>(unnamedUnder);
+                }
+                if (!under.isEmpty()) {
+                    copy.under = new HashSet<>(under);
+                }
                 copy.gap = gap;
                 copy.refusal = refusal;
                 apart = copy;
@@ -475,8 +488,17 @@ final class ResolvedSet implements Resolved {
             if (!read || ended()) {
                 return;
             }
+            if (byProperty.isEmpty()) {
+                byProperty = new java.util.LinkedHashMap<>();
+                owners = new java.util.HashMap<>();
+                targets = new java.util.HashMap<>();
+            }
             String property = line.propertyName();
-            byProperty.computeIfAbsent(property, k -> new ArrayList<>(2)).add(line);
+            byProperty.merge(property, List.of(line), (lines, one) -> {
+                List<PropertyMapping.Join> all = lines.size() == 1 ? new ArrayList<>(lines) : lines;
+                all.addAll(one);
+                return all;
+            });
             String prior = owners.putIfAbsent(property, owner);
             if (prior == null) {
                 if (target != null) {
@@ -493,6 +515,10 @@ final class ResolvedSet implements Resolved {
                 apart.unnamed(line, owner);
             }
             if (!ended()) {
+                if (unnamed.isEmpty()) {
+                    unnamed = new ArrayList<>();
+                    unnamedUnder = new ArrayList<>();
+                }
                 unnamed.add(line);
                 unnamedUnder.add(owner);
             }
@@ -502,6 +528,9 @@ final class ResolvedSet implements Resolved {
         String under(String cls) {
             if (apart != null) {
                 apart.under(cls);
+            }
+            if (under.isEmpty()) {
+                under = new HashSet<>();
             }
             under.add(cls);
             return cls;
@@ -522,10 +551,13 @@ final class ResolvedSet implements Resolved {
             if (byProperty.isEmpty() && !ended()) {
                 return Routed.NONE;
             }
-            Map<String, List<PropertyMapping.Join>> without = new java.util.HashMap<>();
+            Map<String, List<PropertyMapping.Join>> without = Map.of();
             for (int i = 0; i < unnamed.size(); i++) {
                 PropertyMapping.Join line = unnamed.get(i);
                 if (unnamedUnder.get(i).equals(owners.get(line.propertyName()))) {
+                    if (without.isEmpty()) {
+                        without = new java.util.HashMap<>();
+                    }
                     without.computeIfAbsent(line.propertyName(), k -> new ArrayList<>(1)).add(line);
                 }
             }
@@ -669,7 +701,7 @@ final class ResolvedSet implements Resolved {
             }
             List<Chain> joins = new ArrayList<>();
             navigations(read != null ? read : filter.condition(), joins);
-            return new Condition(read, gap, joins);
+            return new Condition(read, gap, joins.isEmpty() ? List.of() : joins);
         }
 
         /** {@code table} of {@code db} as a column of it is found. */
