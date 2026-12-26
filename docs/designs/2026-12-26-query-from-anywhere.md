@@ -1,6 +1,7 @@
 # A query runs on Snowflake and Postgres from a page, from Python and from DataCube, with lite's server and without one (2026-12-26)
 
-**Signed off:** the user, 2026-12-26, in two answers.
+**Signed off:** the user, 2026-12-26, in two answers: "Okay for snowflake yes thru wasm, and do the fast version without
+the settings", and "Yes exactly". In full, and what each answered:
 
 - To Snowflake straight from the page, with both ways to sign in, and to 1.0 seconds a click instead of 2.4: "Okay for
   snowflake yes thru wasm, and do the fast version without the settings, but we have to be careful bc with datacube and
@@ -129,9 +130,10 @@ which every person has and nobody else can read. The load reads it there, and ta
 statement as it writes the others. **Limits:** 128 MB a file, the most one value may
 be, said before it is sent; a file that is not UTF-8 is refused by name, never changed; and Parquet, whose bytes are no
 text, goes by the link that lite's server gives, and is off where the page is given none. **Each sending has a folder
-of its own,** by a random name, so two tabs that send files of one name do not touch each other's. What no load takes
-away the page removes itself, after a refusal or where the person gives up. What a closed tab leaves, the person's next
-upload clears once it is a day old.
+of its own,** by a random name, inside one folder of lite's, so two tabs that send files of one name do not touch each
+other's. What no load takes away the page removes itself, after a refusal or where the person gives up. What a closed
+tab leaves, the person's next upload clears once it is a day old: from lite's folder alone, so what else the person
+keeps in their storage is never touched.
 
 **The page's first download does not grow.** The new code is fetched when a model on such a database is first read.
 
