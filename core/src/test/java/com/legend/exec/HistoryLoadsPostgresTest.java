@@ -47,9 +47,13 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                 + "; }; auth: Test;", null);
     }
 
-    /** {@inheritDoc} A role of their own, who signs in with a password. */
-    @Override
-    Db toAWriter(Project p) {
+    @Test
+    void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        aWriterLandsInTheTablesThatStand(this::toAWriter, "permission denied for schema adds");
+    }
+
+    /** A role of their own, who signs in with a password. */
+    private Db toAWriter(Project p) {
         server().execute("CREATE ROLE its_writer LOGIN PASSWORD 'theirs'");
         MAY.forEach((group, what) -> {
             String schema = group.isEmpty() ? "public" : group;
@@ -63,11 +67,6 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     @Override
     Map<String, String> environment() {
         return Map.of("ITS_USER", "its_writer", "ITS_PASSWORD", "theirs");
-    }
-
-    @Override
-    String mayNotMake() {
-        return "permission denied for schema adds";
     }
 
     private Fixture server() {

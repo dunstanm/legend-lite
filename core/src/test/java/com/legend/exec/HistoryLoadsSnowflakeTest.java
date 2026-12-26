@@ -85,10 +85,14 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
-    /** {@inheritDoc} The account's one role: what is made is a role's of the database's own from then on, until that one is
-     *  dropped ({@link #drop}). */
-    @Override
-    Db toAWriter(Project p) {
+    @Test
+    void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
+        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE TABLE");
+    }
+
+    /** The account's one role: what is made is a role's of the database's own from then on, until that one is dropped
+     *  ({@link #drop}). */
+    private Db toAWriter(Project p) {
         String own = String.valueOf(p.database.own());
         String owner = own + "_OWNER";
         String role = account().texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
@@ -105,11 +109,6 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         }
         account().execute("REVOKE DATABASE ROLE " + owner + " FROM ROLE " + role);
         return p.database;
-    }
-
-    @Override
-    String mayNotMake() {
-        return "CREATE TABLE";
     }
 
     /** The suite's session. */

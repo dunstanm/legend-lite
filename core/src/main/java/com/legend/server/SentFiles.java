@@ -96,22 +96,26 @@ final class SentFiles implements AutoCloseable {
                 }
             });
             // none is taken where one is not here
-            wanted.forEach((key, notHere) -> held(kept.get(key), notHere));
+            wanted.forEach((key, notHere) -> {
+                Kept its = kept.get(key);
+                if (its == null || its.until().isBefore(Instant.now())) {
+                    throw notHere;
+                }
+            });
             try {
-                wanted.forEach((key, notHere) -> taken.put(key.digest(), held(kept.remove(key), notHere)));
+                wanted.forEach((key, notHere) -> {
+                    Kept its = kept.remove(key);
+                    if (its == null) {
+                        throw notHere;
+                    }
+                    taken.put(key.digest(), its.file());
+                });
             } catch (LiteV1Api.MalformedRequest e) {
                 new Taken(taken).close();
                 throw e;
             }
         }
         return new Taken(taken);
-    }
-
-    private static Path held(@Nullable Kept its, LiteV1Api.MalformedRequest notHere) {
-        if (its == null || its.until().isBefore(Instant.now())) {
-            throw notHere;
-        }
-        return its.file();
     }
 
     /** What one run took: gone when it is closed. */
