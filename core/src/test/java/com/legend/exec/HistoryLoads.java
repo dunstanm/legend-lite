@@ -659,6 +659,9 @@ abstract class HistoryLoads {
      *  again must say the same, in whatever order; and a batch may say nothing. */
     @Test
     void aBatchKeepsWhatItSaysOfItself() throws Exception {
+        if (!answersQueries()) {
+            return;
+        }
         Db database = database();
         String lands = "Delta<" + HEADED + "> writeMode=AppendOnly batchAttributesType=t::Info";
         String classes = """
