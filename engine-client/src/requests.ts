@@ -9,8 +9,9 @@
 
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 
-/** A value a plan's statement binds, as the runner hands it to a database. */
-export type PlanValue = string | number | bigint | boolean | null;
+/** What a statement is handed: a text, which it reads as the type of its value, a truth, or none. Never a number: the page's
+ *  own DuckDB, which is handed each value through JSON, takes one as a double. */
+export type PlanValue = string | boolean | null;
 
 /**
  * A run's value for one of the plan's declared parameters (lite's API v1 spec §2's `params`): a string, a number, a

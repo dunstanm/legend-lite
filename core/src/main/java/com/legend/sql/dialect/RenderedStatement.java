@@ -103,9 +103,10 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
         }
 
         /** One of the values. */
-        public sealed interface Value permits Value.Parameter, Value.Keys {
-            /** A declared parameter's: one, or its whole list; {@code perKey} where only a region reads it. */
-            record Parameter(String name, boolean perKey) implements Value {
+        public sealed interface Value permits Value.Parameter, Value.Keys, Value.Payload {
+            /** A declared parameter's: one, or its whole list; {@code perKey} where only a region reads it; {@code typed} where
+             *  its type is handed over with it. */
+            record Parameter(String name, boolean perKey, boolean typed) implements Value {
                 public Parameter {
                     Objects.requireNonNull(name, "name");
                 }
@@ -113,6 +114,13 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
 
             /** The text in one {@code cell} of every key's row, in the keys' order, as one list. */
             record Keys(int cell) implements Value {
+            }
+
+            /** The query's own rows, a {@code data:} source's: the plan's value. */
+            record Payload(String json) implements Value {
+                public Payload {
+                    Objects.requireNonNull(json, "json");
+                }
             }
         }
     }

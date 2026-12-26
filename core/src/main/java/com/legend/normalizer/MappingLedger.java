@@ -88,13 +88,27 @@ final class MappingLedger {
      * navigable here. */
     private final Set<String> mappedInClosure;
 
-    MappingLedger(Set<String> mappedInClosure) {
+    MappingLedger(Set<String> mappedInClosure, Set<MappingReferences.AssociationLine> associationLines) {
         this.mappedInClosure = mappedInClosure;
+        this.associationLines = associationLines;
     }
 
     /** Whether {@code classFqn} has a set in this mapping's closure. */
     boolean isMapped(String classFqn) {
         return mappedInClosure.contains(classFqn);
+    }
+
+    /** The classes with a set in this mapping's closure. */
+    Set<String> mapped() {
+        return mappedInClosure;
+    }
+
+    private final Set<MappingReferences.AssociationLine> associationLines;
+
+    /** The closure's association lines through joins, which the expansion's view injects into their source
+     *  sets. */
+    Set<MappingReferences.AssociationLine> associationLines() {
+        return associationLines;
     }
 
     /** The mapped classes of {@code md}'s pre-passed closure. */

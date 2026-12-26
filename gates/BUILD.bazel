@@ -963,8 +963,9 @@ test_suite(
         "//datacube:market_measure",
         # the DataCube model design's measurement (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11, 2026-10-10): manual
         "//datacube:model_scale_measure",
-        # DataCube on a Snowflake account with no server: its credentials and its cost
+        # DataCube on a Snowflake account with no server, and through lite's: its credentials and its cost
         "//datacube:snowflake_live_test",
+        "//datacube:snowflake_server_live_test",
         # the timeseries SQL's measurement (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md, the SQL's size, 2026-10-30):
         # manual, its numbers printed
         "//datacube:timeseries_sql_measure",
@@ -972,8 +973,9 @@ test_suite(
         # in the test's outputs
         "//datacube:tour_test",
         "//datacube:ts_examples_measure",
-        # a deployment's commands sent to a Snowflake account from a page: its credentials and its cost
+        # a deployment's commands sent to a Snowflake account from a page, and through lite's server: its credentials and its cost
         "//engine-client:snowflake_live_test",
+        "//engine-client:snowflake_server_live_test",
         # the PCT suites and channel B on the cloud databases (2026-10-11, docs/CLOUD_BACKENDS_PCT_2026_10_11.md): an
         # account's credentials (its §4, never in the repository; CI's nightly and a PR's run-cloud label read them
         # since 2026-12-08 and 2026-12-09) and its cost
@@ -1329,8 +1331,8 @@ test_suite(
     ],
 )
 
-# Snowflake's history loads, its data products' access points deployed as views there, the same commands sent from a page
-# and from Python, and DataCube's grids, their cases at once
+# Snowflake's history loads, its data products' access points deployed as views there, the same commands sent from a page,
+# from Python and through lite's server, and DataCube's grids, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1340,7 +1342,9 @@ test_suite(
         "//core:history_milestoned_loads_snowflake_test",
         "//core:snowflake_exchange_live_test",
         "//datacube:snowflake_live_test",
+        "//datacube:snowflake_server_live_test",
         "//engine-client:snowflake_live_test",
+        "//engine-client:snowflake_server_live_test",
         "//python:deployment_snowflake_live_test",
     ],
 )

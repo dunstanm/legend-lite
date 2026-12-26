@@ -198,6 +198,8 @@ export interface EngineService {
  *  page a token of the person's for a database it reaches by itself, where it says. */
 export interface Roads {
   readonly legendLite: string;
+  /** Whether a link to the page named it (page-config.ts `linked`). */
+  readonly linked?: boolean | undefined;
   readonly warehouse: string;
   readonly by: Readonly<Record<string, string>>;
   readonly signIn: Readonly<Record<string, string>>;

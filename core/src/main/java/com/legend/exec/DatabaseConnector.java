@@ -148,12 +148,20 @@ public interface DatabaseConnector {
     }
 
     /** The unit a result column holds a timestamp in, where the driver names the column's type {@code typeName}
-     *  (upper case): the column's own unit as this database answers it (the serving path's D20, ruled 2026-12-15),
-     *  which the batch's column is held in. A connector that names one says too that its driver reads that type as
-     *  a {@code java.time.LocalDateTime} exactly, from the first row ({@code JdbcDecode.Reader}). Null where this
-     *  connector names none: the column's cells are then its carriers. */
+     *  (upper case; empty where it is not asked, {@link #namesResultTypes}): the column's own unit as this database
+     *  answers it (the serving path's D20, ruled 2026-12-15), which the batch's column is held in. A connector that names
+     *  one says too that its driver reads that type exactly, from the first row, as a {@code java.time.LocalDateTime} or,
+     *  where it re-reads none ({@link #decoding}), as a {@code Timestamp} ({@code JdbcDecode.Reader}). Null where this
+     *  connector names none: the column's cells are then its carriers, which an answer in Arrow counts in nanoseconds, of
+     *  the years 1678 to 2261 alone. */
     default com.legend.result.Batch.@com.legend.base.Nullable Unit timestampUnit(String typeName) {
         return null;
+    }
+
+    /** The months of which this database's driver gives some day for another: a cell of one is refused by name ({@code
+     *  JdbcDecode.Reader}). None, by default. */
+    default java.util.List<java.time.YearMonth> monthsMisread() {
+        return java.util.List.of();
     }
 
     /** {@link #decoding}'s six facts, the reader's five in the order it reads them, then the binder's (the
@@ -168,7 +176,8 @@ public interface DatabaseConnector {
      *  reports as {@code BIGINT}, and what a timestamp's unit is named by ({@link #timestampUnit}). No where the
      *  driver answers a name by a statement of its own to the database, which is not the plan's (the execution
      *  tenet: exec sends only the plan's statements): the connector then says that every column its driver reports
-     *  {@code BIGINT} holds a signed 64-bit integer, and it names no timestamp unit. Yes, by default. */
+     *  {@code BIGINT} holds a signed 64-bit integer, and names one unit for all its timestamps or none. Yes, by
+     *  default. */
     default boolean namesResultTypes() {
         return true;
     }
@@ -241,6 +250,25 @@ public interface DatabaseConnector {
      *  thread, but for their name; in place of {@link #serverAccess}'s. Null, by default: none opens so. */
     default java.util.@com.legend.base.Nullable Properties callerAccess() {
         return null;
+    }
+
+    /** The kinds of token a person signs in to this database with, as its driver names them. Where it names any, a session a
+     *  request opens is the asking person's, by a token of theirs, whatever the connection's {@code auth} says. None, by
+     *  default. */
+    default java.util.List<String> tokenKinds() {
+        return java.util.List.of();
+    }
+
+    /** The driver's properties a session is opened with as the person whose {@code token} it is, beside {@link
+     *  #serverAccess}'s: of a database that names {@link #tokenKinds}. */
+    default java.util.Properties tokenAccess(com.legend.caller.DatabaseToken token) {
+        throw new IllegalStateException(type() + " is signed in to with no token");
+    }
+
+    /** Whether an open with {@link #tokenAccess} that failed with the driver's {@code errorCode} is this database's refusal of
+     *  who asks. */
+    default boolean refusesWhoAsks(int errorCode) {
+        return false;
     }
 
     /** The name the server database {@code def} declares has at a company's login server ({@code postgres/its-host}),

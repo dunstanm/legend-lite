@@ -224,6 +224,27 @@ class DuckRoundTripTest {
         }
     }
 
+    /** A decimal's type has a digit before the point, without which DuckDB writes 0.10 as .10. */
+    @Test
+    void aDecimalIsBoundWithTheTypeOfItsDigits() throws Exception {
+        String least = "0." + "0".repeat(37) + "1";
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();
+                DuckStatement s = c.prepare("SELECT typeof($1), CAST($1 AS VARCHAR)")) {
+            Map<String, List<Object>> of = Map.of("0.10", List.of("DECIMAL(3,2)", "0.10"), "-0.05", List.of("DECIMAL(3,2)", "-0.05"),
+                    "0.00", List.of("DECIMAL(3,2)", "0.00"), "12.50", List.of("DECIMAL(4,2)", "12.50"), "-7", List.of("DECIMAL(1,0)", "-7"),
+                    "1E+3", List.of("DECIMAL(4,0)", "1000"), least, List.of("DECIMAL(38,38)", least.substring(1)));
+            for (Map.Entry<String, List<Object>> one : of.entrySet()) {
+                s.bindDecimal(1, new BigDecimal(one.getKey()));
+                try (DuckResult r = s.execute()) {
+                    assertEquals(List.of(one.getValue()), rows(r));
+                }
+            }
+            String more = "1" + "0".repeat(38);
+            assertEquals("the decimal " + more + " has 39 digits; DuckDB's DECIMAL holds 38",
+                    assertThrows(DuckException.class, () -> s.bindDecimal(1, new BigDecimal(more))).getMessage());
+        }
+    }
+
     @Test
     void aStreamedAnswerIsReadChunkByChunkAndHoldsItsConnection() throws Exception {
         try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();

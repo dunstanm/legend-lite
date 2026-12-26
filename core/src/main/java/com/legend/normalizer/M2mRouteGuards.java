@@ -18,28 +18,10 @@ import java.util.List;
  */
 final class M2mRouteGuards {
 
-    /** The M2M binding's STORAGE key: the declared property name, or —
-     * for the SYNTHETIC milestoned sweep spelling ({@code
-     * <base>AllVersions} on a temporal-class end, which real pure
-     * GENERATES) — the BASE property (queries and fetch trees address
-     * the declared name; the VALUE keeps its all-versions read). An
-     * undeclared key throws (normalize-phase contract).  */
-    static String m2mBindingKey(ClassMapping.Pure.PropertyBinding pb,
-            @com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md,
-            java.util.function.Predicate<String> declared) {
-        String key = declaredKey(pb, tgt, declared);
-        if (key == null) {
-            // the record refuses it first (MappingReferences)
-            throw MappingReferences.missedByRecord(java.util.Objects.requireNonNull(
-                    undeclaredBinding(pb, tgt, md, declared)));
-        }
-        return key;
-    }
-
-    /** The binding's storage key ({@link #m2mBindingKey}), null when the class declares neither the property nor
-     *  its milestoned base. */
-    private static @com.legend.base.Nullable String declaredKey(ClassMapping.Pure.PropertyBinding pb,
+    /** The binding's storage key: the declared property's name, or for the synthetic milestoned sweep spelling
+     *  ({@code <base>AllVersions} on a temporal class's end, which Pure generates) the base property's, which
+     *  queries and fetch trees address. Null when the class declares neither. */
+    static @com.legend.base.Nullable String declaredKey(ClassMapping.Pure.PropertyBinding pb,
             @com.legend.base.Nullable ClassDefinition tgt, java.util.function.Predicate<String> declared) {
         if (tgt == null || declared.test(pb.propertyName())) {
             return pb.propertyName();
@@ -54,8 +36,7 @@ final class M2mRouteGuards {
         return null;
     }
 
-    /** Why an M2M binding names no property of its class, null when it names one: ONE answer, read by the record
-     *  (MappingReferences refuses the model with it) and by {@link #m2mBindingKey}. */
+    /** Why an M2M binding names no property of its class, null when it names one. */
     static @com.legend.base.Nullable String undeclaredBinding(ClassMapping.Pure.PropertyBinding pb,
             @com.legend.base.Nullable ClassDefinition tgt, ResolvedMapping md,
             java.util.function.Predicate<String> declared) {
