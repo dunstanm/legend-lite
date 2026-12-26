@@ -39,6 +39,10 @@ import java.util.List;
  */
 public final class IngestPlanner {
 
+    /** Why no live table keeps a dataset whose rows say the dates they hold for. */
+    static final String NO_PERIODS = "keeps business dates, a row for each period of a key, and a live table keeps one row"
+            + " a key and no history: deploy it on a history target alone";
+
     private IngestPlanner() {
     }
 
@@ -93,6 +97,10 @@ public final class IngestPlanner {
                 .orElseThrow(() -> new IllegalStateException("the ingest " + ingest.qualifiedName() + " owns the table "
                         + table.table() + " and has no dataset of its name"));
         String mode = ingest.writeModeOf(dataset);
+        if (ingest.keepsBusinessDates(dataset)) {
+            throw new IllegalArgumentException("the ingest " + ingest.qualifiedName() + "'s dataset " + dataset.name()
+                    + " " + NO_PERIODS);
+        }
         boolean milestoned = "batch_milestoned".equals(mode);
         if (milestoned) {
             def = latestAlone(def);

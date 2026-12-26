@@ -157,6 +157,11 @@ public enum ErrorKind implements ErrorCode {
             + " digits than a double keeps")),
     /** [the file, the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(2, "the file '%1$s': two of its rows have the same %2$s")),
+    /** [the file, the key's columns]: lite's own. */
+    FILE_PERIOD_BACKWARDS(Form.of(2, "the file '%1$s': a row of some %2$s ends on the day it starts or before it")),
+    /** [the file, the key's columns]: lite's own. */
+    FILE_PERIODS_OVERLAP(Form.of(2, "the file '%1$s': two rows of one %2$s would hold on the same day, among its own or beside"
+            + " those kept: send the one that ends sooner with its new end")),
     /** [the address]: lite's own. */
     FILE_NOT_THERE(Form.of(1, "there is no file at '%1$s'")),
     /** [the address]: lite's own. */
@@ -167,6 +172,10 @@ public enum ErrorKind implements ErrorCode {
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
             + " own (datasetGroup=...)"),
             Form.of(2, "the table %1$s holds rows that no batch in %2$s brought")),
+    /** [the table]: lite's own. */
+    PERIODS_LANDED_OTHERWISE(Form.of(1, "the periods %1$s keeps were landed while its model said their dates another way (its"
+            + " read mode, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a"
+            + " dataset of another name")),
     /** [the request's id]: lite's own. */
     REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
             + " its own")),

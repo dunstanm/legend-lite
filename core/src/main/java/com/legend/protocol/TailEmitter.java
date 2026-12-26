@@ -378,11 +378,7 @@ final class TailEmitter {
         ProtocolEmitter.stereotypes(b, g.stereotypes());
         b.append(",\"taggedValues\":");
         ProtocolEmitter.taggedValues(b, g.taggedValues());
-        if (g.writeMode() != null) {
-            b.append(",\"writeMode\":{\"_type\":");
-            ProtocolEmitter.str(b, g.writeMode());
-            b.append('}');
-        }
+        writeMode(b, g.writeMode(), g.businessTime());
         b.append('}');
     }
 
@@ -563,8 +559,50 @@ final class TailEmitter {
         b.append(']');
     }
 
+    private static void writeMode(StringBuilder b, @com.legend.base.Nullable String mode,
+            Protocol.@com.legend.base.Nullable PIngestBusinessTime time) {
+        if (mode == null) {
+            return;
+        }
+        b.append(",\"writeMode\":{\"_type\":");
+        ProtocolEmitter.str(b, mode);
+        if (time != null && time.field() != null) {
+            b.append(",\"businessTemporalField\":");
+            ProtocolEmitter.str(b, time.field());
+        }
+        if (time != null && time.coalesceTimelineMode() != null) {
+            b.append(",\"coalesceTimelineMode\":");
+            ProtocolEmitter.str(b, time.coalesceTimelineMode());
+        }
+        Protocol.PIngestPassThrough both = time == null ? null : time.passThrough();
+        if (both != null) {
+            b.append(",\"temporalPassThrough\":{\"disableBusinessTimelineValidation\":").append(
+                    both.disableBusinessTimelineValidation());
+            if (both.infinityDate() != null) {
+                b.append(",\"infinityDate\":");
+                ProtocolEmitter.valueSpec(b, both.infinityDate());
+            }
+            b.append(",\"lakeFrom\":");
+            ProtocolEmitter.str(b, both.lakeFrom());
+            b.append(",\"lakeThru\":");
+            ProtocolEmitter.str(b, both.lakeThru());
+            if (both.lakeThruInfinityCutoff() != null) {
+                b.append(",\"lakeThruInfinityCutoff\":");
+                ProtocolEmitter.str(b, both.lakeThruInfinityCutoff());
+            }
+            b.append('}');
+        }
+        b.append('}');
+    }
+
     private static void ingestDataset(StringBuilder b, Protocol.PIngestDataset d) {
-        b.append("{\"ingestPartitionColumns\":");
+        b.append('{');
+        if (d.businessTime() != null && d.businessTime().field() != null) {
+            b.append("\"businessTemporalField\":");
+            ProtocolEmitter.str(b, d.businessTime().field());
+            b.append(',');
+        }
+        b.append("\"ingestPartitionColumns\":");
         columnReads(b, d.ingestPartitionColumns());
         b.append(",\"name\":");
         ProtocolEmitter.str(b, d.name());
@@ -631,11 +669,9 @@ final class TailEmitter {
         columnReads(b, d.storageLayoutClusterColumns());
         b.append(",\"storageLayoutPartitionColumns\":");
         columnReads(b, d.storageLayoutPartitionColumns());
-        if (d.writeMode() != null) {
-            b.append(",\"writeMode\":{\"_type\":");
-            ProtocolEmitter.str(b, d.writeMode());
-            b.append('}');
-        }
+        Protocol.PIngestBusinessTime time = d.businessTime();
+        writeMode(b, d.writeMode(), time == null ? null : new Protocol.PIngestBusinessTime(null, time.passThrough(),
+                time.coalesceTimelineMode()));
         b.append('}');
     }
 
