@@ -50,6 +50,10 @@ IMPORTS = {
     "_host.py": {"PlannedSql"},
     # 2026-11-15 (C5-P): the plan's records, moved out of compiler.py (Plan's statement typed)
     "_plans.py": {"PlannedSql"},
+    # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, its last piece: a query's values): the text of a pivot's
+    # body written for its keys, the one that a runner writes (the charter's A3(a)); typed where it is sent (_runs.py); and
+    # what a Number that is not there is handed over as
+    "_params.py": {"NoNumber", "keyed_text"},
     # 2026-11-15 (C5-P): the run side -- a read of the database (frames.py's until then) and the hosts' runners
     # (projects.py's until then), each sending through the one send
     "_reads.py": {"Database", "PlannedSql", "Result", "send"},
@@ -175,8 +179,10 @@ MINT_REFERENCES = {
     # (run_command), typed as read; 19 -> 18 (its ninth step): a transaction's bounds read in one place, and a file's COPY
     # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): compiler.py 10 -> 11, what a session of a query's
     # plan runs first (Plan.on), typed as read beside the plan's statement
-    "compiler.py": 11,
-    "_runs.py": 18,
+    # 2026-12-26 (the same page, its last piece: a query's values): compiler.py 11 -> 10, Plan.on gone; _runs.py 18 -> 20,
+    # what such a session runs first and each of the query's statements, typed where a query is run (run_rows)
+    "compiler.py": 10,
+    "_runs.py": 20,
     "edge/_pure_v1.py": 2,
 }
 
@@ -189,9 +195,6 @@ REFERENCES = {
     ("engine.py", "sql", "plan"),
     # 2026-11-15 (C5-P): a plan's statement read for its run, frames.py's until then (Frames.run, Reading.run)
     ("_reads.py", "sql", "plan"),
-    # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 1): the same, for a query on its runtime's own
-    # database (run_rows)
-    ("_runs.py", "sql", "plan"),
     ("page.py", "query", "self"),
     ("page.py", "sql", "self"),
     ("page.py", "sql", "compiler.read_planned(said['plan'])"),
@@ -240,8 +243,11 @@ ATTACHES = {
 # 2026-12-20 (DuckDB 2.0.1, PR #405; docs/designs/2026-12-20-duckdb-2.md): every failing statement aborts DuckDB 2's
 # transaction, so a read tells no failure apart (it ends at its first): the six names above are named nowhere since, and
 # leave the list.
+# 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values; PR #690's review): LongValue, which says that
+# a value handed over is a whole number of 64 bits -- a value's type, and never a send.
 DUCKDB_NAMES = {
     "Error",
+    "LongValue",
     "TransactionException",
     "DuckDBPyConnection",
     "__version__",

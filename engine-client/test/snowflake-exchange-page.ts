@@ -2,7 +2,7 @@
 // Snowflake, planned by lite's server and sent by the page's own door (src/doors/snowflake.ts), signed in with the token the
 // company's service gives for the Kerberos ticket the browser sends it by itself.
 
-import { commandOnSnowflake, type SnowflakeToken } from '../src/doors/snowflake.ts';
+import { runsOnSnowflake, type SnowflakeToken } from '../src/doors/snowflake.ts';
 import { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 
 /** Where a page finds each: lite's server, the token service, and what stands in for Snowflake, where it does. */
@@ -39,10 +39,10 @@ async function land(at: Addresses, specification: string, schema: string): Promi
     return await answer.json() as SnowflakeToken;
   };
   const { standIn } = at;
-  const { columns, rows } = await commandOnSnowflake({
+  const { columns, rows } = await runsOnSnowflake({
     signIn: () => token ??= signIn(),
     ...(standIn === undefined ? {} : { fetch: (input, init) => fetch(String(input).replace(/^https:\/\/[^/]+/, standIn), init) }),
-  }, planner, model(specification, schema), 'feed::Deployed',
+  }, planner).deploymentRun(model(specification, schema), 'feed::Deployed',
   { load: { ingest: 'feed::Trades', request: 'eod', files: [{ dataset: 'TRADE', address: '@LANDING/trades.csv' }] } });
   return { columns: columns.map((c) => c.name), rows };
 }

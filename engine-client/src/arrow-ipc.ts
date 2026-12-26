@@ -36,11 +36,12 @@ export function arrowIpcAnswer(stream: Uint8Array): {
 /** Lite's `query/run` answer as Arrow IPC (lite's API v1 spec §4): the answer's shape (the stream's `legend.shape`), each
  *  column's name and Pure type (the plan's facts its field carries, `legend.type`), and its table. A stream without them
  *  is not lite's typed answer, refused by name. */
-export function arrowIpcTyped(stream: Uint8Array): {
+export function arrowIpcTyped(body: Uint8Array): {
   readonly shape: string; readonly columns: readonly { readonly name: string; readonly type: string }[];
   readonly table: ArrowishTable;
 } {
-  const { table, metadata, fields } = arrowIpcAnswer(stream);
+  // without the status after it, which the reader of a stream with no rows would take for a part of the stream
+  const { table, metadata, fields } = arrowIpcAnswer(body.subarray(0, statusAt(body)));
   const shape = metadata.get('legend.shape');
   if (shape === undefined) throw new Error("an Arrow answer with no legend.shape: not lite's query/run answer");
   const columns = fields.map((f) => {
@@ -54,15 +55,21 @@ export function arrowIpcTyped(stream: Uint8Array): {
 /** Arrow's end-of-stream marker: the continuation marker and a length of 0. */
 const END_MARKER = [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0] as const;
 
-/** The status `body` ends with after its last Arrow end marker -- one JSON object in UTF-8, which holds no ff byte, so
- *  the last marker is the stream's own where a status follows it -- or undefined where none does (an answer cut short,
- *  whose last bytes are its rows'). A status in another shape is refused by name. */
-export function arrowIpcEnd(body: Uint8Array): AnswerEnd | undefined {
+/** Where the status begins that `body` ends with after its last Arrow end marker -- one JSON object in UTF-8, which holds no
+ *  ff byte, so the last marker is the stream's own where a status follows it -- or undefined where none does (an answer cut
+ *  short, whose last bytes are its rows'). */
+function statusAt(body: Uint8Array): number | undefined {
   let at = body.length - END_MARKER.length;
   while (at >= 0 && !END_MARKER.every((b, i) => body[at + i] === b)) at--;
-  const after = at < 0 ? undefined : body.subarray(at + END_MARKER.length);
   // a status is an object; any other bytes after the last marker are a stream's, cut short
-  if (after === undefined || after[0] !== 0x7b) return undefined;
+  return at >= 0 && body[at + END_MARKER.length] === 0x7b ? at + END_MARKER.length : undefined;
+}
+
+/** The status `body` ends with (statusAt); undefined where it ends with none. One in another shape is refused by name. */
+export function arrowIpcEnd(body: Uint8Array): AnswerEnd | undefined {
+  const at = statusAt(body);
+  if (at === undefined) return undefined;
+  const after = body.subarray(at);
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(after));

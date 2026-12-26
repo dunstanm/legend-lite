@@ -348,6 +348,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                                     field(sb, statement);
                                 }
                             }
+                            case LoadStep.Delivery.AsText t -> field(field(sb.append("text"), t.statement()), t.away());
                         }
                     }
                     case LoadStep.Located l -> format(field(field(sb.append('L'), l.address()), l.digest() == null ? ""
@@ -761,12 +762,14 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * request gives beside it, by name; else null. A host whose every request is a session of its own sends such a
      * statement by itself, where it is its plan's only one ({@code sql.dialect.SqlDialect.renderAlone}); one that keeps a
      * session has set it up already, and passes this by.
+     * {@code named}: the same statement with each value it takes named once ({@link Named}), for a host that hands them
+     * over so; null where it takes none, and where every host hands over one for each {@code ?}, as Java does everywhere.
      */
     public record Sql(String statement, List<Slot> slots, Target target,
             com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
             @com.legend.base.Nullable String stamp, java.util.Map<String, String> content,
             List<Site> sites, @com.legend.base.Nullable Request request,
-            java.util.@com.legend.base.Nullable Map<String, String> alone) {
+            java.util.@com.legend.base.Nullable Map<String, String> alone, @com.legend.base.Nullable Named named) {
         public Sql {
             sites = Site.numbered(sites);
             Objects.requireNonNull(statement, "statement");
@@ -787,17 +790,17 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
             Region.check(statement.length(), slots, regions, s -> s.binding() instanceof Binding.Key);
             content = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(content));
-            java.util.Set<String> named = new java.util.TreeSet<>();
+            java.util.Set<String> digests = new java.util.TreeSet<>();
             for (Slot slot : slots) {
                 if (slot.binding() instanceof Binding.Payload payload) {
-                    named.add(payload.digest());
+                    digests.add(payload.digest());
                     if (!content.containsKey(payload.digest())) {
                         throw new IllegalArgumentException("a statement binds the payload " + payload.digest()
                                 + ", which its content lacks");
                     }
                 }
             }
-            if (!named.equals(content.keySet())) {
+            if (!digests.equals(content.keySet())) {
                 throw new IllegalArgumentException("a statement's content holds a payload no slot binds");
             }
             if (alone != null) {
@@ -806,6 +809,9 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     throw new IllegalArgumentException("a statement that goes alone is its text and the settings beside it:"
                             + " it binds no parameter, holds no region and mints no stamp");
                 }
+            }
+            if (named != null && slots.isEmpty()) {
+                throw new IllegalArgumentException("a statement that takes no value names none");
             }
         }
 
@@ -847,7 +853,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
                 @com.legend.base.Nullable String stamp, java.util.Map<String, String> content, List<Site> sites,
                 @com.legend.base.Nullable Request request) {
-            this(statement, slots, target, tree, regions, stamp, content, sites, request, null);
+            this(statement, slots, target, tree, regions, stamp, content, sites, request, null, null);
         }
 
         /** A statement whose render wrote no raise (a setup's, a session's, a probe's). */
@@ -859,7 +865,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This statement, sending the raise sites {@code planned} (its render's, planned). */
         public Sql raising(List<Site> planned) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request, alone);
+            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request, alone, named);
         }
 
         /** A statement binding no payload. */
@@ -889,12 +895,17 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new com.legend.error.NotImplementedException("an execution's stamp on " + target.database().type()
                         + ": its statement is sent as its request, which binds no stamp");
             }
-            return new Sql(statement, slots, target, tree, regions, name, content, sites, request, null);
+            return new Sql(statement, slots, target, tree, regions, name, content, sites, request, null, null);
+        }
+
+        /** This statement as a host takes it: on {@code target}, and {@code by} the names of its values where it has them. */
+        public Sql handed(Target target, @com.legend.base.Nullable Named by) {
+            return new Sql(statement, slots, target, tree, regions, stamp, content, sites, request, alone, by);
         }
 
         /** This statement minting no stamp. */
         public Sql unstamped() {
-            return new Sql(statement, slots, target, tree, regions, null, content, sites, request, alone);
+            return new Sql(statement, slots, target, tree, regions, null, content, sites, request, alone, named);
         }
 
         /** A statement of no slot and no tree, final for {@code target}: a schema probe's, a setup's, a session
@@ -1129,6 +1140,44 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
         }
     }
 
+    /**
+     * A STATEMENT WITH EACH VALUE NAMED ONCE, for a host whose driver, or whose request, takes a value so: psycopg, which
+     * numbers them, and a request of Snowflake's SQL API, which takes values beside one statement alone (docs/designs/
+     * 2026-12-26-query-from-anywhere.md). It says of its text what {@link Sql} says of the statement's own, whose sites are
+     * its too. Its regions take no value: every key's text is one, a list, of which each copy reads its own.
+     *
+     * @param values in the order the driver numbers them, or the request hands them over: last those that only a region reads,
+     *               the keys' among them, which nothing reads where there is no key
+     */
+    public record Named(String statement, List<Value> values, List<Region> regions) {
+        public Named {
+            Objects.requireNonNull(statement, "statement");
+            values = List.copyOf(values);
+            regions = List.copyOf(regions);
+            Region.check(statement.length(), List.of(), regions, s -> false);
+        }
+
+        /** One of the values. */
+        public sealed interface Value permits Value.Parameter, Value.Keys {
+            /** A declared parameter's, as the caller gave it: one, or its whole list; {@code perKey} where only a region
+             *  reads it. */
+            record Parameter(String name, boolean perKey) implements Value {
+                public Parameter {
+                    Objects.requireNonNull(name, "name");
+                }
+            }
+
+            /** The text in one {@code cell} of every key's row, in the keys' order: a list, as its database takes one. */
+            record Keys(int cell) implements Value {
+                public Keys {
+                    if (cell < 0) {
+                        throw new IllegalArgumentException("the keys' cell " + cell);
+                    }
+                }
+            }
+        }
+    }
+
     /** A bind placeholder: the declared parameter it takes its value from, and how its value is bound (decided when
      *  the plan was made, for the target's database: the runner only follows it). */
     public record Slot(String parameter, Binding binding) {
@@ -1259,6 +1308,12 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     throw new IllegalArgumentException("a target names a load twice: " + load.identity());
                 }
             }
+        }
+
+        /** This target, its session told {@code besides} after what it runs already. */
+        public Target telling(List<String> besides) {
+            return besides.isEmpty() ? this : new Target(database, java.util.stream.Stream.concat(session.stream(), besides.stream()).toList(),
+                    loads, raiseReadBack, settings, transaction);
         }
 
         /** This target with no load: where its loads load. */
@@ -1508,7 +1563,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** How a file's verified bytes reach its database: chosen at planning for the target's database, as every
          *  spelling is; no delivery edits a statement at run (the copy's path is bound). */
-        sealed interface Delivery permits Delivery.Reads, Delivery.Copies {
+        sealed interface Delivery permits Delivery.Reads, Delivery.Copies, Delivery.AsText {
 
             /** What its statements raise. */
             List<Site> sites();
@@ -1564,6 +1619,23 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */
                 public PlannedSql planned() {
                     return PlannedSql.fromPlan(statement);
+                }
+            }
+
+            /** THE FILE'S TEXT AS THE ONE VALUE OF {@code statement} (docs/designs/2026-12-26-query-from-anywhere.md), for a
+             *  runner whose way to its database takes no file (a page's, over HTTPS): the database writes it, byte for
+             *  byte, where the plan's statements after it read it. {@code away}: what takes it from there. The plan's own
+             *  last statement does so as it ends, and may never have run: a runner whose load did not land sends it. A
+             *  file that is not UTF-8 is refused by its runner. */
+            record AsText(String statement, String away) implements Delivery {
+                public AsText {
+                    Objects.requireNonNull(statement, "statement");
+                    Objects.requireNonNull(away, "away");
+                }
+
+                @Override
+                public List<Site> sites() {
+                    return List.of();
                 }
             }
         }

@@ -1207,6 +1207,9 @@ final class ArchitectureTest {
             // deployment/plan, which plans a command and runs none; its reader makes each command, as the command line's
             "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values): query/plan answers a plan as a
+            // host with no driver of Java's takes it, each value named once; no plan that Java runs has that
+            "planner.HostPlans#of(com.legend.executionplan.ExecutionPlan)", "com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
             // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 4): and what its batch says of
@@ -1221,6 +1224,10 @@ final class ArchitectureTest {
             // 2026-12-26, step 8 of the same page: and whether its caller sent it there for this load alone
             "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String, boolean)",
             "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): or one that a page sends as a statement's
+            // text, by the reader of deployment/plan's request alone
+            "planner.DeploymentCommand$DatasetFile$AsText#<init>(com.legend.executionplan.DataRef, java.lang.String)",
+            "com.legend.server.CommandRequest",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             // 2026-12-25: and by the reader of deployment/plan's request, as a load
             "planner.DeploymentCommand$Deploy#<init>()",
@@ -1259,6 +1266,8 @@ final class ArchitectureTest {
             // by what keeps those people sent to the server, so that a load is run with its caller's own
             "planner.DeploymentCommand$Load#files()", "com.legend.server.SentFiles",
             "planner.DeploymentCommand$DatasetFile$Handed#ref()", "com.legend.server.SentFiles",
+            // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): one sent as a text is refused there by name
+            "planner.DeploymentCommand$DatasetFile$AsText#ref()", "com.legend.server.SentFiles",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
@@ -3554,6 +3563,10 @@ final class ArchitectureTest {
             "com.legend.testdatagen.TestDataPlanner",
             // a plan's own literal, read back from the plan's JSON
             "com.legend.executionplan.MirJson",
+            // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, step 2): the midnight a day begins at, the day
+            // a StrictDate the batch's attributes were checked for or one java.time.LocalDate wrote, and lite's own constant
+            // for no end
+            "com.legend.planner.Timeline",
             // a literal's own text, re-spelled to the millisecond
             "com.legend.sql.dialect.MongoDb");
 

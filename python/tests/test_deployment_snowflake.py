@@ -23,8 +23,10 @@ class Cursor:
     def __init__(self, on):
         self.on = on
 
-    def execute(self, sql):
+    def execute(self, sql, values=None):
         self.on.sent.append(sql)
+        if values is not None:
+            self.on.values.append(values)
         refusal = self.on.refuses(sql)
         if refusal is not None:
             raise ProgrammingError(refusal, errno=100038, sqlstate="22018", sfqid="q1", request_id="r1")
@@ -43,7 +45,7 @@ class StandIn(SnowflakeConnection):
     """A connection that keeps what it is sent, and refuses the statements that ``refuses`` has words for."""
 
     def __init__(self, answer=LANDED, refuses=lambda sql: None, cursor=Cursor):
-        self.sent, self.files, self.closed = [], {}, False
+        self.sent, self.values, self.files, self.closed = [], [], {}, False
         self.answer, self.refuses, self.cursors = answer, refuses, cursor
 
     def cursor(self, cursor_class=None):
@@ -187,6 +189,21 @@ class OnSnowflake(test_deployment.OnAFile):
             ValueError, r"^a query on Snowflake .*snowflake.connector.connect\(database='LAKE'"
         ):
             ll.run_query(self.model(), query, DEPLOYMENT)
+
+    def test_what_a_query_takes_goes_beside_its_text(self):
+        query = "{desk: String[1], least: Decimal[1]|#I{feed::Trades.TRADE}#->filter(t|($t.SYMBOL == $desk) && ($t.QTY > $least))->select(~[ID])}"
+        taken = {"least": "1.50", "desk": "it's 'FX'"}
+        on = StandIn([("a",)])
+        self.assertEqual(ll.run_query(self.model(), query, DEPLOYMENT, taken, opens=lambda: on), [{"ID": "a"}])
+        self.assertEqual((on.values, on.paramstyle), ([["it's 'FX'", Decimal("1.50")]], "qmark"))
+        self.assertEqual((on.sent[-1].count("?"), "FX" in on.sent[-1]), (2, False))
+        has = next(c for c in SnowflakeConnection.__mro__ if "paramstyle" in vars(c))
+        self.addCleanup(setattr, has, "paramstyle", vars(has)["paramstyle"])
+        type.__delattr__(has, "paramstyle")  # none before 5.0
+        with self.assertRaisesRegex(
+            ImportError, "^a value is handed to Snowflake by its connector's version 5 or later"
+        ):
+            ll.run_query(self.model(), query, DEPLOYMENT, taken, opens=StandIn)
 
     def test_an_older_connector_does_all_but_send_a_file(self):
         class Old(Cursor):

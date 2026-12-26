@@ -179,6 +179,12 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_KEY_TWICE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_PERIOD_BACKWARDS: [
+    { arity: 2, emptySlot: -1, template: '%1$s: a row of some %2$s ends on the day it starts or before it', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_PERIODS_OVERLAP: [
+    { arity: 2, emptySlot: -1, template: '%1$s: two rows of one %2$s would hold on the same day, among its own or beside those kept: send the one that ends sooner with its new end', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_NOT_THERE: [
     { arity: 1, emptySlot: -1, template: 'there is no file at \'%1$s\'', slots: [], shape: 'TEMPLATE' },
   ],
@@ -192,6 +198,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
     { arity: 1, emptySlot: -1, template: 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', slots: [], shape: 'TEMPLATE' },
     { arity: 2, emptySlot: -1, template: 'the table %1$s holds rows that no batch in %2$s brought', slots: [], shape: 'TEMPLATE' },
   ],
+  PERIODS_LANDED_OTHERWISE: [
+    { arity: 1, emptySlot: -1, template: 'the periods %1$s keeps were landed while its model said their dates another way (its read mode, partitions, coalesceTimelineMode, or one date or both), and do not say enough for this one: land it as a dataset of another name', slots: [], shape: 'TEMPLATE' },
+  ],
   REQUEST_LANDED_OTHERWISE: [
     { arity: 1, emptySlot: -1, template: 'the request %1$s has landed with other files: another delivery needs an id of its own', slots: [], shape: 'TEMPLATE' },
   ],
@@ -203,6 +212,7 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   ],
   SNAPSHOT_EMPTY: [
     { arity: 1, emptySlot: -1, template: 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the snapshot of %1$s is empty, and only its rows say its day (%2$s): a day with nothing in it lands where the delivery says the day (batchAttributesType)', slots: [], shape: 'TEMPLATE' },
   ],
   SNAPSHOT_TOO_SMALL: [
     { arity: 4, emptySlot: -1, template: 'the snapshot of %1$s would leave %3$s of the %4$s rows it has now, and its ingest keeps at least %2$s: say that it may (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },

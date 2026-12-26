@@ -24,7 +24,7 @@ import { SecretStore } from '../src/host-operations.ts';
 import { readFileSync } from 'node:fs';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { loadPlanner, loadPlannerModule, loadPlannerPort } from './planner.ts';
-import { cases, holds, modelOn, runtime } from './typed-answers.ts';
+import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 import { loadEnginePort } from './engine.ts';
 import { WasmEdgeGrammar } from '../src/legend/wasm-edge.ts';
 import { accessor, eq, fn, lambda, lit, property, toJson, variable, type ValueSpecification } from '../../pure-protocol/src/index.ts';
@@ -378,7 +378,9 @@ describe("lite's query/run in the tab on lite's own plan, its parameters bound a
   for (const its of cases) {
     it(`answers ${its.name}, as every runner does`, async () => {
       const tab = new TabEngine(grammar, asTest(engine), engine.databaseType);
-      holds(its, await tab.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await grammar.queryParse(its.query), runtime));
+      const answer = tab.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await grammar.queryParse(its.query), runtime, given(its));
+      if (its.tab === undefined) holds(its, await answer);
+      else await assert.rejects(answer, { message: its.tab });
     });
   }
 
@@ -656,10 +658,10 @@ Runtime m::RT { mappings: [m::MM]; connections: [ ModelStore: [ json: #{ JsonMod
 });
 
 // THE KEYED EXPANSION'S ONE FIXTURE (the C final audit's H8, 2026-11-12): the tab's expandKeyed writes each case as
-// Java's PlanRunner.expand and Python's _keyed_text do (KeyedExpansionConformanceTest, test_planned.py)
+// Java's PlanRunner.expand and Python's keyed_text do (KeyedExpansionConformanceTest, test_planned.py)
 describe("the keyed expansion's one fixture", () => {
   interface Case {
-    name: string; body: Parameters<typeof expandKeyed>[0]; keys: string[][];
+    name: string; body: Parameters<typeof expandKeyed>[0]; keys: string[][]; given?: Readonly<Record<string, string>>;
     statement?: string; params?: string[]; refused?: string;
   }
   const cases = (looseJson(readFileSync(runfileFromEnv('KEYED_FIXTURE'), 'utf8')) as { cases: Case[] }).cases;
@@ -670,7 +672,7 @@ describe("the keyed expansion's one fixture", () => {
       if (c.refused !== undefined) {
         assert.throws(() => expandKeyed(c.body, c.keys), (e: unknown) => e instanceof PlanRefusal && e.message === c.refused, c.name);
       } else {
-        assert.deepEqual(expandKeyed(c.body, c.keys), { statement: c.statement, params: c.params }, c.name);
+        assert.deepEqual(expandKeyed(c.body, c.keys, (slot) => c.given?.[slot.parameter]), { statement: c.statement, params: c.params }, c.name);
       }
     }
   });
