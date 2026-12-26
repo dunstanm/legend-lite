@@ -1426,10 +1426,20 @@ function pricing::fit::equations(valuations: Relation<(VALUATION_ID:String[1], M
     ->concatenate(pricing::rates::read(pricing::rates::term($dated->join($indices->filter(i|$i.IS_TERM)->without(~[RATE_INDEX, IS_TERM, IWHY])->rename(~INDEX_NO, ~IX), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->without(~[ENDS, IX]), $days, $open), $factors, $known))
     ->concatenate(pricing::rates::overnight($dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->select(~[RULE, I, PAID_AT, ANNUITY, STARTS, ENDS, PROJECTION, INDEX_NO, FIXING_OFFSET]), $nights));
 
+  // each payout from its first period's start to its last one's end, on its discount curve. A contract whose payouts are
+  // discounted on more than one curve is in more than one currency: each of its parts is then taken from its payout's
+  // start (over the factor there, SPOT_AT), where the notionals stand at the spot rate, so that rate is in no equation
+  let spans = $legs->filter(l|$l.WHY->isEmpty())->project(~[SR: l|$l.RUN, SC: l|$l.CONTRACT, SS: l|$l.CSA, SP: l|$l.PAYOUT_ID, SIGNED_BY: l|$l.SIGNED, ON: l|$l.DISCOUNT, SRULE: l|$l.RULE, SLOW: l|$l.LOW, SHIGH: l|$l.HIGH])
+    ->join($dated->project(~[DRULE: p|$p.RULE, DI: p|$p.I, DFROM: p|$p.STARTS, DTO: p|$p.ENDS]), JoinKind.INNER, {l, p|($l.SRULE == $p.DRULE) && ($p.DI >= $l.SLOW) && ($p.DI <= $l.SHIGH)})
+    ->groupBy(~[SR, SC, SS, SP, SIGNED_BY, ON], ~[FROM: p|$p.DFROM : y|$y->min(), TO: p|$p.DTO : y|$y->max()])
+    ->extend(over(~[SR, SC, SS]), ~[ON_LOW: {p,w,r|$r.ON} : y|$y->min(), ON_HIGH: {p,w,r|$r.ON} : y|$y->max()])
+    ->project(~[SR: s|$s.SR, SC: s|$s.SC, SS: s|$s.SS, SP: s|$s.SP, SIGNED_BY: s|$s.SIGNED_BY, START_AT: s|($s.ON * 100000) + market_model::days::number($s.FROM->toOne()), END_AT: s|($s.ON * 100000) + market_model::days::number($s.TO->toOne()),
+        SPOT_AT: s|if($s.ON_LOW->toOne() != $s.ON_HIGH->toOne(), |($s.ON * 100000) + market_model::days::number($s.FROM->toOne()), |0)]);
   let asked = $contracts->project(~[RUN: c|$c.RUN, QUOTE_ID: c|$c.CONTRACT, CONTRACT: c|$c.CONTRACT, CSA: c|$c.CSA]);
   let joined = $asked
     ->join($legs->filter(l|$l.WHY->isEmpty())->project(~[LR: l|$l.RUN, LC: l|$l.CONTRACT, LS: l|$l.CSA, PAYOUT: l|$l.PAYOUT_ID, SIGNED: l|$l.SIGNED, RATE: l|$l.RATE, LOW: l|$l.LOW, HIGH: l|$l.HIGH, RULE: l|$l.RULE]),
       JoinKind.INNER, {h, l|($h.RUN == $l.LR) && ($h.CONTRACT == $l.LC) && ($h.CSA == $l.LS)})
+    ->join($spans->select(~[SR, SC, SS, SP, SPOT_AT]), JoinKind.INNER, {l, s|($l.RUN == $s.SR) && ($l.CONTRACT == $s.SC) && ($l.CSA == $s.SS) && ($l.PAYOUT == $s.SP)})
     ->join(#>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->project(~[QQ: q|$q.QUOTE_ID, QP: q|$q.PAYOUT_ID, QUOTED: q|$q.QUOTED]), JoinKind.INNER, {l, q|($l.CONTRACT == $q.QQ) && ($l.PAYOUT == $q.QP)})
     ->join(pricing::periods::parts($periods->without(~[MISSES, NO_DAYS])), JoinKind.INNER, {l, p|($l.RULE == $p.MR) && ($p.MI >= $l.LOW) && ($p.MI <= $l.HIGH)});
   let parted = $joined->filter(p|$p.SETTLES == 0.0)
@@ -1438,28 +1448,45 @@ function pricing::fit::equations(valuations: Relation<(VALUATION_ID:String[1], M
     // leg's spread); every other payout is worth what it is on file, an amount paid among them
     ->extend(~Q: p|if($p.QUOTED->in(['FIXED_RATE', 'SPREAD']), |1, |0))
     ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.SIGNED * (if($p.Q == 1, |0.0, |$p.RATE * $p.ON_RATE) + $p.ON_INDEX), C1: p|if($p.Q == 1, |$p.SIGNED * $p.ON_RATE, |0.0),
-        Q: p|$p.Q, PAID_AT: p|$p.PAID_AT, FROM_AT: p|$p.FROM_AT, TO_AT: p|$p.TO_AT]);
-  // a part moves as the factor it is paid at, times the one its rate starts at, over the one it ends at
-  let keyed = $parted->join(#TDS
+        Q: p|$p.Q, PAID_AT: p|$p.PAID_AT, FROM_AT: p|$p.FROM_AT, TO_AT: p|$p.TO_AT, SPOT_AT: p|$p.SPOT_AT, VALUED: p|1]);
+  // a payout whose notional is exchanged (NOTIONAL_EXCHANGE): paid away at its start and back at its end, two parts more
+  let exchanged = $spans->join(#>{pricing::Store.PR_QUOTE_RATE_PAYOUT}#->filter(q|$q.NOTIONAL_EXCHANGE->coalesce(false) == true)->project(~[XQ: q|$q.QUOTE_ID, XP: q|$q.PAYOUT_ID]), JoinKind.INNER, {s, q|($s.SC == $q.XQ) && ($s.SP == $q.XP)})
+    ->join(#TDS
+        WHICH
+        0
+        1
+      #, JoinKind.INNER, {s, w|true})
+    ->extend(over(~[SR, SC, SS], [~SP->ascending(), ~WHICH->ascending()]), ~N: {p,w,r|$p->rowNumber($r)})
+    ->project(~[RUN: s|$s.SR, QUOTE_ID: s|$s.SC, F: s|1000000 + $s.N, C0: s|if($s.WHICH == 0, |0.0 - $s.SIGNED_BY, |$s.SIGNED_BY), C1: s|0.0,
+        Q: s|0, PAID_AT: s|if($s.WHICH == 0, |$s.START_AT, |$s.END_AT), FROM_AT: s|0, TO_AT: s|0, SPOT_AT: s|$s.SPOT_AT, VALUED: s|0]);
+  let every_part = $parted->concatenate($exchanged);
+  // a part moves as the factor it is paid at, times the one its rate starts at, over the one it ends at (and, in a contract
+  // of more than one currency, over the one at its payout's start). A period's part comes worth what it is at the curves as
+  // they stand, its own three factors in it (HELD): those are taken out below. A notional's amount, and the factor at a
+  // payout's start, are in no value yet
+  let keyed = $every_part->join(#TDS
         WHICH
         0
         1
         2
+        3
       #, JoinKind.INNER, {p, w|true})
-    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, KEY: p|if($p.WHICH == 0, |$p.PAID_AT, |if($p.WHICH == 1, |$p.FROM_AT, |$p.TO_AT)), SIGN: p|if($p.WHICH == 2, |1.0, |-1.0)])
-    ->groupBy(~[RUN, QUOTE_ID, F, KEY], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), SIGNS: p|$p.SIGN : y|$y->sum()])
-    ->filter(k|$k.SIGNS != 0.0);
+    ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, KEY: p|if($p.WHICH == 0, |$p.PAID_AT, |if($p.WHICH == 1, |$p.FROM_AT, |if($p.WHICH == 2, |$p.TO_AT, |$p.SPOT_AT))), SIGN: p|if($p.WHICH >= 2, |1.0, |-1.0),
+        HELD: p|if(($p.VALUED == 1) && ($p.WHICH < 3), |if($p.WHICH == 2, |1.0, |-1.0), |0.0)])
+    ->filter(k|$k.KEY != 0)
+    ->groupBy(~[RUN, QUOTE_ID, F, KEY], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), SIGNS: p|$p.SIGN : y|$y->sum(), HELDS: p|$p.HELD : y|$y->sum()])
+    ->filter(k|($k.SIGNS != 0.0) || ($k.HELDS != 0.0));
   let weights = market_model::curves::weights($stretches, $keyed->select(~[KEY])->distinct());
   let points = $read->project(~[POINT: k|($k.CURVE * 100000) + ($k.ORIGIN + $k.K), CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, Z: k|$k.Z, EXACT: k|if($k.IS_ZERO && ($k.INTERP_METHOD != 'LINEAR_DF'), |1, |0)]);
   let pointed = $keyed->join($weights, JoinKind.INNER, {k, w|$k.KEY == $w.WEIGHT_KEY})
-    ->groupBy(~[RUN, QUOTE_ID, F, KNOT], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), W: p|$p.SIGNS->toOne() * $p.WEIGHT : y|$y->sum()])
+    ->groupBy(~[RUN, QUOTE_ID, F, KNOT], ~[C0: p|$p.C0 : y|$y->max(), C1: p|$p.C1 : y|$y->max(), W: p|$p.SIGNS->toOne() * $p.WEIGHT : y|$y->sum(), WH: p|$p.HELDS->toOne() * $p.WEIGHT : y|$y->sum()])
     ->join($points, JoinKind.INNER, {p, k|$p.KNOT == $k.POINT})
     // a part is worth what it is at the zero rates as they stand: taken out, what is left holds at any
-    ->extend(over(~[RUN, QUOTE_ID, F]), ~STANDS: {p,w,r|$r.W->toOne() * $r.Z} : y|$y->sum())
+    ->extend(over(~[RUN, QUOTE_ID, F]), ~STANDS: {p,w,r|$r.WH->toOne() * $r.Z} : y|$y->sum())
     ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0->toOne() * exp(0.0 - $p.STANDS->toOne()), C1: p|$p.C1->toOne() * exp(0.0 - $p.STANDS->toOne()), CURVE_ID: p|$p.CURVE_ID, PILLAR: p|$p.PILLAR, W: p|$p.W->toOne(), EXACT: p|$p.EXACT]);
   // a part that moves with no point (its factors are of today, or cancel) is worth what it is whatever the curves: it reads
   // no point, and says so with none named
-  let fixed = $parted->join($pointed->select(~[RUN, QUOTE_ID, F])->distinct()->rename(~RUN, ~PR)->rename(~QUOTE_ID, ~PT)->rename(~F, ~PF), JoinKind.LEFT, {p, m|($p.RUN == $m.PR) && ($p.QUOTE_ID == $m.PT) && ($p.F == $m.PF)})
+  let fixed = $every_part->join($pointed->select(~[RUN, QUOTE_ID, F])->distinct()->rename(~RUN, ~PR)->rename(~QUOTE_ID, ~PT)->rename(~F, ~PF), JoinKind.LEFT, {p, m|($p.RUN == $m.PR) && ($p.QUOTE_ID == $m.PT) && ($p.F == $m.PF)})
     ->filter(p|$p.PF->isEmpty())
     ->project(~[RUN: p|$p.RUN, QUOTE_ID: p|$p.QUOTE_ID, F: p|$p.F, C0: p|$p.C0, C1: p|$p.C1, CURVE_ID: p|'', PILLAR: p|'', W: p|0.0, EXACT: p|1]);
   // WHAT THE FIT CANNOT TAKE, each by name: a trade or a leg the library refuses, with its reason; and what is not of the

@@ -3625,6 +3625,32 @@ junit_test(
     ],
     select = [
         "--select-class=com.legend.integration.PricingValuesTest",
+    ],
+    runtime_deps = [
+        ":core_tests_lib",
+        ":drivers",
+    ],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    visibility = ["//gates:__pkg__"],
+)
+
+# THE CURVE FIT ON POSTGRES (docs/designs/2026-12-23-curves-fitted-to-quotes.md): PricingFitTest on the embedded
+# Postgres 16, a target of its own: with a block of twenty-one points it and PricingValuesTest together pass the
+# time a medium test has
+junit_test(
+    name = "pricing_fit_postgres_test",
+    memory_mb = _CORE_TEST_MEMORY_MB,
+    size = "medium",
+    data = _PRICING_PROJECT + [
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    env = _PRICING_ENV,
+    jvm_flags = [
+        "-Dlegend.test.lane=postgres",
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+    ],
+    select = [
         "--select-class=com.legend.integration.PricingFitTest",
     ],
     runtime_deps = [

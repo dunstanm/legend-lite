@@ -167,6 +167,15 @@ function market_model::fit::refused(model: String[1]): Relation<(market:String[1
       ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KM: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR]), JoinKind.LEFT, {q, k|($q.MARKET_ID == $k.KM) && ($q.CURVE_ID == $k.KC) && ($q.PILLAR == $k.KP)})
       ->filter(q|$q.KP->isEmpty())
       ->project(~[market: q|$q.MARKET_ID, what: q|$q.CURVE_ID + ' ' + $q.PILLAR, why: q|'UNPLACED_POINT: ' + $q.CURVE_ID + ' has a quote for ' + $q.PILLAR + ' and no point there: its node\'s rule gives no date in this market']))
+    // an equation reads the points of its own block alone: a term on a point of another block, or of a curve that is not
+    // fitted, would be left out of it, so it is named
+    ->concatenate(#>{market_model::Store.MM_FIT_PART}#->filter(m|$m.MODEL_ID == $model)->filter(p|$p.WHY->isEmpty() && ($p.PILLAR != ''))->select(~[MARKET_ID, QUOTE_ID, CURVE_ID, PILLAR])->distinct()
+      ->join(market_model::fit::quotes($model)->project(~[QM: q|$q.MARKET_ID, QT: q|$q.QUOTE_ID, QC: q|$q.CURVE_ID, QP: q|$q.PILLAR])
+          ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[OM: k|$k.MARKET_ID, OC: k|$k.CURVE_ID, OP: k|$k.PILLAR, OB: k|$k.B]), JoinKind.INNER, {q, k|($q.QM == $k.OM) && ($q.QC == $k.OC) && ($q.QP == $k.OP)}),
+        JoinKind.INNER, {p, q|($p.MARKET_ID == $q.QM) && ($p.QUOTE_ID == $q.QT)})
+      ->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(m|$m.MODEL_ID == $model)->project(~[KM: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KP: k|$k.PILLAR, KB: k|$k.B]), JoinKind.LEFT, {p, k|($p.MARKET_ID == $k.KM) && ($p.CURVE_ID == $k.KC) && ($p.PILLAR == $k.KP) && ($p.OB == $k.KB)})
+      ->filter(p|$p.KP->isEmpty())->select(~[MARKET_ID, QUOTE_ID, CURVE_ID])->distinct()
+      ->project(~[market: p|$p.MARKET_ID, what: p|$p.QUOTE_ID, why: p|'OUTSIDE_BLOCK: ' + $p.QUOTE_ID + ' reads ' + $p.CURVE_ID + ', which is not solved with the point it sets']))
 }
 
 // The equations' terms as they stand: each of the quote its equation is now of.  These tables are landed row by row, so a

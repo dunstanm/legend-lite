@@ -155,7 +155,8 @@ Database pricing::Store
    // the contract a quote is the rate of, stated once: a payout of it as PR_RATE_PAYOUT states one, but for its dates, which
    // are from the market's day (SPOT_LAG_DAYS open days on, then TENOR_MONTHS), and for the number the quote fills (QUOTED:
    // FIXED_RATE or SPREAD, on one payout of the quote). The prototype holds dates from the market's day alone, a schedule that
-   // turns on its start's day of the month, one calendar and one convention for every date; and no history yet
+   // turns on its start's day of the month, one calendar and one convention for every date; and no history yet.
+   // NOTIONAL_EXCHANGE: the payout's notional is paid away at its start and back at its end (a cross-currency swap's legs)
    Table PR_QUOTE_RATE_PAYOUT
    (
      QUOTE_ID VARCHAR(64) PRIMARY KEY,
@@ -174,7 +175,8 @@ Database pricing::Store
      FIXED_RATE DOUBLE,
      RATE_INDEX VARCHAR(32),
      SPREAD DOUBLE,
-     FIXING_OFFSET_DAYS INTEGER
+     FIXING_OFFSET_DAYS INTEGER,
+     NOTIONAL_EXCHANGE BIT
    )
 
    // the FX swap a quote is the forward points of, stated once: one of UNDER_CCY bought for OVER_CCY at the market's spot

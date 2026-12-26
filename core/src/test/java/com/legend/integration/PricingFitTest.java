@@ -151,6 +151,19 @@ class PricingFitTest {
             run(query + "->extend(~MODEL_ID: r|'" + MODEL + "')->write(#>{" + table + "}#)");
         }
 
+        /**
+         * As {@link #fill}, its rows read and then written as a literal table (of numbers and names with no comma), for the
+         * reason {@link #equate} gives. Measured on Postgres with a block of twenty-one points: the terms and the matrix
+         * written straight from their queries took about 50 seconds a statement, and read then written 10 to 16 at most.
+         */
+        void fillRead(String table, String query, String columns) {
+            List<String> rows = run(query);
+            run("#>{" + table + "}#->delete(r|$r.MODEL_ID == '" + MODEL + "')");
+            if (!rows.isEmpty()) {
+                run("#TDS\n" + columns + "\n" + rows.stream().map(r -> r.replace('|', ',')).collect(Collectors.joining("\n")) + "\n#->extend(~MODEL_ID: r|'" + MODEL + "')->write(#>{" + table + "}#)");
+            }
+        }
+
         /** Each fitted curve's point at its own quote, on the day its node's recipe puts it. */
         void seedKnots() {
             run("pricing::fit::seeds(" + AT_NOON + ", '" + MODEL + "')->write(#>{market_data::Store.MD_CURVE_KNOT}#)");
@@ -172,7 +185,13 @@ class PricingFitTest {
                 String[] cells = row.split("\\|", -1);
                 assertEquals(9, cells.length, row);
                 if (cells[8].isEmpty()) {
-                    assertTrue(!cells[3].isEmpty() && !cells[4].isEmpty() && !row.contains(","), "a part that reads no point is not landed by this test: " + row);
+                    assertTrue(cells[3].isEmpty() == cells[4].isEmpty() && !row.contains(","), row);
+                    // a part that reads no point (a notional paid on the day its value is taken from) names none: a literal
+                    // table's cell is not empty, so it is landed as a dash and read back as nothing
+                    if (cells[3].isEmpty()) {
+                        cells[3] = "-";
+                        cells[4] = "-";
+                    }
                     taken.add(String.join(",", List.of(cells).subList(0, 8)));
                 } else {
                     refused.add(cells[0] + "," + cells[1] + "," + cells[8].substring(0, cells[8].indexOf(':')));
@@ -181,13 +200,15 @@ class PricingFitTest {
             run("#>{market_model::Store.MM_FIT_PART}#->delete(r|$r.MODEL_ID == '" + MODEL + "')");
             if (!taken.isEmpty()) {
                 run("#TDS\nMARKET_ID:String, QUOTE_ID:String, F:Integer, CURVE_ID:String, PILLAR:String, C0:Float, C1:Float, W:Float\n" + String.join("\n", taken) + "\n#"
+                        + "->project(~[MARKET_ID: r|$r.MARKET_ID, QUOTE_ID: r|$r.QUOTE_ID, F: r|$r.F, CURVE_ID: r|if($r.CURVE_ID == '-', |'', |$r.CURVE_ID), PILLAR: r|if($r.PILLAR == '-', |'', |$r.PILLAR), C0: r|$r.C0, C1: r|$r.C1, W: r|$r.W])"
                         + "->extend(~MODEL_ID: r|'" + MODEL + "')->write(#>{market_model::Store.MM_FIT_PART}#)");
             }
             if (!refused.isEmpty()) {
                 run("#TDS\nMARKET_ID:String, QUOTE_ID:String, WHY:String\n" + String.join("\n", refused) + "\n#"
                         + "->extend(~[MODEL_ID: r|'" + MODEL + "', F: r|0, CURVE_ID: r|'', PILLAR: r|'', C0: r|0.0, C1: r|0.0, W: r|0.0])->write(#>{market_model::Store.MM_FIT_PART}#)");
             }
-            fill("market_model::Store.MM_FIT_WEIGHT", "market_model::fit::weights('" + MODEL + "')->select(~[B, I, F, J, C0, C1, W, QUOTE_ID])");
+            fillRead("market_model::Store.MM_FIT_WEIGHT", "market_model::fit::weights('" + MODEL + "')->select(~[B, I, F, J, C0, C1, W, QUOTE_ID])",
+                    "B:Integer, I:Integer, F:Integer, J:Integer, C0:Float, C1:Float, W:Float, QUOTE_ID:String");
             fill("market_model::Store.MM_FIT_TERM", "#>{market_model::Store.MM_FIT_WEIGHT}#->filter(w|$w.MODEL_ID == '" + MODEL + "')->select(~[B, I, QUOTE_ID])->distinct()"
                     + "->join(#>{market_model::Store.MM_FIT_KNOT}#->filter(k|$k.MODEL_ID == '" + MODEL + "')->project(~[KB: k|$k.B, KK: k|$k.K, MARKET_ID: k|$k.MARKET_ID]), JoinKind.INNER, {t, k|($t.B == $k.KB) && ($t.I == $k.KK)})"
                     + "->select(~[B, I, MARKET_ID, QUOTE_ID])");
@@ -195,7 +216,7 @@ class PricingFitTest {
 
         /** Each block's Jacobian at the knots as they stand, inverted: a pivot a statement. */
         void invert(int pivots) {
-            fill("market_model::Store.MM_FIT_ELIM", "market_model::solver::unreduced(" + MARKETS + ", '" + MODEL + "')");
+            fillRead("market_model::Store.MM_FIT_ELIM", "market_model::solver::unreduced(" + MARKETS + ", '" + MODEL + "')->select(~[S, B, N, I, J, V])", "S:Integer, B:Integer, N:Integer, I:Integer, J:Integer, V:Float");
             for (int p = 0; p < pivots; p++) {
                 run("market_model::solver::pivoted('" + MODEL + "')->extend(~MODEL_ID: r|'" + MODEL + "')->merge(#>{market_model::Store.MM_FIT_ELIM}#, ~[MODEL_ID, B, I, J])");
             }
@@ -243,22 +264,23 @@ class PricingFitTest {
         assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
         try (Desk desk = new Desk(fitted(s -> s))) {
             desk.seedKnots();
-            assertEquals(19, desk.knots().size(), "a point for each quote, dated from the market's day");
+            assertEquals(21, desk.knots().size(), "a point for each quote, dated from the market's day");
             desk.equate();
             assertEquals(List.of(), desk.run("#>{market_model::Store.MM_FIT_PART}#->filter(p|$p.WHY->isNotEmpty() && ($p.MODEL_ID == '" + MODEL + "'))->select(~[QUOTE_ID, WHY])"), "no quote is refused");
             assertEquals(List.of(), desk.run("market_model::fit::refused('" + MODEL + "')"));
-            // the largest block is the euro's: twelve points, the three-month curve's set by spreads against the six-month's
-            desk.invert(12);
+            // one block of twenty-one points: the cross-currency swaps' equations read the dollar curve, the euro overnight
+            // curve and their own, so every curve is solved together
+            desk.invert(21);
             desk.solve();
-            assertEquals(List.of("1"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"), "both blocks converged within " + ROUNDS + " rounds");
+            assertEquals(List.of("1"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"), "the block converged within " + ROUNDS + " rounds");
             // an overnight period that starts on a closed day is split by a share that reads its rate: the equations are made
             // again at the fit, and fitted again, until each quoted contract is at its quote
             desk.equate();
-            desk.invert(12);
+            desk.invert(21);
             desk.solve();
             desk.equate();
             Map<String, Double> out = desk.numbers(OUT_BY);
-            assertEquals(19, out.size());
+            assertEquals(21, out.size());
             assertTrue(out.values().stream().allMatch(o -> o <= 1e-9), "each quoted contract's rate is at its quote: " + out);
 
             // QUANTLIB'S FIT of the same quotes (pricing/quantlib-fit.py): each point on the day its node's recipe puts it, which
@@ -274,9 +296,9 @@ class PricingFitTest {
             }
 
             // THE JACOBIAN against QuantLib's fits of each quote moved, and against a fit of a quote moved: a basis point on the dollar five-year
-            desk.invert(12);
+            desk.invert(21);
             Map<String, Double> moves = desk.numbers("market_model::solver::jacobian(" + MARKETS + ", '" + MODEL + "')->select(~[CURVE_ID, PILLAR, QUOTE_ID, MOVES])");
-            assertEquals(7 * 7 + 12 * 12, moves.size(), "each point of a block by each quote of it");
+            assertEquals(21 * 21, moves.size(), "each point of the block by each quote of it");
             Map<String, Double> gains = quantLib("quantlib-fit-deltas.csv");
             for (Map.Entry<String, Double> m : moves.entrySet()) {
                 double said = gains.getOrDefault("NOON|" + m.getKey(), 0.0);
@@ -307,7 +329,8 @@ class PricingFitTest {
             desk.seedKnots();
             Map<String, Double> seeded = desk.knots();
             desk.equate();
-            List<String> expected = new ArrayList<>(List.of("MD~IR~USD~SOFR-SWAP@5Y|UNSUPPORTED_QUOTE"));
+            List<String> expected = new ArrayList<>(List.of("MD~IR~USD~SOFR-SWAP@5Y|UNSUPPORTED_QUOTE",
+                    "MD~FX~EURUSD~XCCY-BASIS@2Y|UNSUPPORTED_CURVE", "MD~FX~EURUSD~XCCY-BASIS@5Y|UNSUPPORTED_CURVE"));
             for (String euro : List.of("MD~IR~EUR~ESTR-SWAP", "MD~IR~EUR~EURIBOR6M-SWAP", "MD~IR~EUR~EURIBOR3M6M-BASIS")) {
                 for (String tenor : List.of("1Y", "2Y", "5Y", "10Y")) {
                     expected.add(euro + "@" + tenor + "|UNSUPPORTED_CURVE");
@@ -315,10 +338,10 @@ class PricingFitTest {
             }
             assertEquals(expected.stream().sorted().toList(),
                     desk.run("market_model::fit::refused('" + MODEL + "')->filter(r|$r.market == 'NOON')->select(~[what, why])->distinct()"));
-            desk.invert(12);
+            desk.invert(21);
             desk.solve();
             assertEquals(List.of("-2"), desk.run("#>{market_model::Store.MM_FIT_RESULT}#->filter(r|$r.MODEL_ID == '" + MODEL + "')->select(~[DONE])->distinct()"),
-                    "neither block has an equation for each point, and neither is fitted");
+                    "the block has not an equation for each point, and is not fitted");
             assertEquals(seeded, desk.knots(), "a curve that is not fitted keeps the knots it had");
         }
     }
@@ -327,14 +350,31 @@ class PricingFitTest {
     @Test
     void aPointItsNodeDoesNotPlaceIsNamed() throws Exception {
         assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
-        String unplaced = fitted(s -> s.replace("MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,TENOR,", "MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,USD,SWAP_END,"));
+        String unplaced = fitted(s -> s.replace("MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,G2,TENOR,", "MD~IR~USD~SOFR-SWAP@10Y,USD_SOFR,G2,SWAP_END,"));
         try (Desk desk = new Desk(unplaced)) {
             desk.seedKnots();
-            assertEquals(18, desk.knots().size());
+            assertEquals(20, desk.knots().size());
             desk.equate();
             List<String> refused = desk.run("market_model::fit::refused('" + MODEL + "')->select(~[what, why])");
             assertEquals(1, refused.size(), refused.toString());
             assertTrue(refused.get(0).startsWith("USD_SOFR 10Y|UNPLACED_POINT: "), refused.toString());
+        }
+    }
+
+    /** An equation reads the points of its own block alone: a quote whose contract reads a curve solved elsewhere is named. */
+    @Test
+    void aQuoteThatReadsACurveOfAnotherBlockIsNamed() throws Exception {
+        assumeTrue(Set.of("duckdb", "postgres").contains(LaneFloor.backend().name()), "the fit's rounds are writes");
+        // the curve for euros under dollar collateral solved apart from the dollar and euro curves its quotes read
+        String apart = fitted(s -> s.replace(",USD_SOFR,G2,TENOR,,TARGET+USNY,", ",USD_SOFR,APART,TENOR,,TARGET+USNY,"));
+        try (Desk desk = new Desk(apart)) {
+            desk.seedKnots();
+            desk.equate();
+            List<String> refused = desk.run("market_model::fit::refused('" + MODEL + "')->select(~[what, why])");
+            assertTrue(refused.stream().allMatch(r -> r.contains("|OUTSIDE_BLOCK: ")), refused.toString());
+            assertEquals(List.of("MD~FX~EURUSD~FWD-POINTS@1Y", "MD~FX~EURUSD~FWD-POINTS@3M", "MD~FX~EURUSD~FWD-POINTS@6M", "MD~FX~EURUSD~XCCY-BASIS@2Y", "MD~FX~EURUSD~XCCY-BASIS@5Y"),
+                    refused.stream().map(r -> r.substring(0, r.indexOf('|'))).distinct().sorted().toList());
+            assertTrue(refused.contains("MD~FX~EURUSD~XCCY-BASIS@5Y|OUTSIDE_BLOCK: MD~FX~EURUSD~XCCY-BASIS@5Y reads EUR_OIS, which is not solved with the point it sets"), refused.toString());
         }
     }
 

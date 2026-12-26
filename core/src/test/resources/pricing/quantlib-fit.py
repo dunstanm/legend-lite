@@ -131,6 +131,30 @@ def fx_helper(model, market, node, curves, moved, pillar):
     return h
 
 
+def xccy_helper(model, market, node, curves, moved, pillar, payouts):
+    """A cross-currency basis swap of constant notionals: a floating payout in each of two currencies, their notionals
+    exchanged at the start and the end, the quote a spread on the one whose discount curve the point is on.  QuantLib sums
+    the two legs as they are today; the library takes each from its start.  They agree while the collateral currency's leg
+    is worth nothing: its rate read from the curve it is discounted on, and paid with no lag."""
+    quote = node["QUOTE_ID"]
+    quoted, other = next(p for p in payouts if p["QUOTED"]), next(p for p in payouts if not p["QUOTED"])
+    bound = lambda p: one("MD_INDEX_BINDING", MODEL_ID=model, CSA=node["CSA"], RATE_INDEX=p["RATE_INDEX"])["PROJ_CURVE_ID"]
+    discount = lambda p: one("MD_DISCOUNT_BINDING", MODEL_ID=model, CCY=p["CCY"], CSA=node["CSA"])["DISCOUNT_CURVE_ID"]
+    same = lambda k: quoted[k] == other[k]
+    if (quoted["QUOTED"] != "SPREAD" or discount(quoted) != node["CURVE_ID"] or discount(other) != bound(other) or float(other["SPREAD"] or 0) != 0
+            or any(p["NOTIONAL_EXCHANGE"] != "1" or p["PAYMENT_LAG_DAYS"] != "0" for p in payouts)
+            or not all(same(k) for k in ("TENOR_MONTHS", "SPOT_LAG_DAYS", "FREQUENCY_LENGTH", "CALENDAR_ID", "BUSINESS_DAY_CONVENTION"))):
+        raise ValueError("%s: only a spread on the leg its point's curve discounts, against the collateral currency's rate flat, notionals exchanged" % quote)
+    rate = ql.QuoteHandle(ql.SimpleQuote(float(one("MD_QUOTE", MARKET_ID=market, QUOTE_ID=quote)["QUOTE_VALUE"]) + moved.get(quote, 0.0)))
+    h = ql.ConstNotionalCrossCurrencyBasisSwapRateHelper(
+        rate, ql.Period(int(quoted["TENOR_MONTHS"]), ql.Months), int(quoted["SPOT_LAG_DAYS"]), calendar(quoted["CALENDAR_ID"]), MOVE[quoted["BUSINESS_DAY_CONVENTION"]], False,
+        index(quoted["RATE_INDEX"], curves[bound(quoted)]), index(other["RATE_INDEX"], curves[bound(other)]), curves[discount(other)], False, True,
+        EVERY[int(quoted["FREQUENCY_LENGTH"])], 0)
+    if pillar and h.pillarDate() != pillar:
+        raise ValueError("%s: QuantLib puts its point on %s, the node on %s" % (quote, h.pillarDate().ISO(), pillar.ISO()))
+    return h
+
+
 def helper(model, market, node, today, curves, moved, pillar):
     """The contract a node's quote is the rate of, as QuantLib's rate helper, its point where the node says (or, with no
     pillar given, where QuantLib would put it)."""
@@ -141,6 +165,10 @@ def helper(model, market, node, today, curves, moved, pillar):
     quoted = [p for p in payouts if p["QUOTED"]]
     if len(payouts) != 2 or len(quoted) != 1:
         raise ValueError("%s: only a swap of two payouts, one of them quoted" % quote)
+    if payouts[0]["CCY"] != payouts[1]["CCY"]:
+        return xccy_helper(model, market, node, curves, moved, pillar, payouts)
+    if any(p.get("NOTIONAL_EXCHANGE") == "1" for p in payouts):
+        raise ValueError("%s: notionals are exchanged only between two currencies" % quote)
     quoted, other = quoted[0], next(p for p in payouts if not p["QUOTED"])
     rate = ql.QuoteHandle(ql.SimpleQuote(float(one("MD_QUOTE", MARKET_ID=market, QUOTE_ID=quote)["QUOTE_VALUE"]) + moved.get(quote, 0.0)))
     tenor, cal, move = ql.Period(int(quoted["TENOR_MONTHS"]), ql.Months), calendar(quoted["CALENDAR_ID"]), MOVE[quoted["BUSINESS_DAY_CONVENTION"]]

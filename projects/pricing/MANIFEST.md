@@ -36,7 +36,7 @@ booked cashflows are dunstanm's, from #108.
 | pricing::PrStubRate | enum | what sets an odd period's rate: INDEX, INTERPOLATED* |
 | pricing::PrOvernightMethod | enum | COMPOUNDED, COMPOUNDED_WITH_SPREAD*, AVERAGED* |
 | pricing::PrCouponType | enum | a booked cashflow's: FIXED, TERM_INDEX |
-| pricing::Store | store | PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT, PR_AMOUNT_PAYOUT, PR_CASHFLOW, PR_JOINT_CALENDAR, PR_CALENDAR_DAY, PR_QUOTE_RATE_PAYOUT (the contract a quote is the rate of, stated once, its dates from the market's day), PR_QUOTE_FX_SWAP (an FX swap quote's terms: the pair, its spot quote, lag, tenor and calendar); includes its six dependencies' stores |
+| pricing::Store | store | PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT, PR_AMOUNT_PAYOUT, PR_CASHFLOW, PR_JOINT_CALENDAR, PR_CALENDAR_DAY, PR_QUOTE_RATE_PAYOUT (the contract a quote is the rate of, stated once, its dates from the market's day; a payout may say its notional is exchanged, as a cross-currency swap's are), PR_QUOTE_FX_SWAP (an FX swap quote's terms: the pair, its spot quote, lag, tenor and calendar); includes its six dependencies' stores |
 | pricing::Mapping | mapping | sets `prTerms`, `prPayout`, `prRatePayout`, `prAmountPayout`, `prCashflow`, `prJointCalendar`, `prCalendarDay`; includes its five dependencies' mappings |
 
 A value marked * can be stored, and version 1 of pricing refuses it by name.
