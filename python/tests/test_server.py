@@ -4,6 +4,7 @@ load, a refresh and a deploy, are test_server_kerberos.py's."""
 
 import contextlib
 import http.server
+import itertools
 import json
 import os
 import re
@@ -210,12 +211,15 @@ class WhatIsAsked(unittest.TestCase):
             self.load()
 
     def test_a_snowflake_token_goes_with_each_request_that_opens_a_database_and_never_in_the_clear(self):
-        self.lite = ll.LiteServer(self.address, snowflake=lambda: ("OAUTH", "the token"))
+        # one that is new each time it is asked for, as a company's sign-in service gives it
+        given = (("OAUTH", f"the token {n}") for n in itertools.count(1))
+        self.lite = ll.LiteServer(self.address, snowflake=lambda: next(given))
         value = {"columns": [{"name": "value", "type": "Integer"}], "rows": [[1]]}
         self.answers = [(200, {"query": {}}), (200, value), (200, {}), (200, {"rows": [], "next": []})]
         ll.run_query("the model", "|1", "t::RT", server=self.lite)
         self.load()
-        self.assertEqual(self.tokens, [(None, None)] + [("the token", "OAUTH")] * 3)
+        # a file and the load of it are one person's by one token
+        self.assertEqual(self.tokens, [(None, None), ("the token 1", "OAUTH")] + [("the token 2", "OAUTH")] * 2)
         self.assertFalse(any(b"the token" in sent or "token" in path for _, path, _, sent in self.asked))
         with self.assertRaisesRegex(ValueError, "the way is not https"):
             ll.LiteServer("http://lite.example.com", snowflake=lambda: ("OAUTH", "the token"))

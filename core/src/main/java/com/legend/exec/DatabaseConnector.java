@@ -158,6 +158,12 @@ public interface DatabaseConnector {
         return null;
     }
 
+    /** The months of which this database's driver gives some day for another: a cell of one is refused by name ({@code
+     *  JdbcDecode.Reader}). None, by default. */
+    default java.util.Set<java.time.YearMonth> monthsMisread() {
+        return java.util.Set.of();
+    }
+
     /** {@link #decoding}'s six facts, the reader's five in the order it reads them, then the binder's (the
      *  connector's own record since the D72 audit: the decoder's package-private class had held it, a
      *  type no caller outside exec could name). */

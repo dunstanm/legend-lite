@@ -161,8 +161,9 @@ snowflake working through server".)
   without which the driver cannot read a number with a fraction in all its digits; a server that lacks either says so.
 - **Downsides:** the server sees each token as it passes. A session is opened for each request: a small query takes 0.4
   seconds, 0.3 of them to sign in, where one that the page sends itself takes 0.1 (measured on our account, 2026-12-26). A
-  date-time comes to a page in microseconds, so one with more digits is refused by name. A file is kept for whoever holds
-  the token, before Snowflake has judged it: so whoever reaches the server can leave a file there, as large as
+  date-time comes to a page in microseconds, so one with more digits is refused by name. So is a day of the 26 months
+  before November 1582 of which Snowflake's Java driver gives some days for others. A file is kept for whoever holds the
+  token, before Snowflake has judged it: so whoever reaches the server can leave a file there, as large as
   `--max-body` allows, until it is loaded or its time is over.
 
 **Python** runs the plan on the connection its caller opens, as it runs a command, and answers rows as dictionaries of

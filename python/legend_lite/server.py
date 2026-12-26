@@ -103,8 +103,8 @@ class _NotFollowed(urllib.request.HTTPRedirectHandler):
 class LiteServer:
     """Lite's server at ``address``, its root (``https://lite.example.com``). ``signs_in`` answers a new ``Authorization``
     header for each request that opens a database: a Kerberos ticket is good once. ``snowflake`` answers the kind of a
-    Snowflake token, ``OAUTH`` or ``PROGRAMMATIC_ACCESS_TOKEN``, and the token, for each such request too. Without them
-    nobody is said to ask, which a database that opens as its caller refuses."""
+    Snowflake token, ``OAUTH`` or ``PROGRAMMATIC_ACCESS_TOKEN``, and the token, for each query, and once for a command and
+    the files it loads. Without them nobody is said to ask, which a database that opens as its caller refuses."""
 
     def __init__(
         self,
@@ -130,9 +130,9 @@ class LiteServer:
         self, model: str, query: str | Tree, runtime: str, params: Mapping[str, Any] | None = None
     ) -> list[dict[str, Any]]:
         """``run_query``'s rows (queries.py), run there."""
-        tree = self._asked("query/parse", {"text": query}, signed=False)["query"] if isinstance(query, str) else query
+        tree = self._asked("query/parse", {"text": query}, None)["query"] if isinstance(query, str) else query
         asked = {"model": model, "query": tree, "runtime": runtime, "format": "json"}
-        answer = self._asked("query/run", asked | ({"params": params} if params else {}))
+        answer = self._asked("query/run", asked | ({"params": params} if params else {}), self._token())
         columns = [(c["name"], _reader(c["type"])) for c in answer["columns"]]
         return [
             {name: None if cell is None else read(cell) for (name, read), cell in zip(columns, row, strict=True)}
@@ -143,17 +143,19 @@ class LiteServer:
         self, model: str, deployment: str, command: Mapping[str, Any], files: Mapping[str, Path]
     ) -> dict[str, Any]:
         """``command`` run there, each of the ``files`` it loads sent first by its SHA-256: ``{rows, next}``."""
+        # one for them all: the server keeps a file for whoever holds the token that it came with
+        token = self._token()
         for digest, path in files.items():
             try:
                 with path.open("rb") as given:
-                    self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", True)
+                    self._send("PUT", f"deployment/files/{digest}", given, "application/octet-stream", token)
             except NoAnswer as lost:
                 raise NoAnswer(
                     f"{path.name} was not sent, and nothing landed: {lost}. What refuses a file may close before its"
                     " answer is read: the file may be larger than it takes, or it does not know who asks"
                 ) from lost
         try:
-            return self._asked("deployment/run", {"model": model, "deployment": deployment, "command": command})
+            return self._asked("deployment/run", {"model": model, "deployment": deployment, "command": command}, token)
         except (NoAnswer, _Failed) as lost:
             # a server that failed says nothing of the command: its database may have been lost as it landed
             raise NoAnswer(
@@ -161,9 +163,16 @@ class LiteServer:
                 " nothing twice"
             ) from lost
 
-    def _asked(self, operation: str, request: Mapping[str, Any], *, signed: bool = True) -> Any:
+    def _token(self) -> dict[str, str]:
+        """The person's Snowflake token, as a request that opens a database carries it."""
+        if self._snowflake is None:
+            return {}
+        kind, token = self._snowflake()
+        return {"X-Snowflake-Token": token, "X-Snowflake-Token-Type": kind}
+
+    def _asked(self, operation: str, request: Mapping[str, Any], token: Mapping[str, str] | None) -> Any:
         body = _json.dumps(request).encode()
-        text = self._send("POST", operation, body, "application/json", signed).decode()
+        text = self._send("POST", operation, body, "application/json", token).decode()
         try:
             answer = _json.loads(text)
         except ValueError:
@@ -175,20 +184,22 @@ class LiteServer:
             raise NoAnswer(f"the answer of lite's server at {self.address} was cut short") from None
         return answer
 
-    def _send(self, method: str, route: str, body: bytes | IO[bytes], kind: str, signed: bool) -> bytes:
+    def _send(
+        self, method: str, route: str, body: bytes | IO[bytes], kind: str, token: Mapping[str, str] | None
+    ) -> bytes:
+        """A request, which says who asks unless ``token`` is none: it opens no database then."""
         headers = {"Content-Type": kind}
         if not isinstance(body, bytes):
             headers["Content-Length"] = str(os.fstat(body.fileno()).st_size)
         request = urllib.request.Request(
             f"{self.address}/api/lite/v1/{route}", data=body, headers=headers, method=method
         )
-        if signed and self._signs_in is not None:
+        if token is not None:
             # not carried on by anything that follows this request
-            request.add_unredirected_header("Authorization", self._signs_in())
-        if signed and self._snowflake is not None:
-            kind, token = self._snowflake()
-            request.add_unredirected_header("X-Snowflake-Token", token)
-            request.add_unredirected_header("X-Snowflake-Token-Type", kind)
+            if self._signs_in is not None:
+                request.add_unredirected_header("Authorization", self._signs_in())
+            for name, its in token.items():
+                request.add_unredirected_header(name, its)
         try:
             with self._opener.open(request) as answer:
                 try:

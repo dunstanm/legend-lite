@@ -87,6 +87,7 @@ final class JdbcDecode {
          *  reports it ({@code WireTypes.decodedAs}). */
         private final List<ExecutionPlan.Column> columns;
         private final DatabaseConnector.Decoding driver;
+        private final @com.legend.base.Nullable DatabaseConnector connector;
         /** Each column's decode kind, from its slot ({@link Kind#of}). */
         private final Kind[] kinds;
         /** Whether each column's slot is TIMESTAMP (the one slot whose cells may be read as java.time at once). */
@@ -134,6 +135,7 @@ final class JdbcDecode {
             this.held = List.copyOf(held);
             this.columns = List.copyOf(read);
             this.driver = driver;
+            this.connector = connector;
             int n = columns.size();
             this.kinds = new Kind[n];
             this.timestampSlot = new boolean[n];
@@ -298,6 +300,9 @@ final class JdbcDecode {
                 return decode(javaTime(rs, i + 1, LocalDateTime.class, c, true), c, kinds[i], driver);
             }
             Object answered = answered(rs, i + 1, kinds[i]);
+            if (answered instanceof java.sql.Date d) {
+                certain(day(d), c);
+            }
             if (timestamps[i] == UNSEEN && answered != null) {
                 timestamps[i] = timestampSlot[i] && answered instanceof java.sql.Timestamp
                         && driver.javaTime() ? DIRECT : AS_ANSWERED;
@@ -311,17 +316,23 @@ final class JdbcDecode {
          *  carrier. */
         private void timestamp(ResultSet rs, int i, Batch.Builder b) throws SQLException {
             ExecutionPlan.Column c = columns.get(i);
-            LocalDateTime t = dateTime(rs, i + 1, c);
+            LocalDateTime t = driver.javaTime() ? javaTime(rs, i + 1, LocalDateTime.class, c, true) : atUtc(rs, i + 1);
             if (t == null) {
                 b.setNull(i);
-            } else if (!b.setTimestamp(i, t.toEpochSecond(ZoneOffset.UTC), t.getNano())) {
+                return;
+            }
+            certain(t.toLocalDate(), c);
+            if (!b.setTimestamp(i, t.toEpochSecond(ZoneOffset.UTC), t.getNano())) {
                 b.setCell(i, temporal(t, c));
             }
         }
 
-        private @com.legend.base.Nullable LocalDateTime dateTime(ResultSet rs, int i, ExecutionPlan.Column c)
-                throws SQLException {
-            return driver.javaTime() ? javaTime(rs, i, LocalDateTime.class, c, true) : atUtc(rs, i);
+        /** Refuses by name a {@code day} that the driver may have given for another. */
+        private void certain(LocalDate day, ExecutionPlan.Column c) {
+            if (connector != null && connector.monthsMisread().contains(java.time.YearMonth.from(day))) {
+                throw new IllegalStateException("column '" + c.name() + "': the driver of " + connector.type() + " gives some"
+                        + " days of " + java.time.YearMonth.from(day) + " for others, so none of that month is read");
+            }
         }
     }
 
@@ -462,8 +473,9 @@ final class JdbcDecode {
         }
         utc.setTime(t);
         int year = utc.get(java.util.Calendar.YEAR);
-        return LocalDateTime.of(utc.get(java.util.Calendar.ERA) == java.util.GregorianCalendar.BC ? 1 - year : year,
-                utc.get(java.util.Calendar.MONTH) + 1, utc.get(java.util.Calendar.DAY_OF_MONTH),
+        // counted from the first: the old calendar has a 29 February that today's has not
+        return LocalDate.of(utc.get(java.util.Calendar.ERA) == java.util.GregorianCalendar.BC ? 1 - year : year,
+                utc.get(java.util.Calendar.MONTH) + 1, 1).plusDays(utc.get(java.util.Calendar.DAY_OF_MONTH) - 1L).atTime(
                 utc.get(java.util.Calendar.HOUR_OF_DAY), utc.get(java.util.Calendar.MINUTE),
                 utc.get(java.util.Calendar.SECOND), t.getNanos());
     }

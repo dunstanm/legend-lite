@@ -529,6 +529,36 @@ class ConnectorsTest {
         }
     }
 
+    /** A day of a month of which a database's driver gives some days for others is refused by name, as a date-time and as a
+     *  date; a database whose driver misreads none answers it. */
+    @Test
+    void aDayThatTheDriverMayGiveForAnotherIsRefused() throws Exception {
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(
+                "jdbc:h2:mem:connectors_days" + com.legend.testbackend.TestBackends.h2UrlSettings());
+                java.sql.Statement st = c.createStatement()) {
+            for (Map.Entry<String, ExecutionPlan.Column> cell : Map.of(
+                    "TIMESTAMP '1500-03-05 10:30:00'", JdbcDecodeCases.col("V", "DateTime", "TIMESTAMP"),
+                    "DATE '1582-10-20'", JdbcDecodeCases.col("V", "StrictDate", "DATE")).entrySet()) {
+                List<ExecutionPlan.Column> cols = List.of(cell.getValue());
+                for (DatabaseConnector its : List.of(PostgresConnector.INSTANCE, SnowflakeConnector.INSTANCE)) {
+                    try (java.sql.ResultSet rs = st.executeQuery("SELECT " + cell.getKey() + " AS V")) {
+                        JdbcDecode.Reader reader = new JdbcDecode.Reader(cols, cols, its.decoding(), rs.getMetaData(), its);
+                        com.legend.result.Batch.Builder filling = reader.builder(1);
+                        assertTrue(rs.next());
+                        if (its.monthsMisread().isEmpty()) {
+                            reader.fill(rs, filling);
+                            assertEquals(com.legend.values.PureDateLiteral.parse(cell.getKey().contains("1500")
+                                    ? "1500-03-05T10:30:00.000000000" : "1582-10-20"), filling.build().get(0, 0));
+                        } else {
+                            String said = assertThrows(IllegalStateException.class, () -> reader.fill(rs, filling)).getMessage();
+                            assertTrue(said.startsWith("column 'V': the driver of Snowflake gives some days of 1"), said);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** The rows each connector's driver fetches at a time ({@code DatabaseConnector.fetchRows}), and whether it reads
      *  them only inside a transaction ({@code fetchesInTransaction}; the serving path's step 4, PR #275, whose audit
      *  asked that each be pinned, and D10, ruled 2026-12-13): MariaDB's answers read as a cursor, 1,000 rows a fetch,
