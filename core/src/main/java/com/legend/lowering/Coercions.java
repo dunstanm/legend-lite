@@ -66,8 +66,7 @@ final class Coercions {
                         .multiplicity().requireBounded("toOne operand");
                 // STATICALLY empty ([] literal): pure raises — size 0
                 if (m.upper() != null && m.upper() == 0) {
-                    return raisedAs(SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
-                            com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), n);
+                    return raisedAsNone(n);
                 }
                 if (args.get(0) instanceof SqlExpr.TaggedList mixed) {
                     // the one element of a list whose elements carry their kinds: the element at its one position,
@@ -102,12 +101,12 @@ final class Coercions {
                         && CollectionLanes.valueLane(n.args().get(0))
                         && !CollectionLanes.scalarCarriedIf(
                                 n.args().get(0))) {
-                    SqlExpr.RaiseText none =
-                            SqlExpr.RaiseText.placed(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]");
-                    return args.get(0) instanceof SqlExpr.NullLit && Scalars.checked(n)
-                            ? raisedAs(SqlExpr.Call.of(SqlFn.ERROR, none), n)
-                            : Scalars.guarded(n, new SqlExpr.Call(SqlFn.IS_NULL, List.of(args.get(0))), none,
-                                    args.get(0));
+                    return args.get(0) instanceof SqlExpr.NullLit && Scalars.checked(n) ? raisedAsNone(n)
+                            : Scalars.guarded(n,
+                            new SqlExpr.Call(SqlFn.IS_NULL,
+                                    List.of(args.get(0))),
+                            SqlExpr.RaiseText.placed(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]"),
+                            args.get(0));
                 }
                 // Everything else — ROW-LANE [0..1] scalar reads AND
                 // many-stamped ROW-LANE collections (correlated
@@ -190,6 +189,12 @@ final class Coercions {
                 return new SqlExpr.ArrayLit(List.of(args.get(0)));
             });
         }
+    }
+
+    /** The error of {@code n}, a {@code toOne()}, of no value. */
+    private static SqlExpr raisedAsNone(TypedNativeCall n) {
+        return raisedAs(SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
+                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")), n);
     }
 
     /** {@code raised} typed as the value {@code n} gives: DuckDB answers a function of an error of no type with no value,

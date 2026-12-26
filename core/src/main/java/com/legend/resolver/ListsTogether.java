@@ -53,6 +53,7 @@ import java.util.function.BiFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * A query over several lists of objects put together: two that the query joins into one itself, or the sets of a union
@@ -115,7 +116,7 @@ final class ListsTogether {
                 : n.children().get(0);
         Together t = together(list, RoutingContext.spineContext(n, context, fromContext));
         if (t == null) {
-            requireNoneElsewhere(n);
+            requireNoneElsewhere(n, context);
             return null;
         }
         TypedSpec read = t.onAll().isEmpty() || objects || !objects(list) ? n : asColumn(n);
@@ -145,12 +146,13 @@ final class ListsTogether {
                 : Type.asClassType(n.info().type()) instanceof Type.ClassType;
     }
 
-    /** Refuses {@code n}, which reads a list at another place, of two lists put together: what they resolve to is the
-     *  text of their objects, and no list. */
-    private static void requireNoneElsewhere(TypedSpec n) {
+    /** Refuses {@code n}, a function of lists the query puts together that is not asked of each or of all: what they
+     *  resolve to is the text of their objects, and no list. */
+    private void requireNoneElsewhere(TypedSpec n, StoreResolver.Context context) {
         if ((n instanceof TypedNativeCall || n instanceof com.legend.compiler.spec.typed.TypedRelationOp)
-                && n.children().stream().skip(1).anyMatch(k -> objects(k) && k instanceof TypedNativeCall c
-                        && twoLists(c))) {
+                && n.children().stream().filter(ListsTogether::objects).anyMatch(k -> together(k,
+                        RoutingContext.spineContext(k, context, fromContext)) instanceof Together t
+                        && t.union() == null)) {
             throw refused(n instanceof TypedNativeCall c ? "'" + c.callee().qualifiedName() + "'"
                     : n.getClass().getSimpleName());
         }
@@ -430,17 +432,23 @@ final class ListsTogether {
         if (t.union() == null || !graphs.stream().allMatch(TypedSerializeGraph.class::isInstance)) {
             return graphs;
         }
-        Map<String, TypedFuncCol> all = new LinkedHashMap<>();
-        graphs.forEach(g -> ((TypedSerializeGraph) g).leaves().stream().filter(l -> SourceQueries.generatedDate(l.name())
-                || sources.ctx().findProperty(t.union().classFqn(), l.name()).isPresent())   // not a name of its set's own
-                .forEach(l -> all.putIfAbsent(l.name(), l)));
+        Map<String, Type> all = new LinkedHashMap<>();
+        graphs.stream().map(TypedSerializeGraph.class::cast).forEach(g -> {
+            g.leaves().forEach(l -> all.putIfAbsent(l.name(), l.fn().functionType().result().type()));
+            g.nested().forEach(l -> all.putIfAbsent(l.property(), l.node().info().type()));
+        });
+        all.keySet().removeIf(name -> !SourceQueries.generatedDate(name)
+                && sources.ctx().findProperty(t.union().classFqn(), name).isEmpty());   // a name of its set's own
         return graphs.stream().map(TypedSerializeGraph.class::cast).<TypedSpec>map(g -> {
             Map<String, TypedFuncCol> own = new HashMap<>();
             g.leaves().forEach(l -> own.put(l.name(), l));
+            Set<String> lists = g.nested().stream().map(TypedSerializeGraph.Child::property).collect(Collectors.toSet());
             TypedVariable row = rowOf(g);
-            return g.withLeaves(all.values().stream().map(l -> Objects.requireNonNullElseGet(own.get(l.name()), () ->
-                    new TypedFuncCol(l.name(), over(row, new TypedCollection(List.of(), new ExprType(
-                            l.fn().functionType().result().type(), Multiplicity.Bounded.ZERO_ONE)))))).toList());
+            return g.withLeaves(all.keySet().stream().filter(name -> !lists.contains(name)).map(name ->
+                    Objects.requireNonNullElseGet(own.get(name), () -> new TypedFuncCol(name, over(row,
+                            new TypedCollection(List.of(), new ExprType(all.get(name), sources.ctx().findProperty(
+                                    t.union().classFqn(), name).filter(p -> p.multiplicity().isMany()).isPresent()
+                                    ? Multiplicity.Bounded.ZERO_MANY : Multiplicity.Bounded.ZERO_ONE)))))).toList());
         }).toList();
     }
 
