@@ -126,6 +126,29 @@ back, which a page reads already. On Postgres the connection says `auth: Delegat
 is refused in the server's words, as today. DataCube is served from the address of lite's server for that, as every page
 that uses tickets is.
 
+**Snowflake through lite's server** runs as the person whose own Snowflake token the request carries. (The user, 2026-12-26,
+of this road and of a one-day token that our tests make on our own test user: "Yes do snowflake stuff if it allows us to",
+and of trying one by hand: "Yes please". Snowflake's Java driver took it.)
+
+- **How it is carried:** in two headers of its own, `X-Snowflake-Token` and `X-Snowflake-Token-Type`
+  (`PROGRAMMATIC_ACCESS_TOKEN`, or `OAUTH` for one of the company's own sign-in service, which goes to the driver the same
+  way and has not been tried). Never in the address, the body or the model. A page and Python send it to a server on
+  their own machine or over https, and to no other.
+- **What is kept:** nothing. The server opens a session with it for that one request and closes it. No two requests share
+  one.
+- **What is never written:** the token, in a log, an error, an answer or a plan. The driver's own words are held to that.
+- **Who it runs as:** whoever Snowflake says the token is. No user is named beside it, and the key that the model's
+  connection names is never used: a request with no token is refused by name, with nothing opened.
+- **Where it may go:** to the account's own address at snowflakecomputing.com. A model may be another person's, so a part
+  of an account's address that would lead elsewhere is refused.
+- **In DataCube** (`roads: {"Snowflake": "server"}`), the person signs in once, as they do straight from the page. A link
+  to the page can name another server (`?legendLite=`); the token goes only to the one that `config.json` names.
+- **How the SQL is sent:** by the Java driver, as to every other database. So a query with parameters, a pivot whose
+  columns only the data names, and a file of any format work here, which straight from the page they do not.
+- **Downsides:** the server sees each token as it passes. A session is opened for each request, 0.1 to 0.4 seconds. A
+  file is kept for whoever holds the token, before Snowflake has judged it: so whoever reaches the server can leave a file
+  there, as large as `--max-body` allows, until it is loaded or its time is over.
+
 **Python** runs the plan on the connection its caller opens, as it runs a command, and answers rows as dictionaries of
 Python's own types. Given `server=` in place of `opens=`, each function asks lite's server instead, with nothing but
 Python's own library: the server's address, and a function of the caller's that answers who they are, as `opens=` is one
@@ -240,9 +263,7 @@ Small pull requests, tier 2, each useful alone. The average on Snowflake is one 
 3. DataCube on Postgres through lite's server, its three buttons too.
 4. Python through lite's server.
 5. DataCube over the lakehouse on Postgres through lite's warehouse, reading only.
-6. Snowflake through lite's server. How a request carries the token, and what is never logged, goes into this page
-   first. So does how the server sends its SQL: Snowflake's Java driver refused the one token it was given as its OAuth
-   one (`docs/designs/2026-12-24-server-auth-delegation.md`), and the HTTPS API took it from a page.
+6. Snowflake through lite's server, as the person whose token each request carries.
 7. A load, a refresh and a deploy on a DuckDB file through lite's server. Such a file has no users of its own, so who
    may is put to the user first.
 
