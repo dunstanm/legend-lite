@@ -266,4 +266,12 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
             super(HistoryLoadsPostgresTest.this);
         }
     }
+
+    @Nested
+    @Tag("desk")
+    class Desk extends HistoryDesk {
+        Desk() {
+            super(HistoryLoadsPostgresTest.this, 20);
+        }
+    }
 }

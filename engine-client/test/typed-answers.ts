@@ -22,6 +22,8 @@ export interface TypedCase {
   /** Those that lite's server answers instead, and in Arrow alone, as a page asks it. */
   readonly server?: TypedCase['rows'];
   readonly arrow?: TypedCase['rows'];
+  /** Those that are answered instead where Snowflake's own driver hands the values over, or in what words it is refused. */
+  readonly driver?: TypedCase['rows'] | string;
   /** What each request is answered; none where the plan holds the answer itself, and no database is asked; or in what words a
    *  page refuses it there. */
   readonly snowflake: readonly { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] }[] | string | null;

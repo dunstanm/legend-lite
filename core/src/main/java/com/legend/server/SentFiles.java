@@ -65,7 +65,7 @@ final class SentFiles implements AutoCloseable {
             }
         }
         if (its) {
-            Key key = new Key(who.principal(), digest);
+            Key key = new Key(sender(who), digest);
             Kept now = new Kept(file, Instant.now().plus(lasts));
             Kept before = kept.put(key, now);
             if (before != null) {
@@ -93,7 +93,7 @@ final class SentFiles implements AutoCloseable {
                 }
                 if (file instanceof DeploymentCommand.DatasetFile.Handed handed) {
                     DataRef ref = handed.ref();
-                    wanted.put(new Key(who.principal(), ref.digest()), new LiteV1Api.MalformedRequest("the file " + ref.name()
+                    wanted.put(new Key(sender(who), ref.digest()), new LiteV1Api.MalformedRequest("the file " + ref.name()
                             + " of " + dataset + " is not here: send it first (PUT " + LegendHttpServer.FILES + ref.digest()
                             + "), once for each load of it"));
                 }
@@ -119,6 +119,10 @@ final class SentFiles implements AutoCloseable {
             }
         }
         return new Taken(taken);
+    }
+
+    private static String sender(Caller who) {
+        return java.util.Objects.requireNonNull(who.sender(), "a file is kept for somebody");
     }
 
     /** What one run took: gone when it is closed. */

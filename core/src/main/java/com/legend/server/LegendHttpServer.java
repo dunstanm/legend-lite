@@ -797,12 +797,40 @@ public class LegendHttpServer {
         }
     }
 
-    /** Who sent {@code exchange}'s request, by their Kerberos ticket: null where it carries none, or the server has no key to
-     *  read one with. */
+    /** Who sent {@code exchange}'s request, by their Kerberos ticket, and their token for a database: null where it carries
+     *  neither. The server reads no ticket without a key to read one with. */
     private static com.legend.caller.@com.legend.base.Nullable Caller asking(
             @com.legend.base.Nullable KerberosKey kerberos, Exchange exchange) {
-        return kerberos == null ? null : kerberos.caller(exchange.header("Authorization"), proof -> exchange.header(
-                "WWW-Authenticate", proof));
+        com.legend.caller.DatabaseToken token = token(exchange);
+        com.legend.caller.Caller who = kerberos == null ? null : kerberos.caller(exchange.header("Authorization"),
+                proof -> exchange.header("WWW-Authenticate", proof));
+        if (token == null) {
+            return who;
+        }
+        return (who != null ? who : com.legend.caller.Caller.unproven("", NO_TICKET)).with(token);
+    }
+
+    private static final String NO_TICKET = "this request carried no Kerberos ticket that was read: send one (Authorization:"
+            + " Negotiate), on a server started with --kerberos-keytab";
+
+    /** The person's own token for a database, in a header of its own beside its kind, or null. It is read here, handed to
+     *  the session it opens, which says whether that database takes one, and kept, logged and answered nowhere. */
+    private static com.legend.caller.@com.legend.base.Nullable DatabaseToken token(Exchange exchange) {
+        for (com.legend.executionplan.DatabaseType type : com.legend.executionplan.DatabaseType.values()) {
+            String database = type.name();
+            String token = exchange.header(com.legend.caller.DatabaseToken.header(database));
+            String kind = exchange.header(com.legend.caller.DatabaseToken.kindHeader(database));
+            if (token == null && kind == null) {
+                continue;
+            }
+            if (token == null || token.strip().isEmpty() || kind == null) {
+                throw new LiteV1Api.MalformedRequest("a " + database + " token is sent in "
+                        + com.legend.caller.DatabaseToken.header(database) + ", and its kind in "
+                        + com.legend.caller.DatabaseToken.kindHeader(database) + ": one of them alone is no sign-in");
+            }
+            return new com.legend.caller.DatabaseToken(database, kind, token.strip());
+        }
+        return null;
     }
 
     /** {@code POST /api/lite/v1/deployment/run} ({@link CommandRun#answer}). */
@@ -825,7 +853,7 @@ public class LegendHttpServer {
                             + exchange.method() + " " + exchange.path());
                 }
                 try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
-                    return CommandRun.answer(body, known(who, "a command is run as the person who asks for it"), sent,
+                    return CommandRun.answer(body, somebody(who, "a command is run as the person who asks for it"), sent,
                             response.control());
                 }
             }), response);
@@ -850,7 +878,7 @@ public class LegendHttpServer {
                         throw new LiteV1Api.MalformedRequest("a load's file is sent by PUT " + FILES + "<the SHA-256 of its"
                                 + " bytes, in lowercase hex>, not " + exchange.method() + " " + exchange.path());
                     }
-                    known(who, "a file is kept for the person who sends it");
+                    somebody(who, "a file is kept for the person who sends it");
                     return "{}";
                 });
                 if (answer.status() == 200 && who != null) {
@@ -863,6 +891,9 @@ public class LegendHttpServer {
                         }
                     }
                 }
+            } catch (LiteV1Api.MalformedRequest e) {
+                // who asks could not be read
+                answer = LiteV1Api.refusal(e).answer();
             }
             respond(exchange, answer, Streamed.of(exchange));
         }
@@ -897,12 +928,17 @@ public class LegendHttpServer {
         }
     }
 
+    /** {@code who}, whose request showed who they are or carried their token for a database, which judges it as it is
+     *  opened; else refused, {@code why} said first. */
+    private static com.legend.caller.Caller somebody(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
+        return who != null && who.sender() != null ? who : known(who, why);
+    }
+
     /** {@code who}, whose request showed who they are; else refused, {@code why} said first. */
     private static com.legend.caller.Caller known(com.legend.caller.@com.legend.base.Nullable Caller who, String why) {
         if (who == null || !who.known()) {
             throw new com.legend.error.NotSignedIn(why + ", and " + (who == null
-                    ? "this request carried no Kerberos ticket that was read: send one (Authorization: Negotiate), on a server"
-                            + " started with --kerberos-keytab" : who.unproven()), false);
+                    ? NO_TICKET : who.unproven()), false);
         }
         return who;
     }
@@ -942,7 +978,27 @@ public class LegendHttpServer {
         exchange.header("Access-Control-Allow-Origin", origin);
         exchange.header("Vary", "Origin");
         exchange.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        exchange.header("Access-Control-Allow-Headers", "Content-Type");
+        exchange.header("Access-Control-Allow-Headers", "Content-Type" + tokenHeadersAsked(exchange));
+    }
+
+    /** The headers of a person's token for a database that a page asks to send: on a route that opens one, or keeps a file
+     *  for its sender, and on no other. */
+    private static String tokenHeadersAsked(Exchange exchange) {
+        String asked = exchange.header("Access-Control-Request-Headers");
+        if (asked == null || !exchange.path().startsWith(FILES) && !RUNS.contains(exchange.path())) {
+            return "";
+        }
+        List<String> names = List.of(asked.toLowerCase(java.util.Locale.ROOT).split("[ ,]+"));
+        StringBuilder may = new StringBuilder();
+        for (com.legend.executionplan.DatabaseType type : com.legend.executionplan.DatabaseType.values()) {
+            for (String header : List.of(com.legend.caller.DatabaseToken.header(type.name()),
+                    com.legend.caller.DatabaseToken.kindHeader(type.name()))) {
+                if (names.contains(header.toLowerCase(java.util.Locale.ROOT))) {
+                    may.append(", ").append(header);
+                }
+            }
+        }
+        return may.toString();
     }
 
     /** The request's body as text, each line ended by a line feed (the LSP's and the diagram's routes: lite's own
@@ -1101,6 +1157,12 @@ public class LegendHttpServer {
             clashed with (both changed one row) is run again, 6 times at the most, and refused after that. A file the
             server may not write is opened to read only, and other programs may read it too. A file kept open has
             DuckDB's own memory limit, not the share an in-memory database is given.
+            Snowflake is opened as the person asking, by a token of theirs that the request carries (X-Snowflake-Token,
+            and its kind, OAUTH or PROGRAMMATIC_ACCESS_TOKEN, in X-Snowflake-Token-Type), and never by a key the model
+            names. It is kept and logged nowhere. Put https in front of a server that other machines reach. The server
+            needs Snowflake's JDBC driver beside its jar, and a Java started with
+            --add-opens=java.base/java.nio=ALL-UNNAMED.
+
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";

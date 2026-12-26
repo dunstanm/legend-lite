@@ -586,7 +586,7 @@ abstract class HistoryViews {
     }
 
     /** What each command that follows a load of {@code ingest} answers, none failing: its lines, sorted. */
-    private static List<String> followed(HistoryLoads.Project p, String ingest) throws Exception {
+    static List<String> followed(HistoryLoads.Project p, String ingest) throws Exception {
         List<String> said = new ArrayList<>();
         for (DeploymentCommand.Follower f : DeploymentCommand.next(p.ctx, "t::Deployed", new DeploymentCommand.Load(ingest,
                 Map.of(), Set.of(), null, null)).commands()) {
@@ -653,7 +653,7 @@ abstract class HistoryViews {
     }
 
     /** An ingest's view of the rows of each of {@code feeds}. */
-    private static String waiting(String view, String... feeds) {
+    static String waiting(String view, String... feeds) {
         String read = String.join("", java.util.stream.Stream.of(feeds).map(f -> "#I{t::" + f + ".T}#->latest()"
                 + "->select(~[ID, N])").toList()).replace("])#", "])->concatenate(#");
         return "[ " + view + "( |" + read + ")".repeat(feeds.length - 1) + " ) pk=[ ID ] writeMode=BatchMilestoned; ]";
