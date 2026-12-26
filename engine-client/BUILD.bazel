@@ -13,6 +13,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@npm_engine_client//:defs.bzl", "npm_link_all_packages")
 load("//tools/js:esbuild.bzl", "esbuild_bundle")
 load("//tools/java:defs.bzl", "legend_java_library")
+load("//tools/runfiles:defs.bzl", "executable_of")
 load("//tools/java_run:defs.bzl", "java_run")
 
 npm_link_all_packages(name = "node_modules")
@@ -630,6 +631,43 @@ node_test(
     tags = ["manual"],
     visibility = ["//gates:__pkg__"],
     wasm = True,
+)
+
+# the same through lite's server, by a token made for the run and taken away by it. Manual, in //gates:heavy, as the one above
+node_test(
+    name = "snowflake_server_live_test",
+    size = "large",
+    data = [
+        "test/fixtures/typed-answers.json",
+        "test/typed-answers.ts",
+        ":engine_client",
+        ":snowflake_server",
+        "test/planner.ts",
+        "test/snowflake-account.ts",
+        "//core:server_with_snowflake",
+        "//duckdb:library",
+        "//query-store:lite_server",
+    ],
+    entry_point = "test/snowflake-server-live.test.ts",
+    env = {
+        "LEGEND_DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
+        "LEGEND_SERVER": "$(rlocationpath :snowflake_server)",
+        "TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)",
+        # a server whose own clock is not UTC's: no answer reads it
+        "TZ": "America/New_York",
+    },
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    tags = ["manual"],
+    visibility = ["//gates:__pkg__"],
+    wasm = True,
+)
+
+# lite's server with Snowflake's driver beside it: its launcher, for a test to start
+executable_of(
+    name = "snowflake_server",
+    testonly = True,
+    binary = "//core:server_with_snowflake",
+    visibility = ["//datacube:__pkg__"],
 )
 
 # rows a page makes, as Arrow (arrow-ipc.ts arrowIpcStream: DataCube's demo trades), read back by DuckDB-WASM's own

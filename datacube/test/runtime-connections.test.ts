@@ -176,7 +176,10 @@ describe('the road to a database outside the page', () => {
   it('goes straight to Snowflake, whatever servers the page names; by lite\'s server it is refused with why', () => {
     const to = (o: Partial<Roads>) => roadTo('Snowflake', road(o));
     for (const o of [{}, { legendLite: lite, warehouse }, { by: { Snowflake: 'direct' } }]) assert.deepEqual(to(o), { by: 'direct' });
-    assert.match(to({ legendLite: lite, by: { Snowflake: 'server' } }).why ?? '', /^Snowflake is not reached from this page: config\.json's roads say 'server', and lite's server reads no project's tables there yet/);
+    assert.deepEqual(to({ legendLite: lite, by: { Snowflake: 'server' } }), { by: 'server' });
+    // a link to the page may name any server, and none that it names is sent a person's token
+    assert.match(to({ legendLite: 'https://evil.example', linked: true, by: { Snowflake: 'server' } }).why ?? '', /your Snowflake token goes to the server that config\.json names/);
+    assert.match(to({ by: { Snowflake: 'server' } }).why ?? '', /config\.json names none \(legendLite\)$/);
     assert.match(to({ by: { Snowflake: 'warehouse' } }).why ?? '', /roads say 'warehouse', and it goes by 'direct' or by 'server'$/);
   });
 
