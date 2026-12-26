@@ -40,7 +40,6 @@ class KerberosPythonPostgresTest {
                 person.put("LITE_ADDRESS", "http://localhost:" + lite.transport().port());
                 person.put("LITE_POSTGRES_PORT", String.valueOf(realm.port()));
                 person.put("RUNFILES_DIR", System.getenv("TEST_SRCDIR"));
-                person.put("LEGEND_LITE_DEPLOYMENT_CASES", Runfile.property("lite.deployment.cases").toString());
                 person.put("NO_PROXY", "localhost,127.0.0.1");
                 Path said = tmp.resolve("python.log");
                 ProcessBuilder b = new ProcessBuilder(Runfile.property("python.program").toString(), "test_server_kerberos")

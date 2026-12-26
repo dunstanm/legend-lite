@@ -520,9 +520,10 @@ junit_test(
         "@kerberos_postgres//:pg/PG_ROOT",
         "@kerberos_postgres//:postgres",
     ],
+    # the program's, which takes this test's environment
+    env = {"LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)"},
     jvm_flags = [
         "-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)",
-        "-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
         "-Dpython.program=$(rlocationpath :server_kerberos_program)",
     ],
     select = ["--select-class=com.legend.server.KerberosPythonPostgresTest"],
