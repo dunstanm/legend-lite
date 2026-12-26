@@ -1680,7 +1680,10 @@ class OneSeamScoreboardTest {
             // "1 - option a"), so no counted way in. The one left is the edge's loopback server
             Map.entry("com.legend.server.LegendHttpServer$Mount", c(1, 1, 1, 0, 0, 1, 1)),
             Map.entry("com.legend.server.LegendHttpServer$Routes", c(3, 3, 3, 0, 0, 3, 1)),
-            Map.entry("com.legend.server.LiteV1Api$Models", c(7, 7, 7, 1, 0, 3, 3)),
+            // 7 -> 5, at its place 3 -> 1 (2026-12-25, docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its
+            // first step; a shrink): LiteV1Api#operate asks for a request's model in one place, whatever the operation,
+            // where query/type, query/plan and ts/statement each did
+            Map.entry("com.legend.server.LiteV1Api$Models", c(5, 5, 5, 1, 0, 1, 3)),
             Map.entry("com.legend.server.LiteV1Api$Runner", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.server.LiteV1Planning$Runner", c(2, 2, 2, 1, 0, 0, 0)),
             Map.entry("com.legend.server.MountProvider", c(3, 3, 3, 0, 0, 3, 0)),
@@ -1713,9 +1716,12 @@ class OneSeamScoreboardTest {
     // 2026-12-23, PR #469, a runtime's model connections are read off its inlined value (a shrink): ruled 159 -> 158,
     // raw 311 -> 309, method level 308 -> 306, layer 248 -> 246 -- the inlinings of an execute's runtime argument, now
     // one
-    static final int RULED_TOTAL = 158;
-    static final int RAW_TOTAL = 309;
-    static final int METHOD_TOTAL = 306;
+    // 2026-12-25, deployment/plan (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step; a shrink):
+    // ruled 158 -> 156, raw 309 -> 307, method level 306 -> 304 -- lite's operations ask for a request's model in one
+    // place
+    static final int RULED_TOTAL = 156;
+    static final int RAW_TOTAL = 307;
+    static final int METHOD_TOTAL = 304;
     static final int COUNTED_TOTAL = 23;
     static final int LAYER_TOTAL = 246;
 
@@ -1991,7 +1997,9 @@ class OneSeamScoreboardTest {
                     new Kinded(DoorKind.DATA, "why the CASE stands in the statement: copied, or its declared type")),
             Map.entry("record com.legend.sql.SqlExpr$Cast.<init>(com.legend.sql.SqlExpr, com.legend.sql.SqlType, com.legend.sql.SqlExpr$Reason) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "why the cast stands in the statement: copied, or its declared type")),
-            Map.entry("record com.legend.sql.SqlExpr$JsonArrayAgg$Key.<init>(com.legend.sql.SqlExpr, boolean) <- com.legend.edge.TestDataRoutes",
+            // RENAMED, not added, 2026-12-24 (the graph fetch's order, docs/designs/2026-12-24-graph-fetch-order.md): a
+            // JSON array's key is the statement's own SortKey, JsonArrayAgg's record of one deleted; one row before, one now
+            Map.entry("record com.legend.sql.SqlSelect$SortKey.<init>(com.legend.sql.SqlExpr, boolean, com.legend.sql.SqlSelect$SortKey$NullOrder, java.lang.String) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "the aggregate's own sort direction")),
             Map.entry("record com.legend.sql.SqlSelect.<init>(java.util.List, boolean, com.legend.sql.SqlSource, com.legend.sql.SqlExpr, java.util.List, com.legend.sql.SqlExpr, com.legend.sql.SqlExpr, java.util.List, java.lang.Long, java.lang.Long, java.util.List) <- com.legend.edge.TestDataRoutes",
                     new Kinded(DoorKind.DATA, "the statement's own DISTINCT")),

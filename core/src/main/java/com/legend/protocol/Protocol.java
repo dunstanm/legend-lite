@@ -2070,6 +2070,9 @@ public final class Protocol {
                           @com.legend.base.Nullable String datasetGroup,
                           /** the wire's write mode for every dataset that names none; null when unwritten */
                           @com.legend.base.Nullable String writeMode,
+                          /** whether a load or a refresh of what its views read goes on to refresh them; null when
+                           *  unwritten, which is no */
+                          @com.legend.base.Nullable Boolean autoTrigger,
                           List<PIngestDataset> datasets,
                           @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements Element {
@@ -2080,7 +2083,7 @@ public final class Protocol {
         /** This ingest with {@code datasets} in place of its own (the name resolver's rewrite of their functions). */
         public PIngest withDatasets(List<PIngestDataset> datasets) {
             return new PIngest(pkg, name, stereotypes, taggedValues, readMode, schedule, owner, datasetGroup, writeMode,
-                    datasets, sourceInformation);
+                    autoTrigger, datasets, sourceInformation);
         }
     }
 
@@ -2380,13 +2383,34 @@ public final class Protocol {
         }
     }
 
-    /** What is done to a delivery as it lands. Upstream has five more, each refused by name where it is read. */
-    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot {
+    /** What is done to a delivery as it lands ({@code V1_IngestPreprocessor}). Upstream has one more,
+     *  {@code IncludeInZOutZTimestamp}, refused by name where it is read. */
+    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot, PIngestFilterOutExactDuplicateRecords,
+            PIngestTakeMaxVersionFieldRecord, PIngestTrimLeadingWhitespace, PIngestTrimTrailingWhitespace {
     }
 
     /** {@code OverwriteOnSnapshot}: a snapshot closes every row it finds open and adds every one of its own, where
      *  another leaves alone those that did not change. */
     public record PIngestOverwriteOnSnapshot() implements PIngestPreprocessor {
+    }
+
+    /** {@code FilterOutExactDuplicateRecords}: rows of a delivery that are the same in every column are one row. */
+    public record PIngestFilterOutExactDuplicateRecords() implements PIngestPreprocessor {
+    }
+
+    /** {@code TakeMaxVersionFieldRecord}: of a delivery's rows with one key, the one whose {@code versionField} is highest
+     *  is taken; where the version must increase, only one higher than its key's kept row's. Upstream lets the field be
+     *  left out, and reads a version that need not increase where that is not said. */
+    public record PIngestTakeMaxVersionFieldRecord(@com.legend.base.Nullable String versionField,
+                                                   boolean requireIncreasingVersion) implements PIngestPreprocessor {
+    }
+
+    /** {@code TrimLeadingWhitespace}: a text's whitespace before its first other character is no part of it. */
+    public record PIngestTrimLeadingWhitespace() implements PIngestPreprocessor {
+    }
+
+    /** {@code TrimTrailingWhitespace}: a text's whitespace after its last other character is no part of it. */
+    public record PIngestTrimTrailingWhitespace() implements PIngestPreprocessor {
     }
 
     /** Where a dataset's rows come from. */

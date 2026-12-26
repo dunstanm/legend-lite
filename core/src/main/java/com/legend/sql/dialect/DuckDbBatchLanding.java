@@ -44,8 +44,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
         String where = table.temporary() ? "database_name = 'temp'"
                 : "database_name = current_database() AND lower(schema_name) = lower("
                         + (table.schema() == null ? "current_schema()" : literal(table.schema())) + ")";
-        return "SELECT lower(column_name) AS name, data_type AS type, column_index AS place FROM duckdb_columns() WHERE "
-                + where + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
+        return "SELECT lower(column_name) AS name, data_type || CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE"
+                + " k.database_name = c.database_name AND k.schema_name = c.schema_name AND k.table_name = c.table_name AND"
+                + " k.constraint_type = 'PRIMARY KEY' AND list_contains(k.constraint_column_names, c.column_name)) THEN"
+                + " ' key' ELSE '' END AS type, column_index AS place FROM duckdb_columns() c WHERE " + where
+                + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }
 
     @Override
@@ -59,11 +62,27 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
+    public boolean readsJson() {
+        return true;
+    }
+
+    @Override
+    public boolean cleansADelivery() {
+        return true;
+    }
+
+    @Override
+    String whitespace() {
+        return "E' \\t\\n\\r'";
+    }
+
+    @Override
     public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
         SqlDialect.CsvLoad load = dialect.collectingSites(() -> {
             List<String> statements = switch (file) {
                 case Delivered.Csv csv -> csv(staged, csv);
                 case Delivered.Parquet parquet -> parquet(staged, parquet);
+                case Delivered.Json json -> json(staged, json);
             };
             String rows = statements.removeLast();
             statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
@@ -94,8 +113,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
         };
     }
 
-    /** What checks the columns of a Parquet {@code file}, by their names and by what each holds, and then the query of
-     *  its rows, each value as {@code staged}'s column holds it. A time's digits past those a column keeps are refused,
+    /** What checks that a Parquet {@code file} has each of {@code staged}'s columns, by its name and by what it holds,
+     *  and has it once, and then the query of those columns' rows, each value as its column holds it. Its reader gives
+     *  the second of two columns of one name another name, and takes names that differ only in their case for one: so
+     *  the columns are asked of the reader, which says what a name reads, and then of the file's own schema, whose
+     *  elements have each its name whole. A time's digits past those a column keeps are refused,
      *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
      *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
@@ -108,11 +130,28 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     .append(" AND regexp_full_match(type, ").append(literal(types(held))).append(")) THEN ")
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
         }
-        check.append(" WHEN (SELECT count(*) FROM f) <> ").append(columns.size()).append(" THEN ")
-                .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name())).append(" ELSE NULL END");
+        check.append(" ELSE NULL END");
+        // the schema's elements come each before what it holds, with how many it holds: a column of the file itself is
+        // one that nothing before it is still waiting for, so the count of those waited for is lower than it ever was
+        StringBuilder own = new StringBuilder("WITH s AS (SELECT name, column_id AS i, coalesce(num_children, 0) - 1 AS d FROM"
+                + " parquet_schema(?) WHERE column_id > 0), p AS (SELECT name, i, coalesce(sum(d) OVER (ORDER BY i ROWS BETWEEN"
+                + " UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS waited FROM s), f AS (SELECT name, count(*) AS n FROM (SELECT"
+                + " name, waited, min(waited) OVER (ORDER BY i ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS least FROM"
+                + " p) WHERE least IS NULL OR waited < least GROUP BY name) SELECT CASE");
+        for (SqlDdl.Column c : columns) {
+            String named = "(SELECT n FROM f WHERE name = " + literal(c.name()) + ")";
+            own.append(" WHEN ").append(named).append(" > 1 THEN ")
+                    .append(raise(RaiseKind.FILE_COLUMN_TWICE, file.name(), c.name()))
+                    .append(" WHEN ").append(named).append(" IS NULL THEN ")
+                    .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), Held.of(c).words));
+        }
+        own.append(" ELSE NULL END");
         List<String> values = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
-            String value = "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
+            String whole = "CAST(" + name(c) + " AS VARCHAR)";
+            String text = trimmed(c, whole, file);
+            String value = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.VARCHAR ? text
+                    : "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
             if (Held.of(c) == Held.TIME) {
                 String time = "CASE WHEN regexp_full_match(typeof(" + name(c) + "), " + literal(ZONED) + ") THEN CAST("
                         + name(c) + " AS TIMESTAMPTZ) AT TIME ZONE 'UTC' ELSE CAST(" + name(c) + " AS TIMESTAMP) END";
@@ -129,16 +168,147 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 value = either(name(c) + " IS NULL OR " + name(c) + " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'", value,
                         c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a date of the years 1 to 9999");
             } else if (c.type() instanceof SqlDdl.ColumnType.Sized s) {
-                String text = "CAST(" + name(c) + " AS VARCHAR)";
-                value = either(name(c) + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
-                        RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+                // a text trimmed to nothing is no value: it is asked of what is left of it
+                value = either((text.equals(whole) ? name(c) : text) + " IS NULL OR length(" + text + ") <= " + s.size(), text,
+                        c, file, RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
             } else if (c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON) {
                 value = either(name(c) + " IS NULL OR json_valid(CAST(" + name(c) + " AS VARCHAR))", value, c, file,
                         RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, DOCUMENT);
             }
             values.add(value + " AS " + name(c));
         }
-        return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
+        return new ArrayList<>(List.of(check.toString(), own.toString(), "SELECT " + String.join(", ", values)
+                + " FROM read_parquet(?)"));
+    }
+
+    /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */
+    private static final String NUMBERS = "('UBIGINT', 'BIGINT', 'DOUBLE')";
+
+    /** What a JSON text holds between its quotes, as a pattern: any character but a quote and a backslash, or a
+     *  backslash and the character after it. */
+    private static final String WITHIN = "(?:[^\"\\\\]|\\\\.)*";
+
+    /** A JSON number, as a pattern. */
+    private static final String NUMBER = "-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?";
+
+    /** Three characters no line of JSON holds, which stand where a text or a number begins and ends until each is
+     *  written out: a pattern's replacement cannot say which of the two it found. */
+    private static final String BEGIN = "\u0002";
+    private static final String BETWEEN = "\u0003";
+    private static final String END = "\u0004";
+
+    /** {@code line} with every text and every number tagged: a text begins {@code s} after its quote, a member's name
+     *  too, and a number is a text that begins {@code n}. Its JSON functions read a number with digits past its point
+     *  as a double and write it again as one, where a text is kept as it is written; and since every text of the file
+     *  begins {@code s}, none can be taken for a number. */
+    private String tagged(String line) {
+        String found = "regexp_replace(" + line + ", " + literal("\"(" + WITHIN + "\")|(" + NUMBER + ")") + ", "
+                + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END
+        return "replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", ''), " + literal(BEGIN
+                + BETWEEN) + ", '\"n'), " + literal(END) + ", '\"'), " + literal(BEGIN) + ", '\"s')";
+    }
+
+    /** {@code document}, read of a {@link #tagged} line, as its file writes it: each text without its tag, and each
+     *  number out of its quotes. */
+    private String untagged(String document) {
+        String found = "regexp_replace(CAST(" + document + " AS VARCHAR), " + literal("\"s(" + WITHIN + ")\"|\"n(" + WITHIN
+                + ")\"") + ", " + literal(BEGIN + "\\1" + BETWEEN + "\\2" + END) + ", 'g')";
+        // a text is BEGIN, itself, BETWEEN and END; a number is BEGIN, BETWEEN, itself and END, and is never empty
+        return "CAST(replace(replace(replace(replace(" + found + ", " + literal(BETWEEN + END) + ", '\"'), " + literal(BEGIN
+                + BETWEEN) + ", ''), " + literal(END) + ", ''), " + literal(BEGIN) + ", '\"') AS JSON)";
+    }
+
+    /** The query of a JSON {@code file}'s rows, each line read whole and its members by its own JSON functions: what
+     *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes, a
+     *  text that writes a number as that number. A whole number written with digits past its point or with an exponent
+     *  is asked as a double too ({@code __w}): its nineteen digits past the point do not hold a smaller fraction. A
+     *  document is read of the line with its texts and numbers tagged ({@code __d}), so each number is as its file
+     *  writes it. A line that is no JSON is no document, so none of them is asked of it. Its JSON functions read the
+     *  first of two members of one name, so a line that has one is refused; and a comma after an object's last member,
+     *  which is its own. */
+    private List<String> json(SqlDdl.CreateTable staged, Delivered.Json file) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<String> values = new ArrayList<>();
+        List<String> shape = new ArrayList<>();
+        List<String> whole = new ArrayList<>();
+        List<String> documents = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i++) {
+            SqlDdl.Column c = columns.get(i);
+            String kind = "__t[" + (i + 1) + "]";
+            String member = "__v." + name(c);
+            String none = kind + " IS NULL OR " + kind + " = 'NULL'";
+            String number = kind + " IN " + NUMBERS + " AND " + member + " IS NOT NULL";
+            String path = literal("$." + quoted(c.name()));
+            String type = dialect.ddlType(c.type());
+            String text = "json_extract_string(__line, " + path + ")";
+            String inQuotes = kind + " = 'VARCHAR' AND " + matches(text, JSON_NUMBER) + " AND " + member + " IS NOT NULL";
+            String value;
+            if (writtenAsText(c)) {
+                type = "VARCHAR";
+                value = member(c, file, none, kind + " = 'VARCHAR'", ofText(c, member, file));
+            } else if (wholeNumber(c)) {
+                // nineteen digits before the point hold every 64-bit number
+                type = "DECIMAL(38,19)";
+                whole.add(path);
+                String written = "__w[" + whole.size() + "]";
+                // a text that is no number is no double, whichever part of a condition is asked first
+                String floating = "TRY_CAST(" + written + " AS DOUBLE)";
+                String sized = member + " = trunc(" + member + ") AND " + member + " BETWEEN " + (-most(c) - 1) + " AND "
+                        + most(c);
+                String cast = "CAST(" + member + " AS " + dialect.ddlType(c.type()) + ")";
+                value = member(c, file, none, number + " AND (" + kind + " <> 'DOUBLE' OR " + floating + " = trunc("
+                        + floating + ")) AND " + sized, cast, kind + " = 'VARCHAR' AND " + matches(written, JSON_NUMBER)
+                                + " AND " + member + " IS NOT NULL AND " + floating + " = trunc(" + floating + ") AND "
+                                + sized, cast);
+            } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+                value = member(c, file, none, number, member, inQuotes, member);
+            } else {
+                value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+                    // a number no double holds is read as one that has no end
+                    case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member,
+                            inQuotes + " AND isfinite(" + member + ")", member);
+                    case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member, kind + " = 'VARCHAR' AND " + text
+                            + " IN ('true', 'false')", member);
+                    case JSON -> {
+                        documents.add(literal("$." + quoted("s" + c.name())));
+                        yield member(c, file, none, "true", untagged("__d[" + documents.size() + "]"));
+                    }
+                    case BIGINT, INTEGER, SMALLINT, TINYINT, DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                            OTHER, DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no member is read as " + type);
+                };
+            }
+            if (i == 0) {
+                value = "CASE WHEN __kind IS DISTINCT FROM 'OBJECT' OR __twice THEN " + typed(raise(
+                        RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END";
+            }
+            values.add(value + " AS " + name(c));
+            shape.add(quoted(c.name()) + ":" + quoted(type));
+        }
+        String paths = columns.stream().map(c -> literal("$." + quoted(c.name()))).collect(Collectors.joining(", "));
+        return new ArrayList<>(List.of("SELECT " + String.join(", ", values) + " FROM (SELECT __line, json_type(__line) AS"
+                + " __kind, json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{"
+                        + String.join(",", shape) + "}") + ") AS __v, len(json_keys(__line)) <> list_unique(json_keys("
+                + "__line)) AS __twice"
+                + (whole.isEmpty() ? "" : ", json_extract_string(__line, [" + String.join(", ", whole) + "]) AS __w")
+                + (documents.isEmpty() ? "" : ", json_extract(" + tagged("__line") + ", [" + String.join(", ", documents)
+                        + "]) AS __d")
+                + " FROM (SELECT CASE WHEN json_valid(line) THEN line END AS __line FROM read_csv(?, header = false"
+                + options(LINES) + "'line': 'VARCHAR'}) WHERE regexp_matches(line, '[^ \\t\\r\\n]')))"));
+    }
+
+    /** {@code text} as JSON writes a text. */
+    private static String quoted(String text) {
+        return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /** How its reader of text is told a file is laid out, up to its columns. */
+    private String options(Layout layout) {
+        Character quote = layout.quote();
+        return ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
+                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
+                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
+                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
     }
 
     /** What checks the header of a CSV {@code file}, where it has one that is read, and then the query of its rows. Its
@@ -147,11 +317,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
     private List<String> csv(SqlDdl.CreateTable staged, Delivered.Csv file) {
         List<SqlDdl.Column> columns = staged.columns();
         Layout layout = file.layout();
-        Character quote = layout.quote();
-        String options = ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
-                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
-                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
-                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
+        String options = options(layout);
         List<String> statements = new ArrayList<>();
         if (layout.named()) {
             statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
@@ -165,7 +331,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
         List<String> values = new ArrayList<>();
         List<String> types = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
-            String value = fromText(c, name(c), file);
+            String cell = trimmed(c, name(c), file);
+            String value = fromText(c, cell, file);
             String type = "VARCHAR";
             if (value == null && wholeNumber(c)) {
                 // nineteen digits before the point hold every 64-bit number
@@ -174,7 +341,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
                         + " AS " + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
             } else if (value == null) {
                 type = dialect.ddlType(c.type());
-                value = name(c);
+                value = cell;
             }
             values.add(value + " AS " + name(c));
             types.add(literal(c.name()) + ": " + literal(type));
@@ -194,6 +361,17 @@ final class DuckDbBatchLanding extends LandingInSteps {
             case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
                     DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no whole number is of the type " + c.type());
         };
+    }
+
+    @Override
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        return List.of(plain(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                dialect.collectingRaises(() -> {
+                    String typed = typed(staged, rows, view);
+                    return plain("INSERT INTO " + named(staged) + " " + (digest == null ? typed : "SELECT *, "
+                            + md5(digest.of()) + " FROM (" + typed + ")"));
+                }));
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {

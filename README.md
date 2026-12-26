@@ -326,10 +326,27 @@ java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgre
 A file is laid out as the ingest's format says, and what that leaves out is Legend's default: a comma between values,
 no header and no quote. A file with a first line of its columns' names and values in double quotes is
 `Delta<CSV(parseHeader=true, quoteCharacter='"')>`. On DuckDB and Snowflake a file may be a Parquet one
-(`Delta<Parquet>`): its columns are the dataset's by their names.
+(`Delta<Parquet>`): the dataset's columns are read by their names, any other column of the file is not read, and a
+file that has not one of them is refused. On DuckDB, Postgres and Snowflake it may be a JSON
+one (`Delta<JSON>`): one object a line, a member of a column's name that column's value; a member of any other name
+is not read.
 `java -jar server_deploy.jar load --help` says the rest: a delivery's id, a snapshot that may have no rows, how a load
 signs in, what it answers. Snowflake's JDBC driver and BigQuery's are not in the jar: with one, a load is
 `java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.
+
+On Snowflake a file that is in S3 already need not come down to be sent up again: `--address` says where it is, and
+Snowflake reads it there.
+
+```bash
+java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load --model my-model \
+  --deployment trades::OnSnowflake --ingest trades::Trades --request eod-2026-12-22 \
+  --address TRADES=@LANDING/2026-12-22/trades.csv
+```
+
+`LANDING` is a stage over the bucket, which somebody with the rights makes once and grants to whoever loads: no key to the
+bucket is in the model, the plan or legend-lite. It is looked for in the schema the ingest's tables are in, unless its name
+says another (`@OPS.LANDING/...`). A file in a public bucket is named by its own address (`s3://bucket/trades.csv`). Such a
+load needs a `--request`.
 
 **Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
 a view, or a function where it takes parameters, in a schema named for its product.
@@ -347,6 +364,33 @@ A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on tha
 reads do not use it. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives
 each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
 refused, and who may read.
+
+**From anywhere else:** the compiler answers the plan of the same load, refresh or deploy (`POST
+/api/lite/v1/deployment/plan`, on every build of it), and a runner beside your code runs it. A page runs one on its own
+DuckDB, from the files a person chose in it (`engine-client/src/doors/deployment.ts`), and the history it keeps there is
+gone when the tab is closed or reloaded:
+
+```ts
+const file = input.files[0];
+await commandInTab(tab, planner, model, 'trades::OnDuckDb', {
+  load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
+});
+```
+
+On Snowflake a page needs no server either: it sends the plan to Snowflake itself, as the person signed in there
+(`engine-client/src/doors/snowflake.ts`), whose own rights decide what they may do. A load names a file that Snowflake can
+already read:
+
+```ts
+await commandOnSnowflake({ signIn: async () => ({ token, kind: 'OAUTH' }) }, planner, model, 'trades::OnSnowflake', {
+  load: { ingest: 'trades::Trades', request: 'eod-2026-12-22', files: [{ dataset: 'TRADES', address: '@LANDING/2026-12-22/trades.csv' }] },
+});
+```
+
+Either then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the server's
+command does, and answers in `next` what each of them did or why it failed.
+
+Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

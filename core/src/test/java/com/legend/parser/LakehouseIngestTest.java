@@ -167,6 +167,28 @@ class LakehouseIngestTest {
         assertEquals(null, views.schedule());
     }
 
+    private static final String TRIGGERED = """
+            ###Lakehouse
+            Ingest v::Views autoTrigger=true
+            [
+              V( |#>{v::DB.T}#->filter(r|$r.X > 0) );
+            ]
+            Ingest v::Fed Delta<CSV> writeMode=AppendOnly autoTrigger=false
+            [
+              D( X: Int );
+            ]
+            """;
+
+    /** Whether an ingest's views follow a load is upstream's field, said either way or not at all. */
+    @Test
+    void anIngestSaysWhetherItsViewsFollowALoad() {
+        assertEquals(true, ingest(TRIGGERED, "v::Views").autoTrigger());
+        assertEquals(false, ingest(TRIGGERED, "v::Fed").autoTrigger());
+        assertEquals(null, ingest(DESK, "desk::Feed").autoTrigger());
+        String json = ProtocolEmitter.emitElement(ingest(TRIGGERED, "v::Views"));
+        assertTrue(json.startsWith("{\"_type\":\"ingestDefinition\",\"autoTrigger\":true,"), json);
+    }
+
     @Test
     void theEnginesDialectRefusesTheSectionInItsOwnWords() {
         ParseException e = assertThrows(ParseException.class,
@@ -179,7 +201,7 @@ class LakehouseIngestTest {
      *  records: the same records, spans aside (compared as their JSON without spans, which the emitter writes whole). */
     @Test
     void theRecordsGoToJsonAndTextAndBack() {
-        for (String text : List.of(LEGENDS, DESK, WRITTEN, LAID_OUT, SCANNED, OVERWRITTEN)) {
+        for (String text : List.of(LEGENDS, DESK, TRIGGERED, WRITTEN, LAID_OUT, SCANNED, OVERWRITTEN, CLEANED)) {
             for (Protocol.Element e : parse(text)) {
                 String json = ProtocolEmitter.emitElement(e);
                 Protocol.Element read = ModelReader.readElement(json);
@@ -353,11 +375,60 @@ class LakehouseIngestTest {
         assertTrue(json.contains(said) && json.contains("\"preprocessors\":[]"), json);
         assertEquals(List.of(), ((Protocol.PIngest) ModelReader.readElement(json.replace(said, "\"preprocessors\":[]")))
                 .datasets().get(0).preprocessors());
-        for (String other : List.of("TrimLeadingWhitespace", "FilterOutExactDuplicateRecords")) {
+        for (String other : List.of("IncludeInZOutZTimestamp", "NormaliseUnicode")) {
             String unread = String.valueOf(assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
                     json.replace("OverwriteOnSnapshot", other))).getMessage());
             assertTrue(unread.contains(other), unread);
             refused(OVERWRITTEN.replace("###Lakehouse\n", "").replace("OverwriteOnSnapshot", other), other);
+        }
+    }
+
+    private static final String CLEANED = """
+            ###Lakehouse
+            Ingest test::Cleaned Delta<CSV> writeMode=BatchMilestoned
+            [
+              ORDERS( ID: Varchar(8)[1], AMOUNT: BigInt[1], NOTE: String ) pk=[ ID ] preprocessors=[ FilterOutExactDuplicateRecords, TakeMaxVersionFieldRecord(versionField='AMOUNT', requireIncreasingVersion=true), TrimLeadingWhitespace, TrimTrailingWhitespace ];
+              LINES( ID: Varchar(8)[1], AMOUNT: BigInt[1] ) pk=[ ID ] preprocessors=[ TakeMaxVersionFieldRecord(versionField='AMOUNT') ];
+              BARE( ID: Varchar(8)[1] ) pk=[ ID ] preprocessors=[ TakeMaxVersionFieldRecord ];
+            ]
+            """;
+
+    /** How a delivery is cleaned is its dataset's own setting too, in upstream's preprocessors: read from its text and from
+     *  Legend's JSON, where the one that takes the highest version may leave out its field and whether it must increase,
+     *  as legend-studio's own sample does; written back, the field left out stays out. */
+    @Test
+    void aDatasetSaysHowItsDeliveriesAreCleaned() {
+        Protocol.PIngest written = (Protocol.PIngest) parse(CLEANED).stream().filter(Protocol.PIngest.class::isInstance)
+                .findFirst().orElseThrow();
+        assertEquals(List.of(new Protocol.PIngestFilterOutExactDuplicateRecords(),
+                new Protocol.PIngestTakeMaxVersionFieldRecord("AMOUNT", true), new Protocol.PIngestTrimLeadingWhitespace(),
+                new Protocol.PIngestTrimTrailingWhitespace()), written.datasets().get(0).preprocessors());
+        assertEquals(List.of(new Protocol.PIngestTakeMaxVersionFieldRecord("AMOUNT", false)),
+                written.datasets().get(1).preprocessors());
+        assertEquals(List.of(new Protocol.PIngestTakeMaxVersionFieldRecord(null, false)),
+                written.datasets().get(2).preprocessors());
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
+        String said = "\"preprocessors\":[{\"_type\":\"FilterOutExactDuplicateRecords\"},{\"_type\":"
+                + "\"TakeMaxVersionFieldRecord\",\"requireIncreasingVersion\":true,\"versionField\":\"AMOUNT\"},{\"_type\":"
+                + "\"TrimLeadingWhitespace\"},{\"_type\":\"TrimTrailingWhitespace\"}]";
+        assertTrue(json.contains(said) && json.contains("[{\"_type\":\"TakeMaxVersionFieldRecord\","
+                + "\"requireIncreasingVersion\":false}]"), json);
+        // as legend-studio's sample writes one: its field, and no word of increasing
+        assertEquals(List.of(new Protocol.PIngestFilterOutExactDuplicateRecords(),
+                new Protocol.PIngestTakeMaxVersionFieldRecord("amount", false)), ((Protocol.PIngest) ModelReader.readElement(
+                        json.replace(said, "\"preprocessors\":[{\"_type\":\"FilterOutExactDuplicateRecords\"},{\"_type\":"
+                                + "\"TakeMaxVersionFieldRecord\",\"versionField\":\"amount\"}]"))).datasets().get(0)
+                .preprocessors());
+        for (String[] wrong : new String[][] {
+                {"TakeMaxVersionFieldRecord(field='AMOUNT')", "unknown TakeMaxVersionFieldRecord field 'field' (versionField,"},
+                {"TakeMaxVersionFieldRecord(versionField='AMOUNT', versionField='AMOUNT')", "versionField"},
+                {"TakeMaxVersionFieldRecord(requireIncreasingVersion='yes')", "expected true or false"},
+                {"FilterOutExactDuplicateRecords()", "expected"},
+                {"IncludeInZOutZTimestamp", "the preprocessor IncludeInZOutZTimestamp: lite does not read it yet"},
+                {"DropEverything", "unknown preprocessor 'DropEverything' (OverwriteOnSnapshot, FilterOutExactDuplicateRecords,"}}) {
+            String text = "###Lakehouse\nIngest test::I Delta<CSV> [ T( ID: BigInt ) preprocessors=[ " + wrong[0] + " ]; ]\n";
+            String message = String.valueOf(assertThrows(ParseException.class, () -> parse(text), text).getMessage());
+            assertTrue(message.contains(wrong[1]), wrong[1] + " in: " + message);
         }
     }
 
@@ -451,7 +522,7 @@ class LakehouseIngestTest {
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
         String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
                 feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
-                feed.datasetGroup(), feed.writeMode(), List.of(), null)));
+                feed.datasetGroup(), feed.writeMode(), feed.autoTrigger(), List.of(), null)));
         assertTrue(empty.contains("\"datasets\":[]"), empty);
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
                 () -> ModelReader.readElement(empty));
@@ -463,6 +534,7 @@ class LakehouseIngestTest {
         refused("Ingest a::I Weekly<CSV> [ T( c: Int ); ]", "unknown read mode 'Weekly'");
         refused("Ingest a::I Snapshot<Xml> [ T( c: Int ); ]", "unknown format 'Xml'");
         refused("Ingest a::I Snapshot schedule=Every('15 minutes') [ T( c: Int ); ]", "an ISO 8601 duration");
+        refused("Ingest a::I autoTrigger=yes [ T( c: Int ); ]", "expected true or false, got yes");
         refused("Ingest a::I Snapshot schedule=Daily('6am', 'America/New_York') [ T( c: Int ); ]", "HH:MM");
         refused("Ingest a::I Snapshot schedule=Daily('06:00', 'Eastern') [ T( c: Int ); ]", "a named zone");
         refused("Ingest a::I Delta<JSON> schedule=Every('PT15M') [ T( c: Int ); ]", "not Snapshot");

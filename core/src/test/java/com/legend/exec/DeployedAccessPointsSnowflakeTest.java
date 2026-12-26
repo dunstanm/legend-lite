@@ -110,18 +110,86 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     /** {@inheritDoc} The suite's session, given each setting and put back as it was. */
     @Override
     List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
+        return otherwise(strangers(zone), false, () -> account().texts("SELECT " + String.join(", ", columns) + " FROM "
+                + from + " ORDER BY 1").stream().map(r -> String.join(",", r)).toList());
+    }
+
+    /** {@code read}'s answer in the suite's session given each of {@code others} first, and after them lite's own setup
+     *  where {@code thenLitesSetup}; the session is lite's own again afterwards. */
+    private static <T> T otherwise(Map<String, String> others, boolean thenLitesSetup, java.util.function.Supplier<T> read) {
         Fixture asked = account();
-        Map<String, String> set = strangers(zone);
-        asked.execute("ALTER SESSION SET " + String.join(", ", set.entrySet().stream().map(e -> e.getKey() + " = "
+        asked.execute("ALTER SESSION SET " + String.join(", ", others.entrySet().stream().map(e -> e.getKey() + " = "
                 + e.getValue()).toList()));
         try {
-            return asked.texts("SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1").stream().map(r ->
-                    String.join(",", r)).toList();
+            if (thenLitesSetup) {
+                litesOwnSetup().forEach(asked::execute);
+            }
+            return read.get();
         } finally {
-            asked.execute("ALTER SESSION UNSET " + String.join(", ", set.keySet()));
-            asked.execute("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
-                    + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE, JSON_INDENT = 0,"
-                    + " STRICT_JSON_OUTPUT = TRUE");
+            asked.execute("ALTER SESSION UNSET " + String.join(", ", others.keySet()));
+            litesOwnSetup().forEach(asked::execute);
+        }
+    }
+
+    /** What a session of lite's is given when it opens. */
+    private static List<String> litesOwnSetup() {
+        return java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(DatabaseType.Snowflake)).sessionSetup();
+    }
+
+    /** A session that had other formats for a date, a time of day and a date-time before lite set it up, as an account,
+     *  a user or a role can give one, answers lite's own queries as a default session does: lite's setup names the
+     *  formats its statements are written for. The second set reads a written date as another date and says nothing,
+     *  where the first refuses it. */
+    @org.junit.jupiter.api.Test
+    void litesOwnQueriesAnswerTheSameWhateverFormatsTheirSessionHad() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        String rows = "|#I{" + p.database.own() + "::Trades.TRADE}#->latest()";
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        queries.put("a written date", rows + "->filter(t|$t.DAY >= %2026-12-22)->select(~[ID])");
+        queries.put("a written date-time", rows + "->filter(t|$t.SEEN > %2026-12-22T09:30:00)->select(~[ID])");
+        queries.put("days to a written date", rows + "->extend(~[N: t|dateDiff($t.DAY->toOne(), %2026-12-10,"
+                + " DurationUnit.DAYS)])->select(~[ID, N])");
+        queries.put("a written time of day", rows + "->extend(~[T: t|if($t.ID > 1, |%10:30:00, |%11:00:00)->toString()])"
+                + "->select(~[ID, T])");
+        queries.put("a date's and a time of day's text", rows + "->extend(~[D: t|$t.DAY->toOne()->toString(),"
+                + " T: t|$t.SEEN->toOne()->cast(@StrictTime)->toString()])->select(~[ID, D, T])");
+        queries.put("a text read as a date", rows + "->extend(~[P: t|'2026-12-10'->parseDate()->toString()])->select(~[ID, P])");
+        queries.put("a date-time made into a document", rows + "->extend(~[V: t|$t.SEEN->toOne()->toVariant(),"
+                + " S: t|$t.SEEN->toOne()->toVariant()->to(@String)])->select(~[ID, V, S])");
+        // each in the order of its trades
+        queries.replaceAll((name, query) -> query + "->sort(ascending(~ID))");
+        Map<String, List<String>> plain = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, String> q : queries.entrySet()) {
+            plain.put(q.getKey(), p.query(q.getValue()));
+        }
+        assertEquals(List.of("1,-14", "2,-13", "3,-10"), plain.get("days to a written date"));
+        assertEquals(List.of("1,11:00:00", "2,10:30:00", "3,10:30:00"), plain.get("a written time of day"));
+        assertEquals(List.of("1,2026-12-24,10:00:00", "2,2026-12-23,11:30:00", "3,2026-12-20,09:00:00"),
+                plain.get("a date's and a time of day's text"));
+        assertEquals(List.of("1,\"\"\"2026-12-24 10:00:00.000\"\"\",2026-12-24 10:00:00.000",
+                "2,\"\"\"2026-12-23 11:30:00.000\"\"\",2026-12-23 11:30:00.000",
+                "3,\"\"\"2026-12-20 09:00:00.000\"\"\",2026-12-20 09:00:00.000"), plain.get("a date-time made into a document"));
+        Map<String, String> refusing = new java.util.LinkedHashMap<>();
+        refusing.put("DATE_INPUT_FORMAT", "'DD/MM/YYYY'");
+        refusing.put("TIME_INPUT_FORMAT", "'HH12:MI:SS AM'");
+        refusing.put("TIMESTAMP_INPUT_FORMAT", "'DD/MM/YYYY HH24:MI:SS'");
+        refusing.put("DATE_OUTPUT_FORMAT", "'DD/MM/YYYY'");
+        refusing.put("TIME_OUTPUT_FORMAT", "'HH12:MI AM'");
+        refusing.put("TIMESTAMP_NTZ_OUTPUT_FORMAT", "'DD/MM/YYYY HH24:MI'");
+        Map<String, String> misreading = new java.util.LinkedHashMap<>();
+        misreading.put("DATE_INPUT_FORMAT", "'YYYY-DD-MM'");
+        misreading.put("TIMESTAMP_INPUT_FORMAT", "'YYYY-DD-MM\"T\"HH24:MI:SS'");
+        for (Map<String, String> others : List.of(refusing, misreading)) {
+            for (Map.Entry<String, String> q : queries.entrySet()) {
+                assertEquals(plain.get(q.getKey()), otherwise(others, true, () -> {
+                    try {
+                        return p.query(q.getValue());
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }), q.getKey() + " after " + others);
+            }
         }
     }
 

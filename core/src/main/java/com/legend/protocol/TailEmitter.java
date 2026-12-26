@@ -276,6 +276,9 @@ final class TailEmitter {
      */
     static void ingest(StringBuilder b, Protocol.PIngest g) {
         b.append("{\"_type\":\"ingestDefinition\"");
+        if (g.autoTrigger() != null) {
+            b.append(",\"autoTrigger\":").append(g.autoTrigger());
+        }
         if (g.datasetGroup() != null) {
             b.append(",\"datasetGroup\":");
             ProtocolEmitter.str(b, g.datasetGroup());
@@ -561,6 +564,13 @@ final class TailEmitter {
         for (int i = 0; i < d.preprocessors().size(); i++) {
             b.append(i > 0 ? "," : "").append("{\"_type\":");
             ProtocolEmitter.str(b, IngestWords.wordOf(d.preprocessors().get(i)));
+            if (d.preprocessors().get(i) instanceof Protocol.PIngestTakeMaxVersionFieldRecord highest) {
+                b.append(",\"requireIncreasingVersion\":").append(highest.requireIncreasingVersion());
+                if (highest.versionField() != null) {
+                    b.append(",\"versionField\":");
+                    ProtocolEmitter.str(b, highest.versionField());
+                }
+            }
             b.append('}');
         }
         b.append("],\"primaryKey\":");

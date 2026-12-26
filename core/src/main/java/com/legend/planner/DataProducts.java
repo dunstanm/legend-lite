@@ -3,8 +3,10 @@
 
 package com.legend.planner;
 
+import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.AccessPointReads;
+import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.model.DataProductDefinition;
 import com.legend.model.IngestDefinition;
 import com.legend.model.LegacyMappingDefinition;
@@ -73,10 +75,36 @@ public final class DataProducts {
         return read;
     }
 
+    /** The datasets that the function of {@code view} reads, as its refresh does: its function typed, so that each call
+     *  is of the overload it runs, and every call in it inlined. One that typing refuses is refused here too. */
+    static Set<Dataset> typed(ModelContext ctx, IngestDefinition.View view) {
+        Set<Dataset> read = new LinkedHashSet<>();
+        // a view's rows are its last statement's, with the lets it reads in it
+        PlanMaker.inlined(Compiler.queryResolved(ctx, view.function())).getLast().eachNode(n -> {
+            Dataset dataset = n instanceof TypedTableReference table ? datasetOf(ctx, table) : null;
+            if (dataset != null) {
+                read.add(dataset);
+            }
+        });
+        return read;
+    }
+
+    /** The datasets that the text of {@code view}'s function names, and every function of the names it calls: what is
+     *  known of its reads where typing refuses it. */
+    static Set<Dataset> named(ModelContext ctx, IngestDefinition.View view) {
+        Read read = new Read();
+        read(ctx, view.function(), new HashSet<>(), read);
+        return read.datasets();
+    }
+
     private static void read(ModelContext ctx, DataProductDefinition product, Protocol.PLakehouseAccessPoint ap,
             Read into) {
+        read(ctx, ap.func(), new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())), into);
+    }
+
+    private static void read(ModelContext ctx, ValueSpecification function, Set<String> entered, Read into) {
         List<IngestDefinition.TableRead> reads = new ArrayList<>();
-        scan(ctx, ap.func(), reads, new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())), into.unlanded());
+        scan(ctx, function, reads, entered, into.unlanded());
         for (IngestDefinition.TableRead r : reads) {
             land(ctx, r.database(), r.schema() == null ? r.table() : r.schema() + "." + r.table(), into);
         }
@@ -112,6 +140,11 @@ public final class DataProducts {
         String owner = ownerOf(ctx, database, table);
         return owner == null ? null : ctx.findIngest(owner).flatMap(ingest -> ingest.dataset(table)).map(d ->
                 new Dataset(owner, d.name())).orElse(null);
+    }
+
+    /** The dataset whose rows, or the record of whose batches, {@code table} reads; null where no ingest makes it. */
+    static @com.legend.base.Nullable Dataset datasetOf(ModelContext ctx, TypedTableReference table) {
+        return datasetOf(ctx, table.connectedStore(), table.historyOf() != null ? table.historyOf() : table.table());
     }
 
     /** The store that has {@code table}, as a read of {@code database} finds it; null where none does. */
@@ -183,7 +216,7 @@ public final class DataProducts {
         if (read.target() == null) {
             return;
         }
-        String database = com.legend.Compiler.executesOn(ctx, runtime).type().name();
+        String database = Compiler.executesOn(ctx, runtime).type().name();
         if (!database.equals(read.target())) {
             throw new com.legend.error.MappingResolutionException("the access point " + read.product() + "."
                     + read.accessPoint() + " is served on " + read.target() + " (its target), and "

@@ -41,7 +41,8 @@ import java.util.Optional;
  * {@link #keptRows} reads. A server whose tables are made at its start (Deephaven's, the design's steps 1 to 4) lands by
  * its plan, which {@link #deephaven} renders: data, for lite's fixed loader ({@link DeephavenLoad}), never code; and a
  * runtime that connects to it checks first that it holds what its deployments land there ({@link #onConnect}). Nothing
- * is applied here: installing is the loader's.
+ * is applied here: installing is the loader's. Either kind lands an ingest's materialized views, each its function's
+ * rows: whether it lands one is a fact of that view, which its plans say ({@link #unlandedView}).
  *
  * <p>A history target keeps every row and every version of what it lands, on a database whose tables outlast the
  * program that lands them, each batch by a plan of its own ({@link HistoryPlanner}). A query on a deployment runs on its
@@ -59,12 +60,163 @@ public final class DeploymentPlanner {
 
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
-        return new Check(ctx, find(ctx, deployment)).run();
+        DeploymentDefinition dp = find(ctx, deployment);
+        List<String> problems = new ArrayList<>(new Check(ctx, dp).run());
+        String notWhole = notWhole(ctx, dp);
+        if (notWhole != null) {
+            problems.add(notWhole);
+        }
+        return problems;
     }
 
-    /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
-     *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
+    /** Why lite keeps no history on {@code dp}'s history target for whoever asks, though a load there can be planned
+     *  ({@link com.legend.sql.dialect.BatchLanding#notWhole}); or null. */
+    private static @com.legend.base.Nullable String notWhole(ModelContext ctx, DeploymentDefinition dp) {
+        Protocol.PDeploymentTarget history = dp.deployment().history();
+        ConnectionDefinition c = history == null ? null : ctx.findConnection(history.connection()).orElse(null);
+        if (c == null || !HistoryPlanner.landsOn(c.databaseType())) {
+            return null;
+        }
+        String why = HistoryPlanner.landingOn(c.databaseType()).notWhole();
+        return why == null ? null : "the deployment " + dp.qualifiedName() + "'s history target " + c.qualifiedName() + " is a "
+                + c.databaseType() + " connection, on which lite keeps no history yet: " + why;
+    }
+
+    /** Why {@code deployment}'s live target cannot land {@code view}, or null: what the view's plans refuse, a host's
+     *  ({@link IngestPlanner#plans}) on a database lite runs a host's loads on, the server's own ({@link #served})
+     *  on one whose tables are made at its start. */
+    static @com.legend.base.Nullable String unlandedView(ModelContext ctx, String deployment, DataProducts.Dataset view) {
+        ConnectionDefinition target = ctx.findConnection(live(find(ctx, deployment).deployment()).connection())
+                .orElseThrow();
+        if (targetOf(target) == Target.DEEPHAVEN) {
+            return served(ctx, deployment, view).why();
+        }
+        return IngestPlanner.unlandedView(ctx, deployment, target, ctx.findIngest(view.ingest()).orElseThrow(),
+                view.name());
+    }
+
+    /** The types {@code deployment}'s live target holds {@code view}'s columns in, where its tables are made from a
+     *  plan that says them (a server's, each column checked against it as the view is made and as it is read); empty
+     *  on any other target, and for a view the target does not land. */
+    static Map<String, com.legend.sql.SqlDdl.ColumnType> heldAs(ModelContext ctx, String deployment,
+            DataProducts.Dataset view) {
+        Protocol.PDeploymentTarget live = find(ctx, deployment).deployment().live();
+        return live != null && targetOf(ctx.findConnection(live.connection()).orElseThrow()) == Target.DEEPHAVEN
+                ? served(ctx, deployment, view).held() : Map.of();
+    }
+
+    /** {@link #heldAs} for a query on {@code runtime}, whose one connection is {@code connection}: where that is a
+     *  server whose tables are made at its start, the view as the first deployment that lands it there makes it; a
+     *  view no deployment lands there is refused by name, since nothing says what the server holds of it. */
+    static Map<String, com.legend.sql.SqlDdl.ColumnType> heldOn(ModelContext ctx, String connection,
+            DataProducts.Dataset view, String runtime) {
+        if (ctx.findConnection(connection).map(c -> targetOf(c) != Target.DEEPHAVEN).orElse(true)) {
+            return Map.of();
+        }
+        List<String> why = new ArrayList<>();
+        for (DeploymentDefinition dp : ctx.deployments().toList()) {
+            Protocol.PDeploymentTarget live = dp.deployment().live();
+            if (live == null || !live.connection().equals(connection)) {
+                continue;
+            }
+            Landed landed = landed(ctx, dp.qualifiedName());
+            if (!landed.problems().isEmpty() || !landed.views().contains(view)) {
+                continue;
+            }
+            Served served = served(ctx, dp.qualifiedName(), view);
+            if (served.why() == null) {
+                return served.held();
+            }
+            why.add("the deployment " + dp.qualifiedName() + "'s live target cannot land it (" + served.why() + ")");
+        }
+        throw new com.legend.error.MappingResolutionException("the query reads the materialized view " + view
+                + " on the connection " + connection + ", a server whose tables are made at its start: "
+                + (why.isEmpty() ? "no deployment lands it there" : String.join("; ", why)), runtime);
+    }
+
+    /** A view as a server whose tables are made at its start makes it: its entry in the server's plan and the type
+     *  each of its columns is held in, or {@code why} it is not made there. */
+    private record Served(DeephavenLoad.@com.legend.base.Nullable View view, @com.legend.base.Nullable String why,
+            Map<String, com.legend.sql.SqlDdl.ColumnType> held) {
+    }
+
+    /** The views a model's servers make, each planned once a model: a view's plan is asked for by the server's plan,
+     *  by the list of tables and by every query that reads the view or a view over it. */
+    private static final class ServedViews {
+        private final Map<String, Served> planned = new java.util.concurrent.ConcurrentHashMap<>();
+    }
+
+    /** {@code view} as {@code deployment}'s server makes it. */
+    private static Served served(ModelContext ctx, String deployment, DataProducts.Dataset view) {
+        Map<String, Served> planned = ctx.derived(ServedViews.class, c -> new ServedViews()).planned;
+        String key = deployment + " " + view;
+        Served was = planned.get(key);
+        if (was != null) {
+            return was;
+        }
+        Served made = serve(ctx, deployment, view);
+        planned.putIfAbsent(key, made);
+        return made;
+    }
+
+    /** {@link #served}, planned: what the view's plans refuse is why it is not made. */
+    private static Served serve(ModelContext ctx, String deployment, DataProducts.Dataset dataset) {
+        IngestPlanner.Planned<Served> planned = IngestPlanner.planned(() -> made(ctx, deployment, dataset));
+        return planned.plans() != null ? planned.plans() : new Served(null, planned.why(), Map.of());
+    }
+
+    /** {@code dataset}, a view, as {@code deployment}'s server makes it: its function as a query on the deployment,
+     *  its request as the server reads it, its columns as the server holds them; each refusal by name. */
+    private static Served made(ModelContext ctx, String deployment, DataProducts.Dataset dataset) {
+        IngestDefinition ingest = ctx.findIngest(dataset.ingest()).orElseThrow();
+        IngestDefinition.View view = new IngestDefinition.View(ingest, datasetOf(ctx, dataset));
+        String where = "the view " + view.name();
+        if (ingest.ingest().datasetGroup() != null) {
+            throw new DialectCapability(where + " is in the dataset group " + ingest.ingest().datasetGroup()
+                    + ": a server whose tables are made at its start has one namespace of tables");
+        }
+        String type = ctx.findConnection(live(find(ctx, deployment).deployment()).connection()).orElseThrow()
+                .databaseType().toString();
+        IngestPlanner.Answer answer = IngestPlanner.answer(ctx, view, deployment, type,
+                "the view made again at the server's next start");
+        com.legend.sql.SqlDdl.CreateTable table = HistoryPlanner.viewTable(view, answer.answered().columns(),
+                answer.rows(), answer.milestoned(), Integer.MAX_VALUE, type);
+        Map<String, com.legend.sql.SqlDdl.ColumnType> held = new LinkedHashMap<>();
+        List<DeephavenLoad.Column> columns = new ArrayList<>();
+        for (com.legend.sql.SqlDdl.Column c : table.columns()) {
+            held.put(c.name(), c.type());
+            String java = Deephaven.columnJavaType(c.type(), view.name() + "." + c.name());
+            if (!answer.milestoned() || !IngestWords.MILESTONES.contains(c.name())) {
+                columns.add(new DeephavenLoad.Column(c.name(), java));
+            }
+        }
+        // the views it reads, by the names the server holds them under
+        List<String> views = landed(ctx, deployment).views().stream().filter(v -> answer.reads().contains(
+                new IngestDefinition.View(ctx.findIngest(v.ingest()).orElseThrow(), datasetOf(ctx, v)).table()))
+                .map(DataProducts.Dataset::name).toList();
+        return new Served(view(dataset.name(), answer.answered(), columns, views, answer.milestoned()
+                ? new HostOperation.Milestones(IngestWords.LAKE_DIGEST, IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID,
+                        IngestWords.OPEN_BATCH_ID) : null), null, held);
+    }
+
+    private static Protocol.PIngestDataset datasetOf(ModelContext ctx, DataProducts.Dataset dataset) {
+        return ctx.findIngest(dataset.ingest()).orElseThrow().ingest().datasets().stream()
+                .filter(d -> d.name().equals(dataset.name())).findFirst().orElseThrow();
+    }
+
+    /** The plan for {@code deployment}'s live target, a Deephaven server, as data for the fixed loader: its tables, its
+     *  materialized views and its data products' access points. Refused, with every reason, when the deployment does not
+     *  validate, and by name when its live target is a tab's. */
     public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
+        List<DeephavenLoad.Table> tables = landedTables(ctx, deployment);
+        List<DeephavenLoad.View> views = views(ctx, deployment);
+        List<DeephavenLoad.Unmade> unmade = new ArrayList<>();
+        views.addAll(accessPoints(ctx, deployment, unmade));
+        return DeephavenLoad.plan(deployment, tables, views, unmade);
+    }
+
+    /** The tables {@code deployment} lands on its server ({@link #deephaven}). */
+    private static List<DeephavenLoad.Table> landedTables(ModelContext ctx, String deployment) {
         Protocol.PDeployment d = landable(ctx, deployment).deployment();
         Protocol.PDeploymentTarget live = live(d);
         if (targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN) {
@@ -96,7 +248,106 @@ public final class DeploymentPlanner {
                                 + c.name()))).toList(), k));
             }
         }
-        return DeephavenLoad.plan(deployment, tables);
+        return tables;
+    }
+
+    /** The access points of the data products {@code deployment} deploys that its server makes, each a view of the rows
+     *  lite's own read of it gives there, for whoever reads the server without lite
+     *  (docs/designs/2026-12-23-access-points-as-views.md); each it makes none of, with why, in {@code unmade}. */
+    private static List<DeephavenLoad.View> accessPoints(ModelContext ctx, String deployment,
+            List<DeephavenLoad.Unmade> unmade) {
+        Protocol.PDeployment d = find(ctx, deployment).deployment();
+        String type = ctx.findConnection(live(d).connection()).orElseThrow().databaseType().name();
+        List<DeephavenLoad.View> made = new ArrayList<>();
+        for (String name : new java.util.LinkedHashSet<>(d.deploys())) {
+            com.legend.model.DataProductDefinition product = ctx.findDataProduct(name).orElse(null);
+            if (product == null) {
+                continue;
+            }
+            for (Protocol.PAccessPointGroup group : product.dataProduct().accessPointGroups()) {
+                for (Protocol.PLakehouseAccessPoint point : group.accessPoints()) {
+                    IngestPlanner.Planned<DeephavenLoad.View> planned = point.targetEnvironment() != null
+                            && !point.targetEnvironment().equals(type)
+                                    ? new IngestPlanner.Planned<>(null, "its target is " + point.targetEnvironment())
+                                    : IngestPlanner.planned(() -> accessPoint(ctx, deployment, type, product, point));
+                    if (planned.plans() != null) {
+                        made.add(planned.plans());
+                    } else {
+                        unmade.add(new DeephavenLoad.Unmade(name + "." + point.id(), java.util.Objects.requireNonNull(
+                                planned.why())));
+                    }
+                }
+            }
+        }
+        return made;
+    }
+
+    /** {@code point} of {@code product} as {@code deployment}'s server makes it: named for its product and itself, since
+     *  a server has one namespace of tables ({@code trades::Desk.positions} is {@code trades__Desk__positions}); each
+     *  refusal by name. */
+    private static DeephavenLoad.View accessPoint(ModelContext ctx, String deployment, String type,
+            com.legend.model.DataProductDefinition product, Protocol.PLakehouseAccessPoint point) {
+        if (!point.func().parameters().isEmpty()) {
+            throw new DialectCapability("it takes parameters, and a table on a " + type + " server takes none: lite's own"
+                    + " read of it gives them");
+        }
+        String name = product.qualifiedName();
+        PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(ctx, com.legend.protocol.spec
+                .DataProductAccessor.withItsOwnParameters(name, point.id(), List.of())), deployment, java.util.Set.of(),
+                false);
+        com.legend.sql.SqlQuery rows = planned.statement();
+        if (rows == null || !(planned.plan().root() instanceof com.legend.executionplan.ExecutionPlan.TdsResult answered)) {
+            throw new DialectCapability("it is not read by one statement on " + type);
+        }
+        List<DeephavenLoad.Column> columns = new ArrayList<>();
+        for (int i = 0; i < answered.columns().size(); i++) {
+            com.legend.executionplan.ExecutionPlan.Column c = answered.columns().get(i);
+            columns.add(new DeephavenLoad.Column(c.name(), Deephaven.columnJavaType(c.store() != null ? c.store()
+                    : HistoryPlanner.keptAs("the access point", c.name(), rows.outputs().get(i).type()),
+                    point.id() + "." + c.name())));
+        }
+        java.util.Set<DataProducts.Dataset> read = DataProducts.datasets(ctx, product, point).datasets();
+        return view(name.replace("::", "__") + "__" + point.id(), answered, columns, landed(ctx, deployment).views().stream()
+                .filter(read::contains).map(DataProducts.Dataset::name).toList(), null);
+    }
+
+    /** A view of a server's plan: {@code answered}'s request as the server reads it, published as {@code name}. */
+    private static DeephavenLoad.View view(String name, com.legend.executionplan.ExecutionPlan.TdsResult answered,
+            List<DeephavenLoad.Column> columns, List<String> reads,
+            HostOperation.@com.legend.base.Nullable Milestones milestones) {
+        com.legend.executionplan.ExecutionPlan.Request request = answered.sql().request();
+        if (request == null || !request.reads().isEmpty()) {
+            throw new IllegalStateException(name + "'s statement is no request of its own to a server");
+        }
+        return new DeephavenLoad.View(name, request.bytes(), request.exports().stream()
+                .map(com.legend.executionplan.ExecutionPlan.Request.Export::at).toList(), columns, reads, milestones);
+    }
+
+    /** The views {@code deployment}'s server makes, each after the views it reads: those its plans do not refuse
+     *  ({@link #served}; one refused is said by the list of tables and by a query that reads it). Two of one name are
+     *  both here, for the plan's own check to refuse. */
+    private static List<DeephavenLoad.View> views(ModelContext ctx, String deployment) {
+        List<DeephavenLoad.View> waiting = new ArrayList<>();
+        for (DataProducts.Dataset view : landed(ctx, deployment).views()) {
+            DeephavenLoad.View made = served(ctx, deployment, view).view();
+            if (made != null) {
+                waiting.add(made);
+            }
+        }
+        List<DeephavenLoad.View> ordered = new ArrayList<>();
+        java.util.Set<String> placed = new java.util.HashSet<>();
+        while (!waiting.isEmpty()) {
+            // a view reads only views planned before it could be, so each round places one at least
+            List<DeephavenLoad.View> next = waiting.stream().filter(v -> placed.containsAll(v.reads())).toList();
+            if (next.isEmpty()) {
+                throw new IllegalStateException("the views " + waiting.stream().map(DeephavenLoad.View::name).toList()
+                        + " of " + deployment + " read each other, which a view's typing refuses");
+            }
+            ordered.addAll(next);
+            next.forEach(v -> placed.add(v.name()));
+            waiting.removeAll(next);
+        }
+        return ordered;
     }
 
     /**
@@ -120,17 +371,22 @@ public final class DeploymentPlanner {
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
     }
 
-    /** What a deployment lands, and every reason it cannot ({@link #validate}). */
-    record Landed(java.util.Set<DataProducts.Dataset> datasets, List<String> problems) {
+    /** What a deployment lands, and every reason it cannot ({@link #validate}): the {@code datasets} it is delivered
+     *  or reads from a source, and the materialized {@code views} of the ingests it deploys, which a refresh lands
+     *  where its history is kept ({@link HistoryPlanner#refresh}). */
+    record Landed(java.util.Set<DataProducts.Dataset> datasets, java.util.Set<DataProducts.Dataset> views,
+            List<String> problems) {
     }
 
     /** What {@code deployment} lands. */
     static Landed landed(ModelContext ctx, String deployment) {
         java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
+        java.util.Set<DataProducts.Dataset> views = new java.util.LinkedHashSet<>();
         for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
             d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
+            d.viewNames(ctx).forEach(n -> views.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
-        return new Landed(datasets, validate(ctx, deployment));
+        return new Landed(datasets, views, validate(ctx, deployment));
     }
 
     /**
@@ -173,7 +429,9 @@ public final class DeploymentPlanner {
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
-                if (!landed.datasets().containsAll(read.datasets())) {
+                // a view is held live where its deployment's live target lands views
+                if (!read.datasets().stream().allMatch(d -> landed.datasets().contains(d) || landed.views().contains(d)
+                        && landsViewsLive(ctx, deployment))) {
                     return;
                 }
                 if (!landed.problems().isEmpty()) {
@@ -189,6 +447,15 @@ public final class DeploymentPlanner {
                 if (target != null && !target.equals(engine)) {
                     why.add("it is served on " + target + ", and the deployment " + deployment + " runs on " + engine);
                     return;
+                }
+                // a view the live target cannot land opens nowhere there, nor does what reads it: its plans say why
+                for (DataProducts.Dataset d : read.datasets()) {
+                    String unlanded = landed.views().contains(d) ? unlandedView(ctx, deployment, d) : null;
+                    if (unlanded != null) {
+                        why.add("the deployment " + deployment + "'s live target cannot land " + (accessPoint
+                                ? "the materialized view " + d + ", which it reads" : "it") + ": " + unlanded);
+                        return;
+                    }
                 }
                 on.add(deployment);
             });
@@ -264,11 +531,13 @@ public final class DeploymentPlanner {
         return held;
     }
 
-    /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. */
+    /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. Its
+     *  materialized views are not among them: one not made, or not made yet, refuses the queries that read it alone. */
     private static List<Held> held(ModelContext ctx, DeploymentDefinition dp, List<String> stores) {
         String server = live(dp.deployment()).connection();
         List<Held> held = new ArrayList<>();
-        for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
+        for (DeephavenLoad.Table t : DeephavenLoad.plan(dp.qualifiedName(), landedTables(ctx, dp.qualifiedName()),
+                List.of(), List.of()).tables()) {
             stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
                     .ifPresent(s -> held.add(new Held(server, dp.qualifiedName(), s, t.name())));
         }
@@ -281,14 +550,15 @@ public final class DeploymentPlanner {
     }
 
     /** The connection {@code deployment} keeps its history on. Refused by name when it keeps none and, with every
-     *  reason, when the deployment does not validate. */
+     *  reason, when the deployment does not validate; but not for a load there being undone by nothing, which is asked
+     *  of whoever asks for one ({@link DeploymentCommand#plan}). */
     static ConnectionDefinition history(ModelContext ctx, String deployment) {
         Protocol.PDeploymentTarget history = find(ctx, deployment).deployment().history();
         if (history == null) {
             throw new IllegalArgumentException("the deployment " + deployment + " has no history target (history: ...):"
                     + " a load's batches are kept on one");
         }
-        landable(ctx, deployment);
+        landable(deployment, new Check(ctx, find(ctx, deployment)).run());
         return ctx.findConnection(history.connection()).orElseThrow();
     }
 
@@ -301,14 +571,16 @@ public final class DeploymentPlanner {
     }
 
     /** {@code deployment}, refused with its every reason when it cannot be landed. */
-    private static DeploymentDefinition landable(ModelContext ctx, String deployment) {
-        DeploymentDefinition dp = find(ctx, deployment);
-        List<String> problems = new Check(ctx, dp).run();
+    static DeploymentDefinition landable(ModelContext ctx, String deployment) {
+        landable(deployment, validate(ctx, deployment));
+        return find(ctx, deployment);
+    }
+
+    private static void landable(String deployment, List<String> problems) {
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
                     + String.join("; ", problems));
         }
-        return dp;
     }
 
     /** One dataset a deployment lands: its table, the store its source binds ({@code store}: a topic store, or the
@@ -349,6 +621,12 @@ public final class DeploymentPlanner {
          *  command lands one, from the datasets it reads. */
         List<String> datasetNames(ModelContext ctx) {
             return ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).map(Protocol.PIngestDataset::name)
+                    .filter(n -> datasets == null || datasets.contains(n)).toList();
+        }
+
+        /** Its materialized views. */
+        List<String> viewNames(ModelContext ctx) {
+            return ingest.ingest().datasets().stream().filter(ctx::isView).map(Protocol.PIngestDataset::name)
                     .filter(n -> datasets == null || datasets.contains(n)).toList();
         }
     }
@@ -403,6 +681,14 @@ public final class DeploymentPlanner {
     /** What a live target is: a server whose tables are made at its start (Deephaven's), or a database lite runs a
      *  host's loads on (a tab's own DuckDB). */
     private enum Target { DEEPHAVEN, TAB }
+
+    /** Whether {@code deployment} has a live target to land its ingests' materialized views on: a database lite runs
+     *  a host's loads on, each view's rows put in again after what it reads changes, or a server whose tables are
+     *  made at its start, which makes each view after them. */
+    static boolean landsViewsLive(ModelContext ctx, String deployment) {
+        Protocol.PDeploymentTarget live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
+        return live != null && ctx.findConnection(live.connection()).map(c -> targetOf(c) != null).orElse(false);
+    }
 
     /** {@code c}'s kind of live target, by its dialect: a server whose tables are made at its start from a deployment's
      *  plan (Deephaven's, a host executes its plans), or a database the platform runs plans on, where lite runs a host's
@@ -658,13 +944,16 @@ public final class DeploymentPlanner {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
                 for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
-                    if (!deployed.datasetNames(ctx).contains(dataset.name())) {
+                    // a view's table is kept as a dataset's is, and told from every other as one is
+                    boolean view = deployed.viewNames(ctx).contains(dataset.name());
+                    if (!view && !deployed.datasetNames(ctx).contains(dataset.name())) {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
-                    String unkept = HistoryPlanner.unkept(ingest, dataset, type);
+                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, type)
+                            : HistoryPlanner.unkept(ingest, dataset, type);
                     if (unkept != null) {
-                        problems.add(where + "'s dataset " + of + " " + unkept);
+                        problems.add(where + (view ? "'s materialized view " : "'s dataset ") + of + " " + unkept);
                     }
                     String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, connection), of);
                     if (other != null) {
@@ -682,14 +971,37 @@ public final class DeploymentPlanner {
         private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
-            boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
-            if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest) || views) {
+            for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                if (deployed.datasetNames(ctx).contains(d.name()) && HistoryPlanner.cleaned(d)) {
+                    problems.add(where + "'s dataset " + ingest.qualifiedName() + "." + d.name() + " has its deliveries cleaned"
+                            + " (preprocessors=[ ... ]), which a live target does not do yet");
+                }
+            }
+            // a view's rows are its function's, on either kind of live target: what it declares is held to that here
+            for (Protocol.PIngestDataset view : ingest.ingest().datasets().stream().filter(ctx::isView).toList()) {
+                String unlanded = target == Target.TAB ? IngestPlanner.unlanded(ingest, view, view.primaryKey())
+                        : view.ingestPartitionColumns().isEmpty() ? null : "is partitioned by "
+                                + view.ingestPartitionColumns() + " (ingestPartitionColumns), and a Deephaven server's"
+                                + " loader lands nothing by partition";
+                if (unlanded != null) {
+                    problems.add(of + "'s materialized view " + view.name() + " " + unlanded);
+                }
+                if (HistoryPlanner.cleaned(view)) {
+                    problems.add(of + "'s materialized view " + view.name() + " has its rows cleaned"
+                            + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its"
+                            + " function gives");
+                }
+            }
+            if (ingest.ingest().datasets().stream().allMatch(ctx::isView)) {
+                return;
+            }
+            if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest)) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();
-                problems.add(of + " lands " + (read == null || views ? "views alone" : "by " + read.kind()
+                problems.add(of + " lands " + (read == null ? "by no read mode" : "by " + read.kind()
                         + (read.format() == null ? "" : "<" + read.format().type() + ">")
                         + (ingest.ingest().schedule() == null ? "" : " on a schedule")) + ", which a live target"
                         + " does not land yet (a topic's records do, Delta<JSON>, and delivered files, Snapshot<CSV>;"
-                        + " pulls and views are later steps)");
+                        + " pulls are a later step)");
                 return;
             }
             List<Landing> landings;

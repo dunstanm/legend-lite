@@ -107,6 +107,12 @@ public final class TabExports {
         return Folded.of(() -> Boundary.queryPlan(request));
     }
 
+    /** {@code deployment/plan} ({@link Boundary#deploymentPlan}). */
+    @JSExport
+    public static String deploymentPlanOrError(String request) {
+        return Folded.of(() -> Boundary.deploymentPlan(request));
+    }
+
     /** {@code model/createClass} ({@link Boundary#modelCreateClass}). */
     @JSExport
     public static String modelCreateClassOrError(String request) {
@@ -143,6 +149,12 @@ public final class TabExports {
     @JSExport
     public static String fileLoadOrError(String request) {
         return Folded.of(() -> Boundary.fileLoad(request));
+    }
+
+    /** {@link Boundary#fileLines}: the lines of a file the page holds, checked as they are about to be sent. */
+    @JSExport
+    public static String fileLinesOrError(String request, PageFile.Pieces file) {
+        return Folded.of(() -> Boundary.fileLines(request, new PageFile(file)));
     }
 
     /** {@link Boundary#remoteMount}: a remote file mounted, as a plan (B3's Q3). */

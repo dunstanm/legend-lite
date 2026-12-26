@@ -127,11 +127,11 @@ class DeploymentPlannerTest {
                 "t::InTabDeployment")).getMessage().contains("lands by its ingests' plans"));
     }
 
-    /** A materialized view beside a topic's datasets is passed by where the ingest lands on a live target: the others
-     *  land as they did, nothing lands the view yet, and a page lists it with why it opens nowhere. An ingest of views
-     *  alone lands nothing there, and says so. */
+    /** A live target lands a materialized view, a database lite runs a host's loads on and a server whose tables are
+     *  made at its start alike: beside a topic's datasets or in an ingest of views alone, it needs no keep, a page
+     *  lists it where its deployment holds it, and a query reads it. */
     @Test
-    void aLiveTargetPassesAViewBy() {
+    void aLiveTargetLandsAView() {
         String views = """
                 Ingest t::Seen Delta<JSON>
                 [
@@ -142,22 +142,57 @@ class DeploymentPlannerTest {
                 [
                   CHEAP( |#I{t::Seen.TRADES}#->filter(r|$r.PX < 1.0) ) writeMode=AppendOnly;
                 ]
+                Ingest t::Parted
+                [
+                  BY_DAY( |#I{t::Seen.TRADES}#->select(~[ID, DAY, PX]) ) pk=[ ID ] ingestPartitionColumns=[ DAY ]
+                    writeMode=BatchMilestoned;
+                ]
+                Ingest t::Cleaned
+                [
+                  ONCE( |#I{t::Seen.TRADES}#->select(~[ID, PX]) ) writeMode=AppendOnly
+                    preprocessors=[ FilterOutExactDuplicateRecords ];
+                ]
                 """;
-        String deploys = "sources: [ t::World: [ t::Topics ] ]; live: t::InTab keep [ appended: LastRows(500) ];";
+        String sources = "sources: [ t::World: [ t::Topics ] ]; ";
+        String inTab = sources + "live: t::InTab keep [ appended: LastRows(500) ];";
+        String onServer = "sources: [ t::Brokers: [ t::Topics ] ]; live: t::Server keep [ appended: LastRows(500) ];";
         com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + "###Lakehouse\n" + views
-                + "Deployment t::InTabDeployment { deploys: [ t::Seen ]; " + deploys + " }\n"
-                + "Deployment t::OfViews { deploys: [ t::Views ]; " + deploys + " }\n");
+                + "Deployment t::InTabDeployment { deploys: [ t::Seen ]; " + inTab + " }\n"
+                + "Deployment t::OfViews { deploys: [ t::Seen, t::Views ]; " + inTab + " }\n"
+                + "Deployment t::OfParts { deploys: [ t::Seen, t::Parted ]; " + inTab + " }\n"
+                + "Deployment t::OfCleaned { deploys: [ t::Seen, t::Cleaned ]; " + inTab + " }\n"
+                + "Deployment t::Served { deploys: [ t::Seen ]; " + onServer + " }\n"
+                + "Deployment t::ServedViews { deploys: [ t::Seen, t::Views ]; " + onServer + " }\n");
         assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
         assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(),
                 "TRADES"));
+        // a view keeps what its function answers: no rule of the deployment's says how many rows
         assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
                 "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(), "DEAR")).getMessage()
                 .contains("lands no dataset DEAR of t::Seen"));
-        assertEquals("no deployment loads it", DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
-                .findFirst().orElseThrow().why());
-        List<String> ofViews = DeploymentPlanner.validate(ctx, "t::OfViews");
-        assertTrue(ofViews.stream().anyMatch(p -> p.contains("the deployment t::OfViews's ingest t::Views lands views"
-                + " alone, which a live target does not land yet")), ofViews.toString());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::OfViews"));
+        DeploymentPlanner.Table dear = DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
+                .findFirst().orElseThrow();
+        assertTrue(dear.on().containsAll(List.of("t::InTabDeployment", "t::OfViews")), dear.toString());
+        Compiler.query(ctx, "|#I{t::Seen.DEAR}#").executionPlan("t::InTabDeployment");
+        Compiler.query(ctx, "|#I{t::Views.CHEAP}#").executionPlan("t::OfViews");
+        // a view's partitions are of its key, there as on a history target
+        List<String> ofParts = DeploymentPlanner.validate(ctx, "t::OfParts");
+        assertTrue(ofParts.stream().anyMatch(p -> p.contains("the deployment t::OfParts's ingest t::Parted's materialized"
+                + " view BY_DAY is partitioned by [DAY] (ingestPartitionColumns), which its key [ID] does not hold")),
+                ofParts.toString());
+        // and its rows are what its function gives: a setting that cleans a delivery's is refused by name
+        assertEquals(List.of("the deployment t::OfCleaned's ingest t::Cleaned's materialized view ONCE has its rows cleaned"
+                + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its function gives"),
+                DeploymentPlanner.validate(ctx, "t::OfCleaned"));
+        // a server whose tables are made at its start makes each view after them
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Served"));
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::ServedViews"));
+        assertTrue(dear.on().containsAll(List.of("t::Served", "t::ServedViews")), dear.toString());
+        Compiler.query(ctx, "|#I{t::Seen.DEAR}#").executionPlan("t::Served");
+        Compiler.query(ctx, "|#I{t::Views.CHEAP}#").executionPlan("t::ServedViews");
+        assertEquals(List.of("DEAR", "CHEAP"), DeploymentPlanner.deephaven(ctx, "t::ServedViews").views().stream()
+                .map(DeephavenLoad.View::name).toList());
     }
 
     /** A data product over the stores: its model group's mapping maps classes onto QUOTES and NEWS; its access point
@@ -446,6 +481,238 @@ class DeploymentPlannerTest {
                 "t::OnDeephaven"));
     }
 
+    private static final String SERVED_VIEWS = """
+            ###Lakehouse
+            Ingest t::Seen Delta<JSON>
+            [
+              TRADES( |#>{t::Topics."tp.trades.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+              DEAR( |#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0)->select(~[ID, PX]) ) writeMode=AppendOnly;
+            ]
+            Ingest t::Views
+            [
+              BUSY( |#I{t::Views.BY_DAY}#->filter(r|$r.N > 1)->select(~[DAY, N]) ) writeMode=AppendOnly;
+              BY_DAY( |#I{t::Seen.TRADES}#->groupBy(~[DAY], ~[N: x | $x.ID : y | $y->count()]) ) pk=[ DAY ]
+                writeMode=BatchMilestoned;
+            ]
+            Ingest t::Unmade
+            [
+              LATE( |#I{t::Seen.TRADES|incoming}#->select(~[ID, PX]) ) writeMode=AppendOnly;
+              OVER_LATE( |#I{t::Unmade.LATE}#->select(~[ID]) ) writeMode=AppendOnly;
+              TIMED( |#I{t::Seen.TRADES}#->filter(r|$r.AT < now())->select(~[ID]) ) writeMode=AppendOnly;
+              ASKED( |#I{t::Seen.TRADES}#->filter(r|$r.ID == currentUserId())->select(~[ID]) ) writeMode=AppendOnly;
+              DRAWN( |#I{t::Seen.TRADES}#->filter(r|$r.PX > random())->select(~[ID]) ) writeMode=AppendOnly;
+              SPACED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~'Trade Date': r|1) ) writeMode=AppendOnly;
+              WORDED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~class: r|1) ) writeMode=AppendOnly;
+              HELPED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~__c1: r|1) ) writeMode=AppendOnly;
+              double( |#I{t::Seen.TRADES}#->select(~[ID]) ) writeMode=AppendOnly;
+            ]
+            Ingest t::Grouped datasetGroup=desk
+            [
+              G( |#I{t::Seen.TRADES}#->select(~[ID]) ) writeMode=AppendOnly;
+            ]
+            Ingest t::Elsewhere
+            [
+              NOWHERE( |#I{t::Seen.TRADES}#->select(~[ID]) ) writeMode=AppendOnly;
+            ]
+            Deployment t::Served
+            {
+              deploys: [ t::Seen, t::Views, t::Unmade, t::Grouped ]; sources: [ t::Brokers: [ t::Topics ] ];
+              live: t::Server keep [ appended: LastRows(500) ];
+            }
+
+            ###Relational
+            Database t::Lake
+            (
+              include Ingest t::Seen
+              include Ingest t::Views
+              include Ingest t::Unmade
+              include Ingest t::Elsewhere
+            )
+
+            ###Runtime
+            Runtime t::LakeOnServer
+            {
+              mappings: [ ];
+              connections: [ t::Lake: [ live: t::Server ] ];
+            }
+            """;
+
+    /** A server whose tables are made at its start makes each materialized view from its plan: the request the
+     *  planner wrote for the view's function, where the loader writes its own ids, the view's columns as the server
+     *  holds them, the views it reads, each before it, and for a view kept by key the milestoning columns the loader
+     *  fills. A view its plans refuse is left out and said of that view alone; what a view declares is the
+     *  deployment's to check. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aServerMakesEachViewFromItsPlan() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + SERVED_VIEWS);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Served"));
+        Map<String, Object> data = DeploymentPlanner.deephaven(ctx, "t::Served").data();
+        assertEquals(List.of("TRADES"), ((List<Map<String, Object>>) data.get("tables")).stream().map(t -> t.get("name"))
+                .toList());
+        List<Map<String, Object>> views = (List<Map<String, Object>>) data.get("views");
+        assertEquals(List.of("DEAR", "BY_DAY", "BUSY"), views.stream().map(v -> v.get("name")).toList(),
+                "a view after the views it reads, whatever their order in the model");
+        Map<String, Object> dear = views.get(0);
+        assertEquals(List.of(Map.of("name", "ID", "type", "java.lang.String"), Map.of("name", "PX", "type", "double")),
+                dear.get("columns"));
+        assertEquals(List.of(), dear.get("reads"));
+        assertTrue(!dear.containsKey("milestones"), dear.toString());
+        // its request is the wire's bytes of its function as a query on the deployment, an id's place for each table it
+        // exports: the store's table it reads, then the view
+        byte[] bytes = java.util.Base64.getDecoder().decode((String) dear.get("request"));
+        assertTrue(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains("s/TRADES"));
+        List<Integer> ids = (List<Integer>) dear.get("ids");
+        assertEquals(2, ids.size());
+        assertTrue(ids.stream().allMatch(at -> at >= 1 && at + 4 <= bytes.length), ids.toString());
+        assertEquals(java.util.Objects.requireNonNull(Compiler.query(ctx, "|#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0)"
+                + "->select(~[ID, PX])").plan("t::Served").statement().request()).bytes(), dear.get("request"));
+        // a view kept by key: its own columns, and the three the loader fills as it fills a milestoned table's
+        Map<String, Object> byDay = views.get(1);
+        assertEquals(List.of(Map.of("name", "DAY", "type", "java.time.LocalDate"), Map.of("name", "N", "type", "long")),
+                byDay.get("columns"));
+        assertEquals(Map.of("digest", "LAKE_DIGEST", "batchIn", "LAKE_IN_ID", "batchOut", "LAKE_OUT_ID",
+                "openBatch", 999_999_999L, "delivery", 1), byDay.get("milestones"));
+        Map<String, Object> busy = views.get(2);
+        assertEquals(List.of("BY_DAY"), busy.get("reads"));
+        assertTrue(new String(java.util.Base64.getDecoder().decode((String) busy.get("request")),
+                java.nio.charset.StandardCharsets.ISO_8859_1).contains("s/BY_DAY"));
+
+        // a view the server's plan cannot make is said of that view, and of what reads it, by the list of tables
+        Map<String, String> why = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> on = new java.util.LinkedHashMap<>();
+        for (DeploymentPlanner.Table t : DeploymentPlanner.tables(ctx)) {
+            why.put(t.name(), String.valueOf(t.why()));
+            on.put(t.name(), t.on());
+        }
+        for (String made : List.of("TRADES", "DEAR", "BY_DAY", "BUSY")) {
+            assertEquals(List.of("t::Served"), on.get(made), made);
+        }
+        String cannot = "the deployment t::Served's live target cannot land it: ";
+        assertEquals(cannot + "the view t::Unmade.LATE reads the batches it has not read yet (|incoming): a live target"
+                + " keeps no batches, so an incremental view is for a history target", why.get("LATE"));
+        assertTrue(why.get("OVER_LATE").startsWith(cannot + "the query reads the materialized view t::Unmade.LATE, which"
+                + " its live target cannot land ("), why.get("OVER_LATE"));
+        // the clock, who is querying and a value drawn afresh: the server's dialect writes none of them, and says so
+        // before the view's own check, which stands behind it, is reached
+        assertTrue(why.get("TIMED").startsWith(cannot + "the time now (NOW) reached Deephaven"), why.get("TIMED"));
+        assertEquals(cannot + "function CURRENT_USER_FN reached Deephaven: no shape yet", why.get("ASKED"));
+        assertEquals(cannot + "function RANDOM reached Deephaven: no shape yet", why.get("DRAWN"));
+        // a name the server does not take, or that the request would answer under another: the view's own fact too
+        for (Map.Entry<String, String> named : Map.of("SPACED", "SPACED's column: 'Trade Date'", "WORDED",
+                "WORDED's column: 'class'", "HELPED", "HELPED's column: '__c1'", "double", "double: 'double'").entrySet()) {
+            assertEquals(cannot + "the view " + named.getValue() + " is no name a Deephaven table or column takes here",
+                    why.get(named.getKey()));
+        }
+        assertEquals(cannot + "the view t::Grouped.G is in the dataset group desk: a server whose tables are made at"
+                + " its start has one namespace of tables", why.get("G"));
+        assertEquals("no deployment loads it", why.get("NOWHERE"));
+
+        // the check on connect asks for the tables alone: a view not made refuses the queries that read it
+        for (String runs : List.of("t::Served", "t::LakeOnServer")) {
+            assertEquals(List.of("TRADES"), DeploymentPlanner.onConnect(ctx, runs).stream()
+                    .map(DeploymentPlanner.Held::table).toList(), runs);
+        }
+        // a read of a view is checked against what the plan makes it: each column in the type the server holds it in
+        for (String runs : List.of("t::Served", "t::LakeOnServer")) {
+            com.legend.executionplan.ExecutionPlan.Request.Declared read = java.util.Objects.requireNonNull(Compiler.query(
+                    ctx, runs.equals("t::Served") ? "|#>{t::Views.BY_DAY}#" : "|#>{t::Lake.BY_DAY}#").plan(runs).statement()
+                    .request()).exports().stream().map(com.legend.executionplan.ExecutionPlan.Request.Export::declared)
+                    .filter(java.util.Objects::nonNull).findFirst().orElseThrow();
+            assertEquals("BY_DAY", read.table(), runs);
+            assertEquals(List.of("DAY java.time.LocalDate", "N long", "LAKE_DIGEST java.lang.String", "LAKE_IN_ID long",
+                    "LAKE_OUT_ID long"), read.columns().stream().map(c -> c.column() + " " + c.type()).toList(), runs);
+        }
+        // a query on the deployment that reads a view the plan leaves out is refused by name; on a runtime bound to
+        // the server, where nothing else says what the server holds, so is a view no deployment lands there
+        refusedOn(ctx, "t::Served", "|#I{t::Unmade.LATE}#", "the query reads the materialized view t::Unmade.LATE, which"
+                + " its live target cannot land (the view t::Unmade.LATE reads the batches it has not read yet");
+        refusedOn(ctx, "t::LakeOnServer", "|#>{t::Lake.LATE}#", "the query reads the materialized view t::Unmade.LATE on"
+                + " the connection t::Server, a server whose tables are made at its start: the deployment t::Served's"
+                + " live target cannot land it (the view t::Unmade.LATE reads the batches it has not read yet");
+        refusedOn(ctx, "t::LakeOnServer", "|#>{t::Lake.NOWHERE}#", "the query reads the materialized view"
+                + " t::Elsewhere.NOWHERE on the connection t::Server, a server whose tables are made at its start: no"
+                + " deployment lands it there");
+
+        // two views of one name would be one table on the server: refused by name, never one of them left out
+        String twice = SERVED_VIEWS.replace("Ingest t::Grouped datasetGroup=desk\n[\n  G(", "Ingest t::Grouped\n[\n  DEAR(");
+        assertTrue(!twice.equals(SERVED_VIEWS));
+        assertTrue(assertThrows(RuntimeException.class, () -> DeploymentPlanner.deephaven(Compiler.compileModel(STORES
+                + twice), "t::Served")).getMessage().contains("the view DEAR is landed twice on one Deephaven server"));
+
+        // what a view declares is the deployment's to check: a server's loader lands nothing by partition, and a
+        // view's rows are cleaned by nothing
+        String declared = STORES + SERVED_VIEWS.replace("pk=[ DAY ]\n", "pk=[ DAY ] ingestPartitionColumns=[ DAY ]\n")
+                .replace("$r.PX > 100.0)->select(~[ID, PX]) ) writeMode=AppendOnly;", "$r.PX > 100.0)->select(~[ID, PX]) )"
+                        + " writeMode=AppendOnly preprocessors=[ FilterOutExactDuplicateRecords ];");
+        assertEquals(List.of("the deployment t::Served's ingest t::Seen's materialized view DEAR has its rows cleaned"
+                + " (preprocessors=[ ... ]), which a live target does not do: a view's rows are what its function gives",
+                "the deployment t::Served's ingest t::Views's materialized view BY_DAY is partitioned by [DAY]"
+                        + " (ingestPartitionColumns), and a Deephaven server's loader lands nothing by partition"),
+                DeploymentPlanner.validate(Compiler.compileModel(declared), "t::Served"));
+    }
+
+    /** A server whose tables are made at its start makes each access point of the data products deployed on it, as it
+     *  makes a view: named for its product and itself, its request the one lite's own read of it is planned with, its
+     *  columns as the server holds them. One it cannot make is said in the plan, with why. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aServerMakesTheAccessPointsOfItsDataProducts() {
+        String product = """
+                ###DataProduct
+                DataProduct t::shop::Desk
+                {
+                  accessPoints: [
+                    tables ('What the desk reads') [
+                      dear ('The dear trades'): LH(|#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0)->select(~[ID, PX, DAY])),
+                      busy ('The busy days'): LH(|#I{t::Views.BUSY}#->filter(r|$r.N > 2)),
+                      days ('A day and its trades'): LH(|#I{t::Views.BY_DAY}#->latest()->extend(~TWICE: r|$r.N * 2.5)),
+                      of_day ('One day'): LH(day: StrictDate[1]|#I{t::Seen.TRADES}#->filter(r|$r.DAY == $day)),
+                      elsewhere ('For another'): LH(Snowflake, |#I{t::Seen.TRADES}#),
+                      mine ('Its reader\\'s own'): LH(|#I{t::Seen.TRADES}#->filter(r|$r.ID == currentUserId())),
+                      late ('Of a view not made'): LH(|#I{t::Unmade.LATE}#->select(~[ID])),
+                      spaced ('A name no server takes'): LH(|#I{t::Seen.TRADES}#->select(~[ID])->rename(~ID, ~'Trade Id'))
+                    ]
+                  ]
+                }
+                """;
+        String deploys = "deploys: [ t::Seen, t::Views, t::Unmade, t::Grouped ]";
+        assertTrue(SERVED_VIEWS.contains(deploys));
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + SERVED_VIEWS.replace(deploys,
+                "deploys: [ t::Seen, t::Views, t::Unmade, t::Grouped, t::shop::Desk ]") + product);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Served"));
+        Map<String, Object> data = DeploymentPlanner.deephaven(ctx, "t::Served").data();
+        List<Map<String, Object>> views = (List<Map<String, Object>>) data.get("views");
+        assertEquals(List.of("DEAR", "BY_DAY", "BUSY", "t__shop__Desk__dear", "t__shop__Desk__busy", "t__shop__Desk__days"),
+                views.stream().map(v -> v.get("name")).toList(), "the access points after the views they read");
+        Map<String, Object> dear = views.get(3);
+        assertEquals(java.util.Objects.requireNonNull(Compiler.query(ctx, "|#P{t::shop::Desk.dear}#").plan("t::Served")
+                .statement().request()).bytes(), dear.get("request"));
+        assertEquals(List.of(Map.of("name", "ID", "type", "java.lang.String"), Map.of("name", "PX", "type", "double"),
+                Map.of("name", "DAY", "type", "java.time.LocalDate")), dear.get("columns"));
+        assertEquals(List.of(), dear.get("reads"));
+        assertEquals(List.of("BUSY"), views.get(4).get("reads"));
+        Map<String, Object> days = views.get(5);
+        assertEquals(List.of("BY_DAY"), days.get("reads"));
+        assertEquals(List.of("DAY java.time.LocalDate", "N long", "LAKE_DIGEST java.lang.String", "LAKE_IN_ID long",
+                "LAKE_OUT_ID long", "TWICE double"), ((List<Map<String, Object>>) days.get("columns")).stream().map(c ->
+                        c.get("name") + " " + c.get("type")).toList());
+        assertTrue(!days.containsKey("milestones"), "read from the view, not filled by the loader");
+
+        Map<Object, Object> why = new java.util.LinkedHashMap<>();
+        ((List<Map<String, Object>>) data.get("unmade")).forEach(u -> why.put(u.get("accessPoint"), u.get("why")));
+        assertEquals(List.of("of_day", "elsewhere", "mine", "late", "spaced"), why.keySet().stream().map(k ->
+                ((String) k).substring("t::shop::Desk.".length())).toList());
+        assertEquals("it takes parameters, and a table on a Deephaven server takes none: lite's own read of it gives them",
+                why.get("t::shop::Desk.of_day"));
+        assertEquals("its target is Snowflake", why.get("t::shop::Desk.elsewhere"));
+        assertEquals("function CURRENT_USER_FN reached Deephaven: no shape yet", why.get("t::shop::Desk.mine"));
+        assertTrue(((String) why.get("t::shop::Desk.late")).startsWith("the query reads the materialized view"
+                + " t::Unmade.LATE, which its live target cannot land ("), (String) why.get("t::shop::Desk.late"));
+        assertEquals("the view t__shop__Desk__spaced's column: 'Trade Id' is no name a Deephaven table or column takes"
+                + " here", why.get("t::shop::Desk.spaced"));
+    }
+
     /** A column type no Deephaven column holds (a VARBINARY) is a server's refusal alone: a tab's own DuckDB holds
      *  every declared type, so the tab's deployment of the same ingest validates and keeps its rows as before, and the
      *  server's names the column (PR #356's first audit, M2). */
@@ -525,6 +792,10 @@ class DeploymentPlannerTest {
                 HEADED.replace(")", ", timeZone='Asia/Tokyo')")) + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        List<String> cleaned = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("pk=[ ID ];",
+                "pk=[ ID ] preprocessors=[ FilterOutExactDuplicateRecords ];") + deployment), "t::OnDeephaven");
+        assertTrue(cleaned.stream().anyMatch(p -> p.contains("t::Drops.POS has its deliveries cleaned (preprocessors=[ ... ]),"
+                + " which a live target does not do yet")), cleaned.toString());
         // a live target's readers read one layout: any other is refused, the one of a format that says nothing among them
         for (String other : List.of("CSV", "CSV(fieldDelimiter='|', parseHeader=true, quoteCharacter='\"')",
                 "CSV(headerRowsToSkipCount=1, quoteCharacter='\"')")) {

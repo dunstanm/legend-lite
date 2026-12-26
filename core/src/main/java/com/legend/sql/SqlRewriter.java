@@ -341,10 +341,10 @@ public abstract class SqlRewriter {
             }
             case SqlExpr.JsonArrayAgg ja -> {
                 SqlExpr v = rewriteExpr(ja.value());
-                List<SqlExpr.JsonArrayAgg.Key> ks = mapList(ja.orderKeys(), k -> {
+                List<SqlSelect.SortKey> ks = mapList(ja.orderKeys(), k -> {
                     SqlExpr e2 = rewriteExpr(k.expr());
-                    return e2 == k.expr() ? k
-                            : new SqlExpr.JsonArrayAgg.Key(e2, k.desc());
+                    return e2 == k.expr() ? k : new SqlSelect.SortKey(
+                            e2, k.ascending(), k.nullOrder(), k.outputName());
                 });
                 yield v == ja.value() && ks == ja.orderKeys() ? ja
                         : new SqlExpr.JsonArrayAgg(v, ks);

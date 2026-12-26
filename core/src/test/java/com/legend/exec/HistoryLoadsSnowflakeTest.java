@@ -9,6 +9,7 @@ import com.legend.base.RunControl;
 import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
+import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
@@ -19,7 +20,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,6 +39,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,12 +85,22 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
-    /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to its last digit. */
+    /** The suite's session. */
     private static Fixture account() {
-        Fixture account = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
-        account.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
+        return direct(Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession()));
+    }
+
+    /** {@code asked}, for a read of these tests' own: its rows come as JSON, which the driver reads in any Java, and a
+     *  time to its last digit, where a session of lite's writes a time's text to its thousandths. */
+    private static Fixture direct(Fixture asked) {
+        asked.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
                 + " 'YYYY-MM-DD HH24:MI:SS.FF9'");
-        return account;
+        return asked;
+    }
+
+    @Override
+    List<List<String>> texts(Sessions.Session session, String sql) {
+        return direct(Fixture.on(session, type())).texts(sql);
     }
 
     @AfterEach
@@ -114,8 +129,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
-    String member(String column, String name) {
-        return column + ":" + name + "::VARCHAR";
+    String member(String column, String... names) {
+        return column + Arrays.stream(names).map(name -> ":\"" + name + "\"").collect(Collectors.joining()) + "::VARCHAR";
     }
 
     /** {@inheritDoc} A time ends in no zeros. */
@@ -146,6 +161,44 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     List<String> last(Project p, String... ingests) {
         return p.rows(Arrays.stream(ingests).map(i -> "SELECT '" + i + "', batch_id FROM batch_lock_" + i.replace("::", "__"))
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
+    }
+
+    /** {@inheritDoc} Its session changes the table's rows in a transaction it leaves open: a change of them waits for
+     *  it. */
+    @Override
+    AutoCloseable holding(Project p, String table) {
+        Fixture held = account();
+        held.execute("BEGIN");
+        held.execute("UPDATE " + p.database.own() + "." + table + " SET lake_out_id = lake_out_id");
+        return () -> held.execute("ROLLBACK");
+    }
+
+    /** The session {@link #waiting} asks on, made when it first asks. */
+    private Fixture asking;
+
+    @Override
+    boolean waiting(Project p) {
+        if (asking == null) {
+            asking = account();
+        }
+        return asking.texts("SHOW LOCKS").stream().anyMatch(lock -> lock.getFirst().contains("." + p.database.own() + ".")
+                && lock.contains("WAITING"));
+    }
+
+    @Override
+    boolean keepsAWholeNumberOfAnySize() {
+        return true;
+    }
+
+    @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
+    /** {@inheritDoc} Not here: the description a load reads says a table's columns, and its key is not read from it. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
     }
 
     /** {@inheritDoc} Fewer: each takes seconds here. */
@@ -189,6 +242,59 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         }
     }
 
+    /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
+     *  wherever its lines end. A line with a name twice, its own or one inside a member, it refuses itself, in its own
+     *  words. A number written with an exponent is a double to it: a whole one is refused above what a double holds
+     *  exactly, and a decimal is refused. */
+    @Test
+    void itsReaderTakesTheJsonReadersOwn() throws Exception {
+        for (var file : JSON_READERS_OWN.entrySet()) {
+            assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+        for (String file : Stream.concat(JSON_NAMES_TWICE.stream(), Stream.of(JSON_NAME_TWICE_WITHIN)).toList()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains("duplicate object attribute") && said.contains("/T-"), said);
+        }
+        for (String file : List.of(JSON_EXPONENT, JSON_FRACTION)) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.contains(": a value in its column N is not a whole number the column holds"), said);
+        }
+        // a number nearer nothing than any a double holds is nothing to its reader
+        for (String file : JSON_TINY) {
+            assertEquals(List.of("a,0"), jsonReadersOwn(file), file);
+        }
+        // written with an exponent, a fraction no double keeps is not seen
+        assertEquals(List.of("a,1"), jsonReadersOwn(JSON_FRACTION_WITH_EXPONENT));
+        // a decimal it has kept as a double has not its digits: none lands, a whole one neither
+        for (String file : JSON_DECIMALS_NO_DOUBLE_KEEPS.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonDecimals(file), file).getMessage());
+            assertTrue(said.matches("(?s).*: a value in its column [PM] is not written as a number the column holds.*"), said);
+        }
+        assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
+    }
+
+    /** Its reader of Parquet files takes a column by its name exactly: a column more whose name differs from a dataset's
+     *  column's only in its case is not read, wherever it stands. */
+    @Test
+    void aParquetColumnNamedInAnotherCaseIsNotRead() throws Exception {
+        assertEquals(List.of("3,2,a,c"), aColumnsNameInAnotherCaseBeforeIt());
+    }
+
+    /** Its reader's schema of a Parquet file names once a column the file has twice, and its rows hold one of the two:
+     *  lite cannot tell such a file from another. Its vectorized scanner reads the first of the two, its other reader
+     *  the last. */
+    @Test
+    void aParquetColumnsNameTwiceIsItsReadersOwn() throws Exception {
+        Db database = database();
+        assertEquals(List.of("3,2,9223372036854775807"), aColumnsNameTwice(database, 0, "Parquet(useVectorizedScanner=true)",
+                "twice"));
+        assertEquals(List.of("3,3,3"), aColumnsNameTwice(database, 1, "Parquet(useVectorizedScanner=false)", "twice"));
+        // no name of its reader's own making: the column the dataset names is not in the file
+        String said = refused("a name another reader gives", this::aColumnNamedAsAReaderNamesAnother);
+        assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
+                + " declares"), said);
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {
@@ -223,6 +329,101 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertTrue(line.find(), said);
         assertEquals(file.chars().filter(c -> c == '\n').count() + 1, Long.parseLong(line.group(1)) + Long.parseLong(line.group(2)));
         assertEquals(List.of("1"), p.rows("SELECT DISTINCT lake_in_id FROM t"));
+    }
+
+    /** {@code file} put into {@code folder} on a stage of {@code p}'s database under its own name, as anybody puts one
+     *  there: its address. */
+    private String put(Project p, Path file, String folder) {
+        p.change("CREATE STAGE IF NOT EXISTS landing");
+        return put(p, file, "@LANDING/", folder);
+    }
+
+    private String put(Project p, Path file, String stage, String folder) {
+        p.change("PUT 'file://" + file + "' '" + stage + folder.replace("'", "''") + "' AUTO_COMPRESS = FALSE OVERWRITE = TRUE");
+        return stage + folder + file.getFileName();
+    }
+
+    /** A file named by its path on a stage is read where it is, and it alone: another's name may begin with all of its own. It
+     *  is told from another by its checksum, so the same id lands nothing again, and is refused where the file at the path is
+     *  another by then. */
+    @Test
+    void aFileIsReadWhereItIs() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(9)[1], N: BigInt ); ]");
+        String two = "ID,N\na,1\nb,2\n";
+        String at = put(p, Files.writeString(dir.resolve("t.csv"), two), "day/");
+        put(p, Files.writeString(dir.resolve("t.csv_old"), "OTHER,N\nz,9\n"), "day/");
+        assertEquals(List.of("T,1,false,2,2,0,0"), p.loadAt("one", "T", at));
+        assertEquals(List.of("T,1,true,2,2,0,0"), p.loadAt("one", "T", at));
+        assertEquals(List.of("@LANDING/day/t.csv,TRUE,TRUE"), p.rows("SELECT batch_source_info:file_paths[0]::VARCHAR,"
+                + " LENGTH(batch_source_info:file_checksum::VARCHAR) = 32, batch_source_info:file_digest IS NULL FROM batch_metadata"));
+        put(p, Files.writeString(dir.resolve("t.csv"), two + "c,3"), "day/");
+        String said = refused("another file by then", () -> p.loadAt("one", "T", at));
+        assertTrue(said.contains("the request one has landed with other files"), said);
+        assertEquals(List.of("T,2,false,3,3,0,0"), p.loadAt("two", "T", at.replace("@", "@" + p.database.own() + ".")));
+        said = refused("none is there", () -> p.loadAt("none", "T", "@LANDING/day/t"));
+        assertTrue(said.contains("there is no file at '@LANDING/day/t'"), said);
+        said = refused("another's header", () -> p.loadAt("old", "T", at + "_old"));
+        assertTrue(said.contains("the file '@LANDING/day/t.csv_old': its header is not the columns the model declares, in order:"
+                + " ID, N"), said);
+        put(p, Files.writeString(dir.resolve("t.csv"), "ID,N\nd,1.7\n"), "day/");
+        said = refused("no whole number", () -> p.loadAt("three", "T", at));
+        assertTrue(said.contains("the file '@LANDING/day/t.csv': a value in its column N is not a whole number the column holds"),
+                said);
+        assertEquals(List.of("a,1", "a,2", "b,1", "b,2", "c,2"), p.rows("SELECT id, lake_in_id FROM t ORDER BY 1, 2"));
+        // at the root of the user's own stage the database lists a file by its name alone
+        String mine = put(p, Files.writeString(dir.resolve(p.database.own() + ".csv"), "ID,N\ne,5\n"), "@~/", "");
+        try {
+            assertEquals(List.of("T,3,false,1,1,0,0"), p.loadAt("mine", "T", mine));
+        } finally {
+            p.change("REMOVE '" + mine + "'");
+        }
+    }
+
+    /** One replaced after it was found and before its rows are read is refused and nothing of it lands, whether the other has
+     *  rows or none: the plan of the load, sent with the replacing as its one change. */
+    @Test
+    void aFileReplacedWhileItIsReadIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(9)[1], N: BigInt ); ]");
+        String first = "ID,N\na,1\n";
+        String at = put(p, Files.writeString(dir.resolve("t.csv"), first), "day/");
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.loadAt("one", "T", at));
+        for (String other : List.of("ID,N\nb,2\n", "ID,N\n")) {
+            put(p, Files.writeString(dir.resolve("t.csv"), other), "other/");
+            Planned load = p.plannedAt("two", "T", put(p, Files.writeString(dir.resolve("t.csv"), first), "day/"));
+            String plan = PlanJson.write(load.plan());
+            int copy = plan.indexOf("COPY INTO ");
+            ExecutionPlan replacing = PlanJson.read(plan.substring(0, copy) + "COPY FILES INTO '@LANDING/day/' FROM"
+                    + " '@LANDING/other/' FILES = ('t.csv'); " + plan.substring(copy));
+            String said = refused(other, () -> new Planned(replacing, Map.of(), load.environment()).run(new RunControl()));
+            assertTrue(said.contains("the file '@LANDING/day/t.csv' was replaced while it was read: load it again"), said);
+        }
+        assertEquals(List.of("a,1"), p.rows("SELECT id, lake_in_id FROM t"));
+        assertEquals(List.of("one"), p.rows("SELECT ingest_request_id FROM batch_metadata"));
+    }
+
+    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder
+     *  whose name has a space and a quote in it. */
+    @Test
+    void aFileOfAnyKindIsReadWhereItIs() throws Exception {
+        Db database = database();
+        Path packed = dir.resolve("t.csv.gz");
+        try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(packed))) {
+            out.write("ID,N\n1,10\n2,20\n".getBytes(StandardCharsets.UTF_8));
+        }
+        Map<Path, String> files = Map.of(packed, HEADED, Files.writeString(dir.resolve("t.json"),
+                "{\"ID\": 1, \"N\": 10}\n{\"N\": \"20\", \"ID\": 2}\n"), "JSON", parquet("comma"), "Parquet");
+        for (Map.Entry<Path, String> file : files.entrySet()) {
+            String kind = file.getValue().replaceAll("\\W.*", "").toUpperCase(Locale.ROOT);
+            // the Parquet file's other column has a comma in its name, which a table keeps in capitals
+            String n = kind.equals("PARQUET") ? "Last, First" : "N";
+            Project p = new Project(database, "t::" + kind, "Snapshot<" + file.getValue() + "> writeMode=BatchMilestoned", "[ T_"
+                    + kind + "( ID: BigInt[1], '" + n + "': BigInt ) pk=[ ID ]; ]", "");
+            String at = put(p, file.getKey(), "a day's/");
+            assertEquals(List.of("T_" + kind + ",1,false,2,2,0,0"), p.loadAt("one", "T_" + kind, at), at);
+            assertEquals(List.of("T_" + kind + ",2,false,2,0,0,0"), p.loadAt("two", "T_" + kind, at), at);
+            assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n.toUpperCase(Locale.ROOT)
+                    + "\", lake_in_id FROM t_" + kind + " ORDER BY 1"), at);
+        }
     }
 
     /** A load waits for one of its own ingest that is landing, and for no other's, whatever schema they share. */
@@ -303,7 +504,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-        StringBuilder rows = new StringBuilder("ID,NAME\n");
+        // sized once: a builder that grows holds the file twice over, more than a case's heap has beside another's
+        StringBuilder rows = new StringBuilder(42_000_000).append("ID,NAME\n");
         for (int i = 0; i < 1_000_000; i++) {
             rows.append(i).append(",a name long enough to take a while\n");
         }

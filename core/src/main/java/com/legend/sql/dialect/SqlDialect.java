@@ -61,6 +61,14 @@ public interface SqlDialect {
         return java.util.List.of();
     }
 
+    /** What a session that writes the rows a table keeps (a load's, a refresh's) runs after {@link #sessionSetup}: how
+     *  this database writes a value as text, where a server's, a role's or a database's own settings may say otherwise. A
+     *  batch's digests are made of such texts, so on a session set another way a row nobody changed is a new one. A
+     *  query's session leaves them out: only Java's driver runs one, and it sets them itself. Default: none. */
+    default java.util.List<String> landingSessionSetup() {
+        return java.util.List.of();
+    }
+
     /** The digits of a second a {@code TIMESTAMP} column keeps, as this dialect's DDL declares one: a known value of
      *  more is refused at planning, never cut (S181, the user's ruling of 2026-11-10; a load's cell,
      *  {@code setup.RowLoad}). A {@code TIMESTAMP_NS} column keeps nine wherever a dialect declares one. Each dialect

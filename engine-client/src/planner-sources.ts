@@ -7,7 +7,8 @@
 
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type {
-  FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
+  RemoteMountRequest,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from './requests.ts';
 
@@ -42,6 +43,18 @@ export interface HostOperationsSource {
 export interface FileLoadSource {
   /** The plan, PlanJson's text: one HOST_SESSION load the hosts' runner runs (runLoad). */
   fileLoad(request: FileLoadRequest): Promise<PlanText>;
+}
+
+/** Where the plan of a command on a deployment comes from, and what follows it: legend-lite's planner (WasmGrammar). */
+export interface DeploymentSource {
+  deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand>;
+}
+
+/** What checks the lines of a file a runner is about to send: Java's own routine, in the module (WasmGrammar). */
+export interface FileLinesCheck {
+  /** `file`, its name and its format as a plan says them, refused where a `databaseType` would take a line of its `bytes`,
+   *  without an error, for another than it is. */
+  fileLines(databaseType: string, file: { readonly name: string; readonly format: object }, bytes: Uint8Array): Promise<void>;
 }
 
 /** Where a project's own database's statements come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */

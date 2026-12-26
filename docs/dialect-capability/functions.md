@@ -2535,7 +2535,7 @@ Database types planned with it: Deephaven.
 | `CAST_INT` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `CAST_FLOAT` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `CONCAT` | emulated | `concat` |  | 0 |
-| `LENGTH` | emulated | `stringMethod: length` |  | 0 |
+| `LENGTH` | emulated | `length` |  | 0 |
 | `UPPER` | emulated | `stringMethod: toUpperCase` |  | 0 |
 | `LOWER` | emulated | `stringMethod: toLowerCase` |  | 0 |
 | `GREATEST` | refused | `function reached Deephaven: no shape yet` |  | 0 |
@@ -2577,7 +2577,7 @@ Database types planned with it: Deephaven.
 | `CEILING` | emulated | `whole: ceil` |  | 0 |
 | `FLOOR` | emulated | `whole: floor` |  | 0 |
 | `ROUND` | emulated | `round` |  | 0 |
-| `SIGN` | emulated | `by its operands: composed / …signum` |  | 0 |
+| `SIGN` | emulated | `by its operands: …signum / composed` |  | 0 |
 | `XOR` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `BIT_AND` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `BIT_OR` | refused | `function reached Deephaven: no shape yet` |  | 0 |

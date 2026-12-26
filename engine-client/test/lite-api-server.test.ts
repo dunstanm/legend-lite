@@ -69,7 +69,7 @@ const STATUS: Readonly<Record<LiteErrorKind, number>> = {
 
 /** Lite's operations, each one POST of its request to `/api/lite/v1/<op>` (spec §2). */
 const POSTED: ReadonlySet<string> = new Set(['model/check', 'model/elements', 'model/createClass', 'model/createAssociation',
-  'model/createDataSpace', 'query/parse', 'query/print', 'query/type', 'query/plan', 'query/run', 'ts/item',
+  'model/createDataSpace', 'query/parse', 'query/print', 'query/type', 'query/plan', 'query/run', 'deployment/plan', 'ts/item',
   'ts/statement', 'user']);
 
 /** The store's reads (the user, 2026-11-17 ~23:31: a record that does not exist is notFound): a GET of the record by
@@ -201,6 +201,17 @@ const SINCE = '{since: StrictDate[1]|proj::Party.all()->filter(p|$p.joined >= $s
 const UP_TO = '{n: Integer[1]|proj::Party.all()->filter(p|$p.id <= $n)'
   + '->project(~[id: p|$p.id])->sort(~id->ascending())->from(proj::PartyMapping, proj::RT)}';
 
+/** 200,000 rows over H2, which reads a part at a time, a late row's divisor zero. */
+const LATE = `###Relational
+Database late::DB ( Table LATE ( ID BIGINT PRIMARY KEY, D BIGINT NOT NULL ) )
+###Connection
+RelationalDatabaseConnection late::Conn { store: late::DB; type: H2; specification: LocalH2 {
+  testDataSetupSqls: ['DROP TABLE IF EXISTS LATE', 'CREATE TABLE LATE (ID BIGINT NOT NULL PRIMARY KEY, D BIGINT NOT NULL) AS SELECT X, CASE WHEN X = 150000 THEN 0 ELSE 1 END FROM SYSTEM_RANGE(1, 200000)'];
+}; auth: DefaultH2; }
+###Runtime
+Runtime late::RT { mappings: []; connections: [ late::DB: [ db: late::Conn ] ]; }
+`;
+
 describe("query/run on legend-lite's server through the TS client, in Arrow and in JSON", () => {
   const arrow = (): LiteServer => new LiteServer(server.api());
   const json = (): LiteServer => new LiteServer(server.api(), globalThis.fetch.bind(globalThis), 'json');
@@ -229,6 +240,14 @@ describe("query/run on legend-lite's server through the TS client, in Arrow and 
     for (const server of [arrow(), json()]) {
       await assert.rejects(server.queryRun(PARTY, query, RUNTIME, {}),
         (e: unknown) => e instanceof LiteRefusal && e.kind === 'parameters' && e.status === 400 && /since/.test(e.message));
+    }
+  });
+
+  it("a run that fails after its first rows were sent is the database's error in either format", async () => {
+    const query = await arrow().queryParse('|#>{late::DB.LATE}#->extend(~r: x|$x.ID / $x.D)->select(~r)');
+    for (const server of [arrow(), json()]) {
+      await assert.rejects(server.queryRun(LATE, query, 'late::RT'), (e: unknown) => e instanceof LiteRefusal
+        && e.kind === 'data' && e.raise === 'divideByZero' && e.status === undefined);
     }
   });
 });

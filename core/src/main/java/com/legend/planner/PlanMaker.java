@@ -103,6 +103,13 @@ public final class PlanMaker {
 
     /** {@link #plan}, with its answering statement's tree beside it. */
     static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase) {
+        return read(query, given, features, projectDatabase, java.util.function.UnaryOperator.identity());
+    }
+
+    /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once every call in it is inlined, is
+     *  {@code afterInlining}'s reading of it ({@link ProductStatements#prepare}). */
+    static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
+            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
         // a comparison across types in the query (B3 step 5, the one equality): a compile error, refused by name before
         // anything else is read -- a compatibility door rewrote upstream's before this (edge.EngineComparisons,
         // edge.PureComparisons)
@@ -135,7 +142,8 @@ public final class PlanMaker {
         // the product's statement road (M2, B11); a value the program wrote is answered as a constant, nothing sent
         // a query's inline execute(...) reads are frames too (D15, M3f): their activities' stamps the statement's own
         ProgramFrames frames = new ProgramFrames();
-        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, null, features, frames);
+        ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, features, frames,
+                afterInlining);
         ExecutionPlan.Constant constant = ProductStatements.constant(st);
         if (constant != null) {
             return new Read(ExecutionPlan.reading(declarations(declared, query.context()), constant), null);
@@ -1430,23 +1438,10 @@ public final class PlanMaker {
         }
         Set<String> named = new java.util.TreeSet<>();
         // after G½: a from() inside a function the query calls names its runtime too (the checkpoint tenets audit's 1)
-        // -- each statement inlined after the lets before it, as a program's statements are planned one by one
-        // (an access point it reads is read through too, and served where the statement is planned: no runtime yet)
-        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs(),
-                null, read -> { });
-        List<TypedSpec> body = query.body();
-        List<TypedSpec> lets = new java.util.ArrayList<>();
-        for (int i = 0; i < body.size(); i++) {
-            List<TypedSpec> seq = new java.util.ArrayList<>(lets);
-            seq.add(body.get(i));
-            for (TypedSpec statement : inliner.inlineBody(seq, body.size() > 1 ? i : null)) {
-                for (com.legend.compiler.spec.typed.TypedFrom fr
-                        : com.legend.compiler.spec.typed.ExecutionContext.froms(statement)) {
-                    fr.runtime().ifPresent(r -> named.add(r.fullPath()));
-                }
-            }
-            if (body.get(i) instanceof com.legend.compiler.spec.typed.TypedLet) {
-                lets.add(body.get(i));
+        for (TypedSpec statement : inlined(query)) {
+            for (com.legend.compiler.spec.typed.TypedFrom fr
+                    : com.legend.compiler.spec.typed.ExecutionContext.froms(statement)) {
+                fr.runtime().ifPresent(r -> named.add(r.fullPath()));
             }
         }
         if (named.size() > 1) {
@@ -1454,6 +1449,26 @@ public final class PlanMaker {
                     + " in its from()s, and given none: which one it runs on is the caller's to say");
         }
         return named.isEmpty() ? null : named.iterator().next();
+    }
+
+    /** {@code query}'s statements to be read before it is planned, every call in them inlined: each after the lets before
+     *  it, as a program's are planned one by one. An access point one reads is read through too, and served where the
+     *  statement is planned: no runtime yet. */
+    static List<TypedSpec> inlined(TypedQuery query) {
+        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs(),
+                null, read -> { });
+        List<TypedSpec> body = query.body();
+        List<TypedSpec> lets = new java.util.ArrayList<>();
+        List<TypedSpec> inlined = new java.util.ArrayList<>();
+        for (int i = 0; i < body.size(); i++) {
+            List<TypedSpec> seq = new java.util.ArrayList<>(lets);
+            seq.add(body.get(i));
+            inlined.addAll(inliner.inlineBody(seq, body.size() > 1 ? i : null));
+            if (body.get(i) instanceof com.legend.compiler.spec.typed.TypedLet) {
+                lets.add(body.get(i));
+            }
+        }
+        return inlined;
     }
 
     /** {@code statement} final for {@code target}: rendered in {@code dialect}, each placeholder's binding as the

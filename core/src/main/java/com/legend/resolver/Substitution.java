@@ -1403,7 +1403,21 @@ final class Substitution {
                 && m.source().info().multiplicity() instanceof
                         com.legend.compiler.element.type.Multiplicity.Bounded mb
                 && mb.isMany()
-                && pathOf(m.source(), target.userVar()) == null;
+                && (pathOf(m.source(), target.userVar()) == null || listOfADocument(m.source()));
+    }
+
+    /** Whether {@code source} is a property whose values a JSON document holds as one list, where a table's to-many
+     *  property is read a row a value. */
+    private boolean listOfADocument(TypedSpec source) {
+        List<String> path = pathOf(source, target.userVar());
+        TypedSpec held = path == null || path.size() != 1 ? null : target.bindings().get(path.get(0));
+        return held != null && held.info().multiplicity().requireBounded("resolution").isMany() && readsADocument(held);
+    }
+
+    private static boolean readsADocument(TypedSpec n) {
+        return n instanceof TypedNativeCall c && com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(c.callee().id())
+                || n instanceof TypedCast d && d.pure()
+                || n.children().stream().anyMatch(Substitution::readsADocument);
     }
 
     /** ->map(l|...) over a navigation IS the auto-map spelling
@@ -3451,6 +3465,11 @@ final class Substitution {
         TypedSpec r = descendLeaf(
                 partial.properties().get(path.get(0)), path, 1);
         return r instanceof TypedNewInstance ? null : r;
+    }
+
+    /** What {@code cs} maps the property at {@code path} to, an embedded object's among them; null where it maps none. */
+    static @com.legend.base.Nullable TypedSpec bindingAt(ClassSource cs, List<String> path) {
+        return descendLeaf(cs.bindings().get(path.get(0)), path, 1);
     }
 
     private static @com.legend.base.Nullable TypedSpec descendLeaf(

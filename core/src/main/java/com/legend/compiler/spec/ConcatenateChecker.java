@@ -94,7 +94,8 @@ final class ConcatenateChecker {
         if (!Type.isRelation(a.out().type())) {
             return CallNodes.mint(t.ctx().implementations(), a.chosen(), a.args(), a.out());
         }
-        return new TypedConcatenate(a.args().get(0), a.args().get(1), a.out());
+        return new TypedConcatenate(a.args().get(0), a.args().get(1), TypedConcatenate.Of.RELATIONS,
+                a.out());
     }
 
     /** {@code left UNION ALL right} by position: arity and column types
@@ -130,7 +131,7 @@ final class ConcatenateChecker {
         // the union's column stamps are both sides' (TypedConcatenate.unionInfo, 2026-10-14)
         ExprType one = TypedConcatenate.unionInfo(left, right, Multiplicity.Bounded.ONE);
         TypedSpec aligned = renames.isEmpty() ? right : new TypedRename(right, renames, one);
-        return new TypedConcatenate(left, aligned, one);
+        return new TypedConcatenate(left, aligned, TypedConcatenate.Of.RELATIONS, one);
     }
 
     /** Two Relations concatenated by name: each column of their common prefix named alike, as legend-engine and

@@ -41,8 +41,9 @@ public final class CrossStoreGuard {
         if (ctx.findDeployment(runtimeFqn).isPresent()) {
             onDeployment(body, ctx, runtimeFqn);
             var on = ctx.findDeployment(runtimeFqn).orElseThrow().deployment();
-            return on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection()) ? body
-                    : appendedWithoutKeys(body, ctx);
+            List<TypedSpec> held = viewsAsHeld(body, ctx, view -> DeploymentPlanner.heldAs(ctx, runtimeFqn, view));
+            return on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection()) ? held
+                    : appendedWithoutKeys(held, ctx);
         }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
@@ -115,8 +116,49 @@ public final class CrossStoreGuard {
                     + "' — multi-connection execution is not modeled"
                     + " (one session connection per query)");
         }
-        return distinct.stream().allMatch(c -> DeploymentPlanner.keepsAnAppendedKey(ctx, c)) ? body
-                : appendedWithoutKeys(body, ctx);
+        // a view read on a server whose tables a deployment's plan makes is read as that plan makes it
+        List<TypedSpec> held = distinct.size() != 1 ? body
+                : viewsAsHeld(body, ctx, view -> DeploymentPlanner.heldOn(ctx, distinct.first(), view, runtimeFqn));
+        return distinct.stream().allMatch(c -> DeploymentPlanner.keepsAnAppendedKey(ctx, c)) ? held
+                : appendedWithoutKeys(held, ctx);
+    }
+
+    /** {@code body} with each read of a materialized view carrying the type its table holds each column in, where
+     *  {@code held} says them for the view: the model keeps no table for a view, and a table made from a plan is read
+     *  against what the plan declares. A node two statements share stays one node. */
+    private static List<TypedSpec> viewsAsHeld(List<TypedSpec> body, ModelContext ctx, java.util.function.Function<
+            DataProducts.Dataset, java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>> held) {
+        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
+        var out = new java.util.ArrayList<TypedSpec>(body.size());
+        boolean same = true;
+        for (TypedSpec n : body) {
+            TypedSpec kept = asHeld(n, ctx, held, done);
+            same &= kept == n;
+            out.add(kept);
+        }
+        return same ? body : out;
+    }
+
+    private static TypedSpec asHeld(TypedSpec n, ModelContext ctx, java.util.function.Function<DataProducts.Dataset,
+            java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>> held, java.util.Map<TypedSpec, TypedSpec> done) {
+        TypedSpec was = done.get(n);
+        if (was != null) {
+            return was;
+        }
+        TypedSpec kept;
+        if (n instanceof TypedTableReference t) {
+            kept = t;
+            if (t.historyOf() == null && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)
+                    && ctx.findIngestView(t.connectedStore(), t.table()).isPresent()) {
+                var types = held.apply(java.util.Objects.requireNonNull(DataProducts.datasetOf(ctx, t.connectedStore(),
+                        t.table())));
+                kept = types.isEmpty() ? t : t.heldAs(types);
+            }
+        } else {
+            kept = n.mapChildren(c -> asHeld(c, ctx, held, done));
+        }
+        done.put(n, kept);
+        return kept;
     }
 
     /** {@code body} with each read of an appended dataset's table carrying no key: a batch may bring a key again, and
@@ -174,9 +216,15 @@ public final class CrossStoreGuard {
             DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), table);
             if (dataset == null) {
                 missing.add(DataProducts.unmade(t.connectedStore(), table));
+            } else if (landed.views().contains(dataset)) {
+                // a view's rows are where a refresh lands them
+                String unread = HistoryPlanner.viewsUnread(ctx, deployment, dataset);
+                if (unread != null) {
+                    missing.add("the materialized view " + dataset + ", which " + unread);
+                }
             } else if (!landed.datasets().contains(dataset)) {
-                missing.add(ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
-                        + dataset + ", which no deployment lands yet" : "the dataset " + dataset);
+                missing.add((ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
+                        : "the dataset ") + dataset);
             }
         }
         if (!missing.isEmpty()) {

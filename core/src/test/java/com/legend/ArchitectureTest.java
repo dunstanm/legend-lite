@@ -1140,13 +1140,42 @@ final class ArchitectureTest {
             // 2026-12-24, step 3 of the same page, docs/designs/2026-12-23-access-points-as-views.md -- the `deploy`
             // command is the second command on a deployment, so the door plans a command by one entry, which hands a
             // load to HistoryPlanner and a deploy to AccessPointPlanner inside the planner)
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): and by lite's API's
+            // deployment/plan, which plans a command and runs none; its reader makes each command, as the command line's
             "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
-                    + "com.legend.planner.DeploymentCommand)", "com.legend.Execution",
+                    + "com.legend.planner.DeploymentCommand)", "com.legend.Execution com.legend.server.LiteV1Planning",
             // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
+            // 2026-12-25: and by the reader of deployment/plan's request, for a caller that runs the plan itself
             "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
-            "com.legend.server.LoadCommand",
+            "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-25, step 5 of the same page: a load's file as data, one the run is handed, by the same two readers
+            "planner.DeploymentCommand$DatasetFile$Handed#<init>(com.legend.executionplan.DataRef)",
+            "com.legend.server.CommandRequest com.legend.server.LoadCommand",
+            // 2026-12-25, the same step: or one its database reads where it is, by its address, by the same two readers
+            "planner.DeploymentCommand$DatasetFile$Located#of(java.lang.String, java.lang.String)",
+            "com.legend.server.CommandRequest com.legend.server.LoadCommand",
             // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
-            "planner.DeploymentCommand$Deploy#<init>()", "com.legend.server.DeployCommand",
+            // 2026-12-25: and by the reader of deployment/plan's request, as a load
+            "planner.DeploymentCommand$Deploy#<init>()",
+            "com.legend.server.CommandRequest com.legend.server.DeployCommand",
+            // 2026-12-24, step 4 of the same page (docs/designs/2026-12-24-materialized-views-and-availability.md,
+            // step 2): a refresh as data, made by the server program's reader of its command line
+            // 2026-12-25: and by the reader of deployment/plan's request, as a load
+            "planner.DeploymentCommand$Refresh#<init>(java.lang.String, java.util.Set)",
+            "com.legend.server.CommandRequest com.legend.server.RefreshCommand",
+            // 2026-12-25 (docs/designs/2026-12-24-materialized-views-and-availability.md, step 3, the trigger): what follows
+            // a command, read from the model beside its plan, asked by the server program's runner of one and by
+            // deployment/plan; and that answer's data, read by the two
+            "planner.DeploymentCommand#next(com.legend.compiler.element.ModelContext, java.lang.String, "
+                    + "com.legend.planner.DeploymentCommand)",
+            "com.legend.server.CommandRun com.legend.server.LiteV1Planning",
+            "planner.DeploymentCommand$Next#refused()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Next#commands()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#name()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#command()",
+            "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Follower#after()", "com.legend.server.CommandRequest com.legend.server.CommandRun",
+            "planner.DeploymentCommand$Refresh#ingest()", "com.legend.server.CommandRequest",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
@@ -1219,6 +1248,10 @@ final class ArchitectureTest {
             "planner.IngestPlanner$Plans#keepEvery()", "planner.Boundary",
             "planner.IngestPlanner$Plans#land()", "planner.Boundary",
             "planner.IngestPlanner$Plans#make()", "planner.Boundary",
+            // 2026-12-25 (step 4 (e) of docs/designs/2026-12-24-materialized-views-and-availability.md, views on a
+            // live target): what a view's function reads, which `ingestPlans` answers beside its plans, so that a host
+            // lands the view after each change to one of those tables
+            "planner.IngestPlanner$Plans#reads()", "planner.Boundary",
             // the deployment program's `deephaven` door on the boundary (claude/deephaven-3-browser, registered there
             // 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main from phase 4 of
             // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, docs/designs/2026-12-18-deephaven-landing-phase-4.md unit 1):

@@ -51,27 +51,47 @@ class KeptTextSessionsTest {
             DatabaseType.DuckDB, Map.of("SET TimeZone='UTC'", "today and now are written by their own forms; every other"
                     + " function is written over a date or a time that holds no zone, and an instant is refused"),
             DatabaseType.Postgres, Map.of("SET TimeZone='UTC'", "today is written by its own form and now names UTC; every"
-                    + " other function is written over a date or a time that holds no zone, and an instant is refused"),
-            DatabaseType.Snowflake, Map.of(
-                    "TIMEZONE = 'UTC'", "today and now are written by their own forms; every other function is written over"
-                            + " a date or a time that holds no zone, and an instant is refused",
-                    "WEEK_START = 1", "a week's first day is written from the ISO weekday; a week's number and a weekday's"
-                            + " are the ISO functions; a time bucket of weeks is refused",
-                    "WEEK_OF_YEAR_POLICY = 1", "a week's number is the ISO function, which no policy changes",
-                    "TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ'", "a date-time's type is named TIMESTAMP_NTZ outright, in a"
-                            + " cast, a literal and a date-time made of its parts",
-                    "QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE", "every name a text holds is written once and in one case, so"
-                            + " reading them in any case finds the same ones",
-                    "MULTI_STATEMENT_COUNT = 0", "a view's and a function's text is one statement",
-                    "JSON_INDENT = 0", "how a session shows a document; a text that turns one into text names its form",
-                    "STRICT_JSON_OUTPUT = TRUE", "how a session shows a document; a text that turns one into text names its"
-                            + " form"));
+                            + " other function is written over a date or a time that holds no zone, and an instant is refused",
+                    "SET DateStyle='ISO'", "a date's and a date-time's text are written by a format in the text, to_char; a"
+                            + " text read as a date is refused",
+                    "SET extra_float_digits=3", "a double's text is that of a NUMERIC made of it, which no setting"
+                            + " changes; its text in every digit is no form a text may hold, refused by name"),
+            DatabaseType.Snowflake, Map.ofEntries(
+                    Map.entry("TIMEZONE = 'UTC'", "today and now are written by their own forms; every other function is"
+                            + " written over a date or a time that holds no zone, and an instant is refused"),
+                    Map.entry("WEEK_START = 1", "a week's first day is written from the ISO weekday; a week's number and a"
+                            + " weekday's are the ISO functions; a time bucket of weeks is refused"),
+                    Map.entry("WEEK_OF_YEAR_POLICY = 1", "a week's number is the ISO function, which no policy changes"),
+                    Map.entry("TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ'", "a date-time's type is named TIMESTAMP_NTZ"
+                            + " outright, in a cast, a literal and a date-time made of its parts"),
+                    Map.entry("QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE", "every name a text holds is written once and in one"
+                            + " case, so reading them in any case finds the same ones"),
+                    Map.entry("MULTI_STATEMENT_COUNT = 0", "a view's and a function's text is one statement"),
+                    Map.entry("JSON_INDENT = 0", "how a session shows a document; a text that turns one into text names its"
+                            + " form"),
+                    Map.entry("STRICT_JSON_OUTPUT = TRUE", "how a session shows a document; a text that turns one into text"
+                            + " names its form"),
+                    Map.entry("DATE_INPUT_FORMAT = 'AUTO'", "a date written in a text says its format, TO_DATE with"
+                            + " 'YYYY-MM-DD'; a text read as a date is refused"),
+                    Map.entry("TIME_INPUT_FORMAT = 'AUTO'", "a time of day written in a text is no form a text may hold,"
+                            + " refused by name"),
+                    Map.entry("TIMESTAMP_INPUT_FORMAT = 'AUTO'", "a date-time written in a text says its format,"
+                            + " TO_TIMESTAMP_NTZ with 'YYYY-MM-DD HH24:MI:SS'; a text read as a date-time is refused"),
+                    Map.entry("DATE_OUTPUT_FORMAT = 'YYYY-MM-DD'", "a date's text is written by a format in the text,"
+                            + " TO_CHAR with 'YYYY-MM-DD'"),
+                    Map.entry("TIME_OUTPUT_FORMAT = 'HH24:MI:SS'", "a time of day's text is no cast a text may hold,"
+                            + " refused by name"),
+                    Map.entry("TIMESTAMP_NTZ_OUTPUT_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF3'", "a date-time made into a"
+                            + " document is no form a text may hold, refused by name; a date-time's text is written by"
+                            + " a format in the text")));
 
     @Test
     void whatASessionOfLitesSetsIsWrittenWithHowAKeptTextDoesWithoutIt() {
         deploying().forEach((type, dialect) -> {
             List<String> set = new ArrayList<>();
-            for (String statement : dialect.sessionSetup()) {
+            List<String> statements = new ArrayList<>(dialect.sessionSetup());
+            statements.addAll(dialect.landingSessionSetup());
+            for (String statement : statements) {
                 String settings = statement.startsWith("ALTER SESSION SET ") ? statement.substring("ALTER SESSION SET ".length())
                         : statement;
                 set.addAll(List.of(settings.split(", ")));

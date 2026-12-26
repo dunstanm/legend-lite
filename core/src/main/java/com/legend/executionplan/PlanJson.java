@@ -200,8 +200,14 @@ public final class PlanJson {
      *  66 since 2026-12-24 (the same page's step 2(f), a file read as its ingest's format says): a {@code csv} format
      *  says whether it has a {@code header}, may carry the lines at its top that it leaves out ({@code skipped}) and its
      *  {@code escape}, and may have no {@code quote}; a v65 reader would take every such file for one with a header and
-     *  a double quote. */
-    public static final int VERSION = 66;
+     *  a double quote.
+     *  67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md, signed by the user that day): in the typed SQL tree
+     *  a JSON array's keys are a statement's sort keys ({@code ascending}, {@code nullOrder}), no longer a {@code desc} of
+     *  their own, which a v66 reader would read as no direction.
+     *  68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user that day, step 5):
+     *  a load's step may be {@code located}, a file its database reads where it is: its {@code address}, its
+     *  {@code format}, and its {@code digest}, null where nobody here has read it. A v67 reader does not know it. */
+    public static final int VERSION = 68;
 
     private PlanJson() {
     }
@@ -212,7 +218,7 @@ public final class PlanJson {
 
     enum OutputTag { fixed, perKey }
 
-    enum SetupTag { statement, statements, file, bound, stream, attach }
+    enum SetupTag { statement, statements, file, located, bound, stream, attach }
 
     enum BindTag { value, held }
 
@@ -1037,8 +1043,13 @@ public final class PlanJson {
         ref.put("name", r.name());
         ref.put("digest", r.digest());
         ref.put("size", r.size());
+        ref.put("format", formatJson(r.format()));
+        return ref;
+    }
+
+    private static Map<String, Object> formatJson(DataRef.Format of) {
         Map<String, Object> format = new LinkedHashMap<>();
-        switch (r.format()) {
+        switch (of) {
             case DataRef.Csv csv -> {
                 format.put("_type", "csv");
                 format.put("delimiter", String.valueOf(csv.delimiter()));
@@ -1058,8 +1069,7 @@ public final class PlanJson {
             case DataRef.Parquet parquet -> format.put("_type", "parquet");
             case DataRef.Json json -> format.put("_type", "json");
         }
-        ref.put("format", format);
-        return ref;
+        return format;
     }
 
     /** A load step's JSON, as a plan's load writes it: the compatibility edge's record of the SQL-text replay's copy of a load
@@ -1126,6 +1136,12 @@ public final class PlanJson {
                     }
                 }
                 o.put("delivery", delivery);
+            }
+            case LoadStep.Located l -> {
+                o.put("_type", SetupTag.located.name());
+                o.put("address", l.address());
+                o.put("digest", l.digest());
+                o.put("format", formatJson(l.format()));
             }
             case LoadStep.Bound b -> {
                 o.put("_type", SetupTag.bound.name());
@@ -1283,9 +1299,9 @@ public final class PlanJson {
         return readParameter(o);
     }
 
-    /** A data reference's declared format (decision 6): {@code csv}, its delimiter, quote and escape one character
-     *  each. */
-    private static DataRef.Format format(Json.Obj o) {
+    /** A data reference's declared format (decision 6), as a plan writes it: {@code csv}, its delimiter, quote and escape
+     *  one character each. */
+    public static DataRef.Format formatOf(Json.Obj o) {
         return switch (o.getString("_type")) {
             case "csv" -> new DataRef.Csv(oneChar(o.getString("delimiter")), o.has("quote") ? (Character) oneChar(
                     o.getString("quote")) : null, o.has("escape") ? (Character) oneChar(o.getString("escape")) : null,
@@ -1763,13 +1779,13 @@ public final class PlanJson {
                 Json.Obj ref = o.getObj("ref");
                 yield new LoadStep.Statements(new DataRef(DataRef.Namespace.valueOf(ref.getString("namespace")),
                         ref.getString("name"), ref.getString("digest"), ref.getLong("size"),
-                        format(ref.getObj("format"))), o.getString("table"));
+                        formatOf(ref.getObj("format"))), o.getString("table"));
             }
             case file -> {
                 // the reference refuses a path-shaped name as it is read (DataRef: never a machine's path in a plan)
                 Json.Obj ref = o.getObj("ref");
                 DataRef data = new DataRef(DataRef.Namespace.valueOf(ref.getString("namespace")), ref.getString("name"),
-                        ref.getString("digest"), ref.getLong("size"), format(ref.getObj("format")));
+                        ref.getString("digest"), ref.getLong("size"), formatOf(ref.getObj("format")));
                 Json.Obj d = o.getObj("delivery");
                 LoadStep.Delivery delivery = switch (d.getString("_type")) {
                     case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
@@ -1780,6 +1796,12 @@ public final class PlanJson {
                             + " it: " + d.getString("_type"));
                 };
                 yield new LoadStep.File(data, delivery, o.getInt("sizeLimitMegabytes"));
+            }
+            case located -> {
+                // exactly the writer's keys: a key that might carry a credential is refused as unknown
+                only(o, "a file its database reads where it is", "_type", "address", "digest", "format");
+                yield new LoadStep.Located(o.getString("address"), o.getStringOr("digest", null), formatOf(
+                        o.getObj("format")));
             }
             case bound -> {
                 // exactly the writer's keys: a key that might carry a value (a "secret", a "token") is refused as unknown

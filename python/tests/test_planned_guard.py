@@ -64,6 +64,9 @@ IMPORTS = {
         "PlanText",
         "plan_from_answer",
     },
+    # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a command's own session
+    # opened, on the file its model names or as its caller opens one; its ninth step: a Postgres server's too
+    "deployment.py": {"Database", "Postgres", "connect"},
     # 2026-11-15 (C5-P): send gone -- execute's plan read here, then run by the run side (_reads.py)
     # 2026-11-18 (the edge program's H5, 943f5b5e6): from_plan gone -- execute's plan half is legend-engine's route,
     # read by legend_lite.edge now, never the product engine
@@ -88,6 +91,13 @@ SENDS = {
     ("_planned.py", "from_arrow", "self._con"),
     # 2026-11-12 (H13): the same import's table made, the relation API's send counted with it
     ("_planned.py", "create", "self._con.from_arrow(reader)"),
+    # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its ninth step): the one send on a Postgres
+    # server, and a file's bytes sent after a plan's COPY, both the Database's own (Postgres); and the standard library's
+    # copy of a failure, twice, which sends nothing
+    ("_planned.py", "execute", "cursor"),
+    ("_planned.py", "copy", "cursor"),
+    ("_raised.py", "copy", "copy"),
+    ("_reads.py", "copy", "copy"),
     # 2026-11-15 (C5-P): a read's run of a plan's statement by its own send, frames.py's until then (Reading.run)
     ("_reads.py", "execute", "self"),
     # 2026-11-12 (the second audit): the hosted DataCube's query in a read of the frames, by the read's own send
@@ -137,6 +147,8 @@ SEND_METHODS = {
     "write_parquet",
     "to_csv",
     "to_parquet",
+    # 2026-12-25 (its ninth step, as above): psycopg's, a statement that a file's bytes follow
+    "copy",
 }
 MINT_NAMES = {"from_plan", "all_from_plan", "plan_from_answer"}
 
@@ -152,8 +164,11 @@ MINT_REFERENCES = {
     # 2026-11-18 (the edge program's H5, 943f5b5e6): engine.py's 2 gone -- execute's plan half, legend-engine's route,
     # moved into legend_lite.edge
     # 2026-11-18 (H5): edge/_pure_v1.py 2, the same two, moved with execute's plan half (Arrow and JSON)
-    "compiler.py": 9,
-    "_runs.py": 14,
+    # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): compiler.py 9 -> 10, a
+    # command's plan (command_plan) typed as read; _runs.py 14 -> 19, its steps' and its deliveries' statements
+    # (run_command), typed as read; 19 -> 18 (its ninth step): a transaction's bounds read in one place, and a file's COPY
+    "compiler.py": 10,
+    "_runs.py": 18,
     "edge/_pure_v1.py": 2,
 }
 
@@ -253,8 +268,10 @@ _NETWORK_ROOTS = {
 # 2026-11-12 (the final audit's item 1(b)): engine.py 1 -> 2, a served snap's copy run by run_write (the plan of writes
 # alone the planner makes of its pull: Boundary.snapCopy)
 # 2026-11-15 (C5-P): projects.py's call, a project database's load, the run side's (_runs.open_project)
-RUNNERS = {"_runs.py": 1, "engine.py": 2, "frames.py": 1}
-RUNNER_NAMES = {"run_load", "run_host_load", "run_write"}
+# 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): run_command, a load's, a
+# refresh's or a deploy's plan, called by their door
+RUNNERS = {"_runs.py": 1, "deployment.py": 1, "engine.py": 2, "frames.py": 1}
+RUNNER_NAMES = {"run_load", "run_host_load", "run_write", "run_command"}
 
 AUTHORED_NAMES = {"authored", "lite_authored"}
 # 2026-11-12 (the orchestrator's ruling: the unwalked door deleted -- its KINDS row, its arity, the native export):
@@ -293,7 +310,7 @@ def census(name: str, source: str) -> dict:
         if isinstance(node, ast.Attribute) and node.attr == "__class__" and not own:
             refused.append(f"line {node.lineno}: {ast.unparse(node)[:60]!r}: a class reached through a value")
         # M2 (the re-audit, 2026-11-12): the Database's own run, called or handed on, is _planned.send's alone
-        if isinstance(node, ast.Attribute) and node.attr == "_send_planned" and not own:
+        if isinstance(node, ast.Attribute) and node.attr in ("_send_planned", "_run_planned") and not own:
             refused.append(
                 f"line {node.lineno}: {ast.unparse(node)[:60]!r}: the Database's own run is _planned.send's"
                 " alone (send, which requires a PlannedSql)"

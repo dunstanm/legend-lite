@@ -183,6 +183,11 @@ public class Databricks extends AnsiSqlRenderer {
         return List.of("SET TIME ZONE 'UTC'", "SET ANSI_MODE = true");
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new DatabricksBatchLanding();
+    }
+
     /** Native PIVOT takes its values from the query: a dynamic pivot is discovered first. */
     // the probe plan's facts (2026-10-20): Databricks: no multi-statement transaction; no result column limit documented
     @Override
@@ -902,14 +907,15 @@ public class Databricks extends AnsiSqlRenderer {
                 case SMALLINT -> "SMALLINT";
                 case TINYINT -> "TINYINT";
                 case INTEGER -> "INTEGER";
-                case FLOAT -> "FLOAT";
+                // its FLOAT is of 32 bits, and a double is what every other database keeps this kind as
+                case FLOAT -> "DOUBLE";
                 case DOUBLE -> "DOUBLE";
                 case REAL -> "REAL";
                 case BIT -> "BOOLEAN";
                 // the finest (ruling 7): its timestamp, microseconds
                 case TIMESTAMP, TIMESTAMP_FINEST -> "TIMESTAMP";
                 case DATE -> "DATE";
-                case JSON -> "JSON";
+                case JSON -> "VARIANT";
                 case VARCHAR -> "STRING";
                 // a time of day: Databricks has no TIME type (the TIME scalar's own wall); a nanosecond timestamp: its
                 // TIMESTAMP keeps microseconds
@@ -1925,8 +1931,7 @@ public class Databricks extends AnsiSqlRenderer {
 
     @Override
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
-        List<SortKey> keys = j.orderKeys().stream()
-                .map(k -> new SortKey(w -> w.expr(k.expr(), 0), !k.desc(), false)).toList();
+        List<SortKey> keys = j.orderKeys().stream().map(this::sortKeyOf).toList();
         return writer.append("to_variant_object(").piece(collected(w -> w.piece(toVariant(j.value())), keys))
                 .append(")");
     }

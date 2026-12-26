@@ -1572,9 +1572,10 @@ record CompositeChain(TypedSpec pipeline,
             TypedLambda orientedCond) {}
 
 
-@com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
-        TypedLambda navCond, TypedSpec targetPipe) {
-        return compositeChainTarget(cs, navCond, targetPipe, false);
+    /** {@code dated} dates each table it takes into the target ({@link JoinDates#between}). */
+    @com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
+        TypedLambda navCond, TypedSpec targetPipe, java.util.function.UnaryOperator<TypedSpec> dated) {
+        return compositeChainTarget(cs, navCond, targetPipe, dated, false);
     }
 
     /** {@code allowUpstreamSlotReads} (batch 5, deep chains): hop-1's
@@ -1586,7 +1587,7 @@ record CompositeChain(TypedSpec pipeline,
      * keeping those upstream slots demanded. Existing (sub-level)
      * callers keep the loud guard. */
 @com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
-        TypedLambda navCond, TypedSpec targetPipe,
+        TypedLambda navCond, TypedSpec targetPipe, java.util.function.UnaryOperator<TypedSpec> dated,
         boolean allowUpstreamSlotReads) {
         Set<String> parentSlots = Pipelines.slotAliases(cs.pipeline());
         if (parentSlots.isEmpty()) {
@@ -1688,6 +1689,7 @@ record CompositeChain(TypedSpec pipeline,
                 slotTarget = Pipelines.materialize(slotTarget,
                         Set.of(), cs.classFqn()).pipeline();
             }
+            slotTarget = dated.apply(slotTarget);
             Type.RelationType optRow =
                     Type.requireRelationSchema(slotTarget.info().type());
             TypedLambda c1 = js.condition();

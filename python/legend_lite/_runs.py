@@ -7,12 +7,17 @@ has no planner in its deps). The load runners were projects.py's until C5-P, whi
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import hashlib
 import json
+import random
 import re
+import tempfile
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 from ._planned import Database, PlannedSql, PlanText, all_from_plan, from_plan, read_plan, send
@@ -32,8 +37,12 @@ from ._runframe import in_run, runs
 # 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's ``request``
 # may carry ``reads`` (the places a session writes the number of a table an earlier step made); refused as 63's request
 # 65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a file's delivery may be ``copies``, its
-# bytes sent after a statement to a database on another machine; no Python session is one
-PLAN_VERSION = 66
+# bytes sent after a statement to a database on another machine
+# 67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md): a JSON array's keys in the typed SQL tree are a
+# statement's sort keys; the statements as before
+# 68 since 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5): a load's step may be ``located``,
+# a file the database reads where it is; no Python session's database reads one, and such a step is refused by name
+PLAN_VERSION = 68
 
 
 class LoadRefused(ValueError):
@@ -41,10 +50,9 @@ class LoadRefused(ValueError):
     database refused (its words, the data named): refused by name."""
 
 
-def _load_of(given: PlanText) -> dict[str, Any]:
-    """``given``'s root load, refused by name unless it is a plan the planner answered (the re-audit's M1, 2026-11-12: a
-    PlanText; a dict or a string a host wrote is no plan) and a legend-lite plan of the version this host runs with a
-    load at its root."""
+def _plan_of(given: PlanText) -> dict[str, Any]:
+    """``given`` read, refused by name unless it is a plan the planner answered (the re-audit's M1, 2026-11-12: a
+    PlanText; a dict or a string a host wrote is no plan) and a legend-lite plan of the version this host runs."""
     plan = read_plan(given, "the hosts' runner")
     if not isinstance(plan, dict) or plan.get("format") != "legend-lite-plan" or plan.get("version") != PLAN_VERSION:
         # the tab's runner's words (plan-runner.ts read), the shared fixture's (the tenets audit's LOW 1, 2026-11-11)
@@ -54,7 +62,12 @@ def _load_of(given: PlanText) -> dict[str, Any]:
         )
     # the raises its statements can send, worded by the plan (_raised.declare_sites; phase D's option (D))
     declare_sites(plan, "a plan")
-    root = plan.get("root")
+    return plan
+
+
+def _load_of(given: PlanText) -> dict[str, Any]:
+    """``given``'s root load, refused by name where its plan has another root."""
+    root = _plan_of(given).get("root")
     if not isinstance(root, dict) or root.get("_type") != "load":
         raise LoadRefused("a load's plan is a legend-lite plan with a load at its root")
     return root
@@ -143,13 +156,7 @@ def run_write(plan: PlanText, connection: Any) -> None:
     its statement's content by digest (``_plans.statement_params``), in its target's own transaction -- a failure
     rolled back by the plan's own statement and raised, a rollback that fails too said with it. Any other plan is
     refused by name. The rule is engine-client's plan-runner.ts ``runPlan`` for a plan of writes alone (the tab's)."""
-    p = read_plan(plan, "the hosts' runner")
-    if not isinstance(p, dict) or p.get("format") != "legend-lite-plan" or p.get("version") != PLAN_VERSION:
-        said = {"format": p.get("format"), "version": p.get("version")} if isinstance(p, dict) else {}
-        raise LoadRefused(
-            f"not a legend-lite execution plan of version {PLAN_VERSION}: {json.dumps(said, separators=(',', ':'))}"
-        )
-    declare_sites(p, "a plan")
+    p = _plan_of(plan)
     if p.get("parameters"):
         raise LoadRefused("a plan that takes parameters is not run here: its program binds none")
     root: dict[str, Any] = p.get("root") or {}
@@ -165,21 +172,181 @@ def run_write(plan: PlanText, connection: Any) -> None:
         raise LoadRefused("a plan's writes run in its target's transaction, and its target declares none")
     for sql in all_from_plan(target["session"]):
         send(connection, sql)
-    for sql in all_from_plan(target["transaction"]["begin"]):
-        send(connection, sql)
-    try:
+    with _transaction(connection, target["transaction"]):
         for step in steps:
-            send(connection, from_plan(step["sql"]["statement"]), list(statement_params(step["sql"])))
-        for sql in all_from_plan(target["transaction"]["commit"]):
-            send(connection, sql)
+            sql = step["sql"]
+            send(connection, from_plan(sql["statement"]), list(statement_params(sql)), sql.get("sites"))
+
+
+def _bound(connection: Database, bounds: Mapping[str, Sequence[str]] | None, name: str) -> None:
+    """The bound ``name`` of a transaction: the plan's statements of it, or its driver's own act where the plan has none."""
+    if bounds is not None:
+        for sql in all_from_plan(bounds[name]):
+            send(connection, sql).fetchall()
+    elif name == "begin":
+        connection.begin()
+    elif name == "commit":
+        connection.commit()
+    else:
+        connection.rollback()
+
+
+@contextlib.contextmanager
+def _transaction(connection: Database, bounds: Mapping[str, Sequence[str]] | None) -> Iterator[None]:
+    """The block in one transaction: committed where it ends, taken back where it fails and its failure raised, a rollback
+    that fails too said with it. A commit that fails has ended it itself."""
+    _bound(connection, bounds, "begin")
+    try:
+        yield
     except BaseException as failure:
-        # the database's own undo, the plan's statement; a rollback that fails too is said with the failure (G7)
         try:
-            for sql in all_from_plan(target["transaction"]["rollback"]):
-                send(connection, sql)
-        except Exception as rollback:  # noqa: BLE001 -- whatever the rollback raises is said with the load's own failure
+            _bound(connection, bounds, "rollback")
+        except Exception as rollback:  # noqa: BLE001 -- whatever the rollback raises is said with the run's own failure
             raise LoadRefused(f"{failure} -- and rolling its transaction back failed: {rollback}") from failure
         raise
+    _bound(connection, bounds, "commit")
+
+
+# how often a command that another writer clashed with is run again, as Java's runner does (ProgramRunner.RERUNS)
+_RERUNS = 6
+
+# DuckDB's words for a transaction refused only because another changed the same thing first (DuckException.CLASHES)
+_CLASHES = (
+    "Conflict on ",
+    "Transaction conflict: ",
+    "Catalog write-write conflict ",
+    "Attempting to modify table ",
+    "PRIMARY KEY or UNIQUE constraint violation: ",
+)
+
+
+def _clashed(failure: BaseException) -> bool:
+    """Whether DuckDB refused a transaction only because another changed the same thing first: its kind does not say it
+    alone (a commit whose log could not be written has it too), so its words are read."""
+    words = str(failure).removeprefix("TransactionContext Error: ").removeprefix("Failed to commit: ")
+    return type(failure).__name__ == "TransactionException" and words.startswith(_CLASHES)
+
+
+def command_connection(plan: PlanText) -> dict[str, Any]:
+    """The connection a command's plan runs on, as the model declares it: what its caller opens a session by."""
+    first = _plan_of(plan)["root"]["steps"][0]
+    return (first["target"] if first["_type"] == "load" else first["sql"]["target"])["database"]["connection"]
+
+
+def _command(plan: dict[str, Any], database: Database) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """A command's steps and their one target, refused by name, before anything is sent, where one is no step of a load,
+    a refresh or a deploy on ``database``."""
+    root: dict[str, Any] = plan.get("root") or {}
+    if plan.get("parameters") or root.get("_type") != "sequence":
+        raise LoadRefused(
+            f"a deployment's command is a sequence of steps with no parameters, not a {root.get('_type')}"
+        )
+    steps = cast("list[dict[str, Any]]", root["steps"])
+    for step in steps:
+        kind = step["_type"]
+        if kind == "load":
+            if step["cadence"] != "AT_STEP":
+                raise LoadRefused(f"a load among a plan's steps is AT_STEP, not {step['cadence']}")
+            for part in step["steps"]:
+                if part["_type"] == "file":
+                    delivery = part["delivery"]["_type"]
+                    if delivery != database.delivery:
+                        raise LoadRefused(
+                            f"a file's delivery to this database is '{database.delivery}', not '{delivery}'"
+                        )
+                elif part["_type"] != "statement":
+                    raise LoadRefused(f"a delivery's step is a statement or a file, not a {part['_type']}")
+        elif kind not in ("effect", "check", "update", "tdsResult") or step.get("script") or step.get("count"):
+            raise LoadRefused(f"a deployment's command has no step like this {kind}")
+    if [s["_type"] for s in steps].count("tdsResult") != 1:
+        raise LoadRefused("a deployment's command answers one typed result")
+    targets = [step["target"] if step["_type"] == "load" else step["sql"]["target"] for step in steps]
+    if any(t != targets[0] for t in targets):
+        raise LoadRefused("a plan's steps run on one database: these name several")
+    return steps, targets[0]
+
+
+@contextlib.contextmanager
+def _checked(ref: Mapping[str, Any], files: Mapping[str, Path]) -> Iterator[str]:
+    """A copy of ``ref``'s file, this host's alone, its bytes the plan's or refused by name: so what the database reads is
+    what was checked, at a path it does not take for a pattern."""
+    source = files.get(ref["digest"])
+    if source is None:
+        raise LoadRefused(f"the plan's data '{ref['name']}' is not among the files this run was given")
+    digest, size = hashlib.sha256(), 0
+    with tempfile.TemporaryDirectory(prefix="legend-load-", ignore_cleanup_errors=True) as folder:
+        copy = Path(folder, "delivery")
+        with open(source, "rb") as given, open(copy, "wb") as out:
+            while part := given.read(1 << 20):
+                digest.update(part)
+                size += len(part)
+                out.write(part)
+        if size != ref["size"] or digest.hexdigest() != ref["digest"]:
+            raise LoadRefused(
+                f"the plan's data '{ref['name']}' is not the data it was planned against: {size} bytes of digest "
+                f"{digest.hexdigest()}, where the plan names {ref['size']} bytes of digest {ref['digest']}"
+            )
+        yield str(copy)
+
+
+@runs("a deployment's command")
+def run_command(
+    plan: PlanText, database: Database, files: Mapping[str, Path], lines: Callable[[Mapping[str, Any], str], None]
+) -> list[dict[str, Any]]:
+    """A load's, a refresh's or a deploy's plan run on ``database``, a session of its own: its steps in order in one
+    transaction, all of them or none, and its answer's rows once it has committed, each by its columns' names. ``files``:
+    each file its loads read, by its SHA-256. ``lines`` checks one before it is read or sent: given it as its plan names it
+    and its path, it refuses a line the database would take for another. Run again where another writer of a DuckDB file
+    clashed with it, as Java's runner does: it was taken back whole, and its answer was told to nobody."""
+    steps, target = _command(_plan_of(plan), database)
+    answer: list[dict[str, Any]] = []
+
+    def deliver(part: dict[str, Any]) -> None:
+        if part["_type"] == "statement":
+            send(database, from_plan(part["sql"])).fetchall()
+            return
+        ref, delivery = part["ref"], part["delivery"]
+        # the database reads the file by its path, or is sent its bytes, which the statements after it read
+        copied = delivery["_type"] == "copies"
+        with _checked(ref, files) as path:
+            lines(ref, path)
+            try:
+                if copied:
+                    database.copy_in(from_plan(delivery["statement"]), path)
+                for sql in all_from_plan(delivery["then" if copied else "statements"]):
+                    send(database, sql, None if copied else [path], delivery.get("sites")).fetchall()
+            except Exception as refused:
+                # the database's own words name the copy, not the file; a raise of lite's own names it already
+                if str(refused).startswith(f"the file '{ref['name']}'"):
+                    raise
+                raise LoadRefused(f"the file '{ref['name']}': {refused}") from refused
+            finally:
+                for sql in all_from_plan([] if copied else delivery["after"]):
+                    send(database, sql).fetchall()
+
+    for sql in all_from_plan(target["session"]):
+        send(database, sql).fetchall()
+    for left in range(_RERUNS, -1, -1):
+        try:
+            with _transaction(database, target.get("transaction")):
+                for step in steps:
+                    if step["_type"] == "load":
+                        for part in step["steps"]:
+                            deliver(part)
+                        continue
+                    sql = step["sql"]
+                    sent = send(database, from_plan(sql["statement"]), statement_params(sql), sql.get("sites"))
+                    rows = sent.fetchall()
+                    if step["_type"] == "tdsResult":
+                        names = [column["name"] for column in step["columns"]]
+                        answer = [dict(zip(names, row, strict=True)) for row in rows]
+            return answer
+        except Exception as refused:
+            if left == 0 or not _clashed(refused):
+                raise
+        # part of the pause is this run's own, so that two that clashed do not meet again
+        time.sleep(0.005 * 2 ** (_RERUNS - left) * (1 + 3 * random.random()))
+    return answer
 
 
 @runs("a host's load")

@@ -230,6 +230,12 @@ public class Postgres extends AnsiSqlRenderer {
         return List.of("SET TimeZone='UTC'");
     }
 
+    /** {@inheritDoc} A date as ISO writes it, and a double in every digit it has. */
+    @Override
+    public List<String> landingSessionSetup() {
+        return List.of("SET DateStyle='ISO'", "SET extra_float_digits=3");
+    }
+
     /** Postgres DDL is transactional: an effect segment is one transaction, so a
      * failing statement applies nothing (DuckDB's form). */
     @Override
@@ -2690,8 +2696,7 @@ public class Postgres extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("coalesce(json_agg(").expr(j.value(), 0);
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.expr(k.expr(), 0)
-                    .append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST"));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey);
         }
         return writer.append("), '[]')");
     }

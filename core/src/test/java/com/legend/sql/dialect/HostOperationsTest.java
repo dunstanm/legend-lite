@@ -99,6 +99,8 @@ class HostOperationsTest {
                     }
                     case com.legend.executionplan.ExecutionPlan.LoadStep.File file ->
                             throw new AssertionError("a project's Data is statements: " + file);
+                    case com.legend.executionplan.ExecutionPlan.LoadStep.Located located ->
+                            throw new AssertionError("a project's Data is statements: " + located);
                     case com.legend.executionplan.ExecutionPlan.LoadStep.Bound bound ->
                             throw new AssertionError("a project's Data binds nothing from a host: " + bound);
                     case com.legend.executionplan.ExecutionPlan.LoadStep.Stream stream ->

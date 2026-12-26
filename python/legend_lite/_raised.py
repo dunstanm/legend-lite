@@ -38,13 +38,13 @@ def _sites_of(value: object, what: str) -> list[dict[str, Any]]:
     return value
 
 
-def declare_statement_sites(text: str, sites: list[dict[str, Any]], what: str) -> None:
-    """The raise sites ``sites`` of the statement ``text``, declared; refused by name where the text was declared
-    otherwise -- as the tab's declared-raises.ts."""
+def declare_statement_sites(text: str, sites: list[dict[str, Any]]) -> None:
+    """The raise sites ``sites`` of the statement ``text``, declared -- none for a text declared otherwise before (two
+    loads' check, each of its own dataset), which its plan's runner sends with that plan's sites (``_planned.send``) --
+    as the tab's declared-raises.ts."""
     held = _DECLARED.get(text)
-    if held is not None and json.dumps(held, sort_keys=True) != json.dumps(sites, sort_keys=True):
-        raise ValueError(f"{what} declares the raise sites of a statement otherwise than before")
-    _DECLARED[text] = sites
+    same = held is None or json.dumps(held, sort_keys=True) == json.dumps(sites, sort_keys=True)
+    _DECLARED[text] = sites if same else []
 
 
 def declare_sites(answer: object, what: str) -> None:
@@ -65,21 +65,21 @@ def declare_sites(answer: object, what: str) -> None:
             sites = _sites_of(node["sites"], what)
             for key in ("statement", "sql", "run"):
                 if isinstance(node.get(key), str):
-                    declare_statement_sites(node[key], sites, what)
+                    declare_statement_sites(node[key], sites)
             for text in node.get("statements") or []:
                 if isinstance(text, str):
-                    declare_statement_sites(text, sites, what)
+                    declare_statement_sites(text, sites)
         for value in node.values():
             walk(value)
 
     walk(answer)
 
 
-def raised_words(message: str, statement: str) -> str | None:
+def raised_words(message: str, statement: str, given: list[dict[str, Any]] | None = None) -> str | None:
     """The words of the raise inside a database's ``message``, as Java's runner reads one (RaisedErrors.unwrapped): the
     text between the first two sentinels, a source position before its separator dropped, a held quote restored; a
-    site's token its planned words, read through the sites declared for ``statement``; any other raised text (a user's
-    ``fail`` message) as it is. None where ``message`` holds no raise: a database's own error, passed on as it is. A token
+    site's token its planned words, read through the sites ``given`` with the statement, else those declared for
+    ``statement``; any other raised text (a user's ``fail`` message) as it is. None where ``message`` holds no raise: a database's own error, passed on as it is. A token
     the statement does not declare is refused by name (no default)."""
     first = message.find(RAISE_SENTINEL)
     last = -1 if first < 0 else message.find(RAISE_SENTINEL, first + 1)
@@ -93,7 +93,7 @@ def raised_words(message: str, statement: str) -> str | None:
     if token is None or int(token.group(1)) < 1:
         return inner
     n = int(token.group(1))
-    sites = _DECLARED.get(statement, [])
+    sites = _DECLARED.get(statement, []) if given is None else given
     if n > len(sites):
         declared = ", ".join(f"{RAISE_TOKEN}{s['n']} {s['kind']}" for s in sites) or "none"
         raise ValueError(f"the database raised {inner}, which the statement does not declare (it declares {declared})")
@@ -259,11 +259,11 @@ def raised_kind(message: str, statement: str) -> str | None:
     return _DECLARED[statement][int(token.group(1)) - 1]["kind"]
 
 
-def worded(failure: BaseException, statement: str) -> BaseException | None:
+def worded(failure: BaseException, statement: str, given: list[dict[str, Any]] | None = None) -> BaseException | None:
     """``failure`` of ``statement`` again, of its type, its words the raise's (``raised_words``) -- or None where it holds
     no raise. The caller raises it outside its ``except``, as ``_reads.redacted``'s copy is, so the envelope's text is not
     chained."""
-    words = raised_words(str(failure), statement)
+    words = raised_words(str(failure), statement, given)
     if words is None:
         return None
     out = copy.copy(failure)

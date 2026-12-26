@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.base.Nullable;
+import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
@@ -46,6 +47,23 @@ final class PostgresBatchLanding extends LandingInSteps {
         return List.copyOf(all);
     }
 
+    /** {@inheritDoc} Its key is added once it is filled, as a file's is. */
+    @Override
+    public List<RenderedStatement> staged(SqlDdl.CreateTable staged, @Nullable Digest digest, SqlDdl.CreateTable rows,
+            String view) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<RenderedStatement> all = new ArrayList<>(List.of(plain("CREATE TEMPORARY TABLE " + named(staged) + " ("
+                + (digest == null ? columns.stream() : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c ->
+                        name(c) + " " + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"),
+                dialect.collectingRaises(() -> plain("INSERT INTO " + named(staged) + " SELECT v.*" + (digest == null ? ""
+                        : ", " + md5(digest.of())) + " FROM (" + typed(staged, rows, view) + " OFFSET 0) v"))));
+        String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name).collect(Collectors.joining(", "));
+        if (!key.isEmpty()) {
+            all.add(plain("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")"));
+        }
+        return List.copyOf(all);
+    }
+
     private String declared(SqlDdl.Column c) {
         return dialect.ddlIdentifier(c.name(), c.declaredQuoted());
     }
@@ -63,14 +81,30 @@ final class PostgresBatchLanding extends LandingInSteps {
 
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
-        return "SELECT CAST(attname AS TEXT) AS name, format_type(atttypid, atttypmod) AS type, attnum AS place"
-                + " FROM pg_attribute WHERE attrelid = to_regclass(" + literal(named(table))
+        return "SELECT CAST(attname AS TEXT) AS name, format_type(atttypid, atttypmod) || CASE WHEN EXISTS (SELECT 1 FROM"
+                + " pg_index k WHERE k.indrelid = attrelid AND k.indisprimary AND attnum = ANY (k.indkey)) THEN ' key' ELSE ''"
+                + " END AS type, attnum AS place FROM pg_attribute WHERE attrelid = to_regclass(" + literal(named(table))
                 + ") AND attnum > 0 AND NOT attisdropped";
     }
 
     @Override
     public @Nullable String noParquet() {
         return "which a Postgres database's own reader does not read";
+    }
+
+    @Override
+    public boolean readsJson() {
+        return true;
+    }
+
+    @Override
+    public boolean cleansADelivery() {
+        return true;
+    }
+
+    @Override
+    String whitespace() {
+        return "E' \\t\\n\\r'";
     }
 
     /** {@inheritDoc} Its {@code COPY} leaves out one, until version 18. */
@@ -95,19 +129,23 @@ final class PostgresBatchLanding extends LandingInSteps {
      *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
     public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered delivered) {
+        if (delivered instanceof Delivered.Json json) {
+            return json(staged, digest, json);
+        }
         if (!(delivered instanceof Delivered.Csv file)) {
-            throw new IllegalStateException("its reader reads no file but a CSV one: " + delivered);
+            throw new IllegalStateException("its reader reads no file but a CSV one and a JSON one: " + delivered);
         }
         List<SqlDdl.Column> columns = staged.columns();
         List<String> read = new ArrayList<>();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
             List<String> values = new ArrayList<>();
             for (SqlDdl.Column c : columns) {
-                String value = fromText(c, name(c), file);
+                String cell = trimmed(c, name(c), file);
+                String value = fromText(c, cell, file);
                 read.add(name(c) + " " + (value != null ? "TEXT" : dialect.ddlType(c.type()))
                         + (c.type() instanceof SqlDdl.ColumnType.Scaled ? " CHECK (" + name(c) + " <> 'NaN')" : "")
                         + dialect.ddlNullability(c.primaryKey() || c.notNull()));
-                values.add((value == null ? name(c) : value) + " AS " + name(c));
+                values.add((value == null ? cell : value) + " AS " + name(c));
             }
             List<String> then = new ArrayList<>(List.of("INSERT INTO " + named(staged) + " SELECT v.*"
                     + (digest == null ? "" : ", " + md5(digest.of())) + " FROM (SELECT " + String.join(", ", values)
@@ -130,6 +168,79 @@ final class PostgresBatchLanding extends LandingInSteps {
                 "CREATE TEMPORARY TABLE " + named(staged) + " (" + (digest == null ? columns.stream()
                         : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c -> name(c) + " "
                                 + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"), reading);
+    }
+
+    /** A JSON file's lines are copied whole into a table of their own, and its rows are made from there by its JSON
+     *  functions: of a line that is no JSON nothing is asked but that. A member is read as its text, a number's as it
+     *  is written and a text's as what it holds, so a text that writes a number is converted as that number is. Its
+     *  document keeps the last of two members of one name, so a line with an object that has one is refused: the text
+     *  is asked, in one more reading of it. */
+    private Staging json(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered.Json file) {
+        List<SqlDdl.Column> columns = staged.columns();
+        Reading.FromTheSession reading = dialect.collectingSites(() -> {
+            List<String> values = new ArrayList<>();
+            for (SqlDdl.Column c : columns) {
+                String member = "j -> " + literal(c.name());
+                String kind = "jsonb_typeof(" + member + ")";
+                String text = "j ->> " + literal(c.name());
+                String none = kind + " IS NULL OR " + kind + " = 'null'";
+                String type = dialect.ddlType(c.type());
+                String number = "CASE " + kind + " WHEN 'number' THEN true WHEN 'string' THEN " + matches(text, JSON_NUMBER)
+                        + " ELSE false END";
+                String value;
+                if (writtenAsText(c)) {
+                    value = member(c, file, none, kind + " = 'string'", ofText(c, text, file));
+                } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+                    value = member(c, file, none, number, "CAST(" + text + " AS " + type + ")");
+                } else {
+                    value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+                        case BIGINT -> whole(c, file, none, number, text, Long.MIN_VALUE, Long.MAX_VALUE);
+                        case INTEGER -> whole(c, file, none, number, text, Integer.MIN_VALUE, Integer.MAX_VALUE);
+                        case SMALLINT -> whole(c, file, none, number, text, Short.MIN_VALUE, Short.MAX_VALUE);
+                        case TINYINT -> whole(c, file, none, number, text, Byte.MIN_VALUE, Byte.MAX_VALUE);
+                        case FLOAT, DOUBLE, REAL -> member(c, file, none, number, "CAST(" + text + " AS " + type + ")");
+                        case BIT -> member(c, file, none, "CASE " + kind + " WHEN 'boolean' THEN true WHEN 'string' THEN "
+                                + text + " IN ('true', 'false') ELSE false END", "CAST(" + text + " AS " + type + ")");
+                        case JSON -> member(c, file, none, "true", "CAST(" + member + " AS " + type + ")");
+                        case DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                                throw new IllegalStateException("no member is read as " + type);
+                    };
+                }
+                if (values.isEmpty()) {
+                    value = "CASE WHEN j IS NULL OR line IS NOT JSON OBJECT WITH UNIQUE KEYS THEN " + typed(raise(
+                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " ELSE " + value + " END";
+                }
+                values.add(value + " AS " + name(c));
+            }
+            List<String> then = new ArrayList<>(List.of("INSERT INTO " + named(staged) + " SELECT v.*"
+                    + (digest == null ? "" : ", " + md5(digest.of())) + " FROM (SELECT " + String.join(", ", values)
+                    + " FROM (SELECT line, CASE WHEN pg_input_is_valid(line, 'jsonb') THEN CAST(line AS JSONB) END AS j FROM "
+                    + READ + " WHERE line ~ '[^ \\t\\r\\n]' OFFSET 0) r OFFSET 0) v"));
+            String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name)
+                    .collect(Collectors.joining(", "));
+            if (!key.isEmpty()) {
+                then.add("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")");
+            }
+            then.add("DROP TABLE " + READ);
+            return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER false, DELIMITER "
+                    + literal(String.valueOf(LINES.delimiter())) + ", QUOTE " + literal(String.valueOf(noQuote(
+                            LINES.delimiter()))) + ")", then, List.of());
+        }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
+        return new Staging(List.of("CREATE TEMPORARY TABLE " + READ + " (line TEXT)",
+                "CREATE TEMPORARY TABLE " + named(staged) + " (" + Stream.concat(columns.stream().map(c -> name(c) + " "
+                        + dialect.ddlType(c.type()) + dialect.ddlNullability(c.primaryKey() || c.notNull())),
+                        digest == null ? Stream.of() : Stream.of(name(digest.column()) + " " + dialect.ddlType(
+                                digest.column().type()))).collect(Collectors.joining(", ")) + ")"), reading);
+    }
+
+    /** A JSON file's number as {@code c}'s whole one, where its {@code text} {@code writes} one: its value whole, however
+     *  it is written, and of the column's size. */
+    private String whole(SqlDdl.Column c, Delivered.Json file, String none, String writes, String text, long least,
+            long most) {
+        String number = "CAST(" + text + " AS NUMERIC)";
+        return member(c, file, none, "CASE WHEN " + writes + " THEN " + number + " = trunc(" + number + ") AND " + number
+                + " BETWEEN " + least + " AND " + most + " ELSE false END", "CAST(" + number + " AS "
+                        + dialect.ddlType(c.type()) + ")");
     }
 
     @Override

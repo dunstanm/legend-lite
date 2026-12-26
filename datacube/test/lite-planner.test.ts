@@ -89,6 +89,7 @@ function fakeExports(
     queryPrintOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     queryTypeOrError: () => 'OK\n{"columns":[]}',
     queryPlanOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
+    deploymentPlanOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     modelCreateClassOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     modelCreateAssociationOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     modelCreateDataSpaceOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
@@ -437,7 +438,7 @@ describe('gridPlan: a plan as a grid runs it', () => {
   const request = (identity: string, reads?: readonly { at: number; identity: string }[]) => ({ bytes: 'AAAA',
     exports: [{ at: 0, op: 0 }], answers: 1, identity, ...(reads ? { reads } : {}) });
   const target = { database: { _type: 'declared' } };
-  const planOf = (root: unknown): string => JSON.stringify({ plan: { format: 'legend-lite-plan', version: 66,
+  const planOf = (root: unknown): string => JSON.stringify({ plan: { format: 'legend-lite-plan', version: 68,
     parameters: [], raises: [], root } });
   const base = request('b'.repeat(64));
   const answer = request('a'.repeat(64), [{ at: 1, identity: 'b'.repeat(64) }]);

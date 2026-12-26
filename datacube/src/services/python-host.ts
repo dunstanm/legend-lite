@@ -43,7 +43,7 @@ import { toJson, type Lambda } from '../../../pure-protocol/src/index.ts';
 import { LitePlanner } from '../lite-planner.ts';
 import { type ModelOptions } from '../planner.ts';
 import type { LiteOperation, PlannerWorker, Request, RequestKind, Response } from '../../../engine-client/src/legend/planner-protocol.ts';
-import { OPERATION_PATHS, folded, withModel } from './lite-routes.ts';
+import { folded, operationPath, withModel } from './lite-routes.ts';
 import { ExactNumber, fromJson, readValueSpecification, type ValueSpecification } from '../../../pure-protocol/src/index.ts';
 import { base64 } from '../headless/web.ts';
 import { CubeStoreClient } from '../cube-store.ts';
@@ -192,6 +192,7 @@ const NOT_ASKED: Readonly<Record<Exclude<RequestKind, 'hold' | 'release' | 'quer
   tableModel: "a table's model is the tab's own database's",
   catalogColumnsSql: "a catalog's reading is the tab's own database's",
   fileLoad: "a host's own file is read into the tab's own database",
+  fileLines: "a file's lines are checked as the tab's own runner sends it (Python's checks its own files)",
   remoteMount: "a remote file is mounted on the tab's own database (Python mounts its own: remote.json)",
   snapStream: "a snap of a remote plane streams into the tab's own database (Python snaps its own: snap.json)",
   snapCopy: "a snap's copy is the tab's own database's (Python snaps its own: snap.json)",
@@ -258,9 +259,9 @@ function pythonWorker(link: PythonLink, project = false): PlannerWorker {
           return;
         // lite API v1's operations (docs/records/lite-api-v1-2026-11-17.md §2): each on the host's own route, its request
         // the route's body, its answer the route's -- the same JSON the module answers -- folded as the module folds it
-        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan':
+        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan': case 'deploymentPlan':
         case 'modelCreateClass': case 'modelCreateAssociation': case 'modelCreateDataSpace': case 'tsItem': case 'tsStatement':
-          call(`/api/lite/v1/${OPERATION_PATHS[body.kind]}`, body.request, (answer, text) => folded(id, answer, text));
+          call(`/api/lite/v1/${operationPath(body.kind)}`, body.request, (answer, text) => folded(id, answer, text));
           return;
         case 'queryPlanHeld': case 'queryTypeHeld': {
           const kept = held.get(body.handle);

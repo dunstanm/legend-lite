@@ -138,6 +138,11 @@ public final class Boundary {
         return operate("query/plan", request);
     }
 
+    /** {@code deployment/plan {model, deployment, command}}: {@code {plan}}, the plan of a load, a refresh or a deploy. */
+    public static String deploymentPlan(String request) {
+        return operate("deployment/plan", request);
+    }
+
     /** {@code model/createClass}: the action's request, its answer the model's writer's ({@code {changes}}). */
     public static String modelCreateClass(String request) {
         return operate("model/createClass", request);
@@ -222,6 +227,35 @@ public final class Boundary {
                 : com.legend.planner.LoadPlanner.hostFile(dialect, type, ref,
                         new com.legend.planner.LoadPlanner.NewTable(into.getString("table")));
         return com.legend.executionplan.PlanJson.write(plan);
+    }
+
+    /**
+     * A FILE'S LINES CHECKED, as Java's runner checks them on their way to a database (docs/designs/
+     * 2026-12-25-load-and-refresh-from-anywhere.md, step 7), for a runner beside this module: {@code request} is
+     * {@code {"databaseType", "name", "format"}}, the file's name and its format as its plan says them, and {@code bytes}
+     * are the file's, read only where that database could take a line of it, without an error, for another than it is
+     * ({@link com.legend.executionplan.CsvAsWritten}). Nothing is planned here and nothing is answered: the file passes, or
+     * it is refused in the words Java's runner has for it.
+     */
+    public static String fileLines(String request, java.io.InputStream bytes) {
+        com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
+        only(in, "a file's lines", "databaseType", "name", "format");
+        com.legend.json.Json.Obj format = in.getObj("format");
+        only(format, "a file's format", "_type", "delimiter", "quote", "escape", "header", "skipped");
+        java.io.InputStream checked = com.legend.executionplan.CsvAsWritten.readBy(
+                com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.named(in.getString("databaseType"))),
+                in.getString("name"), com.legend.executionplan.PlanJson.formatOf(format), bytes);
+        if (checked != bytes) {
+            byte[] passed = new byte[1 << 16];
+            try {
+                while (checked.read(passed, 0, passed.length) >= 0) {
+                    // each passes as it is, or refuses the file
+                }
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        return "";
     }
 
     /**
@@ -539,10 +573,12 @@ public final class Boundary {
      * the model's text, read once for every table, the tables ({@code {"database", "schema", "table"}}, each one an
      * ingest's dataset makes, reached from that Database through its includes), and the name the host holds each batch
      * under. Any other key is refused by name, so no row can ride in one. The answer is an array, each table's
-     * {@code {"make", "land", "keep", "keepEvery"}} in order: the three plans (PlanJson's text; {@code keep}
+     * {@code {"make", "land", "keep", "keepEvery", "reads"}} in order: the three plans (PlanJson's text; {@code keep}
      * and its cadence {@code keepEvery}, rows arrived between two runs, null for a dataset that keeps every row), each one
-     * HOST_SESSION load the host's runner runs ({@code com.legend.planner.IngestPlanner}). A model this host holds is
-     * read as held, compiled no more.
+     * HOST_SESSION load the host's runner runs ({@code com.legend.planner.IngestPlanner}). {@code reads} is null but
+     * for a materialized view: the tables its function reads, whose {@code land} is a plan of writes that attaches no
+     * batch and puts in its function's rows, for the host to run after each change to one of them. A model this host
+     * holds is read as held, compiled no more.
      */
     public static String ingestPlans(String request) {
         com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
@@ -567,6 +603,7 @@ public final class Boundary {
                 out.put("land", com.legend.executionplan.PlanJson.write(plans.land()));
                 out.put("keep", plans.keep() == null ? null : com.legend.executionplan.PlanJson.write(plans.keep()));
                 out.put("keepEvery", plans.keepEvery());
+                out.put("reads", plans.reads());
                 all.add(out);
             }
             return com.legend.json.Json.toCompact(all);

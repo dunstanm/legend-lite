@@ -309,9 +309,9 @@ serving functions, later.
 - **In the lake:** a writer lands the topics as Iceberg or Parquet tables, keyed datasets with every version
   (upstream's milestoning columns, which lite refuses today: batch-milestoned-columns).
 - **The checks:** after installing, every table and view exists with its declared types, or the install fails naming
-  it. On connect, the engine a runtime names must hold every table and view its mapping reads, with the declared
-  types, or the desk is refused, naming what is missing. The second check is needed anyway: no runtime knows what is
-  on a server.
+  it. On connect, the engine a runtime names must hold every table its deployments land there (narrowed so in 15.4a),
+  with the declared types, or the desk is refused, naming what is missing. The second check is needed anyway: no
+  runtime knows what is on a server.
 
 ## 10. Demo and production
 
@@ -526,10 +526,10 @@ configuration (Avro with Legend's schemas published to a registry, reading less 
   not landed yet, each by name: the history tier, `versions` on a live target, `Last('PT..')` on Deephaven, a live
   target other than Deephaven (the tab's is step 5), a pull, a file or a view on Deephaven (step 4 and later).
 - **`render`** (`DeploymentPlanner.deephaven`): the live Deephaven target's plan as data (`sql/dialect/DeephavenLoad`,
-  `kind: legend.deephaven.load`, `version: 1`): each table its name, topic, the brokers of the source's one Kafka
-  connection, the format, its columns with the Java types a Deephaven column holds them as, and its keep (`rows`,
-  `all`, or `current` with the key, the milestoning columns, the open batch id, the partition prefix and the delete
-  indicator). The dialect checks every name and value there, so the loader meets none it must check. The boundary's
+  `kind: legend.deephaven.load`, `version: 3` since it lists the views and the access points too): each table its name,
+  topic, the brokers of the source's one Kafka connection, the format, its columns with the Java types a Deephaven
+  column holds them as, and its keep (`rows`, `all`, or `current` with the key, the milestoning columns, the open batch
+  id, the partition prefix and the delete indicator). The dialect checks every name and value there, so the loader meets none it must check. The boundary's
   `deephaven` request answers `plan` and `validate`; `program` is gone.
 - **The loader** (`core/src/main/deephaven/legend-loader.groovy`, `//core:deephaven_loader`): fixed, versioned, never
   generated; it refuses a plan of another kind or version. `DeephavenProgram`, `DeephavenStartup` and their test are

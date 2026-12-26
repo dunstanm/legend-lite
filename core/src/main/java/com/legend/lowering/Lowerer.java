@@ -278,9 +278,9 @@ public final class Lowerer {
     /** {@code spec}, a relation the statement reads more than once: lowered the first time it is read, its rows a
      *  common table expression of the statement's head; each read the expression by name. Written where it stands at
      *  each read instead: a relation whose order the statement keeps (an ORDER BY at its top: a sort before a
-     *  positional read; a union's members, which a graph envelope serializes in their order, {@link
-     *  UnionSerialOrder}; a common table expression carries no order), and a bare read of one source (a raw grid, a
-     *  table: no larger than a reference to it, and a raw grid's report reads the grid as it is written). */
+     *  positional read; a union whose members a text joined over it keeps in order, {@link Fold#orderedUnion}; a
+     *  common table expression carries no order), and a bare read of one source (a raw grid, a table: no larger than a
+     *  reference to it, and a raw grid's report reads the grid as it is written). */
     private SqlSelect sharedRead(SharedRelations.Frame frame, TypedSpec spec) {
         SqlSource.Cte cte = frame.read.get(spec);
         if (cte == null) {
@@ -291,7 +291,7 @@ public final class Lowerer {
             } finally {
                 frame.lowering.remove(spec);
             }
-            if (!body.orderBy().isEmpty() || UnionSerialOrder.surfaces(body) || SharedRelations.bare(body)) {
+            if (!body.orderBy().isEmpty() || Fold.orderedUnion(body, setUnions) || SharedRelations.bare(body)) {
                 frame.nodes.remove(spec);
                 return body;
             }
@@ -671,8 +671,9 @@ public final class Lowerer {
         return wholeComparisons.asTheStatement(comparison, negated);
     }
 
-    /** STREAMING graph root (driver opt-in) — see {@link
-     *  StreamingGraphRoot}; nested serializes keep aggregating. */
+    /** STREAMING graph root (driver opt-in): the statement answers one
+     *  object a row, in place of one array; nested serializes keep
+     *  aggregating. */
     private boolean streamingGraphRoot;
 
     public Lowerer withStreamingGraphRoot() {
@@ -1630,8 +1631,7 @@ public final class Lowerer {
             case TypedProject p -> project(relation(p.source()),
                     p.columns(), p.info());
 
-            case TypedConcatenate c -> SqlSelect.starOf(
-                    new SqlSource.Subselect(union(c), nextAlias(), null));
+            case TypedConcatenate c -> concatenate(c);
 
             case TypedExtendWindow w -> extendWindow(w);
 
@@ -1702,6 +1702,19 @@ public final class Lowerer {
                                     + "' in relation position)"
                             : ""));
         };
+    }
+
+    /** The aliases of the unions made of a mapping's sets, whose rows are in no order ({@link
+     *  TypedConcatenate.Of#SETS}). */
+    private final java.util.Set<String> setUnions = new java.util.HashSet<>();
+
+    private SqlSelect concatenate(TypedConcatenate c) {
+        SqlUnion rows = union(c);
+        String alias = nextAlias();
+        if (c.of() == TypedConcatenate.Of.SETS) {
+            setUnions.add(alias);
+        }
+        return SqlSelect.starOf(new SqlSource.Subselect(rows, alias, null));
     }
 
     /** Nested concatenates flatten into ONE multi-branch union. */
@@ -1823,10 +1836,30 @@ public final class Lowerer {
                         p.outputName(), p.out())));
     }
 
+    /** {@code g}'s envelope: its objects as one array, or, streamed, one a row, in the order asked for, and only that
+     *  one; an object alone as it is. */
     private SqlSelect serializeGraph(TypedSerializeGraph g,
             boolean streamRoot) {
-        SqlSelect src = relation(g.source());
-        SqlSelect base0 = Fold.groupByFolds(src) ? src : isolate(src);
+        List<Sorts.Apart> each = g.writers().stream().map(this::objects).toList();
+        Sorts.Apart objects = each.size() == 1 ? each.get(0) : Sorts.inTurn(this, each);
+        SqlExpr object = objects.rows().projections().get(0).expr();
+        if (!g.arrayWrap() || streamRoot) {
+            SqlSelect rows = objects.rows().withProjections(resultColumn(object));
+            return g.arrayWrap() ? rows.withOrderBy(objects.order()) : rows;
+        }
+        return objects.rows().withProjections(resultColumn(
+                new SqlExpr.JsonArrayAgg(object, Sorts.placingNulls(objects.order()))));
+    }
+
+    private static List<SqlSelect.Projection> resultColumn(SqlExpr value) {
+        return List.of(new SqlSelect.Projection(value, "result",
+                new OutputCol("result", PureSql.type(Type.Primitive.STRING), false)));
+    }
+
+    /** The objects {@code g} writes of its own rows, one a row, the order asked of them apart. */
+    private Sorts.Apart objects(TypedSerializeGraph g) {
+        Sorts.Apart asked = Sorts.apart(this, relation(g.source()));
+        SqlSelect base0 = asked.rows();
         SqlSelect[] fr = {base0};
         // no fold pass's resolver (its reads have no isolate-and-retry behind them): the budget refuses nothing
         ColumnResolver own = scopedResolver(base0, g.rowVar(), Fold.Budget.unbounded());
@@ -1916,82 +1949,17 @@ public final class Lowerer {
             obj = CheckedEnvelope.wrap(g, obj,
                     cc -> envelopeScalar(cc, fr[0], "checked constraint"), hoists);
         }
-        if (g.objectRefPrefix() != null) {   // ASOR {objectReference, value}
+        if (g.objectReference() != null) {   // ASOR {objectReference, value}
             String connection = objectReferenceConnection == null ? null : objectReferenceConnection.get();
             if (connection == null) {
                 throw new IllegalStateException("an object reference names the connection its door hands the planner"
                         + " (PlanEnv.configure, or withObjectReferenceConnection): this Lowerer was handed none");
             }
-            obj = SnapshotEnvelope.asorWrap(g, connection, obj,
+            obj = SnapshotEnvelope.asorWrap(g.objectReference(), connection, obj,
                     k -> envelopeScalar(k, fr[0], "objectReference pk"));
         }
-        SqlSelect envelope = fr[0];
-        SqlExpr result;
-        if (g.arrayWrap()) {
-            List<SqlExpr.JsonArrayAgg.Key> okeys =
-                    new ArrayList<>(g.orderKeys().size());
-            for (TypedFuncCol k : g.orderKeys()) {
-                if (!k.name().startsWith(TypedSerializeGraph.PK_ORDER_PREFIX)) {
-                    // union WITNESS key: DESC (TRUE-first), load-bearing
-                    okeys.add(new SqlExpr.JsonArrayAgg.Key(
-                            envelopeScalar(k, fr[0], "envelope order key"), true));
-                    continue;
-                }
-                // PK determinism key: ASC and BEST-EFFORT — an explicit
-                // fr[0] projection resolves normally; a star pass-through
-                // resolves against the DRIVING (leftmost) source only (pk
-                // spellings collide across tables — never bind a guessed
-                // join side). Pruned or ambiguous columns skip, scan order
-                // stands.
-                String col = k.name().substring(
-                        TypedSerializeGraph.PK_ORDER_PREFIX.length());
-                boolean explicit = fr[0].projections().stream()
-                        .anyMatch(p -> col.equals(p.outputName()));
-                SqlExpr pkE = null;
-                if (explicit) {
-                    if (attempt(() -> scalar(LambdaBinding.last(k.fn()),
-                            (v, name) -> resolveOrThrow(fr[0], name)))
-                            instanceof Resolution.Resolved r) {
-                        pkE = r.expr();
-                    }
-                } else if (fr[0].projections().isEmpty()
-                        || fr[0].projections().stream().anyMatch(
-                                p -> p.expr() instanceof SqlExpr.Star)) {
-                    pkE = Fold.sourceColumnDriving(fr[0].from(), col);
-                }
-                if (pkE instanceof SqlExpr.Column pc
-                        && !Fold.physicallyRenderable(fr[0].from(), pc)) {
-                    pkE = null;   // stale stamping — skip, scan order stands
-                }
-                if (pkE != null) {
-                    okeys.add(new SqlExpr.JsonArrayAgg.Key(pkE, false));
-                }
-            }
-            // UNION-MEMBER serial order (engine contract: union members
-            // serialize in BRANCH DECLARATION order — the engine's stitch
-            // is serial per member; json_group_array inherits scan order):
-            // a UNION ALL under pass-through selects gains a per-branch
-            // ordinal projection, NEGATED because the ordered-agg renders
-            // DESC (the witness TRUE-first contract). SQL-level only —
-            // the typed schema never sees the column.
-            SqlSelect withOrd = UnionSerialOrder.inject(fr[0]);
-            if (withOrd != null) {
-                envelope = withOrd;
-                okeys.add(0, new SqlExpr.JsonArrayAgg.Key(
-                        resolveOrThrow(envelope, UnionSerialOrder.COLUMN), true));
-            }
-            if (streamRoot) {
-                return StreamingGraphRoot.select(envelope, obj, okeys);
-            }
-            result = new SqlExpr.JsonArrayAgg(obj, okeys);
-        } else {
-            result = obj;
-        }
-        return envelope.withProjections(
-                List.of(new SqlSelect.Projection(result, "result",
-                        new OutputCol("result",
-                                PureSql.type(Type.Primitive.STRING),
-                                false))));
+        return new Sorts.Apart(fr[0].withProjections(List.of(new SqlSelect.Projection(obj, "result",
+                new OutputCol("result", SqlType.Scalar.JSON, false)))), asked.order());
     }
 
     /** An INLINE (embedded) child's json object over the parent select:
@@ -2068,7 +2036,7 @@ public final class Lowerer {
                 throw Windows.unordered();
             }
             // §3b: the obligation sees through wrapping Calls
-            if (Fold.orderUnionAggregateExpr(base, av)
+            if (Fold.orderUnionAggregateExpr(base, av, setUnions)
                     instanceof Fold.OrderedAggExpr oa) {
                 base = oa.base();
                 av = oa.expr();
@@ -2497,7 +2465,7 @@ public final class Lowerer {
                         String lat = nextAlias();
                         target = target.withFrom(new SqlSource.Join(
                                 target.from(),
-                                Fold.lateralElem(r.expr(),
+                                Fold.lateralElem(CollectionLanes.withoutEmptySlots(body, r.expr()),
                                         PureSql.type(elemT),
                                         nextAlias(), lat),
                                 SqlSource.Join.Kind.LEFT_LATERAL,
@@ -4385,36 +4353,8 @@ public final class Lowerer {
             // A property CHAIN over to(@Class) on a VARIANT (to(@Firm).boss.name):
             // every hop is a JSON field extraction; only the LEAF materializes
             // (real PCT testToClassAndAccessNestedProperty pins multi-hop).
-            case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null -> {
-                ArrayDeque<TypedPropertyAccess> path = new ArrayDeque<>();
-                TypedSpec cur = p;
-                while (cur instanceof TypedPropertyAccess pa) {
-                    path.addFirst(pa);
-                    cur = pa.source();
-                    if (cur instanceof TypedPropertyAccess list && list.info().multiplicity().isMany()) {
-                        throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "'"
-                                + pa.property() + "' read through the list '" + list.property()
-                                + "' of a JSON document is not supported yet");
-                    }
-                }
-                var vc = (TypedCast) cur;
-                SqlExpr e = scalar(vc.source(), columns);
-                for (TypedPropertyAccess read : path) {
-                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, VariantShapes.objectOf(read.source(), vc, e),
-                            new SqlExpr.StringLit(read.property()));
-                }
-                Type leaf = p.info().type();
-                if (leaf instanceof Type.ClassType lc
-                        && !PlatformTypes.isVariant(lc)
-                        && !PlatformTypes.isAny(lc)) {
-                    // a class-typed LEAF is the unsupported-column case —
-                    // real relation runtime's verbatim rejection
-                    throw new ModelException(
-                            LegendCompileException.Phase.LOWER,
-                            com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
-                }
-                yield VariantShapes.leafOf(p, vc, e);
-            }
+            case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null ->
+                    VariantShapes.read(p, n -> scalar(n, columns), classLayout, () -> "_pa" + aliasCounter++);
             case TypedPropertyAccess p when p.source()
                         instanceof TypedNewInstance ni -> {
                 TypedSpec v = ni.properties().get(p.property());

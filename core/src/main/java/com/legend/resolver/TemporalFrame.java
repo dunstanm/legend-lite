@@ -47,7 +47,7 @@ import java.util.function.UnaryOperator;
 final class TemporalFrame {
 
     /** The temporal STAMP's lambda row var — the typed-HIR provenance
-     * marker (like PK_ORDER_PREFIX): a TypedFilter whose predicate binds
+     * marker: a TypedFilter whose predicate binds
      * this var was added by the temporal stamp and MAY relocate onto a
      * join condition (memory milestoning-onclause-seam); no other filter
      * producer uses it. */
@@ -63,6 +63,7 @@ final class TemporalFrame {
     private final ModelContext ctx;
     private final ClassSources sources;
     private final TemporalContext root;
+    private final TemporalContext own;
 
     /** The ROOT query context date for a strategy axis — the serialize
      * envelope spells it in milestoned qualified-property KEYS
@@ -90,7 +91,7 @@ final class TemporalFrame {
             return null;
         }
         com.legend.compiler.spec.typed.TypedSpec d = root.dateFor(strat);
-        return d == null ? null : new TemporalSpec(List.of(d), false);
+        return d == null ? null : new TemporalSpec(List.of(d), false, strat);
     }
     private final Map<String, TemporalSpec> specs;
     /** Query-body {@code let} bindings (name &rarr; bound value), shared
@@ -107,16 +108,23 @@ final class TemporalFrame {
     TemporalFrame(ModelContext ctx, ClassSources sources,
             TemporalContext root, Map<String, TemporalSpec> specs,
             Map<String, TypedSpec> letEnv) {
+        this(ctx, sources, root, root, specs, letEnv);
+    }
+
+    private TemporalFrame(ModelContext ctx, ClassSources sources,
+            TemporalContext root, TemporalContext own, Map<String, TemporalSpec> specs,
+            Map<String, TypedSpec> letEnv) {
         this.ctx = ctx;
         this.sources = sources;
         this.root = root;
+        this.own = own;
         this.specs = specs;
         this.letEnv = letEnv;
     }
 
     /** The frame with the demand scan's chain-keyed specs attached. */
     TemporalFrame withSpecs(Map<String, TemporalSpec> byChain) {
-        return new TemporalFrame(ctx, sources, root, byChain, letEnv);
+        return new TemporalFrame(ctx, sources, root, own, byChain, letEnv);
     }
 
     /**
@@ -149,50 +157,88 @@ final class TemporalFrame {
         return new TemporalFrame(ctx, sources, rc, Map.of(), letEnv);
     }
 
-    /** The NESTED frame for an inner scope hanging off a DATED hop
-     * (exists/filter cursor over {@code product(%d)}): the hop's date
-     * becomes the nested ROOT context (the engine's one-context-per-
-     * cursor rule — propagation to inner temporal targets flows from
-     * it), and specs under the hop's chain prefix re-key LOCALLY
-     * ({@code product.classification -> classification}) so the inner
-     * scope's own lookups see them. Null when the hop has no usable
-     * single-date spec — the caller keeps the outer frame. */
-    @com.legend.base.Nullable TemporalFrame nestedFrame(String hopClassFqn, String chainPrefix) {
-        TemporalSpec hopSpec = specs.get(chainPrefix);
-        MilestoningStrategy strat = temporalStrategy(hopClassFqn);
-        TemporalFrame nf;
-        if (hopSpec != null && !hopSpec.sweep()
-                && hopSpec.dates().size() == 1 && strat != null) {
-            nf = new TemporalFrame(ctx, sources,
-                    TemporalContext.single(strat, hopSpec.dates().get(0)),
-                    Map.of(), letEnv);
-        } else if (specs.keySet().stream()
-                .anyMatch(k -> k.startsWith(chainPrefix + "."))) {
-            // UNDATED (or non-temporal-target) hop whose INNER hops carry
-            // dates (constraint 1c: $this.referenceSystem->toOne()->
-            // project(r|$r.systemDescription($d)...)): the cursor's own
-            // context is unchanged — re-key the composed specs locally so
-            // the nested registrations find their dates
-            nf = new TemporalFrame(ctx, sources, root, Map.of(), letEnv);
-        } else {
-            return null;
-        }
-        Map<String, TemporalSpec> local = new java.util.LinkedHashMap<>();
-        for (var e : specs.entrySet()) {
-            if (e.getKey().startsWith(chainPrefix + ".")) {
-                // a generated-date read ($this.businessDate inside the
-                // hop's qualifier) NORMALIZES against the NESTED root —
-                // it means 'this cursor's date', which is now the hop's
-                local.put(e.getKey().substring(chainPrefix.length() + 1),
-                        new TemporalSpec(nf.normalizeContextDates(
-                                e.getValue().dates()), e.getValue().sweep()));
+    /** The frame of a scope that hangs off a hop (an exists' or a filter's cursor, a fetched object): the dates its
+     * tables take are its query's, and what the hops further in state is keyed from there. */
+    TemporalFrame nestedFrame(String hopClassFqn, String chainPrefix) {
+        TemporalFrame nested = new TemporalFrame(ctx, sources, behind(chainPrefix, hopClassFqn),
+                contextAt(chainPrefix, hopClassFqn, handedDown(chainPrefix)), Map.of(), letEnv);
+        Map<String, TemporalSpec> local = new LinkedHashMap<>();
+        specs.forEach((chain, spec) -> {
+            if (chain.startsWith(chainPrefix + ".")) {
+                // $this.businessDate inside the hop's qualifier is the hop's own date
+                local.put(chain.substring(chainPrefix.length() + 1), new TemporalSpec(
+                        nested.normalizeContextDates(spec.dates()), spec.sweep(), spec.dimension()));
             }
+        });
+        return nested.withSpecs(local);
+    }
+
+    /** The dates in force at the hop {@code chain}, whatever they date: those it states, else those of the nearest hop
+     * above it that states any, else the query's. A class takes its own of them ({@link TemporalContext#of}). */
+    private TemporalContext inForceAt(String chain) {
+        TemporalSpec stated = specs.get(chain);
+        if (stated != null && stated.dates().size() == 2 && stated.dimension() != null) {
+            return stated.dimension() == MilestoningStrategy.BITEMPORAL && !stated.sweep()
+                    ? TemporalContext.bitemporal(stated.dates().get(0), stated.dates().get(1))
+                    : TemporalContext.range(stated.dimension(), stated.dates().get(0), stated.dates().get(1));
         }
-        return nf.withSpecs(local);
+        TemporalContext above = handedDown(chain);
+        if (stated == null || stated.dates().isEmpty() || stated.dimension() == null) {
+            return above;
+        }
+        return stated.dimension() == MilestoningStrategy.PROCESSING
+                ? new TemporalContext(stated.dates().get(0), above.business(), null, null, null)
+                : new TemporalContext(above.processing(), stated.dates().get(0), null, null, null);
+    }
+
+    /** The dates the hop {@code chain} has from above it. */
+    TemporalContext handedDown(String chain) {
+        int up = chain.lastIndexOf('.');
+        return up < 0 ? root : inForceAt(chain.substring(0, up));
+    }
+
+    /** The dates of the tables joined behind the hop {@code chain}: the hop's own, or the query's where it goes to a
+     * class without dates or to every version of one. */
+    TemporalContext behind(String chain, String classFqn) {
+        TemporalSpec stated = specs.get(chain);
+        MilestoningStrategy strategy = temporalStrategy(classFqn);
+        return strategy == null || stated != null && stated.dates().isEmpty() ? root : inForceAt(chain).of(strategy);
+    }
+
+    /** The dates of the tables an object embedded in another at {@code chain} reads: its own, or those of the object it is
+     * in ({@code tables}) where its class has none, or every version of it is read. */
+    TemporalContext embeddedTables(String chain, String classFqn, TemporalContext tables) {
+        TemporalSpec stated = specs.get(chain);
+        return temporalStrategy(classFqn) == null || stated != null && stated.dates().isEmpty() ? tables
+                : behind(chain, classFqn);
+    }
+
+    /** The dates of a table the hop {@code chain} goes through before its target: those it states, else its owner's. */
+    TemporalContext onTheWay(String chain, String classFqn, TemporalContext owner) {
+        TemporalSpec stated = specs.get(chain);
+        if (stated == null || temporalStrategy(classFqn) == null) {
+            return owner;
+        }
+        TemporalContext dates = stated.dates().isEmpty() || stated.sweep() ? TemporalContext.NONE : inForceAt(chain);
+        if (dates.isEmpty() || dates.isRange()) {
+            throw new NotImplementedException("navigation '" + chain + "' to several versions, through a table of its own: "
+                    + "not supported yet");
+        }
+        return dates;
     }
 
     TemporalContext root() {
         return root;
+    }
+
+    /** The dates of the object this scope hangs off: none where its class has none, or every version of it is read. */
+    TemporalContext own() {
+        return own;
+    }
+
+    /** This frame for an object that a computed property answers: legend-engine's fetch gives its lists whole. */
+    TemporalFrame ofComputedObject() {
+        return new TemporalFrame(ctx, sources, root, TemporalContext.NONE, specs, letEnv);
     }
 
     @com.legend.base.Nullable TemporalSpec spec(String chainKey) {
@@ -726,54 +772,15 @@ final class TemporalFrame {
         return null;
     }
 
-    /** [processing, business] dates for a bi-temporal hop: an explicit
-     * 2-date spec; else both root-context slots (through a temporal
-     * parent); else the engine-generated 1-DATE form (the param is the
-     * dimension the OWNER lacks, the owner's own fills from the context).
-     * Null when underivable. */
-    private @com.legend.base.Nullable List<TypedSpec> biTemporalDatesFor(
-            @com.legend.base.Nullable TemporalSpec spec,
-            ClassSource parent) {
-        return biTemporalDatesFor(spec, parent, null);
-    }
-
-    private @com.legend.base.Nullable List<TypedSpec> biTemporalDatesFor(
-            @com.legend.base.Nullable TemporalSpec spec,
-            ClassSource parent,
-            @com.legend.base.Nullable TemporalSpec parentSpec) {
-        if (spec != null && !spec.sweep() && spec.dates().size() == 2) {
-            return spec.dates();
+    /** [processing, business] dates in force at a bi-temporal hop, null where one is missing: an owner without dates
+     * hands none down, and only the two the hop states serve it. */
+    private @com.legend.base.Nullable List<TypedSpec> biTemporalDatesFor(String head, ClassSource parent) {
+        TemporalSpec stated = specs.get(head);
+        if (temporalStrategy(parent.classFqn()) == null && (stated == null || stated.dates().size() != 2)) {
+            return null;
         }
-        // BITEMP UNDER BITEMP: the parent chain's own PAIR is the
-        // inherited context (engine testBiTemporalDateInjection...: the
-        // sub inherits both dimensions; a 1-date sub spec is the BUSINESS
-        // dimension, processing rides the parent's — result2 golden)
-        if (parentSpec != null && !parentSpec.sweep()
-                && parentSpec.dates().size() == 2) {
-            if (spec == null || spec.sweep() || spec.dates().isEmpty()) {
-                return parentSpec.dates();
-            }
-            if (spec.dates().size() == 1) {
-                return List.of(parentSpec.dates().get(0),
-                        spec.dates().get(0));
-            }
-        }
-        MilestoningStrategy parentStrat = temporalStrategy(parent.classFqn());
-        if (root.processing() != null && root.business() != null
-                && parentStrat != null) {
-            return List.of(root.processing(), root.business());
-        }
-        if (spec != null && !spec.sweep() && spec.dates().size() == 1) {
-            TypedSpec ownerDate = root.dateFor(parentStrat);
-            if (ownerDate != null && parentStrat == MilestoningStrategy.BUSINESS) {
-                return List.of(spec.dates().get(0), ownerDate);
-            }
-            if (ownerDate != null
-                    && parentStrat == MilestoningStrategy.PROCESSING) {
-                return List.of(ownerDate, spec.dates().get(0));
-            }
-        }
-        return null;
+        TemporalContext own = inForceAt(head).of(MilestoningStrategy.BITEMPORAL);
+        return own.processing() == null || own.business() == null ? null : List.of(own.processing(), own.business());
     }
 
     /** BITEMPORAL outer-dated compose: BOTH dimension windows AND into the
@@ -786,7 +793,8 @@ final class TemporalFrame {
         if (temporalStrategy(target.classFqn()) != MilestoningStrategy.BITEMPORAL) {
             return null;
         }
-        List<TypedSpec> dates = biTemporalDatesFor(specs.get(head), parent);
+        // dates a hop above states are no columns of this owner: their windows wait for that hop's join
+        List<TypedSpec> dates = specs.containsKey(head) || !head.contains(".") ? biTemporalDatesFor(head, parent) : null;
         if (dates == null) {
             return null;
         }
@@ -1593,6 +1601,25 @@ final class TemporalFrame {
         return new TypedFilter(pipe, pred, pipe.info(), TypedFilter.Stamp.NONE /* milestoning filter */);
     }
 
+    /** The rows of the hop {@code chain}, by the dates in force there: the tables joined behind it for {@code reads}, the
+     * values taken off them by path, each class it goes on to by that hop's own ({@code aliases}: a step's alias by the
+     * property that asked for it), and its own table. */
+    TypedSpec targetAt(ClassSource parent, ClassSource target, String chain, Pipelines.Materialized rows,
+            java.util.Collection<List<String>> reads, Map<String, String> aliases) {
+        return targetAt(parent, target, chain, rows.pipeline(), JoinDates.of(this, target, chain,
+                behind(chain, target.classFqn()), reads, inverted(aliases), rows.slotPrefixes()));
+    }
+
+    private static Map<String, String> inverted(Map<String, String> aliasByProperty) {
+        Map<String, String> out = new LinkedHashMap<>();
+        aliasByProperty.forEach((property, alias) -> out.putIfAbsent(alias, property));
+        return out;
+    }
+
+    TypedSpec targetAt(ClassSource parent, ClassSource target, String chain, TypedSpec rows, JoinDates dates) {
+        return temporalTargetPipe(parent, target, chain, applyJoinTemporalFilters(rows, target, dates));
+    }
+
     /**
      * ENGINE RULE: every milestoned TABLE alias in the generated query gets
      * the temporal filter for the query's temporal context — including
@@ -1602,84 +1629,27 @@ final class TemporalFrame {
      * the MATERIALIZED pipeline before the association joins append (those
      * targets are class-filtered separately — no double filter).
      */
-    TypedSpec applyJoinTemporalFilters(TypedSpec n, ClassSource cs,
-            Map<String, String> navPrefixToClass) {
-        return applyJoinTemporalFilters(n, cs, navPrefixToClass, Map.of());
-    }
-
-    TypedSpec applyJoinTemporalFilters(TypedSpec n, ClassSource cs,
-            Map<String, String> navPrefixToClass,
-            Map<String, String> navPrefixToChain) {
-        return applyJoinTemporalFilters(n, cs, navPrefixToClass,
-                navPrefixToChain, Map.of(), Map.of());
-    }
-
-    TypedSpec applyJoinTemporalFilters(TypedSpec n, ClassSource cs,
-            Map<String, String> navPrefixToClass,
-            Map<String, String> navPrefixToChain,
-            Map<String, String> midPrefixToChain,
-            Map<String, MilestoningStrategy> midPrefixToDim) {
-        // ROOT context absent: physical joinslot targets have nothing to
-        // filter by, but CLASS-typed navigate targets may carry EXPLICIT
-        // property-function dates (specs) — those still apply
+    TypedSpec applyJoinTemporalFilters(TypedSpec n, ClassSource cs, JoinDates dates) {
+        // no dates for the plain tables: CLASS-typed navigate targets may
+        // still carry EXPLICIT property-function dates (specs) — those apply
         // (a non-temporal root navigating $p.firm(%d) filters firm's
         // versions; audit: the lifted union navigate joined unfiltered)
-        if (root.isEmpty()
-                && (navPrefixToClass.isEmpty() || specs.isEmpty())) {
+        if (dates.tables().isEmpty() && dates.joined().isEmpty()
+                && (dates.hops().isEmpty() || specs.isEmpty())) {
             return n;
         }
         return switch (n) {
             case TypedJoin j -> {
                 TypedSpec right = j.right();
-                String navClass = j.prefix()
-                        .map(navPrefixToClass::get).orElse(null);
-                String midChain = j.prefix()
-                        .map(midPrefixToChain::get).orElse(null);
+                JoinDates.Hop hop = j.prefix().map(dates.hops()::get).orElse(null);
                 TypedSpec filtered;
-                if (midChain != null) {
-                    // MID table of a chained PM: its OWN milestoning
-                    // filters by the chain's context — the chain SPEC
-                    // (dimension = the spec's target-class strategy) wins;
-                    // else the root context, exactly the physical-slot
-                    // rule this replaces (audit 14 F1: target-class
-                    // governance left spec-less mids unstamped).
-                    TemporalSpec midSpec = specs.get(midChain);
-                    MilestoningStrategy specDim = midPrefixToDim.get(j.prefix().orElseThrow());
-                    // audit 23 #75: a chain spec that EXISTS but is not
-                    // the single-date shape (range/pair or sweep) must
-                    // not silently fall back to the ROOT context — the
-                    // explicit spec's window would be ignored
-                    if (midSpec != null && specDim != null
-                            && (midSpec.dates().size() != 1
-                                    || midSpec.sweep())) {
-                        throw new com.legend.error.NotImplementedException(
-                                "chained-PM mid table '" + midChain
-                                + "' carries a "
-                                + (midSpec.sweep() ? "version-sweep"
-                                        : midSpec.dates().size() + "-date")
-                                + " chain spec — only single-date mid"
-                                + " stamping is built");
-                    }
-                    TemporalContext midCtx = midSpec != null
-                            && midSpec.dates().size() == 1 && !midSpec.sweep()
-                            && specDim != null
-                            ? TemporalContext.single(specDim,
-                                    midSpec.dates().get(0))
-                            : root;
-                    filtered = stampByOwnBlocks(right, midCtx, "join target");
-                } else if (navClass != null) {
+                if (hop != null) {
                     // CLASS-typed navigate target: governed by the TARGET
                     // CLASS's temporality (a non-temporal class mapped to a
                     // temporal table gets NO filter — corpus
                     // testMilestoningFiltersNotPropogated... golden)
-                    String bare = j.prefix().orElseThrow().substring(0,
-                            j.prefix().orElseThrow().length() - 1);
-                    // the spec registry keys by the DOTTED chain (drilled
-                    // embedded heads) — the alias is the fallback (audit
-                    // 13 B1: alias-keyed lookup silently root-dated
-                    // explicitly-dated drilled chains)
-                    String chainHead = navPrefixToChain
-                            .getOrDefault(j.prefix().orElseThrow(), bare);
+                    String navClass = hop.classFqn();
+                    String chainHead = hop.chain();
                     // OUTER-ROW date ($o.product($o.orderDate)): the
                     // temporal predicate composes into the JOIN ON — both
                     // rows in scope (engine golden: on (fk=id and from_z
@@ -1696,7 +1666,7 @@ final class TemporalFrame {
                     // :279 result1 carries all four windows on the ON,
                     // :291 result4 the mixed literal+outer pair).
                     ClassSource navTarget =
-                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare));
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, hop.alias()));
                     if (navTarget != null && temporalStrategy(navClass)
                             == MilestoningStrategy.BITEMPORAL) {
                         TypedSpec biRight = temporalTargetPipe(cs, navTarget,
@@ -1705,9 +1675,7 @@ final class TemporalFrame {
                                 j.left(), biRight, cs, navTarget, chainHead);
                         if (bi != null) {
                             yield new TypedJoin(applyJoinTemporalFilters(
-                                    j.left(), cs, navPrefixToClass,
-                                    navPrefixToChain, midPrefixToChain,
-                                    midPrefixToDim),
+                                    j.left(), cs, dates),
                                     biRight, j.kind(), bi, j.prefix(),
                                     j.frameName(), j.info(),
                 j.userCondition() /* rebuild */);
@@ -1718,9 +1686,7 @@ final class TemporalFrame {
                     if (outerCol != null) {
                         onWindowedHeads.add(chainHead);
                         TypedSpec processedLeft = applyJoinTemporalFilters(
-                                j.left(), cs, navPrefixToClass,
-                                navPrefixToChain, midPrefixToChain,
-                                midPrefixToDim);
+                                j.left(), cs, dates);
                         TypedSpec hoisted = hoistDeferredOuterSubJoins(j,
                                 processedLeft, chainHead, outerCol, navClass);
                         if (hoisted != null) {
@@ -1742,42 +1708,44 @@ final class TemporalFrame {
                 j.userCondition() /* rebuild */);
                     }
                     filtered = temporalTargetPipe(cs,
-                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare)),
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, hop.alias())),
                             chainHead, right);
                 } else {
                     // PHYSICAL joinslot target: every milestoned table alias
                     // in the query filters by the ambient context (per its
                     // OWN blocks — cross-dimension takes nothing)
-                    filtered = stampByOwnBlocks(right, root,
-                            "join target");
+                    filtered = stampByOwnBlocks(right, dates.at(j.prefix()), "join target");
+                    if (dates.chain() != null && j.prefix().isPresent()) {
+                        deferOuterSlotWindows(right, dates.at(j.prefix()), dates.chain(), j.prefix().get());
+                    }
                 }
                 yield new TypedJoin(
-                        applyJoinTemporalFilters(j.left(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                        applyJoinTemporalFilters(j.left(), cs, dates),
                         filtered, j.kind(), j.condition(), j.prefix(),
                         j.frameName(), j.info(),
                 j.userCondition() /* rebuild */);
             }
             case TypedFilter f -> new TypedFilter(
-                    applyJoinTemporalFilters(f.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                    applyJoinTemporalFilters(f.source(), cs, dates),
                     f.predicate(), f.info(), f.stamp());
             case TypedDistinct d ->
                     new TypedDistinct(
-                            applyJoinTemporalFilters(d.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                            applyJoinTemporalFilters(d.source(), cs, dates),
                             d.columns(), d.info());
             case TypedSelect sel -> new TypedSelect(
-                    applyJoinTemporalFilters(sel.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                    applyJoinTemporalFilters(sel.source(), cs, dates),
                     sel.columns(), sel.info());
             case TypedProject pr -> new TypedProject(
-                    applyJoinTemporalFilters(pr.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                    applyJoinTemporalFilters(pr.source(), cs, dates),
                     pr.columns(), pr.info());
             case com.legend.compiler.spec.typed.TypedGroupBy g -> new com.legend.compiler.spec.typed.TypedGroupBy(
-                    applyJoinTemporalFilters(g.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                    applyJoinTemporalFilters(g.source(), cs, dates),
                     g.keys(), g.aggs(), g.info());
             case TypedConcatenate cc ->
                     new TypedConcatenate(
-                            applyJoinTemporalFilters(cc.left(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
-                            applyJoinTemporalFilters(cc.right(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
-                            cc.info());
+                            applyJoinTemporalFilters(cc.left(), cs, dates),
+                            applyJoinTemporalFilters(cc.right(), cs, dates),
+                            cc.of(), cc.info());
             default -> {
                 // LOUD on unrecognized shapes carrying joins (audit 10): a
                 // silently skipped milestoned join target fans out versions
@@ -1790,6 +1758,11 @@ final class TemporalFrame {
                 yield n;
             }
         };
+    }
+
+    /** The pipe's root table declares a milestoning block. */
+    boolean isMilestoned(TypedSpec pipe) {
+        return tableHasBlock(pipe, MilestoningStrategy.PROCESSING) || tableHasBlock(pipe, MilestoningStrategy.BUSINESS);
     }
 
     /** The pipe's root table declares a milestoning block for {@code strategy}. */
@@ -1880,7 +1853,7 @@ final class TemporalFrame {
             case TypedConcatenate c ->
                     new TypedConcatenate(
                             replaceScan(c.left(), wrap),
-                            replaceScan(c.right(), wrap), c.info());
+                            replaceScan(c.right(), wrap), c.of(), c.info());
             default -> throw new MappingResolutionException(
                     "milestone filter pushdown through "
                             + pipe.getClass().getSimpleName()
@@ -2048,157 +2021,167 @@ final class TemporalFrame {
         return null;
     }
 
+    /** The dates {@code lambda} states, by the chain of each hop, and the hops it reads without one, by theirs, with the
+     * class each goes to. */
     void collectTemporalSpecs(TypedLambda lambda,
-            Map<String, TemporalSpec> out) {
-        collectTemporalSpecs(lambda.body(), lambda.parameters().get(0), out);
-    }
-
-    void collectTemporalSpecs(List<TypedSpec> body, String userVar,
-            Map<String, TemporalSpec> out) {
-        for (TypedSpec b : body) {
-            collectTemporalNodes(b, userVar, out);
-        }
-    }
-
-    void collectTemporalNodes(TypedSpec n, String userVar,
-            Map<String, TemporalSpec> out) {
-        collectTemporalNodes(n, userVar, out, "");
-    }
-
-    private void collectTemporalNodes(TypedSpec n, String userVar,
-            Map<String, TemporalSpec> out, String prefix) {
-        if (n instanceof TypedMilestonedAccess ma) {
+            Map<String, TemporalSpec> out, Map<String, String> undated) {
+        hops(lambda, (chain, hop) -> {
+            if (chain == null) {
+                throw new NotImplementedException("milestoned property access '"
+                        + ((TypedMilestonedAccess) hop).property() + "' on a NESTED navigation is not"
+                        + " supported yet");
+            }
+            if (!(hop instanceof TypedMilestonedAccess ma)) {
+                undated.put(chain, java.util.Objects.requireNonNull(classOf(hop)));
+                return;
+            }
             // specs key by the FULL CHAIN prefix (engine: one milestoning
             // context per cursor, an explicit property-function date builds
             // a NEW context for ITS hop — MIL:846-868). A 1-hop access keys
-            // by the bare property (chain of one). An INNER collection
-            // lambda's accesses key under the COMPOSED chain (the arm
-            // below); a root the walk cannot tie stays loud.
-            List<String> maPath = Substitution.pathOf(ma, userVar);
-            if (maPath == null) {
-                throw new NotImplementedException("milestoned property access '"
-                        + ma.property() + "' on a NESTED navigation is not"
-                        + " supported yet");
-            }
-            String chainKey = prefix + String.join(".", maPath);
-            TemporalSpec spec = new TemporalSpec(
-                    normalizeContextDates(ma.dates()), ma.sweep());
-            TemporalSpec prior = out.putIfAbsent(chainKey, spec);
-            if (prior != null && !prior.equals(spec)) {
-                throw new NotImplementedException("navigation '" + chainKey
-                        + "' with two different milestoning dates in one query"
-                        + " is not supported yet");
-            }
-        }
-        // INNER COLLECTION LAMBDA over a navigation (exists($f.employees,
-        // e|$e.classification(%d)...) / ->filter / ->map): the lambda's
-        // own dated accesses belong to the INNER cursor — key them under
-        // the composed chain (employees.classification), exactly the
-        // spelling the sub-materialization's spec lookups consume.
-        if (n instanceof TypedNativeCall nc && !nc.args().isEmpty()) {
-            List<String> hp = Substitution.pathOf(nc.args().get(0), userVar);
-            if (hp != null && nc.args().size() > 1) {
-                boolean tied = false;
-                for (int i = 1; i < nc.args().size(); i++) {
-                    if (nc.args().get(i) instanceof TypedLambda il
-                            && il.parameters().size() == 1) {
-                        for (TypedSpec bb : il.body()) {
-                            collectTemporalNodes(bb, il.parameters().get(0),
-                                    out, prefix
-                                            + String.join(".", hp) + ".");
-                        }
-                        tied = true;
-                    }
+            // by the bare property (chain of one).
+            state(chain, statedBy(ma), out);
+        });
+    }
+
+    /** {@link #collectTemporalSpecs} of what a fetch's {@code tree} reads off its object's own row: the objects embedded
+     * in it, {@code bindings} the mapping of the {@code classFqn} it is a tree of. */
+    void collectEmbeddedSpecs(String classFqn, Map<String, TypedSpec> bindings,
+            List<com.legend.compiler.spec.typed.TypedGraphTree> tree, String prefix,
+            Map<String, TemporalSpec> out, Map<String, String> undated) {
+        for (com.legend.compiler.spec.typed.TypedGraphTree node : tree) {
+            var embedded = Substitution.embeddedPartialOf(bindings.get(node.property()));
+            if (embedded != null) {
+                String chain = prefix + node.property();
+                Map<String, TemporalSpec> own = statedBy(classFqn, node);
+                own.values().forEach(spec -> state(chain, spec, out));
+                if (own.isEmpty()) {
+                    undated.put(chain, embedded.classFqn());
                 }
-                if (tied) {
-                    collectTemporalNodes(nc.args().get(0), userVar, out,
-                            prefix);
-                    return;
-                }
+                collectEmbeddedSpecs(embedded.classFqn(), embedded.properties(), node.children(), chain + ".", out,
+                        undated);
             }
         }
-        if (n instanceof com.legend.compiler.spec.typed.TypedFilter tf
-                && tf.predicate().parameters().size() == 1) {
-            List<String> fp = Substitution.pathOf(tf.source(), userVar);
-            if (fp != null) {
-                for (TypedSpec bb : tf.predicate().body()) {
-                    collectTemporalNodes(bb, tf.predicate().parameters().get(0),
-                            out, prefix + String.join(".", fp) + ".");
-                }
-                collectTemporalNodes(tf.source(), userVar, out, prefix);
-                return;
-            }
+    }
+
+    /** These dates, and those a fetch's {@code tree} states of what is embedded in {@code object}, the hop {@code
+     * chain}'s. */
+    TemporalFrame withEmbedded(String chain, ClassSource object,
+            List<com.legend.compiler.spec.typed.TypedGraphTree> tree) {
+        Map<String, TemporalSpec> stated = new LinkedHashMap<>(specs);
+        Map<String, String> undated = new LinkedHashMap<>();
+        collectEmbeddedSpecs(object.classFqn(), object.bindings(), tree, chain + ".", stated, undated);
+        requireOneDateAHop(stated, undated);
+        return withSpecs(stated);
+    }
+
+    private static void state(String chain, TemporalSpec spec, Map<String, TemporalSpec> out) {
+        TemporalSpec prior = out.putIfAbsent(chain, spec);
+        if (prior != null && !prior.equals(spec)) {
+            throw twoDates(chain);
         }
-        // PROJECT over a navigation (constraint bodies: $this
-        // .referenceSystem->toOne()->project(r|$r.systemDescription($d)
-        // ...)): each column lambda is an INNER cursor over the projected
-        // nav — same composition as filter/map.
-        if (n instanceof com.legend.compiler.spec.typed.TypedProject tp) {
-            List<String> pp = Substitution.pathOf(
-                    InnerDemand.instanceProjectSource(tp), userVar);
-            if (pp != null) {
-                for (var col : tp.columns()) {
-                    TypedLambda fl = col.fn();
-                    if (fl.parameters().size() == 1) {
-                        for (TypedSpec bb : fl.body()) {
-                            collectTemporalNodes(bb,
-                                    fl.parameters().get(0), out,
-                                    prefix + String.join(".", pp) + ".");
-                        }
-                    }
-                }
-                collectTemporalNodes(tp.source(), userVar, out, prefix);
-                return;
+    }
+
+    /** Refuses a hop read at a date it states and, elsewhere in the query, at another it is handed: one join would serve
+     * both. */
+    void requireOneDateAHop(Map<String, TemporalSpec> stated, Map<String, String> undated) {
+        TemporalFrame dated = withSpecs(stated);
+        undated.forEach((chain, classFqn) -> {
+            MilestoningStrategy strategy = temporalStrategy(classFqn);
+            if (strategy != null && stated.get(chain) instanceof TemporalSpec own
+                    && (own.dates().isEmpty()
+                            || !dated.inForceAt(chain).of(strategy).equals(dated.handedDown(chain).of(strategy)))) {
+                throw twoDates(chain);
             }
+        });
+    }
+
+    static NotImplementedException twoDates(String chain) {
+        return new NotImplementedException("navigation '" + String.join(".",
+                java.util.Arrays.stream(chain.split("\\.")).map(SyntheticHeads::displayName).toList())
+                + "' with two different milestoning dates in one query"
+                + " is not supported yet");
+    }
+
+    /** What {@link #hops} gives each hop to: null for the chain of a dated one it cannot tie to the lambda's parameter. */
+    interface HopVisitor {
+        void hop(@com.legend.base.Nullable String chain, TypedSpec hop);
+    }
+
+    /** Every hop {@code lambda} reads to a class, dated or not, by its chain. An INNER collection lambda's hops
+     * (exists($f.employees, e|$e.classification(%d)...) / ->filter / ->map / ->project) belong to the INNER cursor and key
+     * under the composed chain (employees.classification), exactly the spelling the sub-materialization's spec lookups
+     * consume. */
+    static void hops(TypedLambda lambda, HopVisitor visitor) {
+        for (TypedSpec b : lambda.body()) {
+            hops(b, lambda.parameters().get(0), "", visitor);
         }
-        // qualifier AUTO-MAP spelling (map($o.product(...), v_qam|$v_qam
-        // .classification(...))) — same cursor composition as filter
-        if (n instanceof com.legend.compiler.spec.typed.TypedMap tm
-                && tm.mapper().parameters().size() == 1) {
-            List<String> mp = Substitution.pathOf(tm.source(), userVar);
-            if (mp != null) {
-                for (TypedSpec bb : tm.mapper().body()) {
-                    collectTemporalNodes(bb, tm.mapper().parameters().get(0),
-                            out, prefix + String.join(".", mp) + ".");
-                }
-                collectTemporalNodes(tm.source(), userVar, out, prefix);
-                return;
+    }
+
+    private static void hops(TypedSpec n, String userVar, String prefix, HopVisitor visitor) {
+        if (n instanceof TypedMilestonedAccess || n instanceof TypedPropertyAccess && classOf(n) != null) {
+            List<String> path = Substitution.pathOf(n, userVar);
+            if (path != null || n instanceof TypedMilestonedAccess) {
+                visitor.hop(path == null ? null : prefix + String.join(".", path), n);
             }
         }
         if (n instanceof TypedLambda l && l.parameters().contains(userVar)) {
             return;
         }
+        TypedSpec over = switch (n) {
+            case TypedNativeCall nc when nc.args().size() > 1 -> nc.args().get(0);
+            case com.legend.compiler.spec.typed.TypedFilter tf -> tf.source();
+            case com.legend.compiler.spec.typed.TypedProject tp -> InnerDemand.instanceProjectSource(tp);
+            // qualifier AUTO-MAP spelling (map($o.product(...), v_qam|$v_qam.classification(...)))
+            case com.legend.compiler.spec.typed.TypedMap tm -> tm.source();
+            default -> null;
+        };
+        List<String> cursor = over == null ? null : Substitution.pathOf(over, userVar);
         for (TypedSpec c : n.children()) {
-            collectTemporalNodes(c, userVar, out, prefix);
+            if (cursor != null && c instanceof TypedLambda l && l.parameters().size() == 1) {
+                for (TypedSpec b : l.body()) {
+                    hops(b, l.parameters().get(0), prefix + String.join(".", cursor) + ".", visitor);
+                }
+            } else {
+                hops(c, userVar, prefix, visitor);
+            }
         }
     }
 
     /** The temporal arguments a milestoned property function supplied for a
-     * navigation head ({@code product(%d)} / sweep / range spellings). */
-    record TemporalSpec(List<TypedSpec> dates, boolean sweep) {}
+     * navigation head ({@code product(%d)} / sweep / range spellings), and
+     * what they date: null where the property goes to a class without dates. */
+    record TemporalSpec(List<TypedSpec> dates, boolean sweep,
+            @com.legend.base.Nullable MilestoningStrategy dimension) {}
 
-    /** Serialize-tree temporal specs: SWEEP nodes (productAllVersions{...})
-     * register as dateless sweeps — the hop serves the RAW extent, exactly
-     * like the query-position propAllVersions() spelling; DATE-ARG nodes
-     * ({@code product(%2015-08-20){...}}) register their dates as the
-     * hop's spec — the graph child's window (the engine serializes the
-     * date into the KEY and filters the child query by it; unfiltered
-     * children serialize every version row — the multi-level union
-     * duplication). Non-date args (qualifier calls like
-     * {@code nameWithTitle('Mr')}) never register. */
-    void collectTreeSweeps(List<com.legend.compiler.spec.typed.TypedGraphTree> tree,
-            Map<String, TemporalSpec> out) {
-        for (com.legend.compiler.spec.typed.TypedGraphTree n : tree) {
-            if (n.sweep()) {
-                out.putIfAbsent(n.property(),
-                        new TemporalSpec(List.of(), true));
-            } else if (!n.args().isEmpty() && n.args().size() <= 2
-                    && n.args().stream().allMatch(TemporalFrame::isDateTyped)) {
-                out.putIfAbsent(n.property(),
-                        new TemporalSpec(normalizeContextDates(n.args()), false));
-            }
-            collectTreeSweeps(n.children(), out);
+    TemporalSpec statedBy(TypedMilestonedAccess access) {
+        return stated(access.dates(), access.sweep(), classOf(access.source()), classOf(access));
+    }
+
+    /** {@code dates}, stated on a property that goes from {@code ownerFqn} to {@code targetFqn}. */
+    TemporalSpec stated(List<TypedSpec> dates, boolean sweep, @com.legend.base.Nullable String ownerFqn,
+            @com.legend.base.Nullable String targetFqn) {
+        MilestoningStrategy dimension = targetFqn == null ? null : temporalStrategy(targetFqn);
+        if (dimension == MilestoningStrategy.BITEMPORAL && dates.size() == 1) {
+            // the one date of a class with two is what its owner lacks; an owner with both hands its processing date down
+            dimension = ownerFqn != null && temporalStrategy(ownerFqn) == MilestoningStrategy.BUSINESS
+                    ? MilestoningStrategy.PROCESSING : MilestoningStrategy.BUSINESS;
         }
+        return new TemporalSpec(normalizeContextDates(dates), sweep, dimension);
+    }
+
+    private static @com.legend.base.Nullable String classOf(TypedSpec n) {
+        return Type.asClassType(n.info().type()) instanceof Type.ClassType c ? c.fqn() : null;
+    }
+
+    /** The dates {@code node}, an object of an {@code ownerFqn}'s a fetch reads, states for itself, by its property: a
+     * date ({@code product(%2015-08-20){...}}), or every version ({@code productAllVersions{...}}). A qualifier's
+     * arguments ({@code nameWithTitle('Mr')}) are none. */
+    Map<String, TemporalSpec> statedBy(String ownerFqn, com.legend.compiler.spec.typed.TypedGraphTree node) {
+        return node.sweep() || !node.args().isEmpty() && node.args().size() <= 2
+                        && node.args().stream().allMatch(TemporalFrame::isDateTyped)
+                ? Map.of(node.property(), stated(node.sweep() ? List.of() : node.args(), node.sweep(), ownerFqn,
+                        ConstraintReads.targetOf(ownerFqn, node.property(), ctx)))
+                : Map.of();
     }
 
     private static boolean isDateTyped(com.legend.compiler.spec.typed.TypedSpec a) {
@@ -2207,60 +2190,9 @@ final class TemporalFrame {
     }
 
     /**
-     * DATED EMBEDDED property ({@code $p.classification(constantDate())}
-     * where classification is an embedded block of the set): the physical
-     * joinslots the block reads — its OWN milestoned tables — and the MID
-     * slots of nav steps chained beneath it (chain classification.system,
-     * no spec of its own) stamp by the head's spec and the head class's
-     * dimension, never the root context: one milestoning context per
-     * cursor, an explicit property-function date building a NEW context
-     * for its hop (engine MIL:846-868; golden
-     * testDateFunctionInMilestonedPropertyWithMilestonedEntity dates
-     * ProductClassificationSystemTable by constantDate()).
-     */
-    void datedEmbeddedMidSlots(ClassSource cs, Map<String, String> navHeadByAlias,
-            Map<String, String> slotPrefixes, Set<String> slotAliases,
-            Map<String, String> midPrefixToChain,
-            Map<String, MilestoningStrategy> midPrefixToDim) {
-        for (var be : cs.bindings().entrySet()) {
-            TypedSpec eb = Pipelines.unwrapToOne(be.getValue());
-            if (!(eb instanceof com.legend.compiler.spec.typed.TypedNewInstance ector)
-                    || spec(be.getKey()) == null) {
-                continue;
-            }
-            Set<String> reads = new java.util.LinkedHashSet<>();
-            CorrelatedSubselects.collectAliasReads(ector, cs.rowVar(), slotAliases, reads);
-            for (var navE : Pipelines.navSteps(cs.pipeline()).entrySet()) {
-                String chain = navHeadByAlias.getOrDefault(navE.getKey(), navE.getKey());
-                if (!chain.startsWith(be.getKey() + ".") || spec(chain) != null) {
-                    continue;
-                }
-                for (TypedSpec b : navE.getValue().predicate().body()) {
-                    for (String slot : slotAliases) {
-                        if (Pipelines.referencesAliasOn(b,
-                                navE.getValue().predicate().parameters().get(0),
-                                Set.of(slot))) {
-                            reads.add(slot);
-                        }
-                    }
-                }
-            }
-            MilestoningStrategy dim = temporalStrategy(ector.classFqn());
-            for (String slot : reads) {
-                String pfx = slotPrefixes.getOrDefault(slot, slot + "_");
-                midPrefixToChain.put(pfx, be.getKey());
-                if (dim != null) {
-                    midPrefixToDim.put(pfx, dim);
-                }
-            }
-        }
-    }
-
-    /**
      * A temporal TARGET's pipeline filtered by its milestoning columns —
-     * explicit spec (property-function dates) wins; else the ROOT context
-     * propagates when the immediate parent is temporal and the strategies
-     * match; else LOUD (the engine compiles this to an error too).
+     * explicit spec (property-function dates) wins; else the dates in force
+     * at its owner; else LOUD (the engine compiles this to an error too).
      */
     TypedSpec temporalTargetPipe(ClassSource parent, ClassSource target,
             String head, TypedSpec pipe) {
@@ -2273,11 +2205,7 @@ final class TemporalFrame {
             return pipe;   // propAllVersions(): the RAW extent, any dimension
         }
         if (strat == MilestoningStrategy.BITEMPORAL) {
-            TemporalSpec parentSpec = head.contains(".")
-                    ? specs.get(head.substring(0, head.lastIndexOf('.')))
-                    : null;
-            List<TypedSpec> dates = biTemporalDatesFor(spec, parent,
-                    parentSpec);
+            List<TypedSpec> dates = biTemporalDatesFor(head, parent);
             if (dates == null) {
                 throw new MappingResolutionException("navigation '" + head
                         + "' to bi-temporal class '" + target.classFqn()
@@ -2304,9 +2232,6 @@ final class TemporalFrame {
                     dates.get(1), MilestoningStrategy.BUSINESS, target.classFqn());
         }
         if (spec != null) {
-            if (spec.sweep() && spec.dates().isEmpty()) {
-                return pipe;   // propAllVersions(): the raw extent
-            }
             if (spec.sweep()) {
                 return rangeMilestonedPipe(pipe, spec.dates().get(0),
                         spec.dates().get(1), target.classFqn());
@@ -2322,36 +2247,21 @@ final class TemporalFrame {
             }
             return milestonedPipe(pipe, spec.dates().get(0), target.classFqn());
         }
-        // PROPAGATION: same-dimension context through temporal parents.
-        // The PARENT HOP's explicit spec beats the root's (audit 13 B2:
-        // $p.t(%d1).s must filter s by %d1, not the root date — engine
+        // HANDED DOWN: the target takes its own dimension of the dates in
+        // force at its owner, where the owner has dates to hand down (engine:
         // getMilestoningContextForQualifiedProperty builds a NEW context
         // at the dated hop that flows onward).
-        if (head.contains(".") && temporalStrategy(parent.classFqn()) != null) {
-            String parentChain = head.substring(0, head.lastIndexOf('.'));
-            TemporalSpec ps = specs.get(parentChain);
-            if (ps != null && !ps.sweep() && ps.dates().size() == 1
-                    && strat.equals(temporalStrategy(parent.classFqn()))) {
-                return milestonedPipe(pipe, ps.dates().get(0), target.classFqn());
-            }
+        TemporalContext own = temporalStrategy(parent.classFqn()) == null
+                ? TemporalContext.NONE : inForceAt(head).of(strat);
+        TypedSpec date = own.dateFor(strat);
+        if (date != null) {
+            return milestonedPipe(pipe, date, target.classFqn());
         }
-        // ROOT propagation through a TEMPORAL parent: the target takes its
-        // OWN dimension's date from the context (a bi-temporal root
-        // supplies both; cross-dimension takes nothing; a RANGE root
-        // range-filters same-dimension — every supporting alias, audit 13
-        // F3).
-        if (temporalStrategy(parent.classFqn()) != null) {
-            TypedSpec d = root.dateFor(strat);
-            if (d != null) {
-                return milestonedPipeByStrategy(pipe, d, strat,
-                        target.classFqn());
-            }
-            if (root.rangeAppliesTo(strat)) {
-                return rangeMilestonedPipe(pipe,
-                        java.util.Objects.requireNonNull(root.rangeStart(), "root.rangeStart()"),
-                        java.util.Objects.requireNonNull(root.rangeEnd(), "root.rangeEnd()"),
-                        target.classFqn());
-            }
+        if (own.rangeAppliesTo(strat)) {
+            return rangeMilestonedPipe(pipe,
+                    java.util.Objects.requireNonNull(own.rangeStart(), "own.rangeStart()"),
+                    java.util.Objects.requireNonNull(own.rangeEnd(), "own.rangeEnd()"),
+                    target.classFqn());
         }
         throw new MappingResolutionException("navigation '" + head
                 + "' to temporal class '" + target.classFqn() + "' requires a"
@@ -2374,58 +2284,15 @@ final class TemporalFrame {
      * through non-temporal intermediates).
      */
     TemporalContext contextAt(@com.legend.base.Nullable String chainPrefix,
-            String targetClassFqn, TemporalContext inherited) {
-        TemporalSpec spec = chainPrefix == null ? null
-                : specs.get(chainPrefix);
+            String targetClassFqn, @com.legend.base.Nullable TemporalContext inherited) {
         MilestoningStrategy targetStrat = temporalStrategy(targetClassFqn);
-        if (spec != null && !spec.dates().isEmpty()) {
-            if (spec.dates().size() == 2) {
-                // 2 dates = bi-temporal PAIR for a bi-temporal target,
-                // else the allVersionsInRange RANGE spelling
-                return !spec.sweep() && targetStrat == MilestoningStrategy.BITEMPORAL
-                        ? TemporalContext.bitemporal(spec.dates().get(0),
-                                spec.dates().get(1))
-                        : TemporalContext.range(targetStrat,
-                                spec.dates().get(0), spec.dates().get(1));
-            }
-            if (!spec.sweep()) {
-                return TemporalContext.single(targetStrat,
-                        spec.dates().get(0));
-            }
+        TemporalSpec stated = chainPrefix == null ? null : specs.get(chainPrefix);
+        if (stated != null) {
+            return stated.dates().isEmpty() ? TemporalContext.NONE
+                    : inForceAt(java.util.Objects.requireNonNull(chainPrefix)).of(targetStrat);
         }
-        if (spec == null && targetStrat != null) {
-            if (inherited != null && !inherited.isEmpty()) {
-                if (targetStrat == MilestoningStrategy.BITEMPORAL) {
-                    // bitemp targets inherit only a FULL pair
-                    if (inherited.processing() != null
-                            && inherited.business() != null) {
-                        return inherited;
-                    }
-                } else if (inherited.dateFor(targetStrat) != null) {
-                    return TemporalContext.single(targetStrat,
-                            java.util.Objects.requireNonNull(
-                                    inherited.dateFor(targetStrat)));
-                } else if (inherited.rangeAppliesTo(targetStrat)) {
-                    return inherited;
-                }
-            }
-            if (chainPrefix != null && !chainPrefix.contains(".")) {
-                if (targetStrat == MilestoningStrategy.BITEMPORAL
-                        && root.processing() != null
-                        && root.business() != null) {
-                    return root;
-                }
-                if (root.dateFor(targetStrat) != null) {
-                    return TemporalContext.single(targetStrat,
-                            java.util.Objects.requireNonNull(
-                                    root.dateFor(targetStrat)));
-                }
-                if (root.rangeAppliesTo(targetStrat)) {
-                    return root;
-                }
-            }
-        }
-        return TemporalContext.NONE;
+        TemporalContext own = inherited == null ? TemporalContext.NONE : inherited.of(targetStrat);
+        return own.isEmpty() && chainPrefix != null && !chainPrefix.contains(".") ? root.of(targetStrat) : own;
     }
 
     /**
@@ -2437,32 +2304,25 @@ final class TemporalFrame {
      * composite right (a sub-nav pipeline) already carries ITS hop's
      * filter, double-stamping voided explicitly-dated sub-hops; (c) a
      * 2-date single-dimension context RANGE-filters (root .all(d1,d2)).
+     *
+     * <p>The navigations among them are left, each at its own date
+     * already. An OUTER-READ context date cannot stamp a slot target
+     * in-pipe ({@link #stampByOwnBlocks} skips it): its window is deferred
+     * to the head's join-ON, which composes it over the slot's prefixed
+     * milestone columns (the physical-slot form of
+     * {@link #stampForClassOrDefer}).
      */
-    TypedSpec filterMilestonedJoinTargets(TypedSpec n,
-            TemporalContext c) {
-        return filterMilestonedJoinTargets(n, c, null);
-    }
-
-    /** {@code chainPrefix} form (the nav-composite materialization): an
-     * OUTER-READ context date cannot stamp a slot target in-pipe
-     * ({@link #stampByOwnBlocks} skips it) — REGISTER the deferred
-     * window under {@code <chainPrefix>.<alias>} so the head's join-ON
-     * composes it over the slot's prefixed milestone columns (the
-     * physical-slot form of {@link #stampForClassOrDefer}; the silent
-     * skip fanned classification versions — W40). */
-    TypedSpec filterMilestonedJoinTargets(TypedSpec n,
-            TemporalContext c, @com.legend.base.Nullable String chainPrefix) {
+    TypedSpec filterMilestonedJoinTargets(TypedSpec n, JoinDates dates) {
         if (n instanceof TypedJoin j) {
             TypedSpec right = j.right();
-            if (right instanceof TypedTableReference) {
-                right = stampByOwnBlocks(right, c, "nested join target");
-                if (chainPrefix != null && j.prefix().isPresent()) {
-                    deferOuterSlotWindows(j.right(), c, chainPrefix,
-                            j.prefix().orElseThrow());
+            if (right instanceof TypedTableReference && j.prefix().filter(dates.hops()::containsKey).isEmpty()) {
+                right = stampByOwnBlocks(right, dates.at(j.prefix()), "nested join target");
+                if (dates.chain() != null && j.prefix().isPresent()) {
+                    deferOuterSlotWindows(j.right(), dates.at(j.prefix()), dates.chain(), j.prefix().orElseThrow());
                 }
             }
             return new TypedJoin(
-                    filterMilestonedJoinTargets(j.left(), c, chainPrefix),
+                    filterMilestonedJoinTargets(j.left(), dates),
                     right, j.kind(), j.condition(), j.prefix(),
                     j.frameName(), j.info(),
                 j.userCondition() /* rebuild */);
@@ -2474,17 +2334,16 @@ final class TemporalFrame {
         // per-table-alias condition inside the view frame
         if (n instanceof com.legend.compiler.spec.typed.TypedJoinSlot js
                 && js.target() instanceof TypedTableReference) {
-            TypedSpec st = stampByOwnBlocks(js.target(), c,
+            TypedSpec st = stampByOwnBlocks(js.target(), dates.tables(),
                     "slot join target");
-            if (chainPrefix != null) {
-                deferOuterSlotWindows(js.target(), c, chainPrefix,
+            if (dates.chain() != null) {
+                deferOuterSlotWindows(js.target(), dates.tables(), dates.chain(),
                         js.alias() + "_");
             }
-            return st == js.target() ? js
+            TypedSpec source = filterMilestonedJoinTargets(js.source(), dates);
+            return st == js.target() && source == js.source() ? js
                     : new com.legend.compiler.spec.typed.TypedJoinSlot(
-                            filterMilestonedJoinTargets(js.source(), c,
-                                    chainPrefix),
-                            js.alias(), st, js.condition(), js.frameName(),
+                            source, js.alias(), st, js.condition(), js.frameName(),
                             js.info());
         }
         // generic descent: slots nest under filters/maps in the pipe
@@ -2492,7 +2351,7 @@ final class TemporalFrame {
         java.util.List<TypedSpec> mapped = new ArrayList<>(kids.size());
         boolean changed = false;
         for (TypedSpec k : kids) {
-            TypedSpec m = filterMilestonedJoinTargets(k, c, chainPrefix);
+            TypedSpec m = filterMilestonedJoinTargets(k, dates);
             changed |= m != k;
             mapped.add(m);
         }
@@ -2533,44 +2392,6 @@ final class TemporalFrame {
         }
         for (TypedSpec c : pipeline.children()) {
             if (hasSnapshotScan(c)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** The ALIASES of Join-PM slots whose target table is milestoned —
-     * the demand-aware form of {@link #hasMilestonedSlotTarget}: a
-     * context-less sub-materialization is unsafe only when a DEMANDED
-     * read actually crosses one of these. */
-    java.util.Set<String> milestonedSlotAliases(TypedSpec pipeline) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        collectMilestonedSlotAliases(pipeline, out);
-        return out;
-    }
-
-    private void collectMilestonedSlotAliases(TypedSpec pipeline,
-            java.util.Set<String> out) {
-        if (pipeline instanceof TypedJoinSlot js
-                && js.target() instanceof TypedTableReference tr
-                && ctx.findTableMilestoning(tr.store(), tr.table()).isPresent()) {
-            out.add(js.alias());
-        }
-        for (TypedSpec c : pipeline.children()) {
-            collectMilestonedSlotAliases(c, out);
-        }
-    }
-
-    /** Any join-slot target table in the pipeline carrying a milestoning block. */
-    boolean hasMilestonedSlotTarget(TypedSpec pipeline) {
-        if (pipeline instanceof TypedJoinSlot js
-                && js.target() instanceof
-                        TypedTableReference tr
-                && ctx.findTableMilestoning(tr.store(), tr.table()).isPresent()) {
-            return true;
-        }
-        for (TypedSpec c : pipeline.children()) {
-            if (hasMilestonedSlotTarget(c)) {
                 return true;
             }
         }

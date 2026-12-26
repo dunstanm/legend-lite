@@ -70,6 +70,10 @@ test_suite(
         # (docs/designs/2026-12-23-access-points-as-views.md)
         "//core:deployed_access_points_postgres_test",
         "//core:deployed_access_points_test",
+        # the runners' shared cases, by Java's runner, on the embedded Postgres 16 and on a DuckDB file
+        # (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        "//core:deployment_cases_postgres_test",
+        "//core:deployment_cases_test",
         # no driver waits forever on a server that never answers (docs/designs/2026-12-20-commons-pool.md, 2026-12-23)
         "//core:driver_timeouts_test",
         # the edge's tests that run a test body, and compatibility/test-runner's (step 9's audit, finding 2, 2026-11-30:
@@ -466,6 +470,10 @@ test_suite(
         # the compiler as a native shared library (//native:compiler, built here as the warehouse's image is), through
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
+        # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
+        # DuckDB file (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        "//python:deployment_postgres_test",
+        "//python:deployment_test",
         # the edge's Python tests, the one target that takes //python:edge (legend-engine's routes on); found in no lane by
         # CI's lane guard on PR #118 (PR #118 fix round, 2026-11-18)
         "//python:edge_test",
@@ -775,6 +783,10 @@ test_suite(
         # docs/designs/2026-12-18-deephaven-landing-phase-3.md): the tab's planner, sender and live reader, a result
         # followed live
         "//datacube:deephaven_test",
+        # a server's materialized views, made by lite's loader from the deployment's plan: read by another session,
+        # ticking, made again by a restart, one that fails refusing only the queries that read it
+        # (docs/designs/2026-12-24-materialized-views-and-availability.md)
+        "//datacube:deephaven_views_test",
     ],
 )
 
@@ -865,8 +877,10 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
         "//core:history_loads_bigquery_test",
+        "//core:history_loads_databricks_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_bigquery_test",
+        "//core:history_milestoned_loads_databricks_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -933,6 +947,8 @@ test_suite(
         # in the test's outputs
         "//datacube:tour_test",
         "//datacube:ts_examples_measure",
+        # a deployment's commands sent to a Snowflake account from a page: its credentials and its cost
+        "//engine-client:snowflake_live_test",
         # the PCT suites and channel B on the cloud databases (2026-10-11, docs/CLOUD_BACKENDS_PCT_2026_10_11.md): an
         # account's credentials (its §4, never in the repository; CI's nightly and a PR's run-cloud label read them
         # since 2026-12-08 and 2026-12-09) and its cost
@@ -1093,13 +1109,27 @@ test_suite(
     ],
 )
 
-# Databricks: PCT channels A and B, its jobs above
+# Databricks's history loads, their cases at once. In the nightly's jobs alone, not in a pull request's cloud round: every
+# load waits for the one warehouse, which puts this job and those beside it past the round's eight minutes. For a change
+# aimed at them, by hand: tools/cloud-lane-credentials.sh databricks, export the variable it prints, then
+# bazel test --jobs=30 --local_test_jobs=30 --local_resources=cpu=30 //gates:cloud_databricks_history
+test_suite(
+    name = "cloud_databricks_history",
+    tags = ["manual"],
+    tests = [
+        "//core:history_loads_databricks_test",
+        "//core:history_milestoned_loads_databricks_test",
+    ],
+)
+
+# Databricks: PCT channels A and B, and its history loads, its jobs above
 test_suite(
     name = "cloud_databricks",
     tags = ["manual"],
     tests = [
         ":cloud_databricks_essential",
         ":cloud_databricks_grammar_unclassified",
+        ":cloud_databricks_history",
         ":cloud_databricks_relation",
         ":cloud_databricks_standard",
     ],
@@ -1272,7 +1302,8 @@ test_suite(
     ],
 )
 
-# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
+# Snowflake's history loads, its data products' access points deployed as views there, and the same commands sent from a
+# page, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
@@ -1280,6 +1311,7 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
+        "//engine-client:snowflake_live_test",
     ],
 )
 

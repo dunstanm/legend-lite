@@ -353,6 +353,7 @@ legend_java_library(
         "src/main/java/com/legend/server/LiteV1Api.java",
         # lite's own grammar and typing routes (the HOST stream, 2026-11-17)
         "src/main/java/com/legend/server/LiteV1Planning.java",
+        "src/main/java/com/legend/server/CommandRequest.java",
         "src/main/java/com/legend/server/TsTree.java",
     ],
     # door (C5-J item 1, 2026-11-15): its parses through the parse doors, which ask the run's wall
@@ -777,6 +778,10 @@ legend_java_library(
             # cases, and one of them the embedded Postgres
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
+            "src/test/java/com/legend/exec/HistoryViews.java",
+            # the runners' shared cases are the deployment_cases targets' alone: their file in its runfiles, and one of them
+            # the embedded Postgres
+            "src/test/java/com/legend/exec/DeploymentCases*.java",
             # access points deployed as views are the deployed_access_points targets' alone: one of them reads the
             # embedded Postgres, one a Snowflake account
             "src/test/java/com/legend/exec/DeployedAccessPoints*.java",
@@ -1620,14 +1625,22 @@ junit_test(
     ],
 )
 
+# the capped heap, both doors (the serving path's step 5, 2026-12-14): lite's answers (ArrowScorecardHeapTest, the
+# product's) and legend-engine's JSON answer (EngineJsonHeapTest, the edge's, core/edge_tests.bzl), so the target runs
+# the edge's tests library and is tagged edge_test (//core:product_test_targets_closure: a product test target reaches
+# no edge); one target, so the PR's shard maps keep it where they have it
 junit_test(
     name = "arrow_scorecard_heap_test",
     memory_mb = 256,
     size = "large",
-    select = ["--select-class=com.legend.server.ArrowScorecardHeapTest"],
+    select = [
+        "--select-class=com.legend.server.ArrowScorecardHeapTest",
+        "--select-class=com.legend.server.EngineJsonHeapTest",
+    ],
+    tags = ["edge_test"],
     visibility = ["//gates:__pkg__"],
     runtime_deps = [
-        ":core_tests_lib",
+        ":core_edge_tests_lib",
         ":drivers",
     ],
 )
@@ -1960,15 +1973,76 @@ _HISTORY_LOADS_DATA = glob(["src/test/resources/lakehouse/parquet/*.parquet"]) +
     if number < 3 or side == "expected"
 ]
 
+# THE RUNNERS' SHARED CASES, by Java's runner (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 2): the
+# file the page's runner and Python's are held to by readers of their own, on DuckDB and on Postgres.
+junit_test(
+    name = "deployment_cases_postgres_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesPostgresTest.java",
+    ],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        "-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        # the account a connection that names no user signs in as: the server's own
+        "-Duser.name=postgres",
+    ],
+    select = ["--select-class=com.legend.exec.DeploymentCasesPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    visibility = ["//gates:__pkg__"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+junit_test(
+    name = "deployment_cases_test",
+    memory_mb = 512,
+    size = "small",
+    srcs = [
+        "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java",
+    ],
+    data = ["//engine-client:test/fixtures/deployment-cases.json"],
+    jvm_flags = ["-Dlite.deployment.cases=$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)"],
+    select = ["--select-class=com.legend.exec.DeploymentCasesDuckDbTest"],
+    runtime_deps = [":drivers"],
+    visibility = ["//gates:__pkg__"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 junit_test(
     name = "history_loads_test",
     memory_mb = 768,
+    # two halves, each a program of its own: whole, its cases come near a medium test's 300 s
+    shard_count = 2,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
+        "src/test/java/com/legend/exec/HistoryViews.java",
     ],
     data = _HISTORY_LOADS_DATA,
     jvm_flags = [
@@ -1998,6 +2072,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
+        "src/test/java/com/legend/exec/HistoryViews.java",
     ],
     data = _HISTORY_LOADS_DATA + [
         "@embedded_postgres//:pg/PG_ROOT",
@@ -2038,6 +2113,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoads%sTest.java" % database,
         "src/test/java/com/legend/exec/HistorySnapshots.java",
+        "src/test/java/com/legend/exec/HistoryViews.java",
     ],
     data = _HISTORY_LOADS_DATA,
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"] + env,
@@ -2049,7 +2125,7 @@ junit_test(
         "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
-    ],
+    ] + (["--add-opens=java.base/java.nio=ALL-UNNAMED"] if database == "Databricks" else []),
     select = [
         "--select-class=com.legend.exec.HistoryLoads%sTest" % database,
         its,
@@ -2077,6 +2153,7 @@ junit_test(
     # Its cases have a shard each: two in a shard made the job's longest (346 s)
     ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 42),
     ("Snowflake", [], 30, 40),
+    ("Databricks", [], 30, 40),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),

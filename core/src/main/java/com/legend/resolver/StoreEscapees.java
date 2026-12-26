@@ -59,6 +59,13 @@ final class StoreEscapees {
                     + " uninlined — an access point read here, in the code of a mapping or a class, is not supported"
                     + " by the resolver yet [at " + path + "]");
         }
+        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference table && table.incoming() != null) {
+            // which batches a materialized view has not read yet is a refresh's to say, of its view's own function,
+            // before this: one still here is a query's own, or one the code of a mapping or a class brought in
+            throw new com.legend.error.MappingResolutionException("the query reads the rows of the batches of the table "
+                    + table.table() + " of " + table.store() + " that a materialized view has not read yet (|incoming):"
+                    + " only a view's function reads them, as a refresh lands the view");
+        }
         if (n instanceof TypedGetAll ga) {
             throw new com.legend.error.NotImplementedException(
                     "store resolution left getAll(" + ga.classFqn()

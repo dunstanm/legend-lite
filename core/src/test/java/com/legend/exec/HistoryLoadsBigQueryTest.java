@@ -163,9 +163,9 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     }
 
     @Override
-    String member(String column, String name) {
-        return "COALESCE(JSON_VALUE(" + column + ", '$." + name + "'), TO_JSON_STRING(JSON_QUERY(" + column + ", '$." + name
-                + "')))";
+    String member(String column, String... names) {
+        String path = "'$." + String.join(".", names) + "'";
+        return "COALESCE(JSON_VALUE(" + column + ", " + path + "), TO_JSON_STRING(JSON_QUERY(" + column + ", " + path + ")))";
     }
 
     /** {@inheritDoc} A time ends in no zeros. */
@@ -188,6 +188,23 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     List<String> last(Project p, String... ingests) {
         return p.rows(Arrays.stream(ingests).map(i -> "SELECT '" + i + "', batch_id FROM batch_lock_" + i.replace("::", "__"))
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
+    }
+
+    /** {@inheritDoc} Not yet: a batch is one text here, and a view's has not been written. */
+    @Override
+    boolean landsViews() {
+        return false;
+    }
+
+        @Override
+    boolean holdsRowsToAKey() {
+        return false;
+    }
+
+/** {@inheritDoc} Not here: a table's key is not read from what a load asks of its table. */
+    @Override
+    boolean holdsATableToItsKey() {
+        return false;
     }
 
     /** {@inheritDoc} Fewer: each takes many seconds here, and the longest case is to end within CI's time for a job. */

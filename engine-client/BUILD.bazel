@@ -34,6 +34,7 @@ exports_files(["pnpm-lock.yaml", "package.json"])
 # - edge: legend-engine's API in TypeScript (H11, 2026-11-17) -- its wire shapes, its refusal, its Grammar and Engine,
 #   their HTTP clients and their tab bindings -- over the layers above; no product layer and no app reaches it.
 _RECORDS = [
+    "src/answer-end.ts",
     # the raises the plans declare (phase D's option (D), 2026-11-15): a plan reader of either side declares them, the
     # run side words a failure from them -- no send, no plan
     "src/declared-raises.ts",
@@ -376,6 +377,13 @@ exports_files(
     visibility = ["//core:__pkg__", "//python:__pkg__"],
 )
 
+# the runners' shared cases (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): loads, refreshes and deploys, each
+# with what it answers and what the database then holds -- Java's runner (//core:deployment_cases_test) and the others'
+exports_files(
+    ["test/fixtures/deployment-cases.json"],
+    visibility = ["//core:__pkg__", "//python:__pkg__"],
+)
+
 # The host's plan runner as a source the census reads (P7 of docs/DATA_IN_THE_PLAN_2026_11_09.md, 2026-11-09: its plan
 # version equals the Java planner's, PlanVersionsAgreeTest)
 filegroup(
@@ -486,6 +494,56 @@ node_test(
         "test/node-database.ts",
     ],
     entry_point = "test/model-data.test.ts",
+    wasm = True,
+)
+
+# a load, a refresh and a deploy on the page's own DuckDB (doors/deployment.ts), held to the runners' shared cases
+node_test(
+    name = "deployment_cases_test",
+    size = "medium",
+    data = [
+        "test/fixtures/deployment-cases.json",
+        "test/unplanned.ts",
+        ":engine_client",
+        ":node_modules/@duckdb/duckdb-wasm",
+        "test/planner.ts",
+        "test/node-database.ts",
+    ],
+    entry_point = "test/deployment-cases.test.ts",
+    env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
+    wasm = True,
+)
+
+# a load, a refresh and a deploy on Snowflake from a page (doors/snowflake.ts), each plan sent whole to a stand-in for its
+# SQL API
+node_test(
+    name = "snowflake_commands_test",
+    size = "medium",
+    data = [
+        "test/fixtures/deployment-cases.json",
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/snowflake-commands.test.ts",
+    env = {"DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)"},
+    wasm = True,
+)
+
+# the same sent to a Snowflake account, in schemas of the test's own, dropped after it. Manual, in //gates:heavy: a run
+# needs the account and costs money. No tag about the network or the sandbox, which has the network: rules_js copies the
+# test's files under the target's own tags, and the same files copied under others are a conflict
+node_test(
+    name = "snowflake_live_test",
+    size = "large",
+    data = [
+        "test/unplanned.ts",
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/snowflake-live.test.ts",
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    tags = ["manual"],
+    visibility = ["//gates:__pkg__"],
     wasm = True,
 )
 
@@ -776,6 +834,17 @@ node_test(
     engine = True,
 )
 
+# an answer cut short, as each client says it: lite's failed ending read, legend-engine's cut said in words
+node_test(
+    name = "cut_answer_test",
+    size = "small",
+    data = [
+        ":edge",
+        ":engine_client",
+    ],
+    entry_point = "test/cut-answer.test.ts",
+)
+
 # LITE API V1'S CONFORMANCE SUITE, THE SERVER BINDING (docs/records/lite-api-v1-2026-11-17.md §5, the user's go of
 # 2026-11-17): each case of the one cases file asked of legend-lite's server (//core:server, started for the file by
 # query-store's booter) over /api/lite/v1/<op>, its answer held to the case's
@@ -869,6 +938,7 @@ test_suite(
     name = "tests",
     tests = [
         ":arrow_ipc_test",
+        ":cut_answer_test",
         # lite's own reader of a Deephaven answer (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
         # the engine and the live reader, no server (2026-12-18, phase 3 of the same plan, unit 1)
         ":deephaven_engine_test",
@@ -877,6 +947,7 @@ test_suite(
         ":deephaven_ipc_test",
         ":deephaven_rows_test",
         ":deephaven_session_test",
+        ":deployment_cases_test",
         ":duckdb_live_test",
         # the engine module, opt-in (K2), and lite API v1's server binding: found in no lane by CI's lane guard on PR #118
         # (PR #118 fix round, 2026-11-18)
@@ -889,6 +960,7 @@ test_suite(
         ":planned_sql_test",
         ":run_frame_test",
         ":snap_test",
+        ":snowflake_commands_test",
         # two generated sources since 2026-11-15 (lite-raise.ts, #104's raise envelope): one diff test each, their suite
         ":update_generated_tests",
         ":warehouse_corpus_test",

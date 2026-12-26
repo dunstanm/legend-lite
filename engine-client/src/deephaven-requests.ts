@@ -74,6 +74,15 @@ export function statementRequest(request: unknown, what: string): StatementReque
   return r as StatementRequest;
 }
 
+/** The server's tables that the statements of `plan` read, its steps' and its answer's, each by its name there: none of
+ *  a request that is not the planner's (`statementRequest` refuses it). */
+export function tablesRead(plan: { readonly request?: unknown; readonly steps?: readonly unknown[] }): string[] {
+  return [...(plan.steps ?? []), plan.request].flatMap((request) => {
+    const exported = (request as Partial<StatementRequest> | null | undefined)?.exports;
+    return Array.isArray(exported) ? (exported as readonly RequestExport[]).flatMap((e) => e.declared?.table ?? []) : [];
+  });
+}
+
 /** `bytes` (base64) with each `at` place holding its id: a little-endian 32-bit number, as the planner placed it. */
 export function filled(base64: string, places: readonly { readonly at: number; readonly id: number }[]): Uint8Array {
   const bytes = fromBase64(base64);
