@@ -1925,7 +1925,7 @@ public class SQLite extends AnsiSqlRenderer {
 
             // ---- temporal
             case TODAY -> writer.append("date('now')");
-            case NOW -> writer.append("strftime('%Y-%m-%d %H:%M:%f', 'now')");
+            case NOW, CLOCK -> writer.append("strftime('%Y-%m-%d %H:%M:%f', 'now')");
             case DATE_TRUNC_DAY -> writer.append("date(").expr(a.get(0), 0).append(")");
             case PARSE_DATE -> writer.piece(parsedDate(a.get(0)));
             case EXTRACT -> writer.piece(extract(a));

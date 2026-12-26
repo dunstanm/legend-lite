@@ -392,7 +392,11 @@ class OwnCorpusConformanceTest {
                 // Postgres through lite's server): the model of
                 // KerberosDataCubePostgresTest, an ingest kept on Postgres and
                 // a data product over it (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 19),
+                // 19 -> 20 (2026-12-26, step 1 of
+                // docs/designs/2026-12-26-bitemporal-milestoning.md, signed by
+                // the user that day): DatedClassTest's model, classes over
+                // the datasets of two ingests (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 20),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

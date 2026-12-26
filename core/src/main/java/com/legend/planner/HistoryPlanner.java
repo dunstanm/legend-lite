@@ -440,7 +440,7 @@ public final class HistoryPlanner {
                 if (e instanceof SqlExpr.Call call) {
                     SqlFn fn = call.fn();
                     String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
-                            : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
+                            : fn == SqlFn.NOW || fn == SqlFn.CLOCK ? "reads the clock (its statement asks the database for the time)"
                             : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
                             : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
                             : null;
@@ -1680,8 +1680,8 @@ public final class HistoryPlanner {
             Counts counts = ofTheFile(l, counts(l));
             List<SqlSelect.Projection> row = List.of(
                     value("table_name", SqlType.Scalar.VARCHAR, text(l.name())),
-                    value("batch_start_ts_utc", SqlType.Scalar.TIMESTAMP, now()),
-                    value("batch_end_ts_utc", SqlType.Scalar.TIMESTAMP, now()),
+                    value("batch_start_ts_utc", SqlType.Scalar.TIMESTAMP, time()),
+                    value("batch_end_ts_utc", SqlType.Scalar.TIMESTAMP, time()),
                     value("batch_status", SqlType.Scalar.VARCHAR, text("DONE")),
                     value("table_batch_id", SqlType.Scalar.BIGINT, number()),
                     value("ingest_request_id", SqlType.Scalar.VARCHAR, request),
@@ -1692,7 +1692,7 @@ public final class HistoryPlanner {
                             text("rowsUpdated"), counts.updated(), text("rowsDeleted"), none(), text("rowsTerminated"),
                             counts.terminated()))));
             write(new SqlDml.InsertSelect(metadata.schema(), METADATA, metadata.quoting(), row.stream().map(
-                    SqlSelect.Projection::outputName).toList(), Set.of(), select(beside(counts.from()), null, row)));
+                    SqlSelect.Projection::outputName).toList(), Set.of(), select(timed(beside(counts.from())), null, row)));
         }
 
         static SqlExpr none() {
@@ -1889,8 +1889,14 @@ public final class HistoryPlanner {
             return new SqlExpr.StringLit(text);
         }
 
-        private static SqlExpr now() {
-            return SqlExpr.Call.of(SqlFn.NOW);
+        /** {@code rows}, each where {@link #time} can be read beside it. */
+        SqlSource timed(SqlSource rows) {
+            return rows;
+        }
+
+        /** When this batch is recorded: after every earlier batch of its ingest was, since each waits for the one before. */
+        SqlExpr time() {
+            return SqlExpr.Call.of(SqlFn.CLOCK);
         }
 
         static SqlExpr not(SqlExpr e) {
@@ -2174,6 +2180,18 @@ public final class HistoryPlanner {
         @Override
         SqlSource beside(SqlSource rows) {
             return cross(rows, batch());
+        }
+
+        /** {@inheritDoc} A clock read twice in one statement answers two times: it is read once. */
+        @Override
+        SqlSource timed(SqlSource rows) {
+            return cross(rows, new SqlSource.Subselect(select(new SqlSource.Dual(), null, List.of(value("at",
+                    SqlType.Scalar.TIMESTAMP, super.time()))), "w", null));
+        }
+
+        @Override
+        SqlExpr time() {
+            return inner("w", "at");
         }
 
         @Override

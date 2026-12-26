@@ -259,6 +259,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
     /** {@inheritDoc} Its connection's dataset. */
     @Override
+    public boolean readsAtADate() {
+        return false;
+    }
+
+    @Override
     public @Nullable String defaultSchema() {
         return null;
     }

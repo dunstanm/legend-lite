@@ -113,7 +113,7 @@ class MappingNormalizerTest {
         // Body shape sanity: each must end in ^Target(...). If the body were
         // empty or missing the terminal map(...|^Target), this asserts that.
         for (FunctionDefinition fn : lifted) {
-            AppliedFunction map = (AppliedFunction) sole(fn.body());
+            AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
             assertEquals("map", fn(map),
                     "every synth body terminates in map(...)");
             LambdaFunction lambda = (LambdaFunction) map.parameters().get(1);
@@ -394,7 +394,7 @@ class MappingNormalizerTest {
         assertEquals(Multiplicity.Concrete.ZERO_MANY, fn.returnMultiplicity());
 
         // Body: map(getAll(model::RawPerson), src | ^model::Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         assertEquals(2, mapCall.parameters().size());
 
@@ -471,7 +471,7 @@ class MappingNormalizerTest {
         assertEquals(Multiplicity.Concrete.ZERO_MANY, fn.returnMultiplicity());
 
         // Body: map(tableReference("db::DB", "T_PERSON"), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
 
         AppliedFunction tableRef = (AppliedFunction) mapCall.parameters().get(0);
@@ -558,7 +558,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalized);
 
         // Body: map(filter(getAll(RawPerson), src | <filter>), src | ^ActivePerson(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
 
         AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
@@ -605,7 +605,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalized);
 
         // Body: map(filter(tableReference(...), row | $row.IS_ACTIVE == 1), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
 
         AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
@@ -712,7 +712,7 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::StaffWithDept"))
                 .findFirst().orElseThrow();
 
-        AppliedFunction mapCall = (AppliedFunction) sole(swdFn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(swdFn));
         LambdaFunction outerLambda = (LambdaFunction) mapCall.parameters().get(1);
         AppliedFunction newCall = (AppliedFunction) sole(outerLambda.body());
         NewInstance ni = (NewInstance) newCall.parameters().get(1);
@@ -794,7 +794,7 @@ class MappingNormalizerTest {
                 "Both A and B get their own synth fn; mutual reference does not recurse");
 
         for (FunctionDefinition fn : lifted) {
-            AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+            AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
             LambdaFunction lam = (LambdaFunction) mapCall.parameters().get(1);
             NewInstance ni = (NewInstance)
                     ((AppliedFunction) sole(lam.body())).parameters().get(1);
@@ -829,7 +829,7 @@ class MappingNormalizerTest {
                 firstMapping(parsed).classMappings().get(0);
         var pb = pcm.propertyBindings().get(0);
 
-        AppliedFunction map = (AppliedFunction) sole(fn.body());
+        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction lambda = (LambdaFunction) map.parameters().get(1);
         AppliedFunction newCall = (AppliedFunction) sole(lambda.body());
         NewInstance ni = (NewInstance) newCall.parameters().get(1);
@@ -866,7 +866,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalized);
 
         // Body shape: map(join(tableRef, ColSpec, cond), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
 
         AppliedFunction join = (AppliedFunction) mapCall.parameters().get(0);
@@ -944,7 +944,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalized);
 
         // Body: map(join(join(tableRef, ColSpec1, cond1), ColSpec2, cond2), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction outerJoin = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, outerJoin.function(),
                 "outer join is hop 2");
@@ -1020,7 +1020,7 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
 
@@ -1088,7 +1088,7 @@ class MappingNormalizerTest {
                 .findFirst().orElseThrow();
 
         // Top-level is map(legacyNavigate(...), row | ^Person(...)).
-        AppliedFunction mapCall = (AppliedFunction) sole(personFn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(personFn));
         assertEquals("map", fn(mapCall));
 
         // map's source is the legacyNavigate pipeline step.
@@ -1181,7 +1181,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // No associates -- Embedded reads from outer scope.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction underneath = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("tableReference", fn(underneath),
                 "Embedded PMs do NOT emit associates; main table is the direct upstream");
@@ -1264,7 +1264,7 @@ class MappingNormalizerTest {
         FunctionDefinition personFn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(personFn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(personFn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance personNi = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -1330,7 +1330,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline: map(filter(join(tableRef, ColSpec, cond), <lambda>), ^Person)
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("filter", fn(filterCall));
 
@@ -1381,7 +1381,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("distinct", fn(distinctCall),
                 "distinct() sits between source pipeline and the terminal map()");
@@ -1419,7 +1419,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("distinct", fn(distinctCall));
         assertEquals(2, distinctCall.parameters().size(),
@@ -1447,7 +1447,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("distinct", fn(distinctCall));
         AppliedFunction select = (AppliedFunction) distinctCall.parameters().get(0);
@@ -1487,7 +1487,7 @@ class MappingNormalizerTest {
                 com.legend.testing.Own.model(shared.replace("JOINTYPE ", ""))));
         FunctionDefinition inner = soleSynth(normalizeViaPipeline(
                 com.legend.testing.Own.model(shared.replace("JOINTYPE", "(INNER)"))));
-        assertEquals(plain.body(), inner.body(),
+        assertEquals(PureWriter.body(plain), PureWriter.body(inner),
                 "an (INNER) hop is isolated in the property's own subquery: no parent-row filter");
     }
 
@@ -1516,7 +1516,7 @@ class MappingNormalizerTest {
         assertTrue(poisonsOf(normalized).isEmpty(), () -> "no poison: " + poisonsOf(normalized));
         FunctionDefinition fn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::P")).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function(),
                 "the class-typed (INNER) hop is the ordinary by-demand navigate");
@@ -1551,7 +1551,7 @@ class MappingNormalizerTest {
                 .filter(e -> e instanceof FunctionDefinition f
                         && f.qualifiedName().equals("my::M$class$model::P"))
                 .map(FunctionDefinition.class::cast).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -1638,7 +1638,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -1702,7 +1702,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -1729,7 +1729,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -1943,7 +1943,7 @@ class MappingNormalizerTest {
         FunctionDefinition fnWith = soleSynth(normalizeViaPipeline(
                 com.legend.testing.Own.model(shared + mappingWithOuterAnnotation)));
 
-        assertEquals(fnWithout.body(), fnWith.body(),
+        assertEquals(PureWriter.body(fnWithout), PureWriter.body(fnWith),
                 "(OUTER) annotation must not affect the synth function's AST -- "
                         + "join type is a Phase H concern, defaults to LEFT OUTER");
 
@@ -1998,7 +1998,7 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
         NewInstance ni = (NewInstance) newCall.parameters().get(1);
@@ -2044,7 +2044,7 @@ class MappingNormalizerTest {
 
         // Outer-most call is map; underneath are three joins nested in
         // emission order (hop1 innermost, hop3 outermost).
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction hop3Join = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, hop3Join.function());
         AppliedFunction hop2Join = (AppliedFunction) hop3Join.parameters().get(0);
@@ -2114,7 +2114,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
         NewInstance ni = (NewInstance) newCall.parameters().get(1);
@@ -2180,7 +2180,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Outer is map; under it: filter -> join -> tableReference.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction filter = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("filter", fn(filter),
                 "filter is outermost upstream op (wraps the joins)");
@@ -2215,7 +2215,7 @@ class MappingNormalizerTest {
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         // Exactly ONE join: the shared Person_Firm chain.
         AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
@@ -2272,7 +2272,7 @@ class MappingNormalizerTest {
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
         NewInstance ni = (NewInstance) newCall.parameters().get(1);
@@ -2330,7 +2330,8 @@ class MappingNormalizerTest {
         // produce structurally-equal lifted functions.
         NormalizedModel once = normalizeViaPipeline(parsed);
         NormalizedModel twice = normalizeViaPipeline(parsed);
-        assertEquals(liftedFunctions(once), liftedFunctions(twice),
+        assertEquals(liftedFunctions(once).stream().map(PureWriter::written).toList(),
+                liftedFunctions(twice).stream().map(PureWriter::written).toList(),
                 "Two passes over a Relational mapping with filter + multi-hop "
                         + "joins must yield structurally-equal synth functions");
     }
@@ -2356,7 +2357,8 @@ class MappingNormalizerTest {
         // accepted input — so this replaces the old re-normalize idempotence.)
         NormalizedModel once = normalizeViaPipeline(parsed);
         NormalizedModel twice = normalizeViaPipeline(parsed);
-        assertEquals(liftedFunctions(once), liftedFunctions(twice));
+        assertEquals(liftedFunctions(once).stream().map(PureWriter::written).toList(),
+                liftedFunctions(twice).stream().map(PureWriter::written).toList());
     }
 
     // ====================================================================
@@ -2467,7 +2469,7 @@ class MappingNormalizerTest {
         for (String src : models) {
             NormalizedModel normalized = normalizeViaPipeline(com.legend.testing.Own.model(src));
             for (FunctionDefinition fn : liftedFunctions(normalized)) {
-                for (ValueSpecification stmt : fn.body()) {
+                for (ValueSpecification stmt : PureWriter.body(fn)) {
                     collectEmittedFunctionNames(stmt, emitted);
                 }
             }
@@ -2730,7 +2732,7 @@ class MappingNormalizerTest {
 
     private static List<AppliedFunction> spine(FunctionDefinition fn) {
         List<AppliedFunction> out = new java.util.ArrayList<>();
-        ValueSpecification cur = sole(fn.body());
+        ValueSpecification cur = sole(PureWriter.body(fn));
         while (cur instanceof AppliedFunction af) {
             out.add(af);
             if (af.parameters().isEmpty()) {
@@ -2824,7 +2826,7 @@ class MappingNormalizerTest {
      * (New class-typed Join PM shape — doc §5.4.3.)
      */
     private static AppliedFunction navStep(FunctionDefinition fn) {
-        AppliedFunction map = (AppliedFunction) sole(fn.body());
+        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(map), "synth body terminates in map(...)");
         AppliedFunction nav = (AppliedFunction) map.parameters().get(0);
         assertEquals(Pure.Lite.LEGACY_NAVIGATE, nav.function(),
@@ -2844,7 +2846,7 @@ class MappingNormalizerTest {
 
     /** The terminal {@code ^Cls(...)} NewInstance of a synth fn's map lambda. */
     private static NewInstance ctorOf(FunctionDefinition fn) {
-        AppliedFunction map = (AppliedFunction) sole(fn.body());
+        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction lam = (LambdaFunction) map.parameters().get(1);
         return (NewInstance) ((AppliedFunction) sole(lam.body())).parameters().get(1);
     }
@@ -3526,7 +3528,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline: map(join(join(tableRef, ~Person_Firm), ~Person_Addr), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction outerJoin = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, outerJoin.function(),
                 "Outer join wraps the second chain (Person_Addr)");
@@ -3600,7 +3602,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Exactly one join in the prelude.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
         assertEquals("tableReference",
@@ -3649,7 +3651,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline shape: map(filter(join(tableRef, ~Person_Firm), <cond>), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("filter", fn(filterCall));
         AppliedFunction joinCall = (AppliedFunction) filterCall.parameters().get(0);
@@ -3699,7 +3701,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Exactly ONE join: shape map(join(tableRef, ~Person_Firm), ...).
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
         AppliedFunction underJoin = (AppliedFunction) joinCall.parameters().get(0);
@@ -3733,7 +3735,7 @@ class MappingNormalizerTest {
 
         // Pipeline shape: map(join(tableRef, ~Person_Firm), ...) — the
         // chain from the LocalProperty body has been hoisted.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
                 "Chain inside a LocalProperty body is hoisted into the prelude");
@@ -3785,7 +3787,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline shape: map(join(join(tableRef, ~Person_Firm), ~Person_Firm__Firm_Org), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction hop2Join = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.JOIN_SLOT, hop2Join.function());
         assertEquals("Person_Firm__Firm_Org",
@@ -3847,7 +3849,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline: map(groupBy(join(tableRef, ~Person_Firm), ~[keys], ~[aggs]), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function());
         AppliedFunction joinCall = (AppliedFunction) groupBy.parameters().get(0);
@@ -3898,7 +3900,7 @@ class MappingNormalizerTest {
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
         // Pipeline shape: map(groupBy(tableRef, ~[keys], ~[aggs]), row | ^Position(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function(),
@@ -3948,7 +3950,7 @@ class MappingNormalizerTest {
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
 
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
         com.legend.protocol.spec.ColSpecArray keyArr =
                 (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(1);
@@ -3992,7 +3994,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction groupBy = (AppliedFunction) ((AppliedFunction) sole(fn.body()))
+        AppliedFunction groupBy = (AppliedFunction) ((AppliedFunction) sole(PureWriter.body(fn)))
                 .parameters().get(0);
         com.legend.protocol.spec.ColSpecArray aggArr =
                 (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(2);
@@ -4061,7 +4063,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
                 .parameters().get(1);
@@ -4249,7 +4251,7 @@ class MappingNormalizerTest {
                 .filter(e -> e instanceof FunctionDefinition f
                         && f.qualifiedName().equals("my::M$class$model::Firm"))
                 .map(FunctionDefinition.class::cast).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(firm.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(firm));
         AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
         assertEquals(5, nav.parameters().size(),
@@ -4546,7 +4548,7 @@ class MappingNormalizerTest {
         // Body: legacyAssocPredicate($a, $b, #>{srcTable}#, #>{tgtTable}#,
         // {srcRow, tgtRow | cond}) — the two ends' ~mainTable rows are
         // spelled in the call so the adapter lambda's rows TYPE (no Any).
-        AppliedFunction lap = (AppliedFunction) sole(assocFn.body());
+        AppliedFunction lap = (AppliedFunction) sole(PureWriter.body(assocFn));
         assertEquals(Pure.Lite.LEGACY_ASSOC_PREDICATE, lap.function());
         assertEquals(new Variable("a"), lap.parameters().get(0));
         assertEquals(new Variable("b"), lap.parameters().get(1));
@@ -4610,7 +4612,7 @@ class MappingNormalizerTest {
                 "~primaryKey is parsed onto the ClassMapping");
 
         // But it adds no pipeline step: map's source is the bare tableReference.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         AppliedFunction source = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("tableReference", fn(source),
@@ -4703,7 +4705,7 @@ class MappingNormalizerTest {
         // map( distinct( project(tableReference(T_PERSON), [pname]) ), λ );
         // ~distinct lives INSIDE the frame, the PM reads the DECLARED view
         // column VERBATIM off the frame row (never the physical column).
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("distinct", fn(distinctCall),
@@ -4811,7 +4813,7 @@ class MappingNormalizerTest {
         // Leg 4: the frame carries the join INSIDE its body —
         // map( project( join(tableReference(T_PERSON), ...), cols ), λ );
         // the PM reads the declared view column VERBATIM off the frame row.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         AppliedFunction frame = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals("project", fn(frame),
@@ -4989,7 +4991,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         assertEquals("map", fn(mapCall));
         AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function(),
@@ -5035,7 +5037,7 @@ class MappingNormalizerTest {
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
         Set<String> tables = new TreeSet<>();
-        collectTableReferenceTables(sole(fn.body()), tables);
+        collectTableReferenceTables(sole(PureWriter.body(fn)), tables);
         assertTrue(tables.contains("T_END"),
                 () -> "chain [A, B] terminal T_END must be reachable; saw " + tables);
         assertTrue(tables.contains("T_OTHER"),
@@ -5043,7 +5045,7 @@ class MappingNormalizerTest {
                         + "with the [A, B] chain alias); saw " + tables);
 
         // The two properties read from DISTINCT sub-row slots.
-        AppliedFunction mapCall = (AppliedFunction) sole(fn.body());
+        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
         LambdaFunction lambda = (LambdaFunction) mapCall.parameters().get(1);
         NewInstance ni = (NewInstance) ((AppliedFunction) sole(lambda.body()))
                 .parameters().get(1);
@@ -5137,7 +5139,7 @@ class MappingNormalizerTest {
         FunctionDefinition cityFn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::City"))
                 .findFirst().orElseThrow();
-        AppliedFunction cityMap = (AppliedFunction) sole(cityFn.body());
+        AppliedFunction cityMap = (AppliedFunction) sole(PureWriter.body(cityFn));
         assertEquals("tableReference",
                 ((AppliedFunction) cityMap.parameters().get(0)).function(),
                 "the city end was routed to Person, so City's source is unnavigated");
@@ -5174,7 +5176,7 @@ class MappingNormalizerTest {
                         + ")");
         FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
         NewInstance ni = (NewInstance) ((AppliedFunction)
-                ((LambdaFunction) ((AppliedFunction) sole(fn.body())).parameters().get(1))
+                ((LambdaFunction) ((AppliedFunction) sole(PureWriter.body(fn))).parameters().get(1))
                         .body().get(0)).parameters().get(1);
         assertTrue(ni.first("id") != null,
                 "inherited property 'id' is mapped without a 'not declared' rejection");
@@ -5197,7 +5199,7 @@ class MappingNormalizerTest {
                 .findFirst().orElseThrow(() ->
                         new AssertionError("no synth fn ending with " + suffix));
         return (NewInstance) ((AppliedFunction) sole(
-                ((LambdaFunction) ((AppliedFunction) sole(fn.body()))
+                ((LambdaFunction) ((AppliedFunction) sole(PureWriter.body(fn)))
                         .parameters().get(1)).body())).parameters().get(1);
     }
 

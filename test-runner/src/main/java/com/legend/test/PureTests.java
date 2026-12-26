@@ -116,7 +116,7 @@ public final class PureTests {
         String id = ParsedModel.keyOf(t.fn());
         return ctx.findFunction(t.fqn()).stream()
                 .filter(f -> f.id().qualified().equals(id))
-                .findFirst().flatMap(f -> f.body())
+                .findFirst().flatMap(f -> f.statements())
                 .orElseThrow(() -> new IllegalStateException("the model holds no function " + id));
     }
 

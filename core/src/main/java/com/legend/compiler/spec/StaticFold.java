@@ -271,7 +271,7 @@ final class StaticFold {
             if (RelationGenerics.of(f)) {
                 return null;
             }
-            if (f.body().isPresent()) {
+            if (f.statements().isPresent()) {
                 bodied.add(f);
             }
         }
@@ -301,10 +301,11 @@ final class StaticFold {
         Map<String, Object> inner = new LinkedHashMap<>(scope);
         Map<String, ValueSpecification> subst = new LinkedHashMap<>();
         for (int i = 0; i < ps.size(); i++) {
-            String name = apart.parameters().get(i);
-            if (name == null) {
+            Variable read = apart.parameters().get(i);
+            if (read == null) {
                 continue;   // a parameter the body never reads
             }
+            String name = read.name();
             if (given.get(i) != null) {
                 inner.put(name, given.get(i));
             } else {
@@ -366,8 +367,9 @@ final class StaticFold {
         }
         Map<String, Object> inner = new LinkedHashMap<>(scope);
         for (int i = 0; i < ps.size(); i++) {
-            if (apart.parameters().get(i) != null) {
-                inner.put(apart.parameters().get(i), given.get(i));
+            Variable read = apart.parameters().get(i);
+            if (read != null) {
+                inner.put(read.name(), given.get(i));
             }
         }
         inlining.push(callee.id());
