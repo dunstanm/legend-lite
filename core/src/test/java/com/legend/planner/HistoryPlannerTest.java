@@ -326,7 +326,7 @@ class HistoryPlannerTest {
     }
 
     private static DatasetFile at(String address, String digest) {
-        return DatasetFile.Located.of(address, digest);
+        return DatasetFile.Located.of(address, digest, false);
     }
 
     /** A delivery is cleaned where its dataset's preprocessors can say how; what one cannot say is refused by name, by the
@@ -563,6 +563,9 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(no, null)), Set.of(), "one", "a file is named by its path"
                     + " (dbfs:/landing/2026-12-22/fills.csv)");
         }
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", DatasetFile.Located.of("dbfs:/landing/a.csv", "a".repeat(64), true)),
+                Set.of(), null, "no load on a Databricks database takes its file away as it ends, so none is sent there for it"
+                        + " alone");
     }
 
     /** Where a statement costs what it looks through, a partitioned table is kept sorted by its partitions, in the model's
@@ -733,11 +736,34 @@ class HistoryPlannerTest {
         for (Map.Entry<String, String> layout : Map.of("quoteCharacter='\"', escapeCharacter='\\\\'",
                 "names an escape character (escapeCharacter)", "headerRowsToSkipCount=2",
                 "leaves out lines at its top (headerRowsToSkipCount)").entrySet()) {
-            refusedLoad(model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud"),
-                    "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", null)), "eod", ", and its format " + layout.getValue()
-                            + ": legend-lite checks the lines of such a file itself, so the load is given the file, not its"
-                            + " address");
+            ModelContext unlike = model(appended(TRADES).replace("CSV", "CSV(" + layout.getKey() + ")"), "t::Trades", "t::Cloud");
+            refusedLoad(unlike, "t::Trades", Map.of("TRADES", at("@LANDING/a.csv", "a".repeat(64))), "eod", ", and its format "
+                    + layout.getValue() + ": legend-lite checks the lines of such a file itself, so the load is given the file,"
+                    + " not its address");
+            // whoever sent it for this load has checked its lines
+            HistoryPlanner.load(unlike, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of("@LANDING/a.csv",
+                    "a".repeat(64), true)), Set.of(), null);
         }
+    }
+
+    /** A file its caller sent for one load is taken away as the load ends, landed, landed before or refused: it, and no
+     *  other whose name begins as its own does. It is read as the bytes its caller has read, and another's file stays. */
+    @Test
+    void aFileSentForOneLoadIsTakenAwayAsTheLoadEnds() {
+        ModelContext ctx = model(snapshots(TRADES), "t::Trades", "t::Cloud");
+        String digest = "a".repeat(64);
+        String sent = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", DatasetFile.Located.of(
+                "@LANDING/lite/3f/day's (1).csv", digest, true)), Set.of(), null));
+        String gone = "BEGIN REMOVE '@LANDING/lite/3f/day''s (1).csv' PATTERN = '.*day.s..1..csv'; EXCEPTION WHEN OTHER THEN"
+                + " NULL; END; ";
+        assertTrue(sent.contains("COMMIT; ELSE ROLLBACK; END IF; " + gone + "answer := ("), sent);
+        assertTrue(sent.endsWith(" EXCEPTION WHEN OTHER THEN ROLLBACK; " + gone + "RAISE; END"), sent);
+        assertTrue(sent.contains("TYPE = CSV COMPRESSION = NONE "), sent);
+        String there = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", at("@LANDING/lite/3f/day's (1).csv",
+                digest)), Set.of(), null));
+        assertFalse(there.contains("REMOVE"), there);
+        assertEquals("a file sent for one load names its digest: @LANDING/a.csv", assertThrows(IllegalArgumentException.class,
+                () -> DatasetFile.Located.of("@LANDING/a.csv", null, true)).getMessage());
     }
 
     /** A file at its address is a step that nothing is sent for, and every read of it in the batch's text is held to the one

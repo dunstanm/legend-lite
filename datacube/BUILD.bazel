@@ -3041,6 +3041,61 @@ js_binary(
     tags = ["manual"],
 )
 
+# `bazel run //datacube:file_chosen_on_s3 -- <bucket> <region>` (manual; test/file-chosen/on-s3.mjs says what it needs): a
+# file chosen on the computer, sent by a page to a private S3 bucket and loaded from there by a Snowflake account. By hand
+# alone: it needs a key of the bucket's account
+esbuild_bundle(
+    name = "file_chosen_page",
+    testonly = True,
+    srcs = [
+        "test/file-chosen/page.ts",
+        "//engine-client:engine_client",
+    ],
+    outs = ["test/file-chosen/page.js"],
+    args = [
+        "test/file-chosen/page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/file-chosen/page.js",
+    ],
+)
+
+js_binary(
+    name = "file_chosen_on_s3",
+    testonly = True,
+    data = [
+        "demo/harness.mjs",
+        "demo/static-files.ts",
+        ":file_chosen_page",
+        ":node_modules/playwright",
+        "//engine-client:snowflake_account",
+        "//tools/browser:chromium_headless_shell",
+        "//tools/browser:chromium_headless_shell_executable",
+        "//tools/browser:pinned_chromium",
+        "//tools/js:runfiles",
+        "//wasm:planner",
+    ],
+    entry_point = "test/file-chosen/on-s3.mjs",
+    env = {
+        "PAGE": "$(rlocationpath :file_chosen_page)",
+        "PINNED_CHROMIUM": "$(rlocationpath //tools/browser:chromium_headless_shell_executable)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+    },
+    no_copy_to_bin = [
+        "//tools/browser:chromium_headless_shell",
+        "//tools/browser:chromium_headless_shell_executable",
+        "//wasm:planner",
+    ],
+    node_options = [
+        "--experimental-strip-types",
+        "--disable-warning=ExperimentalWarning",
+    ],
+    tags = ["manual"],
+)
+
 # THE APP AGAINST POSTGRES, AS A TEST ON EVERY PLATFORM (Bazel workplan P1-14b, D11 revised): verify-app.mjs's
 # checks with the Postgres it needs started inside the test -- :app_postgres, Postgres 16 from the pinned
 # binaries loaded with the guide's sample over JDBC -- and the pinned Chromium. No psql, no host Postgres,
@@ -3918,6 +3973,7 @@ build_test(
         ":make_link_dictionary",
         ":serve",
         ":verify_app",
+        ":file_chosen_on_s3",
         # the trading desk in DataCube's own page on a Deephaven server, by hand (bazel run //datacube:deephaven_desk,
         # 2026-10-25): the one Deephaven demo since 2026-10-26 (the user: "why we need 3 different demos instead of
         # single one in real datacube"); on main from phase 4's fourth unit

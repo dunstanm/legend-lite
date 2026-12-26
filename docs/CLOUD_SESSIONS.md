@@ -82,6 +82,22 @@ action run here; legend-engine and legend-pure cloned and packed).
   repository's `.bazelrc` at once: `Config value 'cache_read' is not defined in any .rc file`. A desk opts in the same
   way: `--config=cache_read` on a command, or the line in its clone's `user.bazelrc`.
 
+## The S3 bucket of the load tests
+
+A file chosen on the computer goes to Snowflake by way of S3 (`docs/designs/2026-12-25-load-and-refresh-from-anywhere.md`), so
+the tests have one private bucket: `lakehouse-load-tests-06ddba82aa`, in `us-east-2`, the Snowflake test account's region, in the
+tests' own AWS account. It was made by hand on 2026-12-26, with the user's yes:
+
+- its owner owns every object, all four public access blocks are on, and what is in it is encrypted (AES256);
+- everything in it is deleted after a day, an upload that was not finished too;
+- a page may send to it (`PUT`) from `http://127.0.0.1:*` and `http://localhost:*` alone;
+- it has no bucket policy, and no user, role or Snowflake integration was made for it.
+
+One command sends files through it the whole way, by hand alone (`datacube/test/file-chosen/on-s3.mjs` says what it needs):
+`bazel run //datacube:file_chosen_on_s3 -- lakehouse-load-tests-06ddba82aa us-east-2`. Nothing else uses the bucket and nothing in
+it is kept, so whoever wants to be rid of it deletes it once it is empty: `aws s3api delete-bucket --bucket
+lakehouse-load-tests-06ddba82aa --region us-east-2`.
+
 ## Other traps
 
 - **Never delete the LLVM toolchain's tarball from the download cache** (`~/.cache/bazel/_bazel_root/cache/repos/v1/content_addressable`,

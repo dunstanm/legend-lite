@@ -9,9 +9,9 @@ Their 1: a page's own DuckDB may keep a history, said plainly to end with the ta
 Their 3: through lite's server, the database's own grants decide who may load. Their 4 is lite's warehouse. Phase 6
 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`).
 
-**Open, for the user's word before step 8 is built, and not signed:** whether lite's server may keep the files people
-choose on their computers in one shared folder. Whoever may load through it can read what others have waiting there. No
-other step rests on it.
+**Signed off:** the user, 2026-12-25, asked whether lite's server may keep the files people choose on their computers
+in one shared folder, where whoever may load through it can read what others have waiting: "Yes to shared lite for
+now - but should not close door to many private folders I think right?"
 
 What they said before that, the same day:
 
@@ -46,10 +46,10 @@ Read from the code on `main`, 2026-12-25:
 - **Only Java's runner runs one.** Python's and the page's each refuse a load inside a sequence of steps.
 - **The lock, the batch's number, its record and the check that a delivery lands once are all SQL in the plan.** What
   the Java runner does beside the plan's statements is: sign in, to a session of the command's own, and close it; find
-  each file by its digest, and refuse one whose size or SHA-256 differs; check a CSV file's lines (`exec.CsvAsWritten`:
-  where the format has an escape character or skips lines at the top, and every CSV file on Postgres); hand the bytes to
-  the driver; put one transaction round the steps where the plan has none of its own (DuckDB, Postgres); answer only
-  after the commit; and on DuckDB send the plan again where another writer clashed.
+  each file by its digest, and refuse one whose size or SHA-256 differs; check a CSV file's lines
+  (`executionplan.CsvAsWritten`: where the format has an escape character or skips lines at the top, and every CSV file
+  on Postgres); hand the bytes to the driver; put one transaction round the steps where the plan has none of its own
+  (DuckDB, Postgres); answer only after the commit; and on DuckDB send the plan again where another writer clashed.
 
 ## The rulings it rests on
 
@@ -128,7 +128,7 @@ has it, `load --address FILL=@LANDING/2026-12-22/fills.csv` first. Any other dat
 
 The page works out the file's size and SHA-256, asks for a link to send exactly that file, sends the bytes straight to
 S3, and loads by the address it was given. The digest is known, so the load is as today: no id is needed, the record
-holds the digest and the address, and the page checks the lines itself once those checks are in its module.
+holds the digest and the address, and the page checks the lines itself, before it sends the file.
 
 - **The page is handed the function that gives a link,** as it is handed what opens a session: a file's name, size and
   digest in; the link, the headers to send with it and the address out. So no AWS is in the page, and a company plugs in
@@ -139,15 +139,21 @@ holds the digest and the address, and the page checks the lines itself once thos
 - **The page holds the store to it.** Nobody reads the bytes again once they are sent. So the page loads only where the
   store's answer says which SHA-256 it kept, and it is the file's; a company's link that does not have its store say so
   is refused by name. In `deployment/plan` a digest beside an address is its sender's word, as every digest there is.
+- **The load takes the file away as it ends,** landed or refused, so it lies there only from its sending to then. In
+  `deployment/plan` such a file says `"sent": true` beside its address and its digest: its sender put it there for this
+  load alone and has checked its lines, so no layout is refused. The plan's own text removes it (`REMOVE`, held to that
+  one file). Downside: where Snowflake may not delete there, or the load is stopped, it stays until the bucket's own
+  settings delete it.
 - **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
   folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
-- **The bucket's own settings, made once:** it takes files from the page's address, it deletes the folder's files after
-  a day, and Snowflake may read the folder.
+- **The bucket's own settings, made once:** it takes files, with a link's headers, from the page's address, and lets the
+  page read `x-amz-checksum-sha256` of its answer; it deletes the folder's files after a day; and Snowflake may read the
+  folder and delete in it.
 - **Downside: whoever may load through a stage can read what others sent there,** until it is deleted. In Snowflake the
   right to use a stage is also the right to list it and read its files. So people who may not see one another's files
-  need a folder and a stage each: the address that a link comes with says which, and lite's server knows one. The load
-  that takes a file can delete it as it commits (`PURGE = TRUE`, tried on a stage of Snowflake's own, not on S3), so a
-  file would lie there only between its sending and its load.
+  need a folder and a stage each. Lite's server has one shared folder for now, and the door stays open: one place
+  decides a caller's folder, from who the caller is; each caller's files go into a folder of their own inside it, so
+  that private ones later are a grant and a setting; and a load knows an address, and nothing else of folders.
 
 ### The server call
 
@@ -166,10 +172,13 @@ kept until the run that names it ends. A DuckDB file has no users to grant to, s
 | `FILES` naming one file of a stage; a missing one; one with a space and a quote in its path | it alone; an error; it |
 | In one text: `LIST`, one file's header beside a neighbour's, the `COPY` | its checksum, its header, its rows |
 
-The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A private
-bucket was not tried. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the
-native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that pull
-request measures it first.
+The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A
+private bucket was not tried. On 2026-12-26, on a stage of Snowflake's own, a load took its file away where it landed,
+where it had landed before and where it was refused, and left the files whose names begin or end as its own does. The same
+day a page in a real browser sent a chosen file to a stand-in for S3, and Snowflake loaded it; `//datacube:file_chosen_on_s3`
+asks the same of S3 itself, by hand. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to
+the native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that
+pull request measures it first.
 
 ## What it will not do
 
@@ -200,5 +209,5 @@ Small pull requests, tier 2, each useful alone. A runner that answers otherwise 
 8. A file chosen on the computer: the link, the sending, the load.
 9. Python on Postgres, then on Snowflake.
 10. Once sign-in is on `main`: the server call, its links, and the two pages it amends.
-11. A page on lite's warehouse: refresh and deploy, then a load. It rests on neither 8 nor 10, which wait, 8 for the
-    user's word and 10 for sign-in, so it goes before them.
+11. A page on lite's warehouse: refresh and deploy, then a load. It rests on neither 8 nor 10, which waited, 8 for the
+    user's word and 10 for sign-in, so it went before them.
