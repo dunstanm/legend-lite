@@ -31,6 +31,10 @@ public final class Databases {
      *  in-process engine, which runs in a page too. */
     public static final java.util.Set<DatabaseType> IN_A_PAGE = java.util.Set.of(PLATFORM);
 
+    /** The databases a browser's page opens a deployment's history in: its own, and those outside it that it has a road
+     *  to where its settings name one (docs/designs/2026-12-26-query-from-anywhere.md). */
+    public static final java.util.Set<DatabaseType> OPENED_FROM_A_PAGE = java.util.Set.of(PLATFORM, DatabaseType.Postgres);
+
     // (REPLAY_REFEREE, the database the SQL-text replay runs on: the test runner's since step 9's S7, 2026-11-30 --
     // testplan.RefereeCopy.DATABASE)
 

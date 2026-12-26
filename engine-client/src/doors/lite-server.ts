@@ -11,7 +11,7 @@ import type { LiteAnswer, LiteEngine } from '../legend/browser-engine.ts';
 import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
 import type { ParameterValue } from '../requests.ts';
-import { parseExact } from '../values.ts';
+import { parseExact } from '../exact-json.ts';
 import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
 import { toRawTable } from '../duckdb.ts';
@@ -42,6 +42,9 @@ export class LiteServer implements LiteEngine {
   async #ask(route: string, request: unknown, signal?: AbortSignal): Promise<Response> {
     const res = await this.#fetch(`${this.#base}/lite/v1/${route}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: toJson(request), ...(signal ? { signal } : {}),
+    }).catch((e: unknown) => {
+      if (signal?.aborted) throw e;
+      throw new Error(`lite's server at ${this.#base} did not answer: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     });
     if (res.ok) return res;
     const text = await res.text();

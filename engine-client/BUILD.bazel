@@ -38,6 +38,7 @@ _RECORDS = [
     # the raises the plans declare (phase D's option (D), 2026-11-15): a plan reader of either side declares them, the
     # run side words a failure from them -- no send, no plan
     "src/declared-raises.ts",
+    "src/exact-json.ts",
     "src/generated/lite-facts.ts",
     # a product raise's envelope marks (#104's M2(b)): facts both sides may read
     "src/generated/lite-raise.ts",

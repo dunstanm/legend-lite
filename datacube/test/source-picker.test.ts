@@ -354,13 +354,15 @@ describe('the picker\'s sections over a project', () => {
 
   it('a query\'s deployment, of those that load its table; a section left before its code came paints nothing', async () => {
     const made = pickSource<string>(doc, {
-      purpose: 'open', sections: { tables: async () => (p) => deploymentSection(p, 'the dataset TRADES of p::Feed', ['p::Tab', 'p::Server']) },
+      purpose: 'open', sections: { tables: async () => (p) => deploymentSection(p, 'the dataset TRADES of p::Feed', [{ id: 'p::Tab', on: 'DuckDB' }, { id: 'p::Server', on: "Postgres, through lite's server" }, { id: 'p::Far', why: 'no road' }]) },
     });
     await settle();
+    assert.deepEqual([...doc.querySelectorAll<HTMLButtonElement>('[data-deployment]')].map((b) => [b.textContent, b.disabled]),
+      [['p::Tab (DuckDB)', false], ["p::Server (Postgres, through lite's server)", false], ['p::Far (no road)', true]]);
     $<HTMLButtonElement>('[data-deployment="p::Server"]').click();
     assert.equal(await made, 'p::Server');
     const left = pickSource<string>(doc, {
-      purpose: 'open', sections: { files: files(async () => 'f'), tables: async () => (p) => deploymentSection(p, 'x', ['p::Tab']) },
+      purpose: 'open', sections: { files: files(async () => 'f'), tables: async () => (p) => deploymentSection(p, 'x', [{ id: 'p::Tab' }]) },
     });
     $<HTMLButtonElement>('[data-section="tables"]').click();
     $<HTMLButtonElement>('[data-section="files"]').click();

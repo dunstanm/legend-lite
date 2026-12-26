@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { liteServer } from '../../query-store/test/lite-server.ts';
-import { parseExact } from '../src/values.ts';
+import { parseExact } from '../src/exact-json.ts';
 import { liteError, LiteRefusal, type LiteErrorKind } from '../src/lite-error.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
 

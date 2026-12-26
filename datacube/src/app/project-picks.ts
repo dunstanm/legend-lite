@@ -4,12 +4,12 @@
 import { SNAPSHOT } from '../../../depot-client/src/wire.ts';
 import { lambda } from '../../../pure-protocol/src/index.ts';
 import { tableSaid, type TableRef } from '../../../query-store/src/context.ts';
-import type { ProjectTable } from '../lite-planner.ts';
 import { deploymentFor, modelShelf, tableShelf } from '../project-sources.ts';
+import { whereRuns } from '../roads.ts';
 import { deploymentSection, projectSection, type ProjectSection } from '../ui/project-sections.ts';
 import type { PickerParts, pickSource } from '../ui/source-picker.ts';
 import { deploymentAsks } from './deployment-asks.ts';
-import type { Services } from './services.ts';
+import type { QueryReading, Services } from './services.ts';
 import type { ProjectAt, SavedQueryRecord } from './sources.ts';
 
 export { classSection } from '../ui/project-sections.ts';
@@ -51,7 +51,8 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
     },
     shelf: async (project) => {
       const { text, elements } = await read(projects.get(project)!);
-      return kind === 'models' ? modelShelf(elements, (...of) => model.mapped(text, ...of)) : tableShelf(elements, await model.tables(text));
+      const runs = whereRuns(elements, reading.roads);
+      return kind === 'models' ? modelShelf(elements, (...of) => model.mapped(text, ...of), runs) : tableShelf(elements, await model.tables(text), runs);
     },
     open: async (project, place, offer, values) => {
       const { query, executionContext } = await offer.read(values, (text) => reading.parse(text));
@@ -68,11 +69,15 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
 }
 
 /** The deployment the query `name` reads `table` on: the one that loads it, or of several the person's choice, asked in
- *  the picker's `window` (handed in: imported here, it would leave the page's first chunk for one of its own). */
-export function deploymentPick(window: typeof pickSource, name: string, table: TableRef, tables: readonly ProjectTable[]): Promise<string> {
+ *  the picker's `window` (handed in: imported here, it would leave the page's first chunk for one of its own), each with
+ *  where it runs. */
+export async function deploymentPick(window: typeof pickSource, name: string, table: TableRef, reading: QueryReading, model: string): Promise<string> {
   const said = tableSaid(table);
-  return deploymentFor(table, tables, (on) => window<string>(document, {
-    purpose: 'open', reason: `“${name}” reads ${said}, which ${on.length} deployments load.`,
-    sections: { tables: () => Promise.resolve((p) => deploymentSection(p, said, on)) },
-  }));
+  return deploymentFor(table, await reading.project!.tables(model), async (on) => {
+    const runs = whereRuns(await reading.elements(model), reading.roads);
+    return window<string>(document, {
+      purpose: 'open', reason: `“${name}” reads ${said}, which ${on.length} deployments load.`,
+      sections: { tables: () => Promise.resolve((p) => deploymentSection(p, said, on.map((id) => ({ id, ...runs(id) })))) },
+    });
+  });
 }
