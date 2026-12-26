@@ -11,7 +11,7 @@ date and other boolean logic , (5) the partition shouldn't close out the rows fr
 
 Steps 4 and 6 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`), as one page. Their words sign the flow,
 its first two steps to build and the choices marked agreed in the list at the end. One choice, found by this page's
-review, is not yet put to them: a triggered view that is rightly empty. (RULING: the lead writes it.)
+review, was put to them later and agreed on 2026-12-26: a triggered view that is rightly empty.
 
 **Amended 2026-12-25,** on the user's answers of 2026-12-24 and 2026-12-25, quoted where each applies; the amendment is
 put to them as this text. From the page as it landed: (1) an ingest's views land together or not at all, and its barrier
@@ -449,26 +449,25 @@ built as recommended unless they say otherwise, as they were told.
   as: within the partitions a refresh's rows cover, a row the function no longer gives is closed from that batch on;
   only a partition it gives no row of stays as it was; a view with no partitions closes everything gone. "6 makes
   sense". Downside: a partition the function stops giving stays in the view as it was.
-- **Not yet put to the user: a triggered view whose right answer is empty** (step 3; found by this page's review).
-  RULING: the lead writes it. Built 2026-12-26 is the last of the three ways below: a tag on the ingest says the least
-  share of a table's rows a full load or a refresh leaves (`lake::landing.keepAtLeast`), and `0%` that it may be empty.
-  Downside: a genuine big drop is stopped until somebody allows it for that run (`--may-be-empty`). As it stood:
-  *Recommended:* the command's `--may-be-empty` names views too and is passed to the refreshes a run goes on to.
-  Downside: a view that is empty on most days needs it on every load that can trigger it; without it that run ends with
-  1 and its ingest's other views stay behind. *Or* a view's empty snapshot lands with no flag: a view that a mistake
-  empties closes all its rows in silence, and step 2's row "An empty snapshot" is no longer "the same". *Or* the model
-  says it of a view, in a word of lite's own.
+- **Agreed 2026-12-26: a triggered view whose right answer is empty** (step 3; found by this page's review). The model
+  says it: a tag on the ingest says the least share of a table's rows that a full load or a refresh leaves
+  (`lake::landing.keepAtLeast`), and `0%` that it may be empty. "instead of 50% hard coded maybe a tag value or something
+  that let's users choose the threshold including empty?", then "Yes to all, and we want to close the gaps you found too
+  please" to it as a tag (the register's `ingest-keep-at-least` has all that was put to them). Downside: a genuine big
+  drop is stopped until somebody allows it for that run (`--may-be-empty`). Not taken: that flag passed on to the
+  refreshes of a run, which every load that can trigger such a view would need; and a view's empty snapshot landing with
+  no flag, by which a mistake closes all its rows in silence.
 
 ## Tier and landing
 
 This page lands on the user's word. Each pull request is tier 2 with `Design:` this page. **Built now, `refresh`,** in
-order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by; (b)
-`refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental views;
-(d) Snowflake, with `run-cloud` (not BigQuery: step 2's table); (e) a browser's live tables; (f) Deephaven's loader. No
-pull request lets a triggered view be empty before the user's answer on it (RULING: the lead writes it). **Then the trigger:** `autoTrigger` read and
-written, and a load that goes on, through the phase's door for commands. **Each on the user's go:** an ingest's barrier,
-with a batch's document and the break glass; then watermarks, after step 2e and the data quality page. New register
-rows, each ruled by the user before it lands: how lite runs a view; the two `incoming` qualifiers; `autoTrigger`;
-`barrier`, `batchAttributesType` and a batch's document, `--ignore-barrier`; the availability element, `publish` and
-`forWatermarkId`. Amended: `ingest-function-dataset`, `ingest-accessor`, `history-target`, `deployment-element`,
-`lakehouse-ingest-grammar`.
+order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by;
+(b) `refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental
+views; (d) Snowflake, with `run-cloud` (not BigQuery: step 2's table); (e) a browser's live tables; (f) Deephaven's
+loader. No pull request lets a triggered view be empty before the user's answer on it (given 2026-12-26: the list
+above). **Then the trigger:** `autoTrigger` read and written, and a load that goes on, through the phase's door for
+commands. **Each on the user's go:** an ingest's barrier, with a batch's document and the break glass; then
+watermarks, after step 2e and the data quality page. New register rows, each ruled by the user before it lands: how
+lite runs a view; the two `incoming` qualifiers; `autoTrigger`; `barrier`, `batchAttributesType` and a batch's
+document, `--ignore-barrier`; the availability element, `publish` and `forWatermarkId`. Amended:
+`ingest-function-dataset`, `ingest-accessor`, `history-target`, `deployment-element`, `lakehouse-ingest-grammar`.
