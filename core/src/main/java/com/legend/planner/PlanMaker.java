@@ -1273,7 +1273,7 @@ public final class PlanMaker {
         // the raise sites its render wrote, planned: each token's kind, where and operands, no words (phase D's Phase 2,
         // 2026-11-16; stage B's B1, 2026-11-20)
         return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content,
-                sites(rendered.sites()), request);
+                sites(rendered.sites()), request, rendered.alone());
     }
 
     /** The raise sites a dialect's render wrote into a statement ({@code sql.dialect.RaiseSite}), PLANNED (phase D's

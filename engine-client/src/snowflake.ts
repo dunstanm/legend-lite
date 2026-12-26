@@ -1,5 +1,5 @@
 // SNOWFLAKE'S SQL API, BY WHICH A PAGE RUNS A PLAN ON AN ACCOUNT (docs/designs/2026-12-26-query-from-anywhere.md): the plan's
-// statements sent whole by the person signed in there, asked after until they have ended or are stopped, and the last one's
+// statements sent whole by the person signed in there, waited for until they have ended or are stopped, and the last one's
 // answer read part by part, each value by the type Snowflake gives its column. One request, since what a plan sets or makes
 // for its session lives as long as that request. A run module: it is handed a plan and asks no planner.
 
@@ -41,8 +41,12 @@ interface Said {
 /** An answer's column as Snowflake describes it: its type, and the digits after a number's point. */
 export interface SnowflakeColumn { readonly name: string; readonly type: string; readonly scale: number | null }
 
-/** The code of a statement that ended because it was asked to. */
+/** A request's answer: its status, and what it says. */
+interface Answer { readonly status: number; readonly said: Said }
+
+/** The codes of a statement that ended because it was asked to, and of one that ended well. */
 const STOPPED = '000604';
+const WELL = '090001';
 
 /** The rows that `plan` answers, a part at a time as Snowflake hands them over, each cell as a page has a value (values.ts).
  *  Stopped by `signal`, it has Snowflake stop what runs, and is answered as ever where that had ended by then. `lost` words
@@ -54,51 +58,65 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost:
   const fetch = on.fetch ?? globalThis.fetch;
   // whether Snowflake may have it: it then runs whether it is asked after or not
   let sent = false;
-  const ask = async (method: 'GET' | 'POST', path: string, body?: object): Promise<{ readonly status: number; readonly said: Said }> => {
+  const ask = async (method: 'GET' | 'POST', path: string, body?: object, until?: AbortSignal): Promise<Answer> => {
     try {
       const { token, kind } = await on.signIn();
+      until?.throwIfAborted();
       sent = true;
       // the person's token goes to the account's address alone
       const answer = await fetch(api + path, { method, redirect: 'error',
         headers: { Authorization: `Bearer ${token}`, 'X-Snowflake-Authorization-Token-Type': kind, Accept: 'application/json', 'Content-Type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(until && { signal: until }) });
       return { status: answer.status, said: { message: `Snowflake answered ${answer.status}`, ...inJson(await answer.text()) } };
     } catch (e) {
       throw sent ? lost(e instanceof Error ? e.message : String(e), e) : e;
     }
   };
-  signal?.throwIfAborted();
-  sending("Snowflake's SQL API");
-  const taken = await ask('POST', '?async=true', { statement: together(plan.statements), database: named(account.databaseName),
-    warehouse: named(account.warehouseName), ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0' } });
-  if (taken.status >= 500) throw lost(taken.said.message);
-  if (taken.status >= 300) throw refused(taken.said.message, plan.statements);
-
   // the person's stop, until Snowflake has taken it
   let stop = signal;
+  // what it says once it has ended, its failure thrown; nothing while it runs
+  const outcome = ({ status, said }: Answer): Said | undefined => {
+    // 429 is not done yet either: it was asked too often
+    if (status === 202 || status === 429) return undefined;
+    // a request asked again says its failure in an answer of 200
+    if (status === 422 || status === 408 || (status === 200 && said.code !== undefined && said.code !== WELL)) {
+      if (said.code === STOPPED) signal?.throwIfAborted();
+      throw refused(said.message, plan.statements);
+    }
+    if (status !== 200) throw lost(said.message);
+    return said;
+  };
   const ended = async (handle: string | undefined, part = ''): Promise<Said> => {
     if (handle === undefined) throw lost('Snowflake named no statement to ask after');
     // each wait a fifth of the time it has then taken
     for (let wait = 100; ; wait = Math.min(wait * 1.25, 5000)) {
-      const { status, said } = await ask('GET', `/${handle}${part}`);
-      if (status === 200) return said;
-      if (status === 422 || status === 408) {
-        if (said.code === STOPPED) signal?.throwIfAborted();
-        throw refused(said.message, plan.statements);
-      }
-      // 429 is not done yet either: it was asked too often
-      if (status !== 202 && status !== 429) throw lost(said.message);
-      await rest(wait, stop);
-      if (stop?.aborted) {
-        const asked = await ask('POST', `/${handle}/cancel`, {});
-        if (asked.status < 300) stop = undefined;
-        // turned away: asked again, unless it has ended by then
-        else await rest(wait, undefined);
-      }
+      // turned away, it is asked for again, unless it has ended by then
+      if (stop?.aborted && (await ask('POST', `/${handle}/cancel`, {})).status < 300) stop = undefined;
+      const said = outcome(await ask('GET', `/${handle}${part}`));
+      if (said !== undefined) return said;
+      await rest(wait, stop?.aborted ? undefined : stop);
     }
   };
-  const last = (await ended(taken.said.statementHandle)).statementHandles?.at(-1);
-  const first = await ended(last);
+  const request = { statement: together(plan.statements), database: named(account.databaseName), warehouse: named(account.warehouseName),
+    ...(account.role === undefined ? {} : { role: named(account.role) }), parameters: { MULTI_STATEMENT_COUNT: '0', ...plan.settings } };
+  const id = requestId();
+  signal?.throwIfAborted();
+  sending("Snowflake's SQL API");
+  let taken: Answer;
+  try {
+    // Snowflake answers once it has ended, or names it after 45 seconds
+    taken = await ask('POST', `?requestId=${id}`, request, signal);
+  } catch (e) {
+    if (!sent) throw e;
+    // stopped or cut off before then: the same request again is not run again, and names what the first one runs
+    taken = await ask('POST', `?requestId=${id}&retry=true&async=true`, request);
+  }
+  if (taken.status >= 300 && taken.status < 500) throw refused(taken.said.message, plan.statements);
+  const whole = outcome(taken) ?? await ended(taken.said.statementHandle);
+  stop = undefined;
+  // of several statements, the last one's rows
+  const last = whole.statementHandles?.at(-1);
+  const first = last === undefined ? whole : await ended(last);
   const described = first.resultSetMetaData;
   const read = described?.rowType.map(readerOf);
   const rows = ({ data }: Said): Scalar[][] => {
@@ -108,7 +126,7 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: WholePlan, lost:
   yield rows(first);
   for (let part = 1; part < described!.partitionInfo.length; part++) {
     signal?.throwIfAborted();
-    yield rows(await ended(last, `?partition=${part}`));
+    yield rows(await ended(last ?? whole.statementHandle ?? taken.said.statementHandle, `?partition=${part}`));
   }
 }
 
@@ -121,14 +139,23 @@ function inJson(text: string): Partial<Said> {
   }
 }
 
+/** A new request's id, a UUID, made where a page on plain http makes one too. */
+function requestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  return Array.from(bytes, (b, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0')).join('');
+}
+
 /** The statements as the one text a request takes. */
 function together(statements: readonly WholeStatement[]): string {
   return statements.map((s) => s.sql).join('\n;\n');
 }
 
-/** A request's failure: Snowflake's own words of the statement that failed, without those of its splitter around them,
- *  which name the line of the text it begins on; a raise of lite's by that statement's own sites. */
+/** A request's failure: Snowflake's own words of the statement that failed, without those of its splitter around them where
+ *  it is one of several, which name the line of the text it begins on; a raise of lite's by that statement's own sites. */
 function refused(message: string, statements: readonly WholeStatement[]): Error {
+  if (statements.length === 1) return failure(message, statements[0]!.sql, {}, statements[0]!.sites);
   const [, line, words] = /^JavaScript execution error: .*? \(at line (\d+), position \d+\)\.\n(.*) in SYSTEM\$MULTISTMT at '/s.exec(message) ?? [];
   let begins = 1;
   const failed = statements.find((s) => {

@@ -20,9 +20,11 @@ import java.util.Objects;
  *               the one place a raise's text is written; phase D's Phase 2, raises as SITES, 2026-11-16): each token
  *               {@code LG#<n>} the text can raise is site {@code n} here, typed at the render, never read back out of
  *               the text
+ * @param alone what it is sent beside where it goes alone ({@code AnsiSqlRenderer.alone}): each setting its request
+ *               gives, by name; null where it does not
  */
 public record RenderedStatement(String sql, List<Bind> binds, List<Region> regions,
-        List<com.legend.sql.dialect.RaiseSite> sites) {
+        List<com.legend.sql.dialect.RaiseSite> sites, @com.legend.base.Nullable Map<String, String> alone) {
 
     public RenderedStatement {
         Objects.requireNonNull(sql, "sql");
@@ -36,6 +38,19 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
             }
         }
         Region.check(sql.length(), binds, regions, b -> b.binding() instanceof Binding.Key);
+        if (alone != null) {
+            alone = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(alone));
+            if (!binds.isEmpty() || !regions.isEmpty()) {
+                throw new IllegalArgumentException("a statement that goes alone holds every value it reads, and this one is"
+                        + " handed " + binds.size() + " and written per key " + regions.size() + " times");
+            }
+        }
+    }
+
+    /** A statement that does not go alone. */
+    public RenderedStatement(String sql, List<Bind> binds, List<Region> regions,
+            List<com.legend.sql.dialect.RaiseSite> sites) {
+        this(sql, binds, regions, sites, null);
     }
 
     /** A statement as a writer wrote it: the sites are added by the render that returns it
@@ -56,7 +71,12 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
             throw new IllegalStateException("a statement's raise sites are numbered by its one render, and this one"
                     + " already holds " + sites.size());
         }
-        return new RenderedStatement(sql, binds, regions, sites.isEmpty() ? written : sites);
+        return new RenderedStatement(sql, binds, regions, sites.isEmpty() ? written : sites, alone);
+    }
+
+    /** This statement, going alone {@code beside} those settings; as it is where they are null. */
+    RenderedStatement alone(@com.legend.base.Nullable Map<String, String> beside) {
+        return beside == null ? this : new RenderedStatement(sql, binds, regions, sites, beside);
     }
 
     /**

@@ -85,12 +85,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     public String render(SqlQuery query) {
         // a text a caller reads, never a statement a run sends: its raises numbered as a statement's are, the sites
         // dropped (a run's statement is renderStatement's, which keeps them)
-        return collectingSites(() -> write(query).text(), (text, sites) -> text);
+        return collectingSites(() -> query(newWriter(), written(query), 0).text(), (text, sites) -> text);
     }
 
     @Override
     public RenderedStatement renderStatement(SqlQuery query) {
-        return collectingRaises(() -> write(query).statement());
+        return collectingRaises(() -> {
+            SqlQuery written = written(query);
+            return query(newWriter(), written, 0).statement().alone(alone(written));
+        });
     }
 
     /** The raise sites the render under way wrote ({@link #raiseMessage}), numbered as written, or null outside a
@@ -131,6 +134,13 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  run leaves to its session's settings. */
     protected final boolean keptText() {
         return kept != null;
+    }
+
+    /** What {@code written}, a query after this dialect's passes, is sent beside where it goes alone, without the
+     *  statements that a session of lite's runs first: the settings its request gives, by name. Null where those
+     *  statements decide something else in it too, and on a database that no host sends one request a statement. */
+    protected java.util.@com.legend.base.Nullable Map<String, String> alone(SqlQuery written) {
+        return null;
     }
 
     /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
@@ -184,10 +194,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     private void keptInstant(SqlExpr e) {
-        if (e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ) {
+        if (inASessionsZone(e)) {
             throw new DialectCapability("an instant in a view's or a function's text: each session reads it in its own time"
                     + " zone on " + product() + ", and a form that does not is not built");
         }
+    }
+
+    /** Whether {@code e} is an instant, which each session reads in its own time zone. */
+    static boolean inASessionsZone(SqlExpr e) {
+        return e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ;
     }
 
     /** {@code c} in a text the database keeps: where it turns a date or a time into text, or text into one, as
@@ -282,10 +297,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
-    /** The query after this dialect's passes, its result's columns labeled, written. */
-    private SqlWriter write(SqlQuery query) {
+    /** The query after this dialect's passes, its result's columns labeled: what is written. */
+    private SqlQuery written(SqlQuery query) {
         com.legend.base.RunScope.planning("render a query");
-        return query(newWriter(), labeled(passed(query)), 0);
+        return labeled(passed(query));
     }
 
     /**

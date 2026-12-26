@@ -208,12 +208,20 @@ public class Snowflake extends AnsiSqlRenderer {
      *  a date written in a statement would be read as another date, and a date's text written otherwise. */
     @Override
     public List<String> sessionSetup() {
-        return List.of("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
-                + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE,"
-                + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE,"
-                + " DATE_INPUT_FORMAT = 'AUTO', TIME_INPUT_FORMAT = 'AUTO', TIMESTAMP_INPUT_FORMAT = 'AUTO',"
-                + " DATE_OUTPUT_FORMAT = 'YYYY-MM-DD', TIME_OUTPUT_FORMAT = 'HH24:MI:SS',"
-                + " TIMESTAMP_NTZ_OUTPUT_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF3'");
+        return List.of("ALTER SESSION SET TIMEZONE='UTC',WEEK_START=1,WEEK_OF_YEAR_POLICY=1,"
+                + "TIMESTAMP_TYPE_MAPPING='TIMESTAMP_NTZ',QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE,MULTI_STATEMENT_COUNT=0,"
+                + "JSON_INDENT=0,STRICT_JSON_OUTPUT=TRUE,DATE_INPUT_FORMAT='AUTO',TIME_INPUT_FORMAT='AUTO',"
+                + "TIMESTAMP_INPUT_FORMAT='AUTO',DATE_OUTPUT_FORMAT='YYYY-MM-DD',TIME_OUTPUT_FORMAT='HH24:MI:SS',"
+                + "TIMESTAMP_NTZ_OUTPUT_FORMAT='YYYY-MM-DD HH24:MI:SS.FF3'");
+    }
+
+    /** {@inheritDoc} Each request of Snowflake's SQL API is a session of its own: a statement that needs the settings of
+     *  {@link #sessionSetup} is sent after them, in one script. One that goes alone ({@link SnowflakeLoneStatements}) asks
+     *  for none of them itself, but a table it reads may be a view that asks what day it is: the time zone goes beside it,
+     *  the one setting that a request can give and that an account leaves otherwise. */
+    @Override
+    protected @com.legend.base.Nullable Map<String, String> alone(SqlQuery written) {
+        return SnowflakeLoneStatements.keptBy(written, this).isEmpty() ? Map.of("TIMEZONE", "UTC") : null;
     }
 
     @Override

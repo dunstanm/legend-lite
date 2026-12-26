@@ -1,0 +1,169 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.sql.dialect;
+
+import com.legend.Compiler;
+import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.sql.NameQuoting;
+import com.legend.sql.OutputCol;
+import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlFn;
+import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlSource;
+import com.legend.sql.SqlType;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * WHICH QUERIES A PAGE SENDS TO SNOWFLAKE WITHOUT THE SETTINGS OF A SESSION OF LITE'S ({@link SnowflakeLoneStatements}):
+ * those of a grid and of a class's own rows, and what keeps another from it, each by name. That they answer the same is
+ * asked of the account ({@code exec.DeployedAccessPointsSnowflakeTest}).
+ */
+class SnowflakeLoneStatementsTest {
+
+    private static final ModelContext MODEL = Compiler.compileModel("""
+            ###Lakehouse
+            Ingest t::Trades Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned
+            [ TRADE( ID: Varchar(20)[1], DESK: Varchar(20), DAY: StrictDate, SEEN: Timestamp, QTY: BigInt, PRICE: Decimal(18,6),
+                PNL: Double, DATA: Variant ) pk=[ ID ]; ]
+            Deployment t::On { deploys: [ t::Trades ]; history: t::Cloud; }
+            ###Relational
+            Database t::DB
+            (
+              Table TRADES ( ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(20), DAY DATE, QTY BIGINT, "note" VARCHAR(20) )
+              Table DESKS ( NAME VARCHAR(20) PRIMARY KEY, HEAD VARCHAR(20) )
+              Join Desk( TRADES.DESK = DESKS.NAME )
+            )
+            ###Pure
+            Class t::Trade { id: String[1]; day: StrictDate[0..1]; qty: Integer[0..1]; head: String[0..1]; note: String[0..1]; }
+            ###Mapping
+            Mapping t::M
+            (
+              *t::Trade: Relational
+              {
+                ~primaryKey ( [t::DB]TRADES.ID )
+                ~mainTable [t::DB]TRADES
+                id: [t::DB]TRADES.ID, day: [t::DB]TRADES.DAY, qty: [t::DB]TRADES.QTY, head: [t::DB]@Desk | DESKS.HEAD,
+                note: [t::DB]TRADES."note"
+              }
+            )
+            ###Connection
+            RelationalDatabaseConnection t::Cloud
+            {
+              store: t::DB; type: Snowflake;
+              specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; };
+              auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
+            }
+            ###Runtime
+            Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ db: t::Cloud ] ]; }
+            """);
+
+    private static final String TRADES = "|#I{t::Trades.TRADE}#->latest()";
+
+    private static ExecutionPlan.Sql planned(String query) {
+        ExecutionPlan plan = Compiler.query(MODEL, query).plan(query.contains("#I{") ? "t::On" : "t::RT").plan();
+        return ((ExecutionPlan.TdsResult) plan.root()).sql();
+    }
+
+    private static List<String> keptBy(String query) {
+        ExecutionPlan.Sql sql = planned(query);
+        Snowflake dialect = new Snowflake();
+        List<String> why = SnowflakeLoneStatements.keptBy(dialect.passed(Objects.requireNonNull(sql.tree())), dialect);
+        assertEquals(why.isEmpty() ? Map.of("TIMEZONE", "UTC") : null, sql.alone(), query);
+        return why;
+    }
+
+    @Test
+    void aGridsClicksAndAClassesRowsGoAlone() {
+        for (String query : List.of(
+                TRADES + "->select(~[ID, DESK, DAY, SEEN, QTY, PRICE])->sort(descending(~QTY))->limit(1001)",
+                TRADES + "->extend(~rows: r|'[ROOT]')->groupBy(~[rows], ~[n: r|$r : y|$y->size()])",
+                TRADES + "->filter(t|($t.DESK->in(['a', 'b'])) && ($t.QTY > 5))->select(~[DESK])->distinct()->sort(ascending(~DESK))",
+                TRADES + "->groupBy(~[DESK], ~[q: x|$x.QTY : y|$y->sum(), p: x|$x.PRICE : y|$y->sum(), m: x|$x.PNL : y|$y->median(),"
+                        + " one: x|$x.ID : y|$y->uniqueValueOnly()])->sort(descending(~q))->limit(10)",
+                TRADES + "->select(~[ID, DESK, QTY])->extend(over(~DESK, ascending(~ID), unbounded()->rows(0)),"
+                        + " ~[sofar: {p,w,r|$r.QTY} : y|$y->sum()])->limit(5)",
+                "|t::Trade.all()->filter(t|$t.qty > 5)->project(~[id: t|$t.id, head: t|$t.head])->sort(ascending(~head))->limit(1001)",
+                "|#>{t::DB.TRADES}#->filter(t|$t.QTY > 1)->groupBy(~[DESK], ~[q: x|$x.QTY : y|$y->sum()])->filter(t|$t.q > 5)")) {
+            assertEquals(List.of(), keptBy(query), query);
+        }
+        // the one setting beside it is a session of lite's own
+        assertTrue(new Snowflake().sessionSetup().getFirst().contains(" TIMEZONE='UTC',"));
+    }
+
+    /** What a session's settings decide, as this dialect writes it for one of lite's own. */
+    @Test
+    void whatASessionDecidesStaysWithItsSession() {
+        assertEquals(List.of("a DateLit"), keptBy(TRADES + "->filter(t|$t.DAY >= %2026-12-10)->select(~[ID])"));
+        assertEquals(List.of("a TimestampLit"), keptBy(TRADES + "->filter(t|$t.SEEN > %2026-12-10T09:30:00)->select(~[ID])"));
+        assertEquals(List.of("TODAY", "NOW", "a cast of DATE to VARCHAR", "DATE_TRUNC by WEEK"), keptBy(TRADES + "->select(~[ID, DAY])"
+                + "->extend(~[now: t|now(), today: t|today(), text: t|$t.DAY->toOne()->toString(),"
+                + " monday: t|$t.DAY->toOne()->firstDayOfWeek()])"));
+        assertEquals(List.of("MAKE_TIMESTAMP"), keptBy(TRADES + "->select(~[ID, QTY])"
+                + "->extend(~[at: t|date($t.QTY->toOne(), 1, 2, 3, 4, 5)])"));
+    }
+
+    @Test
+    void whatNeedsItsSessionIsKeptByName() {
+        assertEquals(List.of("a document answered, DATA"), keptBy(TRADES + "->select(~[ID, DATA])"));
+        assertEquals(List.of("a value handed to it"), keptBy("{n: Integer[1]|" + TRADES.substring(1) + "->filter(t|$t.QTY > $n)->select(~[ID])}"));
+        assertEquals(List.of("a Dual"), keptBy("|1 + 1"));
+        // names that an account may read in any case: a column kept in small letters, and two that are one there
+        assertEquals(List.of("the name \"note\", which a session may read in capitals"),
+                keptBy("|t::Trade.all()->project(~[id: t|$t.id, note: t|$t.note])"));
+        assertEquals(List.of("the names QTY and qty, which a session may read as one"),
+                keptBy(TRADES + "->select(~[ID, QTY])->extend(~[qty: t|$t.QTY->toOne() + 1])"));
+    }
+
+    @Test
+    void aTreeThatNoQueryOfTheseHoldsIsKeptByNameToo() {
+        SqlExpr day = column("DAY", SqlType.Scalar.DATE);
+        assertEquals(List.of("a text beside a date"), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, new SqlExpr.StringLit("2026-12-10"))));
+        assertEquals(List.of("an instant"), kept(SqlExpr.Call.of(SqlFn.IS_NULL, column("AT", SqlType.Scalar.TIMESTAMPTZ))));
+        assertEquals(List.of("a value of no known type"), kept(SqlExpr.Call.of(SqlFn.EQUAL, day, SqlExpr.Column.derived("t0", "x"))));
+        SqlSource made = new SqlSource.Table("MADE", "t0", List.of(), true, Map.of(), NameQuoting.BARE);
+        assertEquals(List.of("a table that a function makes"), SnowflakeLoneStatements.keptBy(one(made, null), new Snowflake()));
+        SqlSource quoted = new SqlSource.Table("Trades", "t0", List.of(), false, Map.of(), new NameQuoting(false, true));
+        assertEquals(List.of("the name \"Trades\", which a session may read in capitals"), SnowflakeLoneStatements.keptBy(one(quoted, null),
+                new Snowflake()));
+        SqlSource twice = new SqlSource.Join(table("t"), table("T"), SqlSource.Join.Kind.INNER, new SqlExpr.BoolLit(true));
+        assertEquals(List.of("the names t and T, which a session may read as one"), SnowflakeLoneStatements.keptBy(one(twice, null),
+                new Snowflake()));
+    }
+
+    /** No other database is sent a statement alone. */
+    @Test
+    void everyOtherDatabasesStatementsAreAsTheyWere() {
+        SqlQuery query = one(table("t0"), null);
+        assertNull(new DuckDb().renderStatement(query).alone());
+        assertNull(new Postgres().renderStatement(query).alone());
+        assertEquals(Map.of("TIMEZONE", "UTC"), new Snowflake().renderStatement(query).alone());
+    }
+
+    private static List<String> kept(SqlExpr where) {
+        return SnowflakeLoneStatements.keptBy(one(table("t0"), where), new Snowflake());
+    }
+
+    private static SqlExpr column(String name, SqlType type) {
+        return SqlExpr.Column.of("t0", name, type, true, OutputCol.Origin.PHYSICAL);
+    }
+
+    private static SqlSource table(String alias) {
+        return new SqlSource.Table("TRADES", alias, List.of(), false, Map.of(), NameQuoting.BARE);
+    }
+
+    private static SqlSelect one(SqlSource from, @com.legend.base.Nullable SqlExpr where) {
+        return new SqlSelect(List.of(new SqlSelect.Projection(new SqlExpr.IntLit(1), "one", new OutputCol("one",
+                SqlType.Scalar.BIGINT, false))), false, from, where, List.of(), null, null, List.of(), null, null, List.of());
+    }
+}
