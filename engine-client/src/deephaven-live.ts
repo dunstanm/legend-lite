@@ -57,6 +57,8 @@ export interface FollowedWindow extends Followed {
 
 interface DhIde {
   getSharedObject(name: string, type: 'Table'): Promise<DhTable>;
+  /** Told of the objects the server holds by a name of their own: those there now, then each change to them. */
+  subscribeToFieldUpdates(listener: (changes: { readonly created: readonly { readonly name: string }[] }) => void): () => void;
   addEventListener(name: string, listener: (e: unknown) => void): () => void;
 }
 
@@ -123,9 +125,9 @@ export class LiveClient {
 
   /** Signs in to `server` with the person's own credential, through `library` -- Deephaven's JS library, loaded from the
    *  server by its door (doors/deephaven-api.ts: never bundled, DH11; a run module takes the loaded object, never a
-   *  loader, C5-T). */
-  static async open(server: DeephavenServer, onEnded: (why: string) => void,
-    library: DhModule | Promise<DhModule>): Promise<LiveClient> {
+   *  loader, C5-T). `onHeld` is told the names the server holds tables by: those there now, then each as it is made. */
+  static async open(server: DeephavenServer, onEnded: (why: string) => void, library: DhModule | Promise<DhModule>,
+    onHeld: (names: readonly string[]) => void = () => { /* a caller that reads what is there */ }): Promise<LiveClient> {
     const dh = await library;
     // the event the library says a connection's end by, read from it and never guessed: a name it does not have would
     // be listened to in vain, and the grids would stop without a word (PR #350's audit, S2)
@@ -141,6 +143,7 @@ export class LiveClient {
       const ide = await client.getAsIdeConnection();
       const live = new LiveClient(dh, client, ide);
       ide.addEventListener(disconnect, () => onEnded('the Deephaven server closed the live connection'));
+      ide.subscribeToFieldUpdates((changes) => { if (changes.created.length > 0) onHeld(changes.created.map((c) => c.name)); });
       return live;
     } catch (e) {
       client.disconnect();

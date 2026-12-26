@@ -157,7 +157,7 @@ function library() {
   const signedIn: { readonly type: string; readonly token: string }[] = [];
   const opened: string[] = [];
   const subscriptions: Subscription[] = [];
-  const connections: Listened[] = [];
+  const connections: Connection[] = [];
   /** `fetched`: the size the next fetch reads, where it reads a table mid-cycle (null: the table's). */
   const state = { disconnected: 0, size: 0, fetched: null as number | null, refused: null as Error | null };
   const columns = [{ name: 'id' }, { name: 'desk' }];
@@ -211,11 +211,23 @@ function library() {
     close(): void { /* its subscription's close is the one read */ }
   }
 
-  /** The library's connection: its end is said to its listeners (`say(DISCONNECT, ...)`). */
+  /** The library's connection: its end is said to its listeners (`say(DISCONNECT, ...)`), and each table the server
+   *  came to hold by a name of its own to those told of them (`holds`). */
   class Connection extends Listened {
+    readonly #told: ((changes: { readonly created: readonly { readonly name: string }[] }) => void)[] = [];
+
     getSharedObject(name: string): Promise<Shared> {
       opened.push(name);
       return Promise.resolve(new Shared(name));
+    }
+
+    subscribeToFieldUpdates(listener: (changes: { readonly created: readonly { readonly name: string }[] }) => void): () => void {
+      this.#told.push(listener);
+      return () => { /* not taken off here */ };
+    }
+
+    holds(...names: readonly string[]): void {
+      for (const told of this.#told) told({ created: names.map((name) => ({ name })) });
     }
   }
 
@@ -687,6 +699,58 @@ describe('a Deephaven server as the tab\'s engine', () => {
       const heard = said.length;
       lib.connections[0]!.say(DISCONNECT, null);
       assert.equal(said.length, heard);
+    } finally {
+      await engine.close();
+    }
+  });
+  it('says a refused query may be asked again once the server holds a table it reads, whichever word comes first', async () => {
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    let missing = true;
+    let answering: Promise<void> | null = null;
+    const without = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (missing && String(input).endsWith(BATCH)) {
+        await answering;
+        return new Response(new Uint8Array(0), { status: 200, headers: { 'grpc-status': '5', 'grpc-message': 'not%20found' } });
+      }
+      return fetcher(input, init);
+    }) as typeof fetch;
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: without, refreshMs: 1e9, live: lib.module });
+    try {
+      const said: LiveEvent[] = [];
+      engine.onLive((e) => said.push(e));
+      const other: LiveEvent[] = [];
+      engine.reader().onLive((e) => other.push(e));
+      await until(() => lib.connections.length === 1, 'the live reader opened with the engine');
+      const refused = (epoch: number): Promise<void> => assert.rejects(engine.execute(plan, epoch), /not found/);
+      await refused(1);
+      // a table it does not read, then the one it does: said once, to the reader refused alone
+      lib.connections[0]!.holds('elsewhere');
+      assert.equal(said.length, 0);
+      lib.connections[0]!.holds('elsewhere', 'trades');
+      lib.connections[0]!.holds('trades');
+      assert.deepEqual(said.map((e) => [e.ended, e.held]), [[null, true]]);
+      // the server's word overtakes its refusals: said at the first of them, once for two queries asked together
+      let answer!: () => void;
+      answering = new Promise((resolve) => { answer = resolve; });
+      const both = [refused(2), refused(2)];
+      lib.connections[0]!.holds('trades');
+      assert.equal(said.length, 1);
+      answer();
+      await Promise.all(both);
+      assert.equal(said.length, 2);
+      // signed in again, nothing followed: the new connection's word is heard, the old one's no more
+      await refused(3);
+      await engine.reconnect();
+      await until(() => lib.connections.length === 2, 'the live reader opened with the new session');
+      await refused(4);
+      lib.connections[0]!.holds('trades');
+      assert.equal(said.length, 2);
+      lib.connections[1]!.holds('trades');
+      assert.equal(said.length, 3);
+      missing = false;
+      assert.equal((await engine.execute(plan, 5)).rowCount, 3);
+      assert.deepEqual(other, []);
     } finally {
       await engine.close();
     }

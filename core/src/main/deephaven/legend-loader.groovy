@@ -8,7 +8,7 @@
 // docs/USING_DEEPHAVEN.md. (Phase 4's design, its question 1: the user, 2026-12-19.)
 // =====================================================================================================================
 //
-// THE LEGEND LOADER, version 2 (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): fixed and versioned, kept in legend-lite's
+// THE LEGEND LOADER, version 3 (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): fixed and versioned, kept in legend-lite's
 // source and copied beside a deployment's plan by the install (datacube/demo/deephaven/install.ts), never generated. A
 // Deephaven server runs it at start; it reads one deployment's plan -- data the planner rendered
 // (com.legend.sql.dialect.DeephavenLoad), named by the environment's LEGEND_DEEPHAVEN_PLAN -- and makes each table the
@@ -27,6 +27,9 @@
 // publishes the table it answers under the view's name, where the server keeps it ticking. The server listens only
 // once this script has ended, so a thread does it; a view that fails is said in the log and passed by, with each view
 // that reads it, and never stops the server.
+//
+// The access points of the deployment's data products (docs/designs/2026-12-23-access-points-as-views.md) are views of
+// that plan like any other, each named for its product and itself (trades::Desk.positions is trades__Desk__positions).
 import groovy.json.JsonSlurper
 import io.deephaven.configuration.Configuration
 import io.deephaven.csv.CsvTools
@@ -61,7 +64,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509ExtendedTrustManager
 
-def LOADER_VERSION = 2
+def LOADER_VERSION = 3
 def path = System.getenv('LEGEND_DEEPHAVEN_PLAN')
 if (path == null || path.isEmpty()) {
     throw new IllegalStateException('the Legend loader: LEGEND_DEEPHAVEN_PLAN names no plan')
@@ -169,6 +172,9 @@ plan.tables.each { t ->
     }
     binding.setVariable(t.name as String, table)
 }
+
+// what the deployment's data products serve that this server makes no table of
+plan.unmade.each { println('the Legend loader: the access point ' + it.accessPoint + ' is not made: ' + it.why) }
 
 // THE VIEWS, each after the views it reads (the plan's order)
 if (!plan.views.isEmpty()) {
