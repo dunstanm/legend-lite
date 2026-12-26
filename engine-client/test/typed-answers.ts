@@ -15,7 +15,8 @@ export interface TypedCase {
   readonly shape: LiteAnswer['shape'];
   readonly columns: readonly (readonly [name: string, type: string])[];
   readonly rows: readonly (readonly (string | null)[])[];
-  readonly snowflake: { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] };
+  /** None where the plan holds the answer itself, and no database is asked. */
+  readonly snowflake: { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] } | null;
 }
 
 const TYPED = JSON.parse(readFileSync(runfileFromEnv('TYPED_ANSWERS'), 'utf8')) as { readonly model: string; readonly runtime: string; readonly cases: readonly TypedCase[] };

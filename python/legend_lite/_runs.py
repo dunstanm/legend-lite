@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any, cast
 
 from ._planned import Database, PlannedSql, PlanText, all_from_plan, from_plan, read_plan, send
-from ._plans import Plan, statement_params
+from ._plans import Plan, PlanParamsRefused, statement_params
 from ._raised import declare_sites
 from ._runframe import in_run, runs
-from ._types import is_decimal, is_integer, is_model_type
+from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 
 # the plan format this host runs: the planner's (PlanJson.VERSION), as the tab's runner's is (plan-runner.ts PLAN_VERSION,
 # held equal by PlanVersionsAgreeTest); a stale one here refuses every fresh plan, which the shared conformance fixture
@@ -349,6 +349,26 @@ def run_command(
         # part of the pause is this run's own, so that two that clashed do not meet again
         time.sleep(0.005 * 2 ** (_RERUNS - left) * (1 + 3 * random.random()))
     return answer
+
+
+def constant_rows(plan: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The rows of a value that a plan holds itself, which no database is asked for: a String's cell is its text, a
+    Boolean's ``true`` or ``false``, and the planner writes no other. None where a database answers the plan."""
+    root = plan["root"]
+    if root["_type"] != "constant":
+        return None
+    (column,) = root["columns"]
+
+    def cell(text: str | None) -> str | bool | None:
+        if text is None or is_string(column["type"]):
+            return text
+        if is_boolean(column["type"]) and text in ("true", "false"):
+            return text == "true"
+        raise PlanParamsRefused(
+            f"a value of {column['type']} that a plan holds itself ({text!r}) is none a planner writes"
+        )
+
+    return [{column["name"]: cell(text)} for (text,) in root["cells"]]
 
 
 @runs("a query")

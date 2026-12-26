@@ -1,5 +1,5 @@
 {
- "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests.",
+ "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked.",
  "model": "###Relational\nDatabase values::DB ( )\n###Connection\nRelationalDatabaseConnection values::On { store: values::DB; {CONNECTION} }\n###Mapping\nMapping values::None ( )\n###Runtime\nRuntime values::RT { mappings: [ values::None ]; connections: [ values::DB: [ db: values::On ] ]; }\n",
  "runtime": "values::RT",
  "cases": [
@@ -83,6 +83,26 @@
      ["9007199254740993"]
     ]
    }
+  },
+  {
+   "name": "a text that the plan holds itself",
+   "query": "|'say \"hi\"'",
+   "shape": "VALUE",
+   "columns": [["value", "String"]],
+   "rows": [
+    ["say \"hi\""]
+   ],
+   "snowflake": null
+  },
+  {
+   "name": "a truth that the plan holds itself",
+   "query": "|true",
+   "shape": "VALUE",
+   "columns": [["value", "Boolean"]],
+   "rows": [
+    ["true"]
+   ],
+   "snowflake": null
   }
  ]
 }

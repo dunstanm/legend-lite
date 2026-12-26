@@ -94,7 +94,8 @@ describe("a page's query on Snowflake", () => {
 
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
-      holds(its, await asks(inTurn(TAKEN, DONE, [200, { data: its.snowflake.data, resultSetMetaData: { rowType: its.snowflake.rowType, partitionInfo: [{}] } }]).on, its.query));
+      const { snowflake } = its;
+      holds(its, await asks((snowflake === null ? inTurn() : inTurn(TAKEN, DONE, [200, { data: snowflake.data, resultSetMetaData: { rowType: snowflake.rowType, partitionInfo: [{}] } }])).on, its.query));
     });
   }
 

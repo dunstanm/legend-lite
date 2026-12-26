@@ -76,8 +76,8 @@ describe("a page's query on a Snowflake account", () => {
         return answer;
       } };
       holds(its, await queryOnSnowflake(heard, planner, model, runtime, await planner.queryParse(its.query)));
-      const { data, resultSetMetaData } = said.at(-1)!;
-      assert.deepEqual({ rowType: resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data }, its.snowflake);
+      const last = said.at(-1);
+      assert.deepEqual(last === undefined ? null : { rowType: last.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: last.data }, its.snowflake);
     });
   }
 

@@ -17,7 +17,7 @@ from typing import Any
 
 from . import compiler
 from ._plans import PlanParamsRefused
-from ._runs import LoadRefused, run_rows
+from ._runs import LoadRefused, constant_rows, run_rows
 from ._sessions import session
 
 
@@ -31,10 +31,14 @@ def run_query(
     ``opens`` opens a session, a connection of its own to the runtime's database as whoever asks, closed when the query has
     ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector. A query
     that takes parameters is refused, and so is a pivot whose columns only the data names: write their values into it."""
-    plan = compiler.plan(model, compiler.parse(query) if isinstance(query, str) else query, runtime)
-    if plan.parameters:
-        names = ", ".join(f"'{p.name}'" for p in plan.parameters)
+    tree = compiler.parse(query) if isinstance(query, str) else query
+    planned = compiler.operation("query/plan", {"model": model, "query": tree, "runtime": runtime})["plan"]
+    if planned["parameters"]:
+        names = ", ".join(f"'{p['name']}'" for p in planned["parameters"])
         raise PlanParamsRefused(f"the query takes {names}, and this binds no value: write each into the query")
+    if (held := constant_rows(planned)) is not None:
+        return held
+    plan = compiler.read_plan_data(planned)
     if plan.on is None or plan.on.connection is None or plan.on.loads:
         raise LoadRefused(f"{runtime} names no database that holds its rows already, and a query runs on one")
     with contextlib.closing(session(plan.on.connection, opens, query=True)) as database:
