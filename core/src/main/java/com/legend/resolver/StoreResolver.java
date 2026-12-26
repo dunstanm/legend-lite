@@ -151,6 +151,7 @@ public final class StoreResolver {
     private final DottedExists dottedExists;
     private final NavProvenance navProvenance;
     private final ChainDispatch chainDispatch;
+    private final ListsTogether listsTogether;
     /** THE per-resolution temporal frame (root context + chain specs +
      * stamping machinery) — set at op-chain collection, specs attached
      * after the demand scan; nested sibling resolutions overwrite at
@@ -193,6 +194,8 @@ public final class StoreResolver {
         this.corrSubs.setOwnStepSplicer(navProvenance::spliceOwnStep);
         this.chainDispatch = new ChainDispatch(ctx, callees::fail,
                 () -> freshVarCounter++);
+        this.listsTogether = new ListsTogether(sources, this::dispatch, this::fromContext, this::anchored,
+                this::resolveNode, () -> freshVarCounter++);
         this.navMaterializer = new NavMaterializer(sources, assocMaterial,
                 synthetics, corrSubs);
         this.assocMaterial.setNavMaterializer(this.navMaterializer);
@@ -453,8 +456,9 @@ public final class StoreResolver {
      * dispatches by variant, INERT is the identity. Guard ORDER is now
      * structure: an arm's precedence is the space level it lives in.
      */
-    private TypedSpec resolveAnew(TypedSpec n, Context context) {
+    private TypedSpec resolveAnew(TypedSpec asked, Context context) {
         // ---- space-independent normalizations (fire in ANY space) ----
+        TypedSpec n = anchors.spaceOf(asked) == Space.ANCHORED ? rowMatchesNormalized(asked) : asked;
         // withFeatureFlags = IDENTITY (executionPlanFeature.pure:27);
         // evaluateAndDeactivate over a metamodel ROW is the row (a tree-as-
         // value native: the rows already are the deactivated tree)
@@ -503,6 +507,10 @@ public final class StoreResolver {
                 .map(com.legend.builtin.NativeFn.ResolverForm::classWrite).orElse(false)) {
             return resolveNode(classWrite(cw, context), context);
         }
+        TypedSpec together = listsTogether.of(n, context);
+        if (together != null) {
+            return together;
+        }
         if (asksOfObjects(n)) {
             SourceQueries.Written over = SourceQueries.of(n, sources, assocMaterial, () -> freshVarCounter++,
                     this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
@@ -517,13 +525,12 @@ public final class StoreResolver {
         };
     }
 
-    /** Whether {@code n} is a query over a chain of objects, or such a chain itself. Each of two put together is a
-     *  query of its own. */
+    /** Whether {@code n} is a query over a chain of objects, or such a chain itself. */
     private boolean asksOfObjects(TypedSpec n) {
         return switch (anchors.spaceOf(n)) {
             case OBJECT -> !(n instanceof com.legend.compiler.spec.typed.TypedPackageableRef
                     || n instanceof com.legend.compiler.spec.typed.TypedNewInstance || n instanceof TypedMap);
-            case ANCHORED -> !n.children().isEmpty() && !objectsPutTogether(n)
+            case ANCHORED -> !n.children().isEmpty()
                     && objectSpace(n instanceof TypedSerialize ? serializedChain(n) : n.children().get(0));
             case INERT -> false;
         };
@@ -562,8 +569,8 @@ public final class StoreResolver {
                 : resolveChain(n, context);
     }
 
-    /** ROW-arm matches normalized to their union of branches first (harness burn-down leg 2): the chain then roots on
-     *  a class concatenate the distribute rules of {@link #anchoredNode} own. */
+    /** ROW-arm matches normalized to their union of branches first: the chain then roots on two lists of objects put
+     *  together ({@link ListsTogether}). */
     private TypedSpec rowMatchesNormalized(TypedSpec n0) {
         return ChainDispatch.containsRowMatch(n0)
                 ? chainDispatch.normalizeRowMatches(n0, this::objectSpace,
@@ -575,33 +582,20 @@ public final class StoreResolver {
      * beneath — chain TERMINALS first, then relation-space wrappers; an
      * unhandled variant is the NAMED H2-vocabulary wall, never a silent
      * pass-through. */
-    private TypedSpec anchoredNode(TypedSpec n0, Context context) {
-        TypedSpec n = rowMatchesNormalized(n0);
+    private TypedSpec anchoredNode(TypedSpec n, Context context) {
         return switch (n) {
             case TypedProject p when objectSpace(p.source()) ->
                     resolveChain(p, context);
-            // project DISTRIBUTES over a class-collection concatenate
-            // (UNION ALL): each side is its own object-space chain
-            case TypedProject p when classConcatOf(p.source()) != null -> {
-                TypedNativeCall c = java.util.Objects.requireNonNull(
-                        classConcatOf(p.source()));
-                yield new TypedConcatenate(
-                        resolveNode(new TypedProject(c.args().get(0), p.columns(),
-                                p.info()), context),
-                        resolveNode(new TypedProject(c.args().get(1), p.columns(),
-                                p.info()), context),
-                        TypedConcatenate.Of.COLLECTIONS, p.info());
-            }
             case TypedIf i -> anchoredIf(i, context);
             // size()/count() over a class extent = row count (engine
             // emits select count(*)); classExtentCount projects ONE const
             case TypedNativeCall nc
-                    when nc.args().size() == 1 && objectList(nc.args().get(0))
+                    when nc.args().size() == 1 && objectSpace(nc.args().get(0))
                     && (nc.callee().qualifiedName().equals(
                                     "meta::pure::functions::collection::size")
                             || nc.callee().qualifiedName().equals(
                                     "meta::pure::functions::collection::count")) ->
-                    classExtentCount(nc, context);
+                    structural(Pipelines.classExtentCount(nc, ctx), context);
             // ->map(p|$p.scalarExpr) over instances = single-column
             // projection (map-terminal invariant)
             // ->match([...]) in CHAIN position over an object-space chain:
@@ -614,21 +608,6 @@ public final class StoreResolver {
                                     sourceClassType(mr.input()))
                             : chainDispatch.chainMatchAsMap(mr,
                                     sourceClassType(mr.input())), context);
-            // a SCALAR map DISTRIBUTES over a class-collection concatenate
-            // exactly as project does
-            case TypedMap m when classConcatOf(m.source()) != null -> {
-                TypedNativeCall c = java.util.Objects.requireNonNull(
-                        classConcatOf(m.source()));
-                TypedSpec a = resolveNode(new TypedMap(c.args().get(0), m.mapper(), m.info()), context);
-                TypedSpec b = resolveNode(new TypedMap(c.args().get(1), m.mapper(), m.info()), context);
-                // resolved sides are RELATIONS: their union is one too
-                boolean relations = Type.isRelation(a.info().type()) && Type.isRelation(b.info().type());
-                yield new TypedConcatenate(a, b, TypedConcatenate.Of.COLLECTIONS, relations
-                        ? TypedConcatenate.unionInfo(a, b, m.info().multiplicity()) : m.info());
-            }
-            // whole-instance terminal (ClassConcatenates)
-            case TypedNativeCall c when classConcatOf(c) != null && Type.asClassType(c.info().type()) instanceof Type.ClassType ->
-                    ClassConcatenates.terminal(c, resolveNode(c.args().get(0), context), resolveNode(c.args().get(1), context));
             // ->map(o|$o.nav->match([...])) — a SCALAR map whose body is a
             // match over a navigation off the parameter: the flatten IS
             // the body with the source spliced for the parameter (the
@@ -698,7 +677,7 @@ public final class StoreResolver {
             // relation-space wrapper, rebuilt over its resolved source — named
             // once (TypedRelationOp), so none can be missed (TypedPivot was)
             case com.legend.compiler.spec.typed.TypedRelationOp op when anchored(op.source()) ->
-                    overObjects(op, context);
+                    structural(op, context);
             // a relation operator over rows no class chain feeds, a class query only in its lambdas (a closed one,
             // SubQueryLift.resolveClosedQueries: the Cypher island's writes over a domain model, 2026-10-20): the same
             // relation-space wrapper
@@ -762,8 +741,8 @@ public final class StoreResolver {
             // args resolve structurally; CLASS-typed emptiness rewrites
             // FIRST (constant-project relation -> lowerer EXISTS; map §2).
             case TypedNativeCall nc ->
-                    overObjects(Pipelines.classEmptinessRewrite(nc,
-                            this::objectList), context);
+                    structural(Pipelines.classEmptinessRewrite(nc,
+                            this::objectSpace), context);
             // collection literal whose ELEMENTS carry class chains:
             // each element resolves independently, structurally
             case com.legend.compiler.spec.typed.TypedCollection col ->
@@ -831,16 +810,6 @@ public final class StoreResolver {
      * reassembles — no field can be re-founded by hand. */
     private TypedSpec structural(TypedSpec n, Context context) {
         return n.mapChildren(k -> resolveNode(k, context));
-    }
-
-    /** {@link #structural} of what reads a list: two lists of objects put together resolve to the text of their graph,
-     * which is no list to read. */
-    private TypedSpec overObjects(TypedSpec n, Context context) {
-        if (n.children().stream().anyMatch(this::objectsPutTogether)) {
-            throw new NotImplementedException("'" + (n instanceof TypedNativeCall call ? call.callee().qualifiedName()
-                    : n.getClass().getSimpleName()) + "' of two lists of objects put together is not supported yet");
-        }
-        return structural(n, context);
     }
 
     /** The element CLASS of an object-space chain (for synthetic lambdas). */
@@ -1578,44 +1547,6 @@ public final class StoreResolver {
                 new ExprType(Type.Primitive.STRING, gated));
     }
 
-    private TypedSpec classExtentCount(TypedNativeCall nc, Context context) {
-
-                Type intType =
-                        Type.Primitive.INTEGER;
-                ExprType oneInt =
-                        new ExprType(intType,
-                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
-                ExprType rowParam =
-                        new ExprType(
-                                nc.args().get(0).info().type(),
-                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
-                TypedLambda one = new TypedLambda(List.of("p"),
-                        List.of(new TypedCInteger(1L, oneInt)),
-                        new ExprType(
-                                new Type.FunctionType(
-                                        List.of(new Type.Param(
-                                                rowParam.type(), rowParam.multiplicity())),
-                                        new Type.Param(
-                                                intType,
-                                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
-                Type.RelationType relType =
-                        new Type.RelationType(List.of(
-                                new Type.Column(
-                                        "c", intType,
-                                        com.legend.compiler.element.type.Multiplicity.Bounded.ONE)));
-                TypedProject proj = new TypedProject(nc.args().get(0),
-                        List.of(new TypedFuncCol("c", one)),
-                        new ExprType(Type.relation(relType),
-                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
-                TypedSpec rel = resolveNode(proj, context);
-                var relSize = ctx.findFunction("meta::pure::functions::relation::size")
-                        .stream().findFirst().orElseThrow(() -> new IllegalStateException(
-                                "relation size overload missing from the catalog"));
-                return new TypedNativeCall(relSize,
-                        List.of(rel), nc.info());
-                }
-
     /** Scalar-space filter over an exploded hop column: the folded source
      * is a ONE-COLUMN relation; the predicate's scalar param becomes a
      * read of that column. */
@@ -1717,35 +1648,10 @@ public final class StoreResolver {
     }
 
     static final String FIRST_FQN = "meta::pure::functions::collection::first";
-    static final String CONCAT_FQN =
-            "meta::pure::functions::collection::concatenate";
     private static final String EQUAL_FQN = "meta::pure::functions::boolean::equal";
     private static final String EQ_FQN = "meta::pure::functions::boolean::eq";
     static final String HEAD_FQN = "meta::pure::functions::collection::head";
     static final String SORT_FQN = "meta::pure::functions::collection::sort";
-
-    /** concatenate over two class-collection chains, both fetch-bearing. One that a query runs is two lists, each run by
-     * it. */
-    private @com.legend.base.Nullable TypedNativeCall classConcatOf(TypedSpec n) {
-        if (n instanceof TypedFrom run && classConcatOf(run.source()) instanceof TypedNativeCall c) {
-            return (TypedNativeCall) c.withChildren(
-                    c.args().stream().<TypedSpec>map(side -> run.withSource(side, side.info())).toList());
-        }
-        return n instanceof TypedNativeCall c && c.args().size() == 2
-                && CONCAT_FQN.equals(c.callee().qualifiedName())
-                && anchored(c.args().get(0)) && anchored(c.args().get(1))
-                ? c : null;
-    }
-
-    /** Two lists of objects put together: no chain itself, but a projection reads each side's. */
-    private boolean objectsPutTogether(TypedSpec n) {
-        return classConcatOf(n) != null && Type.asClassType(n.info().type()) instanceof Type.ClassType;
-    }
-
-    /** A list of objects that a projection reads. */
-    private boolean objectList(TypedSpec n) {
-        return objectSpace(n) || objectsPutTogether(n);
-    }
 
     /** Statically decide an if() condition, or null when genuinely runtime. */
 
@@ -2939,48 +2845,13 @@ public final class StoreResolver {
                 cur = tc.source();
                 continue;
             }
-            // Normalize collection natives with relation shapes BEFORE
-            // collecting: first()/head() IS limit 1; class-space
-            // sort(key, comparator) IS sortBy with a direction.
-            if (cur instanceof TypedNativeCall nc && Pipelines.isClassDistinct(nc)) {
-                // instance distinct = dedup by the SERIALIZED VALUE. Over a
-                // single-table extent rows are pk-unique and DISTINCT is a
-                // no-op; over a UNION/concatenate extent duplicates are
-                // REAL (audit 19d B7 — the old drop-the-node assumption
-                // pushed this to a host-side JSON dedup in the harness).
-                // Empty column list = the whole materialized row (§A.6).
-                cur = new TypedDistinct(nc.args().get(0), List.of(), nc.info());
-                continue;
-            }
-            if (cur instanceof TypedNativeCall nc && ClassSorts.isFirstLike(nc)) {
-                cur = new TypedLimit(nc.args().get(0),
-                        new TypedCInteger(1L, com.legend.compiler.element.type
-                                .ExprType.one(com.legend.compiler.element.type
-                                        .Type.Primitive.INTEGER)),
-                        nc.info());
+            TypedSpec ofRows = ClassSorts.ofRows(cur);
+            if (ofRows != null) {
+                cur = ofRows;
                 continue;
             }
             if (cur instanceof TypedNativeCall nc && isClassToOne(nc)) {
                 cur = nc.args().get(0);
-                continue;
-            }
-            if (cur instanceof TypedNativeCall nc && Anchors.isStaticAt(nc)) {
-                // at(k) over instances = the k-th row: slice(k, k+1)
-                long k = ((TypedCInteger)
-                        nc.args().get(1)).value().longValue();
-                cur = new TypedSlice(nc.args().get(0),
-                        new TypedCInteger(k, com.legend.compiler.element.type
-                                .ExprType.one(com.legend.compiler.element.type
-                                        .Type.Primitive.INTEGER)),
-                        new TypedCInteger(k + 1, com.legend.compiler.element.type
-                                .ExprType.one(com.legend.compiler.element.type
-                                        .Type.Primitive.INTEGER)),
-                        nc.info(), TypedSlice.OF_A_LIST);
-                continue;
-            }
-            TypedSortBy asSort = ClassSorts.classSortOf(cur);
-            if (asSort != null) {
-                cur = asSort;
                 continue;
             }
             // in-chain from() re-scopes BOTH locals — dispatch reads chainContext (#18 2-binder root cause)
@@ -3076,7 +2947,7 @@ public final class StoreResolver {
             routedSets.add(aggSet != null ? aggSet : mainSet);
         }
         ClassSource cs = extent != null ? extent.of()
-                : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet, fctx);
+                : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet != null ? aggSet : g.setId(), fctx);
         if (extent == null && fctx.extentFrame() != null) {
             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
             // IS the frame's CTE for every reader (a count, a property read, a filter)

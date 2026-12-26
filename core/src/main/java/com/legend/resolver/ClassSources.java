@@ -966,9 +966,10 @@ public final class ClassSources {
     }
 
     /** A set mapped in Pure, as the function that realizes it: the objects of {@code from} it reads, and what each
-     *  property is of the one {@code srcVar} names. */
+     *  property is of the one {@code srcVar} names. {@code severally}: the properties the sets it is one of
+     *  ({@link SetsApart}) give objects or lists by lines of their own, which no one line is. */
     record PureSet(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId, TypedSpec extent,
-            String srcVar, TypedNewInstance ctor, Type.ClassType from) {}
+            String srcVar, TypedNewInstance ctor, Type.ClassType from, java.util.Set<String> severally) {}
 
     /** The set {@code classFqn} is mapped by in {@code mappingFqn}, or the one {@code setId} names, where it is mapped
      *  in Pure; null where it is not. */
@@ -997,7 +998,8 @@ public final class ClassSources {
         return new PureSet(mappingFqn, classFqn, setIdOf(set), callsInlined(extent),
                 map.mapper().parameters().get(0),
                 new TypedNewInstance(ctor.classFqn(), lines, ctor.info(), ctor.evaluation()),
-                (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())));
+                (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())),
+                java.util.Set.of());
     }
 
     /** A constraint's function over {@code $this}, its calls inlined. */
@@ -1045,6 +1047,36 @@ public final class ClassSources {
     private TypedSpec callsInlined(TypedSpec n) {
         return n instanceof TypedUserCall uc && uc.callee().body().isPresent() ? inlined(n)
                 : n.mapChildren(this::callsInlined);
+    }
+
+    /** The sets of the union {@code classFqn} is mapped by in {@code mappingFqn}, in the order they answer, where one of
+     *  them is mapped in Pure; null where it is mapped otherwise. */
+    @com.legend.base.Nullable List<String> setsOfUnionWithPure(String mappingFqn, String classFqn) {
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElse(null);
+        if (mapping == null || findBinding(mapping, classFqn, new LinkedHashSet<>()) != null) {
+            return null;
+        }
+        for (MappingDefinition m : mapping.withIncludes(ctx::findMapping)) {
+            List<String> sets = ctx.mixedUnionMembers(m.qualifiedName(), classFqn);
+            if (sets != null) {
+                return mixedArmOrder(m.qualifiedName(), classFqn, sets);
+            }
+        }
+        return null;
+    }
+
+    /** The union {@code classFqn} is mapped by in {@code mappingFqn} as the one set an object of {@code of} is read
+     *  through; null where one object may be of two of its sets, or one of them maps from another class. */
+    @com.legend.base.Nullable PureSet unionAsOne(String mappingFqn, String classFqn, Type.ClassType of) {
+        List<PureSet> sets = new ArrayList<>();
+        for (String id : Objects.requireNonNullElse(setsOfUnionWithPure(mappingFqn, classFqn), List.<String>of())) {
+            PureSet set = pureSet(mappingFqn, classFqn, id);
+            if (set == null || !ctx.isSubtype(of.fqn(), set.from().fqn())) {
+                return null;
+            }
+            sets.add(set);
+        }
+        return sets.isEmpty() ? null : SetsApart.asOne(ctx, sets);
     }
 
     /** Whether {@code classFqn} is mapped in {@code mappingFqn} by a union one of whose sets is mapped in Pure. */

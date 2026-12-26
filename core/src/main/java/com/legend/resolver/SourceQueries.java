@@ -601,6 +601,9 @@ final class SourceQueries {
     }
 
     Val read(Mapped m, String property) {
+        if (m.set().severally().contains(property)) {
+            throw new NotHere();
+        }
         TypedSpec e = m.set().ctor().properties().get(property);
         List<TypedSpec> passed = passed(m.set(), m.at(), property);
         if (e == null) {
@@ -695,6 +698,9 @@ final class SourceQueries {
             @com.legend.base.Nullable List<TypedSpec> at) {
         ClassSources.PureSet to = sources.pureSet(mapping, cast.classFqn(), cast.targetSetId());
         Type.ClassType of = Type.asClassType(values.info().type()) instanceof Type.ClassType c ? c : null;
+        if (to == null && of != null) {
+            to = sources.unionAsOne(mapping, cast.classFqn(), of);
+        }
         if (to == null) {
             if (sources.unionWithPure(mapping, cast.classFqn())) {
                 throw new NotHere();
@@ -729,7 +735,7 @@ final class SourceQueries {
 
     /** The mapping {@code g} reads its class by; null where no one mapping is the class's here, which whatever reads
      *  it there says. */
-    private static @com.legend.base.Nullable String mappingOf(TypedGetAll g,
+    static @com.legend.base.Nullable String mappingOf(TypedGetAll g,
             BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context) {
         try {
             return dispatch.apply(context, g.classFqn());
@@ -846,7 +852,8 @@ final class SourceQueries {
 
     /** A property {@code set} gives no line is nothing, where it may be: one its class requires is refused. */
     Val unmapped(ClassSources.PureSet set, String property) {
-        if (sources.ctx().findAssociationOf(set.classFqn(), property).isPresent()) {
+        if (sources.ctx().findAssociationOf(set.classFqn(), property).isPresent()
+                || set.severally().contains(property)) {
             throw new NotHere();
         }
         var p = sources.ctx().findProperty(set.classFqn(), property).orElse(null);

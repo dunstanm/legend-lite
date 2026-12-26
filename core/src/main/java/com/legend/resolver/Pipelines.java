@@ -1589,6 +1589,16 @@ public final class Pipelines {
                 List.of(constantProjectOver(nc.args().get(0), ct)));
     }
 
+    /** {@code size()} or {@code count()} of a class's objects: how many rows they are. */
+    static TypedNativeCall classExtentCount(TypedNativeCall count, com.legend.compiler.element.ModelContext ctx) {
+        TypedSpec objects = count.args().get(0);
+        var ofRows = ctx.findFunction("meta::pure::functions::relation::size").stream().findFirst().orElseThrow(() ->
+                new IllegalStateException("relation size overload missing from the catalog"));
+        return new TypedNativeCall(ofRows, List.of(constantProjectOver(objects,
+                (Type.ClassType) java.util.Objects.requireNonNull(Type.asClassType(objects.info().type())))),
+                count.info());
+    }
+
     /** {@code chain->project([_e|1],['c'])} — the RELATION form of a class
      * chain for scalar consumers (emptiness-as-EXISTS; map §2 rule). */
     static TypedSpec constantProjectOver(TypedSpec chain,
