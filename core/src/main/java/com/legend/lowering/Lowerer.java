@@ -4221,6 +4221,10 @@ public final class Lowerer {
                     new SqlExpr.Cast(new SqlExpr.StringLit(
                             "9999-12-31T00:00:00.0000"),
                             com.legend.sql.SqlType.Scalar.TEMPORAL_TEXT, SqlExpr.Reason.DECLARED);
+            // a decimal's of the least scale: a column of it and another's is of the other's
+            case com.legend.compiler.spec.typed.TypedMissingCell c -> new SqlExpr.Cast(new SqlExpr.NullLit(),
+                    c.info().type() == Type.Primitive.DECIMAL ? new SqlType.Decimal(1, 0)
+                            : PureSql.type(c.info().type()), SqlExpr.Reason.DECLARED);
             // The EMPTY collection [] (Nil[0]) in scalar position IS SQL
             // NULL — a [0] value has no cell representation other than null
             // (the mapping enum decode chain's tail: CASE ... ELSE NULL). An empty typed as the Variant

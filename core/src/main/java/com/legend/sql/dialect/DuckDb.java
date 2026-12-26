@@ -765,8 +765,11 @@ public class DuckDb extends AnsiSqlRenderer {
             case MD5 -> writer.function("md5", c.args());
             case SHA1 -> writer.function("sha1", c.args());
             case SHA256 -> writer.function("sha256", c.args());
-            case EXTRACT -> writer.append("date_part(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
-                    .append(", ").list(a.subList(1, a.size())).append(")");
+            // DuckDB types the part of a NULL it is given as such DOUBLE, and of any other date BIGINT
+            case EXTRACT -> a.get(1) instanceof SqlExpr.Cast date && date.value() instanceof SqlExpr.NullLit
+                    ? writer.append("CAST(NULL AS BIGINT)")
+                    : writer.append("date_part(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
+                            .append(", ").list(a.subList(1, a.size())).append(")");
             case MAKE_DATE -> writer.function("make_date", c.args());
             case DATE_DIFF -> writer.append("date_diff(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
                     .append(", ").list(a.subList(1, a.size())).append(")");

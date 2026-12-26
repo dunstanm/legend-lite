@@ -293,7 +293,7 @@ final class SourceTrees {
         TypedSpec date = queries.ownDate(of, t.property(), ExprType.one(Type.Primitive.DATE));
         Val to = date != null ? new Plain(date)
                 : queries.linked(of, t.property(), isStated(t) ? t.args() : passed, t.sweep());
-        return to != null ? to : queries.unmapped(set, t.property());
+        return to != null ? to : queries.unmapped(of, t.property());
     }
 
     /** The qualified property {@code d} of the object {@code of}, given what the node {@code t} gives it. */

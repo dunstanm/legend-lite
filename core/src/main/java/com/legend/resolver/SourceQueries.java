@@ -286,8 +286,7 @@ final class SourceQueries {
      *  out, and is as unmapped. One that computes with such a property is refused. */
     @com.legend.base.Nullable TypedSpec mapped(ClassSources.PureSet set, String property,
             @com.legend.base.Nullable TypedSpec e) {
-        StoreResolver.Context in = e == null ? null : sources.contextOf(set, context);
-        String out = in == null ? null : sources.leftOut(set, java.util.Objects.requireNonNull(e), in);
+        String out = e == null ? null : sources.leftOut(set, e, context);
         if (out == null) {
             return e;
         }
@@ -368,7 +367,9 @@ final class SourceQueries {
             case TypedSerialize s -> new Plain(trees.serialize(s, env));
             case TypedPropertyAccess pa -> {
                 Val of = eval(pa.source(), env);
-                yield led(pa, of, pa.property(), read(of, pa));
+                Val value = read(of, pa);
+                yield env.ofAMapping() && RowReads.isNone(base(value)) ? nothing(base(value).info().type())
+                        : led(pa, of, pa.property(), value);
             }
             case TypedMilestonedAccess ma -> {
                 List<TypedSpec> dates = ma.dates().stream().map(d -> plain(d, env)).toList();
@@ -619,7 +620,7 @@ final class SourceQueries {
 
     private Val read(Val of, TypedPropertyAccess pa) {
         if (of instanceof Mapped m) {
-            if (com.legend.model.ClassMapping.isPrimaryKeyBinding(pa.property())) {
+            if (com.legend.model.ClassMapping.isPrimaryKeyBinding(pa.property()) || RowReads.isNone(pa)) {
                 return new Plain(new TypedPropertyAccess(m.base(), pa.property(), pa.info()));
             }
             TypedSpec date = ownDate(m, pa.property(), pa.info());
@@ -630,7 +631,7 @@ final class SourceQueries {
             return nothing(pa.info().type());
         }
         Val to = linked(of, pa.property(), List.of(), false);
-        return to != null ? to : isAnothers((Plain) of, pa.property()) ? nothing(pa.info().type())
+        return to != null ? to : isAnothers((Plain) of, pa.property()) ? absent(objects, pa.info())
                 : ((Plain) of).leading(new TypedPropertyAccess(objects, pa.property(), of(objects, pa.info())));
     }
 
@@ -646,6 +647,14 @@ final class SourceQueries {
 
     private static Plain nothing(Type type) {
         return new Plain(new TypedCollection(List.of(), new ExprType(type, Multiplicity.Bounded.ZERO_ONE)));
+    }
+
+    /** What {@code objects}, of a set of a union, have for a property {@code of} the type that only another of its sets
+     *  maps: a row's cell with no value in it, where it is one value of one object. */
+    private Plain absent(TypedSpec objects, ExprType of) {
+        ExprType info = of(objects, of);
+        return Type.asClassType(info.type()) instanceof Type.ClassType || info.multiplicity().isMany()
+                ? nothing(info.type()) : new Plain(new TypedPropertyAccess(objects, RowReads.none(info.type()), info));
     }
 
     /** Whether {@code property} of the objects {@code of} is one that their set, read as one of a union's, leaves out and
@@ -679,7 +688,7 @@ final class SourceQueries {
             return at(m, property, dates, sweep, false);
         }
         Val to = linked(m, property, dates, sweep);
-        return to != null ? to : unmapped(m.set(), property);
+        return to != null ? to : unmapped(m, property);
     }
 
     Val read(Mapped m, String property) {
@@ -690,7 +699,7 @@ final class SourceQueries {
         List<TypedSpec> passed = passed(m.set(), m.at(), property);
         if (e == null) {
             Val to = linked(m, property, passed, false);
-            return to != null ? to : unmapped(m.set(), property);
+            return to != null ? to : unmapped(m, property);
         }
         if (!passed.isEmpty() && passesOnADatedProperty(m.set(), e)) {
             return at(m, property, passed, false, datesOf(m.set().from().fqn()) == datesOf(m.set().classFqn()));
@@ -945,12 +954,14 @@ final class SourceQueries {
 
     /** A property {@code set} gives no line is nothing, where it may be: one its class requires is refused, and so is
      *  an end of an association the mapping has no line for; not so of one that another set of its union maps. */
-    Val unmapped(ClassSources.PureSet set, String property) {
+    Val unmapped(Mapped of, String property) {
+        ClassSources.PureSet set = of.set();
         if (set.severally().contains(property)) {
             throw new NotHere();
         }
         if (isAnothers(set.mappingFqn(), new OfSet(set.classFqn(), set.setId(), set.among()), property)) {
-            return nothing(sources.ctx().findProperty(set.classFqn(), property).orElseThrow().type());
+            var p = sources.ctx().findProperty(set.classFqn(), property).orElseThrow();
+            return absent(of.base(), new ExprType(p.type(), p.multiplicity()));
         }
         var association = sources.ctx().findAssociationOf(set.classFqn(), property).orElse(null);
         if (association != null) {
@@ -1172,7 +1183,7 @@ final class SourceQueries {
     }
 
     static boolean empty(TypedSpec n) {
-        return n instanceof TypedCollection c && c.elements().isEmpty()
+        return n instanceof TypedCollection c && c.elements().isEmpty() || RowReads.isNone(n)
                 || n instanceof com.legend.compiler.spec.typed.TypedCast cast && empty(cast.source());
     }
 

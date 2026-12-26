@@ -1162,25 +1162,28 @@ public final class ClassSources {
                 context.executedExtent(), context.extentFrame());
     }
 
-    /** The stored property of its source that {@code line} reads though the source's own set leaves it out; null where
-     *  it reads none. */
+    /** The stored property of its source that {@code line}, of a set read in {@code context}, reads though the source's
+     *  own set leaves it out; null where it reads none. */
     @com.legend.base.Nullable String leftOut(PureSet set, TypedSpec line, StoreResolver.Context context) {
         if (line instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v
-                && v.name().equals(set.srcVar()) && leavesOut(set.from().fqn(), pa.property(), context)) {
+                && v.name().equals(set.srcVar()) && leavesOut(set, pa.property(), context)) {
             return pa.property();
         }
         return line.children().stream().map(k -> leftOut(set, k, context)).filter(Objects::nonNull).findFirst()
                 .orElse(null);
     }
 
-    /** Whether the set {@code context} reads {@code classFqn} by leaves the stored {@code property} out. */
-    private boolean leavesOut(String classFqn, String property, StoreResolver.Context context) {
+    /** Whether the set that {@code set}, read in {@code context}, reads its source by leaves the stored {@code property}
+     *  out. */
+    private boolean leavesOut(PureSet set, String property, StoreResolver.Context context) {
+        String classFqn = set.from().fqn();
         if (ctx.findAssociationOf(classFqn, property).isPresent()
                 || !(ctx.findProperty(classFqn, property).orElse(null)
                         instanceof com.legend.compiler.element.Property.Stored)) {
             return false;
         }
         List<String> mappings = new ArrayList<>(chainOf(context));
+        mappings.add(set.mappingFqn());
         if (context.explicitMapping() != null) {
             mappings.add(context.explicitMapping());
         }
@@ -1190,11 +1193,13 @@ public final class ClassSources {
         if (mappings.stream().noneMatch(m -> binds(m, classFqn))) {
             return false;   // a class with no set of its own (embedded in its owner's) has what its owner maps
         }
-        String mapping = dispatch(context, classFqn);
-        if (ctx.findMapping(mapping).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isEmpty()) {
+        StoreResolver.Context in = contextOf(set, context);
+        String mapping = in == null ? null : dispatch(in, classFqn);
+        if (mapping == null || ctx.findMapping(mapping).map(m -> findBinding(m, classFqn, new LinkedHashSet<>()))
+                .isEmpty()) {
             return false;   // no one set is the class's: the line a value is read by names its set
         }
-        return !hasLine(mapping, classFqn, null, property, context);
+        return !hasLine(mapping, classFqn, null, property, in);
     }
 
     /** Whether {@code set} is a model-to-model one, which maps from a class. */
