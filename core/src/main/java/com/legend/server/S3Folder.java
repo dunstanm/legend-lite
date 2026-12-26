@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -46,11 +45,11 @@ record S3Folder(String bucket, String folder, String address, Key key) {
         } catch (IOException e) {
             throw new IllegalArgumentException("the file --uploads names is not there, or not one this server may read");
         }
-        S3Folder said = new S3Folder(one(all, "bucket"), one(all, "folder"), one(all, "address"), new Key(one(all, "region"),
+        S3Folder said = new S3Folder(one(all, "bucket"), path(all, "folder"), path(all, "address"), new Key(one(all, "region"),
                 one(all, "keyId"), one(all, "secretKey"), (String) all.remove("sessionToken")));
         if (!all.isEmpty()) {
-            throw new IllegalArgumentException("the file --uploads names says more than this server reads: " + String.join(", ",
-                    new TreeSet<>(all.stringPropertyNames())));
+            throw new IllegalArgumentException("the file --uploads names says more than this server reads: bucket, region,"
+                    + " folder, address, keyId, secretKey and, where the key has one, sessionToken");
         }
         return said;
     }
@@ -61,6 +60,16 @@ record S3Folder(String bucket, String folder, String address, Key key) {
             throw new IllegalArgumentException("the file --uploads names does not say its " + name);
         }
         return said.strip();
+    }
+
+    /** One that names of its own follow after a {@code /}: with another at its end, S3 and the database would read two places. */
+    private static String path(Properties all, String name) {
+        String said = one(all, name);
+        if (said.startsWith("/") || said.endsWith("/")) {
+            throw new IllegalArgumentException("the file --uploads names says its " + name + " with a / before or after it, which"
+                    + " it is to have none of");
+        }
+        return said;
     }
 
     /** The folder {@code name} in this one. */

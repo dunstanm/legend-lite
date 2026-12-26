@@ -9,6 +9,7 @@ import com.legend.json.Json;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,9 +74,11 @@ final class UploadLinks {
             throw new LiteV1Api.MalformedRequest("a file's digest is the SHA-256 of its bytes, in lowercase hex, not '" + digest + "'");
         }
         Instant now = clock.instant();
+        // drawn by lot, not by the time alone: a page asks for all of a load's links at once, and may give two datasets one file
+        String alone = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS", Locale.ROOT).withZone(ZoneOffset.UTC).format(now) + "-"
+                + HexFormat.of().toHexDigits(new SecureRandom().nextLong());
         // the file read anew, so that a key put in the place of another signs the next link
-        S3Folder folder = folderOf(who, S3Folder.saidIn(file)).in(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS", Locale.ROOT)
-                .withZone(ZoneOffset.UTC).format(now) + "-" + digest.substring(0, 16));
+        S3Folder folder = folderOf(who, S3Folder.saidIn(file)).in(alone);
         Map<String, String> headers = new TreeMap<>(Map.of("if-none-match", "*", "x-amz-checksum-sha256",
                 Base64.getEncoder().encodeToString(HexFormat.of().parseHex(digest))));
         // signed beside them, and not among what a page is to send: a browser says a body's size by itself

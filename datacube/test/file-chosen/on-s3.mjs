@@ -174,8 +174,8 @@ try {
   const file = (body) => ({ name: 'a.csv', size: Buffer.byteLength(body), digest: sha256(body) });
   const once = await link(file('one'));
   says('S3 says which file it kept', await sent(page, once, 'one'), `200 ${sha256('one', 'base64')}`);
-  says('it lies in the folder of whoever asked for the link', JSON.stringify((await there()).map((name) => name.replace(/\d{8}T\d{9}/, '...'))),
-    `["${folder}alice=40LITE.TEST/...-${sha256('one').slice(0, 16)}/a.csv"]`);
+  says('it lies in the folder of whoever asked for the link', JSON.stringify((await there()).map((name) => name.replace(/\d{8}T\d{9}-[0-9a-f]{16}/, '...'))),
+    `["${folder}alice=40LITE.TEST/.../a.csv"]`);
   says('a link takes a file once', await sent(page, once, 'one'), '412 PreconditionFailed');
   says('a link takes no other file', await sent(page, await link(file('one')), 'two'), /^400 /);
   says('nor one of another size', await sent(page, await link(file('one')), 'three'), '403 SignatureDoesNotMatch');

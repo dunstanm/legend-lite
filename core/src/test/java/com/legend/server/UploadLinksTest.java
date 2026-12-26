@@ -18,9 +18,12 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,9 +79,13 @@ class UploadLinksTest {
         UploadLinks links = links(SAID);
         String digest = "0123456789abcdef".repeat(4);
         Json.Obj hers = Json.parseObject(links.answer(asked("notes (1).csv", digest), ALICE));
-        assertEquals("@LANDING/alice=40LITE.TEST/20130524T000000000-0123456789abcdef/notes (1).csv", hers.getString("address"));
-        assertTrue(hers.getString("link").startsWith("https://b.s3.us-east-2.amazonaws.com/callers/alice%3D40LITE.TEST/"
-                + "20130524T000000000-0123456789abcdef/notes%20%281%29.csv?"), hers.getString("link"));
+        Matcher at = Pattern.compile("@LANDING/alice=40LITE\\.TEST/(20130524T000000000-[0-9a-f]{16})/notes \\(1\\)\\.csv").matcher(
+                hers.getString("address"));
+        assertTrue(at.matches(), hers.getString("address"));
+        assertTrue(hers.getString("link").startsWith("https://b.s3.us-east-2.amazonaws.com/callers/alice%3D40LITE.TEST/" + at.group(1)
+                + "/notes%20%281%29.csv?"), hers.getString("link"));
+        assertNotEquals(hers.getString("address"), Json.parseObject(links.answer(asked("notes (1).csv", digest), ALICE)).getString(
+                "address"), "the same file at the same moment, for another dataset");
         assertTrue(hers.getString("link").contains("&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost%3Bif-none-match"
                 + "%3Bx-amz-checksum-sha256&"), hers.getString("link"));
         assertEquals("{\"if-none-match\":\"*\",\"x-amz-checksum-sha256\":\"ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8=\"}",
@@ -112,10 +119,18 @@ class UploadLinksTest {
         assertFalse((second + S3Folder.saidIn(dir.resolve("uploads"))).contains("another"));
         assertEquals("the file --uploads names does not say its region", assertThrows(IllegalArgumentException.class,
                 () -> links("bucket = b", "folder = f", "address = @s", "secretKey = " + SECRET)).getMessage());
+        // a line that is a secret alone, its name left out, is a name to who reads the file
         String[] more = Arrays.copyOf(SAID, 7);
-        more[6] = "colour = blue";
-        assertEquals("the file --uploads names says more than this server reads: colour", assertThrows(
-                IllegalArgumentException.class, () -> links(more)).getMessage());
+        more[6] = SECRET;
+        assertEquals("the file --uploads names says more than this server reads: bucket, region, folder, address, keyId,"
+                + " secretKey and, where the key has one, sessionToken", assertThrows(IllegalArgumentException.class, () ->
+                        links(more)).getMessage());
+        for (int i : new int[] {2, 3}) {
+            String[] slashed = SAID.clone();
+            slashed[i] += "/";
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> links(slashed)).getMessage().contains(SAID[i].replaceAll(
+                    " = .*", "") + " with a / before or after it"));
+        }
         assertThrows(IllegalArgumentException.class, () -> UploadLinks.in(dir.resolve("none").toString(), Clock.systemUTC()));
     }
 }

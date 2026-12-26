@@ -213,10 +213,10 @@ The `COPY` was in a transaction, with a batch's number beside each row and the f
 private bucket was not tried. On 2026-12-26, on a stage of Snowflake's own, a load took its file away where it landed,
 where it had landed before and where it was refused, and left the files whose names begin or end as its own does. The same
 day a page in a real browser sent chosen files to a private bucket of S3's, and Snowflake loaded them from there and took each
-away (`//datacube:file_chosen_on_s3`, by hand: 13 of 13 checks, by links of the trial's own; it takes them from lite's signer
-since). The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the native library
-(2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that pull request measures it
-first.
+away (`//datacube:file_chosen_on_s3`, by hand: 13 of 13 checks, by links of the trial's own; and then 15 of 15, by the links
+lite's server gives, with a key that may only put files, the file's size signed). The call adds 200,422 bytes to the
+WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the native library (2.0%), on Linux x86-64. It adds nothing to the
+grid page until a page's runner uses it, and that pull request measures it first.
 
 ## What a person is granted
 
