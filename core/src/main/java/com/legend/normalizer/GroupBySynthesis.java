@@ -240,10 +240,12 @@ final class GroupBySynthesis {
 
     /** {@code max} of one value is the group's, of two the greater of a row's; of a written array, that array's. */
     private static boolean reducesRows(RelationalOperation.FunctionCall call) {
-        DynaFn fn = DynaFn.of(call.name()).orElse(null);
-        return fn != null && takesACollection(fn) && !OF_ONE_ROW.contains(fn)
-                && !(call.args().size() > 1 && (fn == DynaFn.MAX || fn == DynaFn.MIN))
-                && !(!call.args().isEmpty() && call.args().get(0) instanceof RelationalOperation.ArrayLiteral);
+        List<RelationalOperation> args = call.args();
+        if (!args.isEmpty() && args.get(0) instanceof RelationalOperation.ArrayLiteral) {
+            return false;
+        }
+        return DynaFn.of(call.name()).filter(fn -> takesACollection(fn) && !OF_ONE_ROW.contains(fn)
+                && !(args.size() > 1 && (fn == DynaFn.MAX || fn == DynaFn.MIN))).isPresent();
     }
 
     private static boolean takesACollection(DynaFn fn) {
