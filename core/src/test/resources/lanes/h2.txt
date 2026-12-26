@@ -372,4 +372,11 @@ WorkedAnswersTest#answers[#1010]	measured 2026-12-25 (a new test): cuts: Z/cut.f
 WorkedAnswersTest#answers[#1012]	measured 2026-12-25 (a new test): cuts: Z/cut.fq01305 answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where t
 WorkedAnswersTest#answers[#1013]	measured 2026-12-25 (a new test): cuts: Z/cut.fq00053 answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where t
 WorkedAnswersTest#answers[#1014]	measured 2026-12-25 (a new test): cuts: Z/cut.fq00865 answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, where t
+WorkedAnswersTest#answers[#1063]	measured 2026-12-26 (a new test): cuts: Z/order.text-of-a-count answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H
+WorkedAnswersTest#answers[#1064]	measured 2026-12-26 (a new test): cuts: Z/order.text-of-the-filtered answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reac
+WorkedAnswersTest#answers[#1065]	measured 2026-12-26 (a new test): cuts: Z/order.text-of-the-kept answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached 
+WorkedAnswersTest#answers[#1066]	measured 2026-12-26 (a new test): cuts: Z/order.text-after-a-step answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
+WorkedAnswersTest#answers[#1067]	measured 2026-12-26 (a new test): cuts: Z/order.text-after-a-list answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
+WorkedAnswersTest#answers[#1068]	measured 2026-12-26 (a new test): cuts: Z/order.cut-twice answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, whe
+WorkedAnswersTest#answers[#1070]	measured 2026-12-26 (a new test): cuts: Z/order.not-asked answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached H2, whe
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

@@ -188,6 +188,8 @@ three more queries, and its SQL is 637 longer. Of lite's own queries two groups 
 - Inside a question, a list read off the objects a cut leaves of those a step leads to.
 - Two dates of one join: an object kept in its owner's row, or reached through tables its owner's row joins, read at one
   date in a filter and at another in the step after it.
+- One object read at two dates with a question about a list of each, in one query:
+  `$p.box(%2020-06-01).labels->joinStrings(',')` beside `$p.box(%2021-06-01).labels->joinStrings(',')`. `main` answers it.
 - A function of an object whose table has no key and which no equality joins.
 
 ## The proof and its guards
