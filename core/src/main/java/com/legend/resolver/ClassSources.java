@@ -64,6 +64,8 @@ import java.util.function.UnaryOperator;
  */
 public final class ClassSources {
 
+    private final SourceLinks links;
+    /** The model, and the {@link #links} beside its own associations. */
     private final ModelContext ctx;
     private final SpecCompiler specs;
     private final Map<Asked, ClassSource> memo = new LinkedHashMap<>();
@@ -78,6 +80,10 @@ public final class ClassSources {
     /** The model context (H5 set-ID hint lookups ride it). */
     ModelContext ctx() {
         return ctx;
+    }
+
+    SourceLinks links() {
+        return links;
     }
 
     /** tree id -> (store table -> rows): the resolver's constructed
@@ -184,7 +190,14 @@ public final class ClassSources {
      *  resolver's, too. */
     public ClassSources(ModelContext ctx, SpecCompiler specs, StampedCode outside,
             java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
-        this.ctx = Objects.requireNonNull(ctx, "ctx");
+        this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), specs, outside, served);
+    }
+
+    /** The sources of a resolution that shares {@code links} with the one it is nested in. */
+    ClassSources(SourceLinks links, SpecCompiler specs, StampedCode outside,
+            java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
+        this.links = links;
+        this.ctx = links.model();
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
         this.served = served;
@@ -1049,6 +1062,15 @@ public final class ClassSources {
                 : n.mapChildren(this::callsInlined);
     }
 
+    /** {@code n}, an association's condition between sets one of which is mapped in Pure, its calls inlined: the code
+     *  of a function it calls is placed as a qualified property's is ({@link #compileSynthFn}). */
+    TypedSpec conditionInlined(TypedSpec n) {
+        if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
+            return outside.transforms() ? outsideStore(n) : inlined(n);
+        }
+        return n.mapChildren(this::conditionInlined);
+    }
+
     /** The sets of the union {@code classFqn} is mapped by in {@code mappingFqn}, in the order they answer, where one of
      *  them is mapped in Pure; null where it is mapped otherwise. */
     @com.legend.base.Nullable List<String> setsOfUnionWithPure(String mappingFqn, String classFqn) {
@@ -1077,6 +1099,16 @@ public final class ClassSources {
             sets.add(set);
         }
         return sets.isEmpty() ? null : SetsApart.asOne(ctx, sets);
+    }
+
+    /** Whether what {@code mappingFqn} maps may lead to objects of a set mapped in Pure: it has such a set, and an
+     *  association between two sets. No set's code is compiled to tell. */
+    boolean mayLeadToPure(String mappingFqn) {
+        List<MappingDefinition> all = ctx.findMapping(mappingFqn).map(m -> m.withIncludes(ctx::findMapping))
+                .orElse(List.of());
+        return all.stream().flatMap(m -> m.associationBindings().stream()).anyMatch(b -> b.ends() == null)
+                && all.stream().flatMap(m -> m.classBindings().stream())
+                        .anyMatch(MappingDefinition.ClassBinding.Pure.class::isInstance);
     }
 
     /** Whether {@code classFqn} is mapped in {@code mappingFqn} by a union one of whose sets is mapped in Pure. */
@@ -1428,7 +1460,7 @@ public final class ClassSources {
         // across instances — no corpus shape does; a cycle dies by stack,
         // loudly, not silently.
         if (anchoredInFlow(pipeline)) {
-            var nested = new StoreResolver(ctx, specs, outside, served)
+            var nested = new StoreResolver(links, specs, outside, served)
                     .resolve(java.util.List.of(pipeline), null, mappingFqn);
             pipeline = nested.get(0);
         }

@@ -1361,6 +1361,8 @@ public final class Pipelines {
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
             case com.legend.compiler.spec.typed.TypedNewInstanceCast cast -> cast.withChildren(List.of(
                     rewriteRowReads(cast.source(), rowVar, prefixes, stripped, varRewrite)));
+            case com.legend.compiler.spec.typed.TypedRunTimeComparison kept -> kept.mapChildren(k ->
+                    rewriteRowReads(k, rowVar, prefixes, stripped, varRewrite));
             default -> throw new IllegalStateException(
                     "resolver bug: row-read rewrite hit "
                             + n.getClass().getSimpleName()
@@ -1465,6 +1467,8 @@ public final class Pipelines {
             case TypedEnumValue ignored -> n;
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
+            case com.legend.compiler.spec.typed.TypedRunTimeComparison kept -> kept.mapChildren(k ->
+                    prefixColumns(k, rowVar, colPrefix, varRewrite));
             default -> throw new IllegalStateException(
                     "resolver bug: association-leaf rewrite hit "
                             + n.getClass().getSimpleName()

@@ -169,12 +169,19 @@ public final class StoreResolver {
     public StoreResolver(ModelContext ctx, SpecCompiler specs, StampedCode outside,
             java.util.function.@com.legend.base.Nullable Consumer<
                     com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
-        this.ctx = Objects.requireNonNull(ctx, "ctx");
-        this.callees = new Callees(this.ctx);
+        this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), specs, outside, served);
+    }
+
+    /** The resolver of a resolution that shares {@code links} with the one it is nested in. */
+    StoreResolver(SourceLinks links, SpecCompiler specs, StampedCode outside,
+            java.util.function.@com.legend.base.Nullable Consumer<
+                    com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
         this.served = served;
-        this.sources = new ClassSources(ctx, specs, outside, served);
+        this.sources = new ClassSources(links, specs, outside, served);
+        this.ctx = sources.ctx();
+        this.callees = new Callees(ctx);
         this.constructed = new ConstructedInstances(ctx, sources);
         sources.setConstructedRows(constructed::rowsFor, constructed::parametersFor);
         this.synthetics = new SyntheticHeads(ctx, this::planned);
@@ -218,7 +225,7 @@ public final class StoreResolver {
 
     /** A resolver for a resolution nested in this one: made as this one was, its per-chain state its own. */
     private StoreResolver nested() {
-        return new StoreResolver(ctx, specs, outside, served);
+        return new StoreResolver(sources.links(), specs, outside, served);
     }
 
     public List<TypedSpec> resolve(List<TypedSpec> body) { return resolve(body, null); }
