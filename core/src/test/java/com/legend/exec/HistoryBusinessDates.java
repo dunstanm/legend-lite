@@ -76,7 +76,7 @@ abstract class HistoryBusinessDates {
                   t::Both: Relational { ~mainTable [t::Lake]TABLE id: [t::Lake]TABLE.ID, qty: [t::Lake]TABLE.QTY }
                   t::Every: Relational { ~mainTable [t::Lake]TABLE id: [t::Lake]TABLE.ID, qty: [t::Lake]TABLE.QTY }
                 )
-                """.replace("TABLE.", "POSITION.").replace("]TABLE", "]POSITION"));
+                """.replace("TABLE.", "POSITION.").replace("]TABLE", "]POSITION") + readsOfADay("Date") + readsOfADay("LatestDate"));
         assertEquals(List.of("POSITION,1,false,1,1,0,0"), p.load(null, "POSITION", "ID,AS_OF,QTY\nP1,2026-11-01,100\n"));
         assertEquals(List.of("POSITION,2,false,1,1,1,0"), p.load(null, "POSITION", "ID,AS_OF,QTY\nP1,2026-12-01,150\n"));
         assertEquals(List.of("POSITION,3,false,1,1,1,0"), p.load(null, "POSITION", "ID,AS_OF,QTY\nP1,2026-11-15,120\n"));
@@ -91,6 +91,18 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("ID,QTY", "P1,100"), p.query(asked + batch2 + shown));
         assertEquals(List.of("ID,QTY"), p.query("|#I{t::Feed.POSITION}#->asOf(%2026-10-31)" + shown));
         assertEquals(List.of("ID,QTY", "P1,150"), p.query("|#I{t::Feed.POSITION}#->asOf(%2026-12-01)" + shown));
+        String last = "|#I{t::Feed.POSITION}#->asOf(%latest)";
+        assertEquals(List.of("ID,QTY", "P1,150"), p.query(last + shown));
+        assertEquals(List.of("ID,QTY", "P1,150"), p.query(last + batch2 + shown));
+        assertEquals(List.of("ID,QTY", "P1,100"), p.query(last + batch2.replace("2}", "1}") + shown));
+        for (String given : List.of("t::onDate(%latest)", "t::onLatestDate(%latest)", "#P{t::OnDate.day(%latest)}#",
+                "#P{t::OnLatestDate.day(%latest)}#")) {
+            assertEquals(List.of("ID,QTY", "P1,150"), p.query("|" + given), given);
+        }
+        assertEquals(List.of("ID,QTY", "P1,120"), p.query("|t::onDate(%2026-11-25)"));
+        String month = String.valueOf(assertThrows(RuntimeException.class, () -> p.query("|#I{t::Feed.POSITION}#->asOf("
+                + "%2026-11)")).getMessage());
+        assertTrue(month.contains("%2026-11 names no day"), month);
 
         for (int i = 1; i < 4; i++) {
             p.change("UPDATE batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + List.of("2026-11-02 09:00:00",
@@ -106,6 +118,15 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("P1,100", "P1,120"), classed(p, "t::True.all(%2026-11-10, %2026-11-20)"));
         assertEquals(5, classed(p, "t::Both.allVersions()").size(), "every row ever known");
         assertEquals(5, classed(p, "t::Every.all()").size());
+    }
+
+    /** A function, and an access point, that read the dataset at the day they are given, of {@code type}. */
+    private static String readsOfADay(String type) {
+        String read = "#I{t::Feed.POSITION}#->asOf($day)->select(~[ID, QTY])";
+        String given = "day: " + type + "[1]";
+        return "\n###Pure\nfunction t::on" + type + "(" + given + "): meta::pure::metamodel::relation::Relation<Any>[1] { " + read
+                + " }\n###DataProduct\nDataProduct t::On" + type + " { accessPoints: [ Offers [ day: LH({" + given + "|" + read
+                + "}) ] ] }\n";
     }
 
     private static List<String> classed(HistoryLoads.Project p, String asked) throws Exception {
@@ -220,6 +241,7 @@ abstract class HistoryBusinessDates {
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-01,100,N\n");
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,,Y\n");
         assertEquals(List.of("a,100,2026-11-01,2026-11-05"), known(p));
+        assertEquals(List.of("ID"), p.query("|#I{t::Feed.POSITION}#->asOf(%latest)->select(~ID)"), "gone");
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,100,N\n");
         assertEquals(List.of("a,100,2026-11-01,on"), known(p));
         // and so does one said to be another from that day on, and then to be as it was
@@ -394,6 +416,9 @@ abstract class HistoryBusinessDates {
         assertTrue(twice.contains("two of its rows have the same ID, SINCE") || on.holdsRowsToAKey() && twice.contains(
                 "2026-11-15"), twice);
         assertEquals(4, known(p).size());
+        p.load(null, "POSITION", header + "d,2026-11-01,2999-01-01,7\n");
+        assertEquals(List.of("ID,QTY", "a,120", "b,6"), p.query("|#I{t::Feed.POSITION}#->asOf(%latest)->select(~[ID, QTY])"
+                + "->sort(~ID->ascending())"), "an end that is known ahead is an end");
     }
 
     /** Sent again with no id, a file whose row has another end by now is refused, not taken for one that landed. The end
@@ -732,8 +757,14 @@ abstract class HistoryBusinessDates {
             }
             assertTrue(p.refresh("t::Views").stream().allMatch(l -> l.split(",")[2].equals("true")), "nothing new");
         }
-        String day = "#->asOf(%" + day(5) + ")->sort([~ID->ascending()])->select(~[ID, QTY])";
-        assertEquals(p.query("|#I{t::Feed.POSITION}" + day), p.query("|#I{t::Views.ONE}" + day));
+        for (String day : List.of("%" + day(5), "%latest")) {
+            String asked = "#->asOf(" + day + ")->sort([~ID->ascending()])->select(~[ID, QTY])";
+            List<String> holds = p.query("|#I{t::Feed.POSITION}" + asked);
+            assertTrue(holds.size() > 1, day);
+            for (String view : List.of("ONE", "TWO", "NEW")) {
+                assertEquals(holds, p.query("|#I{t::Views." + view + "}" + asked), view + " at " + day);
+            }
+        }
     }
 
     /** A class over a view is asked with its dates as one over what the view reads, a link to it of each row's own day too. */

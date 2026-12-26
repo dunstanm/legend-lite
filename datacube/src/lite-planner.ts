@@ -123,6 +123,8 @@ export interface ProjectTable {
   readonly accessPoint: boolean;
   /** A materialized view: a refresh lands its rows, and no file is loaded into it. */
   readonly view: boolean;
+  /** Its rows say the days they hold for: a query may ask it for one. */
+  readonly businessDates: boolean;
   /** The deployments a query on it runs on. */
   readonly on: readonly string[];
   /** Why there is none; null where there is one. */
