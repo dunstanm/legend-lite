@@ -1,5 +1,5 @@
 {
- "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked. `params`: the values it is handed, each by its parameter's name with its type and its text; `tab`, in what words the page's own DuckDB refuses a case that it cannot do.",
+ "_comment": "The values that a query of lite's answers alike wherever it runs, each type with the ones that are easily lost: a page's and Python's own DuckDB, lite's server, Python on Postgres, and a page and Python on Snowflake. No query needs a table, so each runs on any database there is: `runtime` of `model`, whose {CONNECTION} says which. A cell is said by its text: whole numbers and decimals by their digits, a day, a time and a date-time in ISO 8601, a document by its JSON, which each database writes in its own way. `snowflake` is what its SQL API answered to the query on 2026-12-26: a page is held to it on every pull request, and the account itself by the live tests; null where the plan holds the answer itself, and no database is asked; and a text where a page refuses it there, in those words. `params`: the values it is handed, each by its parameter's name with its type and its text; `tab`, in what words the page's own DuckDB refuses a case that it cannot do.",
  "model": "###Relational\nDatabase values::DB ( )\n###Connection\nRelationalDatabaseConnection values::On { store: values::DB; {CONNECTION} }\n###Mapping\nMapping values::None ( )\n###Runtime\nRuntime values::RT { mappings: [ values::None ]; connections: [ values::DB: [ db: values::On ] ]; }\n",
  "runtime": "values::RT",
  "cases": [
@@ -182,6 +182,17 @@
    }]
   },
   {
+   "name": "what it computes with a small Number that it is handed",
+   "query": "{x: Number[1]|#TDS\n  id:Integer\n  1\n#->extend(~[square: r|$x * $x])}",
+   "params": {"x": ["Number", "30000"]},
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["square", "Number"]],
+   "rows": [
+    ["1", "900000000"]
+   ],
+   "snowflake": "Snowflake takes no Number from a page, whose own type it cannot tell: declare it an Integer, a Decimal or a Float"
+  },
+  {
    "name": "a pivot whose columns only the data names, by days and with values",
    "query": "{least: Integer[1], more: Integer[1]|#TDS\n  g:String, day:StrictDate, v:Integer\n  a, 2026-12-10, 1\n  a, 2026-12-11, 2\n  b, 2026-12-10, 3\n  b, 2026-12-12, 4\n  c, 2026-12-13, 0\n#->rename(~g, ~'g 😀')->filter(r|$r.v >= $least)->pivot(~[day], ~[total: x|$x.v + $more : y|$y->sum(), rows: x|$x.v : y|$y->count()])->sort(~'g 😀'->ascending())}",
    "params": {"least": ["Integer", "1"], "more": ["Integer", "100"]},
@@ -203,6 +214,30 @@
     "data": [
      ["a", "101", "1", "102", "1", null, "0"],
      ["b", "103", "1", null, "0", "104", "1"]
+    ]
+   }]
+  },
+  {
+   "name": "a pivot whose columns alone read what it is handed",
+   "query": "{s: String[1]|#TDS\n  g:String, k:String, v:Integer\n  a, x, 1\n  b, y, 2\n#->pivot(~[k], ~[n: r|if($r.k == $s, |1, |0) : y|$y->sum()])->sort(~g->ascending())}",
+   "params": {"s": ["String", "x"]},
+   "shape": "RELATION",
+   "columns": [["g", "String"], ["v", "Integer"], ["x__|__n", "Integer"], ["y__|__n", "Integer"]],
+   "rows": [
+    ["a", "1", "1", null],
+    ["b", "2", null, "0"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "_pct_t", "type": "text", "scale": null}, {"name": "_pct_n0", "type": "text", "scale": null}],
+    "data": [
+     ["x", "x__|__n"],
+     ["y", "y__|__n"]
+    ]
+   }, {
+    "rowType": [{"name": "g", "type": "text", "scale": null}, {"name": "v", "type": "fixed", "scale": 0}, {"name": "_pk0__u0", "type": "fixed", "scale": 0}, {"name": "_pk1__u0", "type": "fixed", "scale": 0}],
+    "data": [
+     ["a", "1", "1", null],
+     ["b", "2", null, "0"]
     ]
    }]
   },

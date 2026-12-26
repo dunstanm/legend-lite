@@ -102,8 +102,11 @@ describe("a page's query on Snowflake", () => {
 
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
-      const said = (its.snowflake ?? []).map(({ rowType, data }) => [200, { data, resultSetMetaData: { rowType, partitionInfo: [{}] } }] as const);
-      holds(its, await query(inTurn(...said).on, its.query, undefined, given(its)));
+      const refusal = typeof its.snowflake === 'string' ? its.snowflake : undefined;
+      const said = (typeof its.snowflake === 'string' ? [] : its.snowflake ?? []).map(({ rowType, data }) => [200, { data, resultSetMetaData: { rowType, partitionInfo: [{}] } }] as const);
+      const answer = query(inTurn(...said).on, its.query, undefined, given(its));
+      if (refusal === undefined) holds(its, await answer);
+      else await assert.rejects(answer, { message: refusal });
     });
   }
 

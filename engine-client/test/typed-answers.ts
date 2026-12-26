@@ -21,8 +21,9 @@ export interface TypedCase {
   readonly rows: readonly (readonly (string | null)[])[];
   /** In what words the page's own DuckDB refuses it, where it cannot do it. */
   readonly tab?: string;
-  /** What each request is answered; none where the plan holds the answer itself, and no database is asked. */
-  readonly snowflake: readonly { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] }[] | null;
+  /** What each request is answered; none where the plan holds the answer itself, and no database is asked; or in what words a
+   *  page refuses it there. */
+  readonly snowflake: readonly { readonly rowType: readonly SnowflakeColumn[]; readonly data: readonly (readonly (string | null)[])[] }[] | string | null;
 }
 
 const TYPED = JSON.parse(readFileSync(runfileFromEnv('TYPED_ANSWERS'), 'utf8')) as { readonly model: string; readonly runtime: string; readonly cases: readonly TypedCase[] };

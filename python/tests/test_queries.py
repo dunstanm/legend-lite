@@ -41,7 +41,8 @@ def value(column_type, text):
         return datetime.datetime.fromisoformat(text)
     if _types.is_boolean(column_type):
         return text == "true"
-    return (int if _types.is_integer(column_type) else Decimal if _types.is_decimal(column_type) else float)(text)
+    whole = _types.is_integer(column_type) or (_types.is_number(column_type) and text.isdigit())
+    return (int if whole else Decimal if _types.is_decimal(column_type) else float)(text)
 
 
 class TheValues(unittest.TestCase):
@@ -49,8 +50,8 @@ class TheValues(unittest.TestCase):
 
     def said(self, connection, opens=None, **road):
         """Each case's rows as they were answered and as they should be, written alike: a type beside each value (a
-        decimal's digits and a NaN are in its text), and a document by what it holds. What a case is handed is what Python
-        has for each type."""
+        decimal's digits and a NaN are in its text), and a document by what it holds; a Number by what it is worth, since
+        lite's server answers a whole one as a float. What a case is handed is what Python has for each type."""
         for case in TYPED["cases"]:
             with self.subTest(case["name"]):
                 params = {name: value(*typed) for name, typed in case.get("params", {}).items()}
@@ -68,6 +69,8 @@ class TheValues(unittest.TestCase):
                     for column_type, answered, text in zip(types, row.values(), its, strict=True):
                         if column_type == VARIANT:
                             self.assertEqual(json.loads(answered), json.loads(text))
+                        elif column_type == "Number":
+                            self.assertEqual(answered, value(column_type, text))
                         else:
                             self.assertEqual(repr(answered), repr(value(column_type, text)))
 

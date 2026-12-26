@@ -83,8 +83,13 @@ describe("a page's query on a Snowflake account", () => {
         said.splice(init!.method === 'POST' ? said.length : -1, 1, await answer.clone().json() as (typeof said)[number]);
         return answer;
       } };
-      holds(its, await runsOnSnowflake(heard, planner).queryRun(model, await planner.queryParse(its.query), runtime, given(its)));
-      assert.deepEqual(said.length === 0 ? null : said.map((s) => ({ rowType: s.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: s.data })), its.snowflake);
+      const answer = runsOnSnowflake(heard, planner).queryRun(model, await planner.queryParse(its.query), runtime, given(its));
+      if (typeof its.snowflake === 'string') {
+        await assert.rejects(answer, { message: its.snowflake });
+        return assert.deepEqual(said, []);
+      }
+      holds(its, await answer);
+      return assert.deepEqual(said.length === 0 ? null : said.map((s) => ({ rowType: s.resultSetMetaData!.rowType.map(({ name, type, scale }) => ({ name, type, scale })), data: s.data })), its.snowflake);
     });
   }
 
