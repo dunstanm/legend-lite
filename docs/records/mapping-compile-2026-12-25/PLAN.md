@@ -10,10 +10,10 @@ The places that need the user's word are marked **your word**.
 
 ## Where we are (2026-12-26)
 
-**Counts: 16 done, 4 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
-Nothing of it is on `main` yet: it is four draft pull requests, each on top of the one before (601, 628, 633, 662).
-Their CI is green. The first three were reviewed on 2026-12-26: 633 passed, 601 and 628 each have faults, which are
-being fixed.
+**Counts: 17 done, 3 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+Pull request 601 is on `main` (`76640d2e`). Pull request 628 is green and reviewed. Pull request 633 is green and
+waits on one thing: with it, legend-engine's door in the browser is about 4% slower on the projects model (the
+benchmark below), which rule 4 does not allow. Pull request 662 holds the rest of part 1, partly built.
 
 **Part 1: 14 of its 17 items are done.** What is left of it, in order:
 
@@ -26,8 +26,8 @@ being fixed.
 4. The timing: `main` against the end of part 1, on the JVM and in Chromium (rule 4).
 5. Landing the four pull requests, in order, each reviewed (part 4).
 
-**Timing:** everything built so far is timed against `main` on the JVM, and nothing is slower (the last two rows of the
-numbers table). Chromium is owed for what came after item 1.13.
+**Timing:** the benchmark of record is the first table under "The numbers"; no cell of it may be worse than `main`'s
+before part 1 lands.
 
 ## How this plan is kept
 
@@ -195,7 +195,52 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
   and 2.
 - Pull request 497 (a class's lookup expands only the mappings that map it): held, the user declined to sign.
 
-## The numbers, one table
+## The numbers
+
+### The benchmark of record (2026-12-26)
+
+Each number: the median of three rounds, in ms. A round is a fresh process or browser tab for every cell, one at a
+time on a quiet machine, the builds' order turned each round: 60 compiles on the JVM, the last 30 counted; 21 in
+Chromium, the last 15; 20 for legend-engine, the last 10. What is timed is the call into the compiler alone, from the
+request's text to the answer, at the same door on both hosts (`planner.Boundary.modelCheck`; `compilation/compile`),
+and for legend-engine 4.145.0 its own parse and compile. The rounds of a cell differ by 5% as a rule.
+
+| Model | Door | Host | Before this work (`b2525b6d`) | `main` (`34f8806f`) | With 628 and 633 (`37ca487d`) |
+|---|---|---|---|---|---|
+| Projects | legend-engine's | JVM | 143 | 126 | 127 |
+| Projects | legend-engine's | Chromium | 358 | 315 | 328, slower in all three rounds |
+| Projects | lite's | JVM | 320 | 215 | 216 |
+| Projects | lite's | Chromium | 993 | 573 | 569 |
+| Trading | legend-engine's | JVM | 154 | 129 | 129 |
+| Trading | legend-engine's | Chromium | 391 | 316 | 315 |
+| Trading | lite's | JVM | 406 | 232 | 221 |
+| Trading | lite's | Chromium | 1,340 | 627 | 558 |
+
+legend-engine itself, on the JVM: projects 1,752 ms (1,546 of it parsing), trading 2,074 ms (1,368).
+
+One text a model for every compiler. Projects: this repository's `projects/` as one file, 3.2 MB, as it is. Trading:
+the 2.4 MB stress model with the twenty tables its `###Lakehouse` section makes written out as plain tables, and the
+forty test suites whose data is not in the file blanked (`scripts/plain-trading.py`): legend-engine compiles its 3,181
+elements without an error, and lite answers it as it answers the original (five errors at lite's door, none at
+legend-engine's; the oldest build has eight at lite's). `scripts/bench.sh` runs it all.
+
+**Where the time goes in Chromium, with 628 and 633** (CPU profiles, a sample to the innermost step; the two models'
+shares):
+
+| Step | Legend-engine's door | Lite's door |
+|---|---|---|
+| Loading the mappings (part 1) | 17 and 21% | 10 and 11% |
+| Typing what the mappings are written as (part 2) | 0 and 3% | 20 and 23% |
+| Writing the mappings' functions (part 2) | none | 9 and 7% |
+| The garbage collector | 16 and 17% | 16 and 16% |
+| Parsing the text into records | 16 and 20% | 10 and 11% |
+| Checking every other function, and the walks after typing | 16 and 11% | 16 and 15% |
+| Building the model, then checking it whole in a second walk | 9 and 7% | 5 and 4% |
+| Resolving names | 6 and 5% | 3 and 3% |
+| Copying the parsed records into the model's own elements | 5 and 5% | 2 and 3% |
+| Reading the request's JSON | 5 and 3% | 2 and 2% |
+
+### The rows before it
 
 A model check, median. JVM: 160 runs, the later half, three pairs. Chromium: interleaved pairs in one tab.
 

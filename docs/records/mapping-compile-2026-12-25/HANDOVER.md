@@ -31,30 +31,35 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-A stack of four draft pull requests, each on the one above it. None is on `main`.
+Pull request 601 is on `main` (`76640d2e`, 2026-12-26). The rest is a stack of three draft pull requests, each on the
+one above it.
 
 | Pull request | Branch | Holds |
 |---|---|---|
-| 601 | `claude/set-plan-1798170000` | item 2.1: the normalizer builds set nodes, no Pure; the type-checker types them |
 | 628 | `claude/single-walk-1798220000` | items 1.1 to 1.8: the check and the build are one walk |
 | 633 | `claude/resolved-at-load-1798230000` | items 1.9 to 1.14, item 1.15's steps 1 to 3, the Pure half of step 4 |
-| 662 | `claude/resolved-at-load-rest-1798247679` | step 4's Relation half; steps 5 and 6 in part (`db102d1c`); the rest of part 1 goes here |
+| 662 | `claude/resolved-at-load-rest-1798247679` | step 4's Relation half, step 6, step 5 in part (`db102d1c`); the rest of part 1 goes here |
 
 What it is worth so far, `main` against 633's head at item 1.13, Chromium, lite's door: the trading model 836 to 695
 ms, the projects model 719 to 632 ms. At legend-engine's door: no difference, on either host.
 
-**Nothing blocks landing but the merge flow's own conditions.** The one-seam scoreboard's count of calls into the
-edition rows rose from 144 to 145 on the user's word (2026-12-26, "Yes on scoreboard count"; `3100dacf85` on 601). That
-word covers that count and its three totals, nothing else on a strict ledger.
+**Nothing blocks landing but the merge flow's own conditions.** The user's word on the one-seam scoreboard
+(2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict
+ledger.
 
 **The order of landing:**
 
-1. Done: 601 has the count and `main` merged in. Where `native-claims.tsv` conflicts in a merge of `main`, regenerate
-   it: `bazel run //core:update_generated`.
-2. Merge 601 into 628, 628 into 633, 633 into 662. Push each when its CI is idle.
-3. CI green, then one review a pull request from `tools/ci/AUDIT_BRIEF.md`, its report posted on the pull request.
-4. Land 601. Point 628 at `main`, merge `main`, have its whole diff reviewed, land it; then 633 the same way. 662
-   when part 1 is finished. Watch `main` after each.
+1. Merge `main` into 628, point the pull request at `main`, have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the
+   report posted on the pull request), land it on a green CI. Push only when its CI is idle.
+2. Then 633 the same way, its timing against `main` measured first (rule 4 of the plan).
+3. 662 when part 1 is finished. Watch `main` after each.
+
+Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
+`bazel run //parser-equivalence:update_ratchets`.
+
+**What 601's five reviews taught.** A row that an expression a person wrote reads by another name has a name of its
+own (`SetNode.Row.own`), which nothing the expression binds can take. A new place that gives such a row a name uses
+it: a name fresh against what has been seen so far misses what is written into the expression later.
 
 The user was told that the recommendation is to land the first three without waiting for the rest of part 1, and has
 not objected.
@@ -69,22 +74,6 @@ includes it). An inferred main table is never written into the set: code asks wh
 (`UnionSynthesis.tableKey`, `ownSharedKeys`, `recordKeyThreads`, `StoreSubstitutionRewrite`, `MappingPrePass`,
 `MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution.
 A failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
-
-**Step 6, part C: the writing reads the resolved set's table and filter.** Every relational set whose function is
-written is in the record's resolved sets (the mapping's own, a sole inheritance member, an aggregate view's), but the
-set rewritten over a view's frame (item 1.16). So `MappingNormalizer.relationalSourceOf` takes the mapping and reads
-`resolved(set).main()`; `synthRelational` and `extended` require the resolved set; `Built.resolved` is never null;
-`resolvedMainTable` goes.
-
-**Step 6, part D: a cross-store's and a model join's ends are found at load.** `XStorePureEnds.xstoreEndOf` splits in
-two: the end (the set, its id, a Relation set's rows or a Relational one's class table) found in
-`MappingReferences.checkAssociation` and kept on `ResolvedAssociation`, and its rows written from that. A Relational
-end's rows are its CLASS's table (`ResolvedMapping.mainOf(className)`), not the found set's. The first failure in
-today's order (first end, second end, then a model join's own steps) is kept and raised at the writing. A model join's
-nested hops (`ModelJoinNesting.compose`: the association of the property, the mapping's model join of it, that end)
-are found the same way. The class a withheld predicate's reason names is kept on `ResolvedAssociation.Predicate`. Then
-`mainTableDefOf`, `mainSourceRef`, both `inferMainTable` and `inferMainTableQuiet` go; the two unit tests ask
-`mainTableByColumns(set, model).refusal()`, the same words.
 
 **Step 5, the rest: an association mapping's lines are resolved once a mapping.** One list on the record, made at the
 start of `MappingValidation.record`, before the view: every line of every Relational association mapping of the closure
