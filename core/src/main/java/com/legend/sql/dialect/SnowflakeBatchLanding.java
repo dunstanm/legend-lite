@@ -151,14 +151,54 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return "BEGIN " + there + "; EXCEPTION WHEN OTHER THEN " + making + "END; ";
     }
 
+    /** Lite's own folder in the storage that each user has and nobody else reads. */
+    private static final String OWN_FOLDER = "legend-lite";
+
+    /** The most bytes that one value may have. A request with one more is not refused: it runs until its time is up. */
+    private static final long LONGEST_TEXT = 134_217_728;
+
+    /** The fewest that a value is written as a file with: of fewer it says that it wrote them, and there is no file. */
+    private static final int SHORTEST_TEXT = 2;
+
+    @Override
+    public @Nullable String notPut(long size) {
+        return size > LONGEST_TEXT ? "has " + size + " bytes, and Snowflake takes " + LONGEST_TEXT + " (128 MB) at most as a text"
+                : size < SHORTEST_TEXT ? "has " + size + (size == 1 ? " byte" : " bytes") + ", and Snowflake writes no file of"
+                        + " a text of fewer than " + SHORTEST_TEXT : null;
+    }
+
+    /** {@inheritDoc} Written with nothing put before it, in it or after it; and called nearly as its person calls it, since
+     *  the server's own refusals name it. */
+    @Override
+    public Put put(String folder, String named) {
+        String its = "@~/" + OWN_FOLDER + "/" + folder + "/";
+        String at = its + named.substring(named.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9 ._()-]", "_");
+        return new Put(new HostOperation.Location.Url(at), "COPY INTO " + literal(at) + " FROM (SELECT ?)"
+                + " FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_DELIMITER = NONE RECORD_DELIMITER = NONE ESCAPE = NONE"
+                + " ESCAPE_UNENCLOSED_FIELD = NONE FIELD_OPTIONALLY_ENCLOSED_BY = NONE NULL_IF = () EMPTY_FIELD_AS_NULL ="
+                + " FALSE) SINGLE = TRUE OVERWRITE = TRUE MAX_FILE_SIZE = 1073741824", "REMOVE " + literal(its));
+    }
+
+    /** What earlier loads left in lite's own folder, taken away once it is a day old: a page that is closed as it sends a
+     *  file takes nothing away. What else its user keeps in that storage is not listed. */
+    private String cleared() {
+        return "BEGIN LIST " + literal("@~/" + OWN_FOLDER + "/") + "; LET old CURSOR FOR SELECT \"name\" AS name FROM TABLE("
+                + "RESULT_SCAN(LAST_QUERY_ID())) WHERE TO_TIMESTAMP_TZ(\"last_modified\", 'DY, DD MON YYYY HH24:MI:SS TZD') <"
+                + " DATEADD(DAY, -1, CURRENT_TIMESTAMP()); FOR f IN old DO LET away VARCHAR := " + literal("REMOVE '@~/")
+                + " || REPLACE(f.name, " + literal("'") + ", " + literal("\\'") + ") || " + literal("'")
+                + "; EXECUTE IMMEDIATE :away; END FOR; EXCEPTION WHEN OTHER THEN NULL; END";
+    }
+
     /** {@inheritDoc} The session's own schema is entered after every other is. */
     @Override
     public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside, List<Sent> files) {
-        return List.of("BEGIN " + beside.stream().map(this::whereMissing).collect(Collectors.joining()) + (schema == null
+        String enters = "BEGIN " + beside.stream().map(this::whereMissing).collect(Collectors.joining()) + (schema == null
                 ? "USE SCHEMA " + dialect.storedName(defaultSchema(), true) + "; " : whereMissing(schema)) + files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
                         "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
                         .orElse("")
-                + files.stream().map(this::made).collect(Collectors.joining()) + "END");
+                + files.stream().map(this::made).collect(Collectors.joining()) + "END";
+        return files.stream().anyMatch(f -> f.at() != null && f.at().url().startsWith("@~/" + OWN_FOLDER + "/"))
+                ? List.of(cleared(), enters) : List.of(enters);
     }
 
     /** What the session makes for {@code sent}, by its name there: the stage its bytes are sent to; or, for a file that is

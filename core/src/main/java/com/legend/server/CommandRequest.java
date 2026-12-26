@@ -20,7 +20,8 @@ import java.util.Set;
  * what the command says ({@link DeploymentCommand}), each object closed. A load's file is said by its name, its size and
  * the SHA-256 of its bytes, which its caller has: nothing here reads one; or by its address, where the deployment's
  * database reads it by itself, with its SHA-256 where its caller has read it, and whether its caller sent it there for
- * this load alone. How its bytes are laid out is its ingest's to say, so the request says nothing of it.
+ * this load alone. One that its caller sends as a statement's text names the {@code folder} it is written into. How its
+ * bytes are laid out is its ingest's to say, so the request says nothing of it.
  */
 final class CommandRequest {
 
@@ -104,15 +105,16 @@ final class CommandRequest {
 
     /** {@code file} as a plan names it. Its format is the one that says nothing: its ingest's stands. */
     private static DeploymentCommand.DatasetFile handed(Json.Obj file) {
-        only(file, "a load's file", "dataset", "name", "size", "digest");
+        only(file, "a load's file", "dataset", "name", "size", "digest", "folder");
         String name = text(file, "a load's file", "name");
         String digest = text(file, "a load's file", "digest");
         if (!(file.getOr("size", null) instanceof Json.Num size) || !size.isInteger()) {
             throw new LiteV1Api.MalformedRequest("a load's file names its size, a whole number of bytes: " + name);
         }
         try {
-            return new DeploymentCommand.DatasetFile.Handed(new DataRef(DataRef.Namespace.HOST, name, digest,
-                    size.longValue(), DataRef.Csv.DEFAULT));
+            DataRef ref = new DataRef(DataRef.Namespace.HOST, name, digest, size.longValue(), DataRef.Csv.DEFAULT);
+            return file.has("folder") ? new DeploymentCommand.DatasetFile.AsText(ref, text(file, "a load's file", "folder"))
+                    : new DeploymentCommand.DatasetFile.Handed(ref);
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }

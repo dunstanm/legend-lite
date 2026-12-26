@@ -348,6 +348,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                                     field(sb, statement);
                                 }
                             }
+                            case LoadStep.Delivery.AsText t -> field(field(sb.append("text"), t.statement()), t.away());
                         }
                     }
                     case LoadStep.Located l -> format(field(field(sb.append('L'), l.address()), l.digest() == null ? ""
@@ -1508,7 +1509,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** How a file's verified bytes reach its database: chosen at planning for the target's database, as every
          *  spelling is; no delivery edits a statement at run (the copy's path is bound). */
-        sealed interface Delivery permits Delivery.Reads, Delivery.Copies {
+        sealed interface Delivery permits Delivery.Reads, Delivery.Copies, Delivery.AsText {
 
             /** What its statements raise. */
             List<Site> sites();
@@ -1564,6 +1565,23 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */
                 public PlannedSql planned() {
                     return PlannedSql.fromPlan(statement);
+                }
+            }
+
+            /** THE FILE'S TEXT AS THE ONE VALUE OF {@code statement} (docs/designs/2026-12-26-query-from-anywhere.md), for a
+             *  runner whose way to its database takes no file (a page's, over HTTPS): the database writes it, byte for
+             *  byte, where the plan's statements after it read it. {@code away}: what takes it from there. The plan's own
+             *  last statement does so as it ends, and may never have run: a runner whose load did not land sends it. A
+             *  file that is not UTF-8 is refused by its runner. */
+            record AsText(String statement, String away) implements Delivery {
+                public AsText {
+                    Objects.requireNonNull(statement, "statement");
+                    Objects.requireNonNull(away, "away");
+                }
+
+                @Override
+                public List<Site> sites() {
+                    return List.of();
                 }
             }
         }
