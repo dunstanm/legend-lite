@@ -1016,7 +1016,7 @@ public final class ClassSources {
         if (jsonConnection(set.from().fqn(), context) != null) {
             return null;
         }
-        boolean itself = set.from().fqn().equals(set.classFqn());
+        boolean itself = set.from().equals(set.ctor().info().type());
         if (context.explicitMapping() == null && !itself && chainOf(context).isEmpty()) {
             return context;   // the runtime's own dispatch finds each class's mapping
         }
