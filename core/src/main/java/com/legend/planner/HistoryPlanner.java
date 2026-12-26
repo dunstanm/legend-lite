@@ -1531,6 +1531,10 @@ public final class HistoryPlanner {
             if (says != null) {
                 write(says);
             }
+            SqlDml joinedAway = timeline.joinedAway(beside(read(changed, "c")), number());
+            if (joinedAway != null) {
+                write(joinedAway);
+            }
             record(l);
         }
 

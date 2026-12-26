@@ -217,6 +217,28 @@ abstract class HistoryBusinessDates {
         assertEquals(List.of("a,100,2026-11-01,2026-11-05"), known(p));
         p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\na,2026-11-05,100,N\n");
         assertEquals(List.of("a,100,2026-11-01,on"), known(p));
+        // and so does one said to be another from that day on, and then to be as it was
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-01,1,N\nb,2026-11-03,2,N\n");
+        p.load(null, "POSITION", "ID,AS_OF,QTY,GONE\nb,2026-11-03,1,N\n");
+        assertEquals(List.of("a,100,2026-11-01,on", "b,1,2026-11-01,on"), known(p));
+    }
+
+    /** A view that adds a dataset's incoming rows, by either name of them, has every row it ever brought. */
+    @Test
+    void aViewReadsTheRowsThatComeInOfADatasetThatKeepsDates() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new Declared("t::Feed", "Delta<" + HEADED
+                + "> businessTemporalField=AS_OF" + MODE, POSITION), new Declared("t::Views", "", "[ ROWS( |#I{t::Feed.POSITION"
+                        + "|incoming}#->select(~[ID, QTY, LAKE_THRU])->rename(~LAKE_THRU, ~UNTIL) ) writeMode=AppendOnly;"
+                        + " VERSIONS( |#I{t::Feed.POSITION|incomingMilestoned}#->select(~[ID, QTY, LAKE_THRU])->rename("
+                        + "~LAKE_THRU, ~UNTIL) ) writeMode=AppendOnly; ]")), "");
+        for (String row : List.of("2026-11-01,100", "2026-12-01,150", "2026-11-15,120")) {
+            p.load(null, "POSITION", "ID,AS_OF,QTY\nP1," + row + "\n");
+            p.refresh("t::Views");
+        }
+        for (String view : List.of("ROWS", "VERSIONS")) {
+            assertEquals(List.of("100,2026-11-15", "100,2026-12-01", "100,on", "120,2026-12-01", "150,on"), days(p.query(
+                    "|#I{t::Views." + view + "}#->select(~[QTY, UNTIL])->sort([~QTY->ascending(), ~UNTIL->ascending()])")), view);
+        }
     }
 
     // ---- classes, beside the same classes over an ordinary table of the same rows
@@ -279,8 +301,8 @@ abstract class HistoryBusinessDates {
         p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
         p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
                 + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
-                + " batch_metadata i ON i.table_name = 'position' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
-                + " o ON o.table_name = 'position' AND o.table_batch_id = r.lake_out_id + 1");
+                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
+                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
         p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
         List<String> days = List.of("%2026-11-01", "%2026-11-12", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00", "%latest",
                 "%2026-10-01");
@@ -371,6 +393,18 @@ abstract class HistoryBusinessDates {
                 + "> businessTemporalField=AS_OF" + MODE, POSITION)), "");
         after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,1\n");
         assertEquals(List.of("a,1,2026-11-01,2026-11-05"), known(after));
+    }
+
+    /** A day landed while each row kept its own period is remembered once the model joins them. */
+    @Test
+    void aDayStaysKnownOnceTheModelJoinsDays() throws Exception {
+        HistoryLoads.Project p = of("businessTemporalField=AS_OF", POSITION, "");
+        p.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-02,100\na,2026-11-05,100\n");
+        HistoryLoads.Project after = on.new Project(p.database, List.of(new Declared("t::Feed", "Delta<" + HEADED
+                + "> businessTemporalField=AS_OF coalesceTimelineMode=CoalesceTimeline" + MODE, POSITION)), "");
+        after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,100\n");
+        after.load(null, "POSITION", "ID,AS_OF,QTY\na,2026-11-01,120\n");
+        assertEquals("a,120,2026-11-01,2026-11-02", known(after).getFirst());
     }
 
     /** A dataset with no day of its own takes the delivery's, which is part of what tells one from another. */

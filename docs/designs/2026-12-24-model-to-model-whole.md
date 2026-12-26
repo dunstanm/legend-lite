@@ -129,7 +129,8 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   name wherever a class mapped in Pure asks it, so there is no wrong answer there. The source's own query is fixed with
   the lists gathered through joins, a pull request of its own, since it needs no mapping to go wrong.)
   (Amended 2026-12-26: the planner answers the source's own query right since
-  `2026-12-25-a-question-is-a-query-of-its-own.md` landed, so a table over the mapped class does too.)
+  `2026-12-25-a-question-is-a-query-of-its-own.md` landed, so a table over the mapped class does too, and its graph
+  fetch.)
 - **A dated step at a date of the row that its join cannot read, shown as rows**: a step behind another
   (`$x.next.prices($x.day).amount`), and one step at a date worked out of the row
   (`$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount`). Refused by name, over a class mapped in Pure or over tables:
@@ -137,8 +138,8 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   object and the row that holds the date are at hand; until then there is no answer rather than a wrong one. A question
   about such a list (its size, whether one exists, its joined text) answers where `main` answers it.
 - **More than one value of the row's own object, where its set's `~filter` may leave it out** (`kept: $src`, given to a set
-  with a `~filter`): a list of it (`$x.kept.tags`), shown or asked about, and whether it is there. Refused by name, once
-  for all of them. One value of it answers, and so does one value of an object it leads to. Under a filter of the query's
+  with a `~filter`): a list of it (`$x.kept.tags`), shown or asked about, whether it is there, and the object itself as a
+  child of a graph fetch. Refused by name. One value of it answers, and so does one value of an object it leads to. Under a filter of the query's
   own (`$x->filter(y|$y.amt > 10).tags`), over tables or over a mapped class, such a list stays as `main` reads it, which
   is wrong: an object left out has a row for each of its values, where legend-engine gives it one, and a question about
   the list is asked a row at a time. The list needs the filter as the condition of its join: a change of its own.
@@ -150,6 +151,10 @@ values its graph fetch gives; legend-engine has not been asked this one yet, and
   of such objects for the query's own rows answers (`Firm.all().people.name`, or `$f.people->size()` in a column or a
   filter), and so does a step to objects of the source's that no set of the mapping takes, as on `main`. (Added
   2026-12-26. The refusal is `main`'s, put back; the user: "First 2 changes for sure".)
+- **A fetched value worked out of a list and of a value of the object's own** (`$src.name->map(n|$src.names)`,
+  `$src.name->concatenate($src.names)`, `if($src.id == 1, |$src.names, |[])`): refused by name, as on `main`. The object
+  would come back once for each value of the list. As a column of a table it answers where `main` answers it. (Added
+  2026-12-26.)
 - The parts marked "not" in the table. Out of this design: XML (12 tests), units of measure (6), a model connection
   of objects (7). 58 more fail on something else: 48 outside model to model, 10 small ones inside it, each listed in
   the record.
@@ -212,12 +217,15 @@ taken yet and for nothing else:
 
 1. A query that answers a table, over a class mapped in Pure from one class over tables, and mapping over mapping; but
    for the step above, which waits for step 4.
-2. A graph fetch and a query that ends in objects, over the same; a source a JSON text gives; a dated class made of
-   one that keeps no dates.
-3. A union one of whose sets is mapped in Pure, and an association between two such sets. The old composition goes.
+2. A graph fetch and a query that ends in objects, over the same.
+3. A union one of whose sets is mapped in Pure, and an association between two such sets.
 
-`SourceQueries.NotHere` is the list of what is still read as it was: what a piece takes leaves it, and with the third
-the list and the exception are gone.
+A source a JSON text gives, and a dated class made of one that keeps no dates, come with step 3, the sources that are
+nested JSON: both are read there in the one way a record is. The second needs an answer first, because legend-engine has
+two: over JSON its own four tests give the object at any date, over tables none at all.
+
+`SourceQueries.NotHere` is the list of what is still read as it was: what a piece takes leaves it, and with the last of
+them the list, the exception and the old composition are gone.
 
 Each piece is held to one rule, told to the user before the first landed: a query over a mapped class answers as the same
 query over its tables, and nothing `main` answers right is lost. What a query over plain tables gets wrong too is the

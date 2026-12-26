@@ -83,4 +83,6 @@ WorkedAnswersTest#answers[#303]	measured 2026-12-25 (a new test): list-functions
 WorkedAnswersTest#answers[#324]	measured 2026-12-25 (a new test): list-functions: N/pfp.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
 WorkedAnswersTest#answers[#345]	measured 2026-12-25 (a new test): list-functions: N/fpl.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
 WorkedAnswersTest#answers[#366]	measured 2026-12-25 (a new test): list-functions: N/fil.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
+WorkedAnswersTest#answers[#1623]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_an_object_of_the_row answers !! DialectCapability: nested checked defects reached a diale
+WorkedAnswersTest#answers[#1624]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_what_only_a_rule_reads answers !! DialectCapability: nested checked defects reached a dia
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
