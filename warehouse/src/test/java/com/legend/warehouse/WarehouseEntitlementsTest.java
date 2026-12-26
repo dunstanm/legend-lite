@@ -3,7 +3,9 @@ package com.legend.warehouse;
 import static com.legend.warehouse.WarehouseServerTest.API;
 import static com.legend.warehouse.WarehouseServerTest.rowsOn;
 import static com.legend.warehouse.WarehouseServerTest.runOn;
+import static com.legend.warehouse.WarehouseServerTest.sendFile;
 import static com.legend.warehouse.WarehouseServerTest.sendTo;
+import static com.legend.warehouse.WarehouseServerTest.sha256;
 import static com.legend.warehouse.WarehouseServerTest.str;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,6 +82,14 @@ class WarehouseEntitlementsTest {
     }
 
     // -- what a reader may not do ------------------------------------------------------------------
+
+    @Test
+    void readersSendNoFileForTheServerToKeep() throws Exception {
+        String session = API.session(sendTo(server, API.openSession("main", null, carol))).sessionId();
+        SqlApiBinding.HttpResult refused = sendFile(server, session, sha256("a"), "a", carol);
+        assertEquals(403, refused.status(), refused.body());
+        assertTrue(refused.body().contains("only an owner may send a file"), refused.body());
+    }
 
     @Test
     void readersReadOnlyWhatIsGranted() throws Exception {
