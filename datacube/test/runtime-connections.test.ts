@@ -27,6 +27,7 @@ const runtime = (name: string, bindings: readonly (readonly [string, string])[])
   },
 });
 
+const noWarehouse = { signedIn: () => undefined, live: () => { throw new Error('no warehouse here'); } };
 const road = (o: Partial<Roads>): Roads => ({ legendLite: '', warehouse: '', by: {}, ...o });
 
 const elements = [
@@ -124,7 +125,7 @@ describe('what a deployment runs on', () => {
     const asked: string[] = [];
     const at = new RuntimeEngines({
       module: undefined as never, vault: {}, served: new Map(), deephaven: () => Promise.reject(new Error('no server here')),
-      roads: road({}), server: () => Promise.reject(new Error('no server here')),
+      roads: road({}), warehouse: noWarehouse,
       histories: () => Promise.resolve({ of: (model: string, on: string) => { asked.push(`${model} ${on}`); return Promise.reject(new Error('asked')); } } as unknown as HistoryDoor),
     });
     const model = [connection('Duck', relational('DuckDB', { _type: 'duckDB' })), connection('Server', relational('BigQuery', { _type: 'bigQuery' })),
@@ -145,7 +146,7 @@ describe('what a deployment runs on', () => {
     const engines = await new RuntimeEngines({
       module: undefined as never, vault: {}, served: new Map(source.on.map((on) => [on, source])),
       deephaven: () => Promise.reject(new Error('no server here')), histories: () => Promise.reject(new Error('no history here')),
-      roads: road({}), server: () => Promise.reject(new Error('no server here')),
+      roads: road({}), warehouse: noWarehouse,
     }).read([connection('Duck', relational('DuckDB', { _type: 'duckDB' })), runtime('InTab', [['s::DB', 'p::Duck']]),
       runtime('Project', [['s::DB', 'p::Duck']]), deployment('Loaded', 'p::Duck'), deployment('Alone', 'p::Duck')]);
     assert.ok(engines.rows('model', 'p::InTab')?.live, 'a runtime the source serves');
@@ -162,13 +163,13 @@ describe('the road to a database outside the page', () => {
   const why = (o: Partial<Roads>): string => roadTo('Postgres', road(o)).why ?? 'it is reached';
 
   it('is the one config.json says, else the only one it names; never picked, and never another in its place', () => {
-    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite })), { url: lite });
-    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite, warehouse, by: { Postgres: 'server' } })), { url: lite });
-    assert.match(why({}), /^Postgres is not reached from this page: it goes through lite's server, and config\.json names none \(legendLite\)$/);
+    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite })), { by: 'server' });
+    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite, warehouse, by: { Postgres: 'server' } })), { by: 'server' });
+    assert.match(why({}), /^Postgres is not reached from this page: it goes through lite's server or lite's warehouse, and config\.json names neither \(legendLite, warehouse\)$/);
     assert.match(why({ warehouse, by: { Postgres: 'server' } }), /config\.json names none \(legendLite\)$/);
     assert.match(why({ legendLite: lite, warehouse }), /names both .* do not say which one to go by$/);
-    assert.match(why({ warehouse }), /no project's yet; it needs lite's server/);
-    assert.match(why({ legendLite: lite, by: { Postgres: 'warehouse' } }), /no project's yet; it needs lite's server/);
+    assert.deepEqual(roadTo('Postgres', road({ warehouse })), { by: 'warehouse' });
+    assert.deepEqual(roadTo('Postgres', road({ legendLite: lite, warehouse, by: { Postgres: 'warehouse' } })), { by: 'warehouse' });
     assert.match(why({ legendLite: lite, by: { Postgres: 'Server' } }), /roads say 'Server', and it goes by 'server' or by 'warehouse'$/);
   });
 

@@ -62,8 +62,8 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
     },
     ...(kind === 'tables' ? { asks: async (project: string, deployment: string) => {
       const { text, elements } = await read(projects.get(project)!);
-      const commands = await local.commands(text, deployment);
-      return commands && deploymentAsks(deployment, elements, await model.tables(text), commands, landed);
+      const runs = await local.runs(text, deployment);
+      return runs && deploymentAsks(text, deployment, elements, await model.tables(text), runs, landed);
     } } : {}),
   });
 }

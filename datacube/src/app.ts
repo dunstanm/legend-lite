@@ -17,7 +17,6 @@
 
 import { UI_LOCALE } from '../../engine-client/src/locale.ts';
 import { hostOf, receiptLabel, receiptLines } from '../../engine-client/src/receipt.ts';
-import type { LiveWarehouse } from '../../engine-client/src/warehouse-session.ts';
 import { sessionExpired } from '../../engine-client/src/warehouse-session.ts';
 import { measured } from '../../engine-client/src/timeline.ts';
 import { focusedElement } from './focus.ts';
@@ -5161,11 +5160,8 @@ export class CubeApp {
    */
   #signInOffer(error: unknown): { who: string; where: string; submit: (password: string) => Promise<void> } | null {
     const expired = sessionExpired(error);
-    const live = this.#options.runner === undefined ? this.#options.live : undefined;
-    // a live plane that signs in again (the warehouse's engine), asked by what it does: the driver is loaded only once
-    // a page signs in to a warehouse (services/browser.ts); else the host's own sign-in (a table it reads)
-    const again = live && 'signInAgain' in live ? (password: string) => (live as LiveWarehouse).signInAgain(password)
-      : this.#options.signInAgain;
+    // the way that the engine which was refused gives; else the host's own sign-in (a table it reads)
+    const again = expired?.signInAgain ?? this.#options.signInAgain;
     if (!expired || !again) return null;
     return {
       who: expired.principal,

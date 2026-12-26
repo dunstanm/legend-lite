@@ -1363,6 +1363,9 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
             // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
             "planner.MappedProperties#of(com.legend.TypedQuery, java.lang.String, java.lang.String)", "planner.Boundary",
+            // whether a query asks who is querying (2026-12-26, docs/designs/2026-12-26-query-from-anywhere.md, step 5):
+            // DataCube refuses such a one on lite's warehouse
+            "planner.AsksWho#of(com.legend.TypedQuery, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics#of(com.legend.compiler.element.ModelContext, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics$Column#name()", "planner.Boundary",
             "planner.IngestTopics$Column#type()", "planner.Boundary",

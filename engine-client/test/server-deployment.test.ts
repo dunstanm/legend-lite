@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 
+import type { PageCommand } from '../src/doors/deployment.ts';
 import { LiteServer } from '../src/doors/lite-server.ts';
-import { commandOnServer } from '../src/doors/server-deployment.ts';
+import { runsOnServer } from '../src/doors/server-deployment.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { sha256Hex } from '../src/plan-runner.ts';
 import { loadPlanner } from './planner.ts';
@@ -36,7 +37,7 @@ function inTurn(...answers: readonly (readonly [number, object] | Error)[]): { r
     return new Response(JSON.stringify(answer[1]), { status: answer[0] });
   }) };
 }
-const run = (server: LiteServer, command: Parameters<typeof commandOnServer>[4] = load) => commandOnServer(server, planner, MODEL, 'feed::D', command);
+const run = (server: LiteServer, command: PageCommand = load) => runsOnServer(server, planner).deploymentRun(MODEL, 'feed::D', command);
 const refusal = (command: Promise<unknown>): Promise<Error & { kind?: string; operands?: unknown }> =>
   command.then(() => assert.fail('it landed'), (e: Error) => e);
 
@@ -79,6 +80,16 @@ describe("a deployment's commands through lite's server", () => {
     assert.match((await refusal(run(inTurn([413, {}]).server))).message, /^lite's server takes no file as large as this one, of 1 MiB: its --max-body/);
     // a file that did not arrive: nothing ran
     assert.match((await refusal(run(inTurn(new TypeError('fetch failed')).server))).message, /^lite's server .* did not answer: fetch failed$/);
+  });
+
+  it('sends nothing once it is stopped, and does not know how one ended that is stopped while it runs', async () => {
+    const none = inTurn();
+    const stopped = await refusal(runsOnServer(none.server, planner).deploymentRun(MODEL, 'feed::D', { refresh: { ingest: 'feed::Held' } }, AbortSignal.abort(new Error('stopped'))));
+    assert.deepEqual([stopped.message, stopped.kind, none.asked], ['stopped', undefined, []]);
+    const stop = new AbortController();
+    const running = new LiteServer('http://lite.test/api', async () => { stop.abort(new Error('stopped')); throw stop.signal.reason; });
+    const lost = await refusal(runsOnServer(running, planner).deploymentRun(MODEL, 'feed::D', { refresh: { ingest: 'feed::Held' } }, stop.signal));
+    assert.equal(lost.kind, 'OUTCOME_UNKNOWN');
   });
 
   it('says why a run went on to nothing, and sends nothing that the planner refuses', async () => {

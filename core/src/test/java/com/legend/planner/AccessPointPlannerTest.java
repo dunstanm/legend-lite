@@ -287,6 +287,21 @@ class AccessPointPlannerTest {
                 s.contains("READER")), "nothing asks, so nothing is asked");
     }
 
+    /** Whether a query asks who is querying is told of what it reads too: an access point that asks, and no other. */
+    @Test
+    void whetherAQueryAsksWhoIsQueryingIsToldOfWhatItReads() {
+        String rows = "#I{t::Trades.TRADE}#->latest()";
+        String points = "mine: LH(|" + rows + "->filter(t|$t.VENUE == currentUserId())->select(~[ID])), every: LH(|" + rows
+                + "->select(~[ID]))";
+        java.util.function.Predicate<String> asks = query -> AsksWho.of(Compiler.query(model(SERVER, points), query), "t::On");
+        assertTrue(asks.test("|#P{t::Desk.mine}#->limit(5)"));
+        assertTrue(asks.test("|" + rows + "->extend(~WHO: t|currentUserId())"));
+        assertTrue(asks.test("|#P{t::Desk.every}#->join(#P{t::Desk.mine}#->rename(~ID, ~KEY), JoinKind.INNER,"
+                + " {e, m|$e.ID == $m.KEY})"));
+        assertFalse(asks.test("|#P{t::Desk.every}#->filter(t|$t.ID > 3)"));
+        assertFalse(asks.test("|" + rows));
+    }
+
     /** The shapes of the demos' access points are deployed on each database: two tables joined on a renamed key, a
      *  filter on a number, a table's history filtered by a function's argument, and a table read whole. */
     @Test

@@ -60,11 +60,7 @@ public final class Env {
     public Env with(String name, ExprType type) {
         Map<String, ExprType> next = new LinkedHashMap<>(vars);
         next.put(name, type);
-        Map<String, com.legend.model.SetNode.View> nextViews = views;
-        if (views.containsKey(name)) {
-            nextViews = new LinkedHashMap<>(views);
-            nextViews.remove(name);
-        }
+        Map<String, com.legend.model.SetNode.View> nextViews = viewsUnder(name);
         if (exprAliases.containsKey(name)) {
             Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                     new LinkedHashMap<>(exprAliases);
@@ -72,6 +68,21 @@ public final class Env {
             return new Env(next, nextAliases, lenientNew, setFunction, nextViews);
         }
         return new Env(next, exprAliases, lenientNew, setFunction, nextViews);
+    }
+
+    /** The views left where {@code name} is bound anew: the binding is no view. A set's row keeps the name it has
+     *  for itself ({@link com.legend.model.SetNode.Row#own}). */
+    private Map<String, com.legend.model.SetNode.View> viewsUnder(String name) {
+        if (com.legend.model.SetNode.Row.isOwn(name) && vars.containsKey(name)) {
+            throw new com.legend.error.NotImplementedException("a variable named \"" + name
+                    + "\" is not supported yet where a set's row has that name");
+        }
+        if (!views.containsKey(name)) {
+            return views;
+        }
+        Map<String, com.legend.model.SetNode.View> next = new LinkedHashMap<>(views);
+        next.remove(name);
+        return next;
     }
 
     /** A new environment in which {@code name} stands for a set's row ({@code view}), whose type is {@code row}'s:
@@ -108,7 +119,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction, views);
+        return new Env(next, nextAliases, lenientNew, setFunction, viewsUnder(name));
     }
 
     /** The let-bound SYNTAX for {@code name}, empty when the name is not a
@@ -136,7 +147,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction, views);
+        return new Env(next, nextAliases, lenientNew, setFunction, viewsUnder(name));
     }
 
     /** Resolve {@code v} through the let-alias channel TRANSITIVELY: while

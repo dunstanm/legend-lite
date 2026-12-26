@@ -2198,10 +2198,14 @@ final class AssociationJoins {
         return n;
     }
 
+    /** Every name {@code n} reads or binds: a binder hides a name whether or not it is read. */
     private static void collectVarNames(
             com.legend.compiler.spec.typed.TypedSpec n, Set<String> out) {
         if (n instanceof com.legend.compiler.spec.typed.TypedVariable v) {
             out.add(v.name());
+        }
+        if (n instanceof TypedLambda l) {
+            out.addAll(l.parameters());
         }
         n.children().forEach(c -> collectVarNames(c, out));
     }

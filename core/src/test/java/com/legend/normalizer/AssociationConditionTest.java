@@ -4,8 +4,15 @@
 package com.legend.normalizer;
 
 import com.legend.Compiler;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.Env;
 import com.legend.compiler.spec.edition.Edition;
+import com.legend.error.NotImplementedException;
+import com.legend.model.SetNode;
+import com.legend.protocol.spec.CInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.util.List;
 
@@ -26,11 +33,9 @@ class AssociationConditionTest {
     private static String model(String name, String association) {
         return """
                 ###Pure
-                Class m::P { name: String[0..1]; fk: Integer[0..1]; }
+                Class m::P { name: String[0..1]; fk: Integer[0..1]; id: Integer[0..1]; }
                 Class m::F { legal: String[0..1]; id: Integer[0..1]; }
                 Association m::A { firm: m::F[0..1]; staff: m::P[*]; }
-                function m::ps(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::DB.P}# }
-                function m::fs(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::DB.F}# }
                 ###Relational
                 Database m::DB
                 (
@@ -40,7 +45,7 @@ class AssociationConditionTest {
                 ###Mapping
                 Mapping m::M
                 (
-                  *m::P[p]: Relational { ~mainTable [m::DB] P  name: [m::DB] P.NAME, fk: [m::DB] P.FK }
+                  *m::P[p]: Relational { ~mainTable [m::DB] P  name: [m::DB] P.NAME, fk: [m::DB] P.FK, id: [m::DB] P.ID }
                   *m::F[f]: Relational { ~mainTable [m::DB] F  legal: [m::DB] F.LEGAL, id: [m::DB] F.OTHER }
                   m::A: XStore { firm[p, f]: $this.fk == $that.id }
                 )
@@ -93,23 +98,68 @@ class AssociationConditionTest {
         }
     }
 
+    /** Conditions that bind {@code k}, over {@code $L}'s row and {@code $R}'s: read where it is bound and under a
+     *  binder inside it, never read, and beside a let that carries a row's column to where it is bound. */
+    private static final List<String> BINDING = List.of(
+            "$L.fk == $R.id && [1, 2]->exists(k|$k == $L.id)",
+            "$L.fk == $R.id && [1, 2]->exists(k|$k == $R.id && [3, 4]->exists(x|$x == $L.id && $k == $x))",
+            "$L.fk == $R.id && [1, 2]->exists(k|$L.id == 2 && $R.id == 3)",
+            "$R.legal->toOne()->map(k|let x = $k; $x == $R.legal && $L.fk == $R.id;)",
+            "if($L.fk == 1, |let k = 2; $k == $L.fk && $k == $R.id;, |$L.fk == $R.id)",
+            "if($L.fk == 1, |let k = 2; $L.fk == 3 && $R.id == 4;, |$L.fk == $R.id)",
+            "if($L.fk == 1, |let x = $L.fk->toOne(); [1, 2]->exists(k|$k == $x);, |$L.fk == $R.id)",
+            "if($L.fk == 1, |let x = $R.id; let y = $x; [1, 2]->exists(k|$k == $y && $x == $L.fk);, |$L.fk == $R.id)",
+            "if($L.fk == 1, |let x = $L.fk->toOne(); [^m::P(fk = 1), ^m::P(fk = 2)]->exists(k|$k.fk == $x);, "
+                    + "|$L.fk == $R.id)",
+            "if($L.fk == 1, |let x = $R.id->toOne(); [^m::P(fk = 1), ^m::P(fk = 2)]->exists(k|$k.fk == $x);, "
+                    + "|$L.fk == $R.id)");
+
+    /** The names of a condition's own variables are no part of what it answers. */
     @Test
-    void aLetOfTheConditionIsItsOwnWhateverItsName() {
-        for (String condition : List.of(
-                "XStore { firm[p, f]: if($this.fk == 1, |let k = 2; $k == $this.fk && $k == $that.id;, "
-                        + "|$this.fk == $that.id) }",
-                "ModelJoin { {firm: m::F[1], staff: m::P[1] | if($staff.fk == 1, "
-                        + "|let k = 2; $k == $staff.fk && $k == $firm.id;, |$staff.fk == $firm.id)} }")) {
-            for (String line : List.of(COLUMN, EXPRESSION)) {
-                String plan = plan(line, condition);
-                assertTrue(plan.replaceAll("\\s+", " ").contains("CASE WHEN t0.FK = 1 THEN 2 = t0.FK AND 2 = t1.OTHER "
-                        + "ELSE t0.FK = t1.OTHER END"), plan);
-                for (String own : List.of("srcRow", "tgtRow", "a", "b", "row")) {
-                    assertEquals(plan, plan(line, condition.replace("let k", "let " + own).replace("$k", "$" + own)),
-                            condition + " " + own);
+    void aConditionAnswersTheSameWhateverItNamesItsVariables() {
+        for (String binding : BINDING) {
+            for (String association : List.of(
+                    "XStore { firm[p, f]: " + binding.replace("$L", "$this").replace("$R", "$that") + " }",
+                    "ModelJoin { {firm: m::F[1], staff: m::P[1] | "
+                            + binding.replace("$L", "$staff").replace("$R", "$firm") + "} }")) {
+                for (String line : List.of(COLUMN, EXPRESSION)) {
+                    String plan = plan(line, association);
+                    for (String own : List.of("srcRow", "tgtRow", "_mj0", "a")) {
+                        String named = association.replace("let k ", "let " + own + " ").replace("$k", "$" + own)
+                                .replace("(k|", "(" + own + "|");
+                        assertEquals(named(plan, "k"), named(plan(line, named), own), named);
+                    }
                 }
             }
         }
+    }
+
+    /** {@code plan} without the name {@code own} of a function's parameter. */
+    private static String named(String plan, String own) {
+        return plan.replaceAll("(?<![\\w.])" + own + "(?!\\w)", "its own");
+    }
+
+    @Test
+    void aRowsNameForItselfIsBoundOnce() {
+        ExprType row = ExprType.one(Type.Primitive.INTEGER);
+        Env scope = Env.empty().with(SetNode.Row.own("srcRow").name(), row).with("srcRow", row);
+        for (Executable again : List.<Executable>of(() -> scope.with("srcRow'", row),
+                () -> scope.withLet("srcRow'", row, new CInteger(2L)),
+                () -> scope.withDeferred("srcRow'", new CInteger(2L)))) {
+            String refused = String.valueOf(assertThrows(NotImplementedException.class, again).getMessage());
+            assertTrue(refused.contains("a variable named \"srcRow'\""), refused);
+        }
+    }
+
+    @Test
+    void aFunctionsParameterHidesTheInstanceItIsNamedAs() {
+        List<String> refusals = refusals(COLUMN,
+                "XStore { firm[p, f]: $this.fk == $that.id && [1, 2]->exists(that|$that == $that.id) }");
+        assertEquals(1, refusals.size(), String.valueOf(refusals));
+        assertTrue(refusals.get(0).contains("cannot access 'id' on Integer"), String.valueOf(refusals));
+        String shape = "XStore { firm[p, f]: $this.fk == $that.id && [^m::P(fk = 1)]->exists(%s|$%s.fk == $that.id) }";
+        assertEquals(named(plan(shape.formatted("k", "k")), "k"),
+                named(plan(shape.formatted("this", "this")), "this"));
     }
 
     @Test

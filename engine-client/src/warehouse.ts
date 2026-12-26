@@ -27,7 +27,8 @@ import { hostOf, type Receipt } from './receipt.ts';
 import type { ResultTable } from './result.ts';
 import { SessionExpired } from './warehouse-session.ts';
 import type { PlannedSql } from './planned-sql.ts';
-import { failure } from './raised.ts';
+import type { Site } from './declared-raises.ts';
+import { failure, raiseIn } from './raised.ts';
 import { sending } from './run-frame.ts';
 
 // a signed-in session and a catalog's object: records since the C5-T last round's T1 (warehouse-session.ts), read here
@@ -51,6 +52,11 @@ class StatementFailed extends Error {
     this.error = error;
   }
 }
+
+/** `cause`, met as a query's `sql` was run, as the error its reader is given: a raise in lite's words, by the plan's
+ *  `sites`; the warehouse's own refusal by its code and its words. */
+const worded = (cause: unknown, sql: string, sites?: readonly Site[]): QueryError => (cause instanceof StatementFailed && raiseIn(cause.error.message) !== undefined
+  ? failure(cause.error.message, sql, { cause }, sites) : new QueryError(cause instanceof Error ? cause.message : String(cause), sql, { cause }));
 
 /** Whether `error`, or anything in its cause chain, is a statement refused only because another transaction changed the
  *  same thing first: run again, it may pass. */
@@ -267,15 +273,18 @@ export class WarehouseEngine implements LiveWarehouse {
   /** The next refresh of the token, before it expires (`#schedule`). */
   #refreshTimer: unknown;
   readonly #clock: Clock;
+  readonly #renewed: (session: WarehouseSession) => void;
 
-  /** `databaseType`: the catalog's, as the warehouse lists it (CatalogObject.databaseType) -- never assumed. */
+  /** `databaseType`: the catalog's, as the warehouse lists it (CatalogObject.databaseType) -- never assumed.
+   *  `renewed` is told each session that takes the first one's place. */
   constructor(binding: WarehouseBinding, session: WarehouseSession, catalog: string, databaseType: string,
-    clock: Clock = SYSTEM_CLOCK) {
+    clock: Clock = SYSTEM_CLOCK, renewed: (session: WarehouseSession) => void = () => undefined) {
     this.databaseType = databaseType;
     this.#binding = binding;
     this.#session = session;
     this.#catalog = catalog;
     this.#clock = clock;
+    this.#renewed = renewed;
     this.#schedule();
   }
 
@@ -341,6 +350,7 @@ export class WarehouseEngine implements LiveWarehouse {
     }
     this.#session = session;
     this.#schedule();
+    this.#renewed(session);
   }
 
   /**
@@ -369,18 +379,18 @@ export class WarehouseEngine implements LiveWarehouse {
       }
     } catch (error: unknown) {
       if (signal?.aborted || error instanceof QueryError) throw error;
-      throw new QueryError(error instanceof Error ? error.message : String(error), plan.sql, { cause: error });
+      throw worded(error, sql);
     }
   }
 
-  async run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: Bound): Promise<RawTable> {
+  async run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: Bound, sites?: readonly Site[]): Promise<RawTable> {
     let receipt: Receipt | undefined;
     let raw: RawTable;
     try {
       raw = await this.#table(this.arrowChunks(sql, signal, (r) => { receipt = r; }, params), epoch);
     } catch (error: unknown) {
       if (signal?.aborted) throw error;
-      throw new QueryError(error instanceof Error ? error.message : String(error), sql, { cause: error });
+      throw worded(error, sql, sites);
     }
     return receipt ? { ...raw, receipt } : raw;
   }
@@ -493,7 +503,11 @@ export class WarehouseEngine implements LiveWarehouse {
   /** A refused answer, raised: an expired session as its own error, so the cube can offer to sign in again. */
   #refuse(said: unknown): void {
     if (!refused(said)) return;
-    if (said.expired) throw new SessionExpired(this.#session.baseUrl, this.#session.principal);
+    if (said.expired) {
+      const expired = new SessionExpired(this.#session.baseUrl, this.#session.principal);
+      expired.signInAgain = (password) => this.signInAgain(password);
+      throw expired;
+    }
     throw new Error(words(said));
   }
 

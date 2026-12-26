@@ -2,6 +2,7 @@
 // deployment's tables, each opened as the query a saved query keeps -- printed, read back (saved-queries.ts) and planned
 // where it says it runs.
 
+import { sessionExpired, SessionExpired, type LiveWarehouse, type WarehouseSession } from '../../engine-client/src/warehouse-session.ts';
 import { deploymentAsks } from '../src/app/deployment-asks.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -12,8 +13,11 @@ import { deploymentFor, modelShelf, tableShelf, type Offer, type Shelf } from '.
 import { deploymentPick } from '../src/app/project-picks.ts';
 import type { LitePlanner } from '../src/lite-planner.ts';
 import type { ModelOptions } from '../src/planner.ts';
+import type { CubeSnapshot } from '../src/snapshot.ts';
 import { savedQueryOpened, savedQueryRead, type DeploymentOf } from '../src/saved-queries.ts';
 import { sourceColumns } from '../src/source-columns.ts';
+import { loadLibrary } from '../src/pure-library.ts';
+import { WarehouseGrids, type PageWarehouses } from '../src/warehouse-grids.ts';
 import { plannerFor } from './catalog-builder.ts';
 
 const MODEL = `
@@ -273,8 +277,82 @@ describe('a command given to a deployment', () => {
     for (const [thrown, lines, again] of [[new Error('permission denied'), 'Nothing landed: permission denied', 0],
       [Object.assign(new Error('How it ended is not known.'), { kind: 'OUTCOME_UNKNOWN' }), 'How it ended is not known.', 1]] as const) {
       let read = 0;
-      const said = await deploymentAsks('t::D', [], [], { run: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
+      const said = await deploymentAsks('m', 't::D', [], [], { queryRun: () => Promise.reject(thrown), deploymentRun: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
       assert.deepEqual([said.lines.map((l) => l.text), read, said.refused ?? false], [[lines], again, again === 0]);
     }
+  });
+});
+
+describe("a lakehouse's rows through lite's warehouse", () => {
+  const model = `###Lakehouse
+Ingest t::Feed Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned [ FILL( ID: Varchar(8)[1], AT: StrictDate[1], N: Double[1] ) pk=[ ID ]; ]
+Deployment t::On { deploys: [ t::Feed ]; history: t::Lake; }
+###Relational
+Database t::DB ( )
+###Connection
+RelationalDatabaseConnection t::Lake { store: t::DB; type: Postgres; specification: Static { name: 'shop'; host: 'h'; port: 1; }; auth: Test; }
+`;
+  const session = (principal: string, token = 'first', baseUrl = 'https://w'): WarehouseSession => ({ principal, token, baseUrl, expiresAt: '' });
+  /** A page's warehouse, `on` signed in; what each engine it opened read, as whom and by which token. */
+  function page(on: { session?: WarehouseSession; expired?: boolean }): { readonly warehouse: PageWarehouses; readonly read: string[] } {
+    const read: string[] = [];
+    return { read, warehouse: {
+      signedIn: () => on.session && { session: on.session, objects: [{ schema: 'public', name: 'fill', kind: 'TABLE', catalog: 'shop', databaseType: 'Postgres', columns: [] }] },
+      live: (first) => {
+        let its = first;
+        const execute = async (): Promise<unknown> => {
+          if (on.expired) {
+            throw Object.assign(new SessionExpired(its.baseUrl, its.principal), { signInAgain: async () => { on.session = its = session(its.principal, 'again'); on.expired = false; } });
+          }
+          read.push(`${its.principal} ${its.token}`);
+          return { columns: [], rowCount: 0 };
+        };
+        return { execute, renew: (s: WarehouseSession) => { assert.equal(s.principal, its.principal); its = s; } } as unknown as LiveWarehouse;
+      },
+    } };
+  }
+  const query = '|#I{t::Feed.FILL}#';
+  const grid = (grids: WarehouseGrids, how: ModelOptions = {}) => {
+    const { runner } = grids.rows('Postgres', 'shop', model, 't::On', how);
+    return async (text = query) => runner.run(await plannerFor(model, 't::On').parse(text), { epoch: 1 } as CubeSnapshot);
+  };
+
+  it('are read by who opened each grid, their session renewed, whoever signs in after', async () => {
+    const on: Parameters<typeof page>[0] = {};
+    const { warehouse, read } = page(on);
+    const grids = new WarehouseGrids(plannerFor('', 'local::RT'), warehouse, '');
+    const alices = grid(grids);
+    await assert.rejects(alices(), /nobody is signed in to it/);
+    on.session = session('alice');
+    await alices();
+    on.session = session('bob');
+    await grid(grids)();
+    await alices();
+    on.session = session('alice', 'second');
+    await alices();
+    assert.deepEqual(read, ['alice first', 'bob first', 'alice first', 'alice second']);
+    // the sign-in ended: the same person signs in again where it says so
+    on.expired = true;
+    const expired = await alices().then(() => assert.fail('it was read'), (e: unknown) => sessionExpired(e));
+    await expired!.signInAgain!('pw');
+    await alices();
+    assert.equal(read.at(-1), 'alice again');
+  });
+
+  it("come from the warehouse the page's settings name and from no other", async () => {
+    const { warehouse, read } = page({ session: session('alice', 'first', 'https://other') });
+    await assert.rejects(grid(new WarehouseGrids(plannerFor('', 'local::RT'), warehouse, 'https://w/'))(), /at https:\/\/w\/, and you are signed in to the one at https:\/\/other/);
+    assert.deepEqual(read, []);
+  });
+
+  it("are read by a query that calls DataCube's library, and by none that asks who is querying", async () => {
+    const { warehouse, read } = page({ session: session('alice') });
+    const grids = new WarehouseGrids(plannerFor('', 'local::RT'), warehouse, '');
+    const called = `${query}->timeseries::mean(over(~[ID], [~AT->ascending()], rows(-2, 0)), ~N, 3, ~mean3)`;
+    await grid(grids)(called);
+    await grid(grids, { overLibrary: { model, library: await loadLibrary() } })(called);
+    assert.equal(read.length, 2);
+    await assert.rejects(grid(grids)(`${query}->filter(f|$f.ID == currentUserId())`), /asks who is querying/);
+    assert.equal(read.length, 2);
   });
 });

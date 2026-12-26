@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 
 import { lambda, lit } from '../../pure-protocol/src/index.ts';
 import type { LitePlanner } from '../src/lite-planner.ts';
-import { ServerGrids } from '../src/server-grids.ts';
+import { serverGrids } from '../src/outside-grids.ts';
 import { liteServerWorker } from '../src/services/lite-server.ts';
 import type { Request, RequestBody, Response } from '../../engine-client/src/legend/planner-protocol.ts';
 
@@ -97,7 +97,7 @@ describe("a grid's rows through lite's server", () => {
     }) as typeof fetch;
     try {
       const planner = { tables: async () => [], plan: async () => ({ sql: 'SELECT 1', columns: [{ name: 'n', type: 'Integer' }] }), sent: (q: unknown) => q };
-      const rows = new ServerGrids({ withModel: () => planner } as unknown as LitePlanner, 'http://lite.example/').rows('Postgres', 'the model', 'p::OnServer');
+      const rows = serverGrids({ withModel: () => planner } as unknown as LitePlanner, 'http://lite.example/').rows('Postgres', 'the model', 'p::OnServer');
       assert.ok(rows.capped);
       const refused = (message: string): Promise<void> =>
         assert.rejects(rows.runner.host.planAndRun(lambda([], lit.integer(1)), 0), { name: 'QueryFailure', message, sql: 'SELECT 1' });

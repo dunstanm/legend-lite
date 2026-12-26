@@ -395,8 +395,8 @@ class KerberosDataCubePostgresTest {
             opened(hers, "?alone");
             for (String[] of : new String[][] {{"tables", "desk::OnPostgres"}, {"models", "The desk: Trades"}}) {
                 String seen = does(hers, "unreached", of[0]);
-                assertTrue(seen.contains(of[1] + ": Postgres is not reached from this page: it goes through lite's server, and"
-                        + " config.json names none (legendLite)"), seen);
+                assertTrue(seen.contains(of[1] + ": Postgres is not reached from this page: it goes through lite's server or"
+                        + " lite's warehouse, and config.json names neither (legendLite, warehouse)"), seen);
                 opened(hers, "?alone");
             }
         }
