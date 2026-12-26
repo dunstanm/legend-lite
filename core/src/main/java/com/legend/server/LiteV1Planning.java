@@ -135,8 +135,9 @@ public final class LiteV1Planning {
      *  server's {@code query/run} its project plan), as a host that runs it itself takes it ({@code planner.HostPlans}). */
     public static String queryPlan(com.legend.compiler.element.ModelContext ctx,
             com.legend.protocol.spec.LambdaFunction query, String runtime, LiteV1Api.Plans plans) {
-        return "{\"plan\":" + com.legend.executionplan.PlanJson.write(com.legend.planner.HostPlans.of(
-                plans.plan(com.legend.Compiler.query(ctx, query), runtime))) + "}";
+        com.legend.TypedQuery typed = com.legend.Compiler.query(ctx, query);
+        return "{\"plan\":" + com.legend.executionplan.PlanJson.write(com.legend.planner.HostPlans.of(plans.plan(typed, runtime),
+                typed, runtime)) + "}";
     }
 
     /** {@code deployment/plan}: {@code {plan, next}}, the plan that does {@code command} on {@code deployment}, the one the

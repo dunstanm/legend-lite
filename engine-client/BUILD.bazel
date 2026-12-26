@@ -538,7 +538,9 @@ node_test(
     data = [
         "test/deployment-cases.ts",
         "test/fixtures/deployment-cases.json",
+        "test/fixtures/typed-answers.json",
         "test/planner.ts",
+        "test/typed-answers.ts",
         "test/unplanned.ts",
         ":engine_client",
         "//warehouse:duckdb_library",
@@ -549,6 +551,7 @@ node_test(
     env = {
         "DEPLOYMENT_CASES": "$(rlocationpath test/fixtures/deployment-cases.json)",
         "SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)",
+        "TYPED_ANSWERS": "$(rlocationpath test/fixtures/typed-answers.json)",
         "WAREHOUSE_BINARY": "$(rlocationpath //warehouse:server_native)",
         "WAREHOUSE_DUCKDB_LIBRARY": "$(rlocationpath //warehouse:duckdb_library)",
     },

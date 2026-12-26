@@ -53,6 +53,11 @@ public interface SqlDialect {
         return null;
     }
 
+    /** {@link #renderNamed(SqlQuery)}, of a write. */
+    default @com.legend.base.Nullable RenderedStatement renderNamed(com.legend.sql.SqlDml dml) {
+        return null;
+    }
+
     /** B6 (truthfulness burn) — SESSION SETUP IS DIALECT-OWNED as a
      * FACT: the statements a backend's session needs for the
      * platform's value contracts. The dialect DECIDES; the exec layer

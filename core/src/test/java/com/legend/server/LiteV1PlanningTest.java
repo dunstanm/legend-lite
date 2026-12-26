@@ -305,13 +305,14 @@ class LiteV1PlanningTest {
     }
 
     @Test
-    @DisplayName("query/plan: lite's plan, data, planned and not run -- the plan query/run runs; the runtime required")
+    @DisplayName("query/plan: lite's plan, data, planned and not run -- the plan query/run runs, as a host takes it; the runtime required")
     void queryPlan() {
         LiteV1Api.Answer a = run("query/plan", request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME));
         assertEquals(200, a.status(), a.json());
-        assertEquals(com.legend.executionplan.PlanJson.write(com.legend.Compiler.query(com.legend.Compiler.compileModel(
-                PARTY), com.legend.protocol.ProtocolReader.lambda(com.legend.door.Parse.lambdaJson(SINCE, false)))
-                .projectPlan(RUNTIME)), Json.toCompact(Json.parseObject(a.json()).get("plan")));
+        com.legend.TypedQuery typed = com.legend.Compiler.query(com.legend.Compiler.compileModel(PARTY),
+                com.legend.protocol.ProtocolReader.lambda(com.legend.door.Parse.lambdaJson(SINCE, false)));
+        assertEquals(com.legend.executionplan.PlanJson.write(com.legend.planner.HostPlans.of(typed.projectPlan(RUNTIME), typed, RUNTIME)),
+                Json.toCompact(Json.parseObject(a.json()).get("plan")));
         // the parameter is the plan's, bound when it runs: declared, never written into the statement
         assertTrue(a.json().contains("\"since\""), a.json());
         assertFalse(a.json().contains("2022-01-01"), a.json());

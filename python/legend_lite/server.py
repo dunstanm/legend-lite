@@ -252,7 +252,8 @@ def _reader(column_type: str) -> Callable[[Any], Any]:
     if is_decimal(column_type):
         return Decimal
     if is_number(column_type):
-        return lambda cell: Decimal(cell) if isinstance(cell, str) else cell
+        # a decimal is there as its text, and a float as a number with a point
+        return lambda cell: Decimal(cell) if isinstance(cell, str) else cell if isinstance(cell, int) else float(cell)
     if is_strict_date(column_type) or is_date_time(column_type) or is_date(column_type):
         return _date
     return lambda cell: cell
