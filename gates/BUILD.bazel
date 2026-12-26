@@ -97,6 +97,10 @@ test_suite(
         "//core:is_numeric_probe_test",
         # the Java class generator: every option compiled, the classes run, the corpus's classes (PR #482)
         "//core:javaclasses_test",
+        # the same from a Python script and a real browser, on Linux x86-64
+        "//core:kerberos_callers_test",
+        # a query run in Postgres as the person who sent it, by their Kerberos ticket, on Linux x86-64
+        "//core:kerberos_postgres_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
@@ -267,6 +271,8 @@ test_suite(
         "//tools/deps:duckdb_closure_test",
         # the product's tests reach no edge (F's census lines A5 and A6, 2026-11-17)
         "//tools/deps:edge_separation_closure_test",
+        # Kerberos reaches no form of the compiler, and Apache Kerby nothing shipped
+        "//tools/deps:kerberos_closure_test",
         # each TypeScript run and planner layer typechecked alone (C5-T, 2026-11-15: the rule that replaces the run wall)
         "//tools/deps:layers_alone",
         "//tools/deps:pools_list_test",

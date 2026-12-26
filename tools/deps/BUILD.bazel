@@ -645,6 +645,46 @@ genquery(
     scope = ["//wasm:planner"],
 )
 
+# KERBEROS STAYS WHERE A QUERY RUNS (docs/designs/2026-12-24-server-auth-delegation.md): every form the compiler ships in, the
+# browser's two modules and Python's two libraries, reaches neither //core:caller, a person's ticket, nor exec, which opens
+# a session with it; and the shipped server, which reaches both, carries no jar of Apache Kerby, the tests' login server.
+# (ArchitectureTest names the classes that may name Kerberos.)
+_COMPILERS = ["//native:compiler", "//native:engine", "//wasm:engine_planner", "//wasm:planner"]
+
+genquery(
+    name = "compilers_closure",
+    expression = "deps(set(" + " ".join(_COMPILERS) + "))",
+    opts = ["--noimplicit_deps"],
+    scope = _COMPILERS,
+)
+
+genquery(
+    name = "shipped_server_closure",
+    expression = "deps(//core:server)",
+    opts = ["--noimplicit_deps"],
+    scope = ["//core:server"],
+)
+
+junit_test(
+    name = "kerberos_closure_test",
+    memory_mb = 768,
+    size = "small",
+    srcs = ["KerberosClosureTest.java"],
+    data = [
+        ":compilers_closure",
+        ":shipped_server_closure",
+    ],
+    jvm_flags = [
+        "-Dclosure.compilers=$(rlocationpath :compilers_closure)",
+        "-Dclosure.server=$(rlocationpath :shipped_server_closure)",
+    ],
+    select = ["--select-class=com.legend.tools.deps.KerberosClosureTest"],
+    deps = [
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 junit_test(
     name = "wasm_planner_closure_test",
     memory_mb = 768,

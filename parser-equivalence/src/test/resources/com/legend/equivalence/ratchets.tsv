@@ -723,6 +723,8 @@ own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeBusyTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/server/EdgeKerberosPostgresTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	11
@@ -730,6 +732,10 @@ own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	11
 own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/GenerateJavaCommandTest.java	4
+
+own_corpus.matched:src/test/java/com/legend/server/KerberosCallersPostgresTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/server/KerberosPostgresTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java	11
 
