@@ -1,9 +1,7 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.exec;
-
-import com.legend.executionplan.DataRef;
+package com.legend.executionplan;
 
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
@@ -17,11 +15,15 @@ import java.util.List;
 
 /** A CSV file cut between its records, for a database that reads many files at once but each on one processor. Every part
  *  after the first begins with a copy of the file's top, which is no row: its header, a record, or the lines it leaves
- *  out, each ended where its line is, as the database counts them. Closed, it ends the reading of all of them. */
-final class CsvParts implements java.io.Closeable {
+ *  out, each ended where its line is, as the database counts them. Closed, it ends the reading of all of them. Whoever
+ *  sends such a file cuts it so: Java's runner, and Python's through the native library. */
+public final class CsvParts implements java.io.Closeable {
+
+    /** The fewest bytes of a file that a part holds, but for the last. */
+    private static final long SIZE = 16_000_000;
 
     /** The file's bytes from {@code from} to {@code to}: the part's line {@code n} is the file's {@code after + n}. */
-    record Part(long from, long to, long after) {
+    public record Part(long from, long to, long after) {
     }
 
     private final Path file;
@@ -37,6 +39,10 @@ final class CsvParts implements java.io.Closeable {
 
     /** No byte: what stands for a character the format has not. */
     private static final int NONE = 256;
+
+    public static CsvParts of(Path file, DataRef.Csv csv) throws IOException {
+        return of(file, csv, SIZE);
+    }
 
     /** {@code file} in parts of at least {@code size} bytes, the last apart. In UTF-8 no byte of a longer character is an
      *  ASCII one: a file whose delimiter, quote or escape is not is one part. */
@@ -168,12 +174,17 @@ final class CsvParts implements java.io.Closeable {
         }
     }
 
-    List<Part> all() {
+    public List<Part> all() {
         return all;
     }
 
+    /** How many bytes of the file's top each part after the first begins with. */
+    public int top() {
+        return header.length;
+    }
+
     /** {@code part} as a file of its own. */
-    InputStream open(Part part) throws IOException {
+    public InputStream open(Part part) throws IOException {
         InputStream rows = Files.newInputStream(file);
         rows.skipNBytes(part.from());
         return new SequenceInputStream(new ByteArrayInputStream(part.from() == 0 ? new byte[0] : header),

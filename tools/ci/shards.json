@@ -1133,7 +1133,7 @@
   },
   {
    "key": "shard-26",
-   "title": "shard-26: checks 1",
+   "title": "shard-26: checks 2",
    "stage": "late",
    "noc": false,
    "est_s": 533,
@@ -1144,10 +1144,11 @@
     "product"
    ],
    "lanes": {
-    "checks": 1
+    "checks": 2
    },
    "targets": [
-    "//compatibility/test-runner:guardrails"
+    "//compatibility/test-runner:guardrails",
+    "//tools/ci:heavy_groups_test"
    ]
   },
   {
@@ -1231,7 +1232,7 @@
   },
   {
    "key": "shard-31",
-   "title": "shard-31: datacube 37, ui 13, browser 5, checks 4",
+   "title": "shard-31: datacube 37, ui 13, browser 5, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 499,
@@ -1243,7 +1244,7 @@
     "datacube": 37,
     "ui": 13,
     "browser": 5,
-    "checks": 4
+    "checks": 3
    },
    "targets": [
     "//datacube:adhoc_query_test",
@@ -1293,6 +1294,7 @@
     "//engine-client:plan_runner_test",
     "//engine-client:snowflake_commands_test",
     "//engine-client:warehouse_corpus_test",
+    "//engine-client:warehouse_deployment_test",
     "//query-store:wasm_test",
     "//query:load_test",
     "//query:saved_queries_test",
@@ -1302,7 +1304,6 @@
     "//studio:engine_test",
     "//studio:run_test",
     "//studio:tools_build_test",
-    "//tools/ci:heavy_groups_test",
     "//tools/deps:query_store_page_closure_test",
     "//wasm:conformance_test",
     "//wasm:tools_build_test",
@@ -1457,6 +1458,7 @@
     "//duckdb:duckdb_test",
     "//python:bindings_test",
     "//python:deployment_postgres_test",
+    "//python:deployment_snowflake_test",
     "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
@@ -2370,6 +2372,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//engine-client:warehouse_deployment_test",
    "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",
@@ -2401,6 +2404,7 @@
    "//duckdb:duckdb_test",
    "//python:bindings_test",
    "//python:deployment_postgres_test",
+   "//python:deployment_snowflake_test",
    "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
