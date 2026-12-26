@@ -69,9 +69,11 @@ Read from the code on `main`, 2026-12-26:
 
 - **Nothing in a page assumes a server.** DataCube's settings may name one (`legendLite` in `config.json`, which it has
   today, for planning). Without it, what needs one is off, and says why where a person would look for it.
-- **The road is a setting, read once as the page opens, and shown.** One that fails is said; lite never takes the other
-  in its place, as it never takes another planner today. A page that names a server sends it Postgres, which no browser
-  reaches by itself. It sends Snowflake itself, unless its settings give that to the server too.
+- **The road is a setting of its own, by database** (`roads` in `config.json`: `server` or `warehouse` for Postgres,
+  `direct` or `server` for Snowflake), read once as the page opens, and shown. Left out, it is the only one the page
+  has: Postgres by the server or by the warehouse, whichever of the two the page names, and Snowflake direct. A page
+  that names both and does not say which one Postgres goes by has Postgres refused with that reason: lite does not pick.
+  A road that fails is said; lite never takes the other in its place, as it never takes another planner today.
 - **Downside of the warehouse:** whoever reads there reads what its one login may read. `currentUserId()` would answer
   that login and not the person, so a query or an access point that asks it is refused on this road by name. Nothing is
   loaded there.
@@ -126,7 +128,10 @@ value of a statement that has Snowflake write it as a file, byte for byte, into 
 which every person has and nobody else can read. The load reads it there, and takes it away. The planner writes that
 statement as it writes the others. **Limits:** 128 MB a file, the most one value may
 be, said before it is sent; a file that is not UTF-8 is refused by name, never changed; and Parquet, whose bytes are no
-text, goes by the link that lite's server gives, and is off where the page is given none.
+text, goes by the link that lite's server gives, and is off where the page is given none. **Each sending has a folder
+of its own,** by a random name, so two tabs that send files of one name do not touch each other's. What no load takes
+away the page removes itself, after a refusal or where the person gives up. What a closed tab leaves, the person's next
+upload clears once it is a day old.
 
 **The page's first download does not grow.** The new code is fetched when a model on such a database is first read.
 
@@ -173,6 +178,7 @@ again.
 | A parameter sent beside the settings | a whole number past 2^53 came back one off, and Snowflake's documents allow none |
 | A CSV file of 30.5 MB, chosen in Chromium, sent as text into the person's own storage | 4.0 s, its bytes and its 500,000 rows all there |
 | Larger ones, and a small CSV and a small JSON file loaded from there as any file is | 60 MB in 3.9 s, 127 MB in 7.2 s, 140 MB refused; every quote, line end, accent and digit past 2^53 as it was |
+| What a closed tab left there, cleared by its age | one statement, 0.9 s for two files, a quote and a space in one's name; a newer file stayed |
 | A link of Snowflake's own to send a file by (its REST API's `presigned-url`) | a page is given one, and the storage behind it takes a file from no page but Snowflake's |
 | Bytes that are no text, as Parquet's are | not as text; by a Python procedure inside the request, 9.1 s for 3 MB: not built |
 
@@ -212,12 +218,15 @@ Small pull requests, tier 2, each useful alone. The average on Snowflake is one 
 
 1. A page's own code on Snowflake, and Python on Snowflake and Postgres, with the list of values; a query without the
    settings that it does not depend on.
-2. DataCube on Snowflake with no server: its queries, its three buttons, a chosen file, both ways to sign in.
+2. DataCube on Snowflake with no server: its queries, its three buttons, a chosen file, both ways to sign in. A file
+   sent as a statement's one value is a new way for data to arrive, so `docs/DATA_IN_THE_PLAN_2026_11_09.md` is amended
+   with it.
 3. DataCube on Postgres through lite's server, its three buttons too.
 4. Python through lite's server.
 5. DataCube over the lakehouse on Postgres through lite's warehouse, reading only.
 6. Snowflake through lite's server. How a request carries the token, and what is never logged, goes into this page
-   first.
+   first. So does how the server sends its SQL: Snowflake's Java driver refused the one token it was given as its OAuth
+   one (`docs/designs/2026-12-24-server-auth-delegation.md`), and the HTTPS API took it from a page.
 7. A load, a refresh and a deploy on a DuckDB file through lite's server. Such a file has no users of its own, so who
    may is put to the user first.
 

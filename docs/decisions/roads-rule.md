@@ -32,6 +32,7 @@ What it means:
 - **Every road gets its plan from the one compiler** (G1), and no runner writes SQL. The roads run the same lists of
   cases, so a road that lacks a feature shows in its tests.
 - A database inside the browser itself is the browser's alone. A database is added to a road when the user names it.
+  BigQuery and Databricks are not: the amendments of 2026-12-25 in `docs/designs/2026-12-22-lakehouse-end-to-end.md`.
 
 **Not settled:** whether Deephaven's live tables go through lite's server too. It was suggested to the user that they
 stay direct, since Deephaven is a server itself and a page needs each change as it happens. Until they answer, they do.
