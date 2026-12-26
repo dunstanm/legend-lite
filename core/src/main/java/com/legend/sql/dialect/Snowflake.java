@@ -514,14 +514,14 @@ public class Snowflake extends AnsiSqlRenderer {
     // orchestrator's note, 2026-11-09, upstream fidelity: until then the finer digits were cut to a microsecond, and a
     // literal and its parameter answered apart).
 
-    /** {@inheritDoc} In a text the database keeps, the type by its own name and the text with its format: a reader's
-     *  session may map TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
+    /** {@inheritDoc} In a text any session reads, the type by its own name and the text with its format: a session may map
+     *  TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
     @Override
     protected String timestampLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.timestampLit(iso);
         }
-        if (!plain(iso, "dddd-dd-dd?dd:dd:dd") || (iso.charAt(10) != 'T' && iso.charAt(10) != ' ')) {
+        if (!plainDateTime(iso)) {
             throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
                     + " this dialect writes with its format");
         }
@@ -529,23 +529,23 @@ public class Snowflake extends AnsiSqlRenderer {
                 + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
     }
 
-    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a date's text by its own. */
+    /** {@inheritDoc} In a text any session reads, with its format: a session reads a date's text by its own. */
     @Override
     protected String dateLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.dateLit(iso);
         }
-        if (!plain(iso, "dddd-dd-dd") || iso.length() != 10) {
+        if (!plainDate(iso)) {
             throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
                     + " dialect writes with its format");
         }
         return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
     }
 
-    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a time's text by its own. */
+    /** {@inheritDoc} In a text any session reads, with its format: a session reads a time's text by its own. */
     @Override
     protected String timeLit(String iso) {
-        if (!keptText()) {
+        if (!anySession()) {
             return super.timeLit(iso);
         }
         if (!plain(iso, "dd:dd:dd")) {
@@ -553,6 +553,16 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " dialect writes with its format");
         }
         return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
+    }
+
+    /** Whether a date-time's text is one this dialect writes with its format. */
+    static boolean plainDateTime(String iso) {
+        return plain(iso, "dddd-dd-dd?dd:dd:dd") && (iso.charAt(10) == 'T' || iso.charAt(10) == ' ');
+    }
+
+    /** Whether a date's text is one this dialect writes with its format. */
+    static boolean plainDate(String iso) {
+        return plain(iso, "dddd-dd-dd") && iso.length() == 10;
     }
 
     /** Whether {@code text} begins as {@code shape} says, a {@code d} a digit and a {@code ?} any character, and holds
@@ -1689,7 +1699,7 @@ public class Snowflake extends AnsiSqlRenderer {
             // the binary collation (the B2d.3 audit's M4, 2026-11-12): not measured on Snowflake, so refused by name
             case BINARY_COLLATE -> throw new com.legend.sql.DialectCapability("a binary collation (texts ordered by their"
                     + " code points) reached Snowflake, whose binary collation is not measured");
-            case TODAY -> writer.append(keptText() ? "CAST(SYSDATE() AS DATE)" : "current_date");
+            case TODAY -> writer.append(anySession() ? "CAST(SYSDATE() AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DECIMAL_TO_TEXT -> writer.expr(varcharCast(c.args().get(0)), parentPrec);
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
@@ -1835,7 +1845,7 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))");
 
             // ---- temporal
-            case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW -> writer.append(anySession() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds
@@ -1956,9 +1966,9 @@ public class Snowflake extends AnsiSqlRenderer {
         if (a.size() != 6) {
             throw wall(c.fn(), "make_timestamp of " + a.size() + " arguments");
         }
-        // in a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to another
+        // in a text any session reads, the type by its own name: a session may map TIMESTAMP to another
         return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6).append(" * 1000000), "
-                + (keptText() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
+                + (anySession() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
     }
 
     /** The {@code STRFTIME} arm of {@link #call}. */
@@ -2660,8 +2670,8 @@ public class Snowflake extends AnsiSqlRenderer {
         DatePart part = part(a.get(0));
         SqlExpr x = a.get(1);
         String unit = unit(part).toLowerCase(java.util.Locale.ROOT);
-        if (part == DatePart.WEEK && keptText()) {
-            // the Monday, whichever day the reader's session begins a week on
+        if (part == DatePart.WEEK && anySession()) {
+            // the Monday, whichever day the session begins a week on
             return w -> w.append("CAST(DATEADD(DAY, 1 - DAYOFWEEKISO(").expr(x, 0).append("), ").expr(x, 0)
                     .append(") AS DATE)");
         }

@@ -85,15 +85,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     public String render(SqlQuery query) {
         // a text a caller reads, never a statement a run sends: its raises numbered as a statement's are, the sites
         // dropped (a run's statement is renderStatement's, which keeps them)
-        return collectingSites(() -> query(newWriter(), written(query), 0).text(), (text, sites) -> text);
+        return collectingSites(() -> write(query, (writer, beside) -> writer.text()), (text, sites) -> text);
     }
 
     @Override
     public RenderedStatement renderStatement(SqlQuery query) {
-        return collectingRaises(() -> {
-            SqlQuery written = written(query);
-            return query(newWriter(), written, 0).statement().alone(alone(written));
-        });
+        return collectingRaises(() -> write(query, (writer, beside) -> writer.statement().alone(beside)));
     }
 
     /** The raise sites the render under way wrote ({@link #raiseMessage}), numbered as written, or null outside a
@@ -130,10 +127,19 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     private record Kept(List<com.legend.sql.SqlDdl.Parameter> parameters, List<com.legend.sql.SqlDdl.Worded> raises) {
     }
 
-    /** Whether the text under way is one the database keeps and any session reads: it then says what a statement of a
-     *  run leaves to its session's settings. */
+    /** Whether the text under way is one the database keeps. */
     protected final boolean keptText() {
         return kept != null;
+    }
+
+    /** What the statement under way is sent beside, where it is one that goes alone ({@link #alone}); else null. One
+     *  render at a time, as {@link #raiseSites}. */
+    private java.util.@com.legend.base.Nullable Map<String, String> beside;
+
+    /** Whether the text under way is read by a session that lite did not set up, one the database keeps or a statement
+     *  that goes alone: it then says what any other leaves to its session's settings. */
+    protected final boolean anySession() {
+        return kept != null || beside != null;
     }
 
     /** What {@code written}, a query after this dialect's passes, is sent beside where it goes alone, without the
@@ -297,10 +303,19 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
-    /** The query after this dialect's passes, its result's columns labeled: what is written. */
-    private SqlQuery written(SqlQuery query) {
+    /** The query after this dialect's passes, its result's columns labeled, written: what {@code made} makes of the
+     *  writer, and of what the query is sent beside where it goes alone. */
+    private <T> T write(SqlQuery query, java.util.function.BiFunction<SqlWriter,
+            java.util.@com.legend.base.Nullable Map<String, String>, T> made) {
         com.legend.base.RunScope.planning("render a query");
-        return labeled(passed(query));
+        SqlQuery written = labeled(passed(query));
+        java.util.Map<String, String> around = beside;
+        beside = around != null || kept != null ? around : alone(written);
+        try {
+            return made.apply(query(newWriter(), written, 0), beside);
+        } finally {
+            beside = around;
+        }
     }
 
     /**
@@ -1266,7 +1281,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.ArrayLit a -> arrayLit(writer, a.elements());
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
-            case SqlExpr.Call c -> call(writer, raised(kept == null ? c : keptCall(c)), parentPrec);
+            case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
                 writer.append("EXISTS (");
@@ -1320,7 +1335,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             // a cast to the tagged carrier is the identity: the column holds the tag, an index, and the label says
             // what it indexes (docs/RESULTS_AND_RENDERERS_2026_10_22.md §5a), as a LITERAL label rides on text
             case SqlExpr.Cast c -> c.target() instanceof com.legend.sql.SqlType.Tagged
-                    ? writer.expr(c.value(), parentPrec) : kept == null ? runCast(writer, c) : keptCast(writer, c);
+                    ? writer.expr(c.value(), parentPrec) : anySession() ? keptCast(writer, c) : runCast(writer, c);
             case SqlExpr.FoldCall f -> foldCall(writer, f);
             case SqlExpr.JsonObject j -> jsonObject(writer, j);
             case SqlExpr.JsonArray j -> jsonArray(writer, j);

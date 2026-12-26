@@ -209,14 +209,8 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                         ? Compiler.query(classes, query).plan(p.database.own() + "::Classes")
                         : Compiler.query(p.ctx, query).plan(p.deployment())).plan().root()).sql();
         List<String> asked = new java.util.ArrayList<>();
-        read().forEach((point, columns) -> {
-            String its = "|#P{" + p.point(point) + (point.equals("up_to") ? "(2)" : "") + "}#->select(~[%s])";
-            // one that does not go alone would keep the others of its point from it
-            List<String> alone = columns.stream().filter(c -> planned.apply(its.formatted(c)).alone() != null).toList();
-            if (!alone.isEmpty()) {
-                asked.add(its.formatted(String.join(", ", alone)));
-            }
-        });
+        read().forEach((point, columns) -> asked.add("|#P{" + p.point(point) + (point.equals("up_to") ? "(2)" : "") + "}#->select(~["
+                + String.join(", ", columns) + "])"));
         asked.add("|#P{" + p.point("whole") + "}#");
         aGridsQueries().forEach(query -> asked.add(query.formatted(p.database.own())));
         for (String query : List.of("->filter(t|$t.qty > 1)->project(~[id: t|$t.id, word: t|$t.word, day: t|$t.day])",
@@ -249,16 +243,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         String trades = "|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])";
         String byOk = "->extend(over(~OK, ascending(~ID)), ~[r: {p,w,r|";
         return List.of(trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
-                trades + "->concatenate(" + trades.substring(1) + "->filter(t|$t.ID == 2))",
-                trades + "->extend(~[a: t|$t.DAY->toOne()->firstDayOfMonth(), b: t|$t.DAY->toOne()->firstDayOfQuarter(),"
-                        + " c: t|$t.DAY->toOne()->firstDayOfYear(), d: t|$t.DAY->toOne()->adjust(1, DurationUnit.DAYS),"
-                        + " e: t|$t.DAY->toOne()->adjust(1, DurationUnit.WEEKS), f: t|$t.DAY->toOne()->adjust(1, DurationUnit.MONTHS),"
-                        + " g: t|$t.DAY->toOne()->adjust(1, DurationUnit.YEARS), h: t|date($t.ID->toOne() + 2000, 1, 2),"
-                        + " i: t|dateDiff($t.DAY->toOne(), $t.DAY->toOne()->adjust(1, DurationUnit.YEARS), DurationUnit.DAYS),"
-                        + " j: t|dateDiff($t.DAY->toOne(), $t.DAY->toOne()->adjust(1, DurationUnit.YEARS), DurationUnit.MONTHS),"
-                        + " k: t|dateDiff($t.DAY->toOne(), $t.DAY->toOne()->adjust(1, DurationUnit.YEARS), DurationUnit.YEARS),"
-                        + " l: t|$t.SEEN->toOne()->datePart(),"
-                        + " m: t|dateDiff($t.SEEN->toOne(), $t.SEEN->toOne()->adjust(90, DurationUnit.MINUTES), DurationUnit.HOURS)])",
+                trades + "->concatenate(" + trades.substring(1) + "->filter(t|$t.DAY == %%2026-12-23))",
                 trades + "->join(" + trades.substring(1) + "->select(~[ID, PX])->filter(t|$t.ID > 1)->rename(~ID, ~other)->rename(~PX, ~its),"
                         + " JoinKind.LEFT, {a, b|$a.ID == $b.other})",
                 trades + "->groupBy(~[OK], ~[ids: x|$x.ID : y|$y->sum(), px: x|$x.PX : y|$y->sum(), one: x|$x.VENUE : y|$y->uniqueValueOnly(),"

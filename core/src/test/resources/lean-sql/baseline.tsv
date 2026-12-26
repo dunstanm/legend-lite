@@ -3742,7 +3742,7 @@ core	SQLite	meta::pure::functions::date::date_Integer_1__Integer_1__Integer_1__I
 core	SQLite	meta::pure::functions::math::plus_Integer_MANY__Integer_1_	1	21	2408	0	0	0
 core	SQLite	meta::pure::functions::relation::size_Relation_1__Integer_1_	1	50	3250	1	0	0
 core	Snowflake	TypedProject	34	1923	67562	0	0	0
-core	Snowflake	TypedSelect	5	428	20003	0	0	0
+core	Snowflake	TypedSelect	5	465	20067	0	0	0
 core	Snowflake	TypedSort	2	797	15126	1	0	0
 core	Snowflake	meta::pure::functions::boolean::equal_Any_MANY__Any_MANY__Boolean_1_	1	3811	51073	2	997	0
 core	Snowflake	meta::pure::functions::collection::removeDuplicates_T_MANY__Function_1__T_MANY_	1	2520	33613	1	761	0

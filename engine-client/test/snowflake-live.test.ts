@@ -141,9 +141,9 @@ describe("a page's commands on a Snowflake account", () => {
       asks.push(JSON.stringify(JSON.parse(String(init!.body))));
       return fetch(to, init);
     } };
-    const query = await planner.queryParse(`|#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[held: t|$t.QTY : y|$y->sum()])->sort(ascending(~SYMBOL))`);
+    const query = await planner.queryParse(`|#I{${OWN}::Trades.TRADE}#->groupBy(~[SYMBOL], ~[held: t|$t.QTY : y|$y->sum()])->extend(~[today: t|today()])->sort(ascending(~SYMBOL))`);
     const { columns, rows } = await queryOnSnowflake(heard, planner, MODEL, `${OWN}::OnSnowflake`, query);
-    assert.deepEqual([columns.map((c) => c.name), rows], [['SYMBOL', 'held'], [['AAPL', 11], ['MSFT', 5]]]);
+    assert.deepEqual([columns.map((c) => c.name), rows], [['SYMBOL', 'held', 'today'], [['AAPL', 11, new Date().toISOString().slice(0, 10)], ['MSFT', 5, new Date().toISOString().slice(0, 10)]]]);
     assert.equal(asks.length, 1);
     assert.doesNotMatch(asks[0]!, /ALTER SESSION/);
     const again = await command('@LANDING/day/trades.csv', 'eod');

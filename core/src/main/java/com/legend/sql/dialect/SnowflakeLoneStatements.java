@@ -24,15 +24,14 @@ import java.util.Set;
 /**
  * WHICH OF SNOWFLAKE'S STATEMENTS GO ALONE (docs/designs/2026-12-26-query-from-anywhere.md): those that a session with
  * every setting another way answers as one of lite's does, so that a request need not set its session up first. They hold
- * the forms such a session was seen to read as this dialect writes them ({@link #FORMS},
- * {@code exec.DeployedAccessPointsSnowflakeTest}), and no two names that are one where a session tells no case apart,
- * which Snowflake refuses there as ambiguous.
+ * the forms such a session was seen to read ({@link #FORMS}, {@code exec.DeployedAccessPointsSnowflakeTest}), written as
+ * a view's text writes them ({@link AnsiSqlRenderer#anySession}), and no two names that are one where a session tells no
+ * case apart, which Snowflake refuses there as ambiguous.
  */
 final class SnowflakeLoneStatements {
 
-    /** The forms a view's text may hold, but those that this dialect writes otherwise there, since a session's settings
-     *  decide them: a date and a date-time written in the statement, a day's text, now and today, and the Monday of a
-     *  week. And beside them those of a grid's own aggregates and windows, and of a class's filters and joins. */
+    /** The forms a view's text may hold; and beside them those of a grid's own aggregates and windows, and of a class's
+     *  filters and joins. */
     static final KeptForms FORMS = AnsiSqlRenderer.READ_BY_A_STRANGER.and(
             Set.of(SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.STDDEV_SAMP, SqlAgg.Fn.STDDEV_POP,
                     SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
@@ -41,9 +40,7 @@ final class SnowflakeLoneStatements {
                     SqlAgg.Fn.LEAD, SqlAgg.Fn.FIRST_VALUE, SqlAgg.Fn.LAST_VALUE),
             Set.of(SqlExpr.NullLit.class, SqlExpr.Group.class, SqlExpr.Exists.class, SqlExpr.WindowCall.class),
             Set.of("HUGEINT to HUGEINT", "Decimal to Decimal", "Decimal to DOUBLE"),
-            Set.of("a Join LEFT", "a filter of groups", "a filter of a window", "a union of all rows", "an offset"))
-            .less(Set.of(SqlFn.TODAY, SqlFn.NOW, SqlFn.MAKE_TIMESTAMP), Set.of(SqlExpr.DateLit.class, SqlExpr.TimestampLit.class),
-                    Set.of("DATE to VARCHAR"), Set.of("DATE_TRUNC by WEEK"));
+            Set.of("a Join LEFT", "a filter of groups", "a filter of a window", "a union of all rows", "an offset"));
 
     /** Where a text beside a date is read as one, by the format its session has. */
     private static final Set<SqlFn> COMPARES = Set.of(SqlFn.EQUAL, SqlFn.NOT_EQUAL, SqlFn.NULL_SAFE_EQUAL,
@@ -100,6 +97,8 @@ final class SnowflakeLoneStatements {
                     case SqlExpr.PlanParam p -> out.add("a value handed to it");
                     case SqlExpr.Column c when c.origin() == OutputCol.Origin.PHYSICAL
                             || c.origin() == OutputCol.Origin.PHYSICAL_QUOTED -> inCapitals(dialect.columnName(c));
+                    case SqlExpr.DateLit d when !Snowflake.plainDate(d.iso()) -> out.add("the date " + d.iso());
+                    case SqlExpr.TimestampLit t when !Snowflake.plainDateTime(t.iso()) -> out.add("the date-time " + t.iso());
                     case SqlExpr.Call c when COMPARES.contains(c.fn()) || c.fn() == SqlFn.DECIMAL_TO_TEXT -> {
                         if (c.args().stream().anyMatch(a -> a.type() instanceof TypeFact.Unknown)) {
                             out.add("a value of no known type");
