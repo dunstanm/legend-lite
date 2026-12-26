@@ -97,7 +97,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  where it takes none, or one that {@code naming} cannot name. */
     protected final RenderedStatement named(SqlQuery query, NamedValues.Naming naming) {
         RenderedStatement statement = renderStatement(query);
-        NamedValues names = NamedValues.of(statement.binds(), naming);
+        NamedValues names = NamedValues.of(statement, naming);
         return names == null ? statement : statement.named(collectingSites(
                 () -> names.statement(newWriter(names), w -> query(w, written(query), 0)), (named, sites) -> named));
     }

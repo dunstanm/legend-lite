@@ -213,7 +213,8 @@ class PlanJsonTest {
         List<Slot> slots = List.of(new Slot("", new ExecutionPlan.Binding.Key(1)), new Slot("n", new ExecutionPlan.Binding.One("BIGINT", null)));
         List<ExecutionPlan.Region> regions = List.of(new ExecutionPlan.Region(7, 12, "", ", ", "NULL", 0, 1, List.of(12)));
         ExecutionPlan.Named named = new ExecutionPlan.Named("select ($2)[1 + ] = c, $1",
-                List.of(new ExecutionPlan.Named.Value.Parameter("n"), new ExecutionPlan.Named.Value.Keys(1)),
+                List.of(new ExecutionPlan.Named.Value.Parameter("n", false), new ExecutionPlan.Named.Value.Parameter("s", true),
+                        new ExecutionPlan.Named.Value.Keys(1)),
                 List.of(new ExecutionPlan.Region(7, 21, "", ", ", null, 0, 0, List.of(16))));
         Sql body = new Sql("select ? = c, ?", slots, t, null, regions, null, Map.of(), List.of(), null, null, named);
         ExecutionPlan plan = ExecutionPlan.reading(List.of(), new ExecutionPlan.Keyed(new Sql("select k, k", List.of(), t, null),

@@ -57,7 +57,7 @@ public final class HostPlans {
         }
         RenderedStatement.Named named = again.named();
         return new ExecutionPlan.Named(named.sql(), named.values().stream().<ExecutionPlan.Named.Value>map(v -> switch (v) {
-            case RenderedStatement.Named.Value.Parameter p -> new ExecutionPlan.Named.Value.Parameter(p.name());
+            case RenderedStatement.Named.Value.Parameter p -> new ExecutionPlan.Named.Value.Parameter(p.name(), p.perKey());
             case RenderedStatement.Named.Value.Keys k -> new ExecutionPlan.Named.Value.Keys(k.cell());
         }).toList(), PlanMaker.regions(named.regions()));
     }

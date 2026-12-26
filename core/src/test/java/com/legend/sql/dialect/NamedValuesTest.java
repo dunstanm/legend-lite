@@ -76,8 +76,7 @@ class NamedValuesTest {
         ExecutionPlan.Named body = named(planned("""
                 {n: Integer[1]|#>{t::DB.T}#->filter(r|$r.ID > $n)->select(~[S, ID])->pivot(~[S], ~[n: r|$r.ID : y|$y->count()])}""",
                 "Postgres").getLast());
-        assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("n"), new ExecutionPlan.Named.Value.Keys(0)), body.values(),
-                "the keys' last, which nothing reads where there is none");
+        assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("n", false), new ExecutionPlan.Named.Value.Keys(0)), body.values());
         assertEquals("""
                 SELECT COUNT(CASE WHEN "t0".s = (CAST($2 AS VARCHAR[]))[1 + #] THEN "t0".id END) AS "_pk#__u0"
                 FROM t AS "t0"
@@ -85,7 +84,7 @@ class NamedValuesTest {
         ExecutionPlan.Named call = named(planned("""
                 {n: Integer[1], s: String[1]|#>{t::DB.T}#->select(~[ID, S])->filter(r|($r.ID > $n) && ($r.S->toOne() != $s) && ($s != 'it\\'s \\\\'))
                 ->select(~ID)}""", "Snowflake").getFirst());
-        assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("n"), new ExecutionPlan.Named.Value.Parameter("s")), call.values());
+        assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("n", false), new ExecutionPlan.Named.Value.Parameter("s", false)), call.values());
         assertEquals("""
                 WITH lite AS PROCEDURE (V0 NUMBER(38,0), V1 VARCHAR) RETURNS TABLE () LANGUAGE SQL AS '
                 BEGIN
@@ -97,6 +96,20 @@ class NamedValuesTest {
                 );
                 RETURN TABLE(answer);
                 END' CALL lite(TO_NUMBER(?, 38, 0), ?)""".formatted(new Snowflake().sessionSetup().getFirst().replace("'", "''")), call.statement());
+    }
+
+    /** What only a pivot's columns read comes last, and says so: where there is no key, nothing in the text says its number. */
+    @Test
+    void whatOnlyAKeysCopyReadsComesLast() {
+        String query = """
+                {s: String[1], n: Integer[1], x: Integer[1]|#>{t::DB.T}#->select(~[S, ID, DAY])
+                ->pivot(~[S], ~[n: r|if($r.S == $s, |$r.ID + $n, |$x) : y|$y->sum()])->filter(r|$r.DAY->isEmpty() || ($n > 1))}""";
+        for (String on : List.of("Postgres", "Snowflake")) {
+            ExecutionPlan.Named body = named(planned(query, on).getLast());
+            assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("n", false)), body.values().subList(0, 1), on);
+            assertEquals(java.util.Set.of(new ExecutionPlan.Named.Value.Parameter("s", true), new ExecutionPlan.Named.Value.Parameter("x", true),
+                    new ExecutionPlan.Named.Value.Keys(0)), java.util.Set.copyOf(body.values().subList(1, 4)), on);
+        }
     }
 
     @Test

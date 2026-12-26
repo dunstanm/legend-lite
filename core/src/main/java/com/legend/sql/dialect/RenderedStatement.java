@@ -92,7 +92,7 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
      * Python's Postgres driver, by its number, and a request of Snowflake's, by its place in a call. Its per-key regions
      * bind nothing: every key's text is one value, of which each copy reads its own.
      *
-     * @param values in the order they are numbered, or handed over
+     * @param values in the order they are numbered, or handed over: last those that only a region reads
      */
     public record Named(String sql, List<Value> values, List<Region> regions) {
         public Named {
@@ -104,8 +104,8 @@ public record RenderedStatement(String sql, List<Bind> binds, List<Region> regio
 
         /** One of the values. */
         public sealed interface Value permits Value.Parameter, Value.Keys {
-            /** A declared parameter's: one, or its whole list. */
-            record Parameter(String name) implements Value {
+            /** A declared parameter's: one, or its whole list; {@code perKey} where only a region reads it. */
+            record Parameter(String name, boolean perKey) implements Value {
                 public Parameter {
                     Objects.requireNonNull(name, "name");
                 }

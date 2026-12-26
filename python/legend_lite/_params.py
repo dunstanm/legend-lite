@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from ._planned import keyed_text
+from ._planned import NoNumber, keyed_text
 from ._plans import Declared, Plan, PlanParamsRefused, declared, multiplicity, payload_of
 from ._types import (
     UnknownType,
@@ -338,8 +338,8 @@ class Given:
         if text is None:
             raise PlanParamsRefused("a dynamic pivot with no fixed column found no key: its relation has no column")
         if by is not None:
-            # nothing in the text reads the keys where there is none
-            named = [v for v in by["values"] if keys or v["_type"] != "keys"]
+            # with no key the text has no copy, and those that only a copy reads are the last of them
+            named = [v for v in by["values"] if keys or not (v["_type"] == "keys" or v.get("perKey"))]
             return text, [self._named(v, sql, keys) for v in named]
         slots, at, out = sql["slots"], 0, []
         for r in regions:
@@ -364,4 +364,5 @@ class Given:
     def _named(self, value: Mapping[str, Any], sql: Mapping[str, Any], keys: Sequence[Sequence[str]]) -> Any:
         if value["_type"] == "keys":
             return [key[value["cell"]] for key in keys]
-        return self._slot(next(s for s in sql["slots"] if s["parameter"] == value["name"]), sql, ())
+        its = self._slot(next(s for s in sql["slots"] if s["parameter"] == value["name"]), sql, ())
+        return NoNumber() if its is None and is_number(self._declared[value["name"]].type) else its

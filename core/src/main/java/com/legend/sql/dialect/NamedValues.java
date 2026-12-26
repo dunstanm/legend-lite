@@ -5,8 +5,10 @@ package com.legend.sql.dialect;
 
 import com.legend.base.Nullable;
 
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * THE VALUES THAT A STATEMENT TAKES, EACH ONCE, AND THE NAME ITS TEXT HAS FOR EACH (docs/designs/
@@ -32,19 +34,29 @@ final class NamedValues {
     }
 
     private final Naming naming;
-    /** In the order they are named: the keys' last, since nothing reads them where there is no key, and they can be left out. */
+    /** In the order they are named: last those that only a per-key region reads, the keys' among them, since nothing reads one
+     *  where there is no key, and it can be left out. */
     private final List<RenderedStatement.Bind> values;
+    /** How many of them are read whatever the keys are. */
+    private final int always;
 
-    private NamedValues(Naming naming, List<RenderedStatement.Bind> values) {
+    private NamedValues(Naming naming, List<RenderedStatement.Bind> values, int always) {
         this.naming = naming;
         this.values = values;
+        this.always = always;
     }
 
-    /** Those of {@code binds}; null where it takes none, or one that {@code naming} cannot name. */
-    static @Nullable NamedValues of(List<RenderedStatement.Bind> binds, Naming naming) {
-        List<RenderedStatement.Bind> values = Stream.concat(binds.stream().filter(b -> !keys(b)), binds.stream().filter(NamedValues::keys))
-                .distinct().toList();
-        return values.isEmpty() || values.stream().anyMatch(v -> !naming.takes(v.binding())) ? null : new NamedValues(naming, values);
+    /** Those of {@code statement}; null where it takes none, or one that {@code naming} cannot name. */
+    static @Nullable NamedValues of(RenderedStatement statement, Naming naming) {
+        List<RenderedStatement.Bind> binds = statement.binds();
+        // a set: a page's build finds what is twice in two streams joined within each of them alone
+        Set<RenderedStatement.Bind> values = new LinkedHashSet<>();
+        IntStream.range(0, binds.size()).filter(i -> statement.regions().stream()
+                .noneMatch(r -> i >= r.firstBind() && i < r.firstBind() + r.bindCount())).mapToObj(binds::get).forEach(values::add);
+        int always = values.size();
+        values.addAll(binds);
+        return values.isEmpty() || values.stream().anyMatch(v -> !naming.takes(v.binding())) ? null
+                : new NamedValues(naming, List.copyOf(values), always);
     }
 
     private static boolean keys(RenderedStatement.Bind bind) {
@@ -68,8 +80,8 @@ final class NamedValues {
     RenderedStatement.Named statement(SqlWriter w, SqlWriter.Piece query) {
         naming.statement(w, values.stream().map(RenderedStatement.Bind::binding).toList(), query);
         RenderedStatement written = w.statement();
-        return new RenderedStatement.Named(written.sql(), values.stream().<RenderedStatement.Named.Value>map(v ->
-                v.binding() instanceof RenderedStatement.Binding.Key key ? new RenderedStatement.Named.Value.Keys(key.cell())
-                        : new RenderedStatement.Named.Value.Parameter(v.parameter())).toList(), written.regions());
+        return new RenderedStatement.Named(written.sql(), IntStream.range(0, values.size()).<RenderedStatement.Named.Value>mapToObj(n ->
+                values.get(n).binding() instanceof RenderedStatement.Binding.Key key ? new RenderedStatement.Named.Value.Keys(key.cell())
+                        : new RenderedStatement.Named.Value.Parameter(values.get(n).parameter(), n >= always)).toList(), written.regions());
     }
 }

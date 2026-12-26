@@ -507,7 +507,13 @@ class Database:
         raise failure
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
-        return self._con.execute(sql, list(params)) if params else self._con.execute(sql)
+        if not params:
+            return self._con.execute(sql)
+        import duckdb
+
+        # a small whole number goes as one of 64 bits, as Java's does: the driver makes it one of 32, and what a query
+        # computes with it may not fit in those
+        return self._con.execute(sql, [duckdb.LongValue(v) if type(v) is int else v for v in params])
 
 
 class _NoRows:
@@ -518,6 +524,10 @@ class _NoRows:
     @staticmethod
     def fetchall() -> list[tuple[Any, ...]]:
         return []
+
+
+class NoNumber:
+    """What is handed over for a Number that is not there, where its driver says each one's type."""
 
 
 class Postgres(Database):
@@ -553,10 +563,22 @@ class Postgres(Database):
         self._con.isolation_level = IsolationLevel.REPEATABLE_READ
 
     def _run_planned(self, sql: PlannedSql, params: Sequence[Any] | None) -> Any:
+        from psycopg.adapt import Dumper
         from psycopg.rows import tuple_row
+        from psycopg.types.numeric import Int8
         from psycopg.types.string import TextLoader
 
+        class OfNoNumber(Dumper):
+            """A null that says it is a number's: Postgres does not take one of no type everywhere."""
+
+            oid = self._con.adapters.types["numeric"].oid
+
+            def dump(self, _: NoNumber) -> None:
+                return None
+
         if params:
+            # a small whole number as one of 64 bits, as DuckDB's
+            params = [Int8(v) if type(v) is int else v for v in params]
             try:
                 from psycopg import RawCursor
             except ImportError as e:
@@ -564,6 +586,7 @@ class Postgres(Database):
                     "a value is handed to Postgres by psycopg's version 3.2 or later: pip install 'psycopg>=3.2'"
                 ) from e
             cursor = RawCursor(self._con, row_factory=tuple_row)
+            cursor.adapters.register_dumper(NoNumber, OfNoNumber)
         else:
             cursor = self._con.cursor(row_factory=tuple_row)
         # a document is its text, as on every other database, whatever the connection makes of one

@@ -51,8 +51,9 @@ IMPORTS = {
     # 2026-11-15 (C5-P): the plan's records, moved out of compiler.py (Plan's statement typed)
     "_plans.py": {"PlannedSql"},
     # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, its last piece: a query's values): the text of a pivot's
-    # body written for its keys, the one that a runner writes (the charter's A3(a)); typed where it is sent (_runs.py)
-    "_params.py": {"keyed_text"},
+    # body written for its keys, the one that a runner writes (the charter's A3(a)); typed where it is sent (_runs.py); and
+    # what a Number that is not there is handed over as
+    "_params.py": {"NoNumber", "keyed_text"},
     # 2026-11-15 (C5-P): the run side -- a read of the database (frames.py's until then) and the hosts' runners
     # (projects.py's until then), each sending through the one send
     "_reads.py": {"Database", "PlannedSql", "Result", "send"},
@@ -242,8 +243,11 @@ ATTACHES = {
 # 2026-12-20 (DuckDB 2.0.1, PR #405; docs/designs/2026-12-20-duckdb-2.md): every failing statement aborts DuckDB 2's
 # transaction, so a read tells no failure apart (it ends at its first): the six names above are named nowhere since, and
 # leave the list.
+# 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values; PR #690's review): LongValue, which says that
+# a value handed over is a whole number of 64 bits -- a value's type, and never a send.
 DUCKDB_NAMES = {
     "Error",
+    "LongValue",
     "TransactionException",
     "DuckDBPyConnection",
     "__version__",

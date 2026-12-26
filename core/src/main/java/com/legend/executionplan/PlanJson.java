@@ -362,6 +362,9 @@ public final class PlanJson {
     /** The field of a statement that takes values, holding it with each named once. */
     private static final String NAMED = "named";
 
+    /** The field of a named value that only a per-key region reads. */
+    private static final String PER_KEY = "perKey";
+
     /**
      * A PLAN AND ITS BUNDLE as they travel (L6c, 2026-11-10, decision 1 and the design's 2.1 {@code bundle}): the plan's
      * JSON with no content in it, and one blob per digest -- the model's text above the inline threshold, each read back
@@ -852,6 +855,9 @@ public final class PlanJson {
                 case ExecutionPlan.Named.Value.Parameter p -> {
                     v.put("_type", ValueTag.parameter.name());
                     v.put("name", p.name());
+                    if (p.perKey()) {
+                        v.put(PER_KEY, true);
+                    }
                 }
                 case ExecutionPlan.Named.Value.Keys k -> {
                     v.put("_type", ValueTag.keys.name());
@@ -873,7 +879,7 @@ public final class PlanJson {
         for (Json.Node n : o.getArr("values").items()) {
             Json.Obj v = (Json.Obj) n;
             values.add(switch (tag(ValueTag.class, v, "a named value")) {
-                case parameter -> new ExecutionPlan.Named.Value.Parameter(v.getString("name"));
+                case parameter -> new ExecutionPlan.Named.Value.Parameter(v.getString("name"), v.getBoolOr(PER_KEY, false));
                 case keys -> new ExecutionPlan.Named.Value.Keys(v.getInt("cell"));
             });
         }

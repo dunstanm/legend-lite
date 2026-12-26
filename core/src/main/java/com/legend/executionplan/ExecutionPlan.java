@@ -1146,8 +1146,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * 2026-12-26-query-from-anywhere.md). It says of its text what {@link Sql} says of the statement's own, whose sites are
      * its too. Its regions take no value: every key's text is one, a list, of which each copy reads its own.
      *
-     * @param values in the order the driver numbers them, or the request hands them over: the keys' last, which nothing
-     *               reads where there is no key
+     * @param values in the order the driver numbers them, or the request hands them over: last those that only a region reads,
+     *               the keys' among them, which nothing reads where there is no key
      */
     public record Named(String statement, List<Value> values, List<Region> regions) {
         public Named {
@@ -1159,8 +1159,9 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** One of the values. */
         public sealed interface Value permits Value.Parameter, Value.Keys {
-            /** A declared parameter's, as the caller gave it: one, or its whole list. */
-            record Parameter(String name) implements Value {
+            /** A declared parameter's, as the caller gave it: one, or its whole list; {@code perKey} where only a region
+             *  reads it. */
+            record Parameter(String name, boolean perKey) implements Value {
                 public Parameter {
                     Objects.requireNonNull(name, "name");
                 }

@@ -100,6 +100,14 @@ class TheValues(unittest.TestCase):
             ids(among, t=["2026-12-26T10:00:00.1234567"])
         past = "{x: Number[1]|#>{t::DB.T}#->filter(r|$r.ID > $x)"
         self.assertEqual([ids(past, x=x) for x in (1, Decimal("1.5"), 2.5, "2.0")], [[2, 3], [2, 3], [3], [3]])
+        # what is computed with a small number fits in 64 bits, whatever the driver would send it as
+        square = "{x: Number[1], n: Integer[1]|#>{t::DB.T}#->filter(r|($x * $x > $r.ID) && ($n * $n > $r.ID))"
+        for x in (30_000, 100_000, 3_000_000_000, Decimal("1.8"), 1.8):
+            self.assertEqual(ids(square, x=x, n=100_000), [1, 2, 3])
+        none = "{x: Number[0..1]|#>{t::DB.T}#->filter(r|$x->isEmpty() || ($r.ID > $x->toOne()))"
+        self.assertEqual([ids(none, x=None), ids(none, x=2)], [[1, 2, 3], [3]])
+        alone = "{x: Number[0..1]|#>{t::DB.T}#->filter(r|$x->isEmpty())"
+        self.assertEqual([ids(alone, x=None), ids(alone, x=2)], [[1, 2, 3], []])
 
 
 class OnDuckDb(TheValues):

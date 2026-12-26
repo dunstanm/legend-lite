@@ -166,6 +166,22 @@
    }]
   },
   {
+   "name": "what it computes with a small whole number that it is handed",
+   "query": "{n: Integer[1]|#TDS\n  id:Integer\n  1\n#->extend(~[square: r|$n * $n])}",
+   "params": {"n": ["Integer", "100000"]},
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["square", "Integer"]],
+   "rows": [
+    ["1", "10000000000"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "square", "type": "fixed", "scale": 0}],
+    "data": [
+     ["1", "10000000000"]
+    ]
+   }]
+  },
+  {
    "name": "a pivot whose columns only the data names, by days and with values",
    "query": "{least: Integer[1], more: Integer[1]|#TDS\n  g:String, day:StrictDate, v:Integer\n  a, 2026-12-10, 1\n  a, 2026-12-11, 2\n  b, 2026-12-10, 3\n  b, 2026-12-12, 4\n  c, 2026-12-13, 0\n#->rename(~g, ~'g 😀')->filter(r|$r.v >= $least)->pivot(~[day], ~[total: x|$x.v + $more : y|$y->sum(), rows: x|$x.v : y|$y->count()])->sort(~'g 😀'->ascending())}",
    "params": {"least": ["Integer", "1"], "more": ["Integer", "100"]},
@@ -202,6 +218,21 @@
     "data": []
    }, {
     "rowType": [{"name": "g", "type": "text", "scale": null}],
+    "data": []
+   }]
+  },
+  {
+   "name": "a pivot that finds no key, whose columns alone read what it is handed",
+   "query": "{s: String[1]|#TDS\n  g:String, k:String, v:Integer\n  a, x, 1\n#->filter(r|$r.v > 1)->pivot(~[k], ~[n: r|if($r.k == $s, |1, |0) : y|$y->sum()])}",
+   "params": {"s": ["String", "x"]},
+   "shape": "RELATION",
+   "columns": [["g", "String"], ["v", "Integer"]],
+   "rows": [],
+   "snowflake": [{
+    "rowType": [{"name": "_pct_t", "type": "text", "scale": null}, {"name": "_pct_n0", "type": "text", "scale": null}],
+    "data": []
+   }, {
+    "rowType": [{"name": "g", "type": "text", "scale": null}, {"name": "v", "type": "fixed", "scale": 0}],
     "data": []
    }]
   },
