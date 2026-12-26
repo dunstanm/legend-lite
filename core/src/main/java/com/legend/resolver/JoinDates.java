@@ -26,10 +26,11 @@ import java.util.function.UnaryOperator;
  * The dates of what is joined onto a row, by the prefix each join's columns carry. {@code tables}: the dates of the
  * row's own tables; {@code joined}: those of the tables that belong to another object, one embedded in the row's or
  * one it goes on to; {@code hops}: its navigations; {@code chain}: the hop the row hangs off, whose join takes the
- * window of a date read from the outer row, null at the root.
+ * window of a date read from the outer row, null at the root; {@code settled}: the prefixes of what is joined at its
+ * dates already.
  */
 record JoinDates(TemporalContext tables, Map<String, TemporalContext> joined, Map<String, Hop> hops,
-        @Nullable String chain) {
+        @Nullable String chain, Set<Optional<String>> settled) {
 
     /** A navigation: its step's alias, the class it goes to, and the chain its dates are keyed by. */
     record Hop(String alias, String classFqn, String chain) {}
@@ -61,7 +62,7 @@ record JoinDates(TemporalContext tables, Map<String, TemporalContext> joined, Ma
         });
         Map<String, TemporalContext> joined = new LinkedHashMap<>();
         byAlias.forEach((alias, dates) -> joined.put(prefixes.getOrDefault(alias, alias + "_"), dates));
-        return new JoinDates(tables, joined, byPrefix, chain);
+        return new JoinDates(tables, joined, byPrefix, chain, chain == null ? temporal.settled() : Set.of());
     }
 
     /** The tables that {@code reads} are read through, by the join's alias, each with the dates of the object whose value

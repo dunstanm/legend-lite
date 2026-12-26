@@ -3004,6 +3004,41 @@ browser_test(
     wasm = True,
 )
 
+# A DEPLOYMENT'S HISTORY IN THE BROWSER'S OWN DUCKDB, opened in DataCube (test/history/history.mjs): the site's page with the
+# test's bundle in the place of its own, which hands the test the door a deployment's commands go through
+esbuild_bundle(
+    name = "browser_history_page",
+    testonly = True,
+    srcs = glob(["demo/**/*.ts"]) + [
+        "test/history/page.ts",
+        ":edge_entry",
+        ":src",
+    ],
+    outs = ["test/history/history.js"],
+    args = [
+        "test/history/page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=test/history/history.js",
+    ],
+)
+
+browser_test(
+    name = "browser_history_test",
+    size = "large",
+    data = _HARNESS_HELPERS + [
+        "demo/index.html",
+        ":browser_history_page",
+        ":node_modules/playwright",
+        ":site",
+        ":src",
+    ],
+    entry_point = "test/history/history.mjs",
+    env = _SITE_ENV | {"HISTORY_PAGE": "$(rlocationpath :browser_history_page)"},
+)
+
 # the browser tests' guard bites (tools/browser/pinned-chromium.mjs): a page cannot reach extensions.duckdb.org, under
 # each of Playwright's launches; on every platform, a few seconds
 browser_test(
@@ -3017,6 +3052,7 @@ test_suite(
     name = "browser",
     tests = [
         ":browser_guard_test",
+        ":browser_history_test",
         ":verify_features_test",
         ":verify_remote_test",
         ":verify_smoke_test",

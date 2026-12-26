@@ -33,6 +33,16 @@ export interface SynthesizeSource {
   synthesize(request: SynthesizeRequest): Promise<PlanText>;
 }
 
+/** What says where a model's tables are read: DataCube's LitePlanner. */
+export interface TablesSource {
+  /** Each dataset and access point with the deployments a page reads it on (`on`); and each of those it reads from a
+   *  history, with the database that history is in. */
+  landed(model: string): Promise<{
+    readonly tables: readonly { readonly of: string; readonly name: string; readonly accessPoint: boolean; readonly on: readonly string[] }[];
+    readonly histories: Readonly<Record<string, string>>;
+  }>;
+}
+
 /** What answers a host's operations: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */
 export interface HostOperationsSource {
   /** Each operation's statements, in order, for a database of `databaseType`. */

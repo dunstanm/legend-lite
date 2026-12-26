@@ -626,8 +626,11 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  for `currentUserId()`: the raise table this page carries says why a deploy stops where its database tells a view no
  *  user, one kind more, beside the one main gained the same day for a date in a JSON source; the same word of the
  *  user's). Measured 453,901 on Linux x86-64, 453,839 on main before it; the rest is room for Linux arm64's 13 more
- *  and for the kinds the phase's other steps add. */
-const BUDGET = 454_100;
+ *  and for the kinds the phase's other steps add.
+ *  454,100 -> 454,400 (2026-12-26, a deployment's history read on the browser's own DuckDB: where a grid's rows run now
+ *  names it, its own code fetched when one is first read; the same word of the user's). Measured 454,334 on Linux
+ *  x86-64, 453,981 before it; the rest is room for Linux arm64's 13 more. */
+const BUDGET = 454_400;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static

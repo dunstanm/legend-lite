@@ -73,7 +73,9 @@ export type HostOperation =
   | { readonly op: 'extensionRepository'; readonly url: string }
   /** What a database the host makes runs once, as it is made: the settings DuckDB holds for the whole database. */
   | { readonly op: 'databaseSetup' }
-  | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' };
+  | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' }
+  /** A database of its own inside the host's: made empty, a connection pointed at it, or dropped with all it holds. */
+  | { readonly op: 'ownDatabase'; readonly step: 'open' | 'use' | 'close'; readonly name: string };
 
 /** An S3 secret's fields, as DuckDB's CREATE SECRET names them (the platform's DuckDbHostOperations.CREDENTIALS), and
  *  URL, a bearer URL's (a presigned link, its query string its token: B3's Q3). */
