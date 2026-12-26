@@ -434,8 +434,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(List.of("one"), p.rows("SELECT ingest_request_id FROM batch_metadata"));
     }
 
-    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder
-     *  whose name has a space and a quote in it. */
+    /** So is a compressed one, a JSON one and a Parquet one, whose rows wait to be compared with those kept, in a folder of
+     *  somebody's as lite's server names it, and in one whose name has a space and a quote in it. */
     @Test
     void aFileOfAnyKindIsReadWhereItIs() throws Exception {
         Db database = database();
@@ -451,7 +451,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             String n = kind.equals("PARQUET") ? "Last, First" : "N";
             Project p = new Project(database, "t::" + kind, "Snapshot<" + file.getValue() + "> writeMode=BatchMilestoned", "[ T_"
                     + kind + "( ID: BigInt[1], '" + n + "': BigInt ) pk=[ ID ]; ]", "");
-            String at = put(p, file.getKey(), "a day's/");
+            String at = put(p, file.getKey(), "alice=40LITE.TEST/a day's/");
             assertEquals(List.of("T_" + kind + ",1,false,2,2,0,0"), p.loadAt("one", "T_" + kind, at), at);
             assertEquals(List.of("T_" + kind + ",2,false,2,0,0,0"), p.loadAt("two", "T_" + kind, at), at);
             assertEquals(List.of("1,10,1", "2,20,1"), p.rows("SELECT id, \"" + n.toUpperCase(Locale.ROOT)
