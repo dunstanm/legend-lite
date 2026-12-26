@@ -5,7 +5,6 @@ package com.legend.server;
 
 import com.legend.Compiler;
 import com.legend.Execution;
-import com.legend.base.Nullable;
 import com.legend.base.RunControl;
 import com.legend.caller.Caller;
 import com.legend.caller.SignIn;
@@ -98,7 +97,7 @@ public final class CommandRun {
      *  {name, rows}} or, where one failed, {@code {name, failed}}; and {@code {failed}} alone where the run could go on to
      *  none. What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
      *  failure of the command's own is thrown, and nothing follows it. */
-    static String answer(String body, @Nullable Caller who, SentFiles sent, RunControl control) {
+    static String answer(String body, Caller who, SentFiles sent, RunControl control) {
         LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/run request", Set.of(), "model", "deployment", "command");
         String deployment = LiteV1Api.text(in, "deployment");
         DeploymentCommand command = CommandRequest.read(LiteV1Api.object(in, "command"));
@@ -125,7 +124,7 @@ public final class CommandRun {
     }
 
     private static String rows(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
-            @Nullable Caller who, RunControl control) throws IOException {
+            Caller who, RunControl control) throws IOException {
         StringWriter rows = new StringWriter();
         Execution.command(ctx, deployment, command, files, new SignIn.Asking(who), new Output.JsonRows(rows), control);
         return rows.toString();

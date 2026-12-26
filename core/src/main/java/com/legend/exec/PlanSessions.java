@@ -219,7 +219,14 @@ public final class PlanSessions {
     }
 
     /** Opened as {@code caller}, for this run alone: a connection that opens as anybody else is refused by name. */
-    private record Asking(com.legend.caller.@com.legend.base.Nullable Caller caller) implements Source {
+    private record Asking(com.legend.caller.Caller caller) implements Source {
+        /** {@inheritDoc} None: a database that is opened as a person is a server's, which reads no file here. */
+        @Override
+        public SourceAdmission admitted() {
+            return new SourceAdmission(java.util.List.of(), " (a command run as the person asking reads no file of the"
+                    + " server's machine)");
+        }
+
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
             Sessions.Session theirs = asCaller(target, caller);

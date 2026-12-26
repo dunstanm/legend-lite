@@ -62,8 +62,7 @@ class SentFilesTest {
             assertNotEquals(at, taken.files().get(one));
         }
         String last = "sent after " + at;
-        String kept = keep(files, ALICE, last);
-        assertEquals(Map.of(), files.take(null, load(kept)).files(), "a run nobody signed in for is refused by the run");
+        keep(files, ALICE, last);
         assertEquals(1, holding(at.getParent(), last));
         files.close();
         assertEquals(0, holding(at.getParent(), last), "nothing outlives the server");

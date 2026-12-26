@@ -825,7 +825,8 @@ public class LegendHttpServer {
                             + exchange.method() + " " + exchange.path());
                 }
                 try (com.legend.caller.Caller who = asking(kerberos, exchange)) {
-                    return CommandRun.answer(body, who, sent, response.control());
+                    return CommandRun.answer(body, known(who, "a command is run as the person who asks for it"), sent,
+                            response.control());
                 }
             }), response);
         }

@@ -117,7 +117,8 @@ public final class ProductRun {
 
     /** {@code plan}, a command's on a deployment ({@code planner.DeploymentCommand}), run on a session of its own, opened as
      *  {@code signIn} says: {@code files} the delivered files it names, each by its digest. Its answer is written in
-     *  {@code output} once it has run. A database file it wrote is let go as it ends, so another program may open it. */
+     *  {@code output} once it has run. A database file that the program running it wrote is let go as it ends, so another
+     *  program may open it; for the person asking a server none is opened, and those it keeps for others stay. */
     public static ExecutionPlan run(ExecutionPlan plan, com.legend.executionplan.DataStores files,
             com.legend.caller.SignIn signIn, Output output, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
@@ -129,7 +130,9 @@ public final class ProductRun {
             return run(plan, PlanSessions.PROJECT_DATABASES, PlanSessions.signedIn(signIn), Establish.DECLARED_SETUP, Map.of(),
                     files, output, com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
         } finally {
-            Sessions.releaseKeptFiles();
+            if (signIn instanceof com.legend.caller.SignIn.Environment) {
+                Sessions.releaseKeptFiles();
+            }
         }
     }
 
