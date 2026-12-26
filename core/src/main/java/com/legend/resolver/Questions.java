@@ -837,8 +837,11 @@ final class Questions {
     /** {@code q} as a query the resolver takes: whether one is found, all are or one is there is whether, of the objects
      *  it is asked of, any are left. */
     TypedSpec asClassQuery(TypedSpec q) {
-        if (!(q instanceof TypedNativeCall c) || !asks(c)) {
+        if (!asks(q)) {
             return q;
+        }
+        if (!(q instanceof TypedNativeCall c)) {
+            return replaced(q, listOf(q), ofObjects(listOf(q)));
         }
         var id = c.callee().id();
         boolean all = Pure.AT_COLLECTION_FOR_ALL.contains(id);

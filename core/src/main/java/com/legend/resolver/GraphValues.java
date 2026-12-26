@@ -16,7 +16,6 @@ import com.legend.compiler.spec.typed.TypedSerialize;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.spec.typed.TypedSubst;
-
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;

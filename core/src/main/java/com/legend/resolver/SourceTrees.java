@@ -17,6 +17,7 @@ import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSerialize;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -230,6 +231,10 @@ final class SourceTrees {
                     t.defectsOnly(), as);
         }
         TypedSpec n = SourceQueries.base(value);
+        if (Pipelines.unwrapToOne(n) instanceof TypedNewInstance) {
+            throw new Cannot(CatalogFeature.M2M_TARGET_INSTANTIATION, "the object that the line of '" + t.property()
+                    + "' builds");
+        }
         if (Type.asClassType(n.info().type()) instanceof Type.ClassType) {
             return written(key, v, value, t.valueClass(), new Tree(ofTheSource(t.children(), n), t.rules()),
                     t.defectsOnly(), as);
