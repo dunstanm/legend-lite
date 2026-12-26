@@ -165,12 +165,8 @@ curl --negotiate -u : --delegation always -d @load.json https://lite.example.com
   when the run ends. One that no run takes is gone after an hour. Downside: a load that fails is sent its files again.
 - **The server does nothing as itself.** A connection that does not open as the caller is refused by name: a DuckDB file,
   which has no users to grant to, and one that names a password.
-- **The ordinary caller may write to the tables that stand, and may make none.** The user, 2026-12-25: "Obviously some
-  lakehouse service identity is going to create the views, users are not going to be able to create stuff". That identity
-  loads each ingest once and deploys. From then on such a caller's load lands, and refreshes; an ingest whose tables nobody
-  has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays. So a load on Postgres asks to make a
-  table or a schema only where it is missing: Postgres refuses `CREATE TABLE IF NOT EXISTS` to whoever may make none, though
-  the table is there.
+- **The ordinary caller makes no table** ("What a person is granted", below). Their load lands and is refreshed from; an
+  ingest whose tables nobody has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays.
 - **What landed stays landed.** So an answer whose `next` holds `failed` is still an answer, `200`; a refusal of the
   command itself is a refusal, and nothing follows it.
 - **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set), and a run by `--run-deadline`.
@@ -190,6 +186,26 @@ The `COPY` was in a transaction, with a batch's number beside each row and the f
 bucket was not tried. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the
 native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that pull
 request measures it first.
+
+## What a person is granted
+
+The user, 2026-12-25: "Obviously some lakehouse service identity is going to create the views, users are not going to be
+able to create stuff". So whoever runs the lakehouse makes each table: they load each ingest once, refresh each ingest's
+views once, and deploy. From then on a person who loads or refreshes makes nothing. On Postgres and on Snowflake they need:
+
+| | On its schema | On its tables |
+|---|---|---|
+| An ingest they load | `USAGE` | `SELECT`, `INSERT`, `UPDATE` on each dataset's table, on `batch_metadata`, and on `batch_lock` (Postgres: one in the schema; Snowflake: `batch_lock_<ingest>`) |
+| An ingest whose views they refresh | `USAGE` | the same |
+| An ingest that a view reads | `USAGE` | `SELECT` on the same |
+
+On Snowflake also `USAGE` on the database, on the warehouse and on the stage a file is read from (`READ` on a stage of
+Snowflake's own, and `WRITE` for the load to take away a file it was sent). A table that nobody has made yet is asked for, and
+refused in the database's own words, and nothing of that load stays.
+
+So a load asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`). It asked for
+each with `IF NOT EXISTS` before, which both databases refuse to whoever may make none, though it is there. Measured on the
+Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s.
 
 ## What it will not do
 

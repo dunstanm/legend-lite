@@ -32,11 +32,6 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
                 + " ELSE NULL END FROM pg_timezone_names()", List.of()));
     }
 
-    /** The statement that makes {@code what}, a table or a schema, where it is missing. */
-    public String whereMissing(SqlDdl what) {
-        return dialect.render(what);
-    }
-
     /** The statements that make {@code table} where it is missing, and {@code made}, an empty one of the session's own
      *  with its columns, for {@link #asDeclared}: the database then compares two tables of its own, and no type's spelling is
      *  read back. {@code open}: how a table that keeps a key's every version tells the current ones, or null. */

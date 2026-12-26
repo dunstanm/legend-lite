@@ -348,6 +348,9 @@ bucket is in the model, the plan or legend-lite. It is looked for in the schema 
 says another (`@OPS.LANDING/...`). A file in a public bucket is named by its own address (`s3://bucket/trades.csv`). Such a
 load needs a `--request`.
 
+Whoever runs the lakehouse makes the tables, by the first load of each ingest. The people who load after that need no right to
+make anything: `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them.
+
 **Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
 a view, or a function where it takes parameters, in a schema named for its product.
 

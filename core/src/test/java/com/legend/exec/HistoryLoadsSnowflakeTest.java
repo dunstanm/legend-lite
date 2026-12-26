@@ -85,6 +85,31 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
+    /** {@inheritDoc} The account's one role: what is made is a role's of the database's own from then on, until that one is
+     *  dropped ({@link #drop}). */
+    @Override
+    Db toAWriter(Project p) {
+        String own = String.valueOf(p.database.own());
+        String owner = own + "_OWNER";
+        String role = account().texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
+        account().execute("CREATE DATABASE ROLE " + owner);
+        account().execute("GRANT DATABASE ROLE " + owner + " TO ROLE " + role);
+        MAY.forEach((group, what) -> {
+            String schema = group.isEmpty() ? own : own + "_" + group.toUpperCase(Locale.ROOT);
+            account().execute("GRANT OWNERSHIP ON ALL TABLES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT OWNERSHIP ON SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            account().execute("GRANT USAGE ON SCHEMA " + schema + " TO ROLE " + role);
+            account().execute("GRANT " + what + " ON ALL TABLES IN SCHEMA " + schema + " TO ROLE " + role);
+        });
+        account().execute("REVOKE DATABASE ROLE " + owner + " FROM ROLE " + role);
+        return p.database;
+    }
+
+    @Override
+    String mayNotMake() {
+        return "CREATE TABLE";
+    }
+
     /** The suite's session. */
     private static Fixture account() {
         return direct(Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession()));
@@ -106,6 +131,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @AfterEach
     void drop() {
         for (String own : made) {
+            account().execute("DROP DATABASE ROLE IF EXISTS " + own + "_OWNER");
             for (List<String> schema : account().texts("SHOW TERSE SCHEMAS LIKE '" + own + "%' ->> SELECT \"name\" FROM $1")) {
                 account().execute("DROP SCHEMA " + schema.getFirst());
             }

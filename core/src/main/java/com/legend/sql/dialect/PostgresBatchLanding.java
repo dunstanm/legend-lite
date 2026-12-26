@@ -47,8 +47,6 @@ final class PostgresBatchLanding extends LandingInSteps {
         return List.copyOf(all);
     }
 
-    /** {@inheritDoc} Postgres is asked to make one only where it is missing: it refuses {@code IF NOT EXISTS} to whoever may
-     *  make none, though it is there, and whoever may write to the tables that stand is to land a delivery in them. */
     @Override
     public String whereMissing(SqlDdl what) {
         return unless(what instanceof SqlDdl.CreateSchema s ? "to_regnamespace(" + literal(dialect.storedName(s.schema(),
@@ -59,8 +57,8 @@ final class PostgresBatchLanding extends LandingInSteps {
         return "to_regclass(" + literal(named(table)) + ")";
     }
 
-    private String unless(String there, String made) {
-        return "DO " + literal("BEGIN IF " + there + " IS NULL THEN " + made + " END IF; END");
+    private String unless(String there, String making) {
+        return "DO " + literal("BEGIN IF " + there + " IS NULL THEN " + making + " END IF; END");
     }
 
     /** {@inheritDoc} Its key is added once it is filled, as a file's is. */
