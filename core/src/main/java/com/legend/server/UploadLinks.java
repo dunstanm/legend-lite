@@ -24,8 +24,9 @@ import java.util.TreeMap;
 
 /**
  * THE LINKS BY WHICH A PAGE SENDS FILES TO S3 FOR A LOAD ({@code --uploads FILE};
- * docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10). One takes one file, by the SHA-256 of its bytes, once,
- * within five minutes. The key they are signed with is to put files into one folder of one bucket and to do nothing else.
+ * docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10). One takes one file, by its size and the SHA-256 of its
+ * bytes, once, within five minutes. The key they are signed with is to put files into one folder of one bucket and to do nothing
+ * else.
  */
 final class UploadLinks {
 
@@ -58,11 +59,15 @@ final class UploadLinks {
     /** {@code deployment/link}'s answer: the link by which {@code who} sends the file their request names, the headers to send
      *  with it, and the address of it for a load, another each time. */
     String answer(String body, Caller who) {
-        LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/link request", Set.of(), "name", "digest");
+        LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/link request", Set.of(), "name", "size", "digest");
         String name = LiteV1Api.text(in, "name");
+        long size = LiteV1Api.whole(in, "size");
         String digest = LiteV1Api.text(in, "digest");
         if (name.isEmpty() || name.chars().anyMatch(c -> c == '/' || c == '\\' || c < ' ') || name.matches("[.]{1,2}")) {
             throw new LiteV1Api.MalformedRequest("a file's name is one, with no folder: '" + name + "' is not");
+        }
+        if (size < 0) {
+            throw new LiteV1Api.MalformedRequest("a file's size is how many bytes it has, not " + size);
         }
         if (!digest.matches("[0-9a-f]{64}")) {
             throw new LiteV1Api.MalformedRequest("a file's digest is the SHA-256 of its bytes, in lowercase hex, not '" + digest + "'");
@@ -73,8 +78,11 @@ final class UploadLinks {
                 .withZone(ZoneOffset.UTC).format(now) + "-" + digest.substring(0, 16));
         Map<String, String> headers = new TreeMap<>(Map.of("if-none-match", "*", "x-amz-checksum-sha256",
                 Base64.getEncoder().encodeToString(HexFormat.of().parseHex(digest))));
+        // signed beside them, and not among what a page is to send: a browser says a body's size by itself
+        Map<String, String> signed = new TreeMap<>(headers);
+        signed.put("content-length", String.valueOf(size));
         Map<String, Object> link = new LinkedHashMap<>();
-        link.put("link", folder.link(plain(name), headers, LASTS, now));
+        link.put("link", folder.link(plain(name), signed, LASTS, now));
         link.put("headers", headers);
         link.put("address", folder.address() + "/" + plain(name));
         return Json.toCompact(link);

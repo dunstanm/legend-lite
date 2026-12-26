@@ -418,7 +418,8 @@ keyId = ...
 secretKey = ...
 ```
 
-`address` is the stage that reads that folder, and the key needs one right, `s3:PutObject` on `arn:aws:s3:::acme-uploads/lite/*`.
+`address` is the stage that reads that folder. The key needs one right, `s3:PutObject` on `arn:aws:s3:::acme-uploads/lite/*`. FILE is
+a secret, so let the server's own user alone read it; another key put in it signs the next link.
 
 ```ts
 const lite = new LiteServer('/api');

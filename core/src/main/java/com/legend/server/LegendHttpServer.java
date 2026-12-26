@@ -1083,8 +1083,9 @@ public class LegendHttpServer {
               --uploads FILE      where a page sends a load's files for Snowflake to read: FILE says the S3 bucket, its
                                   region, the folder in it, the address Snowflake reads that folder at (address =
                                   @db.schema.stage) and a key (keyId, secretKey) that may put files there and do nothing
-                                  else, each a line name = value. A person signed in by Kerberos is then given a link for
-                                  one file at a time (POST /api/lite/v1/deployment/link); without FILE nobody is
+                                  else, each a line name = value: a secret, for the server's own user alone to read. A
+                                  person signed in by Kerberos is then given a link for one file at a time (POST
+                                  /api/lite/v1/deployment/link); without FILE nobody is
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the
                                   native library DuckDB's JDBC jar carries for this platform

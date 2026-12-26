@@ -1,22 +1,25 @@
 // A FILE CHOSEN ON THE COMPUTER, SENT TO S3 AND LOADED BY SNOWFLAKE FROM THERE, the whole way once (docs/CLOUD_SESSIONS.md, "The
-// S3 bucket of the load tests"): a real browser and page (page.ts), a private bucket, a Snowflake account. By hand alone:
+// S3 bucket of the load tests"): a real browser and page (page.ts), the links lite's server gives, a private bucket, a Snowflake
+// account. By hand alone:
 //
 //   DB_AWS_ACCESS_KEY_ID=... DB_AWS_SECRET_ACCESS_KEY=... LEGENDLITE_PCT_CLOUD_PROPERTIES=$HOME/.legendlite/cloud-pct.properties \
 //     bazel run //datacube:file_chosen_on_s3 -- <bucket> <its region>
 //
-// The key makes one call, for a key of fifteen minutes that reaches one new folder of the bucket; that one signs the links, and
-// is the stage's. No key and no link is printed. What it makes in Snowflake is in a schema of its own, dropped at the end, and
-// the folder is emptied.
+// The key makes two calls, each for a key of fifteen minutes that reaches one new folder of the bucket: one that may put files
+// there and nothing else, as a server's own should be, which lite signs its links with; and the stage's. No key and no link is
+// printed. What it makes in Snowflake is in a schema of its own, dropped at the end, and the folder is emptied.
 
 import '../../../tools/browser/pinned-chromium.mjs';
+import { spawn } from 'node:child_process';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
 
 import { asked, connection, signedIn } from '../../../engine-client/test/snowflake-account.ts';
 import { hermetic } from '../../../tools/browser/pinned-chromium.mjs';
-import { runfileFromEnv, runfileNamed } from '../../../tools/js/runfiles.mts';
+import { runfileFromEnv, runfileNamed, runfilesRoot } from '../../../tools/js/runfiles.mts';
 import { checks, serve, tmpDir } from '../../demo/harness.mjs';
 
 const [bucket, region] = process.argv.slice(2);
@@ -57,24 +60,41 @@ async function aws(what, link, init) {
 }
 
 const folder = `callers/${randomUUID()}/`;
-const policy = { Version: '2012-10-17', Statement: [
-  { Effect: 'Allow', Action: ['s3:GetObject', 's3:GetObjectVersion', 's3:PutObject', 's3:DeleteObject'], Resource: `arn:aws:s3:::${bucket}/${folder}*` },
+/** A key of fifteen minutes that may do `actions` to the folder's files, and what `more` says. */
+async function keyFor(actions, ...more) {
+  const policy = { Version: '2012-10-17', Statement: [{ Effect: 'Allow', Action: actions, Resource: `arn:aws:s3:::${bucket}/${folder}*` }, ...more] };
+  const token = new URL(`https://sts.${region}.amazonaws.com/`);
+  token.search = new URLSearchParams({ Action: 'GetFederationToken', Version: '2011-06-15', Name: 'lite-load-test', DurationSeconds: '900', Policy: JSON.stringify(policy) });
+  const short = await aws('a short-lived key for the folder', signed({ id, secret, region }, 'sts', 'GET', token, 60));
+  return { id: short.field('AccessKeyId'), secret: short.field('SecretAccessKey'), token: short.field('SessionToken'), region };
+}
+const key = await keyFor(['s3:GetObject', 's3:GetObjectVersion', 's3:DeleteObject'],
   { Effect: 'Allow', Action: 's3:ListBucket', Resource: `arn:aws:s3:::${bucket}`, Condition: { StringLike: { 's3:prefix': `${folder}*` } } },
-  { Effect: 'Allow', Action: 's3:GetBucketLocation', Resource: `arn:aws:s3:::${bucket}` }] };
-const token = new URL(`https://sts.${region}.amazonaws.com/`);
-token.search = new URLSearchParams({ Action: 'GetFederationToken', Version: '2011-06-15', Name: 'lite-load-test', DurationSeconds: '900', Policy: JSON.stringify(policy) });
-const short = await aws("a short-lived key for the folder", signed({ id, secret, region }, 'sts', 'GET', token, 60));
-const key = { id: short.field('AccessKeyId'), secret: short.field('SecretAccessKey'), token: short.field('SessionToken'), region };
+  { Effect: 'Allow', Action: 's3:GetBucketLocation', Resource: `arn:aws:s3:::${bucket}` });
 
 const s3 = `https://${bucket}.s3.${region}.amazonaws.com/`;
 /** The files in the folder, as S3 lists them. */
 const there = async () => [...(await aws('the folder listed', signed(key, 's3', 'GET', `${s3}?list-type=2&prefix=${uri(folder)}`, 60))).text.matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, name]) => name);
 
-/** A link that takes the file of `digest` as `name` once, for `seconds`, and the address Snowflake reads it at. */
-function link({ name, digest }, seconds = 300) {
-  const at = `${randomUUID()}/${name}`;
-  const headers = { 'if-none-match': '*', 'x-amz-checksum-sha256': Buffer.from(digest, 'hex').toString('base64') };
-  return { link: signed(key, 's3', 'PUT', s3 + (folder + at).split('/').map(uri).join('/'), seconds, headers), headers, address: `@LANDING/${at}` };
+/** What gives the links lite's server would give (//core:upload_links_by_hand), its key put where only this user reads it. */
+async function lite() {
+  const its = await keyFor('s3:PutObject');
+  const uploads = join(await tmpDir('lite-'), 'uploads');
+  writeFileSync(uploads, Object.entries({ bucket, region, folder: folder.slice(0, -1), address: '@LANDING', keyId: its.id, secretKey: its.secret,
+    sessionToken: its.token }).map(([name, value]) => `${name} = ${value}\n`).join(''), { mode: 0o600 });
+  const program = spawn(runfileFromEnv('LINKS'), [uploads], { env: { ...process.env, RUNFILES_DIR: runfilesRoot(), JAVA_RUNFILES: runfilesRoot() }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const answers = createInterface({ input: program.stdout })[Symbol.asyncIterator]();
+  return {
+    /** The link for `file`, asked for `ago` seconds ago, the headers it is sent with, and the address Snowflake reads it at. */
+    link: async (file, ago = 0) => {
+      program.stdin.write(`${JSON.stringify({ ago, file })}\n`);
+      return JSON.parse((await answers.next()).value);
+    },
+    end: () => {
+      program.stdin.end();
+      rmSync(uploads);
+    },
+  };
 }
 
 const on = signedIn();
@@ -110,6 +130,7 @@ const site = await serve(files, { route: (req, res, { pathname }) => {
   return true;
 } });
 const browser = await hermetic(chromium).launch();
+const { link, end } = await lite();
 let made = false;
 try {
   await asked(on, `CREATE SCHEMA ${OWN}`);
@@ -150,19 +171,23 @@ try {
       return 'the page may not';
     }
   }, [to, headers, body]);
-  const file = (body) => ({ name: 'a.csv', digest: sha256(body) });
-  const once = link(file('one'));
+  const file = (body) => ({ name: 'a.csv', size: Buffer.byteLength(body), digest: sha256(body) });
+  const once = await link(file('one'));
   says('S3 says which file it kept', await sent(page, once, 'one'), `200 ${sha256('one', 'base64')}`);
+  says('it lies in the folder of whoever asked for the link', JSON.stringify((await there()).map((name) => name.replace(/\d{8}T\d{9}/, '...'))),
+    `["${folder}alice=40LITE.TEST/...-${sha256('one').slice(0, 16)}/a.csv"]`);
   says('a link takes a file once', await sent(page, once, 'one'), '412 PreconditionFailed');
-  says('a link takes no other file', await sent(page, link(file('one')), 'two'), /^400 /);
-  const ended = link(file('one'), 1);
+  says('a link takes no other file', await sent(page, await link(file('one')), 'two'), /^400 /);
+  says('nor one of another size', await sent(page, await link(file('one')), 'three'), '403 SignatureDoesNotMatch');
+  const ended = await link(file('one'), 299);
   await new Promise((r) => setTimeout(r, 3000));
   says('a link ends', await sent(page, ended, 'one'), '403 AccessDenied');
   const elsewhere = await browser.newPage();
   await elsewhere.route('http://elsewhere.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await elsewhere.goto('http://elsewhere.test/');
-  says("no other site's page sends a file", await sent(elsewhere, link(file('one')), 'one'), 'the page may not');
+  says("no other site's page sends a file", await sent(elsewhere, await link(file('one')), 'one'), 'the page may not');
 } finally {
+  end();
   await browser.close();
   await site.close();
   try {

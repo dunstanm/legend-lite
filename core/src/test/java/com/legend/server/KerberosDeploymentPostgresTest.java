@@ -361,7 +361,8 @@ class KerberosDeploymentPostgresTest {
     @Test
     void aLinkIsGivenToAPersonTheServerKnows() throws Exception {
         String path = LiteV1Planning.API + "deployment/link";
-        byte[] asked = ("{\"name\":\"a.csv\",\"digest\":\"" + digest(TWO) + "\"}").getBytes(StandardCharsets.UTF_8);
+        byte[] asked = ("{\"name\":\"a.csv\",\"size\":" + TWO.length + ",\"digest\":\"" + digest(TWO) + "\"}").getBytes(
+                StandardCharsets.UTF_8);
         for (Map.Entry<String, Subject> each : Map.of("alice", alice, "bob", bob).entrySet()) {
             HttpResponse<String> given = send("POST", path, asked, as(each.getValue()));
             assertEquals(200, given.statusCode(), given.body());

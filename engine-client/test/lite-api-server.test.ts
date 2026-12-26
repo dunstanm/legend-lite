@@ -214,7 +214,7 @@ Runtime late::RT { mappings: []; connections: [ late::DB: [ db: late::Conn ] ]; 
 
 describe('deployment/link through the TS client', () => {
   it('is refused by name on a server that was told of nowhere to send a file', async () => {
-    await assert.rejects(new LiteServer(server.api()).deploymentLink({ name: 'trades.csv', digest: '0'.repeat(64) }),
+    await assert.rejects(new LiteServer(server.api()).deploymentLink({ name: 'trades.csv', size: 1, digest: '0'.repeat(64) }),
       (e) => e instanceof LiteRefusal && e.kind === 'request' && e.message.includes('started without --uploads'));
   });
 });

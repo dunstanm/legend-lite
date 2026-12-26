@@ -308,17 +308,17 @@ describe("a file chosen on the person's computer, for Snowflake", () => {
     assert.ok(!JSON.stringify(asked).includes(SECRET), 'nobody but the store is sent the link');
   });
 
-  it("is sent by a link of lite's own server, asked for by its name and its SHA-256", async () => {
+  it("is sent by a link of lite's own server, asked for by its name, its size and its SHA-256", async () => {
     const { link } = linking();
     const asked: unknown[] = [];
     const lite = new LiteServer('/api', async (route, init) => {
-      const file = JSON.parse(String(init!.body)) as { readonly name: string; readonly digest: string };
+      const file = JSON.parse(String(init!.body)) as { readonly name: string; readonly size: number; readonly digest: string };
       asked.push([route, file]);
-      return new Response(JSON.stringify(await link({ ...file, size: 0 })));
+      return new Response(JSON.stringify(await link(file)));
     });
     const { on: snowflake } = standIn(0, { rows: [['MOVE', '1', '0', '1', '1', '0', '0']] });
     await commandOnSnowflake(page(snowflake, (file) => lite.deploymentLink(file)), planner, MODEL, FIXTURE.deployment, load('feed::Moves', 'MOVE', 'moves.csv', MOVES));
-    assert.deepEqual(asked, [['/api/lite/v1/deployment/link', { name: 'moves.csv', digest: createHash('sha256').update(MOVES).digest('hex') }]]);
+    assert.deepEqual(asked, [['/api/lite/v1/deployment/link', { name: 'moves.csv', size: MOVES.length, digest: createHash('sha256').update(MOVES).digest('hex') }]]);
     assert.equal(String(kept.get(`/lake/lite/${given}/moves.csv`)), MOVES);
   });
 

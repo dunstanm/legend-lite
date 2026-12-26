@@ -3099,6 +3099,12 @@ esbuild_bundle(
     ],
 )
 
+executable_of(
+    name = "upload_links_executable",
+    testonly = True,
+    binary = "//core:upload_links_by_hand",
+)
+
 js_binary(
     name = "file_chosen_on_s3",
     testonly = True,
@@ -3107,6 +3113,8 @@ js_binary(
         "demo/static-files.ts",
         ":file_chosen_page",
         ":node_modules/playwright",
+        ":upload_links_executable",
+        "//core:upload_links_by_hand",
         "//engine-client:snowflake_account",
         "//tools/browser:chromium_headless_shell",
         "//tools/browser:chromium_headless_shell_executable",
@@ -3116,11 +3124,14 @@ js_binary(
     ],
     entry_point = "test/file-chosen/on-s3.mjs",
     env = {
+        "LINKS": "$(rlocationpath :upload_links_executable)",
         "PAGE": "$(rlocationpath :file_chosen_page)",
         "PINNED_CHROMIUM": "$(rlocationpath //tools/browser:chromium_headless_shell_executable)",
         "PLANNER": "$(rlocationpaths //wasm:planner)",
     },
     no_copy_to_bin = [
+        ":upload_links_executable",
+        "//core:upload_links_by_hand",
         "//tools/browser:chromium_headless_shell",
         "//tools/browser:chromium_headless_shell_executable",
         "//wasm:planner",

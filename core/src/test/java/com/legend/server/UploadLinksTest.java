@@ -43,7 +43,7 @@ class UploadLinksTest {
             "keyId = AKIAIOSFODNN7EXAMPLE", "secretKey = " + SECRET};
 
     private static String asked(String name, String digest) {
-        return Json.toCompact(Map.of("name", name, "digest", digest));
+        return Json.toCompact(Map.of("name", name, "size", 3, "digest", digest));
     }
 
     /** Amazon S3 API Reference, "Authenticating Requests: Using Query Parameters (AWS Signature Version 4)". */
@@ -56,15 +56,18 @@ class UploadLinksTest {
                         "examplebucket.s3.amazonaws.com", "test.txt", Map.of(), Duration.ofDays(1), THEN));
     }
 
-    /** The same link as the signer's of datacube/test/file-chosen/on-s3.mjs, whose links are sent to S3 itself. */
+    /** The same link as the signer's of datacube/test/file-chosen/on-s3.mjs, written apart from this one, in which S3 itself is
+     *  sent files by the links that {@link UploadLinks} gives. */
     @Test
     void aLinkThatTakesAFileSignsWhatIsSentWithIt() {
         assertEquals("https://b.s3.us-east-2.amazonaws.com/callers/x/notes%20%281%29.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential="
                 + "AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-2%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=300"
-                + "&X-Amz-Security-Token=a%2B%2F%3D&X-Amz-SignedHeaders=host%3Bif-none-match%3Bx-amz-checksum-sha256&X-Amz-Signature="
-                + "6e18eb1b6fb6025f80d14aef7393e8ce1fc78ae82424628abfeb7b1afb2e0ca1", new S3Folder.Key("us-east-2",
+                + "&X-Amz-Security-Token=a%2B%2F%3D&X-Amz-SignedHeaders=content-length%3Bhost%3Bif-none-match"
+                + "%3Bx-amz-checksum-sha256&X-Amz-Signature="
+                + "d4147d6fd3214518d06df915b62f0badbeea38da502c9069b3fe6cfa35f42cff", new S3Folder.Key("us-east-2",
                         "AKIAIOSFODNN7EXAMPLE", SECRET, "a+/=").link("PUT", "b.s3.us-east-2.amazonaws.com",
-                                "callers/x/notes (1).csv", Map.of("if-none-match", "*", "x-amz-checksum-sha256", "abc="),
+                                "callers/x/notes (1).csv", Map.of("content-length", "3", "if-none-match", "*",
+                                        "x-amz-checksum-sha256", "abc="),
                                 Duration.ofMinutes(5), THEN));
     }
 
@@ -76,6 +79,8 @@ class UploadLinksTest {
         assertEquals("@LANDING/alice=40LITE.TEST/20130524T000000000-0123456789abcdef/notes (1).csv", hers.getString("address"));
         assertTrue(hers.getString("link").startsWith("https://b.s3.us-east-2.amazonaws.com/callers/alice%3D40LITE.TEST/"
                 + "20130524T000000000-0123456789abcdef/notes%20%281%29.csv?"), hers.getString("link"));
+        assertTrue(hers.getString("link").contains("&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost%3Bif-none-match"
+                + "%3Bx-amz-checksum-sha256&"), hers.getString("link"));
         assertEquals("{\"if-none-match\":\"*\",\"x-amz-checksum-sha256\":\"ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8=\"}",
                 Json.toCompact(hers.get("headers")));
         assertTrue(Json.parseObject(links.answer(asked("what?'s \u00e9.csv", digest), ALICE)).getString("address").endsWith(
@@ -87,6 +92,10 @@ class UploadLinksTest {
             assertThrows(LiteV1Api.MalformedRequest.class, () -> links.answer(asked(name, digest), ALICE), name);
         }
         assertThrows(LiteV1Api.MalformedRequest.class, () -> links.answer(asked("a.csv", "0123"), ALICE));
+        for (Object size : new Object[] {-1, 1.5, "3"}) {
+            assertThrows(LiteV1Api.MalformedRequest.class, () -> links.answer(Json.toCompact(Map.of("name", "a.csv", "size", size,
+                    "digest", digest)), ALICE), String.valueOf(size));
+        }
     }
 
     /** What the file says is read for each link, and nothing it holds is said to anybody. */
@@ -99,6 +108,8 @@ class UploadLinksTest {
         links(another);
         String second = links.answer(asked("a.csv", "0".repeat(64)), ALICE);
         assertFalse(first.equals(second));
+        assertFalse((first + links + S3Folder.saidIn(dir.resolve("uploads"))).contains(SECRET));
+        assertFalse((second + S3Folder.saidIn(dir.resolve("uploads"))).contains("another"));
         assertEquals("the file --uploads names does not say its region", assertThrows(IllegalArgumentException.class,
                 () -> links("bucket = b", "folder = f", "address = @s", "secretKey = " + SECRET)).getMessage());
         String[] more = Arrays.copyOf(SAID, 7);

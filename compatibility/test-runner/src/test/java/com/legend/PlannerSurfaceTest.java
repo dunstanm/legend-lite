@@ -905,8 +905,9 @@ class PlannerSurfaceTest {
                     OPTION)),
             // 2026-12-26, step 10 of the same page: deployment/run's request, deployment/plan's own
             "CommandRun.java", new TreeMap<>(fields("model", MODEL_TEXT, "deployment", NAME, "command", OBJECT)),
-            // 2026-12-26, the same step: a file by its name and its SHA-256, which no plan holds
-            "UploadLinks.java", new TreeMap<>(fields("name", DATA_REFERENCE, "digest", DATA_REFERENCE)),
+            // 2026-12-26, the same step: a file by its name, its size and its SHA-256, which no plan holds
+            "UploadLinks.java", new TreeMap<>(fields("name", DATA_REFERENCE, "size", DATA_REFERENCE, "digest",
+                    DATA_REFERENCE)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
