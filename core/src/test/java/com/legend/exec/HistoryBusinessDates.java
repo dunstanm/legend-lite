@@ -611,4 +611,43 @@ abstract class HistoryBusinessDates {
         assertTrue(old.contains("landed before, and its rows or how it is read have changed since"), old);
         assertTrue(refused(p, "ID,AS_OF,QTY\n").contains("is empty: say that it may be"));
     }
+
+    // ---- materialized views
+
+    /** A view of a dataset's periods holds what the dataset holds, whether its rows give one date or both, and so does one
+     *  that reads the news alone as it comes in. */
+    @Test
+    void aViewKeepsThePeriodsOfWhatItReads() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> businessTemporalField=AS_OF" + MODE, POSITION),
+                new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                        "[ NEWS( ID: Varchar(8)[1], AS_OF: StrictDate[1], QTY: Int ); ]"),
+                new Declared("t::Views", MODE.strip(), "[ ONE( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE:"
+                        + " x|$x.LAKE_FROM, QTY: x|$x.QTY]) ) pk=[ ID ] businessTemporalField=SINCE;"
+                        + " TWO( |#I{t::Feed.POSITION}#->latest()->project(~[ID: x|$x.ID, SINCE: x|$x.LAKE_FROM, UNTIL:"
+                        + " x|$x.LAKE_THRU, QTY: x|$x.QTY]) ) pk=[ ID ] temporalPassThrough=TemporalPassThrough("
+                        + "lakeFrom='SINCE', lakeThru='UNTIL') writeMode=BatchMilestonedBusinessTemporal;"
+                        + " NEW( |#I{t::Log.NEWS|incoming}#->select(~[ID, AS_OF, QTY]) ) pk=[ ID, AS_OF ]"
+                        + " businessTemporalField=AS_OF; ]")), "");
+        Random random = new Random(9);
+        for (int batch = 1; batch <= on.batchesOfARun(); batch++) {
+            Map<String, Integer> news = new LinkedHashMap<>();
+            for (int i = 0; i < 1 + random.nextInt(4); i++) {
+                news.put((random.nextBoolean() ? "a," : "b,") + day(random.nextInt(8)), random.nextInt(4));
+            }
+            StringBuilder file = new StringBuilder("ID,AS_OF,QTY\n");
+            news.forEach((at, value) -> file.append(at).append(',').append(value).append('\n'));
+            p.load("r" + batch, "POSITION", file.toString());
+            p.loadOf("t::Log", "NEWS", file.toString());
+            p.refresh("t::Views");
+            List<String> now = known(p);
+            for (String view : List.of("ONE", "TWO", "NEW")) {
+                assertEquals(now, days(p.query(PERIODS.replace("t::Feed.POSITION", "t::Views." + view))), view + " after "
+                        + file);
+            }
+            assertTrue(p.refresh("t::Views").stream().allMatch(l -> l.split(",")[2].equals("true")), "nothing new");
+        }
+        String day = "#->asOf(%" + day(5) + ")->sort([~ID->ascending()])->select(~[ID, QTY])";
+        assertEquals(p.query("|#I{t::Feed.POSITION}" + day), p.query("|#I{t::Views.ONE}" + day));
+    }
 }

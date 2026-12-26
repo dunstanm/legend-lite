@@ -484,7 +484,9 @@ public final class HistoryPlanner {
             String where = "the view " + view.name();
             Protocol.PIngestDataset d = view.dataset();
             String mode = view.ingest().writeModeOf(d);
-            boolean milestoned = "batch_milestoned".equals(mode);
+            boolean milestoned = view.ingest().milestoned(d);
+            IngestDefinition.BusinessDates holds = view.ingest().keepsBusinessDates(d) ? view.ingest().businessDatesOfAView(d)
+                    : null;
             TypedQuery query = Compiler.queryResolved(ctx, view.function());
             Set<String> ingests = new LinkedHashSet<>();
             // whether its function reads the batches it has not read yet: it then gives a delta, as a Delta file does
@@ -535,7 +537,9 @@ public final class HistoryPlanner {
             // its key and its write mode, which its table was made with, then what a refresh alone reads
             List<Object> landed = new ArrayList<>(List.of(d.primaryKey(), mode, d.ingestPartitionColumns()));
             if (!incremental[0]) {
-                Change.Milestoned snapshot = Change.Milestoned.snapshot(view.ingest(), d, mayBeEmpty, null);
+                // its function gives every row it holds: of every day, where its rows say theirs
+                Change.Milestoned snapshot = Change.Milestoned.snapshot(view.ingest(), d, mayBeEmpty, holds == null ? null
+                        : new Dated(holds, null, Timeline.Says.EVERYTHING));
                 landed.add(snapshot.overwrite());
                 change = snapshot;
             } else {
@@ -547,7 +551,11 @@ public final class HistoryPlanner {
                 }
                 landed.add("incoming");
                 landed.add(deletes == null ? List.of() : List.of(deletes.deleteField(), deletes.deleteValues()));
-                change = milestoned ? Change.Milestoned.delta(d, deletes, null) : new Change.Append();
+                change = milestoned ? Change.Milestoned.delta(d, deletes, holds == null ? null
+                        : new Dated(holds, null, Timeline.Says.CHANGES)) : new Change.Append();
+            }
+            if (holds != null) {
+                landed.add(Arrays.asList("dated", holds.from(), holds.thru(), holds.joined(), holds.never()));
             }
             return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
@@ -635,6 +643,10 @@ public final class HistoryPlanner {
     static SqlDdl.CreateTable viewTable(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
             boolean milestoned, int longest, String database) {
         Protocol.PIngestDataset d = view.dataset();
+        IngestDefinition.BusinessDates holds = view.ingest().keepsBusinessDates(d) ? view.ingest().businessDatesOfAView(d) : null;
+        List<String> keyOf = holds == null ? d.primaryKey() : d.primaryKey().stream().filter(k -> !holds.names(k)).toList();
+        List<String> added = !milestoned ? IngestWords.BATCHES : holds == null ? IngestWords.MILESTONES
+                : Stream.concat(IngestWords.MILESTONES.stream(), IngestWords.HOLDS.stream()).toList();
         List<SqlDdl.Column> all = new ArrayList<>();
         Set<String> named = new LinkedHashSet<>();
         for (int i = 0; i < columns.size(); i++) {
@@ -642,7 +654,7 @@ public final class HistoryPlanner {
             // a column's name is held as a dataset's written column's is
             String cut = cut(c.name(), longest, database);
             String unkept = cut != null ? cut
-                    : (milestoned ? IngestWords.MILESTONES : IngestWords.BATCHES).stream().anyMatch(
+                    : added.stream().anyMatch(
                             c.name()::equalsIgnoreCase) ? "is named " + c.name()
                             + ", to a database the name of a column its history adds, whatever its letters' case"
                     : named.add(c.name().toLowerCase(Locale.ROOT)) ? null
@@ -651,14 +663,14 @@ public final class HistoryPlanner {
                 throw new IllegalArgumentException("the view " + view.name() + "'s function gives a column that "
                         + unkept);
             }
-            boolean key = d.primaryKey().contains(c.name());
+            boolean key = keyOf.contains(c.name());
             all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs("the view " + view.name(),
                     c.name(), rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
         }
-        SqlDdl.CreateTable added = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), d.primaryKey(),
-                milestoned, false), view.ingest().ingest().datasetGroup());
-        all.addAll(added.columns());
-        return new SqlDdl.CreateTable(added.schema(), added.table(), added.quoting(), all, false);
+        SqlDdl.CreateTable more = Ddl.createTable(IngestDefinition.table(d.name(), List.of(), keyOf, milestoned,
+                holds != null), view.ingest().ingest().datasetGroup());
+        all.addAll(more.columns());
+        return new SqlDdl.CreateTable(more.schema(), more.table(), more.quoting(), all, false);
     }
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
@@ -854,7 +866,8 @@ public final class HistoryPlanner {
             return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.kind(c)
                     == SqlDdl.ColumnType.Kind.TIMESTAMP)).toList();
         }
-        if (change instanceof Change.Milestoned m && m.dated() != null) {
+        if (change instanceof Change.Milestoned m && table.columns().stream().anyMatch(c -> c.name().equals(
+                IngestWords.LAKE_THRU))) {
             // what has no end lies together whatever its partition: it is what the next batch closes
             return Stream.concat(Stream.of(IngestWords.LAKE_OUT_ID, IngestWords.LAKE_THRU), m.partitions().stream()).map(c ->
                     new BatchLanding.Part(column.apply(c), false)).toList();
@@ -1095,6 +1108,9 @@ public final class HistoryPlanner {
         if (cleaned(d)) {
             return "has its rows cleaned (preprocessors=[ ... ]), which a refresh does not do yet: a view's rows are what"
                     + " its function gives";
+        }
+        if (ingest.keepsBusinessDates(d) && !landingOn(type).keepsBusinessDates()) {
+            return "keeps business dates, which lite does not land on a " + type + " database";
         }
         return unnamed(ingest, d, type, Stream.of(d.primaryKey(), d.ingestPartitionColumns(),
                 d.storageLayoutClusterColumns()).flatMap(List::stream).toList());
@@ -1519,7 +1535,11 @@ public final class HistoryPlanner {
         }
 
         private static SqlExpr raised(RaiseKind why, Landing l) {
-            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(why, List.of(text(l.delivered().name()), text(
+            String whose = switch (l.from()) {
+                case Source.Delivered file -> "the file '" + file.read().name() + "'";
+                case Source.View view -> "the view " + l.table().table();
+            };
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(why, List.of(text(whose), text(
                     l.key().stream().map(SqlDdl.Column::name).collect(Collectors.joining(", "))))));
         }
 
@@ -2531,6 +2551,7 @@ public final class HistoryPlanner {
                     // making a table ends a transaction: each view's is made before the batch's begins
                     landings.stream().filter(Landing::waits).forEach(l -> acts.add(new LandingInOneText.Act.Waiting(waitingFor(l),
                             l.digest())));
+                    landings.stream().filter(l -> l.dated() != null).forEach(l -> make(changed(l)));
                     held.addAll(Objects.requireNonNull(names).read);
                     if (r.barrier() != null) {
                         // whether it is behind first, and the barrier asked only then
@@ -2622,10 +2643,6 @@ public final class HistoryPlanner {
         /** {@code l}'s rows of this batch put with those its table keeps: a view's as its function gives them now, after
          *  the views it reads have landed. */
         private void land(Landing l) {
-            if (l.dated() != null) {
-                time(l, changed(l));
-                return;
-            }
             if (landing.countsBefore()) {
                 record(l);
                 merge(l);
@@ -2638,6 +2655,10 @@ public final class HistoryPlanner {
                             l.digest(), List.of()));
                     refuse(Stream.concat(twice(l), empty(l)).toList());
                     keep(l);
+                }
+                if (l.dated() != null) {
+                    time(l, changed(l));
+                    return;
                 }
                 merge(l);
             } else {
