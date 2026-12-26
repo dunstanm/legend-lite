@@ -14,6 +14,9 @@ refreshes each: their rows come after its own. One whose barrier does not hold w
     ll.refresh(model, "trades::OnDuckDb", "trades::Views")
     ll.deploy(model, "trades::OnDuckDb")
     ll.deploy(model, "trades::OnPostgres", opens=lambda: psycopg.connect("host=lake.example dbname=lake"))
+    ll.deploy(model, "trades::OnPostgres", server=lite)
+
+Given lite's server (server.py), a command is planned and run there instead, as whoever asks, and so is what follows it.
 """
 
 from __future__ import annotations
@@ -27,7 +30,8 @@ from typing import Any
 
 from . import compiler
 from ._runs import command_connection, run_command
-from ._sessions import session
+from ._sessions import one_road, session
+from .server import LiteServer
 
 Rows = list[dict[str, Any]]
 
@@ -54,6 +58,7 @@ def load(
     may_be_empty: Iterable[str] = (),
     attributes: Mapping[str, Any] | None = None,
     opens: Callable[[], Any] | None = None,
+    server: LiteServer | None = None,
 ) -> Rows:
     """A delivery of ``ingest`` landed as its next batch: ``files``, each of its datasets' file by its path, or in its place
     ``addresses``, by the address Snowflake reads one at itself, such as ``@LANDING/2026-12-22/fills.csv``. A row for each
@@ -66,7 +71,7 @@ def load(
     record; refused where it does not fit, and where the delivery has landed with another. ``opens`` opens a session, a
     connection of its own to the deployment's database as whoever loads, for the load and for each refresh that follows
     it, closed when that ends: DuckDB's, without which the file the model names is opened, psycopg's, or that of
-    Snowflake's connector."""
+    Snowflake's connector. ``server`` in its place is lite's server, which is sent the files and runs it all."""
     held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]
@@ -76,7 +81,7 @@ def load(
     if attributes is not None:
         asked["attributes"] = dict(attributes)
     by_digest = {file["digest"]: held[file["dataset"]] for file in said}
-    return _run(model, deployment, {"load": asked}, by_digest, opens)
+    return _run(model, deployment, {"load": asked}, by_digest, opens, server)
 
 
 def refresh(
@@ -88,6 +93,7 @@ def refresh(
     attributes: Mapping[str, Any] | None = None,
     ignore_barrier: bool = False,
     opens: Callable[[], Any] | None = None,
+    server: LiteServer | None = None,
 ) -> Rows:
     """``ingest``'s materialized views worked out from what has landed, their new rows its next batch: a row for each view,
     as a load answers one for each dataset. Nothing lands where nothing they read has changed. ``attributes`` as a
@@ -98,13 +104,15 @@ def refresh(
         asked["attributes"] = dict(attributes)
     if ignore_barrier:
         asked["barrier"] = "ignore"
-    return _run(model, deployment, {"refresh": asked}, {}, opens)
+    return _run(model, deployment, {"refresh": asked}, {}, opens, server)
 
 
-def deploy(model: str, deployment: str, *, opens: Callable[[], Any] | None = None) -> Rows:
+def deploy(
+    model: str, deployment: str, *, opens: Callable[[], Any] | None = None, server: LiteServer | None = None
+) -> Rows:
     """``deployment``'s access points made views of its database, or functions where they take parameters, for any tool
     that speaks SQL: a row for each."""
-    return _run(model, deployment, {"deploy": {}}, {}, opens)
+    return _run(model, deployment, {"deploy": {}}, {}, opens, server)
 
 
 def _run(
@@ -113,9 +121,13 @@ def _run(
     command: dict[str, Any],
     files: Mapping[str, Path],
     opens: Callable[[], Any] | None,
+    server: LiteServer | None,
 ) -> Rows:
     """``command`` run, then each command that follows it, sent back as it stands: one that fails undoes nothing, what reads
     its views is passed by, and the rest run."""
+    if server is not None:
+        one_road(opens)
+        return _told(server.command(model, deployment, command, files))
     rows, following = _landed(model, deployment, command, files, opens)
     if "refused" in following:
         raise NotRefreshed(rows, {}, following["refused"])
@@ -129,6 +141,24 @@ def _run(
             rows += _landed(model, deployment, each["command"], {}, opens)[0]
         except Exception as e:  # noqa: BLE001 -- said by NotRefreshed, once the rest has run
             failed[each["name"]] = str(e)
+    return _ended(rows, failed)
+
+
+def _told(answer: Mapping[str, Any]) -> Rows:
+    """What a run through lite's server answers, as one here does."""
+    rows: Rows = list(answer["rows"])
+    failed: dict[str, str] = {}
+    for each in answer["next"]:
+        if "name" not in each:
+            raise NotRefreshed(rows, {}, each["failed"])
+        if "failed" in each:
+            failed[each["name"]] = each["failed"]
+        else:
+            rows += each["rows"]
+    return _ended(rows, failed)
+
+
+def _ended(rows: Rows, failed: Mapping[str, str]) -> Rows:
     if failed:
         raise NotRefreshed(rows, failed, "; ".join(f"{name}: {why}" for name, why in failed.items()))
     return rows

@@ -111,7 +111,11 @@ command's three types today becomes this one.
 
 **An average on Snowflake keeps its digits.** Lite writes an average as legend-engine does, `avg(1.0 * x)`. Snowflake
 reads that `1.0` as an exact decimal and cuts the answer: 2.3333333, where DuckDB answers 2.3333333333333335. Lite will
-write a floating-point one there. It is a difference from legend-engine's answer on Snowflake, with a row of its own.
+average whole numbers and decimals in 38 digits there, since a floating-point number only comes near most decimals, and
+near a sum of whole numbers past 2^53. It is a difference from legend-engine's answer on Snowflake, with a row of its
+own. What it costs: 50 million whole numbers in a thousand groups take 0.7 s for 0.4 s, and decimals no longer than they
+did; in 5 million groups either takes about 1.2 s for 0.7 s; an average of the last 20 rows, 2 million times, 0.9 s for
+0.4 s; and one of every row so far 3 s for 0.4 s.
 
 **Through lite's server** (`query/run`, `deployment/run`), a grid sends its query and not its SQL, and typed rows come
 back, which a page reads already. On Postgres the connection says `auth: DelegatedKerberos`; one that names a password

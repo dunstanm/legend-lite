@@ -2,6 +2,7 @@
 // deployment's tables, each opened as the query a saved query keeps -- printed, read back (saved-queries.ts) and planned
 // where it says it runs.
 
+import { deploymentAsks } from '../src/app/deployment-asks.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -264,5 +265,16 @@ describe('the deployment a query over a table runs on', () => {
     assert.equal(await deploymentPick(asks, 'q', orders, read([...dev, ...prod], ['p::Dev', 'p::Prod']), 'm'), 'p::Dev');
     await assert.rejects(deploymentPick(asks, 'q', orders, read([...prod, ...more], ['p::Prod', 'p::More']), 'm'),
       /ORDERS of t::Feed cannot be read: p::Prod: Postgres is not reached .*; p::More: Postgres is not reached/);
+  });
+});
+
+describe('a command given to a deployment', () => {
+  it('that failed says so by whether it landed nothing or may have, where the grids are read again', async () => {
+    for (const [thrown, lines, again] of [[new Error('permission denied'), 'Nothing landed: permission denied', 0],
+      [Object.assign(new Error('How it ended is not known.'), { kind: 'OUTCOME_UNKNOWN' }), 'How it ended is not known.', 1]] as const) {
+      let read = 0;
+      const said = await deploymentAsks('t::D', [], [], { run: () => Promise.reject(thrown) }, () => { read += 1; }).run({ deploy: true } as never);
+      assert.deepEqual([said.lines.map((l) => l.text), read, said.refused ?? false], [[lines], again, again === 0]);
+    }
   });
 });
