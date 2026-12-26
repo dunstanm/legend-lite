@@ -139,7 +139,7 @@ const tables = async (deployment) => {
   await until(() => select(0).evaluate((s) => [...s.options].some((o) => o.textContent === 'History')), 'the project offered');
   await select(0).selectOption({ label: 'History' });
   await until(() => select(1).evaluate((s) => !s.disabled), 'the deployments offered');
-  await select(1).selectOption({ label: deployment });
+  await select(1).selectOption({ label: `${deployment} (DuckDB)` });
 };
 const table = (offer, deployment = 'desk::Kept') => added('tables', async () => {
   await tables(deployment);

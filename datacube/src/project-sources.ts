@@ -45,6 +45,11 @@ export interface Offer {
   }>;
 }
 
+/** Where a runtime or a deployment runs, as a person reads it, or why nothing opens there (roads.ts `whereRuns`). */
+export type Runs = (path: string) => { readonly on?: string; readonly why?: string };
+
+const titled = (title: string, { on }: ReturnType<Runs>): string => (on === undefined ? title : `${title} (${on})`);
+
 /** A project's places, and what each offers. */
 export interface Shelf {
   readonly places: readonly Place[];
@@ -82,7 +87,7 @@ function versionDates(elements: readonly ClassElement[], cls: string): readonly 
  *  properties of it that are mapped, which `mapped`, the compiler, answers of its objects' query for a mapping whose
  *  queries run on a runtime: a query that read another would be refused. */
 export function modelShelf(elements: readonly unknown[],
-  mapped: (mapping: string, runtime: string, objects: Lambda) => Promise<readonly string[]>): Shelf {
+  mapped: (mapping: string, runtime: string, objects: Lambda) => Promise<readonly string[]>, runs: Runs = () => ({})): Shelf {
   const all = elements as readonly ProjectElement[];
   const found = (type: string) => {
     const byPath = new Map(all.filter((e) => e._type === type).map((e) => [pathOf(e), e]));
@@ -93,10 +98,11 @@ export function modelShelf(elements: readonly unknown[],
     id: `${pathOf(space)} ${context.name}`, space, context,
   })));
   return {
-    places: contexts.map(({ id, space, context }) => ({
-      id, title: `${space.title ?? pathOf(space)}: ${(context as { title?: string }).title ?? context.name}`,
-      ...(context.defaultRuntime ? {} : { why: 'it names no runtime' }),
-    })),
+    places: contexts.map(({ id, space, context }) => {
+      const at = context.defaultRuntime ? runs(context.defaultRuntime.path) : { why: 'it names no runtime' };
+      return { id, title: titled(`${space.title ?? pathOf(space)}: ${(context as { title?: string }).title ?? context.name}`, at),
+        ...(at.why === undefined ? {} : { why: at.why }) };
+    }),
     at: (place) => {
       const at = contexts.find((c) => c.id === place);
       const mapping = at && contextMapping(at.context, model.dataProduct);
@@ -123,7 +129,7 @@ export function modelShelf(elements: readonly unknown[],
 }
 
 /** The tables: a place each deployment, offering the tables it loads -- and those no deployment does, each with why. */
-export function tableShelf(elements: readonly unknown[], tables: readonly ProjectTable[]): Shelf {
+export function tableShelf(elements: readonly unknown[], tables: readonly ProjectTable[], runs: Runs = () => ({})): Shelf {
   const products = new Map((elements as readonly ProjectElement[]).filter((e) => e._type === 'dataProduct').map((e) => [pathOf(e), e]));
   const offer = (t: ProjectTable): Offer => {
     const group = t.accessPoint ? products.get(t.of)?.accessPointGroups?.find((g) => g.accessPoints.some((a) => a.id === t.name)) : undefined;
@@ -141,7 +147,10 @@ export function tableShelf(elements: readonly unknown[], tables: readonly Projec
     };
   };
   return {
-    places: [...new Set(tables.flatMap((t) => t.on))].map((id) => ({ id, title: id })),
+    places: [...new Set(tables.flatMap((t) => t.on))].map((id) => {
+      const at = runs(id);
+      return { id, title: titled(id, at), ...(at.why === undefined ? {} : { why: at.why }) };
+    }),
     at: (place) => tables.filter((t) => t.on.length === 0 || (place !== undefined && t.on.includes(place))).map(offer),
   };
 }

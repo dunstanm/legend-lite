@@ -1196,8 +1196,8 @@ export function pageSources(d: SourcesOf): PageSources {
   /** The deployment a query over a table runs on: the one its cube keeps, else the one that loads the table, chosen by
    *  the person where several do. Undefined on a host that reads none, which refuses such a query. */
   function deploymentOf(q: SavedQueryRecord, model: string, kept: string | undefined): DeploymentOf | undefined {
-    const { project } = services.engine.reading;
-    return project && (async (table) => kept ?? (await projectPicks()).deploymentPick(pickSource, q.name, table, await project.tables(model)));
+    const { reading } = services.engine;
+    return reading.project && (async (table) => kept ?? (await projectPicks()).deploymentPick(pickSource, q.name, table, reading, model));
   }
 
   /** A saved query's record -- from a store, or as a share link carries it -- as a cube's source. */
@@ -1279,7 +1279,7 @@ export function pageSources(d: SourcesOf): PageSources {
 
   /** A saved query for a grid: its own planner over its project's model, its version's rows; the query written down. */
   function openedSavedQuery(o: OpenedQuery, saved?: CubeDocument, capped = false): Opened {
-    const r = rebuilt(saved, o.source, o.columns, o.label, capped);
+    const r = rebuilt(saved, o.source, o.columns, o.label, capped || o.rows.capped);
     return {
       label: o.label,
       notes: r.notes,
@@ -1331,7 +1331,7 @@ export function pageSources(d: SourcesOf): PageSources {
         _type: 'class', name, class: at.class, project: at.project, workspace: at.workspace, revision: at.revision,
         mapping: at.mapping, runtime: at.runtime, columns: columns.map((c) => ({ name: c.name, type: c.type })),
       };
-      const r = rebuilt(saved, source, columns, name, capped);
+      const r = rebuilt(saved, source, columns, name, capped || rows.capped);
       return {
         label: name,
         // what it leaves out, said when it is first opened: a saved grid's reopening is no change of it

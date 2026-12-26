@@ -387,7 +387,12 @@ class OwnCorpusConformanceTest {
                 // 17 -> 18 (2026-12-25, step 4 (f) of the same page, views
                 // on a Deephaven server): DeploymentPlannerTest's model of
                 // views a server's plan makes (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 18),
+                // 18 -> 19 (2026-12-26, step 3 of
+                // docs/designs/2026-12-26-query-from-anywhere.md, DataCube on
+                // Postgres through lite's server): the model of
+                // KerberosDataCubePostgresTest, an ingest kept on Postgres and
+                // a data product over it (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 19),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):
