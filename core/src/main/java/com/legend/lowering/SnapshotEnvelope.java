@@ -30,6 +30,19 @@ final class SnapshotEnvelope {
         return fq || cut < 0 ? classFqn : classFqn.substring(cut + 2);
     }
 
+    /** {@code pairs}, an object's of {@code g}, its class's name first where the fetch asks for one. */
+    static java.util.List<SqlExpr> typed(com.legend.compiler.spec.typed.TypedSerializeGraph g,
+            java.util.List<SqlExpr> pairs) {
+        if (g.typeKeyName() == null || g.classFqn() == null || g.bareValue()) {
+            return pairs;
+        }
+        java.util.List<SqlExpr> out = new java.util.ArrayList<>();
+        out.add(new SqlExpr.StringLit(g.typeKeyName()));
+        out.add(new SqlExpr.StringLit(typeName(g.classFqn(), g.fqTypePath())));
+        out.addAll(pairs);
+        return out;
+    }
+
     // (foldedAggregate: gone 2026-11-18, L-A.foldedAggregate -- VerdictSql.graphCount reads a value's own structure,
     // never the edge's fold)
 
