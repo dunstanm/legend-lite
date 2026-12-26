@@ -209,6 +209,9 @@ final class QuestionPlanner {
         if (cur instanceof TypedVariable v) {
             return row.get(v.name());
         }
+        if (cur instanceof TypedMap m && Questions.ofEachObject(m)) {
+            return at(Questions.applied(m.mapper(), m.source()), row, context);
+        }
         Place from = Questions.isRead(cur) ? at(Questions.readOf(cur), row, context) : null;
         return from == null ? null : next(from, cur, context);
     }

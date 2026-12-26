@@ -68,7 +68,8 @@ class RefusalFeatureTest {
             ###Pure
             Class d::Item { id: Integer[1]; day: Date[1]; next: d::Item[0..1]; nexts: d::Item[*]; prices: d::Price[*]; }
             Class <<temporal.businesstemporal>> d::Price { amount: Integer[1]; }
-            Class d::View { id: Integer[1]; day: Date[1]; next: d::View[0..1]; nexts: d::View[*]; prices: d::Shown[*]; }
+            Class d::View { id: Integer[1]; day: Date[1]; next: d::View[0..1]; nexts: d::View[*]; prices: d::Shown[*]; dear: d::Dear[0..1]; }
+            Class d::Dear { id: Integer[1]; name: String[1]; ids: Integer[*]; words: String[*]; next: d::Dear[0..1]; }
             Class <<temporal.businesstemporal>> d::Shown { amount: Integer[1]; }
             ###Relational
             Database d::DB
@@ -82,7 +83,8 @@ class RefusalFeatureTest {
             (
               *d::Item: Relational { ~mainTable [d::DB] I id: [d::DB] I.ID, day: [d::DB] I.DAY, next: [d::DB] @NX, nexts: [d::DB] @NX, prices: [d::DB] @IP }
               *d::Price: Relational { ~mainTable [d::DB] P amount: [d::DB] P.AMOUNT }
-              *d::View: Pure { ~src d::Item id: $src.id, day: $src.day, next: $src.next, nexts: $src.nexts, pricesAllVersions: $src.pricesAllVersions }
+              *d::View: Pure { ~src d::Item id: $src.id, day: $src.day, next: $src.next, nexts: $src.nexts, pricesAllVersions: $src.pricesAllVersions, dear: $src }
+              *d::Dear: Pure { ~src d::Item ~filter $src.id > 1 id: $src.id, name: $src.id->toString(), ids: $src.nexts.id, words: [$src.id->toString(), 'w'], next: $src.next }
               *d::Shown: Pure { ~src d::Price amount: $src.amount }
             )
             ###Connection
@@ -136,10 +138,27 @@ class RefusalFeatureTest {
     @ValueSource(strings = {"d::Item.all()->project(~[v: x|$x.next.prices($x.day).amount])",
             "d::Item.all()->project(~[v: x|$x.next.prices($x.next.day).amount])",
             "d::Item.all()->filter(x|$x.nexts.prices($x.day).amount == 1)->project(~[v: x|$x.id])",
+            "d::Item.all()->project(~[v: x|$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount])",
             "d::View.all()->project(~[v: x|$x.next.prices($x.day).amount])",
-            "d::View.all()->project(~[v: x|$x.nexts.prices($x.day).amount])"})
-    void aDateOfTheRowBehindAStepNamesIt(String query) {
+            "d::View.all()->project(~[v: x|$x.nexts.prices($x.day).amount])",
+            "d::View.all()->project(~[v: x|$x.prices($x.day->adjust(1, DurationUnit.DAYS)).amount])",
+            "d::Item.all()->project(~[v: x|$x.prices($x.prices(%2020-06-01)->concatenate($x.prices(%2021-06-01))->first()"
+                    + "->toOne().businessDate).amount])",
+            "d::View.all()->project(~[v: x|$x.prices($x.prices(%2020-06-01)->concatenate($x.prices(%2021-06-01))->first()"
+                    + "->toOne().businessDate).amount])"})
+    void aDateItsJoinCannotReadNamesIt(String query) {
         assertEquals(CatalogFeature.DATED_NAVIGATION, of(DATED, "|" + query, "d::R"));
+    }
+
+    /** What is asked of an object that its set's ~filter may leave out: a list, and whether it, or one it leads to, is
+     *  there. */
+    @ParameterizedTest
+    @ValueSource(strings = {"project(~[v: x|$x.dear.ids])", "project(~[v: x|$x.dear.words->size()])",
+            "project(~[v: x|$x.dear.words->joinStrings(',')])", "filter(x|$x.dear.words->contains('w'))->project(~[v: x|$x.id])",
+            "project(~[v: x|$x.dear->isNotEmpty()])", "filter(x|$x.dear.next->isEmpty())->project(~[v: x|$x.id])",
+            "project(~[v: x|$x.dear.next.next->size()])"})
+    void whatIsAskedOfAnObjectThatMayBeLeftOutNamesIt(String query) {
+        assertEquals(CatalogFeature.M2M_TRANSFORM, of(DATED, "|d::View.all()->" + query, "d::R"));
     }
 
     @Test

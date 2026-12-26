@@ -294,7 +294,9 @@ public final class StoreResolver {
                 continue;
             }
             stmt = SubQueryLift.lift(stmt, context, letBindings, this::storeRooted, this::nested);
-            out.add(ObjectReferenceDecode.rewrite(resolveNode(stmt, context), ctx, sources));
+            TypedSpec resolved = resolveNode(stmt, context);
+            TemporalFrame.requireDatesInReach(stmt, resolved, letBindings.keySet());
+            out.add(ObjectReferenceDecode.rewrite(resolved, ctx, sources));
             corrSubs.refuseTypeTestsOfUnsaidRows(stmt);
         }
         for (int i = 0; i < out.size(); i++) {
@@ -996,6 +998,9 @@ public final class StoreResolver {
         Set<String> tSlotDemand = new LinkedHashSet<>();
         Set<String> tNavDemand = new LinkedHashSet<>();
         Map<String, String> headNavAlias = new LinkedHashMap<>();
+        // another reading of a property already joined, at another date or through another filter, joins on its own
+        Map<String, String> otherHeads = new LinkedHashMap<>();
+        Map<String, Substitution.SubNav> otherSubNavs = new LinkedHashMap<>();
         // hop-colliding below-ops HOIST above the materialization; their
         // tail heads extend the hop's own demand (leg slice 2)
         FlattenOps.BelowSplit bsp = FlattenOps.splitBelowOps(belowOps, src,
@@ -1010,7 +1015,7 @@ public final class StoreResolver {
             String na = InnerDemand.navSlotAlias(hb, t.rowVar(), tNavSteps.keySet());
             if (na != null) {
                 tNavDemand.add(na);
-                headNavAlias.put(h, na);
+                (headNavAlias.containsValue(na) ? otherHeads : headNavAlias).put(h, na);
                 continue;
             }
             CorrelatedSubselects.collectAliasReads(hb, t.rowVar(), tSlots,
@@ -1083,10 +1088,14 @@ public final class StoreResolver {
                             tc,
                             (a2, tc2) -> navProvenance.nestedTarget(navMaterializer, dates,
                                     hop, ownerT, a2, tc2, headNavAlias, downstreamPaths, nestedMats));
-                    if (tc.equals(targetClass)) {
-                        innerM[0] = im;
+                    TypedSpec behind = dates.behindAt(ownerT, hop, im, targetReads, headNavAlias);
+                    if (!tc.equals(targetClass)) {
+                        return behind;
                     }
-                    return dates.behindAt(ownerT, hop, im, targetReads, headNavAlias);
+                    innerM[0] = im;
+                    return navMaterializer.foldExtraSubIdentities(dates, ownerT, behind, otherSubNavs, otherHeads,
+                            FlattenOps.tailsOf(otherHeads.keySet(), downstreamPaths), tNavSteps, hop,
+                            dates.contextAt(hop, tc, dates.handedDown(hop)));
                 });
         Map<String, String> navigations = navigationsOf(src, bsp.spliceFull());
         navigations.put(alias, hop);
@@ -1106,6 +1115,8 @@ public final class StoreResolver {
         innerSlotOnly.keySet().removeAll(fNavDemand);
         Map<String, Substitution.SubNav> hopSubNavs = navProvenance.registerHopHeads(
                 t, prefix, headNavAlias, innerPrefixes, tNavSteps, nestedMats, provOut);
+        otherSubNavs.forEach((h, sub) -> navProvenance.register(provOut, h, prefix, sub, t));
+        hopSubNavs.putAll(otherSubNavs);
         // audit 21b F3 + POSITIONAL rule: value/graph terminals re-stamp
         // the hop's join INNER (a phantom all-null object must not
         // serialize/count); TDS terminals keep materialize's LEFT —
@@ -1268,22 +1279,7 @@ public final class StoreResolver {
         // parent's prefix — re-point them (registerAssociationJoins'
         // hop>0 rule); a property-space condition is already composed
         // (its parameter row IS the composed row) and passes untouched
-        TypedLambda cond = java.util.Objects.requireNonNull(aj.condition());
-        if (!src.composedPrefix().isEmpty()) {
-            Type leftParamType = cond.functionType().params().get(0).type();
-            if (!leftParamType.equals(src.rowType())) {
-                String leftParam = cond.parameters().get(0);
-                Type.RelationType composedRow = src.rowType();
-                TypedSpec body = Pipelines.prefixColumns(
-                        cond.body().get(cond.body().size() - 1), leftParam,
-                        src.composedPrefix(),
-                        v -> new TypedVariable(leftParam, new ExprType(composedRow,
-                                com.legend.compiler.element.type.Multiplicity.Bounded.ONE)));
-                body = FlattenOps.coalesceThreadedReads(body, leftParam,
-                        composedRow, callees.coalesce());
-                cond = new TypedLambda(cond.parameters(), List.of(body), cond.info());
-            }
-        }
+        TypedLambda cond = overRowOf(src, java.util.Objects.requireNonNull(aj.condition()));
         List<Type.Column> cols = new ArrayList<>(
                 Type.requireRelationSchema(left.info().type()).columns());
         for (Type.Column c : aj.targetRow().columns()) {
@@ -1351,7 +1347,7 @@ public final class StoreResolver {
         Map<String, String> slotOnly = new LinkedHashMap<>(aj.targetSlotPrefixes());
         var tNav = Pipelines.navSteps(aj.target().pipeline()).keySet();
         for (String navHead : aj.targetSubNavs().keySet()) {
-            TypedSpec nb = aj.target().bindings().get(navHead);
+            TypedSpec nb = aj.target().bindings().get(SyntheticHeads.realHead(navHead));
             String na = nb == null ? null
                     : InnerDemand.navSlotAlias(nb, aj.target().rowVar(), tNav);
             if (na != null) {
@@ -1377,6 +1373,13 @@ public final class StoreResolver {
                 aj.target().setId(), joined, src.rowVar(), bindings, row, src.merged() || aj.target().merged(),
                 src.context())
                 .withComposedPrefix(aj.prefix());
+    }
+
+    /** {@code condition}, a step's from {@code of}'s objects, over their rows as an earlier step left them. */
+    private TypedLambda overRowOf(ClassSource of, TypedLambda condition) {
+        return of.composedPrefix().isEmpty()
+                || condition.functionType().params().get(0).type().equals(of.rowType()) ? condition
+                : FlattenOps.overRow(condition, of.composedPrefix(), of.rowType(), callees.coalesce());
     }
 
     /** MULTI-HOP flatten re-root (#63 testChainedFiltersGet): the hop's
@@ -2719,22 +2722,8 @@ public final class StoreResolver {
                     // its prefix): a COLUMN-space condition re-points its
                     // left reads exactly as flattenSource's association
                     // branch does; a property-space one is already composed
-                    TypedLambda cond = aj.condition();
-                    if (!cond.functionType().params().get(0).type()
-                            .equals(cs.rowType())) {
-                        String leftParam = cond.parameters().get(0);
-                        Type.RelationType composedRow = cs.rowType();
-                        TypedSpec body = Pipelines.prefixColumns(
-                                cond.body().get(cond.body().size() - 1), leftParam,
-                                cs.composedPrefix(),
-                                v -> new TypedVariable(leftParam, new ExprType(
-                                        composedRow, com.legend.compiler.element
-                                                .type.Multiplicity.Bounded.ONE)));
-                        body = FlattenOps.coalesceThreadedReads(body, leftParam,
-                                composedRow, callees.coalesce());
-                        aj = aj.withCondition(new TypedLambda(cond.parameters(),
-                                List.of(body), cond.info()));
-                    }
+                    TypedLambda cond = overRowOf(cs, aj.condition());
+                    aj = cond == aj.condition() ? aj : aj.withCondition(cond);
                 }
                 if (hop > 0) {
                     // A CHAINED hop: the parent's columns live PREFIXED on the
@@ -3167,6 +3156,7 @@ public final class StoreResolver {
         QuestionPlanner.LastStep last = null;
         for (int i = flattenHops.size() - 1; i >= 0; i--) {
             String hop = flattenHops.get(i);
+            requireDatesInReach(cs, flatSegs.get(i), null);
             if (hop.startsWith(ChainDispatch.CAST_HOP)) {
                 cs = CastReRoot.reRoot(ctx, sources, callees, () -> freshVarCounter++,
                         this::belowOpsApplied, cs,
@@ -3204,7 +3194,24 @@ public final class StoreResolver {
             temporal = (ofItsOwn ? temporal.settling(TemporalFrame.joinedOnto(cs.pipeline())) : temporal)
                     .goneOn(hop, cs.classFqn());
         }
+        requireDatesInReach(cs, ops, top);
         return new Stepped(cs, last);
+    }
+
+    /** {@link TemporalFrame#requireDatesInReach} of all that {@code ops} and {@code top}, asked of {@code of}'s objects,
+     *  read. */
+    private void requireDatesInReach(ClassSource of, List<TypedSpec> ops,
+            @com.legend.base.Nullable TypedSpec top) {
+        for (TypedSpec op : ops) {
+            if (op instanceof TypedFilter f) {
+                temporal.requireDatesInReach(of, f.predicate());
+            } else if (op instanceof TypedSortBy sb) {
+                temporal.requireDatesInReach(of, sb.key());
+            }
+        }
+        if (top instanceof TypedProject || top instanceof TypedGroupBy) {
+            terminalLambdas(top).forEach(fn -> temporal.requireDatesInReach(of, fn));
+        }
     }
 
     /** The segment below a cast pseudo-hop applied over the composed

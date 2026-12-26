@@ -114,6 +114,17 @@ final class Questions {
         TypedSubQuery question(String row, TypedSpec planned, ExprType info) {
             return new TypedSubQuery(row, planned, names, reads, info);
         }
+
+        /** The variables {@code n} reads or gives a name, into {@code out}. */
+        static void variables(TypedSpec n, Set<String> out) {
+            if (n instanceof TypedVariable v) {
+                out.add(v.name());
+            }
+            if (n instanceof TypedLambda l) {
+                out.addAll(l.parameters());
+            }
+            n.children().forEach(c -> variables(c, out));
+        }
     }
 
     /**
@@ -138,99 +149,63 @@ final class Questions {
         });
     }
 
-    /** {@code n}, each function it maps over one object that is there applied to it, and each filter over that object
-     *  put on the objects it leads to: those are then read as any other of that object's. */
+    /** {@code n}, each function it maps over one object that is there applied to it: a list it leads to is then read as
+     *  any other of that object's. One value of such an object, where filters keep it, is its value where they do. */
     private TypedSpec ofTheOne(TypedSpec n) {
-        return n.rewriteNodes(c -> true, c -> {
-            if (c instanceof TypedMap m && ofEachObject(m) && isOne(m.source())) {
-                return applied(m.mapper(), m.source());
-            }
-            boolean many = isRead(c) ? declared(c).isMany() : c instanceof TypedFilter
-                    || c instanceof TypedMap m && m.mapper().body().get(0).info().multiplicity().isMany();
-            return many && kept(c) instanceof Kept k && k.first() instanceof TypedSpec first && isOfObjects(first)
-                    ? k.list(first) : c;
-        });
+        return n.rewriteNodes(c -> true, c -> c instanceof TypedMap m && isThere(m.source()) && ofEachObject(m)
+                ? applied(m.mapper(), m.source()) : whereKept(c));
     }
 
-    /** What {@code read} reads of one object filters keep; null where it reads no such object. */
-    private @Nullable Kept kept(TypedSpec read) {
-        return Kept.in(read) instanceof Kept k ? new Kept(ofTheOne(k.own()), k.one(), k.filters()) : null;
-    }
-
-    /** {@code values}, each list of them read of one object filters keep as the object's own, kept by those. */
-    static TypedSpec valuesKept(TypedSpec values) {
-        return Kept.in(values) instanceof Kept k && k.first() instanceof TypedSpec first && !isOfObjects(first)
-                ? k.list(first) : values;
-    }
-
-    private static boolean isOfObjects(TypedSpec n) {
-        return Type.asClassType(n.info().type()) instanceof Type.ClassType;
-    }
-
-    /** Whether {@code n} is the variable of one object that is there. */
-    private static boolean isOne(TypedSpec n) {
-        return n instanceof TypedVariable v && Multiplicity.Bounded.ONE.equals(v.info().multiplicity()) && isOfObjects(v);
-    }
-
-    /** {@code own}, read of {@code one}, an object that is there, where {@code filters} over it keep it. */
-    private record Kept(TypedSpec own, TypedVariable one, List<TypedLambda> filters) {
-
-        static @Nullable Kept in(TypedSpec read) {
-            for (TypedSpec from = stepFrom(read); from != null; from = stepFrom(from)) {
-                List<TypedLambda> filters = new ArrayList<>();
-                TypedSpec of = from;
-                while (of instanceof TypedFilter f) {
-                    filters.add(0, f.predicate());
-                    of = f.source();
-                }
-                if (!filters.isEmpty() && isOne(of)) {
-                    return new Kept(replaced(read, from, of), (TypedVariable) of, filters);
-                }
-            }
-            return null;
+    private TypedSpec whereKept(TypedSpec value) {
+        if (Type.asClassType(value.info().type()) instanceof Type.ClassType || !isOne(value)) {
+            return value;
         }
-
-        /** The first step to a list, or to other objects; null where there is none. */
-        @Nullable TypedSpec first() {
-            return hopOf(own, Set.of(one.name()));
-        }
-
-        /** The list, the filters put where {@code first} leads. */
-        TypedSpec list(TypedSpec first) {
-            TypedSpec left = first;
-            for (TypedLambda filter : filters) {
-                TypedSpec holds = applied(filter, one);
-                String each = filter.parameters().get(0);
-                while (readsVar(holds, each)) {
-                    each = "_" + each;
-                }
-                left = new TypedFilter(left, new TypedLambda(List.of(each), List.of(holds), ExprType.one(
-                        new Type.FunctionType(List.of(new Type.Param(first.info().type(), Multiplicity.Bounded.ONE)),
-                                filter.functionType().result()))), first.info(), TypedFilter.Stamp.NONE);
-            }
-            return replaced(own, first, left);
-        }
-
-        /** {@code value}, one of the object or none, where the filters keep it. */
-        TypedSpec value(TypedSpec value) {
-            TypedSpec left = value;
-            for (int i = filters.size() - 1; i >= 0; i--) {
-                left = new TypedIf(applied(filters.get(i), one), left, Optional.empty(),
+        TypedSpec cur = value;
+        while (!isThere(cur)) {
+            TypedSpec from = cur.children().get(0);
+            if (cur instanceof TypedFilter kept && isThere(from)) {
+                return new TypedIf(applied(kept.predicate(), from), ofTheOne(unfiltered(value, kept)), Optional.empty(),
                         new ExprType(value.info().type(), Multiplicity.Bounded.ZERO_ONE));
             }
-            return left;
+            cur = from;
         }
+        return value;
     }
 
-    /** The variables {@code n} reads or gives a name, into {@code out}. */
-    static void variables(TypedSpec n, Set<String> out) {
-        if (n instanceof TypedVariable v) {
-            out.add(v.name());
+    /** Whether {@code n} is read of an object there by steps to one value or object each, whatever its type says of what
+     *  a filter on the way leaves out. */
+    private boolean isOne(TypedSpec n) {
+        return switch (n) {
+            case TypedFilter f -> f.predicate().body().size() == 1 && isOne(f.source());
+            case TypedMap m -> isOne(m.source()) && ofEachObject(m) && !stepped(m).isMany();
+            default -> isThere(n) || isRead(n) && isOne(readOf(n)) && !stepped(n).isMany();
+        };
+    }
+
+    /** How many values or objects the step {@code n} leads to from one. */
+    private Multiplicity stepped(TypedSpec n) {
+        return n instanceof TypedMap m ? m.mapper().body().get(0).info().multiplicity()
+                : n instanceof TypedMilestonedAccess versions && versions.sweep() ? Multiplicity.Bounded.ZERO_MANY
+                : isRead(n) ? declared(n) : Multiplicity.Bounded.ZERO_ONE;
+    }
+
+    /** {@code n}, read of what {@code kept} keeps, read of the object itself, and typed as it then is. */
+    private TypedSpec unfiltered(TypedSpec n, TypedFilter kept) {
+        if (n == kept) {
+            return kept.source();
         }
-        if (n instanceof TypedLambda l) {
-            out.addAll(l.parameters());
-        }
-        n.children().forEach(c -> variables(c, out));
+        TypedSpec from = n.children().get(0);
+        TypedSpec of = unfiltered(from, kept);
+        TypedSpec read = replaced(n, from, of);
+        return n instanceof TypedFilter || of.info().multiplicity().isMany() ? read
+                : read.withInfo(new ExprType(n.info().type(), Multiplicity.Bounded.ONE.equals(of.info().multiplicity())
+                        ? stepped(n) : Multiplicity.Bounded.ZERO_ONE));
+    }
+
+    /** Whether {@code n} is an object a row is, or is made of. */
+    private static boolean isThere(TypedSpec n) {
+        return n instanceof TypedVariable v && Multiplicity.Bounded.ONE.equals(v.info().multiplicity())
+                && Type.asClassType(v.info().type()) instanceof Type.ClassType;
     }
 
     /** {@code l}, its parameter under a name no row of {@code enclosing} is read by. */
@@ -240,7 +215,7 @@ final class Questions {
             return l;
         }
         Set<String> used = new LinkedHashSet<>(enclosing);
-        variables(l, used);
+        Places.variables(l, used);
         int n = 1;
         while (used.contains(own + n)) {
             n++;
@@ -266,9 +241,6 @@ final class Questions {
         if (n instanceof TypedNativeCall c && asks(c)) {
             TypedSpec list = listOf(c);
             TypedSpec value = theOneOf(list);
-            if (value == null && kept(list) instanceof Kept k && k.first() instanceof TypedSpec first) {
-                return of(replaced(c, list, k.list(first)), row, enclosing);
-            }
             TypedSpec any = value == null && inAnyOrder(c) ? unsorted(list) : list;
             TypedSpec plain = value != null ? askedOf(c, value) : any == list ? c : replaced(c, list, any);
             if (plain != c) {
@@ -312,6 +284,10 @@ final class Questions {
         Multiplicity held = value.info().multiplicity() instanceof Multiplicity.Bounded b
                 ? new Multiplicity.Bounded(0, b.upper()) : value.info().multiplicity();
         return new TypedIf(there, value, Optional.empty(), new ExprType(value.info().type(), held));
+    }
+
+    private static boolean isWhereThere(TypedSpec value) {
+        return value instanceof TypedIf there && there.elseBranch().isEmpty();
     }
 
     /** Whether {@code value}, one or none, is one. */
@@ -535,11 +511,9 @@ final class Questions {
         if (Type.asClassType(list.info().type()) instanceof Type.ClassType) {
             return null;
         }
-        if (!list.info().multiplicity().isMany() && (toOne(list) || Literals.isConstant(list, List.of()))) {
+        if (!list.info().multiplicity().isMany()
+                && (toOne(list) || isWhereThere(list) || Literals.isConstant(list, List.of()))) {
             return list;
-        }
-        if (Kept.in(list) instanceof Kept k && oneAtMost(k.own())) {
-            return k.value(ofTheOne(k.own()));
         }
         return switch (list) {
             case TypedFilter f when theOneOf(f.source()) instanceof TypedSpec value ->
@@ -573,15 +547,8 @@ final class Questions {
     }
 
     /** {@code l} of {@code value}, one there. */
-    private static TypedSpec applied(TypedLambda l, TypedSpec value) {
+    static TypedSpec applied(TypedLambda l, TypedSpec value) {
         return TypedSubst.apply(l.body().get(0), Map.of(l.parameters().get(0), one(value)));
-    }
-
-    /** Whether {@code path} leads from one object to one value at most, whatever a filter over that object made of it. */
-    private boolean oneAtMost(TypedSpec path) {
-        return path instanceof TypedVariable || isRead(path) && !declared(path).isMany() && oneAtMost(readOf(path))
-                || path instanceof TypedMap m && oneAtMost(m.source())
-                        && !m.mapper().body().get(0).info().multiplicity().isMany();
     }
 
     private static boolean toOne(TypedSpec path) {
@@ -921,9 +888,8 @@ final class Questions {
     /** How many values the property {@code read} reads has in one object. */
     private Multiplicity declared(TypedSpec read) {
         return Type.asClassType(readOf(read).info().type()) instanceof Type.ClassType of
-                ? ctx.findProperty(of.fqn(), SyntheticHeads.realHead(propertyOf(read)))
-                        .map(com.legend.compiler.element.Property::multiplicity).orElse(read.info().multiplicity())
-                : read.info().multiplicity();
+                ? ctx.findProperty(of.fqn(), propertyOf(read)).map(com.legend.compiler.element.Property::multiplicity)
+                        .orElse(read.info().multiplicity()) : read.info().multiplicity();
     }
 
     /** The objects {@code values} are read of, those whose value {@code kept} says; null where they are no values read

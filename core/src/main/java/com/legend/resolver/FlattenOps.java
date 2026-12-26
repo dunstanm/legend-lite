@@ -410,6 +410,28 @@ final class FlattenOps {
         return out;
     }
 
+    /** {@code condition}, whose left side is a class's own rows, over the rows {@code row} that hold them under
+     * {@code prefix}. What it reads off {@code row} itself, as the date of the hop it is of, keeps its name. */
+    static TypedLambda overRow(TypedLambda condition, String prefix, Type.RelationType row,
+            com.legend.compiler.element.TypedFunction coalesce) {
+        String left = condition.parameters().get(0);
+        TypedSpec own = condition.body().get(condition.body().size() - 1).rewriteNodes(n -> true, n ->
+                n instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v && v.name().equals(left)
+                        && v.info().type().equals(row) && pa.property().startsWith(prefix)
+                        ? new TypedPropertyAccess(v, pa.property().substring(prefix.length()), pa.info()) : n);
+        TypedSpec body = Pipelines.prefixColumns(own, left, prefix, v -> new TypedVariable(left, ExprType.one(row)));
+        return new TypedLambda(condition.parameters(), List.of(coalesceThreadedReads(body, left, row, coalesce)),
+                condition.info());
+    }
+
+    /** What {@code paths} read past each of {@code heads}. */
+    static Map<String, List<List<String>>> tailsOf(Set<String> heads, Set<List<String>> paths) {
+        Map<String, List<List<String>>> tails = new java.util.LinkedHashMap<>();
+        paths.stream().filter(p -> p.size() > 1 && heads.contains(p.get(0))).forEach(p ->
+                tails.computeIfAbsent(p.get(0), h -> new java.util.ArrayList<>()).add(p.subList(1, p.size())));
+        return tails;
+    }
+
     /** The downstream paths that continue THROUGH the nested head whose
      * navigate alias is {@code alias} (head → alias per
      * {@code headNavAlias}), as tails relative to that head's target
