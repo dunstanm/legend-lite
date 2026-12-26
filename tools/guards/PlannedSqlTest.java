@@ -357,6 +357,9 @@ class PlannedSqlTest {
             // request.md, amended 2026-12-18), the server's API and no SQL
             Map.entry("engine-client/src/deephaven.ts", List.of("fetch(input")),
             Map.entry("datacube/src/services/python-host.ts", List.of("fetch(`${link.baseUrl}${path}`", "fetch(`${link.baseUrl}/${at}&version=${version}${as}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/plan-and-run.json`", "fetch(`${link.baseUrl}/version.json?${query}`", "fetch(input")),
+            // 2026-12-26 (step 2 of docs/designs/2026-12-26-query-from-anywhere.md): the company's own service, asked for the
+            // token of the person at the page; no statement goes to it
+            Map.entry("datacube/src/snowflake-sign-in.ts", List.of("fetch(at")),
             Map.entry("datacube/src/ui/timeseries-view.ts", List.of("fetch(", "fetch(", "fetch(", "fetch(")),
             Map.entry("depot-client/src/client.ts", List.of("fetch(`${this.#api}${path}`")),
             // 2026-11-15 (C5-T, the TypeScript split of plan and run: the server's planning client split out of engine.ts,

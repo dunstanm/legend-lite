@@ -15,7 +15,7 @@ import { lazily } from './lazily.ts';
 import { LaterEngine, liveRows, type LiveSource } from './live-in-tab.ts';
 import type { ModelOptions } from './planner.ts';
 import { runtimesOf } from './runtime-connections.ts';
-import { roadTo } from './roads.ts';
+import { roadTo, type Road } from './roads.ts';
 import type { RoadGrids } from './road-grids.ts';
 import type { PageWarehouses, WarehouseGrids } from './warehouse-grids.ts';
 
@@ -47,7 +47,7 @@ export class RuntimeEngines {
   readonly #o: RuntimeEnginesOptions;
   #code: Promise<DeephavenGrids> | undefined;
   #grids: DeephavenGrids | undefined;
-  /** The code of each road, by the road, fetched when a model that takes it is first read. */
+  /** What each database outside the page is reached by, its code fetched when a model on it is first read. */
   readonly #roads = new Map<string, Promise<RoadGrids | WarehouseGrids>>();
   /** One engine a history, by its deployment and its model's text, so grids on it are known to share it. */
   readonly #histories = new Map<string, Map<string, QueryEngine>>();
@@ -75,8 +75,9 @@ export class RuntimeEngines {
     for (const on of runtimes.values()) {
       if (on instanceof Error || on.engine.kind !== 'reached' || roads.has(on.engine.database)) continue;
       const { by, why } = roadTo(on.engine.database, this.#o.roads);
-      roads.set(on.engine.database, why !== undefined ? new Error(why) : await this.#road(by).catch((e: unknown) =>
-        new Error(`the code that reads through lite's ${by} was not fetched: ${e instanceof Error ? e.message : String(e)}`)));
+      const { database } = on.engine;
+      roads.set(database, why !== undefined ? new Error(why) : await this.#road(database, by).catch((e: unknown) =>
+        new Error(`the code that reads ${database} was not fetched: ${e instanceof Error ? e.message : String(e)}`)));
     }
     const by = (database: string): RoadGrids | WarehouseGrids => {
       const road = roads.get(database)!;
@@ -126,13 +127,14 @@ export class RuntimeEngines {
     return engine;
   }
 
-  #road(by: 'server' | 'warehouse'): Promise<RoadGrids | WarehouseGrids> {
-    let code = this.#roads.get(by);
+  #road(database: string, by: NonNullable<Road['by']>): Promise<RoadGrids | WarehouseGrids> {
+    const { module, roads, warehouse } = this.#o;
+    let code = this.#roads.get(database);
     if (code === undefined) {
-      code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server'
-        ? m.serverGrids(this.#o.module, this.#o.roads.legendLite) : new m.WarehouseGrids(this.#o.module, this.#o.warehouse, this.#o.roads.warehouse)));
-      this.#roads.set(by, code);
-      code.catch(() => { this.#roads.delete(by); });
+      code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server' ? m.serverGrids(module, roads.legendLite)
+        : by === 'direct' ? m.snowflakeGrids(module, roads.signIn[database]) : new m.WarehouseGrids(module, warehouse, roads.warehouse)));
+      this.#roads.set(database, code);
+      code.catch(() => { this.#roads.delete(database); });
     }
     return code;
   }

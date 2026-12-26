@@ -261,7 +261,7 @@ describe('the deployment a query over a table runs on', () => {
       { _type: 'lakehouseDeployment', package: 'p', name, history: { connection: `p::${connection}` } }];
     const read = (elements: unknown[], names: string[]) => ({
       parse: () => Promise.reject(new Error('unasked')), tsItem: () => Promise.reject(new Error('unasked')), elements: async () => elements,
-      roads: { legendLite: '', warehouse: '', by: {} },
+      roads: { legendLite: '', warehouse: '', by: {}, signIn: {} },
       project: { mapped: async () => [], tables: async () => [{ of: 't::Feed', name: 'ORDERS', accessPoint: false, view: false, on: names, why: null }] },
     });
     const asks = () => assert.fail('a window was opened') as never;
