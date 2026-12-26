@@ -87,6 +87,15 @@ describe("a deployment's commands on lite's warehouse", () => {
     const { rows: read } = await runsOnWarehouse(await as('alice', catalog), planner).queryRun(MODEL,
       await planner.queryParse('|#I{feed::Trades.TRADE}#->select(~[ID])->sort(~ID->ascending())'), DEPLOYMENT);
     assert.deepEqual(read.flat(), ['a', 'b', 'n1', 'n2', 'n3', 'n4']);
+    // what a query raises is said in lite's words, with its kind
+    for (const [raises, said, kind] of [["if($r.QTY > 0, |fail('no trades'), |true)", 'no trades', undefined],
+      ['$r.ID->parseInteger()', "Could not convert string '<computed>' to INT64", 'TEXT_NOT_INTEGER'], ['1 / ($r.QTY - $r.QTY)', 'Division by zero', 'DIVIDE_BY_ZERO']] as const) {
+      await assert.rejects(async () => runsOnWarehouse(await as('alice', catalog), planner).queryRun(MODEL,
+        await planner.queryParse(`|#I{feed::Trades.TRADE}#->extend(~X: r|${raises})->select(~[X])`), DEPLOYMENT), (e: Error & { kind?: string }) => {
+        assert.deepEqual([e.message, e.kind], [said, kind]);
+        return true;
+      });
+    }
     assert.deepEqual(kept(), []);
   });
 

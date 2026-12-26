@@ -25,6 +25,8 @@ async function commanded(server: LiteServer, planner: DeploymentSource, model: s
   const { next } = await planner.deploymentPlan(model, deployment, asked);
   const follows = new Map('commands' in next ? next.commands.map((c) => [c.name, c.command]) : []);
   for (const { digest, bytes } of files) await server.deploymentFile(digest, bytes, signal);
+  // stopped before it is sent, nothing ran; from here on a stop leaves its end unknown
+  signal?.throwIfAborted();
   const ran = await server.deploymentRun(model, deployment, asked, signal).catch((e: unknown): never => {
     // a refusal is of a command that did not land. A server that failed says nothing of it: its database may have been lost
     // as the command landed, or something between the page and the server gave up while it ran. One that is busy ran nothing

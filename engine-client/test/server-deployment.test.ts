@@ -82,6 +82,16 @@ describe("a deployment's commands through lite's server", () => {
     assert.match((await refusal(run(inTurn(new TypeError('fetch failed')).server))).message, /^lite's server .* did not answer: fetch failed$/);
   });
 
+  it('sends nothing once it is stopped, and does not know how one ended that is stopped while it runs', async () => {
+    const none = inTurn();
+    const stopped = await refusal(runsOnServer(none.server, planner).deploymentRun(MODEL, 'feed::D', { refresh: { ingest: 'feed::Held' } }, AbortSignal.abort(new Error('stopped'))));
+    assert.deepEqual([stopped.message, stopped.kind, none.asked], ['stopped', undefined, []]);
+    const stop = new AbortController();
+    const running = new LiteServer('http://lite.test/api', async () => { stop.abort(new Error('stopped')); throw stop.signal.reason; });
+    const lost = await refusal(runsOnServer(running, planner).deploymentRun(MODEL, 'feed::D', { refresh: { ingest: 'feed::Held' } }, stop.signal));
+    assert.equal(lost.kind, 'OUTCOME_UNKNOWN');
+  });
+
   it('says why a run went on to nothing, and sends nothing that the planner refuses', async () => {
     const { next } = await run(inTurn([200, { rows: [ROW], next: [{ failed: 'they read each other' }] }]).server, { refresh: { ingest: 'feed::Held' } });
     assert.deepEqual(next, [{ failed: 'they read each other' }]);
