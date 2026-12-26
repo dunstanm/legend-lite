@@ -60,6 +60,11 @@ public final class ViewReads {
             rows.add(new Type.Column(IngestWords.LAKE_IN_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
             rows.add(new Type.Column(IngestWords.LAKE_OUT_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
         }
+        if (view.ingest().keepsBusinessDates(view.dataset())) {
+            for (String at : IngestWords.HOLDS) {
+                rows.add(new Type.Column(at, Type.Primitive.DATE_TIME, Multiplicity.Bounded.ONE));
+            }
+        }
         return new TypedTableReference(store, view.table(), new ExprType(new Type.GenericType(
                 PlatformTypes.RELATION_STORE_ACCESSOR, List.of(new Type.RelationType(rows, List.of()))), one), accessor,
                 null, Set.of(), false, stored, false, false, tableKey(view), store);
@@ -74,6 +79,10 @@ public final class ViewReads {
             return key;
         }
         List<String> versions = new ArrayList<>(key);
+        if (view.ingest().keepsBusinessDates(view.dataset())) {
+            versions.removeIf(view.ingest().businessDatesOfAView(view.dataset())::names);
+            versions.add(IngestWords.LAKE_FROM);
+        }
         versions.add(IngestWords.LAKE_IN_ID);
         return versions;
     }
@@ -132,10 +141,25 @@ public final class ViewReads {
         reads(model, where, body);
         List<String> given = function.columns().stream().map(Type.Column::name).toList();
         if (milestoned(view)) {
-            for (String added : IngestWords.MILESTONES) {
+            boolean dated = view.ingest().keepsBusinessDates(view.dataset());
+            for (String added : dated ? java.util.stream.Stream.concat(IngestWords.MILESTONES.stream(),
+                    IngestWords.HOLDS.stream()).toList() : IngestWords.MILESTONES) {
                 if (given.contains(added)) {
                     throw new TypeInferenceException(where + "'s function gives the column '" + added
                             + "', which its batch milestoning adds");
+                }
+            }
+        }
+        if (view.ingest().keepsBusinessDates(view.dataset())) {
+            IngestDefinition.BusinessDates holds = view.ingest().businessDatesOfAView(view.dataset());
+            for (String day : java.util.stream.Stream.of(holds.from(), holds.thru()).filter(java.util.Objects::nonNull)
+                    .toList()) {
+                Type.Column its = function.columns().stream().filter(c -> c.name().equals(day)).findFirst().orElseThrow(() ->
+                        new TypeInferenceException(where + "'s rows' dates come from '" + day + "', which is not one of its"
+                                + " function's columns, " + given));
+                if (its.type() != Type.Primitive.STRICT_DATE && its.type() != Type.Primitive.DATE_TIME) {
+                    throw new TypeInferenceException(where + "'s rows' dates come from '" + day + "', which is a "
+                            + its.type().typeName() + ": a row's dates are days or times (StrictDate, DateTime)");
                 }
             }
         }
@@ -174,7 +198,7 @@ public final class ViewReads {
     }
 
     private static boolean milestoned(IngestDefinition.View view) {
-        return "batch_milestoned".equals(view.ingest().writeModeOf(view.dataset()));
+        return view.ingest().milestoned(view.dataset());
     }
 
     /** What {@code body}, a view's function, reads itself: a class, a table no ingest makes, or a store's own view,

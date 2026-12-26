@@ -221,6 +221,23 @@ class MaterializedViewTest {
                 "the view m::Views.V is sorted by 'DOC' (storageLayoutClusterColumns), which is a document (Variant)");
     }
 
+    /** A view that keeps business dates takes them from its function's columns, which are days or times. */
+    @Test
+    void whatAViewsBusinessDatesCannotBeIsRefusedByName() {
+        String dated = "V( |#I{m::Feed.QUOTE}#->select(~[SYMBOL, AT]) ) pk=[ SYMBOL ] businessTemporalField=AT"
+                + " writeMode=BatchMilestonedBusinessTemporal;";
+        assertEquals(List.of(), Compiler.compileErrors(FEED + "Ingest m::Views\n[\n  " + dated + "\n]\n" + STORE));
+        refused(dated.replace("Field=AT", "Field=DAY"), "the view m::Views.V's rows' dates come from 'DAY', which is not one of"
+                + " its function's columns, [SYMBOL, AT]");
+        refused(dated.replace("Field=AT", "Field=SYMBOL").replace("[ SYMBOL ]", "[ AT ]"),
+                "the view m::Views.V's rows' dates come from 'SYMBOL', which is a String");
+        refused(dated.replace("[ SYMBOL ]", "[ AT ]"), "'V'", "names no key");
+        refused(dated.replace(" writeMode", " ingestPartitionColumns=[ AT ] writeMode"),
+                "is partitioned by 'AT', the day a row starts");
+        refused(dated.replace("->select(~[SYMBOL, AT])", "->extend(~LAKE_FROM: r|$r.AT)"),
+                "the view m::Views.V's function gives the column 'LAKE_FROM'", "its batch milestoning adds");
+    }
+
     /** A plain read of an ingest's table through a store that includes the ingest is a view, whichever of the two
      *  ingests the model writes first; where the store finds a table of its own by the name first, it is none. */
     @Test
