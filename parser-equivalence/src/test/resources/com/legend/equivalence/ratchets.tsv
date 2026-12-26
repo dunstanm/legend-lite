@@ -548,6 +548,8 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	16
+
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.java	7
@@ -580,6 +582,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTe
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingLineCallsTest.java	19
+
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	389
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingRecordTest.java	19
@@ -604,7 +608,7 @@ own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
 
 own_corpus.matched:src/test/java/com/legend/parser/LakehouseIngestTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	11
+own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
 

@@ -42,11 +42,14 @@ class ParkedWorkLedgerTest {
      * or a moved site all fail. */
     private static final Map<String, Anchor> REGISTER = new TreeMap<>(Map.ofEntries(
             // PARK-1: cross-store associations require ONE shared predicate;
-            // the engine's model is per-end. The wall is the anchor, and its
-            // two sites also pin the duplicated implementation.
+            // the engine's model is per-end. The wall is the anchor.
+            // 2026-12-25, PR 601 (the mapping compile's step 2): the wall's two sites are one. The column-space
+            // and the property-space path each compared its lines' re-written copies; both state their lines as
+            // written with views now and call one comparison (XStorePureEnds.agreed). The row is re-pointed,
+            // not closed: one shared predicate is still required.
             Map.entry("PARK-1 xstore per-end predicates",
                     new Anchor("has direction-specific conditions",
-                            List.of("MappingNormalizer.java", "XStorePureEnds.java"))),
+                            List.of("XStorePureEnds.java"))),
             // PARK-2: no common-subexpression pass in the normal lowering
             // path, so a union read twice is built twice. The CTE builder is
             // reachable ONLY from the opt-in parity post-processor.

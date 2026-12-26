@@ -119,7 +119,7 @@ final class SemiStructuredTests {
             env.put(f.parameters().get(i).name(), args.get(i));
         }
         List<List<List<String>>> out = new ArrayList<>();
-        for (ValueSpecification s : f.body()) {
+        for (ValueSpecification s : f.statements()) {
             AppliedFunction statement = (AppliedFunction) s;
             List<List<String>> passed = statement.parameters().stream().map(p -> strings(p, env)).toList();
             String name = simple(statement.function());
