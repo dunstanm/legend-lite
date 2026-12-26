@@ -143,6 +143,16 @@ class HistoryPlannerTest {
         refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
         assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
+        String view = appended("TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1] );") + "\nIngest t::Views"
+                + " [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            assertEquals(List.of(), DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D"), on);
+        }
+        for (String on : List.of("t::Bricks", "t::Billed")) {
+            List<String> said = DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D");
+            assertTrue(said.stream().anyMatch(p -> p.contains("V") && p.contains("keeps business dates, which lite does not land")),
+                    said.toString());
+        }
         String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";
         refused(dated.replace("QTY: BigInt", "V: BigInt[1]").replace("pk=[ ID ]", "pk=[ ID ] " + version), "t::File",
                 "lite does not compare a version with those kept of a day yet");
