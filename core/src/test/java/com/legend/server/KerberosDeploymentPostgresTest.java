@@ -358,8 +358,8 @@ class KerberosDeploymentPostgresTest {
         HttpResponse<String> ignored = run(model, "feed::Deployed", Map.of("refresh", Map.of("ingest", "feed::Net", "barrier",
                 "ignore")), as(bob));
         assertEquals(200, ignored.statusCode(), ignored.body());
-        assertEquals(List.of(List.of("bought", "2", "true"), List.of("net", "2", "true")), realm.asked(database, "SELECT table_name,"
-                + " table_batch_id, batch_source_info ->> 'barrier_ignored' FROM net.batch_metadata WHERE table_batch_id = 2"
+        assertEquals(List.of(List.of("net.bought", "2", "true"), List.of("net.net", "2", "true")), realm.asked(database, "SELECT"
+                + " table_name, table_batch_id, batch_source_info ->> 'barrier_ignored' FROM net.batch_metadata WHERE table_batch_id = 2"
                 + " ORDER BY 1"));
     }
 
