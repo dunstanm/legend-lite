@@ -32,6 +32,10 @@ export function deploymentAsks(deployment: string, elements: readonly unknown[],
         landed();
         return { lines: commandSaid(answer) };
       } catch (e) {
+        if ((e as { readonly kind?: string }).kind === 'OUTCOME_UNKNOWN') {
+          landed();
+          return { lines: [{ text: (e as Error).message, bad: true }] };
+        }
         const anyway = allTheSame(command, e);
         return { refused: true, lines: [{ text: `Nothing landed: ${words(e, anyway)}`, bad: true, ...(anyway ? { anyway } : {}) }] };
       }

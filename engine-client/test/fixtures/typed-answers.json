@@ -70,6 +70,40 @@
    }
   },
   {
+   "name": "averages of all their digits",
+   "query": "|#TDS\n  id:Integer, whole:Integer, large:Integer\n  1, 1, 1152921504606846976\n  2, 2, 1\n  3, 4, -1152921504606846976\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->groupBy(~[], ~[whole: r|$r.whole : y|$y->average(), large: r|$r.large : y|$y->average(), cents: r|$r.cents : y|$y->average()])",
+   "shape": "RELATION",
+   "columns": [["whole", "Float"], ["large", "Float"], ["cents", "Float"]],
+   "rows": [
+    ["2.3333333333333335", "0.3333333333333333", "2.6666666666666665"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "whole", "type": "real", "scale": null}, {"name": "large", "type": "real", "scale": null}, {"name": "cents", "type": "real", "scale": null}],
+    "data": [
+     ["2.3333333333333335", "0.33333333333333331", "2.6666666666666665"]
+    ]
+   }
+  },
+  {
+   "name": "averages of the rows so far",
+   "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["ofWhole", "Float"], ["ofCents", "Float"]],
+   "rows": [
+    ["1", "1.0", "1.25"],
+    ["2", "1.5", "1.875"],
+    ["3", "2.3333333333333335", "2.6666666666666665"]
+   ],
+   "snowflake": {
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "ofWhole", "type": "real", "scale": null}, {"name": "ofCents", "type": "real", "scale": null}],
+    "data": [
+     ["1", "1", "1.25"],
+     ["2", "1.5", "1.875"],
+     ["3", "2.3333333333333335", "2.6666666666666665"]
+    ]
+   }
+  },
+  {
    "name": "a value alone",
    "query": "|9007199254740992 + 1",
    "shape": "VALUE",

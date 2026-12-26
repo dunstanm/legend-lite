@@ -2802,10 +2802,10 @@ channel_a	Snowflake	TypedDrop	11	1785	24465	0	0	0
 channel_a	Snowflake	TypedEval	4	167	7039	0	0	0
 channel_a	Snowflake	TypedExtend	24	9101	141032	16	210	0
 channel_a	Snowflake	TypedExtendAgg	2	689	14643	0	0	0
-channel_a	Snowflake	TypedExtendWindow	201	131313	1847548	0	17560	4
+channel_a	Snowflake	TypedExtendWindow	201	131259	1847494	0	17488	4
 channel_a	Snowflake	TypedFilter	31	12121	191308	19	437	0
 channel_a	Snowflake	TypedFold	13	2729	40622	0	0	0
-channel_a	Snowflake	TypedGroupBy	47	20622	364029	4	873	0
+channel_a	Snowflake	TypedGroupBy	47	20559	363966	4	833	0
 channel_a	Snowflake	TypedIf	7	567	15047	0	0	5
 channel_a	Snowflake	TypedJoin	4	1600	26246	0	0	0
 channel_a	Snowflake	TypedLimit	12	2828	38490	2	26	0
