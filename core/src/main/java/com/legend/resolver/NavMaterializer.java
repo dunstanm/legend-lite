@@ -493,7 +493,7 @@ final class NavMaterializer {
             NavMat mat = navTargetMaterialized(temporal, target, targetCls,
                     tails, subChain, hopCtx);
             TypedSpec tPipe = temporal.temporalTargetPipe(t, target, subChain, mat.pipeline());
-            tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
+            tPipe = synthetics.applyToPipe(head, tPipe, target, temporal.nestedFrame(targetCls, subChain), (p, pred) ->
                     CorrelatedSubselects.predFilteredPipe(p, target,
                             mat.slotPrefixes(), mat.subNavs(), pred));
             var leftRow = com.legend.compiler.element.type.Type
@@ -663,7 +663,8 @@ final class NavMaterializer {
                 if (pred == null || sm == null || cls == null) {
                     return cond;
                 }
-                return assocs.andCorrelatedIntoCondition(cond, pred, t,
+                return assocs.andCorrelatedIntoCondition(temporal,
+                        chainPrefix == null ? midProp : chainPrefix + "." + midProp, cond, pred, t,
                         sources.navTarget(t, cls, ClassSources.stepOf(t, alias), midProp),
                         sm.slotPrefixes());
             }
@@ -697,7 +698,8 @@ final class NavMaterializer {
             String synthProp = midByAlias.get(alias);
             if (synthProp != null) {
                 final NavMat sm2 = subMat;
-                sub = synthetics.applyToPipe(synthProp, sub,
+                sub = synthetics.applyToPipe(synthProp, sub, subTarget,
+                        temporal.nestedFrame(cls, chainPrefix == null ? synthProp : chainPrefix + "." + synthProp),
                         (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
                                 pp, subTarget,
                                 sm2.slotPrefixes(), sm2.subNavs(),
@@ -886,7 +888,7 @@ final class NavMaterializer {
             // demanded), composed under this end's prefix — relative to
             // THIS target's row like every SubNav at this level
             subTree.put(prop, new Substitution.SubNav(aj.prefix(),
-                    aj.target().rowVar(), aj.target().bindings(),
+                    aj.target().rowVar(), aj.values(),
                     composeSubNavPrefixes(aj.prefix(), aj.targetSubNavs())));
         }
         return pipe;
@@ -918,7 +920,7 @@ final class NavMaterializer {
                     subChain, hopCtx, synthetics.allPreds(prop));
             final NavMat xm2 = xMat;
             TypedSpec xPipe = atItsDate(temporal, t, xCs, xg.classFqn(), subChain, hopCtx,
-                    synthetics.applyToPipe(prop, xMat.pipeline(),
+                    synthetics.applyToPipe(prop, xMat.pipeline(), xCs, temporal.nestedFrame(xg.classFqn(), subChain),
                             (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
                                     pp, xCs, xm2.slotPrefixes(), xm2.subNavs(),
                                     pred)));

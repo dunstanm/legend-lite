@@ -507,6 +507,12 @@ public final class ClassSources {
     private final java.util.IdentityHashMap<List<com.legend.compiler.spec.typed.TypedNavigate.Route>,
             Map<Asked, ClassSource>> routedSources = new java.util.IdentityHashMap<>();
 
+    /** {@code rows}' class as its own mapping has it, not as another class's row carries it. */
+    ClassSource asMapped(ClassSource rows) {
+        return rows.composedPrefix().isEmpty() ? rows
+                : get(rows.mappingFqn(), rows.classFqn(), rows.setId(), rows.context());
+    }
+
     /**
      * THE TARGET OF A NAVIGATION — the one lookup: what {@code property} of {@code source}, whose binding reads
      * {@code step}, is read through. That is the rows the step goes to ({@link #stepTarget}) and, over them, the set a

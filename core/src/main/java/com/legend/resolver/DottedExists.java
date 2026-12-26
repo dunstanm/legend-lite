@@ -186,7 +186,7 @@ final class DottedExists {
                 final var tpx = tPrefixes;
                 final ClassSource tt = t;
                 StoreResolver.requireNoCorrelatedPred(synthetics, leafName, "exists-navigation");
-                tPipe = synthetics.applyToPipe(leafName, tp, (p, pred) ->
+                tPipe = synthetics.applyToPipe(leafName, tp, tt, temporal.nestedFrame(tt.classFqn(), dotted), (p, pred) ->
                         CorrelatedSubselects.predFilteredPipe(p, tt, tpx, pred));
             } else if (ctx.findAssociationOf(parent.classFqn(), leaf)
                     .isPresent()) {

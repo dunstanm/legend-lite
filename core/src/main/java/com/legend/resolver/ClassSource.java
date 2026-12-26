@@ -3,7 +3,6 @@ package com.legend.resolver;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedSpec;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 /**
  * The resolver's view of one (mapping, class) pair &mdash; the synthesized
@@ -68,7 +67,7 @@ public record ClassSource(
 
 
     public ClassSource {
-        bindings = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
+        bindings = Collections.unmodifiableMap(new RowReads(bindings, rowVar, rowType, composedPrefix));
     }
 
     /** The chain was ->cast(@gate) over a PARTIAL-membership row: reads
@@ -87,6 +86,12 @@ public record ClassSource(
             @com.legend.base.Nullable ClassSource over, boolean merged, StoreResolver.Context context) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
                 rowType, over, "", null, merged, context);
+    }
+
+    /** This source's objects, read off {@code rows}. */
+    ClassSource withRows(TypedSpec rows) {
+        return new ClassSource(mappingFqn, classFqn, setId, rows, rowVar, bindings,
+                Type.requireRelationSchema(rows.info().type()), over, composedPrefix, castGate, merged, context);
     }
 
     /** This source, some of whose rows are a merge operation's. */

@@ -407,6 +407,12 @@ public sealed interface HostOperation {
         public enum Step { BEGIN, COMMIT, ROLLBACK }
     }
 
+    /** A database of its own inside the host's, by {@code name}: made empty, a connection pointed at it, or dropped with
+     *  everything in it ({@link HostOperations#openDatabase}). */
+    record OwnDatabase(Step step, String name) implements HostOperation {
+        public enum Step { OPEN, USE, CLOSE }
+    }
+
     /** How many relations of {@code name}, whatever its case, the database's own schemas and its temporary ones hold:
      *  one row, one column {@code n}. */
     record NameTaken(String name) implements HostOperation {

@@ -100,8 +100,11 @@ public final class ScanColumns {
                         use(p.expr(), env, ctx, out);
                     }
                 }
-                if (s.where() != null) {
-                    use(s.where(), env, VALUE, out);
+                for (SqlExpr c : s.where() == null ? List.<SqlExpr>of()
+                        : com.legend.sql.Conditions.conjunctsAsWritten(s.where())) {
+                    // what a subquery compares with the row it is asked of joins the two
+                    use(c, env, java.util.Collections.disjoint(com.legend.sql.OuterReads.of(c), outer.keySet())
+                            ? VALUE : JOIN, out);
                 }
                 for (SqlExpr g : s.groupBy()) {
                     // an INNER select's PASS-THROUGH grouped key (grouped

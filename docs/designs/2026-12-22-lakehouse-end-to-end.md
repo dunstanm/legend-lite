@@ -14,7 +14,7 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
 | Construct | Today |
 |---|---|
 | Reading `#I{ingest.dataset}#` and `#P{product.accessPoint}#` | not read; `#P{}` is a parked draft (#397) |
-| Append only | lands in the browser tab and on Deephaven |
+| Append only | lands in live tables, a browser's and Deephaven's |
 | Snapshot | the new rows replace the old ones, and no history is kept |
 | Incremental by key | the new row replaces the old one, and no history is kept |
 | Partitions (`ingestPartitionColumns`) | accepted, then ignored: a snapshot holding only Tuesday removed Monday's rows |
@@ -36,8 +36,8 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
 - **Signing lite's server in to a database** is a design of its own, "next" (the user, 2026-12-15): it cannot be parted
   from who is calling the server.
 - **Materialized views:** the user's answers of 2026-12-20, which stand for step 4: the author picks a view or an access
-  point; Deephaven's loader makes each view at every start; the tab recomputes a view after each batch that changes
-  what it reads.
+  point; Deephaven's loader makes each view at every start; a browser's live tables recompute a view after each
+  batch that changes what it reads.
 - **The reference is legend-engine's open-source loader,** its persistence component (Apache-2.0, read at the pin). The
   Lakehouse is closed, but its batch record, as legend-studio reads it (`#I{…|metadata}#`), has exactly the nine
   columns of this loader's, so the Lakehouse very likely runs it.
@@ -74,7 +74,13 @@ part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
   each parameter with a value"; how it spells a value is not shown, so lite takes Pure's own spelling.
 - **`#I{ingest.dataset}#`** gives every version the database keeps, with the milestoning columns, as upstream's does:
   legend-studio's own checklist for a real Lakehouse adds a filter for the current rows
-  (`docs/wip/legend-cube/PLAN.md` §11.2 at `d0dd7ee`). In the tab and on Deephaven, that is the current rows.
+  (`docs/wip/legend-cube/PLAN.md` §11.2 at `d0dd7ee`). In live tables, a
+  browser's and Deephaven's, that is the current rows.
+  (Corrected 2026-12-26: this page called a browser's live tables "the tab". The browser's own DuckDB is another
+  thing: a deployment's `history:` target, it keeps every version as a server's DuckDB does, until the tab is closed.
+  The user: "I think we keep mixing up the browser with DeepHaven and the fake DeepHaven we built in duckdb, but the
+  browser should be identical to the server with regular duckdb wasm, everything server does should be able to be done
+  in browser duckdb - like hold history and milestone and incremental matview etc - we already discussed this".)
 - **`->latest()`** keeps the current rows (`LAKE_OUT_ID = 999999999`). It is upstream's function, called by its name;
   its declaration is not public, so lite writes its own. A relation without that column is refused by name.
 - **The qualifiers** are read and written back. `|metadata` reads the record of the dataset's batches, on a history
@@ -144,7 +150,7 @@ Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 | Tuesday | A | 3 | 1 | 1 | closed by batch 2 |
 | Tuesday | A | 30 | 2 | 999999999 | added by batch 2 |
 
-The browser tab's live target gets partitions too, keeping only the current rows.
+A browser's live tables get partitions too, keeping only the current rows.
 
 **A batch lands whole or not at all.** In one transaction it loads the files into temporary tables, each value
 converted to its column's type; checks that every key is there once; makes the tables that are missing; takes the
@@ -467,14 +473,14 @@ and where lite goes beyond legend-engine's open loader, is the register's `inges
 
 - **Step 1:** an access point's rows are its function's; `#I{}` answers what `#>{ingest.DATASET}#` answers; `latest()`
   over a table holding closed rows; each refusal by name; one dataset and one access point opened as a grid and as a
-  saved query, in the tab and on a real Deephaven server.
+  saved query, in a browser's live tables and on a real Deephaven server.
 - **Step 2, on DuckDB and Postgres with every pull request, and on each cloud database, once its loads are there, every
   night:**
   - legend-engine's own cases, its input files landed by lite and compared with its expected rows (every column but the
     digest, which its files name): append only, snapshots with and without partitions, incremental with and without
     deletes;
-  - the two snapshot options give the same current rows, their digests aside, and so do a history target and the tab's
-    live target given the same deliveries;
+  - the two snapshot options give the same current rows, their digests aside, and so do a history target and a
+    browser's live tables given the same deliveries;
   - after every batch the current rows are saved, and at the end a read at each batch gives them back;
   - a class read over every version, with a total over its children, gives each version its own total;
   - a batch that breaks at each stage leaves nothing; the same load twice lands once; two loads at once never mix;

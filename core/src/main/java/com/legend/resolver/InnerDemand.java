@@ -453,7 +453,7 @@ final class InnerDemand {
         if (p != null && !p.isEmpty()) {
             out.add(p.get(0));
         }
-        for (TypedSpec ch : n.children()) {
+        for (TypedSpec ch : Questions.readBy(n)) {
             collectParamPathHeads(ch, param, out);
         }
     }

@@ -912,7 +912,6 @@ const HOST_BRANCHES: Readonly<Record<string, { readonly count?: number; readonly
   // the trading desk (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, 2026-10-25): a project's own rows loaded into the tab's
   // database only where the tab runs them -- a host's runner reads its own
   'src/app/sources.ts:openedRecord:local': { other: `${BOTH} a project's own rows in the tab's database where the tab runs them; Python's in its own`, ability: 'queries' },
-  'src/app/sources.ts:openedRecord:rows.runner': { other: `${BOTH} a saved query a host's runner runs (Python's, a live server's) loads no copy of its project's rows into the tab`, ability: 'queries' },
   'src/app/sources.ts:openedClass:modelHome': { other: `${BOTH} a class read through the tab's model home; on a host's page, made by the host (K16)`, ability: 'class' },
   'src/app/sources.ts:openedGivenClass:local': { other: `${BOTH} a named class opened here, or made by the host (K16, K17)`, ability: 'class' },
   'src/app/sources.ts:openedGivenClass:writing': { other: `${BOTH} the tab reads a class through its place's runtime; the host through its own`, ability: 'class' },
