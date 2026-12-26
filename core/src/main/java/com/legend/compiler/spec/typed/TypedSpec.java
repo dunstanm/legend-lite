@@ -20,6 +20,7 @@ public sealed interface TypedSpec permits
         TypedFrameRef,
         TypedHeldTable,
         TypedPlannedValue,
+        TypedSubQuery,
         TypedTableSwap,
         TypedDeactivate,
         TypedCsvCensus,

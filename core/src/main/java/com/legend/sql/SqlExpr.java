@@ -596,6 +596,11 @@ public sealed interface SqlExpr
                     new TypeFact.Typed(t, nullable), origin);
         }
 
+        /** This column under the type {@code read}, as rows that hold it read it: a join may leave it without a value. */
+        public Column readAs(TypeFact read) {
+            return new Column(table, name, read, origin);
+        }
+
         /** Stamped when {@code outs} claims the name, plain (UNKNOWN)
          * otherwise — the lookup door for callers holding a source's
          * declared output list. */

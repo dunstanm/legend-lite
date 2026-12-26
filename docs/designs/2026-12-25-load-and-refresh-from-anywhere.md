@@ -9,9 +9,9 @@ Their 1: a page's own DuckDB may keep a history, said plainly to end with the ta
 Their 3: through lite's server, the database's own grants decide who may load. Their 4 is lite's warehouse. Phase 6
 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`).
 
-**Open, for the user's word before step 8 is built, and not signed:** whether lite's server may keep the files people
-choose on their computers in one shared folder. Whoever may load through it can read what others have waiting there. No
-other step rests on it.
+**Signed off:** the user, 2026-12-25, asked whether lite's server may keep the files people choose on their computers
+in one shared folder, where whoever may load through it can read what others have waiting: "Yes to shared lite for
+now - but should not close door to many private folders I think right?"
 
 What they said before that, the same day:
 
@@ -46,10 +46,10 @@ Read from the code on `main`, 2026-12-25:
 - **Only Java's runner runs one.** Python's and the page's each refuse a load inside a sequence of steps.
 - **The lock, the batch's number, its record and the check that a delivery lands once are all SQL in the plan.** What
   the Java runner does beside the plan's statements is: sign in, to a session of the command's own, and close it; find
-  each file by its digest, and refuse one whose size or SHA-256 differs; check a CSV file's lines (`exec.CsvAsWritten`:
-  where the format has an escape character or skips lines at the top, and every CSV file on Postgres); hand the bytes to
-  the driver; put one transaction round the steps where the plan has none of its own (DuckDB, Postgres); answer only
-  after the commit; and on DuckDB send the plan again where another writer clashed.
+  each file by its digest, and refuse one whose size or SHA-256 differs; check a CSV file's lines
+  (`executionplan.CsvAsWritten`: where the format has an escape character or skips lines at the top, and every CSV file
+  on Postgres); hand the bytes to the driver; put one transaction round the steps where the plan has none of its own
+  (DuckDB, Postgres); answer only after the commit; and on DuckDB send the plan again where another writer clashed.
 
 ## The rulings it rests on
 
@@ -128,32 +128,75 @@ has it, `load --address FILL=@LANDING/2026-12-22/fills.csv` first. Any other dat
 
 The page works out the file's size and SHA-256, asks for a link to send exactly that file, sends the bytes straight to
 S3, and loads by the address it was given. The digest is known, so the load is as today: no id is needed, the record
-holds the digest and the address, and the page checks the lines itself once those checks are in its module.
+holds the digest and the address, and the page checks the lines itself, before it sends the file.
 
 - **The page is handed the function that gives a link,** as it is handed what opens a session: a file's name, size and
   digest in; the link, the headers to send with it and the address out. So no AWS is in the page, and a company plugs in
   its own.
-- **What AWS documents, not tried yet:** an upload whose bytes are not those of the SHA-256 sent with it is refused;
-  one sent with `If-None-Match: *` never replaces a file; and a link works until it ends, not once. So the link signs
-  both headers, to take that file and take it once.
+- **A link takes one file, once,** for as long as it lasts. AWS says so, and S3 did so when it was tried (2026-12-26): it
+  refuses bytes that are not those of the SHA-256 sent with them (`400 BadDigest`), a second file where the first was
+  sent with `If-None-Match: *` (`412 PreconditionFailed`), and a link past its end (`403 AccessDenied`). The link signs both
+  headers.
+- **Each link's address is a new one,** for the same file too. A load takes away what is at its address as it ends, and would
+  take another load's file.
 - **The page holds the store to it.** Nobody reads the bytes again once they are sent. So the page loads only where the
   store's answer says which SHA-256 it kept, and it is the file's; a company's link that does not have its store say so
   is refused by name. In `deployment/plan` a digest beside an address is its sender's word, as every digest there is.
-- **Lite's server gives links too,** to a caller it knows, so after sign-in, with a key that can only add files to one
-  folder of one bucket. A link lets whoever holds it send, so it is in no plan, no log line and no error.
-- **The bucket's own settings, made once:** it takes files from the page's address, it deletes the folder's files after
-  a day, and Snowflake may read the folder.
+- **The load takes the file away as it ends,** landed or refused, so it lies there only from its sending to then. In
+  `deployment/plan` such a file says `"sent": true` beside its address and its digest: its sender put it there for this
+  load alone and has checked its lines, so no layout is refused. The plan's own text removes it (`REMOVE`, held to that
+  one file). Downside: it stays until the bucket's own settings delete it where Snowflake may not delete there, where the
+  load is stopped, and where it never begins: another of its files is not taken, the person is signed in no longer, or
+  they may not use the schema.
+- **Lite's server gives links too** (`POST /api/lite/v1/deployment/link`: a file's name, its size and its SHA-256), to a
+  caller it knows by their Kerberos ticket and to nobody else; and to nobody at all unless it was started with
+  `--uploads FILE`. FILE says the bucket, its region, the folder in it, the address a database reads that folder at (Snowflake
+  alone reads there today), and a key.
+- **The key needs one right:** to put files into that folder (`s3:PutObject` on `arn:aws:s3:::<bucket>/<folder>/*`). FILE is the
+  server's own secret, for its own user alone to read. No answer, log line or refusal holds any of the secret; a link names the
+  key it was signed with, as each such link does. FILE is read anew for each link, so another key can take that one's place.
+- **Such a link takes one file, once, within five minutes.** The file's size is signed too. The server says where the file
+  goes: the caller's own folder, in it one for this link alone, and there the file's name, each odd character of it by its
+  code. Whoever holds a link can send by it, so it is in no plan, no log line and no error. What no load takes away, the
+  bucket deletes after a day. Downside: a browser says who a person is to the page's own address alone, so the page and the
+  server have to share one.
+- **The bucket's own settings, made once:** it takes files, with a link's headers, from the page's address, and lets the
+  page read `x-amz-checksum-sha256` of its answer; it deletes the folder's files after a day; and Snowflake may read the
+  folder and delete in it.
 - **Downside: whoever may load through a stage can read what others sent there,** until it is deleted. In Snowflake the
   right to use a stage is also the right to list it and read its files. So people who may not see one another's files
-  need a folder and a stage each: the address that a link comes with says which, and lite's server knows one. The load
-  that takes a file can delete it as it commits (`PURGE = TRUE`, tried on a stage of Snowflake's own, not on S3), so a
-  file would lie there only between its sending and its load.
+  need a folder and a stage each. Lite's server has one shared folder for now, and the door stays open: one place
+  decides a caller's folder, from who the caller is; each caller's files go into a folder of their own inside it, so
+  that private ones later are a grant and a setting; and a load knows an address, and nothing else of folders.
 
 ### The server call
 
-Once sign-in is on `main`: `deployment/run`, the same request, run in the database as the caller and answered with the
-rows the command prints, on the databases sign-in reaches, Postgres first. A file goes up first, by its digest, and is
-kept until the run that names it ends. A DuckDB file has no users to grant to, so it is refused there by name.
+`deployment/run`, the same request as `deployment/plan`'s, run in the database as the person who asks, on the databases
+sign-in reaches, Postgres first; then what follows it. It answers the rows the command prints.
+
+```
+curl --negotiate -u : --delegation always -T trades.csv https://lite.example.com/api/lite/v1/deployment/files/9f2c...
+curl --negotiate -u : --delegation always -d @load.json https://lite.example.com/api/lite/v1/deployment/run
+→ {"rows": [{"dataset": "TRADE", "batch": 1, "already_landed": false, "incoming": 2, "inserted": 2, "updated": 0, "terminated": 0}],
+   "next": [{"name": "trades::Views", "rows": [...]}, {"name": "trades::Late", "failed": "..."}]}
+```
+
+- **A file goes up first, by its SHA-256,** and is its sender's alone. It serves one run: the run takes it, and it is gone
+  when the run ends. One that no run takes is gone after an hour, and all are when the server stops; one that is killed
+  leaves them in its temporary folder, where its own user alone may read them. Downside: a load that fails is sent its
+  files again.
+- **The server does nothing as itself.** Whoever does not show who they are is refused before their request is looked at. A
+  connection that does not open as the caller is refused by name: a DuckDB file, which has no users to grant to, and one
+  that names a password. So is a view that reads a file of the server's machine (`sourceUrl('file:...')`), in the same
+  words whether the file is there or not.
+- **The ordinary caller makes no table** ("What a person is granted", below). Their load lands and is refreshed from; an
+  ingest whose tables nobody has made yet, or a deploy, is refused in Postgres's own words, and nothing of it stays.
+- **What landed stays landed.** So an answer whose `next` holds `failed` is still an answer, `200`; a refusal of the
+  command itself is a refusal, and nothing follows it.
+- **A run ends at the server's time limit** (`--run-deadline`, 10 minutes unless set), and where its caller leaves. A load
+  that is stopped leaves nothing, and is sent again, its files too; where it had landed by then, it stays, and what was to
+  follow it is named as failed. A load that needs longer goes by the command, which sets no limit.
+- **A file is bounded as every request's body is** (`--max-body`, 64 MiB unless set).
 
 ## What was tried, 2026-12-25
 
@@ -166,10 +209,37 @@ kept until the run that names it ends. A DuckDB file has no users to grant to, s
 | `FILES` naming one file of a stage; a missing one; one with a space and a quote in its path | it alone; an error; it |
 | In one text: `LIST`, one file's header beside a neighbour's, the `COPY` | its checksum, its header, its rows |
 
-The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A private
-bucket was not tried. The call adds 200,422 bytes to the WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the
-native library (2.0%), on Linux x86-64. It adds nothing to the grid page until a page's runner uses it, and that pull
-request measures it first.
+The `COPY` was in a transaction, with a batch's number beside each row and the file's name, line and checksum. A
+private bucket was not tried. On 2026-12-26, on a stage of Snowflake's own, a load took its file away where it landed,
+where it had landed before and where it was refused, and left the files whose names begin or end as its own does. The same
+day a page in a real browser sent chosen files to a private bucket of S3's, and Snowflake loaded them from there and took each
+away (`//datacube:file_chosen_on_s3`, by hand: 13 of 13 checks, by links of the trial's own; and then 15 of 15, by the links
+lite's server gives, with a key that may only put files, the file's size signed). The call adds 200,422 bytes to the
+WebAssembly module (1.9%; 83,445 gzipped) and 1,900,544 to the native library (2.0%), on Linux x86-64. It adds nothing to the
+grid page until a page's runner uses it, and that pull request measures it first.
+
+## What a person is granted
+
+The user, 2026-12-25: "Obviously some lakehouse service identity is going to create the views, users are not going to be
+able to create stuff". So whoever runs the lakehouse makes each table: they load each ingest once, refresh each ingest's
+views once, and deploy. From then on a person who loads or refreshes makes nothing. On Postgres and on Snowflake they need:
+
+| | On its schema | On its tables |
+|---|---|---|
+| An ingest they load | `USAGE` | `SELECT`, `INSERT`, `UPDATE` on each dataset's table, on `batch_metadata`, and on `batch_lock` (Postgres: one in the schema; Snowflake: `batch_lock_<ingest>`) |
+| An ingest whose views they refresh | `USAGE` | the same |
+| An ingest that a view reads | `USAGE` | `SELECT` on the same |
+
+On Snowflake also `USAGE` on the database, on the warehouse and on the stage a file is read from (`READ` on a stage of
+Snowflake's own, and `WRITE` for the load to take away a file it was sent). On Postgres also `CONNECT` and `TEMPORARY` on the
+database, which everybody has there unless it was taken away: a file's rows wait in a temporary table. What else a load makes is
+its session's own too, and needs no more. A table that nobody has made yet is asked for, and refused in the database's own
+words, and nothing of that load stays.
+
+So a load asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`). It asked for
+each with `IF NOT EXISTS` before, which both databases refuse to whoever may make none, though it is there. Measured on the
+Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s. It asks with
+`IF NOT EXISTS` still for a schema on BigQuery, and for both on Databricks: whether they refuse that too is not tried.
 
 ## What it will not do
 
@@ -200,5 +270,5 @@ Small pull requests, tier 2, each useful alone. A runner that answers otherwise 
 8. A file chosen on the computer: the link, the sending, the load.
 9. Python on Postgres, then on Snowflake.
 10. Once sign-in is on `main`: the server call, its links, and the two pages it amends.
-11. A page on lite's warehouse: refresh and deploy, then a load. It rests on neither 8 nor 10, which wait, 8 for the
-    user's word and 10 for sign-in, so it goes before them.
+11. A page on lite's warehouse: refresh and deploy, then a load. It rests on neither 8 nor 10, which waited, 8 for the
+    user's word and 10 for sign-in, so it went before them.

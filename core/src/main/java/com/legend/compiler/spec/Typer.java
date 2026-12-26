@@ -1196,8 +1196,8 @@ final class Typer {
                     }
                     var mprop = java.util.Objects.requireNonNull(prop, "prop");
                     return new com.legend.compiler.spec.typed.TypedMilestonedAccess(
-                            recv, base, dates, sweep,
-                            new ExprType(mprop.type(), mprop.multiplicity()));
+                            recv, base, dates, sweep, new ExprType(mprop.type(),
+                                    compose(recv.info().multiplicity(), mprop.multiplicity())));
                 }
             }
             if (af.propertyCall() && !GETALL_FAMILY.contains(qname)) {

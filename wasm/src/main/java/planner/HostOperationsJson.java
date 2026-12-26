@@ -82,6 +82,13 @@ final class HostOperationsJson {
                 default -> throw new IllegalArgumentException("a transaction's step is begin, commit or rollback, not "
                         + string(o, "step"));
             });
+            case "ownDatabase" -> new HostOperation.OwnDatabase(switch (string(o, "step")) {
+                case "open" -> HostOperation.OwnDatabase.Step.OPEN;
+                case "use" -> HostOperation.OwnDatabase.Step.USE;
+                case "close" -> HostOperation.OwnDatabase.Step.CLOSE;
+                default -> throw new IllegalArgumentException("a database's step is open, use or close, not "
+                        + string(o, "step"));
+            }, string(o, "name"));
             case "nameTaken" -> new HostOperation.NameTaken(string(o, "name"));
             case "relationExists" -> new HostOperation.RelationExists(name(object(o, "name")));
             case "tablesIn" -> new HostOperation.TablesIn(stringOrNull(o, "database"), string(o, "schema"));
@@ -115,6 +122,7 @@ final class HostOperationsJson {
             java.util.Map.entry("extensionDirectory", List.of("op", "folder")),
             java.util.Map.entry("fileSearchPath", List.of("op", "folder")),
             java.util.Map.entry("transaction", List.of("op", "step")),
+            java.util.Map.entry("ownDatabase", List.of("op", "step", "name")),
             java.util.Map.entry("nameTaken", List.of("op", "name")),
             java.util.Map.entry("relationExists", List.of("op", "name")),
             java.util.Map.entry("tablesIn", List.of("op", "database", "schema")),

@@ -1524,6 +1524,16 @@ class JavaEvalLedgerTest {
                             // the user: "For Postgres let's try the kerberos stuff"): a request's ticket checked by the
                             // JDK, and who sent it handed to the run as a value -- no session, no JDBC, no value computed
                             "KerberosKey.java",
+                            // 2026-12-26, the files people send for a load the server runs as them
+                            // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 10): each a temporary file
+                            // until the run that names it ends, handed to it by its SHA-256 -- no session, no JDBC, no
+                            // value computed
+                            "SentFiles.java",
+                            // 2026-12-26, step 10 of the same page, its second half: the links by which a page sends a
+                            // load's file to S3, signed with a key of the server's settings and each its caller's folder's
+                            // -- a text made, nothing sent; no session, no JDBC, no value computed
+                            "S3Folder.java",
+                            "UploadLinks.java",
                             "PureLspServer.java",
                             // 2026-10-10/11, DataCube's Create a Class…, an Association…, a Data Space…
                             // (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §15.6a): the model's writer and its three

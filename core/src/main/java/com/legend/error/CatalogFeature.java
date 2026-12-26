@@ -10,6 +10,7 @@ package com.legend.error;
  */
 public enum CatalogFeature {
     BINDING("a9-binding-transformer"),
+    DATED_NAVIGATION("m3-dated-navigation"),
     DYNAFUNCTION("a3-dynafunction"),
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),
@@ -26,6 +27,7 @@ public enum CatalogFeature {
     PROJECTION("q-projection"),
     QUERY_FILTER("q-query-filter"),
     AGGREGATE_IN_GROUP_BY("q4-aggregate-in-a-groupby"),
+    FUNCTION_OVER_A_LIST("q4-function-over-a-list"),
     SEVERAL_SETS("u2-router-union"),
     MERGE("u4-merge-operation"),
     POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance"),

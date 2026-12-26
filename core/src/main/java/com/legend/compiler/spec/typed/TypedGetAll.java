@@ -53,4 +53,9 @@ public record TypedGetAll(String classFqn, List<TypedSpec> milestoning,
     public TypedGetAll ofSet(String id) {
         return new TypedGetAll(classFqn, milestoning, versionSweep, forEachDate, info, id);
     }
+
+    /** The same extent, every version of its objects. */
+    public TypedGetAll ofEveryVersion() {
+        return new TypedGetAll(classFqn, List.of(), true, false, info, setId);
+    }
 }

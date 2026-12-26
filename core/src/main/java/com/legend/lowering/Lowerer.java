@@ -868,7 +868,8 @@ public final class Lowerer {
             // under it (LetBinding); the query as it was where nothing repeats
             q = LetBinding.bindRepeats(q);
         }
-        return LeanRules.of(q, tableKeys, this::nextAlias);
+        return LeanRules.of(QuestionJoins.of(JoinedTables.of(q, tied), tied, this::nextAlias), tied, tableKeys,
+                this::nextAlias);
     }
 
     /** {@code root} lowered with each relation it reads more than once written once (SharedRelations): the statement's
@@ -1513,6 +1514,9 @@ public final class Lowerer {
     /** Each table read's declared primary key, by the alias it is read under ({@link KeyedCounts}). */
     private final java.util.Map<String, List<String>> tableKeys = new java.util.HashMap<>();
 
+    /** The aliases of the rows a mapping ties to the row around them ({@link JoinedTables}, {@link QuestionJoins}). */
+    private final java.util.Set<String> tied = new java.util.HashSet<>();
+
     /** {@code table}, its key noted under its alias ({@link #tableKeys}). */
     private SqlSource.Table keyed(TypedTableReference t, SqlSource.Table table) {
         if (!t.key().isEmpty()) {
@@ -1789,7 +1793,7 @@ public final class Lowerer {
                             && c.name().equals(k.column()) ? null : k.column(),
                     Fold.named(contract, k.column())));
         }
-        AggCols ac = aggCols(base, g.aggs(), calCtx, contract);
+        AggCols ac = aggCols(base, g.aggs(), calCtx, contract, List.of());
         ps.addAll(ac.ps());
         return GroupLists.reduced(this, ac.base().withGroupBy(keys).withProjections(ps), g.aggs(), contract);
     }
@@ -2013,10 +2017,13 @@ public final class Lowerer {
     /** aggregate: whole-relation reduction — aggregates only, no GROUP BY clause. */
     private SqlSelect aggregate(TypedAggregate a) {
         SqlSelect src = relation(a.source());
-        SqlSelect base = Fold.groupByFolds(src) ? src : isolate(src);
-        return foldOrIsolate(base, "aggregate", b -> {
+        // the order rows are read in is the order each reducer that tells it reads them in
+        List<SqlSelect.SortKey> order = src.limit() == null && src.offset() == null ? src.orderBy() : List.of();
+        SqlSelect rows = order.isEmpty() ? src : src.withOrderBy(List.of());
+        return foldOrIsolate(Fold.groupByFolds(rows) ? src : isolate(src), "aggregate", b -> {
             List<OutputCol> contract = outputsOf(a.info());
-            AggCols ac = aggCols(b, a.aggs(), null, contract);
+            AggCols ac = b == src ? aggCols(rows, a.aggs(), null, contract, order)
+                    : aggCols(b, a.aggs(), null, contract, List.of());
             return GroupLists.reduced(this, ac.base().withProjections(ac.ps()), a.aggs(), contract);
         });
     }
@@ -2028,10 +2035,10 @@ public final class Lowerer {
 
     private AggCols aggCols(SqlSelect base, List<TypedAggCol> aggs,
             java.util.@com.legend.base.Nullable Map<TypedAggCol, CalendarAgg.Ctx> cal,
-            List<OutputCol> contract) {
+            List<OutputCol> contract, List<SqlSelect.SortKey> order) {
         List<SqlSelect.Projection> ps = new ArrayList<>(aggs.size());
         for (TypedAggCol a : aggs) {
-            SqlExpr av = aggColumn(base, a, cal == null ? null : cal.get(a));
+            SqlExpr av = Fold.readInOrder(aggColumn(base, a, cal == null ? null : cal.get(a)), order);
             if (Windows.holdsEma(av)) {
                 throw Windows.unordered();
             }
@@ -2082,10 +2089,12 @@ public final class Lowerer {
     private List<SqlSelect.SortKey> aggOrder(SqlSelect base, TypedAggCol a) {
         List<SqlSelect.SortKey> keys = new ArrayList<>(a.order().size());
         for (TypedAggCol.AggOrder o : a.order()) {
-            keys.add(new SqlSelect.SortKey(
-                    scalar(LambdaBinding.last(o.key()), (v, name) -> resolveOrThrow(base, name)),
-                    o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("", o.ascending(),
-                            o.nullOrder()), false), null));
+            SqlExpr key = scalar(LambdaBinding.last(o.key()), (v, name) -> resolveOrThrow(base, name));
+            // (a literal, the same in every row, orders nothing, and DuckDB refuses it as a key)
+            if (!SideOrdinal.literal(key)) {
+                keys.add(new SqlSelect.SortKey(key, o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("",
+                        o.ascending(), o.nullOrder()), false), null));
+            }
         }
         return keys;
     }
@@ -2519,19 +2528,18 @@ public final class Lowerer {
                 windowRef = true;
             }
         }
-        if (predicate == null) {
+        if (predicate == null || Fold.filterSlot(src, windowRef) == Fold.FilterSlot.ISOLATE) {
             src = isolate(src);
             predicate = predicateOrThrow(src, f.predicate(), "filter", true);
+            windowRef = false;
         }
         } finally {
             verbatimEquality = prevVerbatim;
         }
-        Fold.FilterSlot slot = Fold.filterSlot(src, windowRef);
-        if (slot == Fold.FilterSlot.ISOLATE) {
-            src = isolate(src);
-            predicate = predicateOrThrow(src, f.predicate(), "filter", true);
-            slot = Fold.filterSlot(src, false);
+        if (f.stamp() == TypedFilter.Stamp.CORRELATION) {
+            tied.addAll(com.legend.sql.OuterReads.aliases(src.from()));
         }
+        Fold.FilterSlot slot = Fold.filterSlot(src, windowRef);
         return switch (slot) {
             case WHERE -> {
                 // the EXISTS as lowered at every door (S367, amended 2026-12-02: legend-engine's join to the distinct
@@ -5369,12 +5377,12 @@ public final class Lowerer {
     }
 
     /**
-     * An EXISTS subquery projects the constant {@code 1} — its columns are
-     * never read, and {@code SELECT 1} is the reference engines' lean shape
-     * ({@code buildExistsPredicate}).
+     * An EXISTS subquery projects the constant {@code 1}, in no order — its
+     * columns and their order are never read, and {@code SELECT 1} is the
+     * reference engines' lean shape ({@code buildExistsPredicate}).
      */
     static SqlSelect select1(SqlSelect s) {
-        return s.withProjections(List.of(new SqlSelect.Projection(
+        return s.withOrderBy(List.of()).withProjections(List.of(new SqlSelect.Projection(
                 new SqlExpr.IntLit(1), null, null)));
     }
 

@@ -7,6 +7,7 @@ import com.legend.sql.OutputCol;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlRewriter;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlUnion;
@@ -65,7 +66,8 @@ public final class SubselectPrune {
         }
 
         /** {@code q}'s references collected as an expression's subquery's (EXISTS, IN, a scalar one, a quantified
-         *  one): the rewrite does not reach into it, so a CTE it reads keeps every column. */
+         *  one): the rewrite reaches into a question's alone ({@link #withinQuestions}), so a CTE it reads keeps every
+         *  column. */
         void subquery(SqlQuery q) {
             subqueryDepth[0]++;
             try {
@@ -103,6 +105,17 @@ public final class SubselectPrune {
      *  not -- its testUnionWithGroupBy golden pins firstName in both arms; the edge's engine shape passes its frame,
      *  the product none). */
     public static SqlQuery prune(SqlQuery q, boolean computed, @com.legend.base.Nullable String keptUnionFrame) {
+        return prune(q, computed, keptUnionFrame, Set.of());
+    }
+
+    /** {@link #prune(SqlQuery, boolean)}, computed projections too, and within the questions asked of the rows
+     *  {@code tied}, by alias ({@link QuestionJoins#asks}). */
+    static SqlQuery prune(SqlQuery q, Set<String> tied) {
+        return prune(q, true, null, tied);
+    }
+
+    private static SqlQuery prune(SqlQuery q, boolean computed, @com.legend.base.Nullable String keptUnionFrame,
+            Set<String> tied) {
         // FIXPOINT: dropping a projection can strand references one
         // level deeper (an isolation frame's pruned column was the only
         // reader of a union output — ledger cluster 57), and the
@@ -115,7 +128,7 @@ public final class SubselectPrune {
             Refs refs = new Refs(computed, keptUnionFrame);
             collectQuery(q, refs);
             mergeCteReads(refs);
-            SqlQuery next = relabeledReads(rewriteQuery(q, refs), refs.relabeled());
+            SqlQuery next = relabeledReads(withinQuestions(rewriteQuery(q, refs), tied, refs), refs.relabeled());
             if (next.equals(q)) {
                 return q;
             }
@@ -546,6 +559,22 @@ public final class SubselectPrune {
             case SqlSource.Dual d -> null;
             default -> from.alias();
         };
+    }
+
+    /** {@code q}, each question it asks of the rows {@code tied} pruned within, as a statement is. */
+    private static SqlQuery withinQuestions(SqlQuery q, Set<String> tied, Refs r) {
+        return tied.isEmpty() ? q : new SqlRewriter() {
+            @Override
+            protected SqlExpr expr(SqlExpr e) {
+                return switch (e) {
+                    case SqlExpr.ScalarSubquery s when QuestionJoins.asks(s.subquery(), tied) ->
+                            new SqlExpr.ScalarSubquery(rewriteQuery(s.subquery(), r));
+                    case SqlExpr.Exists x when QuestionJoins.asks(x.subquery(), tied) ->
+                            new SqlExpr.Exists(rewriteQuery(x.subquery(), r));
+                    default -> e;
+                };
+            }
+        }.rewrite(q);
     }
 
     private static SqlSelect rewriteSelect(SqlSelect s, Refs r) {

@@ -77,4 +77,10 @@ TypeInferenceIntegrationTest#testLargeIntegerMultiplication	measured 2026-11-21:
 # 2026-11-16 (W5 of docs/records/d-plan-2026-11-16.md): re-measured -- a run-time type check raises its kind
 # (INSTANCE_NOT_OF), the product's sentence; legend-pure's "Cast exception" is the edge's
 UnionJoinMappedPropertyTest#joinMappedOnOneMemberOnly	measured 2026-11-21: Cast exception: <computed> cannot be cast to B
+WorkedAnswersTest#answers[#261]	measured 2026-12-25 (a new test): list-functions: N/fp.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1]
+WorkedAnswersTest#answers[#282]	measured 2026-12-25 (a new test): list-functions: N/pl.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1]
+WorkedAnswersTest#answers[#303]	measured 2026-12-25 (a new test): list-functions: N/pbl.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
+WorkedAnswersTest#answers[#324]	measured 2026-12-25 (a new test): list-functions: N/pfp.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
+WorkedAnswersTest#answers[#345]	measured 2026-12-25 (a new test): list-functions: N/fpl.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
+WorkedAnswersTest#answers[#366]	measured 2026-12-25 (a new test): list-functions: N/fil.numbers.3 answers !! DataError: [SQLITE_ERROR] SQL error or missing database (bad JSON path: '$[-1
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post

@@ -14,6 +14,7 @@ import com.legend.compiler.spec.typed.TypedCLatestDate;
 import com.legend.compiler.spec.typed.TypedConcatenate;
 import com.legend.compiler.spec.typed.TypedDistinct;
 import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedJoin;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedLambda;
@@ -25,13 +26,16 @@ import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.values.PureDateLiteral;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -99,6 +103,8 @@ final class TemporalFrame {
      * ({@code let d = %2015-10-16; Product.all($d)}) resolves through it
      * (engine resolveMilestoningDateParams' inScopeVars arm, M:648-651). */
     private final Map<String, TypedSpec> letEnv;
+    /** What is joined onto this scope's rows at its dates already, by prefix. */
+    private final Set<Optional<String>> settled;
 
     TemporalFrame(ModelContext ctx, ClassSources sources,
             TemporalContext root, Map<String, TemporalSpec> specs) {
@@ -108,23 +114,69 @@ final class TemporalFrame {
     TemporalFrame(ModelContext ctx, ClassSources sources,
             TemporalContext root, Map<String, TemporalSpec> specs,
             Map<String, TypedSpec> letEnv) {
-        this(ctx, sources, root, root, specs, letEnv);
+        this(ctx, sources, root, root, specs, letEnv, Set.of());
     }
 
     private TemporalFrame(ModelContext ctx, ClassSources sources,
             TemporalContext root, TemporalContext own, Map<String, TemporalSpec> specs,
-            Map<String, TypedSpec> letEnv) {
+            Map<String, TypedSpec> letEnv, Set<Optional<String>> settled) {
         this.ctx = ctx;
         this.sources = sources;
         this.root = root;
         this.own = own;
         this.specs = specs;
         this.letEnv = letEnv;
+        this.settled = settled;
     }
 
     /** The frame with the demand scan's chain-keyed specs attached. */
     TemporalFrame withSpecs(Map<String, TemporalSpec> byChain) {
-        return new TemporalFrame(ctx, sources, root, own, byChain, letEnv);
+        return new TemporalFrame(ctx, sources, root, own, byChain, letEnv, settled);
+    }
+
+    /** This frame, what is joined onto the rows under {@code prefixes} at its dates already. */
+    TemporalFrame settling(Set<Optional<String>> prefixes) {
+        Set<Optional<String>> all = new LinkedHashSet<>(settled);
+        all.addAll(prefixes);
+        return new TemporalFrame(ctx, sources, root, own, specs, letEnv, all);
+    }
+
+    /** This frame, what {@code widened} has joined onto {@code rows} at its dates already. */
+    TemporalFrame settling(TypedSpec rows, TypedSpec widened) {
+        Set<Optional<String>> added = joinedOnto(widened);
+        added.removeAll(joinedOnto(rows));
+        return settling(added);
+    }
+
+    Set<Optional<String>> settled() {
+        return settled;
+    }
+
+    /** The dates of a query that has gone on over {@code hop} to the objects of a {@code classFqn}. */
+    TemporalFrame goneOn(String hop, String classFqn) {
+        TemporalFrame there = nestedFrame(classFqn, hop);
+        return new TemporalFrame(ctx, sources, there.root, specs.containsKey(hop) ? there.own : own, there.specs, letEnv,
+                settled);
+    }
+
+    /** The prefixes of what is joined onto {@code rows}. */
+    static Set<Optional<String>> joinedOnto(TypedSpec rows) {
+        Set<Optional<String>> out = new LinkedHashSet<>();
+        joinedOnto(rows, out);
+        return out;
+    }
+
+    private static void joinedOnto(TypedSpec rows, Set<Optional<String>> out) {
+        switch (rows) {
+            case TypedJoin j -> {
+                out.add(j.prefix());
+                joinedOnto(j.left(), out);
+            }
+            case TypedJoinSlot slot -> joinedOnto(slot.source(), out);
+            case com.legend.compiler.spec.typed.TypedNavigate step -> joinedOnto(step.source(), out);
+            default -> rows.children().stream().filter(c -> Type.relationSchema(c.info().type()) != null)
+                    .forEach(c -> joinedOnto(c, out));
+        }
     }
 
     /**
@@ -161,7 +213,7 @@ final class TemporalFrame {
      * tables take are its query's, and what the hops further in state is keyed from there. */
     TemporalFrame nestedFrame(String hopClassFqn, String chainPrefix) {
         TemporalFrame nested = new TemporalFrame(ctx, sources, behind(chainPrefix, hopClassFqn),
-                contextAt(chainPrefix, hopClassFqn, handedDown(chainPrefix)), Map.of(), letEnv);
+                contextAt(chainPrefix, hopClassFqn, handedDown(chainPrefix)), Map.of(), letEnv, Set.of());
         Map<String, TemporalSpec> local = new LinkedHashMap<>();
         specs.forEach((chain, spec) -> {
             if (chain.startsWith(chainPrefix + ".")) {
@@ -238,7 +290,7 @@ final class TemporalFrame {
 
     /** This frame for an object that a computed property answers: legend-engine's fetch gives its lists whole. */
     TemporalFrame ofComputedObject() {
-        return new TemporalFrame(ctx, sources, root, TemporalContext.NONE, specs, letEnv);
+        return new TemporalFrame(ctx, sources, root, TemporalContext.NONE, specs, letEnv, settled);
     }
 
     @com.legend.base.Nullable TemporalSpec spec(String chainKey) {
@@ -710,6 +762,27 @@ final class TemporalFrame {
                     deferredOuterSubDates.get(de.getKey()));
         }
         return cond;
+    }
+
+    /** {@code rows}, those of the versions that {@code g} fetches: its range of dates, each of its dates, or the one in
+     *  force at them. */
+    TypedSpec fetched(TypedSpec rows, TypedGetAll g) {
+        List<TypedSpec> dates = g.milestoning();
+        if (dates.isEmpty()) {
+            return rows;
+        }
+        if (g.forEachDate()) {
+            return forEachDatePipe(rows, dates.get(0), g.classFqn());
+        }
+        if (dates.size() == 1) {
+            return milestonedPipe(rows, dates.get(0), g.classFqn());
+        }
+        // two dates: the processing and the business one of a class with both, else a range
+        return !g.versionSweep() && temporalStrategy(g.classFqn()) == MilestoningStrategy.BITEMPORAL
+                ? milestonedPipeByStrategy(
+                        milestonedPipeByStrategy(rows, dates.get(0), MilestoningStrategy.PROCESSING, g.classFqn()),
+                        dates.get(1), MilestoningStrategy.BUSINESS, g.classFqn())
+                : rangeMilestonedPipe(rows, dates.get(0), dates.get(1), g.classFqn());
     }
 
     TypedSpec milestonedPipe(TypedSpec pipe, TypedSpec date, String classFqn) {
@@ -1606,7 +1679,13 @@ final class TemporalFrame {
      * property that asked for it), and its own table. */
     TypedSpec targetAt(ClassSource parent, ClassSource target, String chain, Pipelines.Materialized rows,
             java.util.Collection<List<String>> reads, Map<String, String> aliases) {
-        return targetAt(parent, target, chain, rows.pipeline(), JoinDates.of(this, target, chain,
+        return temporalTargetPipe(parent, target, chain, behindAt(target, chain, rows, reads, aliases));
+    }
+
+    /** {@link #targetAt}, but for its own table, which the join to it dates. */
+    TypedSpec behindAt(ClassSource target, String chain, Pipelines.Materialized rows,
+            java.util.Collection<List<String>> reads, Map<String, String> aliases) {
+        return applyJoinTemporalFilters(rows.pipeline(), target, JoinDates.of(this, target, chain,
                 behind(chain, target.classFqn()), reads, inverted(aliases), rows.slotPrefixes()));
     }
 
@@ -1639,6 +1718,14 @@ final class TemporalFrame {
             return n;
         }
         return switch (n) {
+            case TypedJoin j when dates.settled().contains(j.prefix()) -> {
+                if (j.prefix().isPresent() && joinedOnto(j.left()).contains(j.prefix())) {
+                    throw new NotImplementedException(CatalogFeature.DATED_NAVIGATION, "two navigations of one query,"
+                            + " each joined as '" + j.prefix().get() + "', over tables with versions are not supported yet");
+                }
+                yield new TypedJoin(applyJoinTemporalFilters(j.left(), cs, dates), j.right(), j.kind(), j.condition(),
+                        j.prefix(), j.frameName(), j.info(), j.userCondition());
+            }
             case TypedJoin j -> {
                 TypedSpec right = j.right();
                 JoinDates.Hop hop = j.prefix().map(dates.hops()::get).orElse(null);
@@ -1732,6 +1819,11 @@ final class TemporalFrame {
                     new TypedDistinct(
                             applyJoinTemporalFilters(d.source(), cs, dates),
                             d.columns(), d.info());
+            case TypedSpec op when FlattenOps.cuts(op) || op instanceof com.legend.compiler.spec.typed.TypedSortBy -> {
+                List<TypedSpec> of = new ArrayList<>(op.children());
+                of.set(0, applyJoinTemporalFilters(of.get(0), cs, dates));
+                yield op.withChildren(of);
+            }
             case TypedSelect sel -> new TypedSelect(
                     applyJoinTemporalFilters(sel.source(), cs, dates),
                     sel.columns(), sel.info());
@@ -1749,7 +1841,7 @@ final class TemporalFrame {
             default -> {
                 // LOUD on unrecognized shapes carrying joins (audit 10): a
                 // silently skipped milestoned join target fans out versions
-                if (containsJoinToMilestoned(n)) {
+                if (containsJoinToMilestoned(n, dates.settled())) {
                     throw new MappingResolutionException("temporal join-target"
                             + " filtering through "
                             + n.getClass().getSimpleName()
@@ -2074,7 +2166,7 @@ final class TemporalFrame {
         return withSpecs(stated);
     }
 
-    private static void state(String chain, TemporalSpec spec, Map<String, TemporalSpec> out) {
+    static void state(String chain, TemporalSpec spec, Map<String, TemporalSpec> out) {
         TemporalSpec prior = out.putIfAbsent(chain, spec);
         if (prior != null && !prior.equals(spec)) {
             throw twoDates(chain);
@@ -2136,7 +2228,7 @@ final class TemporalFrame {
             default -> null;
         };
         List<String> cursor = over == null ? null : Substitution.pathOf(over, userVar);
-        for (TypedSpec c : n.children()) {
+        for (TypedSpec c : Questions.readBy(n)) {
             if (cursor != null && c instanceof TypedLambda l && l.parameters().size() == 1) {
                 for (TypedSpec b : l.body()) {
                     hops(b, l.parameters().get(0), prefix + String.join(".", cursor) + ".", visitor);
@@ -2169,7 +2261,7 @@ final class TemporalFrame {
         return new TemporalSpec(normalizeContextDates(dates), sweep, dimension);
     }
 
-    private static @com.legend.base.Nullable String classOf(TypedSpec n) {
+    static @com.legend.base.Nullable String classOf(TypedSpec n) {
         return Type.asClassType(n.info().type()) instanceof Type.ClassType c ? c.fqn() : null;
     }
 
@@ -2552,14 +2644,17 @@ final class TemporalFrame {
         return out;
     }
 
-    private boolean containsJoinToMilestoned(TypedSpec n) {
+    private boolean containsJoinToMilestoned(TypedSpec n, Set<Optional<String>> settled) {
+        if (n instanceof TypedJoin j && settled.contains(j.prefix())) {
+            return containsJoinToMilestoned(j.left(), settled);
+        }
         if (n instanceof TypedJoin j
                 && (tableHasBlock(j.right(), MilestoningStrategy.BUSINESS)
                         || tableHasBlock(j.right(), MilestoningStrategy.PROCESSING))) {
             return true;
         }
         for (TypedSpec c : n.children()) {
-            if (containsJoinToMilestoned(c)) {
+            if (containsJoinToMilestoned(c, settled)) {
                 return true;
             }
         }

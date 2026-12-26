@@ -342,7 +342,10 @@ class CoreContractLedgerTest {
     // holds at 1395
     // 252 -> 254 (2026-12-24, docs/designs/2026-12-24-graph-fetch-order.md): UnorderedArrays#of, OrderView's answer for the
     // arrays below a document's root, and TypedPrinted#within, where legend-engine's envelope puts the document
-    static final int TEST_ONLY_DOORS = 254;
+    // 254 -> 252 (2026-12-25, docs/designs/2026-12-25-a-question-is-a-query-of-its-own.md; a shrink): Literals#isConstant
+    // and Lets#binding below it are no doors for the tests alone -- the resolver asks by them whether a question's list is
+    // a written value (resolver.Questions). Count 9 holds at 1477
+    static final int TEST_ONLY_DOORS = 252;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

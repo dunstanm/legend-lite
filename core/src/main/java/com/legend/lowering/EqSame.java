@@ -393,4 +393,10 @@ public final class EqSame {
     static boolean isEquality(SqlExpr.Call c) {
         return c.fn() == com.legend.sql.SqlFn.EQUAL && c.args().size() == 2;
     }
+
+    /** Whether {@code c} is a two-sided equality, or one in which no value equals no value: read, never written, by
+     *  what finds the rows a condition ties together (QuestionJoins). */
+    static boolean isEqualityOrNullSafe(SqlExpr.Call c) {
+        return isEquality(c) || c.fn() == com.legend.sql.SqlFn.NULL_SAFE_EQUAL && c.args().size() == 2;
+    }
 }

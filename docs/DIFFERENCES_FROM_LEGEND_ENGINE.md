@@ -707,8 +707,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **legend-engine** applies the function to SQL's NULL. For a person with no tasks that is `a  z`; `map(n|7)` answers
   7, and an `if` answers its else.
 - **Lite** answers nothing there, as Pure does, in every edition.
-- **The same in both:** a `map` over the objects themselves (`$x.tasks->map(t|1)`), or over `distinct()` of a
-  navigation, still answers a value for a person with no tasks.
+- **A `map` over the objects themselves** (`$x.tasks->map(t|1)`) answers nothing there either: section 71.
+- **The same in both:** a `map` over `distinct()` of a navigation still answers a value for a person with no tasks.
 - **Measured:** the three expressions on legend-engine 4.145.0, 2026-12-24.
 
 ### 49. `bitShiftLeft` of a negative number answers on DuckDB (the parity program, 2026-12-24; ruled by the user, register `shift-left-of-a-negative`)
@@ -830,6 +830,42 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers the value of a group that has one, and raises Pure's size error for one that has more, or none, in
   every edition.
 - **Measured:** legend-engine 4.145.0, 2026-12-25.
+
+### 70. A question about a list is asked of the whole list (ruled by the user, 2026-12-25; register `question-of-a-list`)
+- **You write** a function that takes a list and gives one value, of a list a row leads to:
+  `Firm.all()->filter(f|$f.people.address.name->isEmpty())`, `$f.people.name->contains('ann')`,
+  `$f.people.age->sort()->first()`.
+- **legend-engine** joins each firm to its people and, where its SQL has no form for the function, asks it of each joined
+  row: a firm is listed once for each person with no address, though others have one, and `first()` gives every value.
+  `exists` and `isNotEmpty()` through two lists give a firm once for each person on the way. Some functions fail (`at`,
+  `last`, `contains` in a column).
+- **Lite** asks the list as a whole, as Pure does, in every edition: one answer for each firm.
+- **The same in both:** `$f.people.name == 'ann'` is asked value by value, and a list asked for as it is
+  (`$f.people.name` in a column) gives a row a value.
+- **What to do:** to keep the firms with some person who has no address, say so:
+  `->filter(f|$f.people->exists(p|$p.address.name->isEmpty()))`.
+- **Measured:** legend-engine 4.145.0, 2026-12-24, and six of its own tests, listed in the row.
+
+### 71. A function of an object that is not there answers nothing (ruled by the user, 2026-12-25; register `function-of-a-missing-object`)
+- **You write** a function of an object some rows do not have: `$p.boss->map(b|$b.first + ' ' + $b.last)`.
+- **legend-engine** works it out on empty columns. For a person with no boss that is a single space; a constant answers
+  itself, an `if` its else, a comparison `false`.
+- **Lite** answers nothing there, as Pure does, in every edition; a list of such values
+  (`Person.all().boss->map(b|$b.name + '!')`) has none for that person.
+- **The same in both:** a query whose rows end at such objects (`Person.all().boss->project(...)`) has a row for a person
+  with none, its columns empty.
+- **Still the same in both, until it has a design of its own:** a derived property read with a dot, `$p.boss.fullName`, is
+  a single space. For nothing there, write the function over the object: `$p.boss->map(b|$b.fullName)`.
+- **Measured:** legend-engine 4.145.0, 2026-12-25, and two of its own tests, listed in the row.
+
+### 72. A question about two lists of objects joined together (ruled by the user, 2026-12-25; register `lists-joined-together`)
+- **You write** a question about two lists of one class put together:
+  `Person.all()->filter(p|$p.address->concatenate($p.firm.address)->exists(a|$a.name == 'Hoboken'))`.
+- **legend-engine** makes one table of the two lists, with one column for what finds a row, and compares that column
+  with both keys: a person whose firm's number happens to equal another person's address number "has" that address.
+- **Lite** finds each list's rows by its own key, as Pure does, in every edition.
+- **The same in both:** the two lists asked for as they are (`...->concatenate(...).name` in a column).
+- **Measured:** one of legend-engine's own tests, `testSimpleExists`, listed in the row.
 
 ## Gaps lite has today (not differences by design)
 

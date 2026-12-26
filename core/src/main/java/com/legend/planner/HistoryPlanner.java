@@ -219,14 +219,18 @@ public final class HistoryPlanner {
     }
 
     /** Why no database of {@code type} is told to read {@code file} by itself, as the end of a sentence that says where it
-     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. */
+     *  is; or null. Lite does not see such a file: it checks none of its lines, and cannot tell it from another. Whoever
+     *  sent one for this load has checked them, and says which it is. */
     private static @Nullable String unread(DatasetFile.Located file, DataRef.Format format,
             ConnectionDefinition.DatabaseType type, @Nullable String request) {
         String not = landingOn(type).notRead(file.at().url());
         if (not != null) {
             return "and on a " + type + " database " + not;
         }
-        if (format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
+        if (file.sent() && !landingOn(type).takesAway()) {
+            return "and no load on a " + type + " database takes its file away as it ends, so none is sent there for it alone";
+        }
+        if (!file.sent() && format instanceof DataRef.Csv csv && (csv.escape() != null || csv.skipped() > 0)) {
             return "and its format " + (csv.escape() != null ? "names an escape character (escapeCharacter)"
                     : "leaves out lines at its top (headerRowsToSkipCount)") + ": legend-lite checks the lines of such a file"
                     + " itself, so the load is given the file, not its address";
@@ -640,8 +644,11 @@ public final class HistoryPlanner {
 
         /** That file, as a batch of one text has it. */
         LandingInOneText.Sent sent() {
-            return new LandingInOneText.Sent(arrived(), delivered(), brought(), file() instanceof DatasetFile.Located located
-                    ? new HostOperation.Location.Url(located.at().url()) : null);
+            return switch (file()) {
+                case DatasetFile.Handed handed -> new LandingInOneText.Sent(arrived(), delivered(), brought(), null, false);
+                case DatasetFile.Located located -> new LandingInOneText.Sent(arrived(), delivered(), brought(),
+                        new HostOperation.Location.Url(located.at().url()), located.sent());
+            };
         }
 
         /** What its row of {@link #METADATA} tells that file from any other by: a name, and the value of it. */
@@ -1852,7 +1859,7 @@ public final class HistoryPlanner {
                     for (Kept k : r.read()) {
                         if (k.table().schema() != null && !k.table().schema().equals(lock.schema())
                                 && schemas.add(k.table().schema())) {
-                            ddl(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
+                            makeWhereMissing(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
                         }
                         make(k.table(), k.open());
                     }
@@ -1876,13 +1883,18 @@ public final class HistoryPlanner {
         /** Each table that is missing, lite's own two and the datasets', one whose columns are another's refused. */
         private void makeTables() {
             if (schema() != null) {
-                ddl(schema());
+                makeWhereMissing(schema());
             }
-            ddl(lock);
-            ddl(metadata);
+            makeWhereMissing(lock);
+            makeWhereMissing(metadata);
             for (Landing l : landings) {
                 make(kept(l), l.change() instanceof Change.Append ? null : l.open());
             }
+        }
+
+        /** {@code what}, which outlives the batch, made where it is missing. */
+        private void makeWhereMissing(SqlDdl what) {
+            effect("a table's making", landing.whereMissing(what));
         }
 
         /** {@code kept} made where it is missing, and refused where its columns are another's. */
@@ -1900,10 +1912,10 @@ public final class HistoryPlanner {
             Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock, metadata));
             for (Held h : r.held()) {
                 if (made.add(h.lock())) {
-                    ddl(h.lock());
+                    makeWhereMissing(h.lock());
                 }
                 if (made.add(h.metadata())) {
-                    ddl(h.metadata());
+                    makeWhereMissing(h.metadata());
                 }
                 write(new SqlDml.InsertSelect(null, HELD, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(), select(
                         new SqlSource.Dual(), null, List.of(value("ingest", SqlType.Scalar.VARCHAR, text(h.ingest())), value(

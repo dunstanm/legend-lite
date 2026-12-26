@@ -1352,7 +1352,9 @@ public final class CarrierStrategies extends SqlRewriter {
      * (the ordering contract, never re-derived). */
     private static @com.legend.base.Nullable SqlExpr fuse(
             SqlExpr.ReduceCollection rc, boolean foldLiterals) {
-        SqlExpr coll = rc.collection();
+        // an aggregate over the collected rows passes over a missing value itself
+        SqlExpr coll = rc.collection() instanceof SqlExpr.CompactList present
+                && present.list() instanceof SqlExpr.ScalarSubquery rows ? rows : rc.collection();
         SqlExpr.Lambda transform = null;
         if (coll instanceof SqlExpr.Call c
                 && c.fn() == com.legend.sql.SqlFn.LIST_TRANSFORM
