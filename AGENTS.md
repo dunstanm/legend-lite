@@ -144,6 +144,12 @@ Java SQL lowering rule each), platform semantics (Java designed from the engine'
 the compiler, never ported to Java). The unroll never computes a value. The platform ships declarations and views over
 its own system tables, no other Pure bodies; residue is named, never ported.
 
+**The roads rule** `[CONVENTION]` ([ruling](docs/decisions/roads-rule.md)). Every data source and every feature works
+through lite's server. A browser also goes straight to a database that can be reached so, with every feature a way can be
+found for, uploads too; one without a way is off there and says why, and nothing in a page assumes a server. Python does
+both in full: through the server, and by itself with the compiler inside it. *Test:* which roads have this feature, and
+what does a person see on the others?
+
 **The comment rule** `[CONVENTION]` ([ruling](docs/decisions/comment-rule.md)). A comment in new code is a short why,
 never history (no dates, PR numbers or "the user said"); a comment the code makes stale is deleted, never reworded;
 reviews ignore comments; old comments are not swept. A guard's dated notes are records, not comments, and stay.

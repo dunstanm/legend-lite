@@ -81,7 +81,7 @@ ingest of a schema can write the record of another.
 |---|---|
 | A page, its own DuckDB | the page hands DuckDB its bytes; the history it keeps is gone when the tab is |
 | Python, DuckDB | DuckDB reads it by its path |
-| A page, Snowflake by HTTPS | by its address; one chosen on the computer is sent to S3 first |
+| A page, Snowflake by HTTPS | by its address; one chosen on the computer is sent to S3 first, or, with no server and no bucket, as a statement's value (amended 2026-12-26: `docs/designs/2026-12-26-query-from-anywhere.md`) |
 | Python, Postgres | the driver's `COPY`, the bytes as they are |
 | Python, Snowflake | the connector's upload, or by its address |
 | A page, lite's warehouse | the warehouse is sent it by its digest, and keeps it for the command's own session |
@@ -204,7 +204,7 @@ curl --negotiate -u : --delegation always -d @load.json https://lite.example.com
 |---|---|
 | The call in the three builds: a load, a refresh, a deploy on three databases; a refusal | the same bytes, 10 of 10 |
 | A statement by Snowflake's SQL API, with a page's `Origin` | 673 ms; a page may read the answer |
-| `PUT` of a file by it; the REST API's link for a stage's file | refused; a link for reading only |
+| `PUT` of a file by it; the REST API's link for a stage's file | refused; a link for reading only (2026-12-26: it gives one for sending too, which a page may not use) |
 | In one request: a temporary stage on a public `s3://` address, a `COPY` from it, a read | 5 rows, 1,921 ms |
 | `FILES` naming one file of a stage; a missing one; one with a space and a quote in its path | it alone; an error; it |
 | In one text: `LIST`, one file's header beside a neighbour's, the `COPY` | its checksum, its header, its rows |
