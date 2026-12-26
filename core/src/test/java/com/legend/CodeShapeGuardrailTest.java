@@ -561,6 +561,10 @@ class CodeShapeGuardrailTest {
             // same frame object's fourth field, the first column a line of the set reads that its store lacks,
             // after which no column is looked up; the resolved set holds it in a final field
             "ResolvedSet.missing",
+            // 2026-12-26, the same plan, each pull request timed by itself: the order a model's elements are
+            // registered in, two arrays of ints in place of a linked set of boxed ids. ElementOrder is a growing
+            // list: its arrays are replaced as it grows, its size counts what they hold, and nothing else is in it
+            "ElementOrder.ids", "ElementOrder.places", "ElementOrder.size",
             // regex artifact, NOT mutable: implicitly public-static-final
             // interface constant (interfaces cannot spell 'final' on fields)
             "TokenStreamCursor.IDENTIFIER_TOKENS",

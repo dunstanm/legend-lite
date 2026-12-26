@@ -433,14 +433,14 @@ final class ResolvedSet implements Resolved {
     private static final class Gathered {
         private final String mapping;
         /** A property's one line is an immutable list, several a list that grows. */
-        private Map<String, List<PropertyMapping.Join>> byProperty = Map.of();
+        private final Map<String, List<PropertyMapping.Join>> byProperty = new java.util.LinkedHashMap<>();
         /** The class a routed property is routed under: one for each, the first. */
-        private Map<String, String> owners = Map.of();
-        private Map<String, String> targets = Map.of();
+        private final Map<String, String> owners = new java.util.HashMap<>();
+        private final Map<String, String> targets = new java.util.HashMap<>();
         /** The lines that name no set, and the class each is a line of. */
-        private List<PropertyMapping.Join> unnamed = List.of();
-        private List<String> unnamedUnder = List.of();
-        private Set<String> under = Set.of();
+        private final List<PropertyMapping.Join> unnamed = new ArrayList<>();
+        private final List<String> unnamedUnder = new ArrayList<>();
+        private final Set<String> under = new HashSet<>();
         private @Nullable String gap;
         private @Nullable String refusal;
         /** The routes of every line the set writes, where a line of its is not read. */
@@ -460,20 +460,13 @@ final class ResolvedSet implements Resolved {
         void unread() {
             if (apart == null) {
                 Gathered copy = new Gathered(mapping);
-                if (!byProperty.isEmpty()) {
-                    copy.byProperty = new java.util.LinkedHashMap<>(byProperty);
-                    copy.byProperty.replaceAll((property, lines) -> lines.size() == 1 ? lines
-                            : new ArrayList<>(lines));
-                    copy.owners = new java.util.HashMap<>(owners);
-                    copy.targets = new java.util.HashMap<>(targets);
-                }
-                if (!unnamed.isEmpty()) {
-                    copy.unnamed = new ArrayList<>(unnamed);
-                    copy.unnamedUnder = new ArrayList<>(unnamedUnder);
-                }
-                if (!under.isEmpty()) {
-                    copy.under = new HashSet<>(under);
-                }
+                byProperty.forEach((property, lines) -> copy.byProperty.put(property,
+                        lines.size() == 1 ? lines : new ArrayList<>(lines)));
+                copy.owners.putAll(owners);
+                copy.targets.putAll(targets);
+                copy.unnamed.addAll(unnamed);
+                copy.unnamedUnder.addAll(unnamedUnder);
+                copy.under.addAll(under);
                 copy.gap = gap;
                 copy.refusal = refusal;
                 apart = copy;
@@ -487,11 +480,6 @@ final class ResolvedSet implements Resolved {
             }
             if (!read || ended()) {
                 return;
-            }
-            if (byProperty.isEmpty()) {
-                byProperty = new java.util.LinkedHashMap<>();
-                owners = new java.util.HashMap<>();
-                targets = new java.util.HashMap<>();
             }
             String property = line.propertyName();
             byProperty.merge(property, List.of(line), (lines, one) -> {
@@ -515,10 +503,6 @@ final class ResolvedSet implements Resolved {
                 apart.unnamed(line, owner);
             }
             if (!ended()) {
-                if (unnamed.isEmpty()) {
-                    unnamed = new ArrayList<>();
-                    unnamedUnder = new ArrayList<>();
-                }
                 unnamed.add(line);
                 unnamedUnder.add(owner);
             }
@@ -528,9 +512,6 @@ final class ResolvedSet implements Resolved {
         String under(String cls) {
             if (apart != null) {
                 apart.under(cls);
-            }
-            if (under.isEmpty()) {
-                under = new HashSet<>();
             }
             under.add(cls);
             return cls;
@@ -551,17 +532,16 @@ final class ResolvedSet implements Resolved {
             if (byProperty.isEmpty() && !ended()) {
                 return Routed.NONE;
             }
-            Map<String, List<PropertyMapping.Join>> without = Map.of();
+            Map<String, List<PropertyMapping.Join>> without = new java.util.HashMap<>();
             for (int i = 0; i < unnamed.size(); i++) {
                 PropertyMapping.Join line = unnamed.get(i);
                 if (unnamedUnder.get(i).equals(owners.get(line.propertyName()))) {
-                    if (without.isEmpty()) {
-                        without = new java.util.HashMap<>();
-                    }
                     without.computeIfAbsent(line.propertyName(), k -> new ArrayList<>(1)).add(line);
                 }
             }
-            return new Routed(byProperty, without, targets, gap, refusal, top, under);
+            // what is empty is shared: this is kept as long as the model
+            return new Routed(byProperty, without.isEmpty() ? Map.of() : without, targets.isEmpty() ? Map.of() : targets,
+                    gap, refusal, top, under.isEmpty() ? Set.of() : under);
         }
     }
 
