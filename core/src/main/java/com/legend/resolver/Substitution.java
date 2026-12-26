@@ -1572,6 +1572,7 @@ final class Substitution {
                         && Type.asClassType(inner.info().type())
                                 instanceof Type.ClassType ct
                         && !com.legend.compiler.element.type.PlatformTypes.isVariant(ct)) {
+                    DocumentInstance.notWhole(inner, prop);
                     throw new NotImplementedException("class-typed property '$"
                             + target.userVar() + "." + prop + "' used as a whole"
                             + " value is graph output (Phase H4)");

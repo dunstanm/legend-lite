@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,9 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Queries whose answers were worked out from the rows by Pure's rules, apart from any run. Each file of
  * {@code worked-answers/} holds models ({@code @@model <name>}), the rows of their tables ({@code @@seed <name>}: a
- * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}) each with its
- * answer ({@code @@a}): its rows, a line each, sorted as text, or as they come ({@code @@a in order}). A sum and a join
- * of no values are no value, as legend-engine's SQL answers them.
+ * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}, then the value
+ * of each date the query is given, {@code <parameter>=<date>}) each with its answer ({@code @@a}): its rows, a line each,
+ * sorted as text, or as they come ({@code @@a in order}). A sum and a join of no values are no value, as legend-engine's
+ * SQL answers them. The files {@code mapped-*} ask classes mapped in Pure, over classes over tables.
  *
  * <p>A lane's floor names a query by its place in {@link #FILES}' order ({@code answers[#N]}), so a new query goes at
  * the end of the last file, or in a new file after it.
@@ -43,10 +45,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class WorkedAnswersTest {
 
     private static final List<String> FILES = List.of("other-objects", "inside-a-list", "list-functions",
-            "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates");
+            "through-tables", "groups-and-quoted-names", "one-value", "dated-steps", "one-at-most", "cuts", "two-dates",
+            "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
+            "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
+            "kept-row", "mapped-names", "behind-a-step");
 
-    private record Asked(String file, String model, String name, String runtime, String query, String answer,
-            boolean inOrder) {
+    private record Asked(String file, String model, String name, String runtime, Map<String, LocalDate> dates,
+            String query, String answer, boolean inOrder) {
         @Override
         public String toString() {
             return file + ": " + model + "/" + name;
@@ -93,8 +98,8 @@ class WorkedAnswersTest {
                         query = head;
                         text = body.toString().trim();
                     }
-                    case "a" -> asked.add(new Asked(file, Objects.requireNonNull(query)[1], query[2], query[3], text,
-                            body.toString().trim(), head.length > 1));
+                    case "a" -> asked.add(new Asked(file, Objects.requireNonNull(query)[1], query[2], query[3], dates(query),
+                            text, body.toString().trim(), head.length > 1));
                     default -> throw new IllegalStateException(file + ": @@" + head[0]);
                 }
             }
@@ -102,6 +107,15 @@ class WorkedAnswersTest {
             head = line.substring(2).split(" +");
         }
         return new Read(models, seeds, asked);
+    }
+
+    private static Map<String, LocalDate> dates(String[] query) {
+        Map<String, LocalDate> dates = new LinkedHashMap<>();
+        for (int i = 4; i < query.length; i++) {
+            String[] given = query[i].split("=");
+            dates.put(given[0], LocalDate.parse(given[1]));
+        }
+        return dates;
     }
 
     private static Map<String, List<List<String>>> rows(String text) {
@@ -164,7 +178,7 @@ class WorkedAnswersTest {
         String model = read(a.file()).models().get(a.model());
         String said;
         try {
-            Stream<String> rows = Lean.run(model, a.query(), a.runtime(), sessionOf(a)).rows().stream()
+            Stream<String> rows = Lean.run(model, a.query(), a.runtime(), sessionOf(a), a.dates()).rows().stream()
                     .map(Object::toString);
             said = (a.inOrder() ? rows : rows.sorted()).collect(Collectors.joining("\n"));
         } catch (com.legend.error.DataError raised) {

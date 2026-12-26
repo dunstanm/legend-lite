@@ -705,11 +705,7 @@ final class SyntheticHeads {
                 && tm2.source() instanceof TypedFilter f0
                 && f0.predicate().parameters().size() == 1
                 && Type.asClassType(f0.info().type()) instanceof Type.ClassType
-                && isLiftableNav(f0.source())
-                && !(tm2.info().multiplicity()
-                        instanceof com.legend.compiler.element.type
-                                .Multiplicity.Bounded mb2
-                        && Integer.valueOf(1).equals(mb2.upper()))) {
+                && isLiftableNav(f0.source())) {
             TypedSpec head = liftFilteredHeads(f0.source(), true);
             TypedSpec renamed;
             String synth;
@@ -823,10 +819,13 @@ final class SyntheticHeads {
             // — not(and(guard, cmp)) is outside its vocabulary
             // (validateComplexValidation6 walled). Negated-consumption
             // pad behavior stays the batch-7 residue (ledgered).
+            // So does whether NOTHING is there, which holds of an object
+            // its filter leaves out.
             case TypedNativeCall c ->
                     c.withChildren(c.args().stream()
                             .map(a -> liftFilteredHeads(a, enabled,
                                     CorrelatedSubselects.isAggregate(c)
+                                            || com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY.contains(c.callee().id())
                                             || "meta::pure::functions::boolean::not"
                                                     .equals(c.callee()
                                                             .qualifiedName())
