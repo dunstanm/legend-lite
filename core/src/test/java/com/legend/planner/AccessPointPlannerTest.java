@@ -215,10 +215,10 @@ class AccessPointPlannerTest {
                         + " not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
                         + " runs ");
             }
-            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->mode()])", "the aggregate MODE"},
-                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID} : v|$v->stdDevSample())", "STDDEV_SAMP over a window"},
-                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 0, DurationUnit.DAYS)),"
-                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS"}}) {
+            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->first()])", "the aggregate ANY_VALUE"},
+                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID > 1} : v|$v->and())", "BOOL_AND over a window"},
+                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)),"
+                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS and of DAYS"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
                         history, "p: LH(|" + rows + rare[0] + ")"), "t::On")).getMessage());
                 says(said, rare[1], " in a view's or a function's text: not yet shown to answer the same");

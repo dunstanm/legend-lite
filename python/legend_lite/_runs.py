@@ -21,12 +21,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
+from . import _json
 from ._params import Given
 from ._planned import Database, PlannedSql, PlanText, all_from_plan, from_plan, read_plan, send
 from ._plans import PlanParamsRefused, statement_params
 from ._raised import declare_sites
 from ._runframe import in_run, runs
-from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
+from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string, kinds_in, said_in_json
 
 # the plan format this host runs: the planner's (PlanJson.VERSION), as the tab's runner's is (plan-runner.ts PLAN_VERSION,
 # held equal by PlanVersionsAgreeTest); a stale one here refuses every fresh plan, which the shared conformance fixture
@@ -411,22 +412,17 @@ def run_rows(plan: Mapping[str, Any], given: Given, database: Database) -> list[
 
 
 def _by_name(columns: list[tuple[str, Mapping[str, Any]]], rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
-    kinds = [_kinds(column) for _, column in columns]
+    kinds = [kinds_in(column.get("slot")) for _, column in columns]
     if any(kinds):
         rows = [_by_kind(kinds, row) for row in rows]
-    read = [(name, _number(column["type"])) for name, column in columns]
+    read = [
+        (name, _json.held if said_in_json(column["type"], column.get("slot")) else _number(column["type"]))
+        for name, column in columns
+    ]
     return [
-        {name: v if number is None or v is None else number(v) for (name, number), v in zip(read, row, strict=True)}
+        {name: v if made is None or v is None else made(v) for (name, made), v in zip(read, row, strict=True)}
         for row in rows
     ]
-
-
-def _kinds(column: Mapping[str, Any]) -> list[str]:
-    """The kinds of value that ``column`` may hold, where they are several: its slot is ``TAGGED<kind type, ...>``."""
-    slot = column.get("slot") or ""
-    if not slot.startswith("TAGGED<"):
-        return []
-    return [each.split()[0] for each in re.sub(r"\([^)]*\)", "", slot[len("TAGGED<") : -1]).split(",")]
 
 
 def _by_kind(kinds: list[list[str]], row: tuple[Any, ...]) -> tuple[Any, ...]:

@@ -3190,6 +3190,24 @@ public class Snowflake extends AnsiSqlRenderer {
     private static final Set<SqlAgg.Fn> UNORDERED_ONLY = Set.of(SqlAgg.Fn.MEDIAN, SqlAgg.Fn.MODE,
             SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC);
 
+    /** Texts joined over a window. */
+    private SqlWriter joinedOver(SqlWriter writer, SqlAgg.Reducer r, Window win) {
+        boolean ordered = !win.orderBy().isEmpty();
+        writer.append("(CASE WHEN COUNT(").expr(r.args().get(0), 0).append(")");
+        over(writer, win);
+        writer.append(" = 0 THEN NULL ELSE ");
+        if (ordered) {
+            // the frame's values in the window's order (ARRAY_AGG drops a NULL, as string_agg)
+            writer.append("ARRAY_TO_STRING(ARRAY_AGG(").expr(r.args().get(0), 0).append(")");
+            over(writer, win);
+            writer.append(", ").expr(r.args().get(1), 0).append(")");
+        } else {
+            writer.piece(listagg(r));
+            over(writer, win);
+        }
+        return writer.append(" END)");
+    }
+
     private SqlWriter windowedReducer(SqlWriter writer, SqlAgg.Reducer r, Window win) {
         boolean ordered = !win.orderBy().isEmpty();
         // over a whole-partition frame, the aggregate in the window's order is the partition's ordered aggregate (an
@@ -3220,19 +3238,7 @@ public class Snowflake extends AnsiSqlRenderer {
             }
         }
         if (r.fn() == SqlAgg.Fn.STRING_AGG) {
-            writer.append("(CASE WHEN COUNT(").expr(r.args().get(0), 0).append(")");
-            over(writer, win);
-            writer.append(" = 0 THEN NULL ELSE ");
-            if (ordered) {
-                // the frame's values in the window's order (ARRAY_AGG drops a NULL, as string_agg)
-                writer.append("ARRAY_TO_STRING(ARRAY_AGG(").expr(r.args().get(0), 0).append(")");
-                over(writer, win);
-                writer.append(", ").expr(r.args().get(1), 0).append(")");
-            } else {
-                writer.piece(listagg(r));
-                over(writer, win);
-            }
-            return writer.append(" END)");
+            return joined(writer, r, false, (w, its) -> joinedOver(w, its, win));
         }
         if (r.fn() == SqlAgg.Fn.LIST && ordered) {
             if (r.args().size() != 1) {
