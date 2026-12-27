@@ -8,12 +8,12 @@ This page is that plan. The design it executes is `docs/designs/2026-12-23-mappi
 and 2), and for part 1's end state `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off).
 The places that need the user's word are marked **your word**.
 
-## Where we are (2026-12-26)
+## Where we are (2026-12-27)
 
 **Counts: 19 done, 1 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
-Pull requests 601 (`76640d2e`) and 628 (`adbb5548`) are on `main`. Pull request 633 is timed by itself, level with
-`main` or faster in every case (below), and its whole diff is being reviewed. Pull request 662 holds the rest of item
-1.15, built; items 1.16 and 1.17 come in a pull request of their own, so that what is finished lands.
+Pull requests 601 (`76640d2e`), 628 (`adbb5548`) and 633 (`66ab6904`) are on `main`, each timed by itself: level or
+faster in every case (below). Pull request 662 holds the rest of item 1.15, built; items 1.16 and 1.17 come in a pull
+request of their own, so that what is finished lands.
 
 **Part 1: 15 of its 17 items are done.** What is left of it, in order:
 
@@ -182,7 +182,7 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
 | 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` (2026-12-26), after five reviews |
 | 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **done** `adbb5548` (2026-12-26): reviewed five times, timed by itself, level with `main` or faster in every case |
-| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. `main` is merged, with 628; its whole diff is being reviewed. Pull request 662, stacked on it, holds the rest of item 1.15. Items 1.16 and 1.17 are a pull request of their own. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral |
+| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15. Items 1.16 and 1.17 are a pull request of their own. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 
@@ -254,6 +254,11 @@ as JSON:
 Launches differ by about 2% whatever the builds, so less than that is level. What came after the two commits timed is a
 rule on filters over views and one frame's fields: 633's head (`113612c0`) reads the same as `cfea14bb` on both models
 as JSON in Chromium (-0.5% and -0.1%).
+
+The head 633 landed with (`39bb7cb9`), against the `main` it went into, with 628 on it: level on the projects model as
+JSON on both hosts (Chromium 288 ms to 287, -0.6% (1.3); the JVM 110.4 to 110.2, +0.8% (1.3), 14 rounds), faster in
+the other six: trading as JSON -5.1% (0.8) in Chromium and -5.2% on the JVM; as text at lite's door, projects -3.5%
+(1.2) and -7.4%, trading -10.5% (0.7) and -8.6%.
 
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.
