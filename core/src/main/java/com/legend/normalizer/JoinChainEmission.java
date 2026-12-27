@@ -168,15 +168,11 @@ final class JoinChainEmission {
                 collectColumnsOf(p.main.table(), joinCond, p.joinKeys);
             }
             String targetTable = place.table();
-            DatabaseDefinition.ViewDefinition viewTarget = place.view();
 
             SetNode.Row s = new SetNode.Row("s");
             SetNode.Row t = new SetNode.Row("t");
             Joined joined = new Joined(hop.joinName(), joinCond, prevTable, prevAlias, targetTable,
                     RelOpTranslator.PipelineView.outside(md != null, p.names));
-            SetNode.Lambda condLambda = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
-            SetNode targetRows = viewTarget != null ? p.views.body(viewTarget)
-                    : SetNodes.tableRead(hopDb, targetTable);
 
             if (emitNavigate) {
                 SetNode.Col slot = new SetNode.Col(Objects.requireNonNull(slotAlias, "slotAlias"),
@@ -196,32 +192,37 @@ final class JoinChainEmission {
                             List.of(p.expr, slot, new SetNode.Many(routeList(p, several,
                                     propName, prevTable, prevAlias, s, t, Objects.requireNonNull(md)))));
                 } else {
+                    SetNode on = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
+                    SetNode rows = rows(p, hopDb, place);
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
                             pin == null || com.legend.model.SetId.isDefault(pin.setId(), targetClassFqn)
-                                    ? List.of(p.expr, slot, targetRows, condLambda)
-                                    : List.of(p.expr, slot, targetRows, condLambda, new SetNode.Text(pin.setId())));
+                                    ? List.of(p.expr, slot, rows, on)
+                                    : List.of(p.expr, slot, rows, on, new SetNode.Text(pin.setId())));
                 }
                 p.classSlots.add(slotAlias);
             } else {
+                SetNode on = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
                 // a VIEW hop carries the frame identity in the spare
                 // alias channel — the checker lifts it onto the slot
                 SetNode.Col slot = new SetNode.Col(java.util.Objects.requireNonNull(slotAlias, "slotAlias"),
-                        new SetNode.Lambda(List.of(), List.of(targetRows)),
-                        null, viewTarget == null ? null : targetTable);
-                p.expr = SetNodes.exact(Pure.Lite.JOIN_SLOT,
-                        List.of(p.expr, slot, condLambda));
-            }
-            p.aliasToTargetTable.put(slotAlias, targetTable);
-            if (!emitNavigate) {
+                        new SetNode.Lambda(List.of(), List.of(rows(p, hopDb, place))),
+                        null, place.view() == null ? null : targetTable);
+                p.expr = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(p.expr, slot, on));
                 p.slotOfStep.put(step, slotAlias);
                 p.joined.put(slotAlias, joined);
             }
+            p.aliasToTargetTable.put(slotAlias, targetTable);
             prevTable = targetTable;
             prevAlias = slotAlias;
         }
         if (pipeline != null && targetClassFqn == null) {
             pipeline.hoisted(chain, Objects.requireNonNull(prevAlias, "a chain has a hop"));
         }
+    }
+
+    /** The rows a hop of {@code db} lands on. */
+    private static SetNode rows(Pipeline p, String db, Landing.Place place) {
+        return place.view() != null ? p.views.body(place.view()) : SetNodes.tableRead(db, place.table());
     }
 
     /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to
