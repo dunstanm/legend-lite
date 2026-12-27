@@ -70,6 +70,7 @@ final class SnowflakeLoneStatements {
                     inCapitals(dialect.tableName(t.name(), t.quoting()));
                 }
                 if (s instanceof SqlSource.Values v) {
+                    out.add("a table written in it");
                     Map<String, String> columns = new HashMap<>();
                     v.outputs().forEach(c -> apart(columns, c.name()));
                 }

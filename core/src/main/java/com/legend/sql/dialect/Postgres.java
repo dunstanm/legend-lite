@@ -2106,7 +2106,7 @@ public class Postgres extends AnsiSqlRenderer {
     /** {@link #raise} whose message also joins {@code rowTerm} cut to nothing, so it depends on the row
      *  ({@link #raiseAs}). */
     private SqlWriter.Piece raise(List<SqlExpr> a, @com.legend.base.Nullable SqlType slot, boolean unnestable,
-            @com.legend.base.Nullable SqlExpr rowTerm) {
+            SqlWriter.@com.legend.base.Nullable Piece rowTerm) {
         SqlWriter.Piece text = w -> {
             w.append("CAST(CAST(chr(31) || ");
             if (a.size() > 1) {
@@ -2114,7 +2114,7 @@ public class Postgres extends AnsiSqlRenderer {
             }
             w.append("(").expr(a.get(0), 0).append(") || chr(31)");
             if (rowTerm != null) {
-                w.append(" || left(CAST(").expr(rowTerm, 0).append(" AS VARCHAR), 0)");
+                w.append(" || left(").piece(rowTerm).append(", 0)");
             }
             w.append(unnestable || w.inPlanned() ? " || left(CAST(random() AS VARCHAR), 0)" : "")
                     .append(" AS TIMESTAMPTZ) AS VARCHAR)");
@@ -2139,8 +2139,8 @@ public class Postgres extends AnsiSqlRenderer {
         // island's storeId parse fired at planning, 124 cypher_parity_postgres regressions, 2026-11-17) -- the parsed
         // text, cut to nothing, joins it: immutable, never NULL in this arm (the guard's IS NULL arm is first), no
         // planner cost (unlike the volatile term a list's raise carries)
-        SqlExpr rowTerm = call.args().get(0) instanceof SqlExpr.RaiseText r && !r.operands().isEmpty()
-                ? r.operands().get(0) : null;
+        SqlWriter.Piece rowTerm = call.args().get(0) instanceof SqlExpr.RaiseText r && !r.operands().isEmpty()
+                ? w -> w.append("CAST(").expr(r.operands().get(0), 0).append(" AS VARCHAR)") : null;
         return writer.piece(raise(raised(call).args(), slot,
                 slot instanceof SqlType.Array || slot instanceof SqlType.Map, rowTerm));
     }
@@ -2155,24 +2155,36 @@ public class Postgres extends AnsiSqlRenderer {
                 ? writer.piece(raise(call.args(), SqlType.Scalar.BOOLEAN)) : super.booleanOperand(writer, e, prec);
     }
 
-    /** The base CASE, with a branch that IS error() raised in the CASE's own type. */
+    /** The base CASE, with a branch that IS error() raised in the CASE's own type. A function is planned before its
+     *  arguments are known, and a condition of them alone is worked out there to estimate its rows, an untaken raise with it:
+     *  so a raise that an argument decides reads that argument. */
     @Override
     protected SqlWriter caseExpr(SqlWriter writer, SqlExpr.Case c) {
         SqlType slot = c.type() instanceof com.legend.sql.TypeFact.Typed t ? t.type() : null;
+        SqlExpr.PlanParam argument = !keptText() ? null : c.whens().stream().map(w -> argumentIn(w.condition()))
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        SqlWriter.Piece decides = argument == null ? null : w -> w.append("coalesce(CAST(" + given(argument) + " AS VARCHAR), '')");
         writer.append("CASE");
         for (SqlExpr.Case.When w : c.whens()) {
             writer.append(" WHEN ");
-            condition(writer, w.condition()).append(" THEN ").piece(branch(w.then(), slot));
+            condition(writer, w.condition()).append(" THEN ").piece(branch(w.then(), slot, decides));
         }
         if (c.otherwise() != null) {
-            writer.append(" ELSE ").piece(branch(c.otherwise(), slot));
+            writer.append(" ELSE ").piece(branch(c.otherwise(), slot, decides));
         }
         return writer.append(" END");
     }
 
-    private SqlWriter.Piece branch(SqlExpr value, @com.legend.base.Nullable SqlType slot) {
+    private static SqlExpr.@com.legend.base.Nullable PlanParam argumentIn(SqlExpr e) {
+        return e instanceof SqlExpr.PlanParam p ? p : e.children().stream().map(Postgres::argumentIn)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private SqlWriter.Piece branch(SqlExpr value, @com.legend.base.Nullable SqlType slot,
+            SqlWriter.@com.legend.base.Nullable Piece decides) {
         return value instanceof SqlExpr.Call call && call.fn() == SqlFn.ERROR
-                ? raise(raised(call).args(), slot) : w -> w.expr(value, 0);
+                ? raise(raised(call).args(), slot, slot instanceof SqlType.Array || slot instanceof SqlType.Map, decides)
+                : w -> w.expr(value, 0);
     }
 
     private static DialectCapability wall(SqlFn fn, String why) {

@@ -56,6 +56,9 @@ public enum RaiseKind {
     INTEGER_PAST_64_BITS,
     MIXED_RANK_INEXACT,
     PARAMETER_FRACTION_NOT_KEPT,
+    /** An argument of a deployed function that is no value of its parameter's enumeration. Operands: the parameter, the
+     *  enumeration, its values. */
+    PARAMETER_NOT_OF_ENUMERATION,
     SECOND_FRACTION_NOT_KEPT,
     /** A date's text in a JSON document with a digit of a second the database would cut (S181). */
     TEXT_FRACTION_NOT_KEPT,

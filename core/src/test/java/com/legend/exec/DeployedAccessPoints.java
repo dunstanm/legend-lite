@@ -286,6 +286,8 @@ abstract class DeployedAccessPoints {
                     ###Pure
                     Class <<temporal.processingtemporal>> %1$s::Fill { id: Integer[1]; desk: String[1]; qty: Integer[0..1]; }
                     Class <<temporal.processingtemporal>> %1$s::Mark { no: Integer[1]; price: Decimal[0..1]; }
+                    Enum %1$s::Term { SHORT, LONG }
+                    Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
 
                     ###Mapping
@@ -293,6 +295,9 @@ abstract class DeployedAccessPoints {
                     (
                       %1$s::Fill: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
                         desk: [%1$s::DB]%7$sFILL.DESK, qty: [%1$s::DB]%7$sFILL.QTY }
+                      %1$s::Term: EnumerationMapping Terms { SHORT: ['A'], LONG: ['B', 'C'] }
+                      %1$s::Lot: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
+                        term: EnumerationMapping Terms: [%1$s::DB]%7$sFILL.DESK }
                       %1$s::Mark: Relational { ~mainTable [%1$s::DB]%7$sMARK no: [%1$s::DB]%7$sMARK.NO,
                         price: [%1$s::DB]%7$sMARK.PRICE }
                       %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
@@ -572,6 +577,41 @@ abstract class DeployedAccessPoints {
                     noText())))), zone);
             assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(p.deployed("several"),
                     list(day("2026-12-03"), day("2026-12-09"))))), zone);
+        }
+    }
+
+    /** A function takes a value of an enumeration by its name, compared with a column's text and with one a mapping gives
+     *  its codes, and refuses a text that is none of them, and none at all. */
+    @Test
+    void aFunctionTakesAnEnumerationsValue() throws Exception {
+        Project p = new Project(database(), "mapped: LH(term: %1$s::Term[1]|%1$s::Lot.all()->filter(x|$x.term == $term)"
+                + "->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), plainly: LH(term: %1$s::Term[1]|" + FILL
+                + "->filter(x|$x.SYMBOL == $term->toString())->select(~[ID])), either: LH(term: %1$s::Term[1]|" + FILL
+                + "->filter(x|if($term == %1$s::Term.SHORT, |$x.QTY < 5, |$x.QTY > 5))->extend(~[TERM: x|$term->toString()])"
+                + "->select(~[ID, TERM])), shared: LH(n: Integer[1]|" + FILL + "->filter(x|$x.FEE > 12.0 / $n)->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS.replace("MSFT", "LONG"));
+        p.deploy();
+        // a guard of an argument alone, in a filter: raised for zero, and for no other
+        assertEquals(List.of("5", "8"), p.read(UTC, "ID", called(p.deployed("shared"), "4")));
+        String lites = String.valueOf(assertThrows(DataError.class, () -> p.query("|#P{" + p.point("shared") + "(0)}#")).getMessage());
+        String zero = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(p.deployed("shared"), "0"))).getMessage());
+        assertTrue(zero.contains(lites), zero + " says " + lites);
+        Map<String, List<String>> shorts = Map.of("mapped", List.of("1", "2", "3", "4"), "plainly", List.of(), "either",
+                List.of("3,SHORT", "7,SHORT", "8,SHORT"));
+        Map<String, List<String>> longs = Map.of("mapped", List.of("5", "6", "7", "8", "9"), "plainly", List.of("3", "9"),
+                "either", List.of("1,LONG", "2,LONG", "5,LONG"));
+        for (String point : shorts.keySet()) {
+            String columns = point.equals("either") ? "ID, TERM" : "ID";
+            for (Map.Entry<String, List<String>> term : Map.of("SHORT", shorts.get(point), "LONG", longs.get(point)).entrySet()) {
+                assertEquals(term.getValue(), inOrder(p.query("|#P{" + p.point(point) + "(" + p.database.own() + "::Term."
+                        + term.getKey() + ")}#")), point);
+                assertEquals(term.getValue(), p.read(UTC, columns, called(p.deployed(point), "'" + term.getKey() + "'")), point);
+            }
+            for (String none : List.of("'short'", "'A'", noText())) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, columns, called(p.deployed(point), none)),
+                        point + " of " + none).getMessage());
+                assertTrue(said.contains("what is given for term is not a value of " + p.database.own() + "::Term [SHORT, LONG]"), said);
+            }
         }
     }
 
@@ -1062,6 +1102,11 @@ abstract class DeployedAccessPoints {
         String known = "->from(%1$s::Dated, %1$s::RT)";
         out.put("known", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known, "ID", "QTY"));
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
+        out.put("coded", shape("%1$s::Lot.all()->filter(x|$x.term == %1$s::Term.LONG)->project(~[ID: x|$x.id, TERM: x|$x.term->toOne()"
+                + "->toString()])" + known, "ID", "TERM"));
+        // a table a person writes in the query, all of it texts
+        out.put("written", shape(FILL + "->join(#TDS{CODE:String, NAME:String\nIBM,a's\nAAPL,Ž %% \\ b}#, JoinKind.INNER,"
+                + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME"));
         out.put("documents", shape("#I{%1$s::Ticks.TICK}#->latest()->extend(~[NAME: x|$x.DATA->get('name')->to(@String),"
                 + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String), OBJECT: x|$x.DATA->get('o')->to(@String),"
                 + " LISTED: x|$x.DATA->get('l')->to(@String), WHOLE: x|$x.DATA->to(@String)])", "SYMBOL", "NAME", "PX", "NONE", "OBJECT",

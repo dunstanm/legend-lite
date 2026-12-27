@@ -89,7 +89,8 @@ as it makes a view, at every start, and the server keeps it current.
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
   *Amended 2026-12-26:* a `Decimal`, and a list of `String`, `Integer` or `StrictDate`, are taken too (the section
   "Lists and decimals"), and a `Number` as a `Decimal` is and a `Date` as a `DateTime` is, a day being its first moment.
-  Enumerations and a list of anything else are still refused.
+  *Amended 2026-12-27:* a value of an enumeration is taken too, by its name; a text that is none of its names, or none at
+  all, is refused where the function reads it, never matched to nothing. A list of anything else is still refused.
 - **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
   nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
