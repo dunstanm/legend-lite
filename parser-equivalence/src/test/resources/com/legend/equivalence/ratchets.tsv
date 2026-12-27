@@ -627,6 +627,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ViewsByEditionTest.java	8
 
+own_corpus.matched:src/test/java/com/legend/normalizer/ViewsThatReadEachOtherTest.java	1
+
 own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	1
@@ -1152,6 +1154,8 @@ own_corpus.rejected:src/test/java/com/legend/normalizer/MappingNormalizerTest.ja
 own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/normalizer/ViewsThatReadEachOtherTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	6
 
