@@ -145,8 +145,9 @@ exactly like any query lite can run".* For `by_desks: LH({desks: String[*]|...->
   itself reads a longer number, and one in quotes, as a floating-point one. Snowflake's `NUMBER` with no digits said is
   a whole number, so the parameter says its own: 20 before the point and 18 after. It takes no number of another kind, `1.005` alone included, so none is
   rounded without a word; the reader's own `::NUMBER(38,18)` refuses more than 20 before the point, and rounds past 18.
-- **What a function does not do with them yet,** refused by name at `deploy`: a list read by anything but `in` or `contains`
-  (`$desks->isEmpty() || ...`, "none means all", among them), and the text of a `Date` parameter, or on Postgres of a
+- **What a function does not do with them yet,** refused by name at `deploy`: a list read by anything but `in`, `contains`,
+  `isEmpty`, `isNotEmpty` and `size` (so "none means all", `$desks->isEmpty() || $x.DESK->in($desks)`, is taken; no list
+  at all is an empty one, and `size` counts every value given, a missing one too), and the text of a `Date` parameter, or on Postgres of a
   `Decimal` one.
 
 ## Amended 2026-12-24: `currentUserId()` answers the user who is querying

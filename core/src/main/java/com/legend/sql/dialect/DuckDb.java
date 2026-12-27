@@ -219,6 +219,17 @@ public class DuckDb extends AnsiSqlRenderer {
         return new ArgumentsBesideGroups().rewrite(body);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public SqlDialect ofAFunction() {
+        return new DuckDb(true);
+    }
+
+    @Override
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        return writer.append("len((SELECT ").piece(list).append("))");
+    }
+
     @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         String name = storedName(parameter.name(), false);
@@ -552,6 +563,10 @@ public class DuckDb extends AnsiSqlRenderer {
 
     public DuckDb() {
         super(LEXICON);
+    }
+
+    private DuckDb(boolean ofAFunction) {
+        super(LEXICON, ofAFunction);
     }
 
     private DuckDb(NamedValues names) {
