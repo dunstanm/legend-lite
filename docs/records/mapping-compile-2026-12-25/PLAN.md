@@ -17,7 +17,7 @@ itself: level or faster in every case (below).
 **Part 1: its 17 items are done.** What is left of it, in order:
 
 1. Landing item 1.16, with the wrong answers of `main`'s it found: pull request 707.
-2. Landing item 1.17, stacked on 707.
+2. Landing item 1.17, stacked on 707: pull request 710.
 3. The timing: `main` before part 1 against the end of it, on the JVM and in Chromium (rule 4).
 
 **Timing:** the benchmark of record is the first table under "The numbers"; no cell of it may be worse than `main`'s
@@ -84,7 +84,7 @@ last guard): each of those is one of the rows below, and "one walk at load" need
 | 1.14 | The load step's shape rules read the resolved properties | the lookups in `shapes`, `onceEach`, `structureOf`: an embedded block's class and each of its lines' properties by name, an AggregationAware view's lines, a second written line's property | done `f9c24cfe` |
 | 1.15 | Association mappings, unions, inheritance sets, Pure sets, Relation sets, cross-store lines | the check's `checkAssociation`, `predicate`, `firstLine`, `inheritance`; the implied-inheritance step's own collection of routes (`collectRoutedJoins`, 1.9 to 2.4 ms of a compile at legend-engine's door); the nine places that work out another set's main table again (`inferMainTableQuiet`); the structure rules' second resolution of a filter's chain and of an association line's (`filterJoinFromItsTable`, `associationChainsFromTheirTables`, left by item 1.14); the last 9 guards; the map of every set a mapping sees, built four times a mapping, and each mapping's copy of the root sets of all it includes | done: seven steps, listed below the table |
 | 1.16 | A set over a view: the resolution keeps the view, and the set over it is derived from the resolved one, nothing resolved again. Four wrong answers of `main`'s went with it: a view's column worked out from an aggregate, `joinStrings(T.X, ',')` in a view, a view that aggregates without a `~groupBy`, `count(distinct(...))` | `ViewRelation.throughFrame` and its helpers, the second resolution of such a set at build; the kind of a column read in a view, asked by name (`coerceColumnToDeclared`'s view case, left by item 1.13) | done `02487731`, `dca9f7e0` |
-| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`); the model handed to every method that writes, 70 calls of a lookup reached from the two entries in 38 methods, half of them whether a table is a view; the five or six walks of a join's condition for each hop of each line, and the two of the rule that a join names two tables at most; a view lifted where it is read; a routed property's first join written once more for nothing, over which a set was refused; a view's main table worked out from its columns for each join that meets the view | done `00daada0` to `8cc9e0c0`: `ArchitectureTest.theWritingOfAMappingLooksNothingUpByName`, at zero |
+| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`); the model handed to every method that writes, 70 calls of a lookup reached from the two entries in 38 methods, half of them whether a table is a view; the five or six walks of a join's condition for each hop of each line, and the two of the rule that a join names two tables at most; a view lifted where it is read; a routed property's first join written once more for nothing, over which a set was refused; a view's main table worked out from its columns for each join that meets the view | done `00daada0` to `ec1ad3c5`: `ArchitectureTest.theWritingOfAMappingLooksNothingUpByName`, at zero |
 
 **Item 1.15's steps**, in order (each a commit; an item is done when the last is):
 
@@ -287,6 +287,13 @@ Item 1.16 (`fedcd192`) against the `main` with 662 on it (`1dc56fe6`): level in 
 as JSON 280 ms to 283 (+1.0% (0.6)) in four launches and 275 to 276 (+0.3% (0.4)) in eight more, trading 287 to 287
 (0.0% (1.2)), as text at lite's door projects 520 to 519 (0.0% (1.8)), trading 530 to 524 (-1.2% (1.2)); on the JVM, 11
 rounds as JSON, projects -2%, trading -1%, 17 rounds as text, +1% and +1%.
+
+Item 1.17 (`8cc9e0c0`) against item 1.16, which it stands on: faster in Chromium in all four cases, projects as JSON
+297 ms to 293 (-1.1% (0.5)) and trading 267 to 262 (-2.1% (0.5)), eight launches, as text at lite's door projects 493 to
+480 (-2.5% (0.6)) and trading 524 to 512 (-2.4% (0.5)), six launches. On the JVM level in all four, at `0f04e67a`: as
+JSON projects 116 ms to 116 (+0.6%, 24 rounds) and trading 121 to 119 (-1.4%, 8), as text projects 195 to 193 (-1.6%, 8)
+and trading 200 to 195 (-1.7%, 8). Counted, one compile at `0f04e67a` allocates 3.7% (projects as JSON), 7.8% (trading as
+JSON), 6.1% (projects as text) and 4.5% (trading as text) fewer bytes than at item 1.16, in 0.5% to 2.6% fewer calls.
 
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.

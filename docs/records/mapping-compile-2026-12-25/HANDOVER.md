@@ -181,6 +181,9 @@ numbers") after the timings had only said that there was one.
   `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
   in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a
   join to that view, where the column joins further.
+- The lineage of a query (`ScanRelations.flatten`, `viewExpansion`) and the test data generator
+  (`TestDataPlanner.columns`, `view`) expand a whole view, its joins and all, and go round one that reaches itself until
+  the stack runs out. Such a model fails its compile, so only a build that goes on past errors gets there.
 
 ## Not this work's
 
