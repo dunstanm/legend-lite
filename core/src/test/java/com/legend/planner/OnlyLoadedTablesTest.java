@@ -55,6 +55,7 @@ class OnlyLoadedTablesTest {
             [ BEHIND( |#I{t::Views.V}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
             Deployment t::Products { deploys: [ t::Desk ]; history: t::Lake; }
             Deployment t::Kept { deploys: [ t::Feed, t::Views, t::After ]; history: t::Lake; }
+            Deployment t::Open { deploys: [ t::Views, t::After ]; live: t::Tab; }
             ###DataProduct
             DataProduct t::Desk { accessPoints: [ Its [ it: LH(|t::way()) ] ] }
             DataProduct t::Others { accessPoints: [ Its [
@@ -116,6 +117,7 @@ class OnlyLoadedTablesTest {
             ###Connection
             RelationalDatabaseConnection t::Lake
             { store: t::Store; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test; }
+            RelationalDatabaseConnection t::Tab { store: t::Store; type: DuckDB; specification: DuckDB { }; auth: Test; }
             """;
 
     /** {@link #MODEL}, its view and its data product coming to {@code table} by {@code way}. */
@@ -183,10 +185,63 @@ class OnlyLoadedTablesTest {
                 "t::After.BEHIND -> ").entrySet()) {
             for (String way : List.of("a function", "a class of a function's rows")) {
                 ModelContext ctx = reading(WAYS.get(way), round.getKey());
-                assertEquals("the view t::Views.V reads itself (t::Views.V -> " + round.getValue() + "t::Views.V): a view's"
-                        + " function cannot read its own view", assertThrows(IllegalArgumentException.class, () ->
-                                HistoryPlanner.refresh(ctx, "t::Kept", "t::Views", Set.of())).getMessage(), way);
+                String refused = "the view t::Views.V reads itself (t::Views.V -> " + round.getValue() + "t::Views.V): a"
+                        + " view's function cannot read its own view";
+                assertEquals(refused, assertThrows(IllegalArgumentException.class, () ->
+                        HistoryPlanner.refresh(ctx, "t::Kept", "t::Views", Set.of())).getMessage(), way);
+                String live = String.valueOf(assertThrows(RuntimeException.class, () ->
+                        Compiler.query(ctx, "|#I{t::Views.V}#").plan("t::Open").sql(), way).getMessage());
+                assertTrue(live.contains(refused), way + ": " + live);
             }
         }
+    }
+
+    /** A class of a function's rows that comes to its own is refused by the way round, whoever asks for it, and what is
+     *  beside it is listed still. */
+    @Test
+    void aClassThatReadsItselfIsRefusedHoweverItComesRound() {
+        String own = "t::RowsV.all()->project(~[ID: x|$x.id])->from(t::Map, t::RT)";
+        for (Map.Entry<String, String> round : Map.of(own, "t::RowsV -> t::RowsV",
+                own.replace("RowsV", "RowsBESIDE"), "t::RowsV -> t::RowsBESIDE -> t::RowsV",
+                "#P{t::Others.TRADE}#", "t::RowsV -> t::RowsV").entrySet()) {
+            ModelContext ctx = Compiler.compileModel(MODEL.replace("|t::way()", "|" + own)
+                    .replace("TRADE: LH(|#>{t::Store.TRADE}#->select(~[ID]))", "TRADE: LH(|" + own + ")")
+                    .replace("{ #I{t::Views.V}#->latest()->select(~[ID]) }", "{ " + round.getKey() + " }")
+                    .replace("{ #I{t::Views.BESIDE}#->latest()->select(~[ID]) }", "{ " + own + " }"));
+            String refused = "the class t::RowsV reads itself in the mapping t::Map (" + round.getValue()
+                    + "): a class's rows cannot be computed from its own";
+            Map<String, Executable> asks = asked(ctx);
+            asks.remove("the view read");
+            asks.put("the class queried", () -> Compiler.query(ctx, "|" + own).plan("t::RT").sql());
+            asks.put("the view read live", () -> Compiler.query(ctx, "|#I{t::Views.V}#").plan("t::Open").sql());
+            asks.forEach((what, ask) -> {
+                String said = String.valueOf(assertThrows(RuntimeException.class, ask, what).getMessage());
+                assertTrue(said.contains(refused), what + ": " + said);
+            });
+            assertEquals(List.of("TRADE", "HEAD", "V", "BESIDE", "BEHIND", "it no deployment runs its function: " + refused,
+                    "TRADE no deployment runs its function: " + refused,
+                    "BOOK it reads the table BOOK of t::Store, which no ingest makes"), DeploymentPlanner.tables(ctx).stream()
+                            .map(t -> t.name() + (t.why() == null ? "" : " " + t.why())).toList());
+        }
+    }
+
+    /** Where lite does not plan a function, that is what is said, and nothing of a table that only a function it does not
+     *  run reads. */
+    @Test
+    void aFunctionThatLiteDoesNotPlanIsRefusedForThatAlone() {
+        ModelContext ctx = reading("|t::Of[T].all()->project(~[ID: x|$x.id])->withMapping(t::Map)"
+                + "->filter(r|t::known($r.ID))", LOADED);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Products"));
+        Map<String, Executable> asks = asked(ctx);
+        asks.remove("the view read");
+        asks.put("the view read live", () -> Compiler.query(ctx, "|#I{t::Views.V}#").plan("t::Open").sql());
+        asks.forEach((what, ask) -> {
+            String said = String.valueOf(assertThrows(RuntimeException.class, ask, what).getMessage());
+            assertTrue(said.contains("the class 't::OfTRADE' is read through a mapping, and the query names none"),
+                    what + ": " + said);
+        });
+        String why = String.valueOf(DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("it")).findFirst()
+                .orElseThrow().why());
+        assertTrue(why.startsWith("no deployment runs its function: ") && !why.contains("BOOK"), why);
     }
 }

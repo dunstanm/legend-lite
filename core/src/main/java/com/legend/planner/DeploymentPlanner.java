@@ -434,7 +434,7 @@ public final class DeploymentPlanner {
         model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
                 i.qualifiedName(), d.name(), false, i.keepsBusinessDates(d),
                 new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(i.qualifiedName(), d.name())), List.of(),
-                        java.util.Set.of()), null, deployments))));
+                        java.util.Set.of(), null), null, deployments))));
         model.dataProducts().toList().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints()
                 .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, false,
                         DataProducts.whole(ctx, p, ap), ap.targetEnvironment(), deployments)))));
@@ -445,6 +445,9 @@ public final class DeploymentPlanner {
             DataProducts.Read read, @com.legend.base.Nullable String target, Map<String, Landed> deployments) {
         List<String> on = new ArrayList<>();
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
+        if (why.isEmpty() && read.refused() != null) {
+            why.add("no deployment runs its function: " + read.refused());
+        }
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
                 boolean opensHistory = openedHistory(ctx, deployment, Databases.OPENED_FROM_A_PAGE) != null;

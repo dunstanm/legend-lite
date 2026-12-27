@@ -56,10 +56,12 @@ public final class DataProducts {
 
     /** What is read: the ingests' datasets, in order, and every table no ingest makes (a problem a deployment names).
      *  {@code through}: the classes, the stores' own views and the queries in another language that a text reads, whose
-     *  tables the text does not name; none in what is known {@link #whole}. */
-    public record Read(Set<Dataset> datasets, List<String> unlanded, Set<String> through) {
+     *  tables the text does not name, and each name it calls that more than one function has, one of which reads a table
+     *  no ingest makes; none in what is known {@link #whole}. {@code refused}: why lite does not plan the
+     *  one function this is of, and {@code datasets} is then what its text names. */
+    public record Read(Set<Dataset> datasets, List<String> unlanded, Set<String> through, @Nullable String refused) {
         Read() {
-            this(new LinkedHashSet<>(), new ArrayList<>(), new LinkedHashSet<>());
+            this(new LinkedHashSet<>(), new ArrayList<>(), new LinkedHashSet<>(), null);
         }
 
         private void add(Read other) {
@@ -75,7 +77,7 @@ public final class DataProducts {
         return read(ctx, product, ap -> {
             Read written = datasets(ctx, product, ap);
             return written.through().isEmpty() ? written
-                    : new Read(new LinkedHashSet<>(), written.unlanded(), written.through());
+                    : new Read(new LinkedHashSet<>(), written.unlanded(), written.through(), null);
         });
     }
 
@@ -97,39 +99,42 @@ public final class DataProducts {
         return whole(ctx, view.name(), view.function(), read(ctx, view.function(), new HashSet<>()));
     }
 
-    /** As {@code written}, its text's own, where that names every table and finds none wrong: a text calls each function of
-     *  a name, those it does not run among them. Else as it is {@link #planned}. Where lite refuses to plan it, what its
-     *  text names: whoever reads it is told why. */
+    /** As {@code written}, its text's own, where that tells every table; else as it is {@link #planned}. Where lite
+     *  refuses to plan it, what its text tells, and why. */
     private static Read whole(ModelContext ctx, String name, LambdaFunction function, Read written) {
-        return written.through().isEmpty() && written.unlanded().isEmpty() ? written
-                : planned(ctx, name, function).orElse(written);
+        if (written.through().isEmpty()) {
+            return written;
+        }
+        Read planned = planned(ctx, name, function);
+        return planned.refused() == null ? planned
+                : new Read(written.datasets(), written.unlanded(), written.through(), planned.refused());
     }
 
     /** What the function of {@code view} reads, as its refresh does; nothing known where lite refuses to plan it. */
     static Optional<Read> planned(ModelContext ctx, IngestDefinition.View view) {
-        return planned(ctx, view.name(), view.function());
+        return Optional.of(planned(ctx, view.name(), view.function())).filter(read -> read.refused() == null);
     }
 
     /** What each function planned so far reads, by its name. */
     private static final class Planned {
-        private final Map<String, Optional<Read>> reads = new ConcurrentHashMap<>();
+        private final Map<String, Read> reads = new ConcurrentHashMap<>();
     }
 
     /** What {@code function}, {@code name}'s, reads, typed, so that each call is of the overload it runs, and planned as
      *  far as the tables that each class and view it reads stands on: once a model. */
-    private static Optional<Read> planned(ModelContext ctx, String name, LambdaFunction function) {
-        Map<String, Optional<Read>> known = ctx.derived(Planned.class, c -> new Planned()).reads;
-        Optional<Read> planned = known.get(name);
+    private static Read planned(ModelContext ctx, String name, LambdaFunction function) {
+        Map<String, Read> known = ctx.derived(Planned.class, c -> new Planned()).reads;
+        Read planned = known.get(name);
         if (planned == null) {
             try {
-                Read read = new Read();
+                planned = new Read();
                 for (TypedTableReference t : CrossStoreGuard.tables(ProductStatements.resolved(Compiler.queryResolved(
                         ctx, function)))) {
-                    land(ctx, t.connectedStore(), t.historyOf() != null ? t.historyOf() : t.table(), read);
+                    land(ctx, t.connectedStore(), t.historyOf() != null ? t.historyOf() : t.table(), planned);
                 }
-                planned = Optional.of(read);
             } catch (RuntimeException | StackOverflowError refused) {
-                planned = Optional.empty();
+                planned = new Read(Set.of(), List.of(), Set.of(), refused.getMessage() != null ? refused.getMessage()
+                        : refused.getClass().getSimpleName());
             }
             known.putIfAbsent(name, planned);
         }
@@ -269,8 +274,11 @@ public final class DataProducts {
             } else if (ResolvedNames.form(f).filter(READS_A_CLASS::contains).isPresent()) {
                 into.through().add(f.parameters().getFirst() instanceof PackageableElementPtr c ? c.fullPath() : f.function());
             } else if (entered.add(f.function())) {
-                for (com.legend.model.FunctionDefinition called : ctx.findFunctionDefinitions(f.function())) {
-                    called.statements().forEach(b -> scan(ctx, b, out, entered, into));
+                List<com.legend.model.FunctionDefinition> called = ctx.findFunctionDefinitions(f.function());
+                if (called.size() == 1) {
+                    called.getFirst().statements().forEach(b -> scan(ctx, b, out, entered, into));
+                } else {
+                    called.forEach(one -> oneOf(ctx, f.function(), one, out, entered, into));
                 }
             }
         } else if (v instanceof SqlIsland island) {
@@ -291,6 +299,26 @@ public final class DataProducts {
             out.add(new IngestDefinition.TableRead(read.ingest(), null, read.dataset()));
         }
         v.children().forEach(c -> scan(ctx, c, out, entered, into));
+    }
+
+    /** {@link #scan} of {@code one} of the functions named {@code name}: which of them is called its types say, so a table
+     *  no ingest makes is not known to be read. */
+    private static void oneOf(ModelContext ctx, String name, com.legend.model.FunctionDefinition one,
+            List<IngestDefinition.TableRead> out, Set<String> entered, Read into) {
+        List<IngestDefinition.TableRead> reads = new ArrayList<>();
+        Read its = new Read();
+        one.statements().forEach(b -> scan(ctx, b, reads, entered, its));
+        into.through().addAll(its.through());
+        if (!its.unlanded().isEmpty()) {
+            into.through().add(name);
+        }
+        for (IngestDefinition.TableRead r : reads) {
+            if (datasetOf(ctx, r.database(), r.name()) != null || ctx.findView(r.database(), r.name()).isPresent()) {
+                out.add(r);
+            } else {
+                into.through().add(name);
+            }
+        }
     }
 
     private static final Set<CoreFn> READS_A_CLASS = Set.of(CoreFn.GET_ALL, CoreFn.GET_ALL_FOR_EACH_DATE,
