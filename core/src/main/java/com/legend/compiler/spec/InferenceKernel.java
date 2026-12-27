@@ -443,6 +443,11 @@ public final class InferenceKernel {
                 Type want = wildcard.columns().get(0).type();
                 for (Type.Column c : concrete.columns()) {
                     Type got = c.type();
+                    if (want instanceof Type.TypeVar k && !isUnknown(k)) {
+                        // (?:Z), a parameter of the signature: Z learns the column's type, as rename's K does
+                        bindOrCheckTypeVar(k, got, b);
+                        continue;
+                    }
                     if (!conformsForWildcard(got, want)) {
                         throw new TypeInferenceException("column '" + c.name()
                                 + "' has type " + got.typeName()

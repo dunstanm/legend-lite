@@ -1428,6 +1428,11 @@ final class Typer {
             case LATEST -> IngestReads.latest(this, af, env);
             case AS_OF -> IngestReads.holding(this, af, env);
             case FOR_VECTOR_JSON -> IngestReads.forVector(this, af, env);
+            case RELATION_EMPTY, RELATION_NOT_EMPTY, ROW_COUNT_EQUAL, ROW_COUNT_GREATER_THAN, ROW_COUNT_GREATER_THAN_EQUAL,
+                    ROW_COUNT_LOWER_THAN, ROW_COUNT_LOWER_THAN_EQUAL, ROWS_WITH_EMPTY_COLUMN, ROWS_WITH_NON_EMPTY_COLUMN,
+                    ROWS_WITH_NEGATIVE_VALUE, ROWS_WITH_VALUE_OUTSIDE_RANGE, ROWS_WITH_COLUMN_LONGER_THAN,
+                    ROWS_WITH_COLUMN_DIFFERS_FROM_PATTERN, ASSERT_RELATION_EMPTY, ASSERT_RELATION_NOT_EMPTY ->
+                    DataQualityFunctions.check(this, fn, af, env);
             case FILTER -> {
                 // the meta::json member idiom (keyValuePairs->filter by key)
                 // is a JSON access, never a collection filter
