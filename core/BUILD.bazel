@@ -2035,6 +2035,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/DeploymentCasesCheck.java",
         "src/test/java/com/legend/server/KerberosDeploymentPostgresTest.java",
         "src/test/java/com/legend/server/Served.java",
     ],
@@ -2318,6 +2319,7 @@ junit_test(
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesCheck.java",
         "src/test/java/com/legend/exec/DeploymentCasesPostgresTest.java",
     ],
     data = [
@@ -2351,6 +2353,7 @@ junit_test(
     size = "small",
     srcs = [
         "src/test/java/com/legend/exec/DeploymentCases.java",
+        "src/test/java/com/legend/exec/DeploymentCasesCheck.java",
         "src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java",
     ],
     data = ["//engine-client:test/fixtures/deployment-cases.json"],

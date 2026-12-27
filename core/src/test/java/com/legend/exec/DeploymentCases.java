@@ -93,14 +93,14 @@ abstract class DeploymentCases {
     }
 
     /** {@code one}'s steps, in order, on a database of its own. */
-    private void answers(Json.Obj fixture, Json.Obj one) throws IOException {
+    private void answers(Json.Obj fixture, Json.Obj one) throws Exception {
         String model = fixture.getString("model").replace("{CONNECTION}", database());
         String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
         for (Json.Node n : one.getArr("steps").items()) {
             Json.Obj step = (Json.Obj) n;
             String says = one.getString("name") + " -- " + step.getString("says");
             if (step.has("check")) {
-                assertEquals(texts(step.getArr("breaks")), breaks(model, deployment, step.getObj("check")), says);
+                DeploymentCasesCheck.answers(step, model, deployment, says, DeploymentCases::asked);
             } else if (step.has("refused")) {
                 RuntimeException refused = assertThrows(RuntimeException.class, () -> answer(model, deployment,
                         step.getObj("command")), says);
@@ -119,29 +119,7 @@ abstract class DeploymentCases {
         }
     }
 
-    /** What breaks the rule {@code check} asks for, as the case says it, asked as lite's server is: for the rule's query, then
-     *  for that query's rows. */
-    private static List<String> breaks(String model, String deployment, Json.Obj check) {
-        Map<String, Object> request = new LinkedHashMap<>(check.fields());
-        request.put("model", model);
-        request.put("deployment", deployment);
-        Json.Obj rule = asked("rule/query", request);
-        Json.Obj answer = asked("query/run", Map.of("model", model, "query", rule.get("query"), "runtime",
-                rule.get("runtime"), "format", "json"));
-        List<String> columns = answer.getArr("columns").items().stream().map(c -> ((Json.Obj) c).getString("name"))
-                .toList();
-        List<String> out = new ArrayList<>();
-        for (Json.Node name : rule.getArr("rules").items()) {
-            List<List<Json.Node>> its = answer.getArr("rows").items().stream().map(r -> ((Json.Arr) r).items()).filter(r ->
-                    r.get(columns.indexOf("DQ_RULE_NAME")).equals(name)).toList();
-            List<String> shown = !check.has("rows") ? List.of() : its.stream().map(r -> Json.toCompact(List.of(
-                    r.get(columns.indexOf("ID")), r.get(columns.indexOf("DQ_LOGICAL_DEFECT_ID"))))).sorted().toList();
-            out.add("[" + Json.toCompact(name) + "," + (its.isEmpty() ? "0" : Json.toCompact(its.get(0).get(columns.indexOf(
-                    "DEFECT_COUNT")))) + ",[" + String.join(",", shown) + "]]");
-        }
-        return out;
-    }
-
+    /** Lite's server's answer. */
     private static Json.Obj asked(String operation, Map<String, Object> request) {
         LiteV1Api.Buffered whole = new LiteV1Api.Buffered();
         LiteV1Api.Answer answer = whole.answer(LiteV1Api.route("/api/lite/v1/" + operation, Json.toCompact(request),
