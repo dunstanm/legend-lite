@@ -117,8 +117,9 @@ class AccessPointPlannerTest {
         saysNo(view, "current_date", "CAST(now()");
         String function = made(FILE, "CREATE OR REPLACE MACRO");
         says(function, "MACRO t__Desk.\"at\"(VENUE, since, n, \"from\") AS TABLE SELECT * FROM (SELECT",
-                "IS NOT DISTINCT FROM CAST(VENUE AS VARCHAR)", ">= CAST(since AS DATE)", ">= CAST(\"from\" AS TIMESTAMP)",
-                "CAST(n AS BIGINT) = 0 THEN error(chr(31) || ('Division by zero') || chr(31))", ") AS \"of\" (ID, SHARE)");
+                "IS NOT DISTINCT FROM CAST(VENUE AS VARCHAR)", ">= CASE WHEN CAST(since AS DATE) IS NULL THEN error(chr(31) ||"
+                        + " ('no value is given for since, which takes one') || chr(31)) ELSE CAST(since AS DATE) END",
+                "ELSE CAST(\"from\" AS TIMESTAMP) END", "CASE WHEN CAST(n AS BIGINT) IS NULL THEN", "ELSE CAST(n AS BIGINT) END = 0 THEN error(chr(31) || ('Division by zero') || chr(31))", ") AS \"of\" (ID, SHARE)");
         saysNo(function, "?", "LG#");
         says(made(FILE, "COMMENT ON VIEW"), "IS 'Every trade''s row (access point t::Desk.trades, deployed by legend-lite)'");
         says(made(FILE, "COMMENT ON MACRO TABLE"), "t__Desk.\"at\" IS '(access point t::Desk.at, deployed by legend-lite)'");
@@ -136,7 +137,8 @@ class AccessPointPlannerTest {
         String function = made(SERVER, "CREATE OR REPLACE FUNCTION");
         says(function, "FUNCTION t__desk.at(venue VARCHAR, since DATE, n BIGINT, \"from\" TIMESTAMP) RETURNS TABLE(id BIGINT,"
                 + " share DOUBLE PRECISION) LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC SELECT", "IS NOT DISTINCT FROM $1",
-                ">= $2", "WHEN $3 = 0 THEN", "('Division by zero')", ">= $4; END;",
+                ">= CASE WHEN $2 IS NULL THEN CAST(",
+                "ELSE $2 END", "ELSE $3 END = 0 THEN", "('Division by zero')", "ELSE $4 END; END;",
                 "REVOKE ALL ON FUNCTION t__desk.at(VARCHAR, DATE, BIGINT, TIMESTAMP) FROM PUBLIC;",
                 "EXCEPTION WHEN invalid_function_definition THEN DROP FUNCTION t__desk.at(VARCHAR, DATE, BIGINT, TIMESTAMP);");
         saysNo(function, "?", "LG#");
@@ -153,8 +155,9 @@ class AccessPointPlannerTest {
         String function = made(ACCOUNT, "CREATE OR REPLACE FUNCTION");
         says(function, "FUNCTION \"T__DESK\".\"AT\"(\"VENUE\" VARCHAR, \"SINCE\" DATE, \"N\" BIGINT, \"FROM\" TIMESTAMP_NTZ) COPY"
                 + " GRANTS RETURNS TABLE(\"ID\" BIGINT, \"SHARE\" DOUBLE) LANGUAGE SQL COMMENT = '(access point t::Desk.at,"
-                + " deployed by legend-lite)' AS $$ SELECT", "IS NOT DISTINCT FROM \"VENUE\"", ">= \"SINCE\"", "WHEN \"N\" = 0 THEN",
-                "('Division by zero')", ">= \"FROM\" $$");
+                + " deployed by legend-lite)' AS $$ SELECT", "IS NOT DISTINCT FROM \"VENUE\"", ">= CASE WHEN \"SINCE\" IS NULL THEN CAST(",
+                "ELSE \"SINCE\" END", "ELSE \"N\" END = 0 THEN",
+                "('Division by zero')", "ELSE \"FROM\" END $$");
         saysNo(function, "?", "LG#");
         // the functions of other parameters go once the new one is made, and a view where a function is now
         says(made(ACCOUNT, "DROP FUNCTION"), "WHERE (\"name\" = 'TRADES') OR (\"name\" = 'AT' AND SPLIT_PART(\"arguments\","
@@ -304,10 +307,10 @@ class AccessPointPlannerTest {
         java.util.function.BiFunction<String, String, String> made = (history, begins) -> statements(AccessPointPlanner.deploy(
                 model(history, points), "t::On")).stream().filter(s -> s.contains(begins)).findFirst().orElseThrow();
         says(made.apply(FILE, "CREATE OR REPLACE MACRO"), "p(venues, above)", "list_contains((SELECT CAST(venues AS VARCHAR[])), t0.VENUE)",
-                "t0.ID > (above + CAST(0 AS DECIMAL(1, 0)))");
-        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "> $2");
+                "ELSE (above + CAST(0 AS DECIMAL(1, 0))) END");
+        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "ELSE $2 END");
         says(made.apply(ACCOUNT, "CREATE OR REPLACE FUNCTION"), "(\"VENUES\" ARRAY, \"ABOVE\" DECIMAL(38, 18))",
-                "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "> \"ABOVE\"");
+                "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "ELSE \"ABOVE\" END");
         // lite's own query is handed no list on Snowflake, as before
         assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(model(ACCOUNT, points),
                 "{v: String[*]|#I{t::Trades.TRADE}#->latest()->filter(t|$t.VENUE->in($v))->select(~[ID])}").plan("t::On").sql())
@@ -337,7 +340,7 @@ class AccessPointPlannerTest {
                 + " ~[X: t|$t.ID->toOne() + $n : v|$v->sum()])->filter(t|$t.X > $n))";
         String macro = statements(AccessPointPlanner.deploy(model(FILE, points), "t::On")).stream().filter(s ->
                 s.contains("CREATE OR REPLACE MACRO")).findFirst().orElseThrow();
-        says(macro, "ID > CAST(n AS BIGINT)", "HAVING SUM(", "> (SELECT CAST(n AS BIGINT))");
+        says(macro, "ID > CASE WHEN CAST(n AS BIGINT) IS NULL THEN", "HAVING SUM(", "> (SELECT CASE WHEN CAST(n AS BIGINT) IS NULL THEN");
         saysNo(Compiler.query(model(FILE, points), "{n: Integer[1]|#P{t::Desk.p($n)}#}").plan("t::On").sql(), "(SELECT ?");
     }
 

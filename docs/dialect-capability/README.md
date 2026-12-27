@@ -43,7 +43,7 @@ input).
 | Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 131 | 6 | 19 | 51 |
 | BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 136 | 13 | 20 | 47 |
 | Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 101 | 113 | 8 | 20 | 48 |
-| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 146 | 75 | 0 | 21 | 56 |
+| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 145 | 76 | 0 | 21 | 56 |
 | ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 147 | 8 | 19 | 49 |
 | SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 154 | 8 | 20 | 50 |
 | MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 157 | 9 | 20 | 49 |
@@ -273,7 +273,7 @@ input).
 | `VAR_POP` | E | S | S | S | S | S | S | E | E | E | E | E· | – |
 | `MEDIAN` | E | E | E | E | E | S | S | E | E | E | E | E· | E· |
 | `MODE` | E | E | S | E | E | S | S | E | E | E | E | E· | – |
-| `STRING_AGG` | E | S | E | E | E | E | S | E | E | E | E | E· | R |
+| `STRING_AGG` | E | S | E | E | E | E | E | E | E | E | E | E· | R |
 | `LIST` | E | E | E | E | E | E | S | E | E | E | E | E· | R |
 | `QUANTILE_CONT` | E | E | E | E | E | E | S· | E | E | E | E | E· | – |
 | `QUANTILE_DISC` | E | E | E | E | E | E | S· | E | E | E | E | E· | R |
