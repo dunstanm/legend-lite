@@ -16,6 +16,7 @@ import com.legend.model.ParsedModel;
 import com.legend.model.SynthHat;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SetNode;
 
 import java.util.ArrayList;
@@ -166,7 +167,7 @@ final class LiftedViews {
                 return;
             }
             try {
-                SetNode body = ViewRelation.viewRelationExpr(
+                SetNode body = ViewRelation.viewRelationExpr(new BodyBuilder(),
                         view, owner.spelling(), owner.ownerDb(), model, this, signature, record);
                 bodies.put(view, body);
                 functions.put(view, function(owner, view, signature, new com.legend.model.NodeBody(body), null));

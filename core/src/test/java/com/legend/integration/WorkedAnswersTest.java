@@ -53,7 +53,7 @@ class WorkedAnswersTest {
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
             "kept-row", "mapped-names", "behind-a-step", "mapped-fetched", "mapped-unions", "mapped-links",
             "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways",
-            "mapped-unsupported");
+            "mapped-unsupported", "mapped-truths");
 
     /** {@code from}: the file that has the model. */
     private record Asked(String file, String from, String model, String name, String runtime,

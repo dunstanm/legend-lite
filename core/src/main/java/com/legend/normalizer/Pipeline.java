@@ -3,6 +3,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder.IndexedJoin;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SetNode;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
@@ -54,6 +55,9 @@ final class Pipeline {
     // instead of silently resolving to an arbitrary sub-row. Pin the
     // intended sub-row with a join-terminal column (| T.COL) instead.
     final Set<String> ambiguousTables = new HashSet<>();
+    /** Of a {@code ~groupBy} set, the name each column of the main table that is a key has in the grouped rows, which its
+     *  links navigate; null of any other set. */
+    final @com.legend.base.Nullable Map<String, String> groupKeys;
     /** Of a {@code ~groupBy} set, the grouped row's column each property reads
      * ({@link GroupBySynthesis#columnsOf}). */
     final Map<String, String> groupedColumns = new LinkedHashMap<>();
@@ -89,13 +93,19 @@ final class Pipeline {
     /** The table or view its rows start from. */
     final StoreRelation main;
 
-    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names,
-            StoreRelation main) {
-        this(expr, ledger, false, views, names, main);
+    /** What its rows, and all that reads them, are written with. */
+    final BodyBuilder b;
+
+    Pipeline(BodyBuilder b, SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names,
+            StoreRelation main, @com.legend.base.Nullable Map<String, String> groupKeys) {
+        this(b, expr, ledger, false, views, names, main, groupKeys);
     }
 
-    private Pipeline(SetNode expr, @com.legend.base.Nullable MappingLedger ledger,
-            boolean view, LiftedViews views, SynthesizedNames.Section names, StoreRelation main) {
+    private Pipeline(BodyBuilder b, SetNode expr, @com.legend.base.Nullable MappingLedger ledger,
+            boolean view, LiftedViews views, SynthesizedNames.Section names, StoreRelation main,
+            @com.legend.base.Nullable Map<String, String> groupKeys) {
+        this.b = b;
+        this.groupKeys = groupKeys;
         this.expr = expr;
         this.main = main;
         this.ledgerOrNull = view ? null : java.util.Objects.requireNonNull(ledger, "ledger");
@@ -104,8 +114,8 @@ final class Pipeline {
     }
 
     /** A VIEW's relation pipeline: physical hops only, no ledger. */
-    static Pipeline forView(SetNode expr, LiftedViews views, StoreRelation root) {
-        return new Pipeline(expr, null, true, views, views.names(root.db()), root);
+    static Pipeline forView(BodyBuilder b, SetNode expr, LiftedViews views, StoreRelation root) {
+        return new Pipeline(b, expr, null, true, views, views.names(root.db()), root, null);
     }
 
     /** An expression over the rows takes {@code chain}, and is translated after this. The chain is not carried for it:
@@ -186,6 +196,59 @@ final class Pipeline {
                     "a view pipeline carries no mapping ledger (it emits physical hops only)");
         }
         return ledgerOrNull;
+    }
+
+    /**
+     * What an expression over one of these rows is written by: it reads the main table from the row, and a table a
+     * join carries from the join's slot. As the rows are now: what is joined later is not in its reach.
+     */
+    java.util.function.Function<SetNode, RelOpTranslator> reading() {
+        Map<String, String> slots = slotOfTable();
+        return row -> {
+            Map<String, SetNode> tables = new LinkedHashMap<>();
+            tables.put(main.table(), row);
+            slots.forEach((table, slot) -> tables.putIfAbsent(table, b.read(row, slot)));
+            return new RelOpTranslator(b, tables, null, row, view());
+        };
+    }
+
+    /** {@link #reading}, of the row {@code row}. */
+    RelOpTranslator over(SetNode row) {
+        return reading().apply(row);
+    }
+
+    /** The same of the condition of a filter through joins: {@code found}, the row the last of them found, is
+     *  {@code of}'s row, and what the condition calls its target. */
+    RelOpTranslator over(SetNode row, String of, SetNode found) {
+        Map<String, SetNode> tables = new LinkedHashMap<>();
+        tables.put(of, found);
+        tables.putIfAbsent(main.table(), row);
+        slotOfTable().forEach((table, slot) -> tables.putIfAbsent(table, b.read(row, slot)));
+        return new RelOpTranslator(b, tables, found, row, view());
+    }
+
+    /** The slot each joined table is read from by its plain name; one that several joins reach has none, and is
+     *  recorded, so a read of it fails and picks no join's row. */
+    private Map<String, String> slotOfTable() {
+        Map<String, Integer> times = new java.util.HashMap<>();
+        aliasToTargetTable.forEach((slot, table) -> {
+            if (!classSlots.contains(slot)) {
+                times.merge(table, 1, Integer::sum);
+            }
+        });
+        Map<String, String> slots = new LinkedHashMap<>();
+        aliasToTargetTable.forEach((slot, table) -> {
+            if (classSlots.contains(slot)) {
+                return;
+            }
+            // the main table is the row's, whatever joins reach it again
+            if (!table.equals(main.table()) && java.util.Objects.requireNonNull(times.get(table)) > 1) {
+                ambiguousTables.add(table);
+            } else {
+                slots.putIfAbsent(table, slot);
+            }
+        });
+        return slots;
     }
 
     /** The translator-facing view of this pipeline (seam b). */

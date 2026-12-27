@@ -7,6 +7,7 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SetNode;
 import com.legend.protocol.DerivedPropertyDefinition;
 import com.legend.protocol.Multiplicity;
@@ -54,27 +55,27 @@ record RelationReads(Map<String, Read> reads, Map<String, Map<String, String>> t
     }
 
     /** The view of a condition's variable that is {@code row}: every property the condition reads of it, stated. */
-    SetNode.View over(SetNode row) {
+    BodyBuilder.View over(BodyBuilder b, SetNode row) {
         Map<String, SetNode> own = new LinkedHashMap<>();
-        reads.forEach((property, read) -> own.put(property, over(row, read)));
-        Map<String, SetNode.View> ends = new LinkedHashMap<>();
+        reads.forEach((property, read) -> own.put(property, over(b, row, read)));
+        Map<String, BodyBuilder.View> ends = new LinkedHashMap<>();
         through.forEach((slot, columns) -> {
-            SetNode beside = new SetNode.Read(row, slot);
+            SetNode beside = b.read(row, slot);
             Map<String, SetNode> leaves = new LinkedHashMap<>();
-            columns.forEach((property, column) -> leaves.put(property, new SetNode.Read(beside, column)));
-            ends.put(slot, new SetNode.View(beside, false, leaves, Map.of()));
+            columns.forEach((property, column) -> leaves.put(property, b.read(beside, column)));
+            ends.put(slot, b.view(beside, leaves, Map.of()));
         });
-        return new SetNode.View(row, false, own, ends);
+        return b.view(row, own, ends);
     }
 
-    private static SetNode over(SetNode row, Read read) {
+    private static SetNode over(BodyBuilder b, SetNode row, Read read) {
         return switch (read) {
             case Column column -> {
-                SetNode value = new SetNode.Read(row, column.name());
-                yield column.one() ? new SetNode.Trusted(value) : value;
+                SetNode value = b.read(row, column.name());
+                yield column.one() ? b.one(value) : value;
             }
-            case Expression bound -> new SetNode.Pure(bound.written(), Map.of("src", new SetNode.View(row)));
-            case Derived derived -> new SetNode.Pure(derived.body(), Map.of("this", derived.ofThis().over(row)));
+            case Expression bound -> b.written(bound.written(), Map.of("src", b.whole(row)));
+            case Derived derived -> b.written(derived.body(), Map.of("this", derived.ofThis().over(b, row)));
         };
     }
 

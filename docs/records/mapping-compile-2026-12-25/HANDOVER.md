@@ -1,19 +1,22 @@
 # Handover: the mapping compile (2026-12-27)
 
 For a session that takes this work over with none of its conversation. The plan is `PLAN.md` beside this page and it
-governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 1 has
+governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 2 has
 landed and nothing here is news any more.
 
 ## Read, in this order
 
-1. `AGENTS.md`, whole.
-2. `PLAN.md`: its rules, part 1's table, item 1.15's steps.
-3. `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, and what it will
-   not do. Then `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2): part 2's.
-4. The descriptions of pull requests 601, 628, 633, 662, 707 and 710.
-5. The code, in `core/src/main/java/com/legend/normalizer`: `MappingPrePass` (the load step), `MappingValidation`
-   (its rules and the record), `MappingReferences`, `ResolvedMapping` (the record), `SetFrame`, `ResolvedSet`,
-   `SetWalk` (the one walk, deciding or building).
+1. `AGENTS.md`, whole. In a cloud session, `docs/CLOUD_SESSIONS.md` before the first build.
+2. `PLAN.md`: its rules, part 2's table, "The numbers".
+3. `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2, with its amendment of 2026-12-27): part 2's.
+   `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, which part 2 is
+   built on, and what it will not do.
+4. The description of pull request 729, and its review's report.
+5. The rest of this page.
+6. The code, in `core/src/main/java/com/legend`: `normalizer/ResolvedMapping` and `ResolvedSet` (what the load found),
+   `normalizer/SetWalk` (the one walk, deciding or building), `compiler/spec/BodyBuilder` (the operations it builds
+   with; on item 2.1b's branch), `compiler/spec/SetTyper` and `NewChecker` (what types their nodes today),
+   `compiler/spec/ExtendedSet` (what the switch deletes).
 
 ## What is wanted
 
@@ -34,7 +37,33 @@ Counts: `PLAN.md`, its first section.
 Part 1 is closed: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`)
 and 710 (`aa582f1c`) are on `main`. What each is worth: `PLAN.md`, "The numbers".
 
-Part 2: pull request 729 is item 2.1a. It moves tests' answers, so it lands on the user's word.
+**Where it stands, 2026-12-27, 22:50 UTC.** Part 2 is three steps, in this order:
+
+1. **Item 2.1a, pull request 729:** a line lite does not support refuses its own property, not its class. **On `main`**
+   (`6eeac914`, 2026-12-27, on the user's word: "Okay let's merge"). Beside it, **item 2.1c, pull request 736** (branch
+   `claude/closed-rows-1798400826`): a table's row is not looked through again at every call over it. Built, everything
+   both large models produce identical, 5.0% and 2.9% fewer calls in a check at lite's door, and level on the
+   clock in all eight cases. **On `main`** (`cd99da79`).
+2. **Item 2.1b, pull request 739** (branch `claude/building-operations-1798386729`, this page's): every generated function
+   written through `BodyBuilder`, output identical. CI green, reviewed (its one open finding, a missing test, answered),
+   level on the clock (`PLAN.md`, "The numbers"). It waits for the user's word to merge.
+3. **The switch**, items 2.2 to 2.7 in one pull request. Not started. The speed is expected here and nowhere before, and
+   is not measured: say what it gives, or that it gives nothing, before anything merges.
+
+What is known of item 2.1b: held to 729's head by `compare.sh`'s programs, both large models are identical, all 12,663
+lines, but for one claim made once instead of twice (`trustOne(trustOne(x))`, 24 functions of the trading model, no plan
+different). Of 2,714 random models 12 differ, and only in which of two true reasons is named: a link of a `~groupBy` set
+to a set that does not exist (a mistake the compile reports either way), and a line with two gaps at once (the view it
+lands on, and `chr` in its join). Its description says all three.
+
+**The programs of the session that wrote this** (paired random models, whole typed trees side by side, timings in random
+order) are saved as they stood on branch `claude/compile-bench-kit-179807194316838`, folder `scratch-kit-2026-12-27`, with a
+README; both large models are there too (`scratch/compile-bench-kit/models`). Never for merging.
+
+**Still to be offered to the user:** `main`'s own faults, listed below under "Faults of `main`'s". Three look like
+one-line fixes. They were told that a few return wrong rows, and that a pull request of their own is recommended; nothing
+is made. Ruled with 729: a graph fetch over a `~groupBy` set follows the rule for `~distinct`
+(`docs/register/grouped-set-graph-fetch.md`); the refusal for code of legend-engine's edition is built for neither yet.
 
 **How each lands:** merge `main`, time it by itself (rule 4 of the plan), have its whole diff reviewed
 (`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request), land it on a green CI. Push only when its CI is
@@ -105,26 +134,47 @@ is compared with its parent, node by node, to find what the two share.
 5. *A set that extends another* takes its parent's typed parts where its walk makes the same step: its hops while they are
    its parent's in the same order, by the join each takes; a line whose resolution is its parent's own, where their rows are
    of one type. Nothing is compared as written.
+6. *A row's type is handed on as it is.* Sampled on 729's head (`d98bbd81`, lite's door, the JVM), a quarter of the typing of
+   what mappings are written as goes there on the projects model (8.1 of 33.7 ms, a check being 241 on that machine), 2.5 of
+   31.5 ms on trading: each step of a set closes a call over its row's type, and `InferenceKernel.resolve` then visits every
+   column of the row again (298,000 visits a check of projects) to find that it names no type variable. Item 2.1c
+   (pull request 736) ends it for every caller: a row's columns say, from when they are made, whether any of their types
+   names a variable, and `resolve` hands back a row that names none. What is left of its kind: each join a set takes makes
+   the row's type anew, every column copied and its names indexed (`resolveSchemaAlgebra`); rows given all their joins at
+   once would make it once. *On the clock 2.1c gave nothing that could be measured,* where the profile had put 3% there: a
+   share a profile samples is no gain, so time the switch's first piece before the rest is built.
 
-**What item 2.1b has to cover** (counted 2026-12-27): 330 places in 16 files of `normalizer` build a node, 45 of them a
-function of a row, over 37 rows each made in one place under a name of its own. They come to these operations:
+**What item 2.1b built** (`compiler/spec/BodyBuilder.java`). One operation for each thing a function's body holds: rows (a
+table, an extent, a filter, a join's slot, a class's slot by one join or by routes, a grouping, a projection, `distinct`,
+`concatenate`, a map), values (a read, a literal, a call, a choice, a conversion, a line a person wrote with the rows its
+names stand for), instances and a set's body. The operations hold the nodes; the writing hands on what they answer.
 
-- *Of rows:* a table, a filter, a join's slot (its name, its rows, a view's frame, what they agree on), a class's slot (its
-  set, or its routes to the members of a union), a grouping (keys; aggregates, each what it takes and what it makes of
-  that), a projection, `distinct`, `concatenate`, a call of another set's or view's function, a map over the rows.
-- *Of values:* a row, a read of one, a column read as its declaration says, a literal, an enumeration's value, a call by
-  the exact name of its function, a call one name of which its operands choose, a run of an infix operator, a choice (its
-  condition, its two values), a line a person wrote and the rows its names stand for, a construction, lite's gap.
+- *Rows first.* A function of a row is given as one (`row -> ...`) and asked once, over the rows as they are then. So a
+  joined table's rows are written before the join's condition; where one line has two things lite lacks, the other may be
+  the one named.
+- *A row's readers.* `Pipeline.over(row)` is the reader of an expression over the pipeline's rows as they are at that
+  moment (which table each slot reads, which tables are ambiguous); `RelOpTranslator` is that reader, with
+  `with(table, from)` for a join's terminal.
+- *What was looked at is said before.* A grouped set's link: its condition over the keys' names (`GroupBySynthesis.overKeys`),
+  then checked (`requireKeys`). A column a set's body reads plainly: `BodyBuilder.set` tells it, from the value it holds.
+  A Boolean's `'true'` and `'false'`: the relational operation's (`RelOpTranslator.truths`), needed only for a join's
+  terminal that is no column, as any other goes through a declared cast. A cross-store association's lines: compared as
+  what each variable is and what its properties are read as (`XStorePureEnds.Stated`, `Side`). A property one of whose
+  lines lite cannot write: `Field.refused()`.
+- *One claim, once.* An operand taken as one value was claimed so twice (`trustOne(trustOne(x))`); it is once.
+- *A check of 729's that ran for nothing.* `SetWalk` asked of every line at load whether the writing leaves it out (`leftOut`),
+  which only the writing reads. Asked there alone, 729's 0.15 to 0.30% more calls than `main` are 0.03 to 0.13%, by count.
 
-A row is made by an operation that is given the rows it is one of, once they are complete: the walk already makes a set's
-row after its last join. The three that look inside today turn on what was written, not on what was built: a grouped row's
-navigation can be written over the group's columns at once; a line that is one plain column is known by the line; a Boolean
-property's `'true'` and `'false'`, an untyped read of a document's field and a value taken as it is are known by the
-relational operation.
+**What the switch finds there.** Nine places write a function's body, each with a builder made for it: `MappingNormalizer`'s
+`synthesizeClassMapping` (five kinds of set), its cross-store association and its model join, `XStorePureEnds`,
+`AssociationSynthesis` (a table-backed one), `LiftedViews` (a view); two more write what the type-checker is given of a
+property (`M2mTypings`). The builder's operations that look at a node's kind are private to it: a field held to its
+property (`asDeclared`), a plain column (`columnOf`), a value taken as it is. `ArchitectureTest
+.theWritingOfAMappingNeverLooksInsideWhatItWrote` holds the rest.
 
-**The order that keeps each step provable.** Item 2.1b puts the operations in with the nodes of today as what they answer.
-That settles the order things are written in (the rows before the variable that is one of them, a pipeline complete before
-a line reads it) while every generated function can still be compared as it is. The switch then changes what the operations
+**The order that keeps each step provable.** Item 2.1b put the operations in with the nodes of today as what they answer.
+That settled the order things are written in (the rows before the variable that is one of them, a pipeline complete before
+a line reads it) while every generated function could still be compared as it is. The switch then changes what the operations
 answer and when a function is written, and little of the code that calls them.
 
 **To watch.** Fresh names are numbered in the order things are typed. A construction and a call of a function of the model
@@ -139,6 +189,9 @@ property (`SetNode.View` today).
   through an embedded block's link of the same name; a withheld set's class through another set, or another mapping of the
   runtime. `ClassSource.refuseUnreadable` asks the binding first. With a step for each link line there is nothing of the
   same name to find.
+- *Ask of every kind of gap whether it decides the set's rows* before its refusal is narrowed to a property. Two did and
+  were missed at first, an explosion and a join under a `~groupBy`; both gave wrong answers in silence. The corpus boards
+  found one, the review the other.
 - *Much is registered before it is known to be read* (what an `exists` needs, a nested scope, a union's lifted columns). A
   registration that meets a refusal returns; the read refuses.
 - *In a union a refusal is narrowed to its property only where it is lite's gap* (`TypedRefusal.gap`). A mistake in a
@@ -287,5 +340,9 @@ The first four give wrong rows; the others refuse what could be answered, or ref
 
 ## Not this work's
 
-Pull requests 612, 614 and 615 (the front half of a compile, another session's) need the user's approving review. 497
-is held: the user declined to sign it. 540, 547 and 554 are closed at the end (item 4.6).
+Of the front half's pull requests (another session's), 614 and 612 are on `main` (`PLAN.md`, "The numbers"); 615 is timed
+level and waits for the user's word. 497 is held: the user declined to sign it. 540, 547 and 554 are closed at the end (item 4.6).
+
+`main` can go red for a reason of nobody's change: `//datacube:deephaven_test` holds gestures of a grid to 150 and 250 ms of a
+shared runner's clock, and fails there now and then (on three merges in a row on 2026-12-27, twice saved by its one retry).
+Read which check failed before a revert.

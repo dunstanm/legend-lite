@@ -2,7 +2,7 @@ package com.legend.normalizer;
 
 
 import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
@@ -13,9 +13,7 @@ import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.RelationalOperation;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Views as standalone RELATION expressions (V1b/V1c): a grouped or
@@ -46,7 +44,7 @@ final class ViewRelation {
      *  view: a view whose root or hop is another view reads that view's body
      *  from the same owner, which lifts it first. {@code record} is what the view's record resolved (its root table, its
      *  filter): the view's own errors were the record's to find, so what cannot be written here is a gap. */
-    static SetNode viewRelationExpr(
+    static SetNode viewRelationExpr(BodyBuilder b,
             DatabaseDefinition.ViewDefinition view, String viewName, String db,
             ModelBuilder model, LiftedViews views,
             com.legend.compiler.element.type.Type.RelationType signature,
@@ -61,7 +59,6 @@ final class ViewRelation {
                 ones.add(c.name());
             }
         }
-        SetNode.Row r = new SetNode.Row("vr");
         // VIEW-ON-VIEW: the inferred root is itself a view — expand it
         // recursively as the SOURCE relation (engine lineage model:
         // orderPnlViewOnView → root → (v) orderPnlView → (t) orderPnlTable;
@@ -102,55 +99,51 @@ final class ViewRelation {
         }
         liftWhatItReads(root, hoists, filterThrough, views);
 
-        SetNode source = root.rows(views);
+        SetNode source = root.rows(b, views);
         if (through != null && root.missing() != null) {
             // legal in legend-engine, so no error of the model: the view's columns may read another database's table
             throw new NotImplementedException("a filter through joins of the table '" + phys + "', which " + db
                     + " neither declares nor includes, is not supported yet");
         }
         if (through != null && filterThrough != null && through.inner()) {
-            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, root), through, filterThrough.chain(),
+            source = JoinChainEmission.rowsKept(Pipeline.forView(b, source, views, root), through, filterThrough.chain(),
                     filterKeeps, null);
         }
-        Pipeline vp = Pipeline.forView(source, views, root);
+        Pipeline vp = Pipeline.forView(b, source, views, root);
         for (Hoist hoist : hoists) {
             hoist.onto(vp);
             vp.navigates(hoist.chain());
         }
-        Map<String, SetNode> scope = new LinkedHashMap<>();
-        scope.put(phys, r);
-        MappingNormalizer.seedAliasScope(scope, vp, r, phys);
-        SetNode kept = null;
+        // before the filter's own joins: a table only the filter joins is in no column's reach
+        java.util.function.Function<SetNode, RelOpTranslator> reading = vp.reading();
+        SetNode src = vp.expr;
         if (viewFilter != null) {
             // a table the filter reads that the view does not join is the record's to find, before this ran
             // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
             // spells otherwise than its join does, are the translator's to answer
-            kept = RelOpTranslator.translate(viewFilter, scope, null, r, vp.view());
+            RelationalOperation condition = viewFilter;
+            src = b.filter(src, "vr", row -> reading.apply(row).translate(condition));
         } else if (through != null && filterThrough != null && !through.inner()) {
-            // after the columns' scope: a table only the filter joins is none of theirs
             filterThrough.onto(vp);
-            kept = JoinChainEmission.filterThroughJoins(vp, through, filterThrough.chain(), filterKeeps, r);
-        }
-        SetNode src = vp.expr;
-        if (kept != null) {
-            src = SetNodes.platform("filter", List.of(src, new SetNode.Lambda(List.of(r), List.of(kept))));
+            ResolvedSet.Chain chain = filterThrough.chain();
+            ResolvedSet.Condition keeps = filterKeeps;
+            src = b.filter(vp.expr, "vr", row -> JoinChainEmission.filterThroughJoins(vp, through, chain, keeps, row));
         }
         if (GroupBySynthesis.groups(view)) {
-            src = GroupBySynthesis.viewRows(src, view, viewName, scope, r, ones, vp.view());
+            src = GroupBySynthesis.viewRows(vp, src, reading, view, viewName, ones);
         } else {
-            List<SetNode.Col> cols = new ArrayList<>(view.columnMappings().size());
-            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                SetNode val = RelOpTranslator.value(vc.expression(), scope,
-                        null, r, vp.view());
-                cols.add(new SetNode.Col(vc.name(),
-                        new SetNode.Lambda(List.of(r), List.of(declaredOne(ones, vc.name(), val))),
-                        null));
-            }
-            src = SetNodes.platform("project", List.of(src, new SetNode.Cols(cols)));
+            src = b.project(src, "vr", row -> {
+                RelOpTranslator over = reading.apply(row);
+                List<BodyBuilder.Column> cols = new ArrayList<>(view.columnMappings().size());
+                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+                    cols.add(new BodyBuilder.Column(vc.name(), declaredOne(b, ones, vc.name(), over.value(vc.expression()))));
+                }
+                return cols;
+            });
         }
         if (view.distinct()) {
             // over the view's DECLARED columns, as the engine projects them (pureToSQLQuery.pure:5147-5157)
-            src = SetNodes.platform("distinct", List.of(src));
+            src = b.distinct(src);
         }
         return src;
     }
@@ -187,11 +180,9 @@ final class ViewRelation {
     /** A column value the signature declares {@code [1]}, trusted to one
      *  (the store's contract: a view's PRIMARY KEY, a NOT NULL column);
      *  any other column as emitted. */
-    static SetNode declaredOne(java.util.Set<String> ones, String column,
+    static SetNode declaredOne(BodyBuilder b, java.util.Set<String> ones, String column,
             SetNode value) {
-        return ones.contains(column)
-                ? new SetNode.Trusted(value)
-                : value;
+        return ones.contains(column) ? b.one(value) : value;
     }
 
     /** Every {@code <view>.<col>} reference in {@code op} (a filter or

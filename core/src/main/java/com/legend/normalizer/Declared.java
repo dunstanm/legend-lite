@@ -187,19 +187,6 @@ final class Declared {
         return blocks.length == 0 ? null : blocks[at];
     }
 
-    /** The stored property of the first line named {@code name} at or after {@code from[0]}, which is left at
-     *  that line: for names asked in the lines' order. */
-    ClassDefinition.@Nullable PropertyDefinition storedNamed(String name, int[] from) {
-        for (int i = from[0]; i < stored.length; i++) {
-            if (lines.get(i).propertyName().equals(name)) {
-                from[0] = i;
-                return stored[i];
-            }
-        }
-        throw new IllegalStateException("a field '" + name + "' of '" + owner.qualifiedName()
-                + "' that no line from " + from[0] + " on names");
-    }
-
     /** Whether {@code other}'s class declares the property of each line as this one's does: the same type, and the
      *  same stored property where it is one. Both are of the same lines. */
     boolean alike(Declared other) {
