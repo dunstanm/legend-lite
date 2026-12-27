@@ -66,7 +66,8 @@ each thing the load found is:
 - *A join and what its condition reads*: `ModelBuilder.IndexedJoin`, once, where its database declares it. Where a hop
   whose join names a view lands, and on what condition: `Landing`, on the chain (`ResolvedSet.Chain`).
 - *A table or a view by its columns*: `StoreRelation`. A view's rows: `LiftedViews.body`, lifted at load, a view it
-  reads first.
+  reads first. Whatever follows a view's columns into what they read steps through `ViewColumnPath`: a ring of views is
+  the view's error, never a loop.
 - *What a property holds, its class and its declared type*: `Declared`, `Held`.
 - *An association mapping's lines and where they land*: `AssociationLines`, `ResolvedAssociation`.
 - *The mappings a mapping includes*, as a tree with their substitutions: `MappingClosures`.
