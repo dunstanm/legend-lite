@@ -410,4 +410,14 @@ WorkedAnswersTest#answers[#1651]	measured 2026-12-26 (a new test): mapped-unions
 WorkedAnswersTest#answers[#1800]	measured 2026-12-26 (a new test): mapped-unions: TWO/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
 WorkedAnswersTest#answers[#1847]	measured 2026-12-26 (a new test): mapped-unions: MIX/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
 WorkedAnswersTest#answers[#1977]	measured 2026-12-26 (a new test): mapped-links: EV/checked_at_a_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#2242]	measured 2026-12-27 (a new test): mapped-features: T/first_fetch answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
+WorkedAnswersTest#answers[#2275]	measured 2026-12-27 (a new test): mapped-features: T/checked_fetch answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#2276]	measured 2026-12-27 (a new test): mapped-features: T/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
+WorkedAnswersTest#answers[#2307]	measured 2026-12-27 (a new test): mapped-features: J/enum_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to enum
+WorkedAnswersTest#answers[#2308]	measured 2026-12-27 (a new test): mapped-features: J/enum_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to enum::
+WorkedAnswersTest#answers[#2323]	measured 2026-12-27 (a new test): mapped-features: J/values_columns answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to
+WorkedAnswersTest#answers[#2324]	measured 2026-12-27 (a new test): mapped-features: J/values_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#2327]	measured 2026-12-27 (a new test): mapped-features: J/sum_columns answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to sum::
+WorkedAnswersTest#answers[#2328]	measured 2026-12-27 (a new test): mapped-features: J/sum_fetch answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to sum::P.
+WorkedAnswersTest#answers[#2369]	measured 2026-12-27 (a new test): mapped-features: J/checked_fetch answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

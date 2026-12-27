@@ -163,7 +163,7 @@ public sealed interface SetNode {
         }
     }
 
-    /** {@code receiver.property}: a column of a row, or a row a join put beside it. */
+    /** {@code receiver.property}: a column of a row, a row a join put beside it, or a property an object holds. */
     record Read(SetNode receiver, String property) implements SetNode {
         public Read {
             Objects.requireNonNull(receiver, "receiver");

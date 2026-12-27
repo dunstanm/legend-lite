@@ -1451,8 +1451,8 @@ t::T.all()
 @@a
 [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.5,"day":"2024-05-06","more":["p","s"]}]
 [{"n":2,"label":"y","key":null,"f":null,"opt":"oy","req":"y","amt":null,"day":null,"more":[]}]
-[{"n":3,"label":"z","key":2,"f":0.25,"opt":null,"req":null,"amt":null,"day":null,"more":[]}]
-[{"n":4,"label":"w","key":9,"f":3.0,"opt":null,"req":null,"amt":null,"day":null,"more":[]}]
+[{"n":3,"label":"z","key":2,"f":0.25,"opt":null,"req":null,"amt":0.25,"day":"2023-01-02","more":[]}]
+[{"n":4,"label":"w","key":9,"f":3.0,"opt":null,"req":null,"amt":3.0,"day":null,"more":[]}]
 @@q TWO left_out t::RT
 t::T.all()->project(~[n: t|$t.n, o: t|$t.opt])
 @@a
@@ -1491,14 +1491,14 @@ t::T.all()->project(~[n: t|$t.n, a: t|$t.amt])
 @@a
 [1, 1.50]
 [2, null]
-[3, null]
-[4, null]
+[3, 0.25]
+[4, 3.00]
 @@q TWO left_out_date t::RT
 t::T.all()->project(~[n: t|$t.n, d: t|$t.day, y: t|$t.day->toOne()->year()])
 @@a
 [1, 2024-05-06, 2024]
 [2, null, null]
-[3, null, null]
+[3, 2023-01-02, 2023]
 [4, null, null]
 @@q TWO left_out_in_a_computed_one t::RT
 t::T.all()->project(~[n: t|$t.n, s: t|$t.shout()])

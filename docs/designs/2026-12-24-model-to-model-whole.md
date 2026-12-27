@@ -240,8 +240,9 @@ planner's: it goes on the list of `FOLLOW-UPS.md` and does not hold a piece up.)
 `docs/records/parity-program-2026-12-23/MODEL-TO-MODEL-PLAN.md`. The user: "Let's write this down as the formal execution
 plan". The steps above are renumbered there: what this page calls step 3 and step 4 are its steps 2 to 7. The question of a
 dated class made from one that keeps no dates is answered: Pure gives the object, at any date, as legend-engine does over
-JSON. A property with no line, "empty" in this page's table, is to take the source's property of the same name where it can
-hold it, as Pure and legend-engine do: the plan's step 2. The user's go-ahead on the plan, 2026-12-27, is quoted there.)
+JSON. A property with no line, "empty" in this page's table, takes the plain value of the same name that the source class
+itself declares, where it can hold it, as Pure and legend-engine have it, and is empty where there is none: the plan's step
+2. The user's go-ahead on the plan, 2026-12-27, is quoted there.)
 
 ## For your decision
 
