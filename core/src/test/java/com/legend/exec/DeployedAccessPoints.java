@@ -1516,6 +1516,30 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A list written in a function and filtered by its argument holds what the filter keeps and nothing in the place of the
+     *  rest: the query written out, lite's own read of the function and the deployed function answer the same. */
+    @Test
+    void aWrittenListFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
+        Map<String, String> ends = ordered("how_many", "size()", "the_first", "first()", "the_last", "last()", "none", "isEmpty()",
+                "less_one", "tail()->size()", "in_texts", "map(z|$z->toString())->joinStrings('<', '/', '>')");
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        ends.forEach((point, end) -> queries.put(point, FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|[1, 5, $x.ID]->filter(z|"
+                + "$z > $n)->" + end + "])->select(~[ID, A])"));
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String given : List.of("2", "5")) {
+            for (String point : queries.keySet()) {
+                List<String> lites = inOrder(p.query("|" + queries.get(point).replace("$n", given).formatted(p.database.own())));
+                assertEquals(lites, inOrder(p.query("|#P{" + p.point(point) + "(" + given + ")}#")), point + " of " + given);
+                assertEquals(lites, inOrder(p.read(UTC, "ID, A", called(p.deployed(point), given))), point + " deployed, of " + given);
+            }
+        }
+        assertEquals(List.of("1,1", "3,2", "9,2"), inOrder(p.query("|#P{" + p.point("how_many") + "(2)}#")));
+        assertEquals(List.of("1,", "3,", "9,9"), inOrder(p.query("|#P{" + p.point("the_first") + "(5)}#")));
+    }
+
     /** Each form of {@code forms}. */
     static Set<Object> all(com.legend.sql.dialect.StatementForms forms) {
         Set<Object> out = new java.util.LinkedHashSet<>(forms.functions());
