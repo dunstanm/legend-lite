@@ -18,11 +18,12 @@ import duckdb
 import pyarrow as pa
 import pyarrow.ipc
 
+from . import _json
 from ._params import bind
 from ._planned import Database, PlannedSql, Result, send
 from ._plans import Plan, host_rows
 from ._runframe import current_run, in_run, runs
-from ._types import UnknownType, is_integer, is_model_type, kinds_in
+from ._types import UnknownType, is_integer, is_model_type, kinds_in, said_in_json
 
 # the field metadata that carries a result column's type, as the compiler typed it
 TYPE_KEY = b"legend.type"
@@ -101,11 +102,17 @@ def _by_kind(rows: pa.Table, slots: dict[str, str]) -> pa.Table:
 def to_pandas(rows: pa.Table) -> Any:
     """Typed rows as a pandas DataFrame, each value kept as it is: an integer an integer and a boolean a boolean, nulls
     and all (pandas' nullable ``Int64`` and ``boolean``, where its own would make them floats and objects), a Decimal
-    a ``Decimal``, a StrictDate a ``date``."""
+    a ``Decimal``, a StrictDate a ``date``, and what is said by its JSON what that holds."""
     import pandas as pd
 
     nullable = {pa.int64(): pd.Int64Dtype(), pa.bool_(): pd.BooleanDtype()}
-    return rows.to_pandas(types_mapper=nullable.get)
+    frame = rows.to_pandas(types_mapper=nullable.get)
+    for field in rows.schema:
+        told = field.metadata or {}
+        if said_in_json(told.get(TYPE_KEY, b"").decode(), told.get(SLOT_KEY, b"").decode()):
+            held = [None if v is None else _json.held(v) for v in rows.column(field.name).to_pylist()]
+            frame[field.name] = pd.Series(held, dtype=object, index=frame.index)
+    return frame
 
 
 # the shortest query-string parameter value redacted on its own (engine-client connection-settings.ts, the same rule): a
