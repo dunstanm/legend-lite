@@ -560,7 +560,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (src.outputs().isEmpty()) {
             return false;
         }
-        for (com.legend.sql.OutputCol c : src.outputs()) {
+        for (com.legend.sql.OutputCol c : answered(src)) {
             if (except.contains(c.name())) {
                 continue;
             }
@@ -569,6 +569,18 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             into.add(new SqlSelect.Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
         }
         return true;
+    }
+
+    /** The columns {@code src} answers: those it declares, and through a star of its own the ones a dynamic pivot makes for each
+     *  key, which no star declares. */
+    private static List<com.legend.sql.OutputCol> answered(SqlSource src) {
+        List<com.legend.sql.OutputCol> out = new java.util.ArrayList<>(src.outputs());
+        if (src instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect s && (s.projections().isEmpty()
+                || s.projections().stream().anyMatch(p -> p.expr() instanceof SqlExpr.Star))) {
+            Stars.sources(s.from()).stream().filter(f -> !(f instanceof SqlSource.Dual)).flatMap(f -> answered(f).stream())
+                    .filter(c -> c.origin() == com.legend.sql.OutputCol.Origin.PER_KEY && !out.contains(c)).forEach(out::add);
+        }
+        return out;
     }
 
     /** The query after this dialect's passes (package-private for the cast-and-case census's test-side reader,

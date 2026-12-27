@@ -47,8 +47,6 @@ final class NamesApart extends SqlRewriter {
     private final Deque<Map.Entry<String, Map<String, String>>> shared = new ArrayDeque<>();
     /** The common table expressions that are read where they are made. */
     private final Set<String> recursions = new HashSet<>();
-    /** Whether a column of the statement has another name: of most statements none does. */
-    private boolean any;
 
     /** Of a select over columns that have another name now each column says its own, a star written out. */
     @Override
@@ -63,7 +61,6 @@ final class NamesApart extends SqlRewriter {
             }
         }
         reach.push(here);
-        any |= own;
         return own ? AnsiSqlRenderer.labeledSelect(s) : s;
     }
 
@@ -75,7 +72,7 @@ final class NamesApart extends SqlRewriter {
 
     @Override
     protected SqlExpr expr(SqlExpr e) {
-        if (any && e instanceof SqlExpr.Column c && c.table() != null) {
+        if (e instanceof SqlExpr.Column c && c.table() != null) {
             for (Map<String, Map<String, String>> sources : reach) {
                 if (sources.get(c.table()) instanceof Map<String, String> names) {
                     return names.get(c.name()) instanceof String now ? SqlExpr.Column.derived(c.table(), now).readAs(c.type()) : e;
