@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * ~groupBy synthesis (doc §5.3.5) + stage 2: class-typed Join PMs on a
@@ -256,7 +257,7 @@ final class GroupBySynthesis {
             Map<String, SetNode> scope, SetNode.Row row, Set<String> ones, RelOpTranslator.PipelineView pipeline) {
         List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> columns = view.columnMappings();
         List<RelationalOperation> keys = view.groupByColumns();
-        Set<String> names = new HashSet<>();
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (DatabaseDefinition.ViewDefinition.ViewColumnMapping column : columns) {
             names.add(column.name());
         }
@@ -332,7 +333,8 @@ final class GroupBySynthesis {
         return projected ? SetNodes.platform("project", List.of(rows, new SetNode.Cols(shown))) : rows;
     }
 
-    /** {@code name}, or the first like it that none of {@code taken} is. */
+    /** {@code name}, or the first like it that none of {@code taken} is, compared as a database does: {@code A1} and
+     *  {@code a1} are one name. */
     private static String fresh(String name, Set<String> taken) {
         String own = name;
         while (!taken.add(own)) {

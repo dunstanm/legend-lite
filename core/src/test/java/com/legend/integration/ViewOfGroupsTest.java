@@ -114,9 +114,17 @@ class ViewOfGroupsTest extends AbstractDatabaseTest {
         "~groupBy(T.K) ~distinct A: plus(count(T.X), 1), B: max(T.Q)   ; [[2], [3], [3]]",
         "~groupBy(T.K) A: plus(max(T.X), 1), K: T.K, B: max(T.Q)       ; [[11], [32], [51]]",
         "~groupBy(T.K) a0: max(T.X), k0: min(T.X), A: plus(sum(T.X),1) ; [[21], [51], [62]]",
+        "~groupBy(T.K) K: T.K, A1: max(T.X), A: plus(min(T.X), 1)      ; [[11], [31], [51]]",
+        "A1: max(T.X), A: plus(min(T.X), 1)                            ; [[11]]",
     })
     void aRowIsTheWholeTablesWithoutKeysAndTheViewsColumnsAreItsOwn(String view, String rows) {
         assertEquals(rows, rows(model(view), "|#>{t::DB.V}#->select(~A)"));
+    }
+
+    @Test
+    void aKeyTheViewDoesNotShowIsNamedLikeNoneOfItsColumns() {
+        assertEquals("[[10], [31], [50]]", rows(model("~groupBy(T.K) ~distinct K0: max(T.X), A: count(T.X)"),
+                "|#>{t::DB.V}#->select(~K0)"));
     }
 
     @Test
