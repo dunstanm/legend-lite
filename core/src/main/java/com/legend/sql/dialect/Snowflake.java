@@ -336,8 +336,8 @@ public class Snowflake extends AnsiSqlRenderer {
 
     /**
      * Native lists (the carrier strategies stand aside); the pivot as filtered aggregates (Snowflake's PIVOT takes one
-     * aggregate and names its columns {@code 'a'}, quotes included); the checked-defect envelopes as list lambdas
-     * (a to-many hoist nests lambdas and walls here); the substring start clamp (a negative start counts from the
+     * aggregate and names its columns {@code 'a'}, quotes included); what a checked object holds, read from joins
+     * (LateralRowsAsJoins), its envelopes as list lambdas; the substring start clamp (a negative start counts from the
      * end here); a select-list UNNEST as a lateral FLATTEN; a constant GROUP BY or ORDER BY key as a typed
      * expression (Snowflake reads an integer one as a position); and the root's DECIMAL(p,s) and HUGEINT columns
      * cast to their declared types. QUALIFY and star exclusion are native. A select over one subselect merged into it
@@ -355,7 +355,7 @@ public class Snowflake extends AnsiSqlRenderer {
         // declared it (as Postgres's, whose fold it mirrors), and a table read that names a CTE of its own statement read
         // as that CTE, whose name keeps its case
         return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new StarExceptToColumns(), new PivotAsGroupBy(),
-                new CheckedDefectsToLists(),
+                new LateralRowsAsJoins(), new CheckedDefectsToLists(),
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
                 // a bare name labelled in upper case, as the fold spells a store's bare name (H2's, which folds the same way)

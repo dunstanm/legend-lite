@@ -223,11 +223,14 @@ export interface RuleAsked {
 
 /** The planner's answer for a rule: a query as any other, run on `runtime`, a runtime or a deployment. Its rows name one of
  *  `rules`, the rule's validations as they are written, each in `DQ_RULE_NAME`, and beside it how many rows break it, in
- *  `DEFECT_COUNT`: a row for each, or, where rows are asked for, one for each of those. */
+ *  `DEFECT_COUNT`: a row for each, or, where rows are asked for, one for each of those. Of a rule on a class, `rules` are the
+ *  constraints it names; where rows are asked for the query gives objects, each its value and its defects, and `counts` the
+ *  rows that count them. */
 export interface RuleQuery {
   readonly query: Lambda;
   readonly runtime: string;
   readonly rules: readonly string[];
+  readonly counts?: Lambda;
 }
 
 /** The planner's answer for one project's database: its name, and the statements of each step, in order. */

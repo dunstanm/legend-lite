@@ -3,12 +3,14 @@
 package com.legend.resolver;
 
 import com.legend.builtin.Pure;
+import com.legend.compiler.element.HeldConstraint;
 import com.legend.compiler.element.MilestoningStrategy;
 import com.legend.compiler.element.Property;
 import com.legend.compiler.element.TypedConstraint;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.ConstraintReads;
 import com.legend.compiler.spec.typed.TypedCBoolean;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCString;
@@ -162,7 +164,7 @@ final class SourceTrees {
                 : SourceQueries.base(of).info().type()));
     }
 
-    private TypedGraphTree.Rule rule(CheckedObject.Check check, Mapped of) {
+    private TypedGraphTree.Rule rule(HeldConstraint check, Mapped of) {
         TypedConstraint con = check.constraint();
         return new TypedGraphTree.Rule(con.name(), con.externalId().orElse(null),
                 con.level() == TypedConstraint.EnforcementLevel.WARN ? "Warn" : "Error", check.definer(),

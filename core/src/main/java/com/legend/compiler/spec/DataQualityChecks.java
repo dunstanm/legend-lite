@@ -5,6 +5,7 @@ package com.legend.compiler.spec;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ResolvedNames;
+import com.legend.compiler.element.HeldConstraint;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.TypedClass;
 import com.legend.compiler.element.type.ExprType;
@@ -19,7 +20,6 @@ import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.Variable;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * What a compile asks of a data quality rule, legend-engine's rules in its order (DataQualityCompilerExtension and
@@ -85,7 +86,8 @@ final class DataQualityChecks {
         if (rule.filter() != null) {
             filter(rule.filter(), new Type.ClassType(subject.qualifiedName()));
         }
-        Set<String> declared = constraintsOf(subject, model);
+        Set<String> declared = HeldConstraint.of(subject.qualifiedName(), model).stream().map(c -> c.constraint().name())
+                .collect(Collectors.toSet());
         if (rule.validationTree().subTrees().isEmpty()
                 && rule.validationTree().constraints().stream().noneMatch(declared::contains)) {
             throw refused(CompileKind.DATA_QUALITY_TREE_EMPTY);
@@ -113,7 +115,8 @@ final class DataQualityChecks {
         });
     }
 
-    /** Where the rule runs: its mapping and its runtime, or a context of its data space. */
+    /** Where the rule runs: its mapping and its runtime, or the deployment that holds the datasets the mapping is over; or a
+     *  context of its data space. */
     private void place(Protocol.PDataQualityValidation rule) {
         ModelContext model = specs.ctx();
         String second = rule.contextSecond();
@@ -121,7 +124,7 @@ final class DataQualityChecks {
             if (!model.hasMapping(rule.contextPath())) {
                 throw refused(CompileKind.MISSING, "mapping", rule.contextPath());
             }
-            if (model.findRuntime(second).isEmpty()) {
+            if (model.findRuntime(second).isEmpty() && model.findDeployment(second).isEmpty()) {
                 throw refused(CompileKind.MISSING, "runtime", second);
             }
             return;
@@ -133,22 +136,6 @@ final class DataQualityChecks {
                 throw refused(CompileKind.DATA_QUALITY_CONTEXT_MISSING, second, rule.contextPath());
             }
         });
-    }
-
-    /** The names of the constraints {@code subject} holds: its own, and those of the classes above it. */
-    private static Set<String> constraintsOf(TypedClass subject, ModelContext model) {
-        Set<String> declared = new HashSet<>();
-        ArrayDeque<String> above = new ArrayDeque<>(List.of(subject.qualifiedName()));
-        Set<String> seen = new HashSet<>();
-        while (!above.isEmpty()) {
-            String fqn = above.poll();
-            TypedClass c = seen.add(fqn) ? model.findClass(fqn).orElse(null) : null;
-            if (c != null) {
-                c.constraints().forEach(k -> declared.add(k.name()));
-                above.addAll(c.superClassFqns());
-            }
-        }
-        return declared;
     }
 
     private static void requireNoConstraint(Protocol.PDqTreeNode node) {
