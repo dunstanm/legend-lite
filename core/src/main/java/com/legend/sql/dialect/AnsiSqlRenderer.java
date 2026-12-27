@@ -1579,6 +1579,16 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // ---- the helpers a dialect's switch calls by name: a spelling several databases share, written once (helpers
     // implement, the switch decides; none is reached unless a dialect names it)
 
+    /** Whether a power is ten to a whole number. A database's own power is its machine's, which errs in the last places of some of
+     *  these; the number read from its text, {@code 1e<n>}, is exact on every machine. (Not MariaDB's and MySQL's to write: past a
+     *  Float's range they read the largest Float, where their power raises.) */
+    protected static boolean powerOfTen(List<SqlExpr> args) {
+        boolean ten = args.get(0) instanceof SqlExpr.IntLit i && i.value() == 10 || args.get(0) instanceof SqlExpr.FloatLit f && f.value() == 10
+                || args.get(0) instanceof SqlExpr.DecimalLit d && d.value().compareTo(java.math.BigDecimal.TEN) == 0;
+        return ten && args.get(1).type() instanceof com.legend.sql.TypeFact.Typed n && (n.type() == com.legend.sql.SqlType.Scalar.INTEGER
+                || n.type() == com.legend.sql.SqlType.Scalar.BIGINT || n.type() == com.legend.sql.SqlType.Scalar.HUGEINT);
+    }
+
     /** An infix operator (OR, AND, the comparisons, {@code + - *}), ANSI-spelled, parenthesized by precedence. */
     protected final SqlWriter infix(SqlWriter writer, SqlExpr.Call c, int parentPrec) {
         Infix infix = java.util.Objects.requireNonNull(INFIX.get(c.fn()), () -> c.fn() + " is no infix operator");

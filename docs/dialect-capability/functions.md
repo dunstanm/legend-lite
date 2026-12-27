@@ -75,7 +75,7 @@ Database types planned with it: H2.
 | `EXP` | spelled | `exp` |  | 4 |
 | `LN` | spelled | `ln` |  | 3 |
 | `LOG10` | spelled | `log10` |  | 2 |
-| `POW` | spelled | `power` |  | 9 |
+| `POW` | emulated | `by its operands: CAST('1e' \|\| … AS DOUBLE PRECISION) / …power` |  | 9 |
 | `PI` | spelled | `pi` |  | 1 |
 | `ERF` | not_here | `renderer bug: is expanded before any dialect reads it` |  | 0 |
 | `SIN` | spelled | `sin` |  | 3 |
@@ -284,7 +284,7 @@ Database types planned with it: Postgres.
 | `EXP` | emulated | `exp(CAST(… AS DOUBLE PRECISION))` |  | 4 |
 | `LN` | emulated | `ln(CAST(… AS DOUBLE PRECISION))` |  | 3 |
 | `LOG10` | emulated | `log10(CAST(… AS DOUBLE PRECISION))` |  | 2 |
-| `POW` | emulated | `power(CAST(… AS DOUBLE PRECISION), CAST(… AS DOUBLE PRECISION))` |  | 9 |
+| `POW` | emulated | `pow` |  | 9 |
 | `PI` | spelled | `pi` |  | 1 |
 | `ERF` | spelled | `erf` |  | 0 |
 | `SIN` | spelled | `sin` |  | 3 |
@@ -702,7 +702,7 @@ Database types planned with it: Trino.
 | `EXP` | spelled | `exp` |  | 4 |
 | `LN` | spelled | `ln` |  | 3 |
 | `LOG10` | spelled | `log10` |  | 2 |
-| `POW` | spelled | `power` |  | 9 |
+| `POW` | emulated | `by its operands: CAST('1e' \|\| CAST(… AS VARCHAR) AS DOUBLE) / …power` |  | 9 |
 | `PI` | spelled | `pi` |  | 1 |
 | `ERF` | emulated | `erfByNormalCdf` |  | 0 |
 | `SIN` | spelled | `sin` |  | 3 |
@@ -1329,7 +1329,7 @@ Database types planned with it: DuckDB.
 | `EXP` | spelled | `exp` |  | 4 |
 | `LN` | spelled | `ln` |  | 3 |
 | `LOG10` | spelled | `log10` |  | 2 |
-| `POW` | spelled | `power` |  | 9 |
+| `POW` | emulated | `by its operands: CAST('1e' \|\| … AS DOUBLE) / …power` |  | 9 |
 | `PI` | spelled | `pi` |  | 1 |
 | `ERF` | not_here | `renderer bug: is expanded before any dialect reads it` |  | 0 |
 | `SIN` | spelled | `sin` |  | 3 |
@@ -1747,7 +1747,7 @@ Database types planned with it: SQLite.
 | `EXP` | spelled | `exp` |  | 4 |
 | `LN` | spelled | `ln` |  | 3 |
 | `LOG10` | spelled | `log10` |  | 2 |
-| `POW` | spelled | `pow` |  | 9 |
+| `POW` | emulated | `by its operands: CAST('1e' \|\| … AS REAL) / …pow` |  | 9 |
 | `PI` | spelled | `pi` |  | 1 |
 | `ERF` | not_here | `renderer bug: is expanded before any dialect reads it` |  | 0 |
 | `SIN` | spelled | `sin` |  | 3 |

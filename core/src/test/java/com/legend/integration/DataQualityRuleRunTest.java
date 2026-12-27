@@ -216,7 +216,9 @@ class DataQualityRuleRunTest {
                 {"0.09999999999999999", "9.999999999999998E-002"},
                 // apart only after the sixteenth digit, and the first of two that are as near to one as to the other
                 {"0.3", "3.000000000000000E-001"}, {"0.30000000000000004", "3.000000000000000E-001"},
-                {"1.0000000000000004", "1.000000000000000E+000"}});
+                {"1.0000000000000004", "1.000000000000000E+000"},
+                // the C library's power for each of these, on Linux, is a last place too large
+                {"1e23", "1.000000000000000E+023"}, {"1e210", "1.000000000000000E+210"}});
         List<List<String>> shares = new ArrayList<>();
         List<String> ids = new ArrayList<>();
         for (String[] one : texts) {
