@@ -197,35 +197,23 @@ class AccessPointPlannerTest {
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
 
-    /** A view's text holds only the forms a reader of other settings has read as lite does: the everyday ones are
-     *  written, and any other is refused by name, never written as it is; a list sorted in a view among them, which
-     *  follows how its reader's session sorts. A function read over a group is not one read over a window. On Snowflake a date-time's type is named outright, where a
-     *  reader's session may map TIMESTAMP to another. */
+    /** A view's text holds whatever lite runs: a list sorted, a text read as a date, a time bucket of weeks, any aggregate
+     *  and any window among them. On Snowflake a date-time's type is named outright, where a reader's session may map
+     *  TIMESTAMP to another. */
     @Test
-    void whatCouldFollowAReadersSessionIsWrittenForAnyReaderOrRefused() {
+    void whateverLiteRunsIsWrittenIntoAView() {
         String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
-                {"format('%s', [$t.DAY->toOne()])", "FORMAT"},
-                {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"},
-                {"[$t.ID->toOne(), 3, 1]->sort()->at(0)", "LIST_SORT"}}) {
-                String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                        history, "p: LH(|" + rows + "->extend(~[X: t|" + rare[0] + "]))"), "t::On")).getMessage());
-                says(said, "the access point t::Desk.p is not deployed on ", rare[1], " in a view's or a function's text:"
-                        + " not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
-                        + " runs ");
+            for (String any : List.of("->extend(~[X: t|[$t.ID->toOne(), 3, 1]->median()])", "->extend(~[X: t|[$t.ID->toOne(), 3, 1]->sort()->at(0)])",
+                    "->extend(~[X: t|$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')])", "->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->first()])",
+                    "->extend(over(~VENUE), ~X: {p,w,r|$r.ID > 1} : v|$v->and())",
+                    "->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)), ~X: {p,w,r|$r.ID} : v|$v->sum())",
+                    "->filter(t|$t.VENUE->in(" + rows + ".VENUE))", "->extend(~[X: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)])",
+                    "->extend(~[X: t|parseDate($t.VENUE->toOne())])", "->extend(~[X: t|format('%.2f', [$t.ID->toOne()->toFloat()])])",
+                    "->extend(~[X: t|hashCode($t.ID->toOne()->toFloat())])")) {
+                assertTrue(statements(AccessPointPlanner.deploy(model(history, "p: LH(|" + rows + any + ")"), "t::On")).stream()
+                        .anyMatch(s -> s.contains("VIEW")), any);
             }
-            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->first()])", "the aggregate ANY_VALUE"},
-                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID > 1} : v|$v->and())", "BOOL_AND over a window"},
-                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)),"
-                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS and of DAYS"}}) {
-                String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                        history, "p: LH(|" + rows + rare[0] + ")"), "t::On")).getMessage());
-                says(said, rare[1], " in a view's or a function's text: not yet shown to answer the same");
-            }
-            // and lite's own read of each is as it was
-            assertTrue(Compiler.query(model(history, "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))"),
-                    "|#P{t::Desk.p}#").plan("t::On").sql().contains("X"));
         }
         String everyday = "p: LH(|" + rows + "->filter(t|($t.SEEN > %2026-12-20T09:00:00.5) && ($t.DAY >= %2026-12-10))"
                 + "->extend(~[AT: t|date($t.ID->toOne() + 2000, 1, 2, 3, 4, 5), HOURS: t|dateDiff($t.SEEN->toOne(),"
@@ -458,27 +446,12 @@ class AccessPointPlannerTest {
                 + " t__Desk.P", "p: LH(|" + rows + "), P: LH(|" + rows + ")");
         refused(IllegalArgumentException.class, "the deployment t::On deploys no access point that DuckDB serves:"
                 + " [t::Desk.p (its target is Deephaven)]", "p: LH(Deephaven, |" + rows + ")");
-        // a shape no stranger has read: a column's values as one list
-        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            String listed = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                    history, "p: LH(|" + rows + "->filter(t|$t.VENUE->in(" + rows + ".VENUE)))"), "t::On")).getMessage());
-            says(listed, "the access point t::Desk.p is not deployed on ", "the aggregate LIST", " in a view's or a function's text:"
-                    + " not yet shown to answer the same for a reader of other settings on ");
-        }
         // a full join on a parameter alone, which Postgres would make and never read
         String joined = "p: LH(n: Integer[1]|" + rows + "->join(" + rows + "->select(~[ID])->rename(~ID, ~KEY), JoinKind.FULL,"
                 + " {a, b|$n == 1})->select(~[ID, KEY]))";
         says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER, joined),
                 "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ", "a full join on no equality of its two"
                         + " sides reached Postgres");
-        // a unit no stranger has read a function of dates by
-        String weeks = "p: LH(|" + rows + "->extend(~[W: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)]))";
-        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            String bucket = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                    history, weeks), "t::On")).getMessage());
-            says(bucket, "the access point t::Desk.p is not deployed on ", ": TIME_BUCKET by WEEK in a view's or a function's"
-                    + " text: not yet shown to answer the same for a reader of other settings on ");
-        }
         // a database lite lands history on and deploys no view on so far: a part of the Lakehouse that is not built
         NotImplementedException elsewhere = assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
                 model("type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };"

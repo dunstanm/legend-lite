@@ -209,87 +209,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return stranger != null;
     }
 
-    /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
-    protected KeptForms keptForms() {
-        return KeptForms.NONE;
-    }
-
-    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, a number's functions and
-     *  its bits, texts, the clock, a date's parts, its arithmetic and its text, a member of a document, a text read as a
-     *  number, a group's aggregates, functions over a window, joins, unions, a pivot whose values are written. And the one that answers each reader with
-     *  their own name: the user who is querying. */
-    protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
-                    SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
-                    SqlFn.IS_NOT_NULL, SqlFn.COALESCE, SqlFn.ERROR, SqlFn.PLUS, SqlFn.MINUS, SqlFn.TIMES, SqlFn.DIVIDE,
-                    SqlFn.INT_DIVIDE, SqlFn.MOD, SqlFn.REM, SqlFn.ABS, SqlFn.ROUND, SqlFn.CEILING, SqlFn.FLOOR, SqlFn.SQRT,
-                    SqlFn.POW, SqlFn.EXP, SqlFn.LN, SqlFn.LOG10, SqlFn.SIGN, SqlFn.CONCAT, SqlFn.LENGTH, SqlFn.UPPER,
-                    SqlFn.LOWER, SqlFn.SUBSTRING, SqlFn.TRIM, SqlFn.REPLACE, SqlFn.STARTS_WITH, SqlFn.ENDS_WITH,
-                    SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
-                    SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
-                    SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
-                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET, SqlFn.PARSE_INT,
-                    SqlFn.RTRIM, SqlFn.LTRIM, SqlFn.LEFT, SqlFn.RIGHT, SqlFn.PURE_SPLIT_PART, SqlFn.REPEAT_STR,
-                    SqlFn.UC_FIRST, SqlFn.LC_FIRST, SqlFn.ASCII_CODE, SqlFn.CHR, SqlFn.SIN, SqlFn.COS, SqlFn.TAN,
-                    SqlFn.ATAN, SqlFn.ATAN2, SqlFn.COT, SqlFn.SINH, SqlFn.COSH, SqlFn.TANH, SqlFn.CBRT, SqlFn.DEGREES,
-                    SqlFn.RADIANS, SqlFn.PI, SqlFn.BIT_AND, SqlFn.BIT_OR, SqlFn.BIT_XOR, SqlFn.BIT_NOT,
-                    SqlFn.BIT_SHIFT_LEFT, SqlFn.BIT_SHIFT_RIGHT, SqlFn.GREATEST, SqlFn.LEAST,
-                    SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.ENCODE_BASE64, SqlFn.DECODE_BASE64, SqlFn.ASIN_IN_DOMAIN,
-                    SqlFn.ACOS_IN_DOMAIN)),
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
-                    SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
-                    SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
-                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.MODE)),
-            java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
-                    SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
-                    SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
-                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class, SqlExpr.NullLit.class,
-                    SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
-                    SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
-            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "BIGINT to BIGINT", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
-                    "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
-                    "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
-            java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
-                    "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
-                    "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
-                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL_TEMPORAL by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
-                    "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
-                    "ADD_INTERVAL by SECOND", "ADD_INTERVAL by MILLISECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
-                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
-                    "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
-                    "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
-                    "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
-                    "STDDEV_SAMP over a window", "STDDEV_POP over a window", "VAR_SAMP over a window", "VAR_POP over a window",
-                    "CORR over a window", "COVAR_SAMP over a window", "COVAR_POP over a window", "STRING_AGG over a window",
-                    "MEDIAN over a window", "MODE over a window", "QUANTILE_CONT over a window", "QUANTILE_DISC over a window",
-                    "ROW_NUMBER over a window", "RANK over a window", "DENSE_RANK over a window",
-                    "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
-                    "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
-                    "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS", "a window framed by RANGE of WEEKS",
-                    "a window framed by RANGE of MONTHS", "a window framed by RANGE of YEARS", "a given list counted", "a given list held to written texts"),
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
-
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
      *  its dialect makes it as the kind its database lets no reader see behind. */
     protected record KeptText(String sql, boolean asksItsReader) {
-    }
-
-    /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
-     *  its own time zone. */
-    private SqlExpr.Call keptCall(SqlExpr.Call c) {
-        keptInstant(c);
-        c.args().forEach(this::keptInstant);
-        return c;
-    }
-
-    private void keptInstant(SqlExpr e) {
-        if (inASessionsZone(e)) {
-            throw new DialectCapability("an instant in a view's or a function's text: each session reads it in its own time"
-                    + " zone on " + product() + ", and a form that does not is not built");
-        }
     }
 
     /** Whether {@code e} is an instant, which each session reads in its own time zone. */
@@ -298,9 +220,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** {@code c} in a text the database keeps: where it turns a date or a time into text, or text into one, as
-     *  this dialect writes that for every session ({@link #keptTextCast}); any other cast as it is. */
+     *  this dialect writes that for any session ({@link #keptTextCast}); any other cast as it is. */
     private SqlWriter keptCast(SqlWriter writer, SqlExpr.Cast c) {
-        keptInstant(c.value());
         // a value that is no value (NULL) is the same text and the same date in every session
         if (c.value().type() instanceof com.legend.sql.TypeFact.Bottom) {
             return runCast(writer, c);
@@ -322,12 +243,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 || type == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || type == com.legend.sql.SqlType.Scalar.TIME;
     }
 
-    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds
-     *  none), in a text the database keeps: written so that no session's settings decide it, or refused by name. */
+    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds none), in a
+     *  text the database keeps: by a format of its own where this dialect has one, whatever its session's settings. */
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable com.legend.sql.SqlType from) {
-        throw new DialectCapability("a cast of " + (from == null ? "a value of no known type" : from) + " to " + c.target()
-                + " in a view's or a function's text: how " + product() + " writes or reads it can follow the session that"
-                + " reads the text, and a form that does not is not built");
+        return runCast(writer, c);
     }
 
     /** A cast as a statement of a run writes it. */
@@ -344,13 +263,6 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (stranger != null) {
             throw new IllegalStateException("a kept text written inside another");
         }
-        KeptForms forms = KeptForms.of(body);
-        List<String> beyond = forms.beyond(keptForms());
-        if (!beyond.isEmpty()) {
-            throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
-                    + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
-                    + " runs " + (beyond.size() == 1 ? "it" : "them"));
-        }
         RenderedStatement written = forAStranger(new Kept(parameters, raises), () -> renderStatement(
                 parameters.isEmpty() ? body : withArguments(body)));
         if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
@@ -358,7 +270,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
                     + " when it runs");
         }
-        return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
+        return new KeptText(written.sql(), asksItsReader(body));
+    }
+
+    /** Whether {@code body} asks who is reading it. */
+    static boolean asksItsReader(SqlQuery body) {
+        return StatementForms.of(body).functions().contains(SqlFn.CURRENT_USER_FN);
     }
 
     /** A function's body as this database takes one that reads its arguments: as it is. */
@@ -1436,10 +1353,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
             // a function's list counted: the one thing beside membership asked of it
-            case SqlExpr.Call c when KeptForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
+            case SqlExpr.Call c when StatementForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
             case SqlExpr.Call c when c.fn() == SqlFn.LIST_HOLDS_OTHER && takesLists() -> holdsOther(writer,
                     listOfGiven((SqlExpr.PlanParam) c.args().get(0)), c.args().subList(1, c.args().size()));
-            case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
+            case SqlExpr.Call c -> call(writer, raised(c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
                 writer.append("EXISTS (");

@@ -3288,7 +3288,9 @@ final class Scalars {
         List<TypedSpec> typedElems =
                 n.args().get(1) instanceof TypedCollection tc
                         ? tc.elements() : List.of(n.args().get(1));
-        SqlExpr argColl = args.get(1);
+        // written slots are places, not a list's values: each keeps its own, whether it holds one or not
+        SqlExpr argColl = n.args().get(1) instanceof TypedCollection && args.get(1) instanceof SqlExpr.CompactList kept
+                ? kept.list() : args.get(1);
         if (argColl instanceof SqlExpr.TaggedList tla) {
             // a MIXED argument list is a tagged list (track L): each argument its own value, in its kind
             List<SqlExpr.Tagged.Candidate> elements = tla.literalElements();
@@ -3309,8 +3311,11 @@ final class Scalars {
         } else {
             spread.add(argColl);
         }
-        if (spread.get(0) instanceof SqlExpr.StringLit fmt) {
-            rewriteFormatDirectives(fmt.value(), spread, typedElems, dateTimes);
+        int places = spread.get(0) instanceof SqlExpr.StringLit fmt
+                ? rewriteFormatDirectives(fmt.value(), spread, typedElems, dateTimes) : 1;
+        if (typedElems.size() > places && typedElems.stream().anyMatch(CollectionLanes::underACondition)) {
+            throw new com.legend.error.NotImplementedException("format of a filtered list of more values than it has places"
+                    + " for: not lowered (which value takes which place depends on what the filter keeps)");
         }
         return new SqlExpr.Call(SqlFn.FORMAT, spread);
     }
@@ -3319,8 +3324,9 @@ final class Scalars {
      * Scans a LITERAL printf format string for the pure-only directives,
      * rewriting each to %s and wrapping the matching spread argument
      * (spread = [fmt, arg1, ...]; directive order maps to argument order).
+     * Answers how many arguments the format has a place for.
      */
-    private static void rewriteFormatDirectives(String fmt, List<SqlExpr> spread,
+    private static int rewriteFormatDirectives(String fmt, List<SqlExpr> spread,
             List<TypedSpec> typedElems, DateTimeText dateTimes) {
         StringBuilder out = new StringBuilder();
         int argIdx = 1;
@@ -3415,6 +3421,7 @@ final class Scalars {
             i += 2;
         }
         spread.set(0, new SqlExpr.StringLit(out.toString()));
+        return argIdx - 1;
     }
 
     /**

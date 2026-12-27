@@ -14,7 +14,7 @@ public final class PassedTrees {
     }
 
     /** The forms that a statement of Snowflake's may hold and go alone ({@link SnowflakeLoneStatements}). */
-    public static KeptForms goingAlone() {
+    public static StatementForms goingAlone() {
         return SnowflakeLoneStatements.FORMS;
     }
 

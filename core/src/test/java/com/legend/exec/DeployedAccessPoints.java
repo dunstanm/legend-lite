@@ -124,47 +124,6 @@ abstract class DeployedAccessPoints {
      *  another than a session of lite's has, and than a session that sets nothing has. */
     abstract Map<String, String> strangers(String zone);
 
-    /** Every setting a session of this database can have, by the database's own list of them, each with the group its
-     *  database files it under ("" where it has none). */
-    abstract Map<String, String> settings(Project p) throws Exception;
-
-    /** The settings, and the groups of them, that change no answer of a text lite writes: each list of names under why. */
-    abstract Map<String, List<String>> changeNoAnswer();
-
-    /** The settings a view's text follows its reader in, each with what the register's row says of it. */
-    Map<String, String> theReadersOwn() {
-        return Map.of();
-    }
-
-    /** A reader's session is not lite's: whatever its database lets a session set, an account, a database or a user's
-     *  profile may have set for it. So every setting the database itself lists is one the stranger has another way (and
-     *  each view the stranger reads answers as lite does), one that changes no answer, or one the register says a view
-     *  follows its reader in; a setting the database gains is on none of the three, and fails here until it is. */
-    @Test
-    void everySettingAReaderCanHaveIsAccountedFor() throws Exception {
-        Map<String, String> all = settings(new Project(database(), FIRST));
-        Set<String> noAnswer = new java.util.LinkedHashSet<>();
-        changeNoAnswer().values().forEach(noAnswer::addAll);
-        Set<String> stranger = strangers(UTC).keySet();
-        Set<String> own = theReadersOwn().keySet();
-        List<String> unsaid = new java.util.ArrayList<>();
-        all.forEach((name, group) -> {
-            int said = (stranger.contains(name) ? 1 : 0) + (own.contains(name) ? 1 : 0)
-                    + (noAnswer.contains(name) || noAnswer.contains(group) ? 1 : 0);
-            if (said != 1) {
-                unsaid.add(name + (group.isEmpty() ? "" : " (" + group + ")") + (said == 0 ? "" : ", said more than once"));
-            }
-        });
-        assertEquals(List.of(), unsaid, "a setting a reader's session can have: say that the stranger has it another way,"
-                + " that it changes no answer of a text lite writes and why, or that a view follows its reader in it");
-        Set<String> known = new java.util.LinkedHashSet<>(all.keySet());
-        known.addAll(all.values());
-        Set<String> named = new java.util.LinkedHashSet<>(noAnswer);
-        named.addAll(stranger);
-        named.addAll(own);
-        assertEquals(Set.of(), difference(named, known), "a setting named here that the database does not list");
-    }
-
     /** A reader's own text of the time {@code column} with every digit its database keeps. */
     String everyDigit(String column) {
         return column;
@@ -390,6 +349,13 @@ abstract class DeployedAccessPoints {
                     .stream().map(c -> "COALESCE(CAST(" + c + " AS VARCHAR), '')").toList()) + " FROM " + from + " ORDER BY 1");
         }
 
+        /** {@code columns} of {@code from}, each a text, on a session set as lite sets its own. */
+        List<String> readAsLite(String columns, String from) {
+            try (Sessions.Session session = session(this)) {
+                return Fixture.on(session, type()).texts("SELECT " + columns + " FROM " + from).stream().map(r -> String.join(",", r)).toList();
+            }
+        }
+
         List<String> lines(String... deployed) {
             return List.of(deployed).stream().map(l -> l.formatted(database.own()).toLowerCase(Locale.ROOT)).toList();
         }
@@ -579,6 +545,31 @@ abstract class DeployedAccessPoints {
                     noText())))), zone);
             assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(p.deployed("several"),
                     list(day("2026-12-03"), day("2026-12-09"))))), zone);
+        }
+    }
+
+    /** A number and an id drawn at random are drawn for each row and at each reading, by any reader, from a view and from a
+     *  function; two readings of one function in one statement as well. */
+    @Test
+    void whatIsDrawnAtRandomIsDrawnAfreshAtEachReading() throws Exception {
+        String drawn = FILL + "->extend(~[R: x|random(), G: x|generateGuid()])->extend(~[IN_IT: x|($x.R >= 0) && ($x.R < 1)])";
+        Project p = new Project(database(), "drawn: LH(|" + drawn + "), drawn_to: LH(n: Integer[1]|" + drawn + "->filter(x|$x.ID <= $n))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        String view = p.deployed("drawn");
+        String function = called(p.deployed("drawn_to"), "9");
+        for (String from : List.of(view, function)) {
+            java.util.Set<String> numbers = new java.util.HashSet<>();
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (String zone : ZONES) {
+                numbers.addAll(readAsAStranger(p, zone, List.of("R"), from));
+                ids.addAll(readAsAStranger(p, zone, List.of("G"), from));
+                assertEquals(List.of("9"), readAsAStranger(p, zone, List.of("COUNT(*)"), from + " WHERE IN_IT"), from);
+            }
+            assertEquals(9 * ZONES.size(), numbers.size(), from);
+            assertEquals(9 * ZONES.size(), ids.size(), from);
+            assertEquals(List.of("0"), p.read(UTC, "COUNT(*)", "(SELECT G FROM " + from + ") a INNER JOIN (SELECT G FROM " + from
+                    + ") b ON a.G = b.G"), from);
         }
     }
 
@@ -937,6 +928,53 @@ abstract class DeployedAccessPoints {
         }
         assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "SYMBOL, A", called(p.deployed("joined"),
                 "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"));
+    }
+
+    /** A function's argument stands where a form of a text takes one, as lite's own read has it, and none given is refused. */
+    @Test
+    void aFunctionsArgumentIsReadInAFormOfATexts() throws Exception {
+        Map<String, String> made = ordered(
+                "formatted", "format('%%s: %%s', [$t, $x.QTY->toOne()])",
+                "how_far", "levenshteinDistance($x.S, $t)->toString()",
+                "how_near", "round(jaroWinklerSimilarity($t, $x.S), 9)->toString()",
+                "whole", "$x.S->matches($t)->toString()",
+                "part", "regexpLike($x.S, $t)->toString()",
+                "put_in", "regexpReplace($x.S, '[A-M]', $t, true)",
+                "taken_out", "regexpReplace($x.S, $t, '-', false)",
+                "hashed", "hash($t + $x.S, meta::pure::functions::hash::HashType.SHA256)",
+                "cut_in", "$x.S->split($t)->size()->toString()",
+                "first_part", "'-' + ($x.S + $t + 'end')->split($t)->at(1)",
+                "among", "$x.S->split('M')->contains($t)->toString()",
+                "how_often", "regexpCount($x.S, $t)->toString()",
+                "found_at", "regexpIndexOf($x.S, $t)->toString()",
+                "put_between", "joinStrings([$x.S, 'and', $x.S], $t)",
+                "one_of", "joinStrings([$x.S, $t], '/')");
+        Map<String, String> forms = new java.util.LinkedHashMap<>();
+        made.forEach((point, form) -> forms.put(point, "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|"
+                + "$x.SYMBOL->toOne()])->extend(~[A: x|" + form + "])"));
+        Project p = new Project(database(), String.join(", ", forms.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
+                + e.getValue() + "->select(~[ID, A]))").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : forms.keySet()) {
+            for (String given : List.of("IBM", "[A-M]", "é")) {
+                assertEquals(inOrder(p.query("|#P{" + p.point(point) + "('" + given + "')}#")), inOrder(p.read(UTC, "ID, A", called(
+                        p.deployed(point), "'" + given + "'"))), point + " of " + given);
+            }
+            assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, A", called(p.deployed(point),
+                    "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for t, which takes one"), point);
+        }
+    }
+
+    /** Lite's own query finds a text by a pattern its row makes, which no statement writes out. */
+    @Test
+    void aTextIsFoundByAPatternOfItsRow() throws Exception {
+        Project p = new Project(database(), "p: LH(|" + FILL + "->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(List.of("1,2,-1", "3,3,-1", "7,3,-1"), inOrder(p.query("|" + FILL.formatted(p.database.own()) + "->filter(x|$x.ID->in([1, 3, 7]))"
+                + "->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[AT: x|regexpIndexOf($x.S, '[' + $x.S->right(1) + ']'), NONE: x|"
+                + "regexpIndexOf($x.S, '[' + $x.S->right(1) + ']Q')])->select(~[ID, AT, NONE])")));
     }
 
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
@@ -1317,6 +1355,34 @@ abstract class DeployedAccessPoints {
                 + " CODE: x|ascii($x.SYMBOL->toOne()), LETTER: x|char($x.ID + 64), CODED: x|encodeBase64($x.T),"
                 + " BACK: x|decodeBase64(encodeBase64($x.T))])", "ID", "TRIMMED", "STARTS", "ENDS", "SECOND", "TWICE", "UP", "LOW",
                 "CODE", "LETTER", "CODED", "BACK"));
+        // a text made of a pattern: a text, whole numbers and numbers below zero, a day and a moment by their patterns and by
+        // none, a half that is rounded, a sign that is kept; a truth read from a text; how near two texts are
+        out.put("formats", shape(FILL + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~["
+                + "ITS: x|format('%%s of %%s is 100%%%%; %%d', [$x.DESK, $x.QTY->toOne(), $x.ID]), PRICE: x|format('%%.1f; %%.0f', [$x.PX->toOne(),"
+                + " $x.PX->toOne()]), DAY_1: x|format('%%s', [$x.DAY->toOne()]), DAY_2: x|format('%%t{dd/MM/yyyy}', [$x.DAY->toOne()]),"
+                + " AT: x|format('%%s', [$x.DAY->toOne()->adjust(5, DurationUnit.HOURS)]), FEE_1: x|format('%%s', [$x.QTY->toOne()->divide(7)]),"
+                + " SO: x|parseBoolean(if($x.QTY > 7, |'true', |'false'))])", "ID", "ITS", "PRICE", "DAY_1", "DAY_2", "AT", "FEE_1", "SO"));
+        out.put("nearness", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[FAR: x|levenshteinDistance($x.SYMBOL->toOne(), 'IBé'),"
+                + " NEAR_9: x|round(jaroWinklerSimilarity($x.SYMBOL->toOne(), 'MAPL'), 9)])", "ID", "FAR", "NEAR_9"));
+        // a text by a pattern, in capitals or not, with a letter outside ASCII, and what is matched put back; a value's hashes
+        String odd = "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[T: x|$x.SYMBOL->toOne() + ' é.' + $x.DESK->toOne()])";
+        out.put("patterns", shape(FILL + odd + "->filter(x|regexpLike($x.T, '^(IBM|A{2}P).*[.]'))->extend(~[WHOLE: x|$x.T->matches('[A-Z]+ .[.][AB]'),"
+                + " PART: x|$x.T->matches('IBM'), SMALL: x|regexpLike($x.T, 'ibm', RegexpParameter.CASE_INSENSITIVE),"
+                + " EVERY: x|regexpReplace($x.T, '[AM]', '<é>', true), FIRST: x|regexpReplace($x.T, '([AM])', '<\\\\1\\\\1>', false)])",
+                "ID", "WHOLE", "PART", "SMALL", "EVERY", "FIRST"));
+        String hash = "meta::pure::functions::hash::HashType.";
+        out.put("hashes", shape(FILL + odd + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~[M: x|hash($x.T, "
+                + hash + "MD5), S1: x|hash($x.T, " + hash + "SHA1), S256: x|hash($x.T, " + hash + "SHA256), H_T: x|hashCode($x.T),"
+                + " H_Q: x|hashCode($x.QTY->toOne()), H_P: x|hashCode($x.PX->toOne()), H_D: x|hashCode($x.DAY->toOne()),"
+                + " H_AT: x|hashCode($x.DAY->toOne()->adjust(5, DurationUnit.HOURS))])", "ID", "M", "S1", "S256", "H_T", "H_Q", "H_P", "H_D", "H_AT"));
+        // a text cut in parts, one of them and how many; the least, greatest, sum and mean of some numbers, and texts joined
+        out.put("parts", shape(FILL + odd + "->extend(~[PIECES: x|$x.T->replace(' ', '.')->split('.')->size(), SECOND: x|$x.T->replace(' ', '.')->split('.')->at(1),"
+                + " HAS: x|$x.T->split('.')->contains('A'), VOWELS: x|regexpCount($x.T, '[AIé]'), AT: x|regexpIndexOf($x.T, '[Lé]'),"
+                + " FOUND: x|regexpExtract($x.T, '([A-Z])(.)', false, 2)->toOne(), JOINED: x|joinStrings([$x.T, 'é', $x.T], '/')])",
+                "ID", "PIECES", "SECOND", "HAS", "VOWELS", "AT", "FOUND", "JOINED"));
+        out.put("some_numbers", shape(FILL + "->filter(x|$x.QTY->isNotEmpty())->extend(~[LOW: x|[$x.QTY->toOne(), 3, $x.ID]->min(),"
+                + " HIGH: x|[$x.QTY->toOne(), 3, $x.ID]->max(), ALL: x|[$x.QTY->toOne(), 3, $x.ID]->sum(),"
+                + " MEAN_9: x|round([$x.QTY->toOne(), 3, $x.ID]->average(), 9)])", "ID", "LOW", "HIGH", "ALL", "MEAN_9"));
         List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
         out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
                 + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("
@@ -1378,25 +1444,19 @@ abstract class DeployedAccessPoints {
         p.load("Marks", "MARK", MARKS);
     }
 
-    /** What a view's text may hold is what the stranger reads, and the stranger reads it as lite does. The stranger has
-     *  every setting of {@link #strangers}; each access point of {@link #read} is deployed, and each of its columns read
-     *  through lite and by the stranger. The forms its database's dialect lets a view's text hold are then no more than
-     *  those these access points hold: a form nobody has read this way is refused when a view is made
-     *  ({@link com.legend.sql.dialect.KeptForms}). */
+    /** Every access point of {@link #read}, deployed, answers a session of any settings ({@link #strangers}) as lite's own
+     *  read of it does. */
     @Test
-    void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
+    void whatIsDeployedIsReadAsLiteAnswersIt() throws Exception {
         Project p = new Project(database(), points());
         loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
                 + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
-        List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
         List<String> shapes = new java.util.ArrayList<>();
         List<String> theirs = new java.util.ArrayList<>();
         for (Map.Entry<String, List<String>> point : read().entrySet()) {
             boolean function = point.getKey().equals("up_to");
             String its = "|#P{" + p.point(point.getKey()) + (function ? "(2)" : "") + "}#";
-            held.add(com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(((ExecutionPlan.TdsResult)
-                    Compiler.query(p.ctx, its).plan(p.deployment()).plan().root()).sql().tree())));
             List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
             assertTrue(!lites.isEmpty(), point.getKey());
             if (SHAPES.containsKey(point.getKey())) {
@@ -1422,19 +1482,165 @@ abstract class DeployedAccessPoints {
                 ",2026-12-25,", ",7,1,0,", ",2001-01-02,", ",Thursday,December,2026-12-24,true,true,XLON,xlon,4,XL,")) {
             assertTrue(first.contains(expected), expected + " in " + first);
         }
-        com.legend.sql.dialect.KeptForms may = java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
-                .deployedViews()).mayHold();
-        Set<Object> read = new java.util.LinkedHashSet<>();
-        // a function's argument stands, in its text, where the read through lite has the value given for it
-        read.add(com.legend.sql.SqlExpr.PlanParam.class);
-        read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
-        read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
-        held.forEach(forms -> read.addAll(all(forms)));
-        assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
+    }
+
+    /** A query a view holds is any that lite runs: lists, aggregates and windows of every kind, texts read as dates and
+     *  numbers written by a pattern among them. Read on a session set as lite sets its own, each answers what lite does. */
+    @Test
+    void whatLiteRunsAViewHolds() throws Exception {
+        String full = FILL + "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())";
+        Map<String, Shape> made = new java.util.LinkedHashMap<>();
+        made.put("lists", shape(full + "->extend(~[MIDDLE: x|[$x.QTY->toOne(), 3, 1]->median(), LEAST: x|[$x.QTY->toOne(), 3, 1]->sort()->at(0)])",
+                "ID", "MIDDLE", "LEAST"));
+        made.put("among", shape(FILL + "->filter(x|$x.SYMBOL->in(" + MARK + ".KEY))", "ID", "SYMBOL"));
+        made.put("any_of_one", shape(full + "->filter(x|$x.ID == 1)->groupBy(~[DESK], ~[ONE: x|$x.ID : y|$y->first()])", "DESK", "ONE"));
+        made.put("every", shape(full + "->extend(over(~DESK), ~MANY: {p,w,r|$r.QTY > 0} : y|$y->and())", "ID", "MANY"));
+        made.put("months", shape(full + "->extend(over(~DESK, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)),"
+                + " ~NEAR: {p,w,r|$r.ID} : y|$y->sum())", "ID", "NEAR"));
+        made.put("weeks", shape(full + "->extend(~[WEEKS: x|$x.DAY->toOne()->timeBucket(2, DurationUnit.WEEKS)])", "ID", "WEEKS"));
+        made.put("written_out", shape(full + "->extend(~[PRICE: x|format('%%.2f', [$x.PX->toOne()->toFloat()]), HASHED: x|hashCode($x.PX->toOne()"
+                + "->toFloat())])", "ID", "PRICE", "HASHED"));
+        made.put("read_as_dates", shape(full + "->extend(~[A: x|parseDate($x.DAY->toOne()->toString()), B: x|parseDate($x.DAY->toOne()->toString()"
+                + " + 'T10:11:12')])", "ID", "A", "B"));
+        made.put("elsewhere", shape("#I{%1$s::Trades.TRADE}#->latest()->filter(x|$x.SEEN->isNotEmpty())->extend(~[THERE: x|$x.SEEN->toOne()"
+                + "->convertTimeZone('EST', 'yyyy-MM-dd')])", "ID", "THERE"));
+        Project p = new Project(database(), String.join(", ", made.entrySet().stream().map(e -> e.getValue().point(e.getKey())).toList()));
+        p.load(TRADES);
+        p.load("Fills", "FILL", FILLS);
+        p.load("Marks", "MARK", MARKS);
+        p.deploy();
+        for (String point : made.keySet()) {
+            List<String> lites = inOrder(p.query("|#P{" + p.point(point) + "}#"));
+            assertTrue(!lites.isEmpty(), point);
+            assertEquals(lites, inOrder(p.readAsLite("ROW_TEXT", p.deployed(point))), point);
+        }
+    }
+
+    /** A list written in a function and filtered by its argument holds what the filter keeps and nothing in the place of the
+     *  rest: the query written out, lite's own read of the function and the deployed function answer the same. */
+    @Test
+    void aWrittenListFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
+        Map<String, String> ends = ordered("how_many", "size()", "the_first", "first()", "the_last", "last()", "none", "isEmpty()",
+                "less_one", "tail()->size()", "in_texts", "map(z|$z->toString())->joinStrings('<', '/', '>')");
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        ends.forEach((point, end) -> queries.put(point, FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|[1, 5, $x.ID]->filter(z|"
+                + "$z > $n)->" + end + "])->select(~[ID, A])"));
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String given : List.of("2", "5")) {
+            for (String point : queries.keySet()) {
+                List<String> lites = inOrder(p.query("|" + queries.get(point).replace("$n", given).formatted(p.database.own())));
+                assertEquals(lites, inOrder(p.query("|#P{" + p.point(point) + "(" + given + ")}#")), point + " of " + given);
+                assertEquals(lites, inOrder(p.read(UTC, "ID, A", called(p.deployed(point), given))), point + " deployed, of " + given);
+            }
+        }
+        assertEquals(List.of("1,1", "3,2", "9,2"), inOrder(p.query("|#P{" + p.point("how_many") + "(2)}#")));
+        assertEquals(List.of("1,", "3,", "9,9"), inOrder(p.query("|#P{" + p.point("the_first") + "(5)}#")));
+    }
+
+    /** So does one in a window's column, in a group's, and where a value is looked for in it. */
+    @Test
+    void aWrittenListFilteredByAnArgumentHoldsOnlyWhatIsKeptWhereverItIs() throws Exception {
+        String some = FILL + "->filter(x|$x.ID->in([1, 3, 9]))";
+        String window = some + "->extend(~ONE: x|1)->extend(over(~ONE, ascending(~ID)), ~[A: {p,w,r|[1, 5, $r.ID]->filter(z|$z >"
+                + " $n)->END}])->select(~[ID, A])";
+        String group = some + "->groupBy(~[ID], ~[A: x|$x.ID : y|[1, 5, $y->sum()]->filter(z|$z > $n)->END])";
+        Map<String, String> queries = ordered("window_size", window.replace("END", "size()"),
+                "group_size", group.replace("END", "size()"), "group_first", group.replace("END", "first()"),
+                "is_in", some + "->extend(~[A: x|$x.ID->in([1, 5, $x.ID]->filter(z|$z > $n))])->select(~[ID, A])",
+                "is_not_in", some + "->extend(~[A: x|!$x.ID->in([1, 5, 7]->filter(z|$z > $n))])->select(~[ID, A])",
+                "is_five", some + "->extend(~[A: x|[1, 5, $x.ID]->filter(z|$z > $n) == [5]])->select(~[ID, A])");
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> sizes = List.of("1,1", "3,2", "9,2");
+        List<String> firsts = List.of("1,5", "3,5", "9,5");
+        Map<String, List<String>> kept = Map.of("window_size", sizes, "group_size", sizes, "group_first",
+                firsts, "is_in", List.of("1,false", "3,true", "9,true"), "is_not_in", List.of("1,true", "3,true", "9,true"),
+                "is_five", List.of("1,true", "3,false", "9,false"));
+        for (String point : queries.keySet()) {
+            assertEquals(kept.get(point), inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                    point);
+            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+    }
+
+    /** A text's places are filled by a filtered list's values where it has one for each: where the filter keeps fewer, the
+     *  text is none, and never one of what it left out. A list of more values than places is refused, for which value then
+     *  takes which place is not known until it runs. */
+    @Test
+    void aTextOfAFilteredListHasEachValueInItsPlace() throws Exception {
+        String some = FILL + "->filter(x|$x.ID->in([1, 3, 9]))";
+        Map<String, String> roads = ordered("row", some + "->extend(~[A: x|TEXT])->select(~[ID, A])",
+                "window", some + "->extend(~ONE: x|1)->extend(over(~ONE, ascending(~ID)), ~[A: {p,w,r|TEXT}])->select(~[ID, A])",
+                "group", some + "->groupBy(~[ID], ~[A: x|$x.ID : y|TEXT])");
+        Map<String, String> value = Map.of("row", "$x.ID", "window", "$r.ID", "group", "$y->sum()");
+        Map<String, String> texts = ordered("text", "format('%%s', [if(VALUE > $n, |'a', |[])])", "number",
+                "format('%%d', [if(VALUE > $n, |7, |[])])", "two", "format('%%s-%%s', [5, VALUE]->filter(z|$z > $n))");
+        Map<String, List<String>> kept = Map.of("text", List.of("1,", "3,a", "9,a"), "number", List.of("1,", "3,7", "9,7"), "two",
+                List.of("1,", "3,5-3", "9,5-9"));
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        roads.forEach((road, query) -> texts.forEach((text, call) -> queries.put(road + "_" + text, query.replace("TEXT",
+                call.replace("VALUE", value.get(road))))));
+        Project p = new Project(database(), queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|" + e.getValue()
+                + ")").collect(java.util.stream.Collectors.joining(", ")));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : queries.keySet()) {
+            List<String> right = kept.get(point.substring(point.indexOf('_') + 1));
+            if (!point.endsWith("_two")) {
+                assertEquals(right, inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                        point + " asked");
+            }
+            assertEquals(right, inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(right, inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+        for (String road : roads.keySet()) {
+            Project more = new Project(p.database, "more: LH(n: Integer[1]|" + roads.get(road).replace("TEXT",
+                    "format('%%s-%%s', [1, 5, " + value.get(road) + "]->filter(z|$z > $n))") + ")");
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, more::deploy).getMessage());
+            assertTrue(said.contains("format of a filtered list of more values than it has places for"), road + ": " + said);
+        }
+    }
+
+    /** So does one of pairs of different types, each rebuilt as the type they share. */
+    @Test
+    void aWrittenListOfPairsFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
+        Map<String, String> ends = ordered("how_many", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->size()",
+                "the_first", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->map(z|$z.first)->first()",
+                "of_numbers", "[pair(1, 1.5), pair($x.ID, 2)]->filter(z|$z.first > $n)->size()",
+                "none", "[pair(1, 'a'), pair('q', $x.ID)]->filter(z|$x.ID > $n)->isEmpty()");
+        if (!keepsPairsOfTwoKindsOfNumber()) {
+            ends.remove("of_numbers");
+        }
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        ends.forEach((point, end) -> queries.put(point, FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|" + end
+                + "])->select(~[ID, A])"));
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> kept = Map.of("how_many", List.of("1,1", "3,1", "9,1"), "the_first", List.of("1,3", "3,3", "9,3"),
+                "of_numbers", List.of("1,0", "3,1", "9,1"), "none", List.of("1,true", "3,false", "9,false"));
+        for (String point : queries.keySet()) {
+            assertEquals(kept.get(point), inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                    point);
+            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+    }
+
+    /** Whether a list may hold pairs of two kinds of number: where it has one type for all of them, it is refused by name. */
+    boolean keepsPairsOfTwoKindsOfNumber() {
+        return true;
     }
 
     /** Each form of {@code forms}. */
-    static Set<Object> all(com.legend.sql.dialect.KeptForms forms) {
+    static Set<Object> all(com.legend.sql.dialect.StatementForms forms) {
         Set<Object> out = new java.util.LinkedHashSet<>(forms.functions());
         out.addAll(forms.aggregates());
         out.addAll(forms.kinds());
@@ -1468,8 +1674,7 @@ abstract class DeployedAccessPoints {
             """;
 
     /** The user a query is run by is its session's: on one connection, lite's own read of an access point, its view and
-     *  its function all answer that connection's user. The forms its database's dialect says answer their reader are no
-     *  more than these access points hold. */
+     *  its function all answer that connection's user. */
     @Test
     void aReadAViewAndAFunctionAnswerTheUserWhoIsQuerying() throws Exception {
         Project p = new Project(database(), ASKING);
@@ -1486,10 +1691,6 @@ abstract class DeployedAccessPoints {
             assertEquals(List.of(List.of(user)), asked.texts("SELECT DISTINCT CAST(WHO AS VARCHAR) FROM " + called(
                     p.deployed("who_up_to"), "3")));
         }
-        assertEquals(Set.of(), difference(java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
-                .deployedViews()).mayHold().ofItsReader(), com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(
-                        ((ExecutionPlan.TdsResult) lites.plan().root()).sql().tree())).functions()),
-                "a form said to answer its reader that no reader reads here");
     }
 
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */

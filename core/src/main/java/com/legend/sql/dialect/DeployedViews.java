@@ -61,14 +61,9 @@ public abstract class DeployedViews {
         return description == null || description.strip().isEmpty() ? mark(path) : description.strip() + " " + mark(path);
     }
 
-    /** The forms a view's and a function's text may hold here ({@link KeptForms}). */
-    public final KeptForms mayHold() {
-        return dialect.keptForms();
-    }
-
     /** Whether {@code body}, a view's or a function's, asks who reads it. */
     public final boolean asksItsReader(SqlQuery body) {
-        return KeptForms.of(body).asksItsReader(dialect.keptForms());
+        return AnsiSqlRenderer.asksItsReader(body);
     }
 
     /** The statements that raise where the database would tell a view no user: each of {@code asking} asks who reads

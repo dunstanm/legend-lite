@@ -249,21 +249,11 @@ public class Snowflake extends AnsiSqlRenderer {
         return new SnowflakeDeployedViews(new Snowflake());
     }
 
-    @Override
-    protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
-    }
-
-
-    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text; a text read as a date is not
-     *  written so far. */
+    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text. */
     @Override
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
         if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
             return writer.append("TO_CHAR(").expr(c.value(), 0).append(", 'YYYY-MM-DD')");
-        }
-        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.TIMESTAMP) {
-            return runCast(writer, c);
         }
         return super.keptTextCast(writer, c, from);
     }
@@ -537,12 +527,8 @@ public class Snowflake extends AnsiSqlRenderer {
      *  TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
     @Override
     protected String timestampLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plainDateTime(iso)) {
             return super.timestampLit(iso);
-        }
-        if (!plainDateTime(iso)) {
-            throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
-                    + " this dialect writes with its format");
         }
         return "TO_TIMESTAMP_NTZ(" + stringLit(iso.substring(0, 10) + " " + nineDigits(iso.substring(11))) + ", "
                 + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
@@ -551,12 +537,8 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} In a text any session reads, with its format: a session reads a date's text by its own. */
     @Override
     protected String dateLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plainDate(iso)) {
             return super.dateLit(iso);
-        }
-        if (!plainDate(iso)) {
-            throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
-                    + " dialect writes with its format");
         }
         return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
     }
@@ -564,12 +546,8 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} In a text any session reads, with its format: a session reads a time's text by its own. */
     @Override
     protected String timeLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plain(iso, "dd:dd:dd")) {
             return super.timeLit(iso);
-        }
-        if (!plain(iso, "dd:dd:dd")) {
-            throw new DialectCapability("the time " + iso + " in a view's or a function's text: its form is not one this"
-                    + " dialect writes with its format");
         }
         return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
     }
@@ -2409,7 +2387,11 @@ public class Snowflake extends AnsiSqlRenderer {
             int width = m.group(3).isEmpty() ? 0 : Integer.parseInt(m.group(3));
             char conversion = m.group(5).charAt(0);
             SqlWriter.Piece value = switch (conversion) {
-                case 's' -> isText(x) ? w -> w.expr(x, 0) : w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
+                // a date's text follows the session, but where the cast says its format
+                case 's' -> isText(x) ? w -> w.expr(x, 0) : anySession() && x.type() instanceof com.legend.sql.TypeFact.Typed t
+                        && (t.type() == SqlType.Scalar.DATE || t.type() == SqlType.Scalar.TIMESTAMP)
+                        ? w -> w.expr(new SqlExpr.Cast(x, SqlType.Scalar.VARCHAR, SqlExpr.Reason.DIALECT), 0)
+                        : w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
                 case 'd' -> w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
                 case 'f' -> {
                     int precision = m.group(4) == null ? 6 : Integer.parseInt(m.group(4));
@@ -2555,8 +2537,13 @@ public class Snowflake extends AnsiSqlRenderer {
      * plus one), '' when none; null for any other extraction.
      */
     private SqlWriter.@com.legend.base.Nullable Piece textBeforeMatch(List<SqlExpr> a) {
-        if (a.size() != 3 || !(a.get(2) instanceof SqlExpr.IntLit g) || g.value() != 1
-                || !(a.get(1) instanceof SqlExpr.StringLit lit)) {
+        if (a.size() != 3 || !(a.get(2) instanceof SqlExpr.IntLit g) || g.value() != 1) {
+            return null;
+        }
+        if (a.get(1) instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT) {
+            return textBeforeComputed(a.get(0), flattenConcat(c.args()));
+        }
+        if (!(a.get(1) instanceof SqlExpr.StringLit lit)) {
             return null;
         }
         String s = lit.value();
@@ -2581,7 +2568,34 @@ public class Snowflake extends AnsiSqlRenderer {
         String original = whole ? f.substring(3, f.length() - 1) : b + f;
         int group = whole ? 0 : capturingGroups(b) + 1;
         Pattern p = pattern(new SqlExpr.StringLit((flags.isEmpty() ? "" : "(?" + flags + ")") + original), group);
-        SqlExpr x = a.get(0);
+        return textBefore(a.get(0), p, group);
+    }
+
+    /** {@link #textBeforeMatch} of a pattern that is not written out: what stands between the lazy prefix and its end. */
+    private SqlWriter.@com.legend.base.Nullable Piece textBeforeComputed(SqlExpr x, List<SqlExpr> parts) {
+        StringBuilder flags = new StringBuilder();
+        int at = 0;
+        String head = "";
+        while (head.isEmpty() && at < parts.size() && parts.get(at) instanceof SqlExpr.StringLit lit) {
+            head = lit.value();
+            java.util.regex.Matcher m;
+            while ((m = RE2_FLAGS.matcher(head)).lookingAt()) {
+                flags.append(m.group(1));
+                head = head.substring(m.end());
+            }
+            at++;
+        }
+        if (!head.equals("^((?:.*?))(?:") || at > parts.size() - 2 || !(parts.getLast() instanceof SqlExpr.StringLit end)
+                || !end.value().equals(")")) {
+            return null;
+        }
+        List<SqlExpr> its = parts.subList(at, parts.size() - 1);
+        SqlExpr body = its.size() == 1 ? its.getFirst() : SqlExpr.Call.of(SqlFn.CONCAT, its.toArray(SqlExpr[]::new));
+        return textBefore(x, pattern(flags.isEmpty() ? body : SqlExpr.Call.of(SqlFn.CONCAT, new SqlExpr.StringLit("(?" + flags + ")"),
+                body), 0), 0);
+    }
+
+    private SqlWriter.Piece textBefore(SqlExpr x, Pattern p, int group) {
         return w -> w.append("COALESCE(LEFT(").expr(x, 0).append(", NULLIF(REGEXP_INSTR(").expr(x, 0).append(", ")
                 .piece(p.text()).append(", 1, 1, 0, ").append(stringLit(p.params()))
                 .append(group > 0 ? ", " + group : "").append("), 0) - 1), '')");
@@ -2777,10 +2791,6 @@ public class Snowflake extends AnsiSqlRenderer {
      *  weeks, months, years before 1970); a TIMESTAMP whatever the input. TIME_SLICE has no sub-second unit. */
     private SqlWriter.Piece timeBucket(List<SqlExpr> a) {
         DatePart unit = part(a.get(0));
-        if (unit == DatePart.WEEK && keptText()) {
-            throw new DialectCapability("a time bucket of weeks in a view or a function on Snowflake: TIME_SLICE begins a"
-                    + " week on the day its reader's session says, and no other spelling is built");
-        }
         String slice = switch (unit) {
             case YEAR, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND -> unit(unit);
             case QUARTER, MILLISECOND, MICROSECOND, NANOSECOND, DAY_OF_YEAR, ISO_DAY_OF_WEEK -> throw new DialectCapability("a "

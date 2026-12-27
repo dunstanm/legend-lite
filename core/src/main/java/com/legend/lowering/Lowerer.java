@@ -2616,10 +2616,13 @@ public final class Lowerer {
     }
 
     /** The list literal a collection lowers to — ONE construction site;
-     *  the element lowering is the caller's channel (plain or window). */
+     *  the element lowering is the caller's channel (plain or window). What a filter left out of a written list is no
+     *  element of it, in any channel; an operator's operand that is empty stays one, and makes the operator's value. */
     static SqlExpr listLiteral(TypedCollection c,
             java.util.function.Function<TypedSpec, SqlExpr> element) {
-        return new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        SqlExpr written = new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        return !c.operatorRun() && c.elements().stream().anyMatch(CollectionLanes::underACondition)
+                ? new SqlExpr.CompactList(written) : written;
     }
 
     /** A statement's WHERE with {@code predicate} appended: conjunct order is no answer's. (The style's merge until
@@ -4330,26 +4333,18 @@ public final class Lowerer {
                 // HETEROGENEOUS Pair elements (Pair<String,String> with
                 // Pair<String,Integer>: LUB Pair<String,Any>): every element
                 // CASTS to the LUB's struct shape or the array cannot type
-                if (c.info().type() instanceof Type.GenericType lubG
-                        && PlatformTypes
-                                .isPairCarrier(lubG)) {
-                    boolean uniform = c.elements().stream()
-                            .allMatch(e -> e.info().type().equals(c.info().type()));
-                    if (!uniform) {
-                        // rebuild each struct with per-field COERCION to the
-                        // LUB: Any-typed slots take the variant carrier
-                        // (to_json), never a text CAST
-                        yield new SqlExpr.ArrayLit(c.elements().stream()
-                                .map(e -> (SqlExpr) VariantShapes.pairToLub(scalar(e, columns),
-                                        e.info().type(), lubG))
-                                .toList());
-                    }
-                }
+                boolean uniform = !(c.info().type() instanceof Type.GenericType lubG && PlatformTypes.isPairCarrier(lubG))
+                        || c.elements().stream().allMatch(e -> e.info().type().equals(c.info().type()));
                 // C1 collapse ([x] = x); consumers read stamps honestly.
-                if (ValueCollections.c1Singleton(c)) {
+                if (uniform && ValueCollections.c1Singleton(c)) {
                     yield scalar(c.elements().get(0), columns);
                 }
-                SqlExpr arr = listLiteral(c, e -> scalar(e, columns));
+                // else rebuild each struct with per-field COERCION to the
+                // LUB: Any-typed slots take the variant carrier
+                // (to_json), never a text CAST
+                SqlExpr arr = listLiteral(c, e -> uniform ? scalar(e, columns) : VariantShapes.pairToLub(scalar(e, columns),
+                        e.info().type(), (Type.GenericType) c.info().type(), e.info().multiplicity() instanceof
+                                com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0));
                 // pure LITERAL FLATTENING at CONSTRUCTION (audit-of-R1:
                 // consumer-site compaction was whack-a-mole — head/tail/
                 // drop/take/makeString all read raw slots): an element
@@ -4360,7 +4355,7 @@ public final class Lowerer {
                 // testSelfJoinPropertyMapping): a ROW-cells list
                 // ($r.values / hand-written property reads) keeps its
                 // NULL cells — TDSNull is DATA on the grid convention.
-                yield MixedEncoding.compacts(c) ? new SqlExpr.CompactList(arr) : arr;
+                yield MixedEncoding.compacts(c) && !(arr instanceof SqlExpr.CompactList) ? new SqlExpr.CompactList(arr) : arr;
             }
             // an enum value's `.name` IS the value (TypedEnumValue's name string)
             case TypedPropertyAccess pa when pa.property().equals("name")

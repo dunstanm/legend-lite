@@ -38,8 +38,8 @@ Ingest desk::Views
 | One value, or a list of values | refused by name | refused by name | step 4 |
 
 Every way to refresh or to deploy does all of it: the command line, Python, a page's own code, DataCube's buttons and
-lite's server run the same plan, on DuckDB, a browser's own too, on Postgres and on Snowflake. Which forms of SQL a
-deployed text may hold goes on, a form at a time, as `2026-12-23-access-points-as-views.md` says.
+lite's server run the same plan, on DuckDB, a browser's own too, on Postgres and on Snowflake. A deployed text holds
+whatever SQL lite runs (`2026-12-23-access-points-as-views.md`, amended 2026-12-27).
 
 ## The invariant
 
