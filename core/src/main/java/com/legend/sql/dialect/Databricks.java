@@ -1153,6 +1153,7 @@ public class Databricks extends AnsiSqlRenderer {
             case LIST_EXISTS -> listExists(writer, c.args());
             case ALL_DISTINCT -> allDistinct(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case TO_VARIANT -> variantConstruct(writer, c.args());
             case VARIANT_ELEMENTS -> variantElements(writer, c.args());
             case VARIANT_GET -> variantGet(writer, c.args());

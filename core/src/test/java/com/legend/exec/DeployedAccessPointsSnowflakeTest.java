@@ -252,7 +252,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         // a value handed to a statement keeps it from going alone, a date-time's text is written as a format's, and a pivot
         // as groups
         read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot",
-                "a given list counted", "a table of written texts and whole numbers"));
+                "a given list counted", "a given list held to written texts", "a table of written texts and whole numbers"));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
     }

@@ -1231,6 +1231,12 @@ public class ExtendCheckerTest extends AbstractDatabaseTest {
         void testEncodeBase64() {
             var r = executeRelation("|#TDS\nstr\nhello\n#->extend(~enc: x | $x.str->encodeBase64())");
             assertEquals("aGVsbG8=", r.rows().get(0).get(colIdx(r, "enc")));
+            // letters past ASCII, and a backslash with what would be an escape after it: each byte as it is, and back
+            var others = executeRelation("|#TDS\nstr\né ß\n日本\n😀\na\\x41\n\\\n#->extend(~[enc: x | $x.str->encodeBase64(),"
+                    + " back: x | $x.str->encodeBase64()->decodeBase64()])");
+            assertEquals(java.util.List.of("w6kgw58=", "5pel5pys", "8J+YgA==", "YVx4NDE=", "XA=="), others.rows().stream().map(row ->
+                    row.get(colIdx(others, "enc"))).toList());
+            others.rows().forEach(row -> assertEquals(row.get(colIdx(others, "str")), row.get(colIdx(others, "back"))));
         }
 
         @Test

@@ -177,6 +177,7 @@ Database types planned with it: H2.
 | `DECODE_BASE64` | refused | `decodeBase64 reached H2, which has no from_base64()` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `listLength` |  | 27 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `reached a dialect without a list encoding` | `via AnsiSqlRenderer.listCall` | 0 |
 | `LIST_DISTINCT` | refused | `reached a dialect without a list encoding` | `via AnsiSqlRenderer.listCall` | 0 |
 | `LIST_APPEND` | refused | `reached a dialect without a list encoding` | `via AnsiSqlRenderer.listCall` | 8 |
@@ -385,6 +386,7 @@ Database types planned with it: Postgres.
 | `DECODE_BASE64` | emulated | `paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `keptText: current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `listOf: cardinality(…)` |  | 27 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `collections over the jsonb carrier are leg P4 reached Postgres:` |  | 0 |
 | `LIST_DISTINCT` | emulated | `unnest: (CASE WHEN … IS NULL THEN NULL ELSE ARRAY(SELECT FROM … WITH ORDINALITY AS __...` | `via Postgres.listCall` | 0 |
 | `LIST_APPEND` | emulated | `encode: array_append(…, …)` | `via Postgres.listCall` | 8 |
@@ -593,6 +595,7 @@ Database types planned with it: Snowflake.
 | `DECODE_BASE64` | spelled | `base64_decode_string` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'), SYS_...` |  | 2 |
 | `LIST_LENGTH` | spelled | `array_size` |  | 52 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `ARRAYS_ZIP names its fields $1, $2 (the IR's are 1, 2) reached Snowflake:` | `via Snowflake.list` | 0 |
 | `LIST_DISTINCT` | emulated | `ARRAY_DISTINCT(ARRAY_COMPACT(…))` | `via Snowflake.list` | 0 |
 | `LIST_APPEND` | spelled | `ARRAY_APPEND` | `via Snowflake.list` | 8 |
@@ -801,6 +804,7 @@ Database types planned with it: Trino.
 | `DECODE_BASE64` | emulated | `paddedBase64: from_utf8(from_base64(…))` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `list: cardinality(…)` |  | 52 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `composed in a block` | `via Trino.listCall` | 0 |
 | `LIST_DISTINCT` | emulated | `present: array_distinct(…)` | `via Trino.listCall` | 0 |
 | `LIST_APPEND` | emulated | `list: concat(…, ARRAY[…])` | `via Trino.listCall` | 8 |
@@ -1009,6 +1013,7 @@ Database types planned with it: BigQuery.
 | `DECODE_BASE64` | emulated | `CAST(FROM_BASE64(…) AS STRING)` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `SESSION_USER` |  | 2 |
 | `LIST_LENGTH` | spelled | `ARRAY_LENGTH` |  | 36 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `list_zip names its struct fields by position, unmeasured reached BigQuery:` |  | 0 |
 | `LIST_DISTINCT` | emulated | `unlessNull, param, elements: …ARRAY(SELECT __e FROM …__e__o WHERE __e IS NOT NULL GROUP BY __e ORDER BY MI...` |  | 0 |
 | `LIST_APPEND` | emulated | `listAppend` |  | 8 |
@@ -1217,6 +1222,7 @@ Database types planned with it: Databricks.
 | `DECODE_BASE64` | emulated | `CAST(unbase64(…) AS STRING)` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `list: array_size(…)` |  | 52 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `list_zip reached Databricks: arrays_zip names its fields` | `via Databricks.listCall` | 0 |
 | `LIST_DISTINCT` | emulated | `list, param: array_distinct(filter(…, __x -> __x IS NOT NULL))` | `via Databricks.listCall` | 0 |
 | `LIST_APPEND` | emulated | `list: array_append(…, …)` | `via Databricks.listCall` | 8 |
@@ -1425,6 +1431,7 @@ Database types planned with it: DuckDB.
 | `DECODE_BASE64` | emulated | `decodeBase64` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | spelled | `len` |  | 52 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | spelled | `list_zip` | `via DuckDb.listCall` | 0 |
 | `LIST_DISTINCT` | spelled | `list_distinct` | `via DuckDb.listCall` | 0 |
 | `LIST_APPEND` | spelled | `list_append` | `via DuckDb.listCall` | 8 |
@@ -1633,6 +1640,7 @@ Database types planned with it: ClickHouse.
 | `DECODE_BASE64` | spelled | `base64Decode` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `currentUser` |  | 2 |
 | `LIST_LENGTH` | emulated | `list: toInt64(length(…))` |  | 52 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `composed in a block` | `via ClickHouse.listCall` | 0 |
 | `LIST_DISTINCT` | emulated | `present: arrayDistinct(…)` | `via ClickHouse.listCall` | 0 |
 | `LIST_APPEND` | emulated | `list: arrayPushBack(…, …)` | `via ClickHouse.listCall` | 8 |
@@ -1841,6 +1849,7 @@ Database types planned with it: SQLite.
 | `DECODE_BASE64` | emulated | `base64Decoded, unpaddedBase64` |  | 4 |
 | `CURRENT_USER_FN` | refused | `SQLite has no users reached SQLite:` |  | 2 |
 | `LIST_LENGTH` | spelled | `json_array_length` |  | 27 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `zip` | `via SQLite.lists` | 0 |
 | `LIST_DISTINCT` | emulated | `unlessNull, jsonOf, listElement, elements: …(SELECT json_group_array(… ORDER BY ) FROM (SELECT , min() AS FROM …__e__o W...` | `via SQLite.lists` | 0 |
 | `LIST_APPEND` | emulated | `json: json_insert(coalesce(…, json_array()), '$[#]', …)` | `via SQLite.lists` | 8 |
@@ -2049,6 +2058,7 @@ Database types planned with it: MariaDB.
 | `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` |  | 2 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` |  | 27 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `zip` | `via MariaDb.lists` | 0 |
 | `LIST_DISTINCT` | emulated | `composed in a block` | `via MariaDb.lists` | 0 |
 | `LIST_APPEND` | emulated | `json: JSON_ARRAY_APPEND(coalesce(…, JSON_ARRAY()), '$', …)` | `via MariaDb.lists` | 8 |
@@ -2257,6 +2267,7 @@ Database types planned with it: MySQL.
 | `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` | `as MariaDb` | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` | `as MariaDb` | 2 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` | `as MariaDb` | 27 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` | `as MariaDb` | 0 |
 | `LIST_ZIP` | emulated | `zip` | `as MariaDb, via MariaDb.lists` | 0 |
 | `LIST_DISTINCT` | emulated | `composed in a block` | `as MariaDb, via MariaDb.lists` | 0 |
 | `LIST_APPEND` | emulated | `json: JSON_ARRAY_APPEND(coalesce(…, JSON_ARRAY()), '$', …)` | `as MariaDb, via MariaDb.lists` | 8 |
@@ -2465,6 +2476,7 @@ Database types planned with it: MongoDB.
 | `DECODE_BASE64` | emulated | `guarded: {"$convert": {"input":,  {"$convert": {"input": {"$concat": [, , {"$substrCP": ["==", 0, {"$mod":,  [{"$subtract": [4, {"$mod": [{"$strLenCP": , }, 4]}]}, 4]}]}]}, "to":,  "binData", "format": "base64"}}, "to": "string", "format": "utf8"}}` |  | 0 |
 | `CURRENT_USER_FN` | refused | `currentUserId reached MongoDb, whose pipeline names no user` |  | 0 |
 | `LIST_LENGTH` | emulated | `guardedOp: $size` |  | 0 |
+| `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `{"$zip": {"inputs": […]}}` | `via MongoDb.listCall` | 0 |
 | `LIST_DISTINCT` | emulated | `{"$setUnion": […]}` | `via MongoDb.listCall` | 0 |
 | `LIST_APPEND` | emulated | `{"$concatArrays": […, […]]}` | `via MongoDb.listCall` | 0 |
@@ -2673,6 +2685,7 @@ Database types planned with it: Deephaven.
 | `DECODE_BASE64` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `CURRENT_USER_FN` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_LENGTH` | refused | `function reached Deephaven: no shape yet` |  | 0 |
+| `LIST_HOLDS_OTHER` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_ZIP` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_DISTINCT` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_APPEND` | refused | `function reached Deephaven: no shape yet` |  | 0 |

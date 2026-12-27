@@ -228,31 +228,6 @@ final class MappingPrePass {
         ClassMapping.Relational flatParent = parentRcm.extendsSetId() != null
                 ? flattenExtends(parentRcm, md, chain, model)
                 : parentRcm;
-        // The parent's lines first, in their order, each route of a property its own line (employees[set1],
-        // employees[set2]); the child's lines of a property then stand for it alone, whatever set the parent's went
-        // to: legend-pure inherits only the lines of a property the child has none of (allPropertyMappings).
-        // A SECOND LINE OF A DATA TYPE'S PROPERTY replaces nothing, the parent's own or the child's own: both lines
-        // reach the set's function, as the two lines of a set that extends none do, and the property is bound
-        // twice there (MappingNormalizer.putField: refused where a query reads it). Until 2026-12-18 the last
-        // line stood alone. The child's first line of a property still replaces every line the parent has for it,
-        // and a class's property keeps the last line of an identity, as before.
-        LinkedHashMap<String, List<PropertyMapping>> merged = new LinkedHashMap<>();
-        for (PropertyMapping pm : flatParent.propertyMappings()) {
-            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm,
-                    child.className(), model);
-        }
-        Set<String> own = new HashSet<>();
-        for (PropertyMapping pm : child.propertyMappings()) {
-            if (own.add(pm.propertyName())) {
-                for (List<PropertyMapping> inherited : merged.values()) {
-                    if (!inherited.isEmpty() && inherited.get(0).propertyName().equals(pm.propertyName())) {
-                        inherited.clear();
-                    }
-                }
-            }
-            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm,
-                    child.className(), model);
-        }
         // prop[setId] routes do NOT inherit: the parent's set ids name the
         // PARENT mapping's sets — a child that re-unions its own members
         // (Person[mySet1] extends [set1]) can't resolve them, and the
@@ -275,20 +250,73 @@ final class MappingPrePass {
                         : flatParent.groupBy(),
                 !child.primaryKey().isEmpty()
                         ? child.primaryKey() : flatParent.primaryKey(),
-                merged.values().stream().flatMap(List::stream).toList(),
+                withOwn(flatParent.propertyMappings(), child.propertyMappings(), child.className(), model),
                 child.propertyTargetSets(), child.aggregation());
     }
 
-    /** {@code pm} among the lines of its identity: beside the line before it where its property is a data type's
-     *  ({@link MappingReferences#dataTypeProperty}); else in that line's place. */
-    private static void mergeLine(List<PropertyMapping> lines, PropertyMapping pm, String owner,
-            ModelBuilder model) {
-        if (lines.isEmpty() || !(pm instanceof PropertyMapping.LocalProperty)
-                && MappingReferences.dataTypeProperty(owner, pm.propertyName(), model)) {
-            lines.add(pm);
-        } else {
-            lines.set(lines.size() - 1, pm);
+    /**
+     * The lines of a set that extends another: those it inherits, in their order, then its own. A route, which is a
+     * property and the set its line names (employees[set1], employees[set2]), has one place, its first line's. The
+     * set's own lines of a property stand for every line inherited for it, whatever set those go to: legend-pure
+     * inherits only the lines of a property the set has none of (allPropertyMappings). The last line of a route
+     * stands, but of a data type's property each: they reach the set's function as the two lines of a set that
+     * extends none do, and a query that reads the property is refused.
+     */
+    private static List<PropertyMapping> withOwn(List<PropertyMapping> inherited, List<PropertyMapping> own,
+            String owner, ModelBuilder model) {
+        Set<String> itsOwn = new HashSet<>(own.size() * 2);
+        for (PropertyMapping line : own) {
+            itsOwn.add(line.propertyName());
         }
+        int all = inherited.size() + own.size();
+        PropertyMapping[] first = new PropertyMapping[all];     // by its place, a route's first line
+        PropertyMapping[] standing = new PropertyMapping[all];  // by its place, the line that stands for a route
+        int[] next = new int[all];                              // the place of the property's next route, 0 for none
+        Map<String, Integer> places = new HashMap<>(all * 2);   // the place of a property's first route
+        Map<Integer, List<PropertyMapping>> beside = new HashMap<>();   // by its place, a data type's further lines
+        for (int i = 0; i < all; i++) {
+            boolean isInherited = i < inherited.size();
+            PropertyMapping line = isInherited ? inherited.get(i) : own.get(i - inherited.size());
+            Integer known = places.putIfAbsent(line.propertyName(), i);
+            int place = known == null ? i : known;
+            while (first[place] != null && !java.util.Objects.equals(targetOf(first[place]), targetOf(line))) {
+                if (next[place] == 0) {
+                    next[place] = i;
+                }
+                place = next[place];
+            }
+            if (first[place] == null) {
+                first[place] = line;
+            }
+            if (isInherited && itsOwn.contains(line.propertyName())) {
+                continue;
+            }
+            List<PropertyMapping> further = beside.isEmpty() ? null : beside.get(place);
+            if (standing[place] != null && !(line instanceof PropertyMapping.LocalProperty)
+                    && MappingReferences.dataTypeProperty(owner, line.propertyName(), model)) {
+                beside.computeIfAbsent(place, k -> new ArrayList<>()).add(line);
+            } else if (further != null) {
+                further.set(further.size() - 1, line);
+            } else {
+                standing[place] = line;
+            }
+        }
+        List<PropertyMapping> lines = new ArrayList<>(all);
+        for (int place = 0; place < all; place++) {
+            if (standing[place] != null) {
+                lines.add(standing[place]);
+                List<PropertyMapping> further = beside.isEmpty() ? null : beside.get(place);
+                if (further != null) {
+                    lines.addAll(further);
+                }
+            }
+        }
+        return lines;
+    }
+
+    /** The set a line names, null where it names none. */
+    private static @com.legend.base.Nullable String targetOf(PropertyMapping line) {
+        return line instanceof PropertyMapping.Join join ? join.targetSetId() : null;
     }
 
     // ====================================================================

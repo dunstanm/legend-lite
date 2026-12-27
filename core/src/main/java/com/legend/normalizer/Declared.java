@@ -15,32 +15,34 @@ import java.util.Objects;
 /**
  * What a class declares of the property each of a run of mapping lines names: found once, where the lines' names
  * are first checked, and read by every later step. For each line, the property's declared type (a stored property's,
- * or an association end's), null where the class declares no property of the name; the stored property of the
- * name, null where there is none; and, for a line that holds lines, what their class declares of them
- * ({@link #block}).
+ * or an association end's), null where the class declares no property of the name; what a property of that type
+ * holds; the stored property of the name, null where there is none; and, for a line that holds lines, what their
+ * class declares of them ({@link #block}).
  */
 final class Declared {
     private final ClassDefinition owner;
     private final List<PropertyMapping> lines;
     private final com.legend.protocol.@Nullable TypeExpression[] types;
+    private final Held[] held;
     private final ClassDefinition.@Nullable PropertyDefinition[] stored;
     private final com.legend.normalizer.@Nullable Declared[] blocks;
     private static final com.legend.normalizer.@Nullable Declared[] NO_BLOCKS = new Declared[0];
 
     private Declared(ClassDefinition owner, List<PropertyMapping> lines,
-            com.legend.protocol.@Nullable TypeExpression[] types,
+            com.legend.protocol.@Nullable TypeExpression[] types, Held[] held,
             ClassDefinition.@Nullable PropertyDefinition[] stored,
             com.legend.normalizer.@Nullable Declared[] blocks) {
         this.owner = owner;
         this.lines = lines;
         this.types = types;
+        this.held = held;
         this.stored = stored;
         this.blocks = blocks;
     }
 
     /** {@code lines} of a set or a block of {@code owner}, none resolved yet ({@link #resolve}). */
     Declared(ClassDefinition owner, List<PropertyMapping> lines) {
-        this(owner, lines, new TypeExpression[lines.size()],
+        this(owner, lines, new TypeExpression[lines.size()], new Held[lines.size()],
                 new ClassDefinition.PropertyDefinition[lines.size()], blocks(lines));
     }
 
@@ -77,7 +79,7 @@ final class Declared {
             return null;
         }
         if (owner == parent.owner) {
-            return new Declared(owner, lines, parent.types, parent.stored, parent.blocks);
+            return new Declared(owner, lines, parent.types, parent.held, parent.stored, parent.blocks);
         }
         if (!model.knowledge().extendsOnly(owner, parent.owner)) {
             return null;
@@ -87,8 +89,8 @@ final class Declared {
         for (PropertyMapping line : lines) {
             if (model.knowledge().declaresItself(owner, line.propertyName())) {
                 if (own == null) {
-                    own = new Declared(owner, lines, parent.types.clone(), parent.stored.clone(),
-                            parent.blocks.clone());
+                    own = new Declared(owner, lines, parent.types.clone(), parent.held.clone(),
+                            parent.stored.clone(), parent.blocks.clone());
                 }
                 own.types[at] = null;
                 own.stored[at] = null;
@@ -96,7 +98,8 @@ final class Declared {
             }
             at++;
         }
-        return own != null ? own : new Declared(owner, lines, parent.types, parent.stored, parent.blocks);
+        return own != null ? own
+                : new Declared(owner, lines, parent.types, parent.held, parent.stored, parent.blocks);
     }
 
     /** Whether line {@code at}'s property is the one {@code parent}'s class has of the name. */
@@ -119,6 +122,7 @@ final class Declared {
      *  declared type. */
     @Nullable TypeExpression resolve(int at, PropertyMapping line, ModelBuilder model) {
         model.knowledge().declared(owner, line.propertyName(), types, stored, at);
+        held[at] = Held.of(types[at], model);
         switch (line) {
             case PropertyMapping.Embedded emb -> blocks[at] = block(types[at], emb.propertyMappings(), model);
             case PropertyMapping.OtherwiseEmbedded oe -> blocks[at] = block(types[at], oe.embedded(), model);
@@ -153,12 +157,16 @@ final class Declared {
         return types[at];
     }
 
-    /** The declared type of the property {@code line} names, a line of the set these lines are of: the type of
-     *  the first of them that names it. */
-    @Nullable TypeExpression typeOf(PropertyMapping line) {
+    /** What line {@code at}'s property holds. */
+    Held held(int at) {
+        return held[at];
+    }
+
+    /** The first of these lines that names the property {@code line} does, a line of the set they are of. */
+    int first(PropertyMapping line) {
         for (int i = 0; i < types.length; i++) {
             if (lines.get(i).propertyName().equals(line.propertyName())) {
-                return types[i];
+                return i;
             }
         }
         throw new IllegalStateException("a line of '" + line.propertyName() + "' of '" + owner.qualifiedName()
@@ -210,16 +218,18 @@ final class Declared {
      *  {@code readBlocks}: of each that holds lines, what those it reads are declared as. */
     Declared select(int[] kept, List<PropertyMapping> read, List<@Nullable Declared> readBlocks) {
         com.legend.protocol.@Nullable TypeExpression[] keptTypes = new TypeExpression[kept.length];
+        Held[] keptHeld = new Held[kept.length];
         ClassDefinition.@Nullable PropertyDefinition[] keptStored =
                 new ClassDefinition.PropertyDefinition[kept.length];
         com.legend.normalizer.@Nullable Declared[] keptBlocks = blocks(read);
         for (int i = 0; i < kept.length; i++) {
             keptTypes[i] = types[kept[i]];
+            keptHeld[i] = held[kept[i]];
             keptStored[i] = stored[kept[i]];
             if (keptBlocks.length != 0) {
                 keptBlocks[i] = readBlocks.get(i);
             }
         }
-        return new Declared(owner, read, keptTypes, keptStored, keptBlocks);
+        return new Declared(owner, read, keptTypes, keptHeld, keptStored, keptBlocks);
     }
 }

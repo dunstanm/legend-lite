@@ -10,19 +10,15 @@ The places that need the user's word are marked **your word**.
 
 ## Where we are (2026-12-27)
 
-**Counts: 19 done, 1 in progress, 9 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
-Pull requests 601 (`76640d2e`), 628 (`adbb5548`) and 633 (`66ab6904`) are on `main`, each timed by itself: level or
-faster in every case (below). Pull request 662 holds the rest of item 1.15, built; items 1.16 and 1.17 come in a pull
-request of their own, so that what is finished lands.
+**Counts: 21 done, 1 in progress, 7 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`, each timed by
+itself: level or faster in every case (below).
 
-**Part 1: 15 of its 17 items are done.** What is left of it, in order:
+**Part 1: its 17 items are done.** What is left of it, in order:
 
-1. Item 1.16: a set over a view is read through the view once, when the model is loaded. It answers a value the view
-   aggregates, or refuses it by name (`main` gives a wrong value for one that works over an aggregate).
-2. Item 1.17: the code that writes a mapping's functions looks nothing up by name, and a test holds it to that. 92
-   lookups are left in it, 27 of them the question whether a table is a view (from the compiled classes, 2026-12-26).
-3. The timing: `main` against the end of part 1, on the JVM and in Chromium (rule 4).
-4. Landing the pull requests, in order, each reviewed (part 4).
+1. Landing item 1.16, with the wrong answers of `main`'s it found: pull request 707.
+2. Landing item 1.17, stacked on 707: pull request 710.
+3. The timing: `main` before part 1 against the end of it, on the JVM and in Chromium (rule 4).
 
 **Timing:** the benchmark of record is the first table under "The numbers"; no cell of it may be worse than `main`'s
 before part 1 lands.
@@ -87,8 +83,8 @@ last guard): each of those is one of the rows below, and "one walk at load" need
 | 1.13 | Columns: the load step's column check is part of the one pass, errors in today's order; the build reads the column each line's resolution found | `checkColumns` and its helpers, a third pass over every line; the build's two lookups of a column by name, for every column line and every join terminal (`coerceColumnToDeclared`, `declaredAssertion`) | done `63fc983f`, `950cc6bb` |
 | 1.14 | The load step's shape rules read the resolved properties | the lookups in `shapes`, `onceEach`, `structureOf`: an embedded block's class and each of its lines' properties by name, an AggregationAware view's lines, a second written line's property | done `f9c24cfe` |
 | 1.15 | Association mappings, unions, inheritance sets, Pure sets, Relation sets, cross-store lines | the check's `checkAssociation`, `predicate`, `firstLine`, `inheritance`; the implied-inheritance step's own collection of routes (`collectRoutedJoins`, 1.9 to 2.4 ms of a compile at legend-engine's door); the nine places that work out another set's main table again (`inferMainTableQuiet`); the structure rules' second resolution of a filter's chain and of an association line's (`filterJoinFromItsTable`, `associationChainsFromTheirTables`, left by item 1.14); the last 9 guards; the map of every set a mapping sees, built four times a mapping, and each mapping's copy of the root sets of all it includes | done: seven steps, listed below the table |
-| 1.16 | A set over a view: its frame resolved at load | `ViewRelation.throughFrame` as a pass at build; the kind of a column read in a view, still asked by name (`coerceColumnToDeclared`'s view case, left by item 1.13) | not started |
-| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`) | not started |
+| 1.16 | A set over a view: the resolution keeps the view, and the set over it is derived from the resolved one, nothing resolved again. Four wrong answers of `main`'s went with it: a view's column worked out from an aggregate, `joinStrings(T.X, ',')` in a view, a view that aggregates without a `~groupBy`, `count(distinct(...))` | `ViewRelation.throughFrame` and its helpers, the second resolution of such a set at build; the kind of a column read in a view, asked by name (`coerceColumnToDeclared`'s view case, left by item 1.13) | done `02487731`, `dca9f7e0` |
+| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`); the model handed to every method that writes, 70 calls of a lookup reached from the two entries in 38 methods, half of them whether a table is a view; the five or six walks of a join's condition for each hop of each line, and the two of the rule that a join names two tables at most; a view lifted where it is read; a routed property's first join written once more for nothing, over which a set was refused; a view's main table worked out from its columns for each join that meets the view; the row of a join an expression reads, found by how the chain is written; the search by its name for the set a distinct set splices | done `00daada0` to `24b197d3`: `ArchitectureTest.theWritingOfAMappingLooksNothingUpByName`, at zero |
 
 **Item 1.15's steps**, in order (each a commit; an item is done when the last is):
 
@@ -182,7 +178,7 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
 | 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` (2026-12-26), after five reviews |
 | 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **done** `adbb5548` (2026-12-26): reviewed five times, timed by itself, level with `main` or faster in every case |
-| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15. Items 1.16 and 1.17 are a pull request of their own. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral |
+| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15 and is on `main` (`1dc56fe6`): timed by itself, its review found nothing. Items 1.16 and 1.17 are a pull request each. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral |
 | 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 
@@ -197,10 +193,32 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 
 ## The numbers
 
-### The benchmark of record (2026-12-26)
+### The benchmark of record (2026-12-27)
 
 **Legend-engine's door is measured on the model in JSON** (the user, 2026-12-26: "We have to measure against engine in
 json not grammar"): Studio sends it a model that way. Lite's door is measured on text, which its own pages send.
+Medians, in ms, of one run (five rounds on JSON, three on text; the rest as the run below was taken):
+
+| Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`1dc56fe6`: 601, 628, 633, 662) | With item 1.16 (`fedcd192`) |
+|---|---|---|---|---|---|---|
+| Projects | legend-engine's, JSON | JVM | 191 | 113 | 107 | 107 |
+| Projects | legend-engine's, JSON | Chromium | | 291 | 269 | 271 |
+| Trading | legend-engine's, JSON | JVM | 525 | 130 | 110 | 110 |
+| Trading | legend-engine's, JSON | Chromium | | 315 | 252 | 253 |
+| Projects | lite's, text | JVM | | 296 | 175 | 182 |
+| Projects | lite's, text | Chromium | | 862 | 488 | 474 |
+| Trading | lite's, text | JVM | | 380 | 184 | 189 |
+| Trading | lite's, text | Chromium | | 1,208 | 508 | 499 |
+
+`main` against December 23, over the rounds: at legend-engine's door 7.5 and 14.8% faster on the JVM (projects,
+trading), 8.3 and 19.6% in Chromium; at lite's 40.7 and 51.6%, 43.4 and 57.9%. Against legend-engine on the JVM, lite
+is 1.8 times faster on the projects model and 4.8 times on the trading model; in the browser it is 2.1 times faster on
+the trading model and still takes 1.4 times as long on the projects model. legend-engine's 191 ms are 53 reading the
+JSON and 138 compiling; its 525 ms are 44 and 481. The machine ran faster than the day before: compare within one table
+only.
+
+### The run of the day before (2026-12-26)
+
 Medians, in ms:
 
 | Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`34f8806f`) | With 628 and 633 (`37ca487d`) |
@@ -265,6 +283,18 @@ the other six: trading as JSON -5.1% (0.8) in Chromium and -5.2% on the JVM; as 
 trading 513 to 506 (-1.4% (1.0)); on the JVM, six rounds, projects as JSON 108 to 105 (-3.7%), trading 113 to 109
 (-3.3%), as text 192 to 181 (-5.0%) and 195 to 192 (-2.3%).
 
+Item 1.16 (`fedcd192`) against the `main` with 662 on it (`1dc56fe6`): level in all eight cases. In Chromium projects
+as JSON 280 ms to 283 (+1.0% (0.6)) in four launches and 275 to 276 (+0.3% (0.4)) in eight more, trading 287 to 287
+(0.0% (1.2)), as text at lite's door projects 520 to 519 (0.0% (1.8)), trading 530 to 524 (-1.2% (1.2)); on the JVM, 11
+rounds as JSON, projects -2%, trading -1%, 17 rounds as text, +1% and +1%.
+
+Item 1.17 (`8cc9e0c0`) against item 1.16, which it stands on: faster in Chromium in all four cases, projects as JSON
+297 ms to 293 (-1.1% (0.5)) and trading 267 to 262 (-2.1% (0.5)), eight launches, as text at lite's door projects 493 to
+480 (-2.5% (0.6)) and trading 524 to 512 (-2.4% (0.5)), six launches. On the JVM level in all four, at `0f04e67a`: as
+JSON projects 116 ms to 116 (+0.6%, 24 rounds) and trading 121 to 119 (-1.4%, 8), as text projects 195 to 193 (-1.6%, 8)
+and trading 200 to 195 (-1.7%, 8). Counted, one compile at `0f04e67a` allocates 3.7% (projects as JSON), 7.8% (trading as
+JSON), 6.1% (projects as text) and 4.5% (trading as text) fewer bytes than at item 1.16, in 0.5% to 2.6% fewer calls.
+
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.
 
@@ -277,6 +307,21 @@ door in Chromium, a tab a build; the turns say 1.7% (0.9). On the made-up model 
 - An inheritance set's few subclasses were put in the model's order by a pass over every class of the model and of the
   platform. `main` makes that pass once a set; 633's load made it again for each mapping that routes to such a set. An
   element's place in the model is now kept where it is registered, one array in place of a linked set of numbers.
+
+**What item 1.17's slowdown was.** As first pushed (`c183067e`) it read about 3% slower on the projects model as JSON
+in Chromium, and once that was gone, 2.5% (0.6) on the JVM (24 rounds). What the load step finds more of,
+legend-engine's door pays for and never reads. Two causes in what was new, and an older waste beside it:
+
+- Where a join that meets a view lands is found at load, and each time the view's main table was worked out from every
+  column it has: 162 times for 50 views. It is its record's now, found once where the view itself is checked
+  (`e1b94928`).
+- A line's one column was looked for twice in its table (`99499e97`).
+- What each line's property holds costs 0.9 ms on the JVM, a lookup by name a line, and stays: it is what the writing
+  code reads. The same step built a text key and a list for each line of each set that extends another, and looked at
+  every inherited line for each own one, about 2 ms: now one pass (`8cc9e0c0`).
+
+Counted (`scripts/Work.java`), one compile of the projects model as JSON allocates 81.6 MB where 707 allocates 84.8, and
+makes 55.1 million calls where 707 makes 55.6.
 
 ### The benchmark's other rows
 

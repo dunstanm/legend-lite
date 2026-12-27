@@ -232,6 +232,12 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    protected SqlWriter holdsOther(SqlWriter writer, SqlWriter.Piece list, List<SqlExpr> texts) {
+        return writer.append("len(list_filter((SELECT ").piece(list).append("), lambda v: v IS NULL OR v NOT IN (")
+                .list(texts).append("))) > 0");
+    }
+
+    @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         String name = storedName(parameter.name(), false);
         // no one DECIMAL holds every number a reader may write, and one written without a point is an INTEGER, whose
@@ -746,6 +752,7 @@ public class DuckDb extends AnsiSqlRenderer {
                  LIST_BOOL_AND, LIST_BOOL_OR, LIST_REVERSE, TYPEOF -> listCall(writer, c.fn(), c.args());
             case LIST_EXISTS -> listExists(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case STRUCT_INSERT -> structInsert(writer, c.args());
             case UNNEST -> unnestProjection(writer, c.args());
             case ROUND -> roundHalfEven(writer, c.args());
@@ -875,6 +882,11 @@ public class DuckDb extends AnsiSqlRenderer {
             return writer.append(" AS TIMESTAMP)");
         }
         return dateTruncDateGrained(writer, c.args(), spelled);
+    }
+
+    @Override
+    protected boolean takesNamesInAnyCase() {
+        return true;
     }
 
     @Override
@@ -1106,6 +1118,10 @@ public class DuckDb extends AnsiSqlRenderer {
      *  means what it says (register: ema-moving-average). */
     @Override
     protected SqlWriter windowCall(SqlWriter writer, SqlExpr.WindowCall w) {
+        if (w.fn() instanceof com.legend.sql.SqlAgg.Reducer r && r.fn() == com.legend.sql.SqlAgg.Fn.STRING_AGG) {
+            // what checks a function's argument stands around the window, never between the aggregate and its OVER
+            return joined(writer, r, false, (v, its) -> over(aggregate(v, "STRING_AGG", its), w));
+        }
         if (!(w.fn() instanceof com.legend.sql.SqlAgg.Reducer r) || r.fn() != com.legend.sql.SqlAgg.Fn.EMA) {
             return super.windowCall(writer, w);
         }

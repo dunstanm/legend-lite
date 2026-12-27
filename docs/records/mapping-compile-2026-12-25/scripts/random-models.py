@@ -1,7 +1,8 @@
 """random-models.py <seed> <count> <file>: random small models of mappings, about two in three of them right, for two
 builds' answers to be compared (compare.sh --random). A model is named by its seed and its place, and depends on them
 alone. Each is a class hierarchy with associations, one store of tables and views, one to three mappings that include one
-another, and up to four queries ("#Q" lines): every kind of set, over each other's joins, blocks, splices and routes."""
+another, and up to four queries ("#Q" lines): every kind of set, over each other's joins, blocks, splices and routes,
+under filters whose conditions take joins of their own."""
 import random, sys
 
 UNION = 'Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(%s) }'
@@ -9,6 +10,7 @@ INHERIT = 'Operation { meta::pure::router::operations::inheritance_OperationSetI
 PRIMS = ['String', 'String', 'Integer', 'Integer', 'Float', 'StrictDate', 'r::E', 'Number']
 COLUMN = {'String': 'S', 'Integer': 'N', 'Float': 'F', 'StrictDate': 'D', 'r::E': 'S', 'Number': 'F'}
 NT = 4
+NV = 5      # the last view is made at random
 
 
 class Model:
@@ -19,6 +21,7 @@ class Model:
         self.sups, self.own = {}, {}
         self.make_classes()
         self.sets = {}                       # mapping -> list of set records
+        self.filters = []
         self.count = 0
         self.ids = set()
         self.inherits = r.choice([0.2, 0.45, 0.8])   # how much of the mapping goes through inheritance sets
@@ -111,8 +114,9 @@ class Model:
         t += ['  View V0 ( ID: T0.ID PRIMARY KEY, S: T0.S, N: T0.N, F: T0.F, D: T0.D, K: T0.K, L: T0.L )',
               '  View V1 ( ID: T1.ID PRIMARY KEY, S: @J_1_2 | T2.S, N: T1.N, F: T1.F, D: T1.D, K: T1.K, L: T1.L )',
               '  View V2 ( ~groupBy (T2.K) ID: T2.K PRIMARY KEY, S: max(T2.S), N: sum(T2.N), F: max(T2.F), D: max(T2.D), K: T2.K, L: max(T2.L) )',
-              '  View V3 ( ~filter F3 ~distinct ID: T3.ID, S: T3.S, N: T3.N, F: T3.F, D: T3.D, K: T3.K, L: T3.L )']
-        rel = ['T%d' % i for i in range(NT)] + ['V%d' % i for i in range(4)]
+              '  View V3 ( ~filter F3 ~distinct ID: T3.ID, S: T3.S, N: T3.N, F: T3.F, D: T3.D, K: T3.K, L: T3.L )',
+              self.view('V4')]
+        rel = ['T%d' % i for i in range(NT)] + ['V%d' % i for i in range(NV)]
         for i, a in enumerate(rel):
             for j, b in enumerate(rel):
                 if i >= NT and j >= NT:
@@ -126,8 +130,41 @@ class Model:
                         t.append('  Join B_%s(%s.ID = %s.K)' % (n, a, right))
         for i, a in enumerate(rel):
             t.append('  Filter F%s(%s.N > 1)' % (a[1:] if a[0] == 'T' else a, a))
-        t += [')', 'Database r::DB2 ( include r::DB )']
+        t += self.filters + [')', 'Database r::DB2 ( include r::DB )']
         return '\n'.join(t) + '\n'
+
+    def condition(self, main, end):
+        """a filter of the rows of end, over the rows of main: its name, and the joins its condition takes from main and
+        the relation they reach, or None"""
+        r = self.r
+        name = 'X%d' % len(self.filters)
+        text = r.choice(['{0}.N > 1', '{0}.N > 1 and {0}.S is not null', 'coalesce({0}.N, 0) > 1 or {0}.K = 1',
+                         "not({0}.S = 'x')"]).format(end)
+        own = None
+        if self.p(0.7):
+            there = r.choice(['T%d' % r.randrange(NT)] * 3 + ['V%d' % r.randrange(NV - 1)])
+            own = (self.chain(main, there).split(') ')[-1], there)
+            named = there if self.p(0.5) else 'T%d' % r.randrange(NT)     # a table the joins do not end at, one in two
+            read = r.choice(['isNotNull({0} | {1}.{2})', 'coalesce({0} | {1}.{2}, 0) > 0', '{0} | {1}.{2} > 1',
+                             'equal({0} | plus({1}.{2}, 1), 2)']).format(own[0], named, r.choice(['N', 'K', 'ID']))
+            text = read if self.p(0.5) else '%s and %s' % (text, read)
+        self.filters.append('  Filter %s(%s)' % (name, text))
+        return name, own
+
+    def view(self, name):
+        r = self.r
+        b = 'T%d' % r.randrange(NT)
+        t, own = [], None
+        x = r.random()
+        if x < 0.7:
+            end = b if x < 0.3 else 'T%d' % r.randrange(NT)
+            f, own = self.condition(b, end)
+            t.append('~filter %s%s' % ('' if x < 0.3 else '[r::DB] %s | [r::DB] ' % self.chain(b, end), f))
+        if self.p(0.15):
+            t.append('~distinct')
+        text = '%s | %s.S' % own if own and self.p(0.75) else r.choice(['%s.S', "concat(%s.S, 'x')"]) % b
+        return '  View %s ( %s ID: %s.ID PRIMARY KEY, S: %s, %s )' % (
+            name, ' '.join(t), b, text, ', '.join('%s: %s.%s' % (c, b, c) for c in 'NFDKL'))
 
     # ---- sets
     def short(self, rel):
@@ -161,7 +198,7 @@ class Model:
         if x < 0.72:
             return lead + '[r::DB] %s.%s' % (main, col)
         if x < 0.86:
-            b = r.choice(['T%d' % r.randrange(NT), 'T%d' % r.randrange(NT), 'V%d' % r.randrange(4)])
+            b = r.choice(['T%d' % r.randrange(NT), 'T%d' % r.randrange(NT), 'V%d' % r.randrange(NV)])
             return lead + '[r::DB] %s | %s.%s' % (self.chain(main, b), b, col)
         if x < 0.97 or not self.odd:
             if col == 'S' and not lead:
@@ -229,16 +266,30 @@ class Model:
         elif self.p(0.07):
             b = 'T%d' % r.randrange(NT)
             t.append('~filter [r::DB] %s | [r::DB] F%s' % (self.chain(main, b), self.short(b)))
+        taken = []                      # joins the set's filter or its group takes, for a line to take too
+        if not t and self.p(0.12):
+            end = main if self.p(0.35) else 'T%d' % r.randrange(NT)
+            f, own = self.condition(main, end)
+            t.append('~filter [r::DB] %s%s' % ('' if end == main else '%s | [r::DB] ' % self.chain(main, end), f))
+            taken += [own] if own else []
         if self.p(0.05):
             t.append('~distinct')
         grouped = self.p(0.05)
         if grouped:
-            t.append('~groupBy ( [r::DB] %s.S )' % main)
+            there = 'T%d' % r.randrange(NT) if self.p(0.3) else None
+            key = '%s.S' % main
+            if there:
+                taken.append((self.chain(main, there).split(') ')[-1], there))
+                key = '%s | %s.S' % (taken[-1][0], there if self.p(0.6) else main)
+            t.append('~groupBy ( [r::DB] %s )' % key)
         if self.p(0.1):
             t.append('~primaryKey ( [r::DB] %s.ID )' % main)
         if self.p(0.85) or not grouped and main[0] == 'V':
             t.append('~mainTable [r::DB] %s' % main)
         body = self.lines(s['cls'], main, 0, sets, grouped, 0.25 if s.get('extends') else 0.75)
+        for i, (joins, there) in enumerate(taken):
+            if self.p(0.75):
+                body.append('+own%d_%d: String[0..1]: [r::DB] %s | %s.S' % (s['no'], i, joins, there))
         return 'Relational { %s %s }' % (' '.join(t), ', '.join(body))
 
     def mapping(self, name, before, include):
@@ -267,7 +318,7 @@ class Model:
                     kind = 'fn'
                 elif x < 0.17:
                     kind = 'agg'
-                rel = r.choice(['T%d' % r.randrange(NT)] * 5 + ['V%d' % r.randrange(4)])
+                rel = r.choice(['T%d' % r.randrange(NT)] * 5 + ['V%d' % r.randrange(NV)])
                 if kind != 'rel' and rel[0] == 'V':
                     rel = 'T1'
                 made.append(dict(cls=c, id='s%d' % self.count, rel=None if kind in ('pure', 'fn') else rel, main=rel, kind=kind, root=False, no=self.count))

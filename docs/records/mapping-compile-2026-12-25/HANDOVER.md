@@ -1,4 +1,4 @@
-# Handover: the mapping compile (2026-12-26)
+# Handover: the mapping compile (2026-12-27)
 
 For a session that takes this work over with none of its conversation. The plan is `PLAN.md` beside this page and it
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 1 has
@@ -10,7 +10,7 @@ landed and nothing here is news any more.
 2. `PLAN.md`: its rules, part 1's table, item 1.15's steps.
 3. `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, and what it will
    not do. Then `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2): part 2's.
-4. The descriptions of pull requests 601, 628, 633 and 662.
+4. The descriptions of pull requests 601, 628, 633, 662, 707 and 710.
 5. The code, in `core/src/main/java/com/legend/normalizer`: `MappingPrePass` (the load step), `MappingValidation`
    (its rules and the record), `MappingReferences`, `ResolvedMapping` (the record), `SetFrame`, `ResolvedSet`,
    `SetWalk` (the one walk, deciding or building).
@@ -31,24 +31,22 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-Pull requests 601 (`76640d2e`), 628 (`adbb5548`) and 633 (`66ab6904`) are on `main`. The rest is a stack of draft pull
-requests, each on the one above it.
+Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`.
 
 | Pull request | Branch | Holds |
 |---|---|---|
-| 662 | `claude/resolved-at-load-rest-1798247679` | the rest of item 1.15 |
-| to be opened | | items 1.16 and 1.17 |
+| 707 | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
+| 710 | `claude/resolved-at-load-guard-1798335600` | item 1.17, stacked on 707 |
 
 What each is worth: `PLAN.md`, "Each pull request by itself".
 
-**What landing waits on.** The user's go for 662 (2026-12-26): merge it when its tests pass, its head has a passing
-review, and its timing is better than `main`'s or level with it. The one after it needs their word. Their word on the
-one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing
-else on a strict ledger.
+**What landing waits on.** The user's word, for each of the two: their go of 2026-12-26 covered 628, 633 and 662. Their
+word on the one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three
+totals, nothing else on a strict ledger.
 
-**The order of landing:** 662, then the one after it, the same way: merge `main`, point the pull request at `main`,
-time it by itself (rule 4 of the plan), have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the report posted on
-the pull request), land it on a green CI. Push only when its CI is idle. Watch `main` after each.
+**How each lands:** merge `main`, time it by itself (rule 4 of the plan), have its whole diff reviewed
+(`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request), land it on a green CI. Push only when its CI is
+idle. Watch `main` after each.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
 `bazel run //parser-equivalence:update_ratchets`.
@@ -57,36 +55,36 @@ Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it:
 own (`SetNode.Row.own`), which nothing the expression binds can take. A new place that gives such a row a name uses
 it: a name fresh against what has been seen so far misses what is written into the expression later.
 
-## The next work: items 1.16 and 1.17
+## What part 1 leaves to build on
 
-`PLAN.md` has the items. How each is to be built, as worked out from the code; delete a paragraph when its code is in.
+The load step has the model. What writes a mapping's functions has not, and reads only what the load step found, held
+by the thing that names it: `ArchitectureTest.theWritingOfAMappingLooksNothingUpByName` walks every call from the two
+entries that write (`LegacyExpansion.expand` and `check`) and holds the lookups of the model it reaches at zero. Where
+each thing the load found is:
+
+- *A set*: `ResolvedSet`, its lines and the chains they join; its frame, `SetFrame`; its routes, `Routes`.
+- *A join and what its condition reads*: `ModelBuilder.IndexedJoin`, once, where its database declares it. Where a hop
+  whose join names a view lands, and on what condition: `Landing`, on the chain (`ResolvedSet.Chain`).
+- *A table or a view by its columns*: `StoreRelation`. A view's rows: `LiftedViews.body`, lifted at load, a view it
+  reads first. Whatever follows a view's columns into what they read steps through `ViewColumnPath`: a ring of views is
+  the view's error, never a loop.
+- *What a property holds, its class and its declared type*: `Declared`, `Held`.
+- *An association mapping's lines and where they land*: `AssociationLines`, `ResolvedAssociation`.
+- *The mappings a mapping includes*, as a tree with their substitutions: `MappingClosures`.
 
 **Kept true throughout.** A set of an included mapping is resolved in the including mapping's record, never read from
-its own mapping's (store substitutions change it, and a failing included mapping is walled without walling the one that
-includes it). An inferred main table is never written into the set: code asks whether a main table is *written*
+its own mapping's (store substitutions change it, and a failing included mapping is walled without walling the one
+that includes it). An inferred main table is never written into the set: code asks whether a main table is *written*
 (`UnionSynthesis.tableKey`, `ownSharedKeys`, `recordKeyThreads`, `StoreSubstitutionRewrite`, `MappingPrePass`,
-`MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution.
-A failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
+`MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution. A
+failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
 
-**Item 1.16: a set over a view.** The build rewrites the set through its view's frame (`ViewRelation.throughFrame`) and
-resolves the rewritten set again (`SetWalk`'s building constructor), the one place it still resolves a set. Instead the
-resolution keeps the main table's view, and the build derives the set over the view from the resolved one: only a
-column's, an expression's and a key's text change, never a join, so every line keeps what was found of it, and the
-view is in hand, so nothing is looked up. The kind of a view's column (`DeclaredCoercions.coerceColumnToDeclared` asks
-the model by name) is found where the view is lifted, at load (`LiftedViews`). Resolving the rewritten set at load would
-cost about a tenth of the resolution at legend-engine's door: 101 of the projects model's 1,583 main tables are views,
-8 of the trading model's 885. Its wrong answer on `main` is under "Faults of `main`'s" below.
+What the four entries that type legend-engine's rules of a mapping ask (`M2mTypings`, `BoundDocument`: 33 calls)
+writes no function. It is read at legend-engine's door alone, once a mapping, and is not in the guard's count.
 
-**Item 1.17: the guard at zero.** What the writing classes still look up, by the compiled calls (`javap -c`), without the
-load's own methods among them: `JoinChainEmission` (whether a hop's table is a view, eight places; a hop's columns),
-`MappingNormalizer` (views in a join's condition; a Pure set's target class), `UnionSynthesis` (a table's primary key, a
-key thread's column kind), `M2mTypings` (a Pure line's property, multiplicity and class), `ViewRelation`,
-`RelationReads`, `AssociationSynthesis`. Most of them ask of a join's hop what the join's resolution can keep: the
-table it lands on, and that table's view.
-
-**Then** the timing on both hosts, and part 2, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how
-much of it goes is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no
-mapping's functions.
+**The next work is part 2**, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how much of it goes
+is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no mapping's
+functions.
 
 ## How a change is checked
 
@@ -104,6 +102,9 @@ classes, associations, views, every kind of set, includes and operations over th
 failures at every edition, what its mappings say, its functions typed and a few queries' SQL are compared. 1,500 models
 take about two minutes. It found by itself both faults the second review of 633 found and the probes had missed (an included
 inheritance set's members, a property an association's end hides), so run it before a push, on a seed not used before.
+It finds only what its models hold. 710's third review found a filter whose condition takes a join of its own, which no
+model had: they have such filters and views now, and 45 of 400 crashed before the fix. So give the models the shapes a
+step touches before trusting them.
 
 **What the stack is known to answer differently from `main`** (`compare.sh f546d6ed` on 662, 2026-12-26; anything
 else is new):
@@ -142,6 +143,11 @@ the one loaded first read 10 to 30 in 100 slower in half the runs, whichever it 
 Legend-engine's door is timed on the model as JSON (`scripts/EngineJson.java` writes it), lite's on its text. Nothing
 else may run during a timing; `bazel shutdown` first.
 
+**Under about 2% no timing tells two builds apart; a count does.** `scripts/Work.java` counts what one compile does, the
+same on every run: the bytes it allocates, how often each of our methods is entered and each platform method called.
+`Work compare` lists what a change added, method by method. It found both causes of item 1.17's slowdown (PLAN.md, "The
+numbers") after the timings had only said that there was one.
+
 **Guards this work has met,** each of which moves only with a dated note naming the task:
 `ArchitectureTest.theExpansionRaisesNoModelError` (its list of methods that make a model error),
 `ErrorShapeGuardrailTest.catchThatReturnsValueOnlyShrinks` (33 on `main` and 601, 34 on 628, 35 on 633, 36 on 662),
@@ -160,14 +166,27 @@ else may run during a timing; `bazel shutdown` first.
 
 ## Faults of `main`'s, found and left
 
-- A set over a view reads a column that works over an aggregate as a row's: under a `~groupBy`, `plus(max(T.X), 1)` is
-  `ANY_VALUE(T.X + 1)` and `joinStrings(T.X, ',')` one row's text; without one, `max(T.X)` gives a row for each row of
-  the table. Item 1.16 rebuilds that read and should answer them, or refuse them by name
-  (`GroupBySynthesis.aggregates` says which columns).
+- A `~groupBy` set (not a view) with a line worked out from an aggregate, `plus(max(T.X), 1)` or
+  `joinStrings(T.N, ',')`, is refused at the query with words that say nothing ("relation has no column 'i'");
+  legend-engine answers it. A view's such column is answered since item 1.16 (`GroupBySynthesis.viewRows`), and a set's
+  could be written the same way.
+- A view's column whose worked-out type is another than the one lite infers for it, `divide(T.X, 2)` or
+  `plus(average(T.X), 1)` over an INTEGER column, is refused where the view is read directly ("declares return type …
+  but body returns …"): the inference of a view's signature (`ViewSignatures`, `RelationalTypeInference`).
+- A property routed to one set alone of a class that several map, where that set is over a view and another set's table
+  has a key the view does not show, is refused at the query with words that say nothing ("union key thread 'ID_1' reads
+  column 'ID', which no arm's row carries", `StackBuilder.threadType`). A line to a set over its own class's table, by a
+  join to a view of that table, is refused by name. legend-engine answers both.
+- A property's line that names no set, beside one that does, where its class has no set of the default id: lite passes
+  over the line and answers; legend-engine refuses the query ("Did not find setID t_C from properties r in any in scope
+  mapping"). Two lines of one property to one set are the register's row `relational-property-mapped-twice`.
 - Refused or wrong at the query, each with a rare shape: a model's ordinary function called in a relational line;
   `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
   in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a
   join to that view, where the column joins further.
+- The lineage of a query (`ScanRelations.flatten`, `viewExpansion`) and the test data generator
+  (`TestDataPlanner.columns`, `view`) expand a whole view, its joins and all, and go round one that reaches itself until
+  the stack runs out. Such a model fails its compile, so only a build that goes on past errors gets there.
 
 ## Not this work's
 

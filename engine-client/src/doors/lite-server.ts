@@ -16,7 +16,7 @@ import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
 import { toRawTable } from '../duckdb.ts';
 import type { SnowflakeToken } from '../snowflake-person.ts';
-import { decimalsAsText } from '../values.ts';
+import { exactNumbers } from '../exact-numbers.ts';
 import type { FileLink } from './snowflake.ts';
 
 /** What `deployment/run` answers: the command's rows, then each command that followed: its rows, or why it failed, by the
@@ -154,7 +154,10 @@ export class LiteServer implements LiteEngine {
         + 'the connection was lost, or the server ended the run (its deadline, or the server stopping)', { cause: broken });
     }
     // JSON: its cells exact, an Integer past 2^53 a bigint, a Decimal its text
-    if (json !== undefined) return parseExact(json) as LiteAnswer;
+    if (json !== undefined) {
+      const answer = parseExact(json) as LiteAnswer;
+      return { ...answer, rows: exactNumbers(answer.columns, answer.rows) };
+    }
     // Arrow: an answer with no status was cut short, never taken for whole
     if (ending === undefined) {
       throw new Error(`the server's query/run answer ended with no status after its stream (${bytes.length} bytes): cut short, not whole`);
@@ -167,7 +170,7 @@ export class LiteServer implements LiteEngine {
       throw new Error(`the server's query/run answer says ${ending.rows} rows and holds ${raw.rowCount}`);
     }
     const rows = Array.from({ length: raw.rowCount }, (_, r) => raw.columns.map((c) => c.values[r]));
-    return { shape: shape as LiteAnswer['shape'], columns, rows: decimalsAsText(columns, rows) };
+    return { shape: shape as LiteAnswer['shape'], columns, rows: exactNumbers(columns, rows) };
   }
 }
 

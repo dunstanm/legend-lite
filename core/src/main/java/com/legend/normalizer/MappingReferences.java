@@ -20,7 +20,6 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,14 +27,7 @@ import java.util.Set;
 /**
  * THE RECORD'S REFERENCE AND STRUCTURE CHECKS (the normalizer on demand, step 1:
  * {@code docs/designs/2026-12-16-normalizer-on-demand.md}; the census,
- * {@code docs/records/normalizer-on-demand-2026-12-16/ERRORS.md}): every name the mapping's expansion looks up and
- * every shape it requires, checked in the pre-pass ({@link MappingValidation}) before anything is expanded, on every
- * route. Each check makes the expansion's own lookup on the expansion's own inputs (a hop's database, the set's
- * resolved main table, the enumeration mappings the closure sees, a join's source table) over the sets the expansion
- * synthesizes ({@link #expansionView}: the mapping's own sets with the association ends injected and the included
- * sets hoisted with them; an AggregationAware node's views; an inheritance operation's one member), and refuses in
- * the words the expansion's site used. The site then meets nothing the record let through: it is an
- * {@link IllegalStateException} ({@link #missedByRecord}), a bug, never a model error.
+ * {@code docs/records/normalizer-on-demand-2026-12-16/ERRORS.md}).
  *
  * <p>Two kinds of check. A NAME is checked where the census found the expansion looking it up (a join, every join of
  * an association mapping's lines, a filter, an enumeration mapping, a class, a set id, a table, a column, the columns
@@ -43,10 +35,7 @@ import java.util.Set;
  * class function found it (a written {@code ~mainTable}'s database and relation: 2026-12-17; the compile route types
  * no relational set since the design's amendment of 2026-12-18): legend-engine's compiler binds every one. An M2M
  * set's {@code ~src} is a type in the user's code, resolved by the typer as {@code $src}'s type, platform types
- * included (the first audit of PR #332, M1): the compile route types that code. The names are checked, not bound: the
- * expansion looks each up
- * again, with the same lookup, and meets nothing the record let through (the design's "bound once, read by both" is
- * not step 1's: brought to the user by the audit of PR #323, 2026-12-17). A SHAPE is checked where the expansion
+ * included (the first audit of PR #332, M1): the compile route types that code. A SHAPE is checked where the expansion
  * would meet it, stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. A
  * join that names one table and no {@code {target}}, none, or more than two is the database's error, refused when the
  * database is checked
@@ -245,7 +234,8 @@ final class MappingReferences {
             PropertyMapping pm = pms.get(i);
             if (!(pm instanceof PropertyMapping.LocalProperty)
                     && declared.type(i) instanceof TypeExpression.NameRef type) {
-                shape(pm, type, declared.block(i), owner, within, embeddedIn, mapping, model, seen);
+                shape(pm, type, declared.held(i), declared.block(i), owner, within, embeddedIn, mapping, model,
+                        seen);
             }
         }
     }
@@ -303,7 +293,7 @@ final class MappingReferences {
      * ({@link #missingProperty}, {@link #edgePoint}). Every other shape rule is legend-pure's alone
      * ({@link #shapes}).
      */
-    static void embedded(PropertyMapping pm, TypeExpression.NameRef type, String owner, String mapping,
+    static void embedded(PropertyMapping pm, Held held, String owner, String mapping,
             ModelBuilder model, @com.legend.base.Nullable Declared block) {
         List<PropertyMapping> inside;
         if (pm instanceof PropertyMapping.Embedded emb) {
@@ -313,9 +303,7 @@ final class MappingReferences {
         } else {
             return;
         }
-        boolean ofClass = !com.legend.compiler.element.type.Type.Primitive.byFqn().containsKey(type.name())
-                && model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model);
-        if (!ofClass) {
+        if (!held.mappable()) {
             throw refused(pm instanceof PropertyMapping.Embedded
                     ? embeddedNonClass(pm.propertyName(), owner, mapping)
                     : otherwiseNonClass(pm.propertyName(), mapping));
@@ -341,8 +329,8 @@ final class MappingReferences {
         for (int i = 0; i < pms.size(); i++) {
             PropertyMapping pm = pms.get(i);
             if ((pm instanceof PropertyMapping.Embedded || pm instanceof PropertyMapping.OtherwiseEmbedded)
-                    && declared.type(i) instanceof TypeExpression.NameRef type) {
-                embedded(pm, type, declared.owner().qualifiedName(), mapping, model, declared.block(i));
+                    && declared.type(i) instanceof TypeExpression.NameRef) {
+                embedded(pm, declared.held(i), declared.owner().qualifiedName(), mapping, model, declared.block(i));
             }
         }
     }
@@ -422,23 +410,22 @@ final class MappingReferences {
         return model.knowledge().hierarchyClass(fqn).isPresent() && MilestoningFacts.isTemporal(fqn, model);
     }
 
-    /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand. {@code block}: what
-     *  the class its property holds declares of the lines it holds, where it holds lines. {@code seen}: the set's
+    /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand and what it holds.
+     *  {@code block}: what the class its property holds declares of the lines it holds, where it holds lines.
+     *  {@code seen}: the set's
      *  or the embedded block's lines before it, by property, or null where {@code pm} is not a line of the set as
      *  written and {@link #once} is asked of the written lines apart (a set that extends another holds its
      *  parent's property mappings beside its own). */
-    static void shape(PropertyMapping pm, TypeExpression.NameRef type, @com.legend.base.Nullable Declared block,
-            String owner, Within within, @com.legend.base.Nullable String embeddedIn, String mapping,
-            ModelBuilder model, @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
+    static void shape(PropertyMapping pm, TypeExpression.NameRef type, Held held,
+            @com.legend.base.Nullable Declared block, String owner, Within within,
+            @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model,
+            @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
         String name = pm.propertyName();
-        // most properties are of a primitive, neither an enumeration nor a class, and one lookup says so
-        boolean primitive = com.legend.compiler.element.type.Type.Primitive.byFqn().containsKey(type.name());
-        boolean enumeration = !primitive && model.findEnum(type.name()).isPresent();
-        boolean ofClass = !primitive && !enumeration && mappableClass(type.name(), model);
+        boolean ofClass = held.mappable();
         if (seen != null) {
             once(pm, type.name(), ofClass, owner, within, embeddedIn, mapping, seen);
         }
-        if (primitive) {
+        if (held.primitive()) {
             // by far the most lines: a primitive's line is refused in three shapes alone
             if (pm instanceof PropertyMapping.Join) {
                 throw refused(dataTypeMappedToJoin(name, owner, mapping));
@@ -457,7 +444,7 @@ final class MappingReferences {
             case PropertyMapping.JoinTerminalColumn jtc -> jtc.enumMapped();
             default -> false;
         };
-        if (enumeration && !enumMapped) {
+        if (held.enumeration() && !enumMapped) {
             throw refused(enumPropertyNotEnumMapped(name, owner, mapping));
         }
         // a class's instance comes by a join, or out of the one value a Binding reads
@@ -498,15 +485,6 @@ final class MappingReferences {
             case PropertyMapping.LocalProperty ignored -> {
             }
         }
-    }
-
-    /** Whether a property's type is a class a mapping can map: Any and the enumeration metaclass hold a column's
-     *  value as a data type does (the platform's own mappings read them so), and are typed where a query reads the
-     *  set. */
-    private static boolean mappableClass(String type, ModelBuilder model) {
-        return model.knowledge().hierarchyClass(type).isPresent()
-                && !type.equals(com.legend.compiler.element.type.PlatformTypes.ANY)
-                && !type.equals(com.legend.compiler.spec.InferenceKernel.ENUM_METACLASS_FQN);
     }
 
     private static void classNeedsJoin(boolean needsJoin, String property, String owner, String type,
@@ -564,53 +542,51 @@ final class MappingReferences {
      * It is not legend-pure's count ({@link #once}), which the compile check asks and which goes by the line of
      * the property just before: that one is legend-pure's verdict on the mapping, and this is whether lite can
      * read the property. A class's property with two lines is no part of it (a navigation, read through its join
-     * and its routes besides its binding: the normalizer on demand, the record's section 12).
+     * and its routes besides its binding: the normalizer on demand, the record's section 12). {@code declared},
+     * {@code at}: what the lines' class declares of {@code pm}, line {@code at} of them.
      */
     static boolean dataTypeMappedAgain(List<PropertyMapping> lines, PropertyMapping pm,
-            @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        if (pm instanceof PropertyMapping.LocalProperty) {
+            @com.legend.base.Nullable Declared declared, int at) {
+        if (pm instanceof PropertyMapping.LocalProperty || declared == null
+                || !dataType(declared.type(at), declared.held(at))) {
             return false;
         }
-        boolean before = false;
         for (PropertyMapping line : lines) {
             if (line == pm) {
-                break;
+                return false;
             }
             if (!(line instanceof PropertyMapping.LocalProperty) && line.propertyName().equals(pm.propertyName())) {
-                before = true;
-                break;
+                return true;
             }
         }
-        return before && dataTypeProperty(declaredType, model);
+        return false;
     }
 
     /** Whether {@code property} of {@code owner} is a data type's: declared of a primitive, an enumeration, or a
-     *  type no mapping maps as a class ({@link #mappableClass}). A property or a class the model lacks is none. */
+     *  type no mapping maps as a class ({@link Held#mappable}). A property or a class the model lacks is none. */
     static boolean dataTypeProperty(String owner, String property, ModelBuilder model) {
         ClassDefinition oc = linesClass(owner, model);
-        return oc != null && dataTypeProperty(model.knowledge().propertyType(oc, property), model);
+        TypeExpression type = oc == null ? null : model.knowledge().propertyType(oc, property);
+        return dataType(type, Held.of(type, model));
     }
 
-    /** Whether a property declared as {@code declaredType} is a data type's ({@link #dataTypeProperty(String,
-     *  String, ModelBuilder)}); none where it is declared as nothing. */
-    static boolean dataTypeProperty(@com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        return declaredType instanceof TypeExpression.NameRef type
-                && !(model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model));
+    private static boolean dataType(@com.legend.base.Nullable TypeExpression type, Held held) {
+        return type instanceof TypeExpression.NameRef && !held.mappable();
     }
 
     /** {@link #once} of each of a set's own lines ({@code written}: the set as written, before the record holds its
      *  parents' property mappings beside them; {@code declared}: what its class declares of the lines the record
      *  holds, the written ones among them). A property's type is asked only for its second line. */
     static void onceEach(List<PropertyMapping> written, Declared declared, String owner, Within within,
-            String mapping, ModelBuilder model) {
+            String mapping) {
         Map<String, PropertyMapping> seen = new java.util.HashMap<>();
         for (PropertyMapping pm : written) {
             if (pm instanceof PropertyMapping.LocalProperty || seen.putIfAbsent(pm.propertyName(), pm) == null) {
                 continue;
             }
-            if (declared.typeOf(pm) instanceof TypeExpression.NameRef type) {
-                once(pm, type.name(), model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model),
-                        owner, within, null, mapping, seen);
+            int at = declared.first(pm);
+            if (declared.type(at) instanceof TypeExpression.NameRef type) {
+                once(pm, type.name(), declared.held(at).mappable(), owner, within, null, mapping, seen);
             }
         }
     }
@@ -725,8 +701,7 @@ final class MappingReferences {
                 }
                 // a set of an included mapping is no set of this record's: its table is found for this line
                 SetFrame own = md.frame(rcm);
-                LegacyMappingDefinition.TableReference main = (own != null ? own : SetFrame.of(rcm, md, model))
-                        .named();
+                StoreRelation main = (own != null ? own : SetFrame.of(rcm, md, model)).mainOrRefusal();
                 try {
                     SetWalk.fromItsTable(line.chain(), line.property(), main, md, model);
                 } catch (ModelException e) {
@@ -746,7 +721,8 @@ final class MappingReferences {
             return;
         }
         SetFrame frame = java.util.Objects.requireNonNull(md.frame(rcm), "the frame of a relational set of the mapping");
-        SetWalk.fromItsTable(java.util.Objects.requireNonNull(frame.throughFilter()), null, frame.named(), md, model);
+        SetWalk.fromItsTable(java.util.Objects.requireNonNull(frame.throughFilter()), null, frame.mainOrRefusal(), md,
+                model);
     }
 
     /** MappingNormalizer.synthRelational: the set resolved, each of its rules held as far as its routes let the
@@ -760,16 +736,16 @@ final class MappingReferences {
             @com.legend.base.Nullable ResolvedSet parent, @com.legend.base.Nullable String id,
             @com.legend.base.Nullable Map<String, ModelException> columns) {
         // the table a set writes as the set it extends wrote it was found for that set
-        LegacyMappingDefinition.TableReference main = parent != null && rcm.mainTable() != null
-                && rcm.mainTable().equals(parent.set().mainTable()) ? rcm.mainTable()
+        StoreRelation main = parent != null && rcm.mainTable() != null
+                && rcm.mainTable().equals(parent.set().mainTable()) ? parent.main()
                 : SetWalk.mainTableOf(rcm, frame, model);
-        ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, parent);
+        ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, mapped, parent);
         if (parent != null && resolved.readsAs(parent)) {
             if (!java.util.Objects.equals(rcm.filter(), parent.set().filter())) {
-                new SetWalk(resolved, md, model, mapped).decideFilter();
+                new SetWalk(resolved, md, mapped).decideFilter();
             }
         } else {
-            new SetWalk(resolved, md, model, mapped).decide();
+            new SetWalk(resolved, md, mapped).decide();
         }
         ModelException lacks = resolved.lacks();
         if (columns != null && id != null && lacks != null) {
@@ -919,24 +895,33 @@ final class MappingReferences {
         }
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
-        AssociationSynthesis.OwnAnchors anchors = AssociationSynthesis.lineAnchors(md, ad, first, model);
-        String tableless = anchors.a() != null && anchors.b() != null ? null
-                : AssociationSynthesis.anchorTableOf(md, classA, model) == null ? classA : classB;
-        if (anchors.a() == null && anchors.b() == null) {
+        AssociationSynthesis.OwnAnchors own = AssociationSynthesis.lineAnchors(md, ad, first, model);
+        String tableless = own.a() != null && own.b() != null ? null
+                : AssociationSynthesis.anchorOf(md, classA, model) == null ? classA : classB;
+        if (own.a() == null && own.b() == null) {
             // withheld: neither end has a table to anchor on
-            return new ResolvedAssociation.Predicate(first, anchors, null, tableless);
+            return new ResolvedAssociation.Predicate(first, null, null, tableless);
         }
         if (tableless == null && (md.unionOf(classA) != null || md.inheritanceOf(classA) != null
                 || md.unionOf(classB) != null || md.inheritanceOf(classB) != null)) {
             // withheld: an operation-mapped end
-            return new ResolvedAssociation.Predicate(first, anchors, null, null);
+            return new ResolvedAssociation.Predicate(first, Found.is(new AssociationSynthesis.EndAnchors(
+                    java.util.Objects.requireNonNull(own.a()), java.util.Objects.requireNonNull(own.b()))), null, null);
         }
         if (chain.refusal() != null) {
             // the missing end's table is taken from the join
             throw tableless != null ? refused(associationAnchorJoinNotFound(chain.written().get(0).joinName(),
                     chain.db(0), md.qualifiedName())) : missing(chain, name, md);
         }
-        return new ResolvedAssociation.Predicate(first, anchors, chain.joins().get(0), tableless);
+        ModelBuilder.IndexedJoin join = chain.joins().get(0);
+        String db = java.util.Objects.requireNonNull(chain.db(0), "a chain whose join is found");
+        Found<AssociationSynthesis.EndAnchors> anchors = Found.of(
+                () -> AssociationSynthesis.endAnchors(own, db, join, model));
+        AssociationSynthesis.EndAnchors ends = anchors.value();
+        return new ResolvedAssociation.Predicate(first, anchors, ends == null ? null : Found.of(
+                () -> AssociationSynthesis.landed(join, chain.written().get(0).joinName(), db, ends, name, ad, md,
+                        model)),
+                tableless);
     }
 
     /** A table or column the mapping reads that its store does not declare: the model's reference error, as an
