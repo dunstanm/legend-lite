@@ -375,6 +375,8 @@ own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.jav
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
 
+own_corpus.matched:src/test/java/com/legend/integration/IncludedInheritanceRouteTest.java	9
+
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressionTest.java	8
@@ -601,7 +603,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	25
+own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
 
