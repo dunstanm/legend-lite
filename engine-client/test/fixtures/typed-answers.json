@@ -124,6 +124,23 @@
    }]
   },
   {
+   "name": "a total looked for in a list of decimals of more places, which keep them",
+   "query": "|#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->groupBy(~[k], ~[x: r|$r.x : v|$v->sum(), y: r|$r.y : v|$v->sum()])->extend(~[among: r|[1.54D, 7D]->contains($r.x->toOne()), at: r|[1.54D, 1.5D]->indexOf($r.x->toOne())])->select(~[k, among, at])->sort(~k->ascending())",
+   "shape": "RELATION",
+   "columns": [["k", "String"], ["among", "Boolean"], ["at", "Integer"]],
+   "rows": [
+    ["a", "false", "1"],
+    ["b", "false", "-1"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "k", "type": "text", "scale": null}, {"name": "among", "type": "boolean", "scale": null}, {"name": "at", "type": "fixed", "scale": 0}],
+    "data": [
+     ["a", "false", "1"],
+     ["b", "false", "-1"]
+    ]
+   }]
+  },
+  {
    "name": "rows put together with totals of fewer places, which keep their own",
    "query": "|#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->select(~[k, y])->concatenate(#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->groupBy(~[k], ~[y: r|$r.x : v|$v->sum()]))->groupBy(~[], ~[s: r|$r.y : v|$v->sum()])->extend(~[right: r|$r.s == 6.2526D])->select(~[right])",
    "shape": "RELATION",

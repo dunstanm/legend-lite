@@ -38,6 +38,22 @@ class DecimalPlacesKeptTest {
     }
 
     @Test
+    void soIsOneThatIsLookedForAndAListThatHasOne() {
+        says(statement("|" + TOTALS + "->extend(~m: r|[2.2525D, 2.2549D]->contains($r.x->toOne()))"),
+                "list_contains([2.2525, 2.2549], CAST(t0.x AS DECIMAL(38, 4)))");
+        says(statement("|" + TOTALS + "->extend(~m: r|[2.2525D, 2.2549D]->indexOf($r.x->toOne()))"),
+                "lambda x: x IS NOT NULL), CAST(t0.x AS DECIMAL(38, 4)))");
+        says(statement("|" + TOTALS + "->filter(r|$r.x->in(" + TOTALS + "->select(~[y])))"),
+                "CAST(SUM(_tds0.x) AS DECIMAL(38, 4)) IN (SELECT t0.y FROM");
+        says(statement("|" + TOTALS + "->filter(r|0.00005D->lessThanAll(" + TOTALS + "->select(~[x])))"),
+                "0.00005 < ALL (SELECT CAST(t0.x AS DECIMAL(38, 5)) FROM");
+        says(statement("|" + TOTALS + "->extend(~m: r|[$r.x->toOne()]->add(0.00005D)->size())"),
+                "list_append(CAST([t0.x] AS DECIMAL(38, 5)[]), 0.00005)");
+        says(statement("|" + TOTALS + "->extend(~m: r|if($r.k == 'a', |[$r.x->toOne(), 1.0D], |[0.00005D, 0.00001D])->max())"),
+                "THEN CAST([t0.x, 1.0] AS DECIMAL(38, 5)[]) ELSE [0.00005, 0.00001] END");
+    }
+
+    @Test
     void besideANumberThatTheRunHandsOverItHasThePlacesOfADecimalWhoseDigitsAreNotSaid() {
         for (String type : new String[] {"Decimal", "Number"}) {
             says(statement("{p: " + type + "[1]|" + TOTALS + "->extend(~m: r|if($r.k == 'a', |$p * 2, |$r.x->toOne()))}"),

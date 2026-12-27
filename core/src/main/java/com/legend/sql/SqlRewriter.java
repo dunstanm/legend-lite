@@ -47,6 +47,11 @@ public abstract class SqlRewriter {
         return e;
     }
 
+    /** The rows, rewritten, that {@code value}, rewritten, is looked for among or compared with. Default: identity. */
+    protected SqlQuery among(SqlExpr value, SqlQuery rows) {
+        return rows;
+    }
+
     /** Entry point for the RENDERER'S pass loop: sees the statement
      * ROOT before the deep walk — the one place a root-only rule
      * (clause of the outermost select) can live inside the pass
@@ -258,12 +263,12 @@ public abstract class SqlRewriter {
             }
             case SqlExpr.InSubquery i -> {
                 SqlExpr v = rewriteExpr(i.value());
-                SqlQuery sub = rewrite(i.subquery());
+                SqlQuery sub = among(v, rewrite(i.subquery()));
                 yield v == i.value() && sub == i.subquery() ? i : new SqlExpr.InSubquery(v, sub);
             }
             case SqlExpr.Quantified q -> {
                 SqlExpr v = rewriteExpr(q.value());
-                SqlQuery sub = rewrite(q.subquery());
+                SqlQuery sub = among(v, rewrite(q.subquery()));
                 yield v == q.value() && sub == q.subquery() ? q
                         : new SqlExpr.Quantified(v, q.comparison(), q.quantifier(), sub);
             }
