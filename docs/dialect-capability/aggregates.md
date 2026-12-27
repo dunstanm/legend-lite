@@ -133,7 +133,7 @@ Database types planned with it: Snowflake.
 | `VAR_POP` | spelled | `VAR_POP (unordered)` |  | 2 |
 | `MEDIAN` | emulated | `numericArg: …MEDIAN(…)` |  | 6 |
 | `MODE` | spelled | `MODE (unordered)` |  | 6 |
-| `STRING_AGG` | emulated | `listagg: (CASE WHEN COUNT(…) = 0 THEN NULL ELSE … END)` |  | 506 |
+| `STRING_AGG` | emulated | `joined: (CASE WHEN COUNT(, ) = 0 THEN NULL ELSE ,  END)` |  | 506 |
 | `LIST` | emulated | `arrayAgg` |  | 1 |
 | `QUANTILE_CONT` | emulated | `percentile: PERCENTILE_CONT` |  | 1 |
 | `QUANTILE_DISC` | emulated | `percentile: PERCENTILE_DISC` |  | 1 |
@@ -325,7 +325,7 @@ Database types planned with it: DuckDB.
 | `VAR_POP` | spelled | `VAR_POP` |  | 2 |
 | `MEDIAN` | spelled | `MEDIAN` |  | 6 |
 | `MODE` | spelled | `MODE` |  | 6 |
-| `STRING_AGG` | spelled | `STRING_AGG` |  | 506 |
+| `STRING_AGG` | emulated | `joined: STRING_AGG` |  | 506 |
 | `LIST` | spelled | `LIST` |  | 3 |
 | `QUANTILE_CONT` | spelled | `QUANTILE_CONT` |  | 0 |
 | `QUANTILE_DISC` | spelled | `QUANTILE_DISC` |  | 0 |

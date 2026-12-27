@@ -198,11 +198,13 @@ public final class AccessPointPlanner {
         }
         names.distinct("the access point " + path + " has two columns", columns.stream().map(SqlDdl.Returned::name).toList());
         List<SqlDdl.Parameter> parameters = read.parameters().stream().map(p -> new SqlDdl.Parameter(p.name(),
-                argument(path, p))).toList();
+                argument(path, p), refusesNone(p))).toList();
         names.distinct("the access point " + path + " has two parameters", parameters.stream().map(SqlDdl.Parameter::name)
                 .toList());
-        List<SqlDdl.Worded> raises = dialect.ofAFunction().renderStatement(body).sites().stream().map(site -> new SqlDdl.Worded(
-                site.kind(), site.operands(), words(path, site))).toList();
+        List<SqlDdl.Worded> raises = new ArrayList<>(dialect.ofAFunction().renderStatement(body).sites().stream().map(site -> new SqlDdl.Worded(
+                site.kind(), site.operands(), words(path, site))).toList());
+        parameters.stream().filter(SqlDdl.Parameter::refusesNone).forEach(p -> raises.add(p.refusedIn(
+                ErrorKind.PARAMETER_OF_TOO_FEW.sentence(List.of(p.name())))));
         String name = names.object(schema, point.id(), path);
         String comment = DeployedViews.comment(point.description(), path);
         return parameters.isEmpty()
@@ -255,6 +257,13 @@ public final class AccessPointPlanner {
                 return e instanceof SqlExpr.PlanParam p && least.containsKey(p.name()) ? p : null;
             }
         }.rewrite(body);
+    }
+
+    /** Whether no value given for {@code p} is refused, as lite's own read refuses it: where it takes one; an
+     *  enumeration's is refused with every other text that is none of its values ({@link #asTheirParametersTake}). */
+    private static boolean refusesNone(QueryParameters.Declared p) {
+        return p.type() instanceof Type.Primitive && p.multiplicity() instanceof Multiplicity.Bounded b && b.lower() == 1
+                && Integer.valueOf(1).equals(b.upper());
     }
 
     /** The type of a function's argument for the parameter {@code p}: one value or none, or a list, of a type every

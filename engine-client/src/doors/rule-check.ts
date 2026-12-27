@@ -1,6 +1,7 @@
 // A DATA QUALITY RULE CHECKED FROM A PAGE (docs/designs/2026-12-24-data-quality-rules.md): how many rows break each of its
-// validations, or how many objects each constraint it names of a class, and as many of those as are asked for. A rule is a
-// query as any other, so whatever runs the page's queries runs it (runs.ts).
+// validations, or how many objects each constraint it names of a class, or how many rows two relations that it compares do
+// not hold alike, and as many of those as are asked for. A rule is a query as any other, so whatever runs the page's queries
+// runs it (runs.ts).
 
 import { parseExact } from '../exact-json.ts';
 import type { RuleSource } from '../planner-sources.ts';
@@ -19,8 +20,9 @@ export interface BrokenObject {
 
 /** What breaks a rule: `columns`, those of the rows, and each validation as the rule writes them: its name, how many rows
  *  break it, and those shown, none where none was asked for. A row names the validation it breaks (`DQ_RULE_NAME`) and has an
- *  id that is the same whenever the rule is checked (`DQ_LOGICAL_DEFECT_ID`). Of a rule on a class, each constraint it names
- *  and how many objects break it: of the objects shown, `objects`, those that break this one. */
+ *  id that is the same whenever the rule is checked (`DQ_LOGICAL_DEFECT_ID`). Of a comparison, itself by its own name: a row is
+ *  what either side holds of it. Of a rule on a class, each constraint it names and how many objects break it: of the objects
+ *  shown, `objects`, those that break this one. */
 export interface RuleBreaks {
   readonly columns: readonly { readonly name: string; readonly type: string }[];
   readonly rules: readonly {
