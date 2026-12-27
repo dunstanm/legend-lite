@@ -25,8 +25,9 @@ import java.util.Set;
 /**
  * The forms a statement holds: its functions, its aggregates, the kinds of its expressions, its casts, each from the
  * type it reads to the type it makes, the units its functions of dates count by, and its shapes: what it reads from and
- * what it does with rows (a join, a union, distinct rows, a group, a sort, a limit). A text a database keeps (a view's, a function's) is read by sessions lite never
- * set up, whose settings an account, a database or a user's profile may have chosen. So such a text holds only the forms
+ * what it does with rows (a join, a union, distinct rows, a group, a sort, a limit, each function over a window and how
+ * the window is framed, an aggregate that says its order). A text a database keeps (a view's, a function's)
+ * is read by sessions lite never set up, whose settings an account, a database or a user's profile may have chosen. So such a text holds only the forms
  * its dialect names ({@code AnsiSqlRenderer#keptForms}), each of which a session with every such setting another way has
  * read through a view and answered as lite does ({@code exec.DeployedAccessPoints}, which holds the dialect's forms to
  * those it read); any other is refused by name. One kind of form answers each reader otherwise, as it is meant to:
@@ -116,16 +117,34 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
                             }
                         }
                     }
-                    case SqlAgg.Reducer r -> aggregates.add(r.fn());
-                    case SqlExpr.WindowCall w -> aggregates.add(switch (w.fn()) {
-                        case SqlAgg.Reducer r -> r.fn();
-                        case SqlAgg.RankingFn r -> r.fn();
-                        case SqlAgg.ValueFn v -> v.fn();
-                    });
-                    case SqlExpr.Cast c -> casts.add(named(c.value().type()) + " to " + named(c.target()));
+                    case SqlAgg.Reducer r -> {
+                        aggregates.add(r.fn());
+                        ordered(r);
+                    }
+                    // a function over a window is a form of its own: a database can write the two in other ways
+                    case SqlExpr.WindowCall w -> {
+                        shapes.add(switch (w.fn()) {
+                            case SqlAgg.Reducer r -> {
+                                ordered(r);
+                                yield r.fn();
+                            }
+                            case SqlAgg.RankingFn r -> r.fn();
+                            case SqlAgg.ValueFn v -> v.fn();
+                        } + " over a window");
+                        if (w.frame() != null) {
+                            shapes.add(framed(w.frame()));
+                        }
+                    }
+                    case SqlExpr.Cast c -> casts.add(read(c.value()) + " to " + named(c.target()));
                     default -> { }
                 }
                 return e;
+            }
+
+            private void ordered(SqlAgg.Reducer r) {
+                if (!r.orderBy().isEmpty()) {
+                    shapes.add("an ordered " + r.fn());
+                }
             }
         }.rewrite(body);
         return new KeptForms(Collections.unmodifiableSet(functions), Collections.unmodifiableSet(aggregates),
@@ -149,6 +168,33 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
         units.stream().filter(u -> !named.units.contains(u)).forEach(out::add);
         shapes.stream().filter(shape -> !named.shapes.contains(shape)).forEach(out::add);
         return out;
+    }
+
+    /** How a window's rows are bounded: by rows or by a range, and what an offset of it counts. */
+    private static String framed(SqlExpr.WindowCall.Frame frame) {
+        String by = counted(frame.from());
+        String until = counted(frame.to());
+        return "a window framed by " + frame.kind() + (by.isEmpty() || by.equals(until) ? until
+                : until.isEmpty() ? by : by + " and" + until);
+    }
+
+    private static String counted(SqlExpr.WindowCall.Frame.Bound bound) {
+        return switch (bound) {
+            case SqlExpr.WindowCall.Frame.Bound.UnboundedPreceding u -> "";
+            case SqlExpr.WindowCall.Frame.Bound.UnboundedFollowing u -> "";
+            case SqlExpr.WindowCall.Frame.Bound.CurrentRow c -> "";
+            case SqlExpr.WindowCall.Frame.Bound.Preceding p -> " of a number";
+            case SqlExpr.WindowCall.Frame.Bound.Following f -> " of a number";
+            case SqlExpr.WindowCall.Frame.Bound.IntervalPreceding p -> " of " + p.unit();
+            case SqlExpr.WindowCall.Frame.Bound.IntervalFollowing f -> " of " + f.unit();
+            case SqlExpr.WindowCall.Frame.Bound.ComputedPreceding c -> " of a computed number";
+            case SqlExpr.WindowCall.Frame.Bound.ComputedFollowing c -> " of a computed number";
+        };
+    }
+
+    /** What a cast reads: its value's type, and the function where only that is known. */
+    private static String read(SqlExpr value) {
+        return value.type() instanceof TypeFact.Unknown && value instanceof SqlExpr.Call c ? "a " + c.fn() : named(value.type());
     }
 
     private static String named(TypeFact fact) {

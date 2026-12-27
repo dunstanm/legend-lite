@@ -77,8 +77,7 @@ public final class Protocol {
             PDiagram,
             PText, PGenerationSpecification, PFileGeneration,
             PDeephavenDatabase, PElasticsearch7Cluster, PMongoDatabase,
-            PDataQualityValidation, PDataQualityRelationValidation,
-            PDataQualityRelationComparison, PSchemaSet, PBinding,
+            PDataQuality, PSchemaSet, PBinding,
             PServiceStoreDefinition,
             PMapping, PDataElement, PRelationalMapper,
             PNativeFunction, PPrimitive, POpaqueElement, PAssociationProjection, PIngest, PDeployment, PDataProduct {
@@ -2465,6 +2464,14 @@ public final class Protocol {
     public record PIngestLastRows(long rows) implements PIngestRetention {
     }
 
+    /** A data quality rule: on a class, on a relation's rows or its whole, or a comparison of two relations. */
+    public sealed interface PDataQuality extends Element
+            permits PDataQualityValidation, PDataQualityRelationValidation, PDataQualityRelationComparison {
+        String qualifiedName();
+
+        com.legend.protocol.@com.legend.base.Nullable SourceInfo sourceInformation();
+    }
+
     /** A DataQuality graph-fetch tree node: root carries the class name,
      *  property nodes the property name; both carry constraint names and
      *  subtrees (ZTailProbe "dq-validation"). */
@@ -2498,12 +2505,30 @@ public final class Protocol {
                                          String contextKind,
                                          String contextPath,
                                          @com.legend.base.Nullable com.legend.protocol.SourceInfo contextPathSpan,
-                                         @com.legend.base.Nullable String contextSecond,
+                                         String contextSecond,
                                          @com.legend.base.Nullable com.legend.protocol.SourceInfo contextSecondSpan,
                                          PDqTreeNode validationTree,
-                                         @com.legend.base.Nullable com.legend.protocol.spec.ValueSpecification filter,
+                                         @com.legend.base.Nullable com.legend.protocol.spec.LambdaFunction filter,
                                          @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-            implements Element {
+            implements PDataQuality {
+        /** Whether the rule runs on a mapping and a runtime it names, and not on a data space's context. */
+        public boolean onMappingAndRuntime() {
+            return "fromMappingAndRuntime".equals(contextKind);
+        }
+
+        /** What a fetch of the rule's objects reads: its tree without the constraints it names. */
+        public com.legend.protocol.spec.GraphFetchLiteral fetched() {
+            return new com.legend.protocol.spec.GraphFetchLiteral(java.util.Objects.requireNonNull(
+                    validationTree.className(), "a rule's tree names its class"), below(validationTree), List.of(),
+                    validationTree.sourceInformation());
+        }
+
+        private static List<com.legend.protocol.spec.GraphFetchLiteral.Node> below(PDqTreeNode node) {
+            return node.subTrees().stream().map(t -> new com.legend.protocol.spec.GraphFetchLiteral.Node(
+                    java.util.Objects.requireNonNull(t.property(), "a node below a rule's class names a property"),
+                    t.sourceInformation(), t.parameters(), t.alias(), t.subType(), below(t))).toList();
+        }
+
         public String qualifiedName() {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
@@ -2512,7 +2537,7 @@ public final class Protocol {
     /** One {@code validations:} entry of a relation validation. */
     public record PDqRelationCheck(String name,
                                    @com.legend.base.Nullable String description,
-                                   com.legend.protocol.spec.ValueSpecification assertion,
+                                   com.legend.protocol.spec.LambdaFunction assertion,
                                    @com.legend.base.Nullable String type) {
     }
 
@@ -2522,11 +2547,11 @@ public final class Protocol {
     public record PDataQualityRelationValidation(String pkg, String name,
                                                  List<PStereotype> stereotypes,
                                                  List<PTaggedValue> taggedValues,
-                                                 com.legend.protocol.spec.ValueSpecification query,
+                                                 com.legend.protocol.spec.LambdaFunction query,
                                                  List<PDqRelationCheck> validations,
                                                  @com.legend.base.Nullable List<PDqTestSuite> testSuites,
                                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-            implements Element {
+            implements PDataQuality {
         public String qualifiedName() {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
@@ -2565,15 +2590,15 @@ public final class Protocol {
      *  "dq-relation-comparison"): source/target lambdas, key names, and a
      *  strategy tag ({@code MD5Hash} &rarr; {@code md5Hash}). */
     public record PDataQualityRelationComparison(String pkg, String name,
-                                                 com.legend.protocol.spec.ValueSpecification source,
-                                                 com.legend.protocol.spec.ValueSpecification target,
+                                                 com.legend.protocol.spec.LambdaFunction source,
+                                                 com.legend.protocol.spec.LambdaFunction target,
                                                  List<String> keys,
                                                  List<String> columnsToCompare,
                                                  @com.legend.base.Nullable Double expectedMatch,
                                                  PReconStrategy strategy,
                                                  @com.legend.base.Nullable List<PDqTestSuite> testSuites,
                                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-            implements Element {
+            implements PDataQuality {
         public String qualifiedName() {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
