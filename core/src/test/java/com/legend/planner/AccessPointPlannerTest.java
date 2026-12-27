@@ -215,10 +215,10 @@ class AccessPointPlannerTest {
                         + " not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
                         + " runs ");
             }
-            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->mode()])", "the aggregate MODE"},
-                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID} : v|$v->stdDevSample())", "STDDEV_SAMP over a window"},
-                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 0, DurationUnit.DAYS)),"
-                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS"}}) {
+            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->first()])", "the aggregate ANY_VALUE"},
+                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID > 1} : v|$v->and())", "BOOL_AND over a window"},
+                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)),"
+                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS and of DAYS"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
                         history, "p: LH(|" + rows + rare[0] + ")"), "t::On")).getMessage());
                 says(said, rare[1], " in a view's or a function's text: not yet shown to answer the same");
@@ -447,11 +447,9 @@ class AccessPointPlannerTest {
     void whatIsRefusedByName() {
         String rows = "#I{t::Trades.TRADE}#->latest()";
         String parameter = "a function's parameter is one value or none of a String, an Integer, a Float, a Decimal, a Number,"
-                + " a Boolean, a StrictDate, a DateTime, a Date or an enumeration, or a list of String, Integer or StrictDate";
+                + " a Boolean, a StrictDate, a DateTime, a Date or an enumeration, or a list of String, Integer, StrictDate or an enumeration";
         refused(NotImplementedException.class, "the access point t::Desk.p takes xs: Boolean[*], and " + parameter,
                 "p: LH(xs: Boolean[*]|" + rows + "->filter(t|($t.ID > 1)->in($xs)))");
-        refused(NotImplementedException.class, "takes sides: t::Side[*], and " + parameter,
-                "p: LH(sides: t::Side[*]|" + rows + "->filter(t|$sides->isEmpty()))");
         refused(TypeInferenceException.class, "in the access point 't::Desk.p': its function returns Integer, not a relation",
                 "p: LH(|1 + 1)");
         refused(IllegalArgumentException.class, "the access point t::Desk.p has two columns that are one name to a database, ID"

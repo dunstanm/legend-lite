@@ -7,11 +7,8 @@ import com.legend.compiler.spec.SetNodes;
 import com.legend.compiler.RelationalKinds;
 
 import com.legend.builtin.Pure;
-import com.legend.compiler.ModelBuilder;
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.PropertyMapping;
 import com.legend.model.SetNode;
-import com.legend.protocol.TypeExpression;
 
 import java.util.List;
 import java.util.Set;
@@ -46,9 +43,8 @@ final class DeclaredCoercions {
      * loud beats silently-different, and the corpus only ever feeds
      * 'true'/'false' (where the two agree).
      */
-    static SetNode coerceToDeclaredNumeric(SetNode value,
-            @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        String simple = declaredPlatformKind(declaredType, model);
+    static SetNode coerceToDeclaredNumeric(SetNode value, @com.legend.base.Nullable Held held) {
+        String simple = held == null ? null : held.kind();
         if (simple == null || !Set.of("Float", "Integer", "Decimal",
                 "Number", "DateTime", "StrictDate", "Date", "Boolean")
                         .contains(simple)) {
@@ -59,42 +55,6 @@ final class DeclaredCoercions {
         // execution, reads bare in the engine-text funnel
         return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
                 SetNodes.type(simple)));
-    }
-
-    /**
-     * The declared property type's PLATFORM primitive simple name, or null
-     * for class/enum-typed and shadowed names. Identified exactly: the bare
-     * spelling (not shadowed by a user class — {@code m::Number} must never
-     * coerce), the full platform FQN, or a user-declared primitive's base
-     * ({@code Primitive w::ExtInt extends Integer} reads as {@code Integer},
-     * an extension of an extension chased): a declared primitive's property
-     * converts exactly as its base's does, whatever the base (a String's
-     * text cast, an Integer's or a Float's numeric handling, a DateTime over
-     * a DATE cast, an expression's castAsDeclared to the base). Suffix-matching
-     * is the banned idiom.
-     */
-    private static @com.legend.base.Nullable String declaredPlatformKind(
-            @com.legend.base.Nullable TypeExpression t, ModelBuilder model) {
-        String name = t instanceof TypeExpression.NameRef nr ? nr.name() : null;
-        if (name == null) {
-            return null;
-        }
-        // a user-declared primitive (Primitive w::ExtendedString extends String) converts as the platform primitive
-        // it is based on, the type-checker's reading of it (ModelBuilder.findPrimitiveExtension, which chases an
-        // extension of an extension): legend-engine's core_relational Pure, which legend-pure compiles, maps an INT
-        // column to one (Interaction_ExtendedPrimitives.id), and until 2026-12-17 lite refused it, the column
-        // uncast (PR #332's second audit, S1)
-        java.util.Optional<com.legend.compiler.element.type.Type.Primitive> base = model.findPrimitiveExtension(name);
-        if (base.isPresent()) {
-            return base.get().typeName();
-        }
-        if (!name.contains("::") && model.knowledge().hierarchyClass(name).isEmpty()) {
-            return name;
-        }
-        if (name.startsWith("meta::pure::metamodel::type::")) {
-            return name.substring("meta::pure::metamodel::type::".length());
-        }
-        return null;
     }
 
     /** A join's terminal column read as its declared property: when the
@@ -108,13 +68,13 @@ final class DeclaredCoercions {
      * whose own SQL reads the column bare there (testUnionForSQLQueryMerging's
      * golden; the confirming audit's S4, RULINGS item 17). The normalizer
      * reads no edition. */
-    static SetNode declaredAssertion(SetNode read, @com.legend.base.Nullable TypeExpression declaredType,
-            DatabaseDefinition.@com.legend.base.Nullable RelationColumn terminal, ModelBuilder model) {
-        String declared = declaredPlatformKind(declaredType, model);
+    static SetNode declaredAssertion(SetNode read, @com.legend.base.Nullable Held held,
+            DatabaseDefinition.@com.legend.base.Nullable RelationColumn terminal) {
+        String declared = held == null ? null : held.kind();
         if (declared == null) {
             return read;
         }
-        String colKind = terminal instanceof DatabaseDefinition.ColumnDefinition cd ? kind(cd) : null;
+        String colKind = terminal instanceof DatabaseDefinition.ColumnDefinition cd ? kind(cd.dataType()) : null;
         if (colKind == null || colKind.equals(declared)) {
             return read;
         }
@@ -127,9 +87,9 @@ final class DeclaredCoercions {
                 SetNodes.type(declared)));
     }
 
-    /** The platform kind a table's column holds. */
-    private static String kind(DatabaseDefinition.ColumnDefinition column) {
-        return RelationalKinds.pureKindOf(column.dataType());
+    /** The platform kind a column of the {@code stored} type holds. */
+    static String kind(com.legend.model.RelationalDataType stored) {
+        return RelationalKinds.pureKindOf(stored);
     }
 
     /**
@@ -153,10 +113,9 @@ final class DeclaredCoercions {
      * emit NO cast; unknown columns and non-primitive declarations pass
      * through (the type checker stays the loud arbiter).
      */
-    static SetNode coerceColumnToDeclared(SetNode read,
-            PropertyMapping.Column col, @com.legend.base.Nullable TypeExpression declaredType,
-            DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, ModelBuilder model) {
-        String declared = declaredPlatformKind(declaredType, model);
+    static SetNode coerceColumnToDeclared(SetNode read, @com.legend.base.Nullable Held held,
+            DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, LiftedViews views) {
+        String declared = held == null ? null : held.kind();
         if (declared == null) {
             return read;
         }
@@ -167,9 +126,8 @@ final class DeclaredCoercions {
         // same Decimal → Float coercion a table column does (ledger F-AB).
         String colKind = switch (stored) {
             case null -> null;
-            case DatabaseDefinition.ColumnDefinition cd -> kind(cd);
-            case DatabaseDefinition.ViewDefinition.ViewColumnMapping view ->
-                    model.knowledge().columnKind(col.database(), col.table(), col.column());
+            case DatabaseDefinition.ColumnDefinition cd -> kind(cd.dataType());
+            case DatabaseDefinition.ViewDefinition.ViewColumnMapping view -> views.kind(view);
         };
         if (colKind == null || colKind.equals(declared)) {
             return read;

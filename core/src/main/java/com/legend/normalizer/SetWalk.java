@@ -13,7 +13,6 @@ import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.EnumerationMapping;
 import com.legend.model.FilterMapping;
-import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PoisonKey;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
@@ -38,9 +37,8 @@ final class SetWalk {
     private final ResolvedSet tree;
     /** {@link #tree}'s set. */
     private final ClassMapping.Relational rcm;
-    private final LegacyMappingDefinition.@com.legend.base.Nullable TableReference main;
+    private final @com.legend.base.Nullable StoreRelation main;
     private final ResolvedMapping md;
-    private final ModelBuilder model;
     private final Set<String> mapped;
     /** The set's main relation as the pipeline names it (canonical), and its database. */
     private final @com.legend.base.Nullable String mainTable;
@@ -61,13 +59,15 @@ final class SetWalk {
      * nothing is built of the set, and its names are checked still. {@code frame}: the set's, which found what
      * its columns name.
      */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference mainTableOf(ClassMapping.Relational rcm,
-            SetFrame frame, ModelBuilder model) {
+    static @com.legend.base.Nullable StoreRelation mainTableOf(ClassMapping.Relational rcm, SetFrame frame,
+            ModelBuilder model) {
+        StoreRelation main = frame.mainOrRefusal();
         if (rcm.mainTable() != null) {
-            MappingReferences.mainTable(rcm.mainTable(), model);
-            return rcm.mainTable();
+            if (main != null && main.missing() != null) {
+                MappingReferences.mainTable(main.named(), model);
+            }
+            return main;
         }
-        LegacyMappingDefinition.TableReference main = frame.named();
         if (main == null && rcm.extendsSetId() == null && MappingNormalizer.upstreamsFindNoTable(rcm)) {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE, CompileKind.MAIN_TABLE_UNNAMED,
                     List.of(com.legend.protocol.Protocol.splitFqn(rcm.className())[1], "[]"));
@@ -76,49 +76,43 @@ final class SetWalk {
     }
 
     /** A walk that only decides. */
-    SetWalk(ResolvedSet tree, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
+    SetWalk(ResolvedSet tree, ResolvedMapping md, Set<String> mapped) {
         this.tree = tree;
         this.rcm = tree.set();
         this.main = tree.main();
         this.md = md;
-        this.model = model;
         this.mapped = mapped;
-        this.mainTable = main == null ? null : MappingNormalizer.canonicalTable(main.table());
-        this.mainDb = main == null ? null : main.database();
+        this.mainTable = main == null ? null : main.table();
+        this.mainDb = main == null ? null : main.db();
         this.ledger = null;
         this.p = null;
     }
 
     /** A walk that decides and builds the set's function as it goes. {@code resolved}: the set as the mapping's
-     *  record resolved it; null for a set the record did not resolve, which is resolved here.
+     *  record resolved it, its main table written, and read through its frame where that is a view.
      *  {@code sourceOverride}: a source the pipeline starts from that is no table, a view's frame. */
-    SetWalk(ClassMapping.Relational written, @com.legend.base.Nullable ResolvedSet resolved, ResolvedMapping md,
-            ModelBuilder model, MappingLedger ledger, com.legend.model.@com.legend.base.Nullable SetNode sourceOverride) {
-        this.main = java.util.Objects.requireNonNull(written.mainTable(), "relational set without ~mainTable");
-        this.tree = (resolved != null ? resolved.over(written) : ResolvedSet.of(written, main,
-                SetFrame.through(written, main.database(), md, model), md, model, null)).read();
+    SetWalk(ResolvedSet resolved, ResolvedMapping md, MappingLedger ledger,
+            com.legend.model.@com.legend.base.Nullable SetNode sourceOverride) {
+        this.tree = resolved.read();
         this.rcm = tree.set();
+        this.main = java.util.Objects.requireNonNull(tree.main(), "relational set without ~mainTable");
         this.md = md;
-        this.model = model;
         this.mapped = ledger.mapped();
-        this.mainTable = MappingNormalizer.canonicalTable(main.table());
-        this.mainDb = main.database();
+        this.mainTable = main.table();
+        this.mainDb = main.db();
         this.ledger = ledger;
         // the database is an element and the table a string, the shapes #>{db.TABLE}# produces
         this.p = new Pipeline(sourceOverride != null ? sourceOverride
-                : com.legend.compiler.spec.SetNodes.tableRead(main.database(), mainTable), ledger, md.views(),
-                md.names(), main.database(), model);
+                : com.legend.compiler.spec.SetNodes.tableRead(mainDb, mainTable), ledger, md.views(), md.names(), main);
     }
 
     /** {@code chain}, of a set whose main table is {@code main}, each hop held to read the table the chain has reached,
      *  the first the set's ({@link MappingReferences#filterJoinFromItsTable},
      *  {@link MappingReferences#associationChainsFromTheirTables}). */
     static void fromItsTable(ResolvedSet.Chain chain, @com.legend.base.Nullable String property,
-            LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
-            ModelBuilder model) {
-        JoinChainEmission.walkChain(null, chain, property, null, main == null ? null : main.database(),
-                main == null ? null : MappingNormalizer.canonicalTable(main.table()), model, md,
-                FromTable.YES);
+            @com.legend.base.Nullable StoreRelation main, ResolvedMapping md, ModelBuilder model) {
+        JoinChainEmission.walkChain(null, main == null ? chain : chain.from(main, property, md, model, md.views()),
+                property, null, main == null ? null : main.table(), md, FromTable.YES);
     }
 
     /**
@@ -148,21 +142,22 @@ final class SetWalk {
     }
 
     private void innerSource() {
-        // an (INNER) ~filter's row-exploding source comes first: its chain from the main table as written, its
-        // filter, its main table. The engine swaps the main table for a subselect that joins the filter's chain,
+        // an (INNER) ~filter's row-exploding source comes first: its chain from the main table, its filter, its main
+        // table. The engine swaps the main table for a subselect that joins the filter's chain,
         // applies the condition and projects every base column under its own name: one row a matching child
         if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.inner()) {
-            JoinChainEmission.walkChain(null, java.util.Objects.requireNonNull(tree.throughFilter()), null, null,
-                    mainDb, main == null ? null : main.table(), model, md, FromTable.YES);
-            DatabaseDefinition.FilterDefinition kept = filter(inner);
+            ResolvedSet.Chain through = java.util.Objects.requireNonNull(tree.throughFilter());
+            JoinChainEmission.walkChain(null, through, null, null, mainTable, md, FromTable.YES);
+            filterFound(inner);
             if (main != null && tree.innerMainMissing()) {
-                throw refused(innerMainTableNotFound(main.table(), main.database(), rcm.className(),
+                throw refused(innerMainTableNotFound(main.named().table(), main.db(), rcm.className(),
                         md.qualifiedName()));
             }
             if (p != null) {
-                p.expr = JoinChainEmission.innerFilteredSource(rcm, inner,
-                        java.util.Objects.requireNonNull(kept, "a set the walk builds names its filter's database"),
-                        model, md, java.util.Objects.requireNonNull(ledger));
+                // the main relation: a table, or a VIEW's frame (the engine's
+                // ViewSelectSQLQuery — the filter chain departs from the view's row)
+                p.expr = JoinChainEmission.rowsKept(new Pipeline(p.main.rows(p.views), p.ledger(), p.views, p.names,
+                        p.main), inner, through, tree.kept(), md);
             }
         }
     }
@@ -184,7 +179,10 @@ final class SetWalk {
         // pass 2: the navigations in expressions and terminals, ~groupBy keys, a direct ~filter's condition.
         // A property mapping's are from the table, as legend-pure refuses them otherwise; a ~groupBy key's it
         // compiles (the probe g1, 2026-12-18); a store filter's are not probed, and keep main's answer
-        navigations(tree.inLines(), held(routes));
+        navigations(tree.inLines().carried(), held(routes));
+        if (p != null) {
+            tree.inLines().apart().forEach(p::navigates);
+        }
         navigations(tree.inKeys(), FromTable.NO);
         filter(rowBind);
         return grouped(rowBind, routes, joinKeys, lineSlots);
@@ -201,7 +199,7 @@ final class SetWalk {
         // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
             JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(tree.throughFilter()), null,
-                    null, mainDb, mainTable, model, md, FromTable.NO);
+                    null, mainTable, md, FromTable.NO);
         }
         // the ~filter; a direct one's condition is translated with no join target
         ResolvedSet.Direct direct = tree.direct();
@@ -209,21 +207,22 @@ final class SetWalk {
             if (condition == null) {
                 throw refused(filterNotFound(d.filter().name(), direct.db(), rcm.className(), md.qualifiedName()));
             }
-            if (condition.read() != null) {
-                noTarget(condition.read());
+            RelationalOperation read = condition.read().value();
+            if (read != null) {
+                noTarget(read);
             }
             if (p != null) {
                 p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind,
-                        java.util.Objects.requireNonNull(mainTable), p, condition.get());
+                        java.util.Objects.requireNonNull(mainTable), p, condition.read().found());
             }
         }
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
-            DatabaseDefinition.FilterDefinition through = filter(jm);
+            filterFound(jm);
             if (p != null) {
-                p.expr = MappingNormalizer.applyJoinMediatedFilter(p.expr, rowBind,
-                        java.util.Objects.requireNonNull(mainDb), java.util.Objects.requireNonNull(mainTable), p,
-                        model, jm, java.util.Objects.requireNonNull(through,
-                                "a set the walk builds names its filter's database"), md);
+                com.legend.model.SetNode keeps = JoinChainEmission.filterThroughJoins(p, jm,
+                        java.util.Objects.requireNonNull(tree.throughFilter()), tree.kept(), rowBind);
+                p.expr = com.legend.compiler.spec.SetNodes.platform("filter", List.of(p.expr,
+                        new com.legend.model.SetNode.Lambda(List.of(rowBind), List.of(keeps))));
             }
         }
     }
@@ -276,10 +275,10 @@ final class SetWalk {
         if (p != null) {
             String table = java.util.Objects.requireNonNull(mainTable);
             // an association's line from this set is its line too, written in the association's mapping
-            for (DatabaseDefinition.JoinDefinition join : tree.associated()) {
-                JoinChainEmission.collectColumnsOf(table, join.operation(), joinKeys);
+            for (ModelBuilder.IndexedJoin join : tree.associated()) {
+                JoinChainEmission.collectColumnsOf(table, join.on(), joinKeys);
             }
-            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, md);
+            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, tree.lines(), md);
             Map<String, SetNode> scope = new LinkedHashMap<>();
             scope.put(table, rowBind);
             MappingNormalizer.seedAliasScope(scope, p, rowBind, table);
@@ -302,30 +301,29 @@ final class SetWalk {
                             into)
                     : into == null ? null : groupedField(pm, tree.lines().get(i), rcm.className(), declared, i, into);
             if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, pms, pm, cf, type(declared, i), model);
+                again = MappingNormalizer.putField(fields, again, pms, pm, cf, declared, i);
             }
         }
         return p == null ? null
                 : new MappingNormalizer.RelationalParts(p.expr, rowBind, fields, again, p, declared);
     }
 
-    /** The database's filter a ~filter through joins names; null where the filter names no database to look in
-     *  (the chain has none and the set no main table). */
-    private DatabaseDefinition.@com.legend.base.Nullable FilterDefinition filter(FilterMapping.JoinMediated jm) {
+    /** The filter a ~filter through joins names is one of its database; one that names no database to look in (the
+     *  chain has none and the set no main table) is a gap the pipeline meets first. */
+    private void filterFound(FilterMapping.JoinMediated jm) {
         ResolvedSet.Direct found = tree.joined();
-        if (found == null) {
-            return null;
-        }
-        if (found.filter() == null) {
+        if (found != null && found.filter() == null) {
             throw refused(filterNotFound(jm.filter().name(), found.db(), rcm.className(), md.qualifiedName()));
         }
-        return found.filter();
     }
 
     /** The join navigations inside expressions, each walked from the set's table. */
     private void navigations(List<ResolvedSet.Chain> chains, FromTable held) {
         for (ResolvedSet.Chain chain : chains) {
-            JoinChainEmission.walkChain(p, chain, null, null, mainDb, mainTable, model, md, held);
+            JoinChainEmission.walkChain(p, chain, null, null, mainTable, md, held);
+            if (p != null) {
+                p.navigates(chain);
+            }
         }
     }
 
@@ -354,11 +352,11 @@ final class SetWalk {
         return written;
     }
 
-    /** Where the chain of {@code line}, a line of {@code property} that its class declares to hold {@code type},
-     *  goes. */
+    /** Where the chain of {@code line}, a line of {@code property}, which holds {@code held}, goes. */
     private JoinChainEmission.Navigated navigated(String property, ResolvedSet.Line line,
-            @com.legend.base.Nullable TypeExpression type) {
-        return new JoinChainEmission.Navigated(type, line.pin(), tree.routes().several().get(property));
+            @com.legend.base.Nullable Held held) {
+        return new JoinChainEmission.Navigated(held == null ? null : held.cls(), line.pin(),
+                tree.routes().several().get(property));
     }
 
     /** Whether a chain is held to legend-pure's rule that each hop reads the table the chain has reached: a line the
@@ -384,14 +382,13 @@ final class SetWalk {
             case PropertyMapping.Join j -> {
                 Pipeline into = p != null && tree.routes().dropped().containsKey(j.propertyName()) ? null : p;
                 JoinChainEmission.walkChain(into, java.util.Objects.requireNonNull(line.chain()), j.propertyName(),
-                        into == null ? null : navigated(j.propertyName(), line, type(declared, at)), mainDb,
-                        mainTable, model, md, held(routes) == FromTable.NO
+                        into == null ? null : navigated(j.propertyName(), line, held(declared, at)),
+                        mainTable, md, held(routes) == FromTable.NO
                                 || routes.properties().contains(j.propertyName()) ? FromTable.NO
                                 : FromTable.BUT_AN_ASSOCIATIONS);
             }
             case PropertyMapping.JoinTerminalColumn jtc -> JoinChainEmission.walkChain(p,
-                    java.util.Objects.requireNonNull(line.chain()), null, null, mainDb, mainTable, model, md,
-                    held(routes));
+                    java.util.Objects.requireNonNull(line.chain()), null, null, mainTable, md, held(routes));
             case PropertyMapping.LocalProperty lp -> structural(lp.body(), line.subs().get(0), owner,
                     declared == null ? null : declared.block(at), 0, p, routes);
             case PropertyMapping.OtherwiseEmbedded oe -> otherwise(line, oe, owner, declared, at, p, routes);
@@ -402,8 +399,8 @@ final class SetWalk {
                     Declared block = declared.block(at);
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = emb.propertyMappings().get(i);
-                        subLine(sub, inner.name(), type(block, i), "Embedded", "; distinct same-named class-typed"
-                                + " joins across embedded levels are a roadmap feature.", p);
+                        subLine(sub, line.subs().get(i), inner.name(), held(block, i), "Embedded", "; distinct"
+                                + " same-named class-typed joins across embedded levels are a roadmap feature.", p);
                         structural(sub, line.subs().get(i), inner.name(), block, i, p, routes);
                     }
                 }
@@ -417,7 +414,8 @@ final class SetWalk {
                     Declared splice = spliced.declared();
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = referenced.propertyMappings().get(i);
-                        subLine(sub, referenced.className(), type(splice, i), "Inline-embedded", ".", p);
+                        subLine(sub, line.subs().get(i), referenced.className(), held(splice, i), "Inline-embedded",
+                                ".", p);
                         structural(sub, line.subs().get(i), referenced.className(), splice, i, p, routes);
                     }
                     splicing.remove(ie.setId());
@@ -436,22 +434,26 @@ final class SetWalk {
         return declared == null ? null : declared.type(at);
     }
 
+    /** What line {@code at}'s property holds; null where the model has no class of the line's. */
+    private static @com.legend.base.Nullable Held held(@com.legend.base.Nullable Declared declared, int at) {
+        return declared == null ? null : declared.held(at);
+    }
+
     /** A line of an embedded block or of a spliced set, as the pipeline takes it: a navigation's slot is its
      *  property's name, so one the pipeline holds already for another class's property is a gap of lite's.
-     *  {@code subType}: what {@code inner} declares the line's property to hold. */
-    private void subLine(PropertyMapping sub, String inner, @com.legend.base.Nullable TypeExpression subType,
-            String kind, String rest, @com.legend.base.Nullable Pipeline p) {
+     *  {@code line}: what is resolved of it; {@code held}: what the property of {@code inner} it names holds. */
+    private void subLine(PropertyMapping sub, ResolvedSet.Line line, String inner,
+            @com.legend.base.Nullable Held held, String kind, String rest, @com.legend.base.Nullable Pipeline p) {
         if (p == null) {
             return;
         }
         if (sub instanceof PropertyMapping.Join j && p.aliasToTargetTable.containsKey(j.propertyName())
-                && JoinChainEmission.classTypedTargetIfMapped(subType, model, p.ledger()) != null
-                && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
+                && !line.unbound() && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
             throw new NotImplementedException(kind + " sub-PM '" + j.propertyName()
                     + "' collides with an existing pipeline slot of the same name" + rest + " Mapping="
                     + md.qualifiedName());
         }
-        JoinChainEmission.recordNavSlotOwner(p, sub, inner, subType, model);
+        JoinChainEmission.recordNavSlotOwner(p, sub, inner, held);
     }
 
     /** An Otherwise-embedded line: its fallback's chain, a navigation the pipeline writes under the property's
@@ -481,12 +483,12 @@ final class SetWalk {
         // the fallback's set is a pin the navigation carries (a route into that set's function); an unmapped
         // target is a gap met before the chain, whose joins are names still
         JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(line.chain()), oe.propertyName(),
-                p == null ? null : navigated(oe.propertyName(), line, nr), mainDb, mainTable, model, md,
+                p == null ? null : navigated(oe.propertyName(), line, declared.held(at)), mainTable, md,
                 routes.properties().contains(oe.propertyName()) || !targetMapped ? FromTable.NO : held(routes));
         Declared block = declared.block(at);
         for (int i = 0; i < line.subs().size(); i++) {
             PropertyMapping sub = oe.embedded().get(i);
-            subLine(sub, nr.name(), type(block, i), "Otherwise-embedded", ".", p);
+            subLine(sub, line.subs().get(i), nr.name(), held(block, i), "Otherwise-embedded", ".", p);
             structural(sub, line.subs().get(i), nr.name(), block, i, p, routes);
         }
     }
@@ -579,8 +581,8 @@ final class SetWalk {
             }
             case PropertyMapping.Column col -> w == null ? null : new MappingNormalizer.CtorField(col.propertyName(),
                     DeclaredCoercions.coerceColumnToDeclared(RelOpTranslator.columnRead(col.table(), col.column(),
-                            w.scope(), w.defaultTable(), w.pipeline().view()), col, type(declared, at), stored,
-                            model), false);
+                            w.scope(), w.defaultTable(), w.pipeline().view()), held(declared, at), stored,
+                            md.views()), false);
             case PropertyMapping.EnumeratedColumn ec -> {
                 EnumerationMapping em = enumeration(line);
                 if (w == null) {
@@ -596,14 +598,15 @@ final class SetWalk {
                 yield w == null ? null : new MappingNormalizer.CtorField(e.propertyName(),
                         DeclaredCoercions.coerceToDeclaredNumeric(MappingNormalizer.storeValue(pm, w.row(),
                                 w.pipeline(), () -> RelOpTranslator.value(e.expression(), w.scope(), null, w.row(),
-                                        w.pipeline().view())), type(declared, at), model), false);
+                                        w.pipeline().view())), held(declared, at)), false);
             }
             case PropertyMapping.Join j -> {
                 if (w == null) {
                     yield null;
                 }
                 // a class's line reads its navigation's slot, any other its last hop's sub-row
-                String slot = JoinChainEmission.classTypedTarget(type(declared, at), model) != null
+                Held held = held(declared, at);
+                String slot = held != null && held.cls() != null
                         ? JoinChainEmission.navSlotFor(w.pipeline(), j.propertyName())
                         : JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
                 yield new MappingNormalizer.CtorField(j.propertyName(), new SetNode.Read(w.row(), slot), false);
@@ -616,10 +619,8 @@ final class SetWalk {
                 }
                 String alias = JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
                 Map<String, SetNode> scope = new LinkedHashMap<>(w.scope());
-                String terminalTable = w.pipeline().aliasToTargetTable.get(alias);
-                if (terminalTable != null) {
-                    scope.put(terminalTable, new SetNode.Read(w.row(), alias));
-                }
+                scope.put(java.util.Objects.requireNonNull(w.pipeline().aliasToTargetTable.get(alias)),
+                        new SetNode.Read(w.row(), alias));
                 SetNode read = RelOpTranslator.value(jtc.terminalColumn(), scope, null, w.row(),
                         w.pipeline().view());
                 // read as the declared property with no cast (an Integer property over a DOUBLE column gives
@@ -627,7 +628,7 @@ final class SetWalk {
                 yield new MappingNormalizer.CtorField(jtc.propertyName(), jtc.enumMapped()
                         ? MappingNormalizer.decode(found(em, jtc.propertyName(), owner), read)
                         : jtc.terminalColumn() instanceof RelationalOperation.ColumnRef
-                                ? DeclaredCoercions.declaredAssertion(read, type(declared, at), stored, model) : read,
+                                ? DeclaredCoercions.declaredAssertion(read, held(declared, at), stored) : read,
                         false);
             }
             case PropertyMapping.LocalProperty lp -> {
@@ -682,8 +683,7 @@ final class SetWalk {
             Writing into = w != null && !MappingNormalizer.notReadThroughItsBinding(sub, holder.subs().get(i),
                     inner, block, false) ? w : null;
             // a navigation reads the slot pass 1 wrote; to a class no set maps there is no instance to read
-            if (into != null && sub instanceof PropertyMapping.Join j && JoinChainEmission.classTypedTargetIfMapped(
-                    type(block, i), model, into.pipeline().ledger()) == null) {
+            if (into != null && sub instanceof PropertyMapping.Join j && holder.subs().get(i).unbound()) {
                 throw new NotImplementedException("Embedded sub-PM '" + j.propertyName() + "' on '" + property
                         + "' is a class-typed Join to an UNMAPPED target class \u2014 no instance to bind. Mapping="
                         + md.qualifiedName());
@@ -691,7 +691,7 @@ final class SetWalk {
             MappingNormalizer.CtorField cf = field(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
                     into);
             if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, subs, sub, cf, type(block, i), model);
+                again = MappingNormalizer.putField(fields, again, subs, sub, cf, block, i);
             }
         }
         return w == null ? null : MappingNormalizer.buildNewInstanceToOne(inner, fields, again, block);

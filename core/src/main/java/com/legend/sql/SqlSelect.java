@@ -118,7 +118,7 @@ public record SqlSelect(List<Projection> projections, boolean distinct,
         if (src.outputs().isEmpty()) {
             return false;
         }
-        for (OutputCol c : src.outputs()) {
+        for (OutputCol c : answered(src)) {
             if (except.contains(c.name())) {
                 continue;
             }
@@ -126,6 +126,20 @@ public record SqlSelect(List<Projection> projections, boolean distinct,
             into.add(new Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
         }
         return true;
+    }
+
+    /** The columns {@code src} answers: those it declares, and through a star of its own the ones a dynamic pivot makes for each
+     *  key, which no star declares. */
+    private static List<OutputCol> answered(SqlSource src) {
+        if (src instanceof SqlSource.Join j) {
+            return java.util.stream.Stream.concat(answered(j.left()).stream(), answered(j.right()).stream()).toList();
+        }
+        List<OutputCol> out = new ArrayList<>(src.outputs());
+        if (src instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect s && (s.projections().isEmpty()
+                || s.projections().stream().anyMatch(p -> p.expr() instanceof SqlExpr.Star))) {
+            answered(s.from()).stream().filter(c -> c.origin() == OutputCol.Origin.PER_KEY && !out.contains(c)).forEach(out::add);
+        }
+        return out;
     }
 
     /** {@code SELECT * FROM source} with every other clause empty. */

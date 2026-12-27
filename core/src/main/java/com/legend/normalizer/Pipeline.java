@@ -2,8 +2,7 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.ModelBuilder;
-import com.legend.model.DatabaseDefinition;
+import com.legend.compiler.ModelBuilder.IndexedJoin;
 import com.legend.model.SetNode;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
@@ -12,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 /**
  * Pipeline state: accumulated AST plus aliases for hops that have
  * been emitted. Each alias corresponds to a sub-row (clean
@@ -23,8 +21,10 @@ final class Pipeline {
     final Map<String, String> aliasToTargetTable = new LinkedHashMap<>();
     final Set<String> classSlots = new HashSet<>();
     /** The slot of each physical sub-row hop: chains that begin with the same joins share their hops, and a chain is
-     *  read back through the joins it takes, however it is spelled ({@link JoinChainEmission#slotFor}). */
+     *  read back through the joins it takes, however it is spelled ({@link #slotAfter}). */
     final Map<Step, String> slotOfStep = new java.util.HashMap<>();
+    /** The chains the expressions over its rows take, as the load step resolved them, by how each is written. */
+    private final Map<Written, ResolvedSet.Chain> navigated = new java.util.HashMap<>();
     /** The join of each physical sub-row slot. */
     final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
@@ -64,7 +64,7 @@ final class Pipeline {
 
     /** A physical hop: the slot it starts from, null for the set's own row, and the join it takes. The join is its
      *  definition itself: two databases may each declare one of the same name, or one that reads alike. */
-    record Step(@com.legend.base.Nullable String from, DatabaseDefinition.JoinDefinition join) {
+    record Step(@com.legend.base.Nullable String from, IndexedJoin join) {
         @Override public boolean equals(@com.legend.base.Nullable Object other) {
             return other instanceof Step step && join == step.join && java.util.Objects.equals(from, step.from);
         }
@@ -74,31 +74,63 @@ final class Pipeline {
         }
     }
 
+    /** A chain as an expression writes it, and the database it is written from. */
+    record Written(String db, List<JoinChainElement> hops) {
+    }
+
     /** The section the pipeline's text is written in: the mapping's, or a view's database's. */
     final SynthesizedNames.Section names;
 
-    final ModelBuilder model;
-    /** The database a chain that names none is written from: the main table's. */
-    final String mainDb;
+    /** The table or view its rows start from. */
+    final StoreRelation main;
 
-    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names, String mainDb,
-            ModelBuilder model) {
-        this(expr, ledger, false, views, names, mainDb, model);
+    Pipeline(SetNode expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names,
+            StoreRelation main) {
+        this(expr, ledger, false, views, names, main);
     }
 
     private Pipeline(SetNode expr, @com.legend.base.Nullable MappingLedger ledger,
-            boolean view, LiftedViews views, SynthesizedNames.Section names, String mainDb, ModelBuilder model) {
+            boolean view, LiftedViews views, SynthesizedNames.Section names, StoreRelation main) {
         this.expr = expr;
-        this.mainDb = mainDb;
-        this.model = model;
+        this.main = main;
         this.ledgerOrNull = view ? null : java.util.Objects.requireNonNull(ledger, "ledger");
         this.views = java.util.Objects.requireNonNull(views, "views");
         this.names = java.util.Objects.requireNonNull(names, "names");
     }
 
     /** A VIEW's relation pipeline: physical hops only, no ledger. */
-    static Pipeline forView(SetNode expr, LiftedViews views, String db, ModelBuilder model) {
-        return new Pipeline(expr, null, true, views, views.names(db), db, model);
+    static Pipeline forView(SetNode expr, LiftedViews views, StoreRelation root) {
+        return new Pipeline(expr, null, true, views, views.names(root.db()), root);
+    }
+
+    /** An expression over the rows takes {@code chain}, and is translated after this. The chain is not carried for it:
+     *  one whose joins no other carries is a gap where the expression reads it. */
+    void navigates(ResolvedSet.Chain chain) {
+        navigated.merge(new Written(java.util.Objects.requireNonNull(chain.db(), "a chain over the pipeline's rows"),
+                chain.written()), chain, (one, other) -> one.end() != null ? one : other);
+    }
+
+    /**
+     * The slot of the {@code hops}-th hop of {@code chain}, read back through the joins it takes, so that one chain
+     * has one slot however it is spelled (a view leaves its own database out of its expressions, a line names it).
+     * A chain that was never carried is loud: read by its name it would bind another chain's slot.
+     */
+    String slotAfter(ResolvedSet.Chain chain, int hops) {
+        String slot = null;
+        for (int at = 0; at < hops; at++) {
+            slot = at < chain.joins().size() ? slotOfStep.get(new Step(slot, chain.joins().get(at))) : null;
+            if (slot == null) {
+                throw notHoisted(chain.written());
+            }
+        }
+        return java.util.Objects.requireNonNull(slot, "a chain has a hop");
+    }
+
+    private static com.legend.error.NotImplementedException notHoisted(List<JoinChainElement> chain) {
+        return new com.legend.error.NotImplementedException("join chain " + chain.stream()
+                .map(JoinChainElement::joinName).toList()
+                + " was never emitted on this pipeline — the expression"
+                + " navigates a join that was not hoisted as a slot");
     }
 
     MappingLedger ledger() {
@@ -118,17 +150,13 @@ final class Pipeline {
             @Override public boolean hasSlots() {
                 return true;
             }
-            @Override public String slotFor(@com.legend.base.Nullable String db, List<JoinChainElement> chain) {
-                return JoinChainEmission.slotFor(Pipeline.this, db, chain);
-            }
-            @Override public @com.legend.base.Nullable String targetTable(
-                    @com.legend.base.Nullable String alias) {
-                return aliasToTargetTable.get(alias);
-            }
-            @Override public boolean targetHasColumn(
-                    @com.legend.base.Nullable String alias, String column) {
-                Predicate<String> has = aliasToTargetHasColumn.get(alias);
-                return has != null && has.test(column);
+            @Override public RelOpTranslator.Hoisted hoisted(@com.legend.base.Nullable String db,
+                    List<JoinChainElement> chain) {
+                ResolvedSet.Chain resolved = java.util.Objects.requireNonNull(navigated.get(new Written(
+                        db != null ? db : main.db(), chain)), "a chain an expression takes is resolved at load");
+                String slot = slotAfter(resolved, chain.size());
+                return new RelOpTranslator.Hoisted(slot, java.util.Objects.requireNonNull(
+                        aliasToTargetTable.get(slot), "a slot reads a table"), resolved.end());
             }
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
@@ -139,8 +167,4 @@ final class Pipeline {
             }
         };
     }
-
-    /** Whether each hoisted chain slot's TARGET relation (table or view) declares a column of a name, recorded
-     * beside {@link #aliasToTargetTable} — the terminal-column rebase asks it. */
-    final Map<String, Predicate<String>> aliasToTargetHasColumn = new LinkedHashMap<>();
 }

@@ -4,7 +4,6 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.model.AssociationPropertyMapping;
-import com.legend.model.DatabaseDefinition;
 import com.legend.model.MappingDefinition;
 import com.legend.model.SetNode;
 import com.legend.protocol.spec.ValueSpecification;
@@ -19,13 +18,14 @@ sealed interface ResolvedAssociation {
 
     /**
      * A Relational association mapping's predicate. {@code line}: the line it is made of; null where every line is
-     * its source set's own. {@code anchors}: the two ends' own tables for that line; null where the line is no join
-     * of at most one hop. {@code join}: the join of the line's one hop, where the predicate reads it, for the table
-     * of an end that has none of its own or for its condition; null where it reads none. {@code tableless}: where an
+     * its source set's own. {@code anchors}: the two ends' tables for that line, one of an end that has none of its
+     * own taken from the join; null where the line is no join of one hop, or an end has none. {@code landed}: the
+     * line's one hop between them, which the predicate reads; null where it reads none. {@code tableless}: where an
      * end has no table of its own, the class the reason for withholding the predicate names.
      */
-    record Predicate(@Nullable AssociationPropertyMapping line, AssociationSynthesis.@Nullable OwnAnchors anchors,
-            DatabaseDefinition.@Nullable JoinDefinition join, @Nullable String tableless)
+    record Predicate(@Nullable AssociationPropertyMapping line,
+            @Nullable Found<AssociationSynthesis.EndAnchors> anchors,
+            @Nullable Found<AssociationSynthesis.Landed> landed, @Nullable String tableless)
             implements ResolvedAssociation {
     }
 

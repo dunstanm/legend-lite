@@ -88,7 +88,19 @@ export interface ArrowishVector {
   readonly length: number;
   get(i: number): unknown;
   /** Arrow's chunks: the raw storage `get()` rounds (a timestamp to milliseconds). */
-  readonly data?: readonly { readonly values: ArrayLike<unknown>; readonly offset: number; readonly length: number }[];
+  readonly data?: readonly ArrowishChunk[];
+  slice?(from: number, to: number): ArrowishVector;
+  /** Of a column whose cells are of several types, those of one of them. */
+  getChildAt?(i: number): ArrowishVector | null;
+}
+
+interface ArrowishChunk {
+  readonly values: ArrayLike<unknown>;
+  readonly length: number;
+  /** Of a column whose cells are of several types: each cell's type, and where it is among those of that type, unless each has
+   *  its row there too. */
+  readonly typeIds?: ArrayLike<number>;
+  readonly valueOffsets?: ArrayLike<number>;
 }
 
 /**
@@ -185,7 +197,7 @@ export type Decode = (vector: ArrowishVector, row: number) => Scalar;
 function rawAt(vector: ArrowishVector, row: number): unknown {
   let i = row;
   for (const chunk of vector.data ?? []) {
-    if (i < chunk.length) return chunk.values[chunk.offset + i];
+    if (i < chunk.length) return chunk.values[i];
     i -= chunk.length;
   }
   return undefined;
@@ -222,7 +234,25 @@ export function decoderFor(type: unknown): Decode {
   if (/^Timestamp</.test(name)) return nonNull((v, r) => timestampText(toMicros(rawAt(v, r))));
   if (/^Time(32|64)</.test(name)) return nonNull((v, r) => timeText(toMicros(rawAt(v, r))));
   if (/^(Struct|List|FixedSizeList|Map)</.test(name)) return nonNull((v, r) => nestedJson(v.get(r), type));
+  if (/^Union</.test(name)) return ofItsOwnType(type as SeveralTypes);
   return (v, r) => toScalar(v.get(r));
+}
+
+/** An Arrow type whose cells are of several. */
+interface SeveralTypes {
+  readonly children: readonly { readonly type: unknown }[];
+  readonly typeIdToChildIndex: Readonly<Record<number, number>>;
+}
+
+/** A decoder for a column whose cells are of several types: each cell by the decoder of its own. */
+function ofItsOwnType({ children, typeIdToChildIndex }: SeveralTypes): Decode {
+  const decoders = children.map((c) => decoderFor(c.type));
+  return (v, r) => {
+    const cell = v.slice!(r, r + 1);
+    const { typeIds, valueOffsets } = cell.data![0]!;
+    const its = typeIdToChildIndex[typeIds![0]!]!;
+    return decoders[its]!(cell.getChildAt!(its)!, valueOffsets?.[0] ?? 0);
+  };
 }
 
 /**

@@ -377,7 +377,7 @@ final class MappingValidation {
             ClassMapping.Relational own = java.util.Objects.requireNonNull(written, "the sets as written")
                     .get(ResolvedMapping.idOf(rcm));
             if (own != null) {
-                MappingReferences.onceEach(own.propertyMappings(), declared, rcm.className(), within, mapping, model);
+                MappingReferences.onceEach(own.propertyMappings(), declared, rcm.className(), within, mapping);
             }
         }
         List<PropertyMapping> pms = rcm.propertyMappings();
@@ -385,8 +385,8 @@ final class MappingValidation {
             PropertyMapping pm = pms.get(i);
             if (!(pm instanceof PropertyMapping.LocalProperty)
                     && declared.type(i) instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, declared.block(i), rcm.className(), within, null, mapping, model,
-                        seen);
+                MappingReferences.shape(pm, named, declared.held(i), declared.block(i), rcm.className(), within, null,
+                        mapping, model, seen);
             }
         }
         MappingReferences.filterJoinFromItsTable(rcm, r, model);
@@ -464,7 +464,8 @@ final class MappingValidation {
             }
             if (type instanceof com.legend.protocol.TypeExpression.NameRef named) {
                 MappingReferences.binding(pm, named, md.qualifiedName(), model);
-                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model, declared.block(i));
+                MappingReferences.embedded(pm, declared.held(i), rcm.className(), md.qualifiedName(), model,
+                        declared.block(i));
             }
         }
         return declared;

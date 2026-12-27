@@ -203,6 +203,11 @@ public class Trino extends AnsiSqlRenderer {
         return true;
     }
 
+    @Override
+    protected boolean takesNamesInAnyCase() {
+        return true;
+    }
+
     /** Native lists (the carrier strategies stand aside); a static pivot as a grouped CASE aggregation and an as-of
      *  join as a window pick (Trino has neither, and refuses the portable form's correlated MAX in a join condition:
      *  "Reference to column from outer scope not allowed in this context", measured); the star exclusion expanded;
@@ -1008,6 +1013,7 @@ public class Trino extends AnsiSqlRenderer {
             case LIST_EXISTS -> listExists(writer, c.args());
             case ALL_DISTINCT -> allDistinct(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case TO_VARIANT -> variantConstruct(writer, c.args());
             case VARIANT_ELEMENTS -> variantElements(writer, c.args());
             case VARIANT_GET -> variantGet(writer, c.args());

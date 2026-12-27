@@ -414,6 +414,11 @@ public class Postgres extends AnsiSqlRenderer {
     }
 
     @Override
+    protected SqlWriter holdsOther(SqlWriter writer, SqlWriter.Piece list, List<SqlExpr> texts) {
+        return writer.append("NOT (").piece(list).append(" <@ CAST(ARRAY[").list(texts).append("] AS VARCHAR[]))");
+    }
+
+    @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         return "$" + position;
     }
@@ -1107,8 +1112,7 @@ public class Postgres extends AnsiSqlRenderer {
                     .append(")) = ").expr(a.get(1), 0).append(")");
             // MATCHES is the PARTIAL test, Postgres' ~ (never regexp_matches: set-
             // returning, it deletes rows in a projection, POSTGRES_BACKEND.md §4.1)
-            case MATCHES -> writer.append("(").expr(a.get(0), 7).append(" ~ ").piece(pattern(a.get(1), "", ""))
-                    .append(")");
+            case MATCHES -> writer.append("(").expr(a.get(0), 7).append(" ~ ").piece(pattern(a.get(1), "", "")).append(")");
             // full match: ~ is partial on Postgres (§4.2), so the pattern anchors (after its options)
             case REGEXP_FULL_MATCH -> writer.append("(").expr(a.get(0), 7).append(" ~ ")
                     .piece(pattern(a.get(1), "^(?:", ")$")).append(")");
@@ -1204,6 +1208,7 @@ public class Postgres extends AnsiSqlRenderer {
                     .expr(a.get(1), 0).append(" AS INTEGER)])");
             case LIST_EXISTS -> listExists(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case UNNEST -> unnestProjection(writer, c.args());
             case ALL_DISTINCT -> allDistinct(writer, c.args());
             case LIST_LENGTH -> writer.append("cardinality(").piece(listOf(a.get(0), c.fn())).append(")");
