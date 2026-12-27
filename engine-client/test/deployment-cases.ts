@@ -79,10 +79,11 @@ async function answer(at: Place, planner: DeploymentSource, deployment: string, 
   return { ...await at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text))))), next: [] };
 }
 
-/** What breaks the rule a step asks for, as the case says it: each row by its ID, beside the id it has everywhere. */
+/** What breaks the rule a step asks for, as the case says it: each row by its ID, a comparison's by its source's, beside the
+ *  id it has everywhere. */
 async function breaks(at: Place, planner: RuleSource, deployment: string, check: NonNullable<Step['check']>): Promise<readonly Break[]> {
   const { columns, rules } = await checkRule(at.runs, planner, MODEL, { ...check, deployment });
-  const [id, digest] = ['ID', 'DQ_LOGICAL_DEFECT_ID'].map((name) => columns.findIndex((c) => c.name === name));
+  const [id, digest] = [/^ID(_SOURCE)?$/, /^DQ_LOGICAL_DEFECT_ID$/].map((name) => columns.findIndex((c) => name.test(c.name)));
   return rules.map(({ rule, breaks: n, rows }) => [rule, n, byId(rows.map((r) => [r[id!], r[digest!]] as const))]);
 }
 
