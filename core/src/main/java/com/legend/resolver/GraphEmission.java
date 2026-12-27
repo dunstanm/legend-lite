@@ -1064,9 +1064,6 @@ final class GraphEmission {
                             context, parentRowVar, parentRowType);
                 }
             }
-            // (a WHOLE-SOURCE child — `trader[trader_set]: $src` — is a
-            // navigate step on the composed pipeline, ClassSources
-            // .wholeSourceStep: the slot read below serves it)
             // A NAVIGATE-SLOT read ($row.<alias>, the relational
             // association injected into the source pipeline): the slot's
             // TypedNavigate carries the raw target and the join predicate.

@@ -496,8 +496,7 @@ public final class ClassSources {
     /**
      * MIXED-KIND UNION extent (route b, docs/XSTORE_LEG.md): each member
      * set resolves to its OWN ClassSource (Relational members compose as
-     * ever; Pure members ride the M2M/JSON-frame composition, their
-     * whole-source children as navigate steps — wholeSourceStep) and the
+     * ever; Pure members ride the M2M composition) and the
      * STACK builder makes the union exactly as it makes an operation's:
      * the class's scalar properties per arm, every arm's own key, the
      * arms' class-typed steps lifted above the stack as routes.
@@ -517,8 +516,8 @@ public final class ClassSources {
             throw new IllegalStateException("resolver bug: mixed union of '" + classFqn
                     + "' with no members");
         }
-        // the arms' class-typed steps (a Relational member's pinned join, a
-        // Pure member's whole-source child) lift above the stack as routes —
+        // the arms' class-typed steps (a Relational member's pinned join)
+        // lift above the stack as routes —
         // the same keyed child union every operation's stack builds
         return stacks.stackOf(mappingFqn, classFqn, mapping, arms, context);
     }
@@ -900,23 +899,6 @@ public final class ClassSources {
         };
     }
 
-    /** The frame ordinal read off {@code row} through {@code var} — the
-     * whole-source child's key on both sides (parent and child are the
-     * same JSON frame's records). */
-    private static TypedSpec frameOrdinalRead(Type.RelationType row, String var) {
-        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
-        for (Type.Column c : row.columns()) {
-            if (c.name().equals(JsonSourceFrame.FRAME_ORDINAL)) {
-                return new TypedPropertyAccess(new TypedVariable(var, new ExprType(row, one)),
-                        c.name(), new ExprType(c.type(), c.multiplicity()));
-            }
-        }
-        throw new NotImplementedException(CatalogFeature.M2M_NESTED_SET, "a whole-source child route needs the frame"
-                + " ordinal, which this row does not carry (columns "
-                + row.columns().stream().map(Type.Column::name).toList()
-                + ") — only JSON-frame-backed Pure members carry per-member children yet");
-    }
-
     /**
      * The property names a relational set maps ITSELF (batch 68, the
      * engine rule): binding metadata stamped before the implicit
@@ -1216,7 +1198,13 @@ public final class ClassSources {
     /** The id of the rows of the class {@code set} maps from where a JSON connection gives them; null where a mapping
      *  does. */
     @com.legend.base.Nullable String documentOf(PureSet set, StoreResolver.Context context) {
-        return jsonConnection(set.from().fqn(), context) == null ? null : JsonSourceFrame.records(set.mappingFqn());
+        return documentOf(set.from().fqn(), set.mappingFqn(), context);
+    }
+
+    /** The id of the rows of {@code classFqn} that a JSON connection gives the sets of {@code mappingFqn}; null where
+     *  none does. */
+    private @com.legend.base.Nullable String documentOf(String classFqn, String mappingFqn, StoreResolver.Context context) {
+        return jsonConnection(classFqn, context) == null ? null : JsonSourceFrame.records(mappingFqn);
     }
 
     /** The context the class {@code set} maps from is read in: the query's own where a JSON connection gives it. */
@@ -1692,7 +1680,7 @@ public final class ClassSources {
         boolean selfSourced = srcType.fqn().equals(classFqn)
                 || binding.classFqn().equals(srcType.fqn());
         ClassSource inner;
-        String jsonUrl = jsonConnection(srcType.fqn(), context);
+        String document = documentOf(srcType.fqn(), mappingFqn, context);
         if (value != null) {
             if (!ctx.isSubtype(value.classFqn(), srcType.fqn())) {
                 throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY, "a value of '" + value.classFqn() + "' handed on to a set of '"
@@ -1700,14 +1688,9 @@ public final class ClassSources {
                         + "' — cross-source children are not supported yet");
             }
             inner = value;
-        } else if (jsonUrl == null) {
-            inner = get(sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context), srcType.fqn(), context);
         } else {
-            // the source class's JsonModelConnection gives it (TradeLinkage
-            // cross-store golden), before any mapping's set of the class: the
-            // JSON frame IS the source layer
-            inner = JsonSourceFrame.frame(ctx, mappingFqn,
-                    srcType.fqn(), jsonUrl, context);
+            inner = get(document != null ? mappingFqn : sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context),
+                    srcType.fqn(), document, context);
         }
         String srcVar = mapper.parameters().get(0);
         TypedSpec composedPipeline = inner.pipeline();
@@ -1757,37 +1740,6 @@ public final class ClassSources {
                 composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, wall, e.getValue().info()));
             }
         }
-        // a WHOLE-SOURCE child (`product[set]: $src` — the same frame row
-        // seen through the child's set) is a navigate STEP on the pipeline,
-        // routed to the child set's function and keyed on the frame ordinal:
-        // the same shape as a relational set's join step, so graph fetch,
-        // projection and a union above serve it by the one navigate path.
-        // The binding is the slot read. Only a JSON frame's rows have an
-        // ordinal: over any other the child stays a cast, read off the same
-        // row (CastNav.withWholeSourceCasts).
-        boolean hasOrdinal = inner.rowType().columns().stream()
-                .anyMatch(c -> c.name().equals(JsonSourceFrame.FRAME_ORDINAL));
-        for (var e : hasOrdinal ? new ArrayList<>(composed.entrySet()) : List.<Map.Entry<String, TypedSpec>>of()) {
-            TypedSpec v = Pipelines.unwrapToOne(e.getValue());
-            if (!(v instanceof TypedNewInstanceCast nic) || nic.targetSetId() == null
-                    || !(nic.source() instanceof TypedVariable sv)
-                    || !sv.name().equals(inner.rowVar())
-                    || com.legend.model.SetId.isDefault(nic.targetSetId(), nic.classFqn())
-                            && isRootOrNone(mappingFqn, nic.classFqn(), nic.targetSetId())) {
-                continue;
-            }
-            try {
-                ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(), context);
-                composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
-                        inner, child, nic);
-            } catch (NotImplementedException wall) {
-                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, wall, nic.info()));
-                continue;
-            }
-            composed.put(e.getKey(), new TypedPropertyAccess(
-                    new TypedVariable(inner.rowVar(), ExprType.one(inner.rowType())),
-                    e.getKey(), nic.info()));
-        }
         // audit 24 F4: the composition's FRAME IDENTITY — the deep source
         // class (jsonSources key); two sets sharing it share the frame
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
@@ -1804,64 +1756,6 @@ public final class ClassSources {
                 && ctx.findAssociationOf(inner.classFqn(), pa.property()).isEmpty()
                 && ctx.findProperty(inner.classFqn(), pa.property()).orElse(null)
                         instanceof com.legend.compiler.element.Property.Stored;
-    }
-
-    /** The whole-source child as a routed navigate step: one route naming
-     * the child set's function, its rows the child's own frame, its
-     * condition the frame ordinal equality; the step's predicate reads the
-     * routed union's key (the checker's spelling of a route list). */
-    private TypedNavigate wholeSourceStep(String mappingFqn, TypedSpec pipeline, String prop,
-            ClassSource parent, ClassSource child, TypedNewInstanceCast cast) {
-        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
-        var optional = com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE;
-        var many = com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY;
-        ExprType bool = new ExprType(Type.Primitive.BOOLEAN, one);
-        TypedFunction eq = java.util.Objects.requireNonNull(new Callees(ctx).equal(),
-                "boolean::equal");
-        String p = "p_ws";
-        String c = "c_ws";
-        String key = "__route0_0";
-        TypedSpec pk = frameOrdinalRead(parent.rowType(), p);
-        TypedSpec ck = frameOrdinalRead(child.rowType(), c);
-        // the route's condition over (parent row, child row)
-        var routeFn = new Type.FunctionType(
-                List.of(new Type.Param(parent.rowType(), one), new Type.Param(child.rowType(), one)),
-                new Type.Param(Type.Primitive.BOOLEAN, one));
-        TypedLambda cond = new TypedLambda(List.of(p, c),
-                List.of(new TypedNativeCall(eq, List.of(pk, ck), bool)), new ExprType(routeFn, one));
-        // the step's predicate over (parent row, the routed union's key row)
-        Type.RelationType urow = new Type.RelationType(List.of(
-                new Type.Column(key, ck.info().type(), optional)));
-        var stepFn = new Type.FunctionType(
-                List.of(new Type.Param(parent.rowType(), one), new Type.Param(urow, one)),
-                new Type.Param(Type.Primitive.BOOLEAN, one));
-        TypedSpec uk = new TypedPropertyAccess(new TypedVariable("u_ws", ExprType.one(urow)), key,
-                new ExprType(ck.info().type(), optional));
-        TypedLambda predicate = new TypedLambda(List.of(p, "u_ws"),
-                List.of(new TypedNativeCall(eq, List.of(pk, uk), bool)), new ExprType(stepFn, one));
-        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow();
-        MappingDefinition.ClassBinding cb = findBinding(mapping, cast.classFqn(),
-                cast.targetSetId(), new LinkedHashSet<>());
-        if (cb == null) {
-            throw new MappingResolutionException("whole-source child '" + prop + "' names set '"
-                    + cast.targetSetId() + "' of '" + cast.classFqn() + "', which mapping '"
-                    + mappingFqn + "' does not bind", cast.classFqn());
-        }
-        List<TypedFunction> fns = ctx.findFunction(cb.functionFqn());
-        if (fns.size() != 1) {
-            throw new IllegalStateException("resolver bug: set function '" + cb.functionFqn()
-                    + "' has " + fns.size() + " registrations");
-        }
-        TypedFunction fn = fns.get(0);
-        TypedSpec setCall = new TypedUserCall(fn, List.of(),
-                new ExprType(fn.returnType(), fn.returnMultiplicity()));
-        TypedGetAll extent = new TypedGetAll(cast.classFqn(), List.of(), false, false,
-                new ExprType(new Type.ClassType(cast.classFqn()), many), cast.targetSetId());
-        var route = new TypedNavigate.Route(setCall, child.pipeline(), cond,
-                List.of(JsonSourceFrame.FRAME_ORDINAL), List.of(key));
-        return new TypedNavigate(pipeline, java.util.Optional.of(prop), extent, predicate,
-                java.util.Optional.empty(), null, TypedNavigate.Form.PRE_MAP, pipeline.info(),
-                List.of(route));
     }
 
     /**
