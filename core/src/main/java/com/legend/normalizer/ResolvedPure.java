@@ -9,7 +9,9 @@ import com.legend.model.ClassMapping;
 import com.legend.model.EnumerationMapping;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A Pure set's lines as the load step resolved them, in their order. They end at the first line lite cannot expand
@@ -17,9 +19,10 @@ import java.util.List;
  * has none of its name. {@code mappedAgain}: the properties more than one of its lines maps, by the names they are
  * kept under (a milestoned property and its all-versions sweep are one): a union of the lines' values, which the
  * constructor of its function has one place for, so a query that reads one is refused
- * ({@code resolver.ClassSources}). A set of no {@code ~src} expands nothing, and has no lines here.
+ * ({@code resolver.ClassSources}). {@code taken}: the properties no line gives, whose value is the source's of the
+ * same name. A set of no {@code ~src} expands nothing, and has no lines here.
  */
-record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<String> mappedAgain)
+record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<String> mappedAgain, List<String> taken)
         implements Resolved {
 
     /** One line, and what the set's class declares of it. */
@@ -51,11 +54,11 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
     static ResolvedPure of(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
         MappingReferences.enumerationMappingsFound(pcm, md);
         if (pcm.sourceClass() == null) {
-            return new ResolvedPure(null, List.of(), List.of());
+            return new ResolvedPure(null, List.of(), List.of(), List.of());
         }
         ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
         List<Line> lines = new ArrayList<>(pcm.propertyBindings().size());
-        java.util.Set<String> mapped = new java.util.HashSet<>();
+        Set<String> mapped = new HashSet<>();
         List<String> again = new ArrayList<>(0);
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
             // a local is decided first, so a name it shares with a declared, inherited or association property
@@ -64,7 +67,7 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
                 boolean collides = model.knowledge().propertyType(tgt, pb.propertyName()) != null;
                 lines.add(new Local(pb, collides));
                 if (collides) {
-                    break;
+                    return new ResolvedPure(tgt, lines, again, List.of());
                 }
                 if (!mapped.add(pb.propertyName())) {
                     again.add(pb.propertyName());
@@ -73,7 +76,7 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
             }
             if (pb.explode()) {
                 lines.add(new Explosion(pb));
-                break;
+                return new ResolvedPure(tgt, lines, again, List.of());
             }
             EnumerationMapping em = null;
             if (pb.enumMappingId() != null) {
@@ -98,6 +101,29 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
             // (register m2m-passthrough-refused-at-build)
             lines.add(new Value(pb, key, em, em != null ? null : MappingNormalizer.m2mTargetClass(pb, tgt, model)));
         }
-        return new ResolvedPure(tgt, lines, again);
+        return new ResolvedPure(tgt, lines, again, taken(pcm.sourceClass(), tgt, mapped, model));
+    }
+
+    /**
+     * What a set of {@code target} takes of its class of origin, {@code source}, beside the properties {@code given} by
+     * its lines: each property of a data type that {@code source} itself declares and {@code target} has one of the same
+     * name for, which can hold its values. As legend-engine (noMappingPassThruSourceProperty) and Pure's own executor
+     * have it.
+     */
+    private static List<String> taken(String source, @Nullable ClassDefinition target, Set<String> given,
+            ModelBuilder model) {
+        ClassDefinition from = MissProbe.knownMiss(model.knowledge().hierarchyClass(source));
+        if (from == null || target == null) {
+            return List.of();
+        }
+        List<String> taken = new ArrayList<>();
+        for (ClassDefinition.PropertyDefinition p : from.properties()) {
+            ClassDefinition.PropertyDefinition to = given.add(p.name())
+                    ? model.knowledge().propertyDef(target, p.name()) : null;
+            if (to != null && model.knowledge().holdsData(to, p)) {
+                taken.add(p.name());
+            }
+        }
+        return taken;
     }
 }

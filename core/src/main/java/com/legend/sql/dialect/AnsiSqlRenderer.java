@@ -250,7 +250,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
+            java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
                     "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
                     "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
@@ -361,14 +361,42 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** The argument of {@code p}'s name, where a kept text reads it. */
-    private String given(SqlExpr.PlanParam p) {
-        List<com.legend.sql.SqlDdl.Parameter> parameters = java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
-        for (int i = 0; i < parameters.size(); i++) {
-            if (parameters.get(i).name().equals(p.name())) {
-                return argument(i + 1, parameters.get(i));
-            }
+    protected final String given(SqlExpr.PlanParam p) {
+        com.legend.sql.SqlDdl.Parameter its = parameterOf(p);
+        return argument(keptParameters().indexOf(its) + 1, its);
+    }
+
+    private List<com.legend.sql.SqlDdl.Parameter> keptParameters() {
+        return java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
+    }
+
+    private com.legend.sql.SqlDdl.Parameter parameterOf(SqlExpr.PlanParam p) {
+        return keptParameters().stream().filter(its -> its.name().equals(p.name())).findFirst().orElseThrow(() ->
+                new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name"));
+    }
+
+    /** {@code p} read as it is given, where its database takes a constant and no check of it. */
+    protected static SqlExpr.PlanParam bare(SqlExpr.PlanParam p) {
+        return new SqlExpr.PlanParam(p.name(), p.valueType(), true, p.type(), p.declared());
+    }
+
+    /** Texts that {@code joins} joins, of a database that takes a constant alone as what goes between them: where that is a
+     *  function's argument that refuses no value, it is checked before they are joined, as a query of its own where a group
+     *  takes an argument so ({@code asked}). */
+    protected final SqlWriter joined(SqlWriter writer, com.legend.sql.SqlAgg.Reducer r, boolean asked,
+            java.util.function.BiFunction<SqlWriter, com.legend.sql.SqlAgg.Reducer, SqlWriter> joins) {
+        if (!keptText() || r.args().size() != 2 || !(r.args().get(1) instanceof SqlExpr.PlanParam by) || by.optional()
+                || !parameterOf(by).refusesNone()) {
+            return joins.apply(writer, r);
         }
-        throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        writer.append(asked ? "CASE WHEN (SELECT " : "CASE WHEN (").expr(by, 0).append(") IS NULL THEN NULL ELSE ");
+        return joins.apply(writer, new com.legend.sql.SqlAgg.Reducer(r.fn(), List.of(r.args().get(0), bare(by)), r.distinct(),
+                r.orderBy())).append(" END");
+    }
+
+    /** {@code refusal} where {@code argument}, of {@code type}, is no value: a CASE's branch beside it. */
+    protected SqlWriter refusedNone(SqlWriter writer, String argument, SqlExpr.Call refusal, com.legend.sql.SqlType type) {
+        return raiseAs(writer, refusal, type);
     }
 
     /** Whether {@code needle} is one of {@code list}, a function's argument: no value where the needle is none or the list
@@ -1144,6 +1172,17 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 + t.slots().stream().map(com.legend.sql.SqlType.Tagged.Slot::kind).toList() + ")");
     }
 
+    /** An object's defects with those of the objects below it: a dialect without list lambdas writes them its own way, or
+     *  refuses them. */
+    protected SqlWriter checkedDefects(SqlWriter writer, SqlExpr.CheckedDefects defects) {
+        throw new DialectCapability("nested checked defects reached a dialect without list lambdas");
+    }
+
+    /** The value beside a checked object's defects ({@link #checkedDefects}). */
+    protected SqlWriter checkedChildValue(SqlWriter writer, SqlExpr.CheckedChildValue child) {
+        throw new DialectCapability("a checked child's value reached a dialect without list lambdas");
+    }
+
     /** The CHECKED-NARROWING spelling (D1, the one semantic node):
      * execution dialects emit pure's toOne size guard; the engine-TEXT
      * subclasses override to the verbatim inner value (processNoOp). */
@@ -1400,10 +1439,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 inline(writer, i.subquery());
                 yield writer.append(")");
             }
-            case SqlExpr.CheckedDefects ignored -> throw new DialectCapability(
-                    "nested checked defects reached a dialect without list lambdas");
-            case SqlExpr.CheckedChildValue ignored -> throw new DialectCapability(
-                    "a checked child's value reached a dialect without list lambdas");
+            case SqlExpr.CheckedDefects d -> checkedDefects(writer, d);
+            case SqlExpr.CheckedChildValue v -> checkedChildValue(writer, v);
             case SqlExpr.Quantified q -> {
                 writer.expr(q.value(), 4);
                 writer.append(" ").append(java.util.Objects.requireNonNull(INFIX.get(q.comparison()),
@@ -2667,7 +2704,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
         if (keptText()) {
-            return writer.append(given(p));
+            String argument = given(p);
+            com.legend.sql.SqlDdl.Parameter its = parameterOf(p);
+            return !its.refusesNone() || p.optional() ? writer.append(argument) : refusedNone(writer.append("CASE WHEN " + argument
+                    + " IS NULL THEN "), argument, its.refusal(), its.type()).append(" ELSE " + argument
+                    + " END");
         }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);

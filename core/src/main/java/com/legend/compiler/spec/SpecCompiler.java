@@ -1013,9 +1013,12 @@ public final class SpecCompiler {
 
     /** {@link #typeQueryBody} for the body a door receives ({@code TypedQuery.body}): each comparison across types in it
      *  is the comparison setting's answer for the query ({@link CrossTypeRule#inQuery}; B3 step 5, the one equality) --
-     *  lite's the marker its planner refuses. */
+     *  lite's the marker its planner refuses. Its answer is read through the mapping it ends by naming ({@link
+     *  FromChecker#throughItsMapping}). */
     public List<TypedSpec> typeQueryBodyMarked(ValueSpecification query) {
-        return typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(query));
+        List<TypedSpec> body = new java.util.ArrayList<>(typer.comparing(Typer.Compared.QUERY, () -> typeQueryBody(query)));
+        body.add(FromChecker.throughItsMapping(body.removeLast()));
+        return body;
     }
 
     /** {@link #typeQueryBody(ValueSpecification, java.util.Map)} of code a person wrote in {@code element}, held to what

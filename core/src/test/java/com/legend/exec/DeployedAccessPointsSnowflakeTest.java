@@ -218,8 +218,9 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                         ? Compiler.query(classes, query).plan(p.database.own() + "::Classes")
                         : Compiler.query(p.ctx, query).plan(p.deployment())).plan().root()).sql();
         List<String> asked = new java.util.ArrayList<>();
-        read().forEach((point, columns) -> asked.add("|#P{" + p.point(point) + (point.equals("up_to") ? "(2)" : "") + "}#->select(~["
-                + String.join(", ", columns) + "])"));
+        // one that holds a table written in it is sent after its session's settings, as before
+        read().entrySet().stream().filter(e -> !e.getKey().equals("written")).forEach(e -> asked.add("|#P{" + p.point(e.getKey()) + (e.getKey().equals("up_to") ? "(2)" : "") + "}#->select(~["
+                + String.join(", ", e.getValue()) + "])"));
         asked.add("|#P{" + p.point("whole") + "}#");
         aGridsQueries().forEach(query -> asked.add(query.formatted(p.database.own())));
         for (String query : List.of("->filter(t|$t.qty > 1)->project(~[id: t|$t.id, word: t|$t.word, day: t|$t.day])",
@@ -251,7 +252,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         // a value handed to a statement keeps it from going alone, a date-time's text is written as a format's, and a pivot
         // as groups
         read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot",
-                "a given list counted"));
+                "a given list counted", "a table of written texts and whole numbers"));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
     }

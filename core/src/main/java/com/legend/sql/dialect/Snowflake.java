@@ -336,8 +336,8 @@ public class Snowflake extends AnsiSqlRenderer {
 
     /**
      * Native lists (the carrier strategies stand aside); the pivot as filtered aggregates (Snowflake's PIVOT takes one
-     * aggregate and names its columns {@code 'a'}, quotes included); the checked-defect envelopes as list lambdas
-     * (a to-many hoist nests lambdas and walls here); the substring start clamp (a negative start counts from the
+     * aggregate and names its columns {@code 'a'}, quotes included); what a checked object holds, read from joins
+     * (LateralRowsAsJoins), its envelopes as list lambdas; the substring start clamp (a negative start counts from the
      * end here); a select-list UNNEST as a lateral FLATTEN; a constant GROUP BY or ORDER BY key as a typed
      * expression (Snowflake reads an integer one as a position); and the root's DECIMAL(p,s) and HUGEINT columns
      * cast to their declared types. QUALIFY and star exclusion are native. A select over one subselect merged into it
@@ -355,7 +355,7 @@ public class Snowflake extends AnsiSqlRenderer {
         // declared it (as Postgres's, whose fold it mirrors), and a table read that names a CTE of its own statement read
         // as that CTE, whose name keeps its case
         return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new StarExceptToColumns(), new PivotAsGroupBy(),
-                new CheckedDefectsToLists(),
+                new LateralRowsAsJoins(), new CheckedDefectsToLists(),
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
                 // a bare name labelled in upper case, as the fold spells a store's bare name (H2's, which folds the same way)
@@ -2946,8 +2946,8 @@ public class Snowflake extends AnsiSqlRenderer {
             case BOOL_AND -> unordered(writer, r).append("BOOLAND_AGG(").list(r.args()).append(")");
             case BOOL_OR -> unordered(writer, r).append("BOOLOR_AGG(").list(r.args()).append(")");
             // LISTAGG answers '' over no row (measured); DuckDB's string_agg NULL
-            case STRING_AGG -> writer.append("(CASE WHEN COUNT(").expr(r.args().get(0), 0)
-                    .append(") = 0 THEN NULL ELSE ").piece(listagg(r)).append(" END)");
+            case STRING_AGG -> joined(writer, r, false, (w, its) -> w.append("(CASE WHEN COUNT(").expr(its.args().get(0), 0)
+                    .append(") = 0 THEN NULL ELSE ").piece(listagg(its)).append(" END)"));
             // DuckDB's median interpolates numbers in DOUBLE (an integer's median is a DOUBLE)
             case MEDIAN -> unordered(writer, r).append("MEDIAN(").piece(numericArg(r.args().get(0))).append(")");
             case MODE -> unordered(writer, r).append("MODE(").expr(r.args().get(0), 0).append(")");
@@ -3141,7 +3141,10 @@ public class Snowflake extends AnsiSqlRenderer {
      * the first value is the partition's first; the last is the current row's (ROWS), or the last of its peers
      * (RANGE: the partition narrowed to the peers); the nth is the partition's nth once the frame holds n rows.
      */
-    private SqlWriter valueFn(SqlWriter writer, SqlAgg.ValueFn v, Window win) {
+    private SqlWriter valueFn(SqlWriter writer, SqlAgg.ValueFn given, Window win) {
+        // which row NTH_VALUE takes is a constant here, and it refuses none in its own words
+        SqlAgg.ValueFn v = given.fn() == SqlAgg.Fn.NTH_VALUE && given.args().get(1) instanceof SqlExpr.PlanParam n
+                ? new SqlAgg.ValueFn(given.fn(), List.of(given.args().get(0), bare(n))) : given;
         boolean value = v.fn() == SqlAgg.Fn.FIRST_VALUE || v.fn() == SqlAgg.Fn.LAST_VALUE
                 || v.fn() == SqlAgg.Fn.NTH_VALUE;
         if (!value && v.args().size() > 1 && v.args().get(1) instanceof SqlExpr.PlanParam p) {
@@ -3173,7 +3176,7 @@ public class Snowflake extends AnsiSqlRenderer {
         over(writer, win.frame() != null ? win : win.withFrame(new SqlExpr.WindowCall.Frame(
                 SqlExpr.WindowCall.Frame.Kind.RANGE, new SqlExpr.WindowCall.Frame.Bound.UnboundedPreceding(),
                 new SqlExpr.WindowCall.Frame.Bound.CurrentRow())));
-        writer.append(" >= ").expr(v.args().get(1), 0).append(" THEN NTH_VALUE(").list(v.args()).append(")");
+        writer.append(" >= ").expr(given.args().get(1), 0).append(" THEN NTH_VALUE(").list(v.args()).append(")");
         return over(writer, whole).append(" END)");
     }
 

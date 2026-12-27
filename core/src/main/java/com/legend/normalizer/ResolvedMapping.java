@@ -279,6 +279,11 @@ final class ResolvedMapping {
                 "a Pure set the record resolved");
     }
 
+    /** The properties {@code set} takes of its source ({@link ResolvedPure#taken}): a Pure set does, no other. */
+    List<String> taken(ClassMapping set) {
+        return set instanceof ClassMapping.Pure pure ? resolved(pure).taken() : List.of();
+    }
+
     /** The Relation set {@code set} as the record resolved it. */
     ResolvedRelation resolved(ClassMapping.RelationFunction set) {
         return (ResolvedRelation) java.util.Objects.requireNonNull(resolved.get(set),

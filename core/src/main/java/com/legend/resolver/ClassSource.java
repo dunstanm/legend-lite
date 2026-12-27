@@ -94,6 +94,13 @@ public record ClassSource(
                 Type.requireRelationSchema(rows.info().type()), over, composedPrefix, castGate, merged, context);
     }
 
+    /** The rows of this source as those of objects of {@code cls} that have the properties {@code lines} does: an object
+     *  that a row holds for its owner. */
+    ClassSource withLines(String cls, Map<String, TypedSpec> lines) {
+        return new ClassSource(mappingFqn, cls, setId, pipeline, rowVar, lines, rowType, over, composedPrefix, null,
+                merged, context);
+    }
+
     /** This source, some of whose rows are a merge operation's. */
     ClassSource asMerged() {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
