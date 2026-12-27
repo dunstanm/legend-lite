@@ -526,6 +526,14 @@ abstract class DeployedAccessPoints {
         String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, OVER", called(p.deployed("scaled"),
                 decimal("0")))).getMessage());
         assertTrue(said.contains(lites), said + " says " + lites);
+        // a number written without a point is a Decimal too, in arithmetic past what a small integer holds
+        Project large = new Project(database(), "large: LH(d: Decimal[1]|" + FILL + "->filter(x|$x.ID == 1)->extend(~[A: x|$d * 1000000,"
+                + " B: x|$d * $x.QTY->toOne() * 1000000, C: x|$d * $d])->select(~[A, B, C]))");
+        large.load("Fills", "FILL", FILLS);
+        large.deploy();
+        assertEquals(List.of("5000000000,50000000000,25000000"), large.query("|#P{" + large.point("large") + "(5000D)}#"));
+        assertEquals(List.of("1"), large.read(UTC, "1", called(large.deployed("large"), decimal("5000"))
+                + " WHERE A = 5000000000 AND B = 50000000000 AND C = 25000000"));
         // one whose parameter was a whole number is replaced, not left beside
         Project whole = new Project(p.database, "over: LH(d: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.ID > $d)"
                 + "->select(~[ID]))");

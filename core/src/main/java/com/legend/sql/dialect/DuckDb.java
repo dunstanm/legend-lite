@@ -222,8 +222,9 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         String name = storedName(parameter.name(), false);
-        // a decimal is what its reader wrote, every digit of it: no one DECIMAL of DuckDB's holds each
-        return parameter.type() instanceof com.legend.sql.SqlType.Decimal ? name : "CAST(" + name + " AS "
+        // no one DECIMAL holds every number a reader may write, and one written without a point is an INTEGER, whose
+        // arithmetic overflows: with a decimal zero it is a DECIMAL of its own digits
+        return parameter.type() instanceof com.legend.sql.SqlType.Decimal ? "(" + name + " + CAST(0 AS DECIMAL(1, 0)))" : "CAST(" + name + " AS "
                 + castTypeName(parameter.type()) + ")";
     }
 

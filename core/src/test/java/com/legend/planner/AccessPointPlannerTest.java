@@ -304,7 +304,7 @@ class AccessPointPlannerTest {
         java.util.function.BiFunction<String, String, String> made = (history, begins) -> statements(AccessPointPlanner.deploy(
                 model(history, points), "t::On")).stream().filter(s -> s.contains(begins)).findFirst().orElseThrow();
         says(made.apply(FILE, "CREATE OR REPLACE MACRO"), "p(venues, above)", "list_contains((SELECT CAST(venues AS VARCHAR[])), t0.VENUE)",
-                "t0.ID > above");
+                "t0.ID > (above + CAST(0 AS DECIMAL(1, 0)))");
         says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "> $2");
         says(made.apply(ACCOUNT, "CREATE OR REPLACE FUNCTION"), "(\"VENUES\" ARRAY, \"ABOVE\" DECIMAL(38, 18))",
                 "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "> \"ABOVE\"");

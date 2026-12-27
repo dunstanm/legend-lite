@@ -141,10 +141,13 @@ exactly like any query lite can run".* For `by_desks: LH({desks: String[*]|...->
 - **A list with nothing in it** (`[]`, on Postgres `'{}'`), and one that is not there (`NULL`, on Snowflake `NULL::ARRAY`),
   matches no row; a missing value in a list matches none either, not even a row that has no value there. That is what
   lite answers.
-- **A Decimal keeps the digits it is given.** Postgres holds any number of them. DuckDB reads up to 38, and itself reads a
-  longer number as a floating-point one. Snowflake's `NUMBER` with no digits said is a whole number, so the parameter
-  says its own: 20 before the point and 18 after. It takes no number of another kind, `1.005` alone included, so none is
+- **A Decimal keeps the digits it is given.** Postgres holds any number of them. DuckDB keeps up to 37, and
+  itself reads a longer number, and one in quotes, as a floating-point one. Snowflake's `NUMBER` with no digits said is
+  a whole number, so the parameter says its own: 20 before the point and 18 after. It takes no number of another kind, `1.005` alone included, so none is
   rounded without a word; the reader's own `::NUMBER(38,18)` refuses more than 20 before the point, and rounds past 18.
+- **What a function does not do with them yet,** refused by name at `deploy`: a list read by anything but `in` or `contains`
+  (`$desks->isEmpty() || ...`, "none means all", among them), and the text of a `Date` parameter, or on Postgres of a
+  `Decimal` one.
 
 ## Amended 2026-12-24: `currentUserId()` answers the user who is querying
 
