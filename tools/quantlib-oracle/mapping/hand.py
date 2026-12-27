@@ -5,10 +5,16 @@
 legs.py gives QuantLib a contract's lookback, shift, lock-out and averaging in QuantLib's words.  This says those words
 mean what the contract means: one coupon in each form, with every day fixed, with half of them fixed and with none,
 against a daily calculation written here.  books.py --check runs it, so a QuantLib that changes a meaning is noticed.
+
+Where a shifted period starts or ends on a closed day QuantLib has no word for the contract, and legs.shifted puts
+the coupon together from two of QuantLib's: that is held to the same daily calculation, from open days and from
+closed ones.
 """
 import random
 
 import QuantLib as ql
+
+from mapping import legs
 
 TOLERANCE = 1e-12  # relative
 FORMS = (  # a name, the contract's terms, QuantLib's words for them
@@ -22,6 +28,9 @@ FORMS = (  # a name, the contract's terms, QuantLib's words for them
      dict(averagingMethod=ql.RateAveraging.Simple, spreads=[0.001])),
     ("a spread", dict(spread=0.001), dict(spreads=[0.001])),
 )
+# legs.shifted's coupon, 5 days back with a spread: a name, the day its period starts and the day it ends
+SHIFTED = (("shifted as ISDA counts, from open days", ql.Date(23, 9, 2026), ql.Date(23, 9, 2027)),
+           ("shifted as ISDA counts, from a Saturday to a Sunday", ql.Date(26, 9, 2026), ql.Date(26, 9, 2027)))
 
 
 def worst():
@@ -75,6 +84,22 @@ def worst():
         for name, contract, words in FORMS:
             by_hand = hand(**contract)
             theirs = ql.OvernightLeg([1.0], ql.Schedule([start, end]), index, count, **words)[0].amount()
+            found = max(found, (abs(by_hand - theirs) / abs(theirs), "%s, %s" % (name, label)))
+
+        def isda(a, z, back, spread):
+            d = first = cal.advance(a, -back, ql.Days)
+            last, grown = cal.advance(z, -back, ql.Days), 1.0
+            while d < last:
+                after = cal.advance(d, 1, ql.Days)
+                grown *= 1 + rate(d) * count.yearFraction(d, after)
+                d = after
+            return ((grown - 1) / count.yearFraction(first, last) + spread) * count.yearFraction(a, z)
+
+        for name, a, z in SHIFTED:
+            terms = dict(nominals=[1.0], schedule=ql.Schedule([a, z]), index=index, paymentDayCounter=count,
+                         spreads=[0.001])
+            ((c, w),) = legs.shifted(terms, [a, z], 5)
+            by_hand, theirs = isda(a, z, 5, 0.001), c.accrualPeriod() * (w.rate() + 0.001)
             found = max(found, (abs(by_hand - theirs) / abs(theirs), "%s, %s" % (name, label)))
     ql.Settings.instance().evaluationDate = was
     ql.IndexManager.instance().clearHistories()

@@ -109,7 +109,7 @@ with row. `books.tsv` lists the books:
 
 | Book | Its rows | QuantLib's answers | Held to them |
 |---|---|---|---|
-| `pricing_v1` | `core/src/test/resources/pricing/book.csv` (103 trades) | `core/src/test/resources/pricing/quantlib.csv` (949 values) and `quantlib-deltas.csv` (2,758 deltas) | `PricingValuesTest` |
+| `pricing_v1` | `core/src/test/resources/pricing/book.csv` (114 trades, 33 booked cashflows) | `core/src/test/resources/pricing/quantlib.csv` (1,056 values) and `quantlib-deltas.csv` (2,993 deltas) | `PricingValuesTest` |
 | `overnight_terms` | `pricing_v1`'s markets, calendars and fixings, with `books/overnight_terms/trades.csv` in place of its trades (13 trades) | `books/overnight_terms/values.csv` (84 values) | nothing yet: the library refuses these terms as `UNPRICED_TERMS` until version 1's second part |
 
 `overnight_terms` is the overnight rate's other forms: a lookback, a lookback with an observation shift, a lock-out,
@@ -186,17 +186,27 @@ for a period that is its index's own.
   QuantLib is given n - 1, so a contract's 1 day is no lock-out at all. The case `LOCKOUT_3B` above is QuantLib's 3: a
   contract's 4 days.
 - **A period that turns on a day its index does not fix,** with a lookback, a shift or a lock-out: QuantLib and ISDA
-  count from different days. Refused.
+  count from different days. A compounded rate that is shifted, with no lock-out, is put together as ISDA counts
+  (`legs.shifted`): the rate is QuantLib's over the days from so many open days before the period's start to so many
+  before its end, each counted from the day itself, and it is paid on the period's own length. `hand.py` holds that
+  to a daily calculation, from open days and from a Saturday to a Sunday. Any other such leg is refused.
+- **A shift by no days** (`IS_OBSERVATION_SHIFT` = 1, `LOOKBACK_DAYS` = 0) is no shift. A shift with no
+  `LOOKBACK_DAYS` at all is refused.
 - **A spread compounded daily** (`COMPOUNDED_WITH_SPREAD`): measured on QuantLib 1.44.1, a coupon wholly ahead with
   10 bp compounded daily is worth exactly what it is with no spread (411,530.15 on 10 million for a year at 4%; by hand
   422,176.11). The spread is counted on the days already fixed and left out of the days forecast. Refused, so this
   form has no oracle here yet.
 
 `mapping/` began as `core/src/test/resources/pricing/quantlib.py` of #449, taken apart by concept, and follows it
-through #460 (deltas) and #468 (FRAs). The 949 values and 2,758 deltas that script froze are unchanged: every one is
-within the tolerance above of what the mapping gives, and keeps its digits. The script is still there and still
-writes the same two files; the book `pricing_v1` gives the same answers from the same rows, so the script can go when
-its owner chooses.
+through #460 (deltas), #468 (FRAs), and, as of main on 2026-12-27, an overnight rate read some days early and the
+cashflows another system booked (`PR_CASHFLOW`, `mapping/booked.py`: each paid over the days its own row says). The
+1,056 values and 2,993 deltas that script froze are unchanged: every one is within the tolerance above of what the
+mapping gives, and keeps its digits. The script is still there and still writes the same two files; the book
+`pricing_v1` gives the same answers from the same rows, so the script can go when its owner chooses.
+
+**Not followed yet:** the script's third file, `quantlib-cashflows.csv` (what each contract still pays, cashflow by
+cashflow, for `pricing::cashflows`). A book's answers here are a key and one number; a cashflow is a row of dates
+and several numbers, so it needs a kind of answer of its own.
 
 ### One name for each market value
 

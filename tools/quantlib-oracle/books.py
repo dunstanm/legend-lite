@@ -198,7 +198,7 @@ def proofs():
     from mapping import hand
     gap, where = hand.worst()
     yield ("HAND %d overnight forms, fixed, half fixed and ahead: furthest from QuantLib %.1e (%s)" % (
-        len(hand.FORMS), gap, where), gap, hand.TOLERANCE)
+        len(hand.FORMS) + len(hand.SHIFTED), gap, where), gap, hand.TOLERANCE)
 
 
 def check(name):

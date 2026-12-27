@@ -21,18 +21,23 @@ def overnight(book, p, days):
 
     A contract's lock-out of n days uses the frozen rate n times (ISDA's memorandum on compounding); QuantLib's
     lockoutDays of n uses it n + 1 times, so it is given n - 1.  With a lookback, a shift or a lock-out, QuantLib and
-    ISDA part where a period starts or ends on a day the index does not fix, so such a leg is refused.  So is a
-    spread compounded daily, and an averaged rate with a lookback or a lock-out, which QuantLib does not price.
+    ISDA part where a period starts or ends on a day the index does not fix.  A compounded rate that is shifted, with
+    no lock-out, is then put together as ISDA says (`shifted`, and None is returned here); any other such leg is
+    refused.  So is a spread compounded daily, and an averaged rate with a lookback or a lock-out, which QuantLib does
+    not price.
     """
     how = dict(word(METHOD, p, "OVERNIGHT_METHOD", T)) if p["OVERNIGHT_METHOD"] else {}
     back = number(p, "LOOKBACK_DAYS", T, whole=True, least=0) if p["LOOKBACK_DAYS"] else 0
     lock = number(p, "LOCKOUT_DAYS", T, whole=True, least=0) if p["LOCKOUT_DAYS"] else 0
     shift = flag(p, "IS_OBSERVATION_SHIFT", T)
-    if shift and not back:
+    if shift and p["LOOKBACK_DAYS"] is None:
         raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s.IS_OBSERVATION_SHIFT = 1 with no LOOKBACK_DAYS" % T)
+    shift = shift and back > 0  # a shift by no days is no shift
     if back or lock:
         fixes = calendar(book, book.one("MD_RATE_INDEX", RATE_INDEX=p["RATE_INDEX"])["FIXING_CALENDAR_ID"])
         closed = [d for d in days if not fixes.isBusinessDay(d)]
+        if closed and shift and not lock and p["OVERNIGHT_METHOD"] in (None, "COMPOUNDED"):
+            return None
         if closed:
             raise OracleRefusal("QUANTLIB_DIFFERS", "%s of %s turns on %s, a day %s does not fix, with a lookback or "
                                 "a lock-out" % (p["PAYOUT_ID"], p["INSTRUMENT_ID"], closed[0].ISO(), p["RATE_INDEX"]))
@@ -48,6 +53,25 @@ def overnight(book, p, days):
     if lock > 1:
         how.update(lockoutDays=lock - 1)
     return how
+
+
+def shifted(terms, turns, back):
+    """A compounded overnight leg with ISDA's observation shift: each coupon, and the coupon whose rate it pays.
+
+    The rate of a period is compounded over the days from `back` open days before its start to `back` open days
+    before its end, each weighed by its own days there, and paid on the period's own length.  Counted from a closed
+    day, QuantLib's own shift takes a start from the last open day and an end from the next, so two periods share
+    days; ISDA counts both from the day itself.  Where every day is open the two agree (hand.py holds them to it).
+    """
+    index = terms["index"]
+    seen = [index.fixingCalendar().advance(d, -back, ql.Days) for d in turns]
+    if any(a >= z for a, z in zip(seen, seen[1:])):
+        raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "a shifted period with no days to read its rate over: its days "
+                            "are read from %s" % ", ".join(d.ISO() for d in seen))
+    weighed = ql.OvernightLeg(**dict(terms, schedule=ql.Schedule(seen), paymentDayCounter=index.dayCounter(),
+                                     spreads=[0.0]))
+    return list(zip(map(ql.as_overnight_indexed_coupon, ql.OvernightLeg(**terms)),
+                    map(ql.as_overnight_indexed_coupon, weighed)))
 
 
 def rate_flows(book, p, over, projects):
@@ -70,7 +94,12 @@ def rate_flows(book, p, over, projects):
         terms.update(index=index(book, p["RATE_INDEX"], projects), paymentDayCounter=days, paymentConvention=move,
                      spreads=[number(p, "SPREAD", T) if p["SPREAD"] is not None else 0.0])
         if p["FIXING_OFFSET_DAYS"] is None:
-            leg = ql.OvernightLeg(**terms, **overnight(book, p, turns))
+            how = overnight(book, p, turns)
+            if how is None:
+                spread = terms["spreads"][0]
+                return [(c.date(), lambda c=c, w=w: c.nominal() * c.accrualPeriod() * (w.rate() + spread))
+                        for c, w in shifted(terms, turns, number(p, "LOOKBACK_DAYS", T, whole=True, least=0))]
+            leg = ql.OvernightLeg(**terms, **how)
         else:
             # the rate over the index's own period, not over the coupon's
             leg = ql.IborLeg(fixingDays=[number(p, "FIXING_OFFSET_DAYS", T, whole=True, least=0)], withIndexedCoupons=True, **terms)

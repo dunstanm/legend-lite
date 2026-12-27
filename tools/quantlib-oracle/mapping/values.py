@@ -8,6 +8,7 @@ coupons and the discounting are QuantLib's.
 """
 import QuantLib as ql
 
+from mapping import booked
 from mapping.conventions import SIDE, day, number, word
 from mapping.curves import HORIZON, curve
 from mapping.indices import fix
@@ -96,6 +97,15 @@ def values(book, valuation, model):
                             p["PAYOUT_ID"], t["TRADE_ID"], valuation, model, e)) from None
                     yield (valuation, model, t["TRADE_ID"], "PAYOUT", p["PAYOUT_ID"], a["CCY"],
                            held * int(p["DIRECTION"]) * worth + 0.0)
+                # the cashflows another system booked for the contract, a leg a row: each says which way it is paid
+                for (leg, ccy), flows in booked.legs(book, key).items():
+                    late = [c["PAY_DATE"] for c in flows if day(c["PAY_DATE"]) > today + HORIZON]
+                    if late:
+                        raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s of %s is paid on %s, after the %d years a "
+                                            "curve is built to" % (leg, t["TRADE_ID"], late[0], HORIZON // 365))
+                    worth = sum(booked.amount(book, c, today, projects) * discount(ccy)(day(c["PAY_DATE"]))
+                                for c in flows if c["PAY_DATE"] > iso)
+                    yield valuation, model, t["TRADE_ID"], "PAYOUT", leg, ccy, held * worth + 0.0
             for p in book.in_force("TC_TRADE_PAYMENT", iso, time, TRADE_ID=t["TRADE_ID"]):
                 if p["PAY_DATE"] > iso:
                     yield (valuation, model, t["TRADE_ID"], "PAYMENT", p["PAYMENT_ID"], p["CCY"],
