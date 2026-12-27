@@ -803,7 +803,7 @@ abstract class DeployedAccessPoints {
                 since: LH(from: DateTime[1]|#I{%1$s::Ticks.TICK}#->latest()->filter(t|$t.TS >= $from)
                   ->select(~[TS, SYMBOL, DATA]))
                 """);
-        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n" + at + ",AB,\"{\"\"name\"\":\"\"a name\"\",\"\"px\"\":1.5}\"\n" + later + ",CD,\"{\"\"name\"\":\"\"a name\"\",\"\"px\"\":2.5}\"\n");
+        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n" + at + ",AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n" + later + ",CD,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":2.5}\"\n");
         p.deploy();
         List<String> lites = p.query("|#P{" + p.point("ticks") + "}#->select(~[TS, SYMBOL, PX])->sort(ascending(~TS))");
         assertEquals(List.of(at.replace(' ', 'T') + "0".repeat(9 - digits) + "Z,AB,1.5", later.replace(' ', 'T')
@@ -1058,12 +1058,14 @@ abstract class DeployedAccessPoints {
         out.put("marked_too", shape(FILL + "->filter(x|" + MARK + "->exists(m|$m.KEY == $x.SYMBOL))", "ID"));
         out.put("unmarked", shape(FILL + "->filter(x|" + marks + "->isEmpty())", "ID"));
         out.put("in_marks", shape(FILL + "->filter(x|$x.SYMBOL->in(" + MARK + "->select(~[KEY])))", "ID"));
-        // a class as known on a day, its batch looked up once, beside another ingest's; and a document's members as texts
+        // a class as known on a day, its batch looked up once, beside another ingest's; and as texts a document, and its members of each kind
         String known = "->from(%1$s::Dated, %1$s::RT)";
         out.put("known", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known, "ID", "QTY"));
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
         out.put("documents", shape("#I{%1$s::Ticks.TICK}#->latest()->extend(~[NAME: x|$x.DATA->get('name')->to(@String),"
-                + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String)])", "SYMBOL", "NAME", "PX", "NONE"));
+                + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String), OBJECT: x|$x.DATA->get('o')->to(@String),"
+                + " LISTED: x|$x.DATA->get('l')->to(@String), WHOLE: x|$x.DATA->to(@String)])", "SYMBOL", "NAME", "PX", "NONE", "OBJECT",
+                "LISTED", "WHOLE"));
         return out;
     }
 
@@ -1111,8 +1113,8 @@ abstract class DeployedAccessPoints {
     @Test
     void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
         Project p = new Project(database(), points());
-        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"name\"\":\"\"a name\"\",\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
-                + "\"{\"\"name\"\":\"\"a name\"\",\"\"px\"\":0.8333333333333334}\"\n");
+        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+                + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
         List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
         List<String> shapes = new java.util.ArrayList<>();
@@ -1125,7 +1127,9 @@ abstract class DeployedAccessPoints {
             List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
             assertTrue(!lites.isEmpty(), point.getKey());
             if (SHAPES.containsKey(point.getKey())) {
-                lites.forEach(row -> shapes.add(point.getKey() + "," + row));
+                // a text with a quote or a comma in it is quoted in lite's answer, a file of rows
+                lites.forEach(row -> shapes.add(point.getKey() + "," + (row.startsWith("\"") ? row.substring(1, row.length() - 1)
+                        .replace("\"\"", "\"") : row)));
                 theirs.add("SELECT '" + point.getKey() + "' AS SHAPE, ROW_TEXT FROM " + p.deployed(point.getKey()));
                 continue;
             }
