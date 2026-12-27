@@ -315,6 +315,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegratio
 
 own_corpus.matched:src/test/java/com/legend/integration/ClassOrderFunctionsIntegrationTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/ColumnsByPlaceTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/ConvertTimeZoneIntegrationTest.java	6
@@ -494,8 +496,6 @@ own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
 
 own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	9
-
-own_corpus.matched:src/test/java/com/legend/integration/TablesPutTogetherTest.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 

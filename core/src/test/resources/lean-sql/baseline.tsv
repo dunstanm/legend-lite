@@ -3472,7 +3472,7 @@ core	DuckDB	TypedTds	8	767	14658	0	0	0
 core	DuckDB	TypedUpdate	8	1128	8345	11	0	0
 core	DuckDB	TypedVariable	2	660	6950	0	120	0
 core	DuckDB	TypedWrite	34	4201	43610	10	55	0
-core	DuckDB	let	457	122681	4894834	244	18420	0
+core	DuckDB	let	457	121605	4893716	230	18420	0
 core	DuckDB	meta::legend::lite::deleteInstances_Relation_1__Class_1__ColSpec_1__Integer_1_	2	118	1821	1	0	0
 core	DuckDB	meta::legend::lite::link_Relation_1__Class_1__ColSpec_1__ColSpec_1__Integer_1_	4	560	3968	2	0	0
 core	DuckDB	meta::legend::lite::mergeInstances_Relation_1__Class_1__ColSpec_1__Integer_1_	4	601	4009	2	0	0
@@ -3679,7 +3679,7 @@ core	H2	TypedTableReference	1	87	4180	0	0	0
 core	H2	TypedUpdate	6	328	8939	0	0	0
 core	H2	TypedVariable	2	82	7236	0	0	0
 core	H2	TypedWrite	30	5459	48032	4	749	0
-core	H2	let	161	29398	1166541	16	4766	0
+core	H2	let	161	29309	1166435	15	4766	0
 core	H2	meta::legend::lite::deleteInstances_Relation_1__Class_1__ColSpec_1__Integer_1_	2	148	2925	1	0	0
 core	H2	meta::legend::lite::link_Relation_1__Class_1__ColSpec_1__ColSpec_1__Integer_1_	4	676	6288	2	0	0
 core	H2	meta::legend::lite::mergeInstances_Relation_1__Class_1__ColSpec_1__Integer_1_	2	312	3118	1	0	0

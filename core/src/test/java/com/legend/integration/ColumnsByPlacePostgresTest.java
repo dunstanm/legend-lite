@@ -7,11 +7,11 @@ import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
-/** {@link TablesPutTogetherTest} on the embedded Postgres. */
-class TablesPutTogetherPostgresTest {
+/** {@link ColumnsByPlaceTest} on the embedded Postgres. */
+class ColumnsByPlacePostgresTest {
 
     @Test
-    void aColumnMeetsTheOneInItsPlaceInTheModel() {
-        TablesPutTogetherTest.assertPutTogether(TestBackends.of(DatabaseType.Postgres));
+    void twoTablesArePutTogether() {
+        ColumnsByPlaceTest.assertPutTogether(TestBackends.of(DatabaseType.Postgres));
     }
 }

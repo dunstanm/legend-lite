@@ -297,7 +297,7 @@ public final class Lowerer {
             }
             String name = SqlWith.SHARED_PREFIX + frame.written.size();
             frame.written.add(new SqlWith.Cte(name, body));
-            if (!UnionColumns.ofATable(body, frame.said)) {
+            if (!SaidColumns.ofATable(body, frame.said)) {
                 frame.said.add(name);
             }
             cte = new SqlSource.Cte(name, name, body.outputs());
@@ -960,23 +960,16 @@ public final class Lowerer {
         return rows;
     }
 
-    /** {@code rows} with each of its columns NAMED in the select, in its relation's order: a statement that takes
-     *  rows by position (an INSERT into the columns it lists, a staged table whose columns it names) reads them in
-     *  that order, where a star is the database's order of its source's columns, which the model's declaration need
-     *  not be (PR #67's review, 2026-10-22: Postgres staged a table declared {@code (ID, NAME)} and made
-     *  {@code (NAME, ID)} with each value under the other's name). */
+    /** {@code rows} for a statement that takes them by position (an INSERT into the columns it lists, a staged table whose
+     *  columns it names): in its relation's order, {@link SaidColumns}. */
     public SqlQuery namedColumns(SqlQuery rows) {
         com.legend.base.RunScope.planning("lower a spec");
-        if (!(rows instanceof SqlSelect s) || !s.projections().isEmpty()) {
-            return rows;
-        }
-        SqlSelect over = s.from() instanceof SqlSource.Join ? isolate(s) : s;
-        List<SqlSelect.Projection> named = new ArrayList<>();
-        for (OutputCol o : over.outputs()) {
-            named.add(new SqlSelect.Projection(SqlExpr.Column.of(over.from().alias(), o), o.name(),
-                    new OutputCol(o.name(), o.type(), o.nullable(), OutputCol.Origin.DERIVED)));
-        }
-        return over.withProjections(named);
+        return SaidColumns.said(rows, java.util.Set.of());
+    }
+
+    /** The shared relations of the statement being lowered whose columns are said ({@link SaidColumns}). */
+    private java.util.Set<String> said() {
+        return sharing == null ? java.util.Set.of() : sharing.said;
     }
 
     /** A lambda over the table's row ({@code scan}, the table read under one alias) as one expression over that alias:
@@ -1168,7 +1161,7 @@ public final class Lowerer {
         }
         // A terminal concatenate is a BARE set operation — no wrapping SELECT *.
         if (spec instanceof TypedConcatenate c) {
-            return union(c, this::rootBranch);
+            return union(c, this::rootBranch, true);
         }
         // ANY relation-ish root — a table, the .rows collection, or ONE
         // ROW (an at()-pick: a one-row TABULAR, matching ResultShape) —
@@ -1442,7 +1435,7 @@ public final class Lowerer {
      *  lowers to the expression's own name, so the step reads the previous round's rows; the database stops when a
      *  round yields none. The expression's columns are the base's. */
     private SqlSelect recurse(com.legend.compiler.spec.typed.TypedRecurse r) {
-        SqlSelect base = columnsSaid(relation(r.source()));
+        SqlSelect base = SaidColumns.said(relation(r.source()), said());
         // upper case: Snowflake refuses a recursive CTE whose quoted name has a lower-case letter ("'__walk0' is an
         // invalid Recursive CTE", measured on the account 2026-12-11), and a name kept as written (the user's ruling 3)
         // is then one every dialect takes
@@ -1454,7 +1447,7 @@ public final class Lowerer {
         SqlSource.Cte before = recursions.put(param, self);
         SqlSelect step;
         try {
-            step = columnsSaid(relation(LambdaBinding.last(r.step())));
+            step = SaidColumns.said(relation(LambdaBinding.last(r.step())), said());
         } finally {
             if (before == null) {
                 recursions.remove(param);
@@ -1724,7 +1717,7 @@ public final class Lowerer {
     private final java.util.Set<String> setUnions = new java.util.HashSet<>();
 
     private SqlSelect concatenate(TypedConcatenate c) {
-        SqlUnion rows = union(c, this::relation);
+        SqlUnion rows = union(c, this::relation, true);
         String alias = nextAlias();
         if (c.of() == TypedConcatenate.Of.SETS) {
             setUnions.add(alias);
@@ -1739,20 +1732,17 @@ public final class Lowerer {
                 ? Fold.collectionRootEgress(rows, row, true, this::nextAlias) : rows;
     }
 
-    /** Nested concatenates flatten into ONE multi-branch union, each branch by {@code rows}. */
-    private SqlUnion union(TypedConcatenate c, java.util.function.Function<TypedSpec, SqlSelect> rows) {
-        List<SqlQuery> branches = new ArrayList<>();
-        collectBranches(c, branches, rows);
+    /** Nested concatenates flatten into ONE multi-branch union, each branch by {@code rows}; {@code all}: it keeps each
+     *  row, else the distinct ones. */
+    private SqlUnion union(TypedConcatenate c, java.util.function.Function<TypedSpec, SqlSelect> rows, boolean all) {
+        List<SqlQuery> each = new ArrayList<>();
+        collectBranches(c, each, rows);
+        List<SqlQuery> branches = SaidColumns.ofUnion(each, all, said());
         List<OutputCol> outs = outputsOf(c.info());
         // a VALUE-typed concatenate carries no relation schema: the
         // union's outputs are its branches' own (SqlUnion.ofBranches)
-        return outs.isEmpty() ? SqlUnion.ofBranches(branches, true)
-                : new SqlUnion(branches, true, outs);
-    }
-
-    /** {@code branch}, one of a union's selects ({@link UnionColumns}). */
-    private SqlSelect columnsSaid(SqlSelect branch) {
-        return UnionColumns.said(branch, sharing == null ? java.util.Set.of() : sharing.said);
+        return outs.isEmpty() ? SqlUnion.ofBranches(branches, all)
+                : new SqlUnion(branches, all, outs);
     }
 
     private void collectBranches(TypedSpec spec, List<SqlQuery> out,
@@ -1764,8 +1754,8 @@ public final class Lowerer {
             // a union's branch has no ORDER BY, LIMIT or OFFSET of its own
             // in SQL: a branch that sorts or slices is a subselect
             SqlSelect branch = rows.apply(spec);
-            out.add(columnsSaid(branch.orderBy().isEmpty() && branch.limit() == null
-                    && branch.offset() == null ? branch : isolate(branch)));
+            out.add(branch.orderBy().isEmpty() && branch.limit() == null
+                    && branch.offset() == null ? branch : isolate(branch));
         }
     }
 
@@ -2917,10 +2907,9 @@ public final class Lowerer {
                 || d.columns().equals((Type.requireRelationSchema(d.source().info().type()))
                         .columns().stream().map(Type.Column::name).toList());
         if (wholeRow && d.source() instanceof TypedConcatenate tc) {
-            SqlUnion u = union(tc, this::relation);
-            SqlUnion dedup = new SqlUnion(u.branches(), false, u.outputs());
+            SqlUnion u = union(tc, this::relation, false);
             SqlSource.Subselect sub = new SqlSource.Subselect(
-                    dedup, nextAlias(), null);
+                    u, nextAlias(), null);
             List<SqlSelect.Projection> projs = new ArrayList<>();
             for (Type.Column c : (Type.requireRelationSchema(d.info().type()))
                     .columns()) {
