@@ -60,8 +60,14 @@ class DistinctMappingIntegrationTest {
             )
 
             ###Mapping
+            Mapping d::Base
+            (
+              d::Inner[in2]: Relational { ~mainTable [d::DB]PERSON
+                name: case(greaterThan([d::DB]@PF | [d::DB]PERSON.ID, 2), 'late', 'early') }
+            )
             Mapping d::M
             (
+              include mapping d::Base
               *d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
               *d::Plain: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
@@ -177,18 +183,8 @@ class DistinctMappingIntegrationTest {
     @Test
     @DisplayName("a set of an included mapping is inlined with its value through a join")
     void byAnIncludedSetsValueThroughAJoin() {
-        String included = MODEL
-                .replace("name: concat([d::DB]PERSON.KIND, 'x'), inner()", "name: [d::DB]@PF | [d::DB]FIRM.NAME, inner()")
-                .replace("  d::Inner[in1]: Relational { ~mainTable [d::DB]PERSON name: [d::DB]PERSON.KIND }", "")
-                .replace("Mapping d::M\n(", """
-                        Mapping d::Base
-                        (
-                          d::Inner[in1]: Relational { ~mainTable [d::DB]PERSON
-                            name: case(greaterThan([d::DB]@PF | [d::DB]PERSON.ID, 2), 'late', 'early') }
-                        )
-                        Mapping d::M
-                        (
-                          include mapping d::Base""");
+        String included = MODEL.replace("name: concat([d::DB]PERSON.KIND, 'x'), inner() Inline[in1]",
+                "name: [d::DB]@PF | [d::DB]FIRM.NAME, inner() Inline[in2]");
         String query = "d::Inlined.all()->project(~[name: x|$x.name, k: x|$x.inner.name])";
         assertEquals("[[Acme, early], [Bolt, early], [Bolt, late], [null, early]]", rows(included, query));
         assertEquals("[[Acme, early], [Acme, early], [Bolt, early], [Bolt, early], [Bolt, late], [null, early]]",
