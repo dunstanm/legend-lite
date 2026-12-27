@@ -328,6 +328,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityClassRuleRunTest.java	15
 
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityComparisonRunTest.java	22
+
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityRuleRunTest.java	11
@@ -522,6 +524,8 @@ own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/VariantIntegrationTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/ViewOfGroupsTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/WhenSubTypeIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/WindowFunctionTest.java	5
@@ -616,6 +620,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/normalizer/SetOverViewTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
@@ -680,7 +686,7 @@ own_corpus.matched:src/test/java/com/legend/planner/QueryDoorTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/planner/QueryParametersTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	16
+own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/planner/SnapCopyTransactionTest.java	3
 

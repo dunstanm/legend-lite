@@ -280,7 +280,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case VAR_POP -> aggregate(writer, "VAR_POP", r);
             case MEDIAN -> aggregate(writer, "MEDIAN", r);
             case MODE -> aggregate(writer, "MODE", r);
-            case STRING_AGG -> aggregate(writer, "STRING_AGG", r);
+            case STRING_AGG -> joined(writer, r, true, (w, its) -> aggregate(w, "STRING_AGG", its));
             case LIST -> aggregate(writer, "LIST", r);
             case QUANTILE_CONT -> aggregate(writer, "QUANTILE_CONT", r);
             case QUANTILE_DISC -> aggregate(writer, "QUANTILE_DISC", r);
@@ -1390,9 +1390,11 @@ public class DuckDb extends AnsiSqlRenderer {
         // own answer, register duckdb-2-round-of-a-double
         return a.size() == 1
                 ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", 0)")
-                // its places are an INTEGER, which a parameter's BIGINT is not taken for
-                : a.get(1) instanceof SqlExpr.PlanParam ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", CAST(")
-                        .expr(a.get(1), 0).append(" AS INTEGER))") : writer.function("ROUND_EVEN", a);
+                // its places are an INTEGER, which a parameter's BIGINT is not taken for; a decimal's are a constant, and the
+                // database refuses none in its own words
+                : a.get(1) instanceof SqlExpr.PlanParam n ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", CAST(")
+                        .expr(a.get(0).type() instanceof com.legend.sql.TypeFact.Typed x && x.type() instanceof com.legend.sql.SqlType.Decimal
+                                ? bare(n) : n, 0).append(" AS INTEGER))") : writer.function("ROUND_EVEN", a);
     }
 
     @Override

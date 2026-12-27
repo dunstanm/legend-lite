@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  byNumber, dayText, decimalsAsText, decimalText, exactInteger, exactSum, timeText, timestampFromText, timestampText,
+  byNumber, dayText, decimalText, exactInteger, exactSum, timeText, timestampFromText, timestampText,
 } from '../../engine-client/src/values.ts';
 import { parseExact } from '../../engine-client/src/exact-json.ts';
+import { exactNumbers } from '../../engine-client/src/exact-numbers.ts';
 
 describe('calendar days and timestamps, exactly', () => {
   it('a day is its calendar day: year 45 stays year 45, and before the epoch is fine', () => {
@@ -60,11 +61,16 @@ describe('numbers, exactly', () => {
     assert.equal(byNumber('1.50', '1.5'), 0);
   });
 
-  it("has a Decimal column's cells as their text, a whole one too, and no other column's", () => {
+  it("has a Decimal column's cells as their text, a whole one too, and a Number column's whole ones as whole numbers", () => {
     // an enumeration's column is typed by its path
     const columns = [{ type: 'Decimal' }, { type: 'Integer' }, { type: 'Number' }, { type: 'trading::Side' }];
-    assert.deepEqual(decimalsAsText(columns, [[7, 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', 'SELL'], [9007199254740993n, 1, 0.5, null], [null, null, null, null]]),
-      [['7', 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', 'SELL'], ['9007199254740993', 1, 0.5, null], [null, null, null, null]]);
+    assert.deepEqual(exactNumbers(columns, [[7, 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', '7'], [9007199254740993n, 1, 0.5, null], [null, null, null, null],
+      ['7', 1, '-7', 'SELL'], ['0', 0, '9007199254740993', '']]),
+      [['7', 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', '7'], ['9007199254740993', 1, 0.5, null], [null, null, null, null],
+        ['7', 1, -7, 'SELL'], ['0', 0, 9007199254740993n, '']]);
+    const other = [{ type: 'Integer' }];
+    const rows = [[1]];
+    assert.equal(exactNumbers(other, rows), rows);
   });
 
   it('JSON keeps every digit: a big integer is a bigint, a long decimal its text', () => {

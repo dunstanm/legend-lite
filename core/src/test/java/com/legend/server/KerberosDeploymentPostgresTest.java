@@ -184,7 +184,7 @@ class KerberosDeploymentPostgresTest {
                     HttpResponse<String> answer = send("POST", LiteV1Planning.API + operation, Json.toCompact(request)
                             .getBytes(StandardCharsets.UTF_8), as(alice));
                     assertEquals(200, answer.statusCode(), says + ": " + answer.body());
-                    return Json.parseObject(answer.body());
+                    return answer.body();
                 });
             } else {
                 answers(step, asked(on(database), deployment, step.getObj("command")), says);

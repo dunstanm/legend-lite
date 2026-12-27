@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.model.DatabaseDefinition;
 import com.legend.planner.RuleCheck;
 import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
@@ -240,11 +241,11 @@ class DataQualityRuleRunTest {
                 .map(r -> String.valueOf(r.get(r.size() - 2))).toList();
     }
 
-    private static String names(Lean.Result answer) {
+    static String names(Lean.Result answer) {
         return answer.columns().stream().map(Lean.Column::name).toList().toString();
     }
 
-    private static List<String> rows(Lean.Result answer) {
+    static List<String> rows(Lean.Result answer) {
         return answer.rows().stream().map(List::toString).sorted().toList();
     }
 
@@ -253,20 +254,25 @@ class DataQualityRuleRunTest {
     }
 
     /** Asks a rule's query, up to so many of the rows that break each validation shown. */
-    private interface Rules {
+    interface Rules {
         Lean.Result asked(String rule, long rows);
     }
 
-    /** {@code then} on a database of its own that holds {@code rows}, by their tables. */
     private static void over(TestBackend backend, Map<String, List<List<String>>> rows, Consumer<Rules> then) {
-        String model = MODEL.replace(CONNECTION, backend.connectionBody());
+        over(backend, MODEL, rows, then);
+    }
+
+    /** {@code then} on a database of its own that holds the tables of {@code on}, a model, and {@code rows} of them. */
+    static void over(TestBackend backend, String on, Map<String, List<List<String>>> rows, Consumer<Rules> then) {
+        String model = on.replace(CONNECTION, backend.connectionBody());
         // a server's database outlives a session: a workspace of the test's own there
         try (Sessions.Session session = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession();
                 Fixture tables = Fixture.on(session)) {
-            Map<String, List<List<String>>> all = new HashMap<>(Map.of("TRADE", List.of(), "SHARE", List.of(), "SAID",
-                    List.of(), "ODD", List.of(), "TYPED", List.of()));
-            all.putAll(rows);
-            tables.seed(Compiler.parseModel(model).elements(), all);
+            var elements = Compiler.parseModel(model).elements();
+            Map<String, List<List<String>>> all = new HashMap<>(rows);
+            elements.stream().filter(DatabaseDefinition.class::isInstance).flatMap(d -> ((DatabaseDefinition) d)
+                    .defaultSchemaTables().stream()).forEach(t -> all.putIfAbsent(t.name(), List.of()));
+            tables.seed(elements, all);
             then.accept((rule, shown) -> {
                 RuleCheck check = RuleCheck.of(Compiler.compileModel(model), rule, shown, null);
                 return Lean.run(model, check.query(), check.runtime(), session);
@@ -274,10 +280,15 @@ class DataQualityRuleRunTest {
         }
     }
 
-    /** The id of a row that breaks {@code rule}, of its {@code cells}, each column's name and then its value: the MD5 of
-     *  each name and value in the order of the names, the rule's among them, three characters before each. */
-    private static String id(String rule, String... cells) {
-        Map<String, String> shown = new TreeMap<>(Map.of("DQ_RULE_NAME", rule));
+    /** The id of a row that breaks {@code rule}, of its {@code cells}: their digest, the rule's name among them. */
+    static String id(String rule, String... cells) {
+        return digest(Stream.concat(Stream.of("DQ_RULE_NAME", rule), Stream.of(cells)).toArray(String[]::new));
+    }
+
+    /** The digest of {@code cells}, each column's name and then its value: the MD5 of each name and value in the order of
+     *  the names, three characters before each. */
+    static String digest(String... cells) {
+        Map<String, String> shown = new TreeMap<>();
         for (int i = 0; i < cells.length; i += 2) {
             shown.put(cells[i], cells[i + 1]);
         }
