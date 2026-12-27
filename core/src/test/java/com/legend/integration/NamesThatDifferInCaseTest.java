@@ -90,7 +90,8 @@ class NamesThatDifferInCaseTest {
                     {"#>{store::DB.T}#->project(~[qty: x|$x.A, QTY: x|$x.B, Qty: x|$x.ID])->limit(5)->filter(x|$x.Qty == 2)", "[0, 9, 2]"},
                     {"#>{store::DB.T}#->project(~[qty: x|$x.A, QTY: x|$x.B, qty_2: x|$x.ID])->limit(5)->filter(x|$x.QTY > 8)", "[0, 9, 2]"},
                     {"#TDS\nqty, QTY\n5, 7\n0, 9\n#->filter(x|$x.QTY > 8)", "[0, 9]"},
-                    {"#TDS\nqty, QTY\n5, 7\n0, 9\n#->limit(5)->filter(x|$x.QTY > 8)", "[0, 9]"}}) {
+                    {"#TDS\nqty, QTY\n5, 7\n0, 9\n#->limit(5)->filter(x|$x.QTY > 8)", "[0, 9]"},
+                    {"#TDS\nqty, QTY\n5, 7\n0, 9\n#->concatenate(#TDS\nqty, QTY\n1, 2\n3, 9\n#)->filter(x|$x.QTY > 8)", "[0, 9]", "[3, 9]"}}) {
                 List<String> expected = List.of(asked).subList(1, asked.length);
                 assertEquals(expected, answered(model, "|" + asked[0] + "->from(store::RT)", session), asked[0]);
             }

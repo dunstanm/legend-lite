@@ -208,74 +208,38 @@ public final class SqlTyping {
         return new OutputCol(oc.name(), type, nul, oc.origin());
     }
 
-    /** Union-label reconciliation — called by {@link SqlUnion}'s
-     * canonical constructor (the SqlSelect compact-ctor idiom brought
-     * to the OTHER query node; the D1 tripwire's first catch found the
-     * gap: a union's outputs asserted the pure-contract erasure over
-     * branches whose own labels had already adopted their wire, so the
-     * frame above re-read the stale contract —
-     * testSQLQueryMergingForInnerJoins2's String-declared property
-     * over dTable.pk INTEGER). Column i adopts the branches' UNIFORM
-     * computed type when it differs unsubsumed from the label;
-     * branch tolerance and nullability propagate (a union cell is
-     * nullable when any branch's is). Mixed branch types keep the
-     * contract — loud at the wire, never guessed. ORIGIN (SQL-IR
-     * slice 2, audit #7 — the union blanket-DERIVED gap deleted): a
-     * union's delivered labels are its FIRST branch's labels (SQL's
-     * own rule), so each slot inherits the first branch's origin —
-     * branch outputs now derive from branch projections, so the
-     * inherited fact is construction truth, never a stamp. */
+    /** The columns of a union, which {@link SqlUnion} asks for as it is made. {@code outputs} is what the query says of them;
+     *  each is as its branches have it: a value any branch may lack may be absent, its name is the first branch's own, as SQL
+     *  has it, and its type is one that holds a value of each. */
     static @com.legend.base.Nullable List<OutputCol> reconcileUnionLabels(
             List<? extends SqlQuery> branches,
             @com.legend.base.Nullable List<OutputCol> outputs) {
-        if (outputs == null || branches.isEmpty()) {
+        if (outputs == null || branches.stream().anyMatch(b -> b.outputs() == null || b.outputs().size() != outputs.size())) {
             return outputs;
         }
-        List<OutputCol> os = null;
+        List<OutputCol> os = new java.util.ArrayList<>(outputs.size());
         for (int i = 0; i < outputs.size(); i++) {
-            OutputCol oc = outputs.get(i);
-            SqlType t = null;
-            boolean nul = false;
-            boolean uniform = true;
-            OutputCol.Origin first = null;
-            for (SqlQuery b : branches) {
-                List<OutputCol> bo = b.outputs();
-                if (bo == null || bo.size() != outputs.size()) {
-                    uniform = false;
-                    break;
-                }
-                OutputCol bc = bo.get(i);
-                if (first == null) {
-                    first = bc.origin();
-                }
-                nul |= bc.nullable();
-                if (t == null) {
-                    t = bc.type();
-                } else if (!t.equals(bc.type())) {
-                    uniform = false;
-                    break;
-                }
-            }
-            if (!uniform || t == null || first == null) {
-                continue;
-            }
-            // the slot is the wire: the branches' uniform computed type
-            SqlType type = t;
-            // §E3 M-N3: the union cell's nullability ADOPTS the
-            // branches' OR (a cell is nullable exactly when some
-            // branch's is — the contract echo is no longer a floor)
-            boolean nullable = nul;
-            if (type.equals(oc.type()) && nullable == oc.nullable() && first == oc.origin()) {
-                continue;
-            }
-            if (os == null) {
-                os = new java.util.ArrayList<>(outputs);
-            }
-            os.set(i, new OutputCol(oc.name(), type, nullable, first));
+            int at = i;
+            OutputCol said = outputs.get(i);
+            List<OutputCol> its = branches.stream().map(b -> b.outputs().get(at)).toList();
+            os.add(new OutputCol(said.name(), united(said.type(), its.stream().map(OutputCol::type).distinct().toList()),
+                    its.stream().anyMatch(OutputCol::nullable), its.get(0).origin()));
         }
-        return os == null ? outputs : List.copyOf(os);
+        return os.equals(outputs) ? outputs : List.copyOf(os);
     }
 
+    /** The type of a union's column of which the query says {@code said} and its branches {@code types}: theirs where they
+     *  agree, and of numbers the one that holds a value of each. It is what the query says of any others, and of a column that
+     *  it says to be of doubles, as it does of one of Numbers, where no branch has a double. */
+    private static SqlType united(SqlType said, List<SqlType> types) {
+        if (types.size() == 1) {
+            return types.get(0);
+        }
+        if (!types.stream().allMatch(t -> integerKind(t) || t instanceof SqlType.Decimal || t == SqlType.Scalar.DOUBLE)) {
+            return said;
+        }
+        return said == SqlType.Scalar.DOUBLE ? said : types.stream().reduce(SqlTyping::branchPromote).orElseThrow();
+    }
 
     // THE ADMISSIBILITY RELATION IS DELETED (§4bZ-V B4, 2026-08-26 —
     // "admissible() EMPTY, nothing forgiven"). Every arm it ever held
