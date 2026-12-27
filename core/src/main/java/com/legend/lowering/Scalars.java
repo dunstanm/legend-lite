@@ -3288,7 +3288,9 @@ final class Scalars {
         List<TypedSpec> typedElems =
                 n.args().get(1) instanceof TypedCollection tc
                         ? tc.elements() : List.of(n.args().get(1));
-        SqlExpr argColl = args.get(1);
+        // written slots are places, not a list's values: each keeps its own, whether it holds one or not
+        SqlExpr argColl = n.args().get(1) instanceof TypedCollection && args.get(1) instanceof SqlExpr.CompactList kept
+                ? kept.list() : args.get(1);
         if (argColl instanceof SqlExpr.TaggedList tla) {
             // a MIXED argument list is a tagged list (track L): each argument its own value, in its kind
             List<SqlExpr.Tagged.Candidate> elements = tla.literalElements();

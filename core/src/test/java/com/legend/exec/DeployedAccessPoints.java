@@ -1574,25 +1574,37 @@ abstract class DeployedAccessPoints {
      *  takes which place is not known until it runs. */
     @Test
     void aTextOfAFilteredListHasEachValueInItsPlace() throws Exception {
-        String text = FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|format(%s)])->select(~[ID, A])";
-        Map<String, String> queries = ordered("one_place", text.replace("format(%s)", "format('%%s', [if($x.ID > $n, |'a', |[])])"),
-                "two_places", text.replace("format(%s)", "format('%%s-%%s', [5, $x.ID]->filter(z|$z > $n))"));
-        Map<String, List<String>> kept = Map.of("one_place", List.of("1,", "3,a", "9,a"), "two_places", List.of("1,", "3,5-3",
-                "9,5-9"));
+        String some = FILL + "->filter(x|$x.ID->in([1, 3, 9]))";
+        Map<String, String> roads = ordered("row", some + "->extend(~[A: x|TEXT])->select(~[ID, A])",
+                "window", some + "->extend(~ONE: x|1)->extend(over(~ONE, ascending(~ID)), ~[A: {p,w,r|TEXT}])->select(~[ID, A])",
+                "group", some + "->groupBy(~[ID], ~[A: x|$x.ID : y|TEXT])");
+        Map<String, String> value = Map.of("row", "$x.ID", "window", "$r.ID", "group", "$y->sum()");
+        Map<String, String> texts = ordered("text", "format('%%s', [if(VALUE > $n, |'a', |[])])", "number",
+                "format('%%d', [if(VALUE > $n, |7, |[])])", "two", "format('%%s-%%s', [5, VALUE]->filter(z|$z > $n))");
+        Map<String, List<String>> kept = Map.of("text", List.of("1,", "3,a", "9,a"), "number", List.of("1,", "3,7", "9,7"), "two",
+                List.of("1,", "3,5-3", "9,5-9"));
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        roads.forEach((road, query) -> texts.forEach((text, call) -> queries.put(road + "_" + text, query.replace("TEXT",
+                call.replace("VALUE", value.get(road))))));
         Project p = new Project(database(), queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|" + e.getValue()
                 + ")").collect(java.util.stream.Collectors.joining(", ")));
         p.load("Fills", "FILL", FILLS);
         p.deploy();
-        assertEquals(kept.get("one_place"), inOrder(p.query("|" + queries.get("one_place").replace("$n", "2").formatted(
-                p.database.own()))));
         for (String point : queries.keySet()) {
-            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
-            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+            List<String> right = kept.get(point.substring(point.indexOf('_') + 1));
+            if (!point.endsWith("_two")) {
+                assertEquals(right, inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                        point + " asked");
+            }
+            assertEquals(right, inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(right, inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
         }
-        Project more = new Project(p.database, "more: LH(n: Integer[1]|" + text.replace("format(%s)",
-                "format('%%s-%%s', [1, 5, $x.ID]->filter(z|$z > $n))") + ")");
-        String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, more::deploy).getMessage());
-        assertTrue(said.contains("format of a filtered list of more values than it has places for"), said);
+        for (String road : roads.keySet()) {
+            Project more = new Project(p.database, "more: LH(n: Integer[1]|" + roads.get(road).replace("TEXT",
+                    "format('%%s-%%s', [1, 5, " + value.get(road) + "]->filter(z|$z > $n))") + ")");
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, more::deploy).getMessage());
+            assertTrue(said.contains("format of a filtered list of more values than it has places for"), road + ": " + said);
+        }
     }
 
     /** So does one of pairs of different types, each rebuilt as the type they share. */

@@ -5061,8 +5061,7 @@ public final class Lowerer {
      *  statement limit and MongoDB's 16 MB document (testFormatFloat, 2026-10-20). */
     private SqlExpr formatted(TypedNativeCall n, ColumnResolver columns) {
         TypedCollection slots = (TypedCollection) n.args().get(1);
-        return written(n, List.of(scalar(n.args().get(0), columns), new SqlExpr.ArrayLit(slots.elements().stream().map(e ->
-                scalar(e, columns)).toList())));
+        return written(n, List.of(scalar(n.args().get(0), columns), listLiteral(slots, e -> scalar(e, columns))));
     }
 
     /** A resolver for positions where no row scope exists (literal evaluation). */
