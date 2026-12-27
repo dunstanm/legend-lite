@@ -89,6 +89,25 @@ class HistoryLoadsSnowflakeIcebergTest extends HistoryLoadsSnowflakeTest {
                 + "9999-12-31 23:59:59.999999"), p.rows("SELECT id, CAST(t.at AS VARCHAR), CAST(seen AS VARCHAR) FROM t ORDER BY id"));
     }
 
+    /** A view's column keeps nanoseconds where it may hold a {@code Timestamp}'s time, and every year where such a time only
+     *  chooses its value. One that may hold both is refused where a year is past the nanoseconds'. */
+    @Test
+    void aViewsTimeKeepsWhatTheOneItHoldsDoes() throws Exception {
+        String next = "|#I{t::Feed.T}#->extend(over(~ID, ~AT->ascending()), ~[NEXT: {p,w,r|$p->lead($r).%s}])->extend(~[ENDS: "
+                + "r|if($r.NEXT->isEmpty(), |%%9999-12-31T00:00:00, |$r.NEXT->toOne())])->select(~[ID, AT, ENDS])";
+        Declared feed = new Declared("t::Feed", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                "[ T( ID: BigInt[1], AT: Timestamp[1], UNTIL: DateTime ) pk=[ ID, AT ]; ]");
+        Project p = new Project(database(), List.of(feed, new Declared("t::Views", "", "[ V( " + next.formatted("UNTIL")
+                + " ) pk=[ ID, AT ] writeMode=BatchMilestoned; ]"), new Declared("t::Mixed", "", "[ M( " + next.formatted("AT")
+                + " ) pk=[ ID, AT ] writeMode=BatchMilestoned; ]")), "");
+        p.loadOf("t::Feed", "T", "ID,AT,UNTIL\n1,2026-12-22 09:00:00.123456788,\n1,2026-12-22 09:00:00.123456789,2300-01-01\n");
+        p.refresh("t::Views");
+        assertEquals(List.of("1,2026-12-22 09:00:00.123456788,2300-01-01 00:00:00", "1,2026-12-22 09:00:00.123456789,9999-12-31 00:00:00"),
+                p.rows("SELECT id, CAST(v.at AS VARCHAR), CAST(ends AS VARCHAR) FROM v ORDER BY 2"));
+        String said = refused("both kinds in a column", () -> p.refresh("t::Mixed"));
+        assertTrue(said.contains("the column ENDS") && said.contains("to " + lastTime()), said);
+    }
+
     /** A business date is kept beside lite's own start and end, which name every year: with microseconds, so that a finer
      *  one is refused and never cut. */
     @Test

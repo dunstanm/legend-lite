@@ -98,7 +98,8 @@ are called as today.
      (`rowsWithColumnLongerThan`). It says so after the rows have landed, where an ordinary Snowflake table refuses the
      file. With DuckDB lite checks the length itself, as in its own file today.
    - A `Timestamp` on Snowflake keeps nanoseconds, from 1677 to April 2262, which is all that Iceberg's nanoseconds
-     reach.
+     reach. So does a view's column that may hold a `Timestamp`'s time: "the next `SEEN`, else 9999-12-31" is refused as
+     the view is refreshed, by a message that says the years. Read from a `DateTime` it is kept.
    - A `DateTime` on Snowflake keeps microseconds and any year, so 9999-12-31 can still mean "no end". Lite's own start
      and end dates are kept so, and a business date with more than six digits is refused by name. With DuckDB both kinds
      keep microseconds, as in its own file today.

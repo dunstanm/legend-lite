@@ -166,12 +166,18 @@ class HistoryPlannerTest {
                       ->select(~[ID, AT, UNTIL]) ) pk=[ ID ] writeMode=BatchMilestoned;
                   DATED( |#I{t::Trades.TRADES}#->select(~[ID, SEEN]) )
                     pk=[ ID ] businessTemporalField=SEEN writeMode=BatchMilestonedBusinessTemporal;
+                  CHOSEN( |#I{t::Trades.TRADES}#->extend(over(~ID, ~SEEN->ascending()), ~[NEXT: {p,w,r|$p->lead($r).UNTIL}, SOON: {p,w,r|$p->lead($r).SEEN}])
+                      ->extend(~[EITHER: r|if($r.SEEN->isEmpty(), |$r.UNTIL, |%9999-12-31T00:00:00),
+                        LATER: r|[$r.SEEN->toOne(), $r.UNTIL->toOne()]->max(), KEPT: r|[$r.UNTIL->toOne(), %2026-01-01T00:00:00]->filter(t|$t != $r.SEEN)->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
                 ]""";
         String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
                 "t::Views", Set.of())).replace("\"", "");
         for (String table : List.of("EACH(ID VARCHAR NOT NULL, AT TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, ",
                 "NEWEST(ID VARCHAR NOT NULL, LAST TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, ",
-                "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)")) {
+                "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)",
+                "CHOSEN(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, NEXT TIMESTAMP_NTZ(6) NULL,"
+                        + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ")) {
             assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
         }
     }

@@ -359,7 +359,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return dialect.timestampColumnDigits();
     }
 
-    /** What a refusal of a time says beside how one is written, where {@code c}, a column of times, keeps fewer years than
+    /** What a refusal of a time says beside how one is written or kept, where {@code c}, a column of times, keeps fewer years than
      *  1 to 9999. */
     public String yearsKept(SqlDdl.Column c) {
         return "";
@@ -511,7 +511,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         String kept = "CAST(" + name(c) + " AS " + type + ")";
         boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
         return document ? kept : either(keeps(kept, c), kept, c, raise(RaiseKind.VIEW_VALUE_CHANGED, view, c.name(),
-                type));
+                type + yearsKept(c)));
     }
 
     /** Whether {@code kept}, the value named as {@code c} is as its column's type has it, is that value as it was. */

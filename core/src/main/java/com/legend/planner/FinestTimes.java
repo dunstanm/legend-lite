@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.base.Nullable;
 import com.legend.sql.OutputCol;
+import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlQuery;
@@ -14,6 +15,7 @@ import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 import com.legend.sql.SqlUnion;
 import com.legend.sql.SqlWith;
+import com.legend.sql.TypeFact;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,6 +34,9 @@ final class FinestTimes extends SqlRewriter {
     private final Map<String, Set<String>> tables;
     private final Map<String, Set<String>> aliases = new HashMap<>();
     private final Map<SqlQuery, Set<String>> queries = new IdentityHashMap<>();
+
+    private static final Set<SqlType> NO_TIME = Set.of(SqlType.Scalar.BOOLEAN, SqlType.Scalar.INTEGER, SqlType.Scalar.BIGINT,
+            SqlType.Scalar.HUGEINT, SqlType.Scalar.DOUBLE);
 
     private FinestTimes(Map<String, Set<String>> tables) {
         this.tables = new HashMap<>(tables);
@@ -76,7 +81,7 @@ final class FinestTimes extends SqlRewriter {
             case SqlSource.RawSql r -> Set.of();
             case SqlSource.GridReport g -> Set.of();
             case SqlSource.Catalog c -> Set.of();
-            case SqlSource.ListElements le -> Set.of();
+            case SqlSource.ListElements le -> gives(le.list()) ? Set.of(le.element().name()) : Set.of();
             case SqlSource.Values v -> Set.of();
         };
         if (!its.isEmpty()) {
@@ -113,7 +118,7 @@ final class FinestTimes extends SqlRewriter {
                 its.addAll(starred(all.table(), s.from()));
             } else if (p.expr() instanceof SqlExpr.StarExcept most) {
                 its.addAll(starred(most.table(), s.from()));
-            } else if (p.out() != null && p.out().type() == SqlType.Scalar.TIMESTAMP && new Reads().finest(p.expr())) {
+            } else if (p.out() != null && p.out().type() == SqlType.Scalar.TIMESTAMP && gives(p.expr())) {
                 its.add(p.out().name());
             }
         }
@@ -134,23 +139,28 @@ final class FinestTimes extends SqlRewriter {
         return w;
     }
 
-    /** Whether an expression reads one of those columns. */
-    private final class Reads extends SqlRewriter {
-
-        private final Set<SqlExpr.Column> found = new HashSet<>();
-
-        boolean finest(SqlExpr e) {
-            rewriteExpr(e);
-            return !found.isEmpty();
+    /** Whether {@code e}'s value can be a time read from one of those columns. What only chooses the value gives none: a
+     *  condition, a group, an order, what an aggregate ranks by; nor does a yes or no, or a number. */
+    private boolean gives(SqlExpr e) {
+        if (e.type() instanceof TypeFact.Typed t && NO_TIME.contains(t.type())) {
+            return false;
         }
+        return switch (e) {
+            case SqlExpr.Column c -> c.table() != null && aliases.getOrDefault(c.table(), Set.of()).contains(c.name());
+            case SqlExpr.Case c -> c.whens().stream().anyMatch(w -> gives(w.then())) || c.otherwise() != null && gives(c.otherwise());
+            case SqlExpr.WindowCall w -> w.fn() instanceof SqlAgg.ValueFn v ? v.args().stream().anyMatch(this::gives)
+                    : givesFirst(w.fn());
+            case SqlAgg.Reducer a -> givesFirst(a);
+            case SqlExpr.OrderedListAgg a -> gives(a.value());
+            case SqlExpr.ReduceCollection a -> gives(a.collection());
+            // walked again here, where the tables around it that it may read are known
+            case SqlExpr.ScalarSubquery q -> !those(rewrite(q.subquery())).isEmpty();
+            default -> e.children().stream().anyMatch(this::gives);
+        };
+    }
 
-        @Override
-        protected SqlExpr expr(SqlExpr e) {
-            if (e instanceof SqlExpr.Column c && c.table() != null && aliases.getOrDefault(c.table(), Set.of()).contains(
-                    c.name())) {
-                found.add(c);
-            }
-            return e;
-        }
+    /** Whether what {@code fn} takes first, the value of every one that has a value, is such a time. */
+    private boolean givesFirst(SqlAgg fn) {
+        return !fn.args().isEmpty() && gives(fn.args().getFirst());
     }
 }
