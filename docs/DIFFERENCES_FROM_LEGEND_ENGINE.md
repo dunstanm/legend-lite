@@ -745,6 +745,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **You write** a graph fetch whose tree reads a `~distinct` relational set, at its root or below it.
 - **legend-engine** refuses it: "Store distinct not allowed in graph fetch flow".
 - **Lite** answers an object for each of the set's distinct rows.
+- **The same of a `~groupBy` set** (ruled by the user, 2026-12-27; register `grouped-set-graph-fetch`): legend-engine
+  refuses it, "Store group by not allowed in graph fetch flow"; lite answers an object for each group.
 - **To come:** for code of legend-engine's edition a refusal is ruled and not built yet, so do not rely on the answer
   there.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
