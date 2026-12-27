@@ -301,7 +301,7 @@ final class SetWalk {
                             into)
                     : into == null ? null : groupedField(pm, tree.lines().get(i), rcm.className(), declared, i, into);
             if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, pms, pm, cf, type(declared, i), model);
+                again = MappingNormalizer.putField(fields, again, pms, pm, cf, declared, i);
             }
         }
         return p == null ? null
@@ -353,11 +353,11 @@ final class SetWalk {
         return written;
     }
 
-    /** Where the chain of {@code line}, a line of {@code property} that its class declares to hold {@code type},
-     *  goes. */
+    /** Where the chain of {@code line}, a line of {@code property}, which holds {@code held}, goes. */
     private JoinChainEmission.Navigated navigated(String property, ResolvedSet.Line line,
-            @com.legend.base.Nullable TypeExpression type) {
-        return new JoinChainEmission.Navigated(type, line.pin(), tree.routes().several().get(property));
+            @com.legend.base.Nullable Held held) {
+        return new JoinChainEmission.Navigated(held == null ? null : held.cls(), line.pin(),
+                tree.routes().several().get(property));
     }
 
     /** Whether a chain is held to legend-pure's rule that each hop reads the table the chain has reached: a line the
@@ -383,7 +383,7 @@ final class SetWalk {
             case PropertyMapping.Join j -> {
                 Pipeline into = p != null && tree.routes().dropped().containsKey(j.propertyName()) ? null : p;
                 JoinChainEmission.walkChain(into, java.util.Objects.requireNonNull(line.chain()), j.propertyName(),
-                        into == null ? null : navigated(j.propertyName(), line, type(declared, at)), mainDb,
+                        into == null ? null : navigated(j.propertyName(), line, held(declared, at)), mainDb,
                         mainTable, model, md, held(routes) == FromTable.NO
                                 || routes.properties().contains(j.propertyName()) ? FromTable.NO
                                 : FromTable.BUT_AN_ASSOCIATIONS);
@@ -401,8 +401,8 @@ final class SetWalk {
                     Declared block = declared.block(at);
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = emb.propertyMappings().get(i);
-                        subLine(sub, inner.name(), type(block, i), "Embedded", "; distinct same-named class-typed"
-                                + " joins across embedded levels are a roadmap feature.", p);
+                        subLine(sub, line.subs().get(i), inner.name(), held(block, i), "Embedded", "; distinct"
+                                + " same-named class-typed joins across embedded levels are a roadmap feature.", p);
                         structural(sub, line.subs().get(i), inner.name(), block, i, p, routes);
                     }
                 }
@@ -416,7 +416,8 @@ final class SetWalk {
                     Declared splice = spliced.declared();
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = referenced.propertyMappings().get(i);
-                        subLine(sub, referenced.className(), type(splice, i), "Inline-embedded", ".", p);
+                        subLine(sub, line.subs().get(i), referenced.className(), held(splice, i), "Inline-embedded",
+                                ".", p);
                         structural(sub, line.subs().get(i), referenced.className(), splice, i, p, routes);
                     }
                     splicing.remove(ie.setId());
@@ -435,22 +436,26 @@ final class SetWalk {
         return declared == null ? null : declared.type(at);
     }
 
+    /** What line {@code at}'s property holds; null where the model has no class of the line's. */
+    private static @com.legend.base.Nullable Held held(@com.legend.base.Nullable Declared declared, int at) {
+        return declared == null ? null : declared.held(at);
+    }
+
     /** A line of an embedded block or of a spliced set, as the pipeline takes it: a navigation's slot is its
      *  property's name, so one the pipeline holds already for another class's property is a gap of lite's.
-     *  {@code subType}: what {@code inner} declares the line's property to hold. */
-    private void subLine(PropertyMapping sub, String inner, @com.legend.base.Nullable TypeExpression subType,
-            String kind, String rest, @com.legend.base.Nullable Pipeline p) {
+     *  {@code line}: what is resolved of it; {@code held}: what the property of {@code inner} it names holds. */
+    private void subLine(PropertyMapping sub, ResolvedSet.Line line, String inner,
+            @com.legend.base.Nullable Held held, String kind, String rest, @com.legend.base.Nullable Pipeline p) {
         if (p == null) {
             return;
         }
         if (sub instanceof PropertyMapping.Join j && p.aliasToTargetTable.containsKey(j.propertyName())
-                && JoinChainEmission.classTypedTargetIfMapped(subType, model, p.ledger()) != null
-                && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
+                && !line.unbound() && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
             throw new NotImplementedException(kind + " sub-PM '" + j.propertyName()
                     + "' collides with an existing pipeline slot of the same name" + rest + " Mapping="
                     + md.qualifiedName());
         }
-        JoinChainEmission.recordNavSlotOwner(p, sub, inner, subType, model);
+        JoinChainEmission.recordNavSlotOwner(p, sub, inner, held);
     }
 
     /** An Otherwise-embedded line: its fallback's chain, a navigation the pipeline writes under the property's
@@ -480,12 +485,12 @@ final class SetWalk {
         // the fallback's set is a pin the navigation carries (a route into that set's function); an unmapped
         // target is a gap met before the chain, whose joins are names still
         JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(line.chain()), oe.propertyName(),
-                p == null ? null : navigated(oe.propertyName(), line, nr), mainDb, mainTable, model, md,
+                p == null ? null : navigated(oe.propertyName(), line, declared.held(at)), mainDb, mainTable, model, md,
                 routes.properties().contains(oe.propertyName()) || !targetMapped ? FromTable.NO : held(routes));
         Declared block = declared.block(at);
         for (int i = 0; i < line.subs().size(); i++) {
             PropertyMapping sub = oe.embedded().get(i);
-            subLine(sub, nr.name(), type(block, i), "Otherwise-embedded", ".", p);
+            subLine(sub, line.subs().get(i), nr.name(), held(block, i), "Otherwise-embedded", ".", p);
             structural(sub, line.subs().get(i), nr.name(), block, i, p, routes);
         }
     }
@@ -578,8 +583,8 @@ final class SetWalk {
             }
             case PropertyMapping.Column col -> w == null ? null : new MappingNormalizer.CtorField(col.propertyName(),
                     DeclaredCoercions.coerceColumnToDeclared(RelOpTranslator.columnRead(col.table(), col.column(),
-                            w.scope(), w.defaultTable(), w.pipeline().view()), type(declared, at), stored,
-                            md.views(), model), false);
+                            w.scope(), w.defaultTable(), w.pipeline().view()), held(declared, at), stored,
+                            md.views()), false);
             case PropertyMapping.EnumeratedColumn ec -> {
                 EnumerationMapping em = enumeration(line);
                 if (w == null) {
@@ -595,14 +600,15 @@ final class SetWalk {
                 yield w == null ? null : new MappingNormalizer.CtorField(e.propertyName(),
                         DeclaredCoercions.coerceToDeclaredNumeric(MappingNormalizer.storeValue(pm, w.row(),
                                 w.pipeline(), () -> RelOpTranslator.value(e.expression(), w.scope(), null, w.row(),
-                                        w.pipeline().view())), type(declared, at), model), false);
+                                        w.pipeline().view())), held(declared, at)), false);
             }
             case PropertyMapping.Join j -> {
                 if (w == null) {
                     yield null;
                 }
                 // a class's line reads its navigation's slot, any other its last hop's sub-row
-                String slot = JoinChainEmission.classTypedTarget(type(declared, at), model) != null
+                Held held = held(declared, at);
+                String slot = held != null && held.cls() != null
                         ? JoinChainEmission.navSlotFor(w.pipeline(), j.propertyName())
                         : JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
                 yield new MappingNormalizer.CtorField(j.propertyName(), new SetNode.Read(w.row(), slot), false);
@@ -626,7 +632,7 @@ final class SetWalk {
                 yield new MappingNormalizer.CtorField(jtc.propertyName(), jtc.enumMapped()
                         ? MappingNormalizer.decode(found(em, jtc.propertyName(), owner), read)
                         : jtc.terminalColumn() instanceof RelationalOperation.ColumnRef
-                                ? DeclaredCoercions.declaredAssertion(read, type(declared, at), stored, model) : read,
+                                ? DeclaredCoercions.declaredAssertion(read, held(declared, at), stored) : read,
                         false);
             }
             case PropertyMapping.LocalProperty lp -> {
@@ -681,8 +687,7 @@ final class SetWalk {
             Writing into = w != null && !MappingNormalizer.notReadThroughItsBinding(sub, holder.subs().get(i),
                     inner, block, false) ? w : null;
             // a navigation reads the slot pass 1 wrote; to a class no set maps there is no instance to read
-            if (into != null && sub instanceof PropertyMapping.Join j && JoinChainEmission.classTypedTargetIfMapped(
-                    type(block, i), model, into.pipeline().ledger()) == null) {
+            if (into != null && sub instanceof PropertyMapping.Join j && holder.subs().get(i).unbound()) {
                 throw new NotImplementedException("Embedded sub-PM '" + j.propertyName() + "' on '" + property
                         + "' is a class-typed Join to an UNMAPPED target class \u2014 no instance to bind. Mapping="
                         + md.qualifiedName());
@@ -690,7 +695,7 @@ final class SetWalk {
             MappingNormalizer.CtorField cf = field(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
                     into);
             if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, subs, sub, cf, type(block, i), model);
+                again = MappingNormalizer.putField(fields, again, subs, sub, cf, block, i);
             }
         }
         return w == null ? null : MappingNormalizer.buildNewInstanceToOne(inner, fields, again, block);

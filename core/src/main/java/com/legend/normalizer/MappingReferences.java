@@ -245,7 +245,8 @@ final class MappingReferences {
             PropertyMapping pm = pms.get(i);
             if (!(pm instanceof PropertyMapping.LocalProperty)
                     && declared.type(i) instanceof TypeExpression.NameRef type) {
-                shape(pm, type, declared.block(i), owner, within, embeddedIn, mapping, model, seen);
+                shape(pm, type, declared.held(i), declared.block(i), owner, within, embeddedIn, mapping, model,
+                        seen);
             }
         }
     }
@@ -303,7 +304,7 @@ final class MappingReferences {
      * ({@link #missingProperty}, {@link #edgePoint}). Every other shape rule is legend-pure's alone
      * ({@link #shapes}).
      */
-    static void embedded(PropertyMapping pm, TypeExpression.NameRef type, String owner, String mapping,
+    static void embedded(PropertyMapping pm, Held held, String owner, String mapping,
             ModelBuilder model, @com.legend.base.Nullable Declared block) {
         List<PropertyMapping> inside;
         if (pm instanceof PropertyMapping.Embedded emb) {
@@ -313,9 +314,7 @@ final class MappingReferences {
         } else {
             return;
         }
-        boolean ofClass = !com.legend.compiler.element.type.Type.Primitive.byFqn().containsKey(type.name())
-                && model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model);
-        if (!ofClass) {
+        if (!held.mappable()) {
             throw refused(pm instanceof PropertyMapping.Embedded
                     ? embeddedNonClass(pm.propertyName(), owner, mapping)
                     : otherwiseNonClass(pm.propertyName(), mapping));
@@ -341,8 +340,8 @@ final class MappingReferences {
         for (int i = 0; i < pms.size(); i++) {
             PropertyMapping pm = pms.get(i);
             if ((pm instanceof PropertyMapping.Embedded || pm instanceof PropertyMapping.OtherwiseEmbedded)
-                    && declared.type(i) instanceof TypeExpression.NameRef type) {
-                embedded(pm, type, declared.owner().qualifiedName(), mapping, model, declared.block(i));
+                    && declared.type(i) instanceof TypeExpression.NameRef) {
+                embedded(pm, declared.held(i), declared.owner().qualifiedName(), mapping, model, declared.block(i));
             }
         }
     }
@@ -422,23 +421,22 @@ final class MappingReferences {
         return model.knowledge().hierarchyClass(fqn).isPresent() && MilestoningFacts.isTemporal(fqn, model);
     }
 
-    /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand. {@code block}: what
-     *  the class its property holds declares of the lines it holds, where it holds lines. {@code seen}: the set's
+    /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand and what it holds.
+     *  {@code block}: what the class its property holds declares of the lines it holds, where it holds lines.
+     *  {@code seen}: the set's
      *  or the embedded block's lines before it, by property, or null where {@code pm} is not a line of the set as
      *  written and {@link #once} is asked of the written lines apart (a set that extends another holds its
      *  parent's property mappings beside its own). */
-    static void shape(PropertyMapping pm, TypeExpression.NameRef type, @com.legend.base.Nullable Declared block,
-            String owner, Within within, @com.legend.base.Nullable String embeddedIn, String mapping,
-            ModelBuilder model, @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
+    static void shape(PropertyMapping pm, TypeExpression.NameRef type, Held held,
+            @com.legend.base.Nullable Declared block, String owner, Within within,
+            @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model,
+            @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
         String name = pm.propertyName();
-        // most properties are of a primitive, neither an enumeration nor a class, and one lookup says so
-        boolean primitive = com.legend.compiler.element.type.Type.Primitive.byFqn().containsKey(type.name());
-        boolean enumeration = !primitive && model.findEnum(type.name()).isPresent();
-        boolean ofClass = !primitive && !enumeration && mappableClass(type.name(), model);
+        boolean ofClass = held.mappable();
         if (seen != null) {
             once(pm, type.name(), ofClass, owner, within, embeddedIn, mapping, seen);
         }
-        if (primitive) {
+        if (held.primitive()) {
             // by far the most lines: a primitive's line is refused in three shapes alone
             if (pm instanceof PropertyMapping.Join) {
                 throw refused(dataTypeMappedToJoin(name, owner, mapping));
@@ -457,7 +455,7 @@ final class MappingReferences {
             case PropertyMapping.JoinTerminalColumn jtc -> jtc.enumMapped();
             default -> false;
         };
-        if (enumeration && !enumMapped) {
+        if (held.enumeration() && !enumMapped) {
             throw refused(enumPropertyNotEnumMapped(name, owner, mapping));
         }
         // a class's instance comes by a join, or out of the one value a Binding reads
@@ -498,15 +496,6 @@ final class MappingReferences {
             case PropertyMapping.LocalProperty ignored -> {
             }
         }
-    }
-
-    /** Whether a property's type is a class a mapping can map: Any and the enumeration metaclass hold a column's
-     *  value as a data type does (the platform's own mappings read them so), and are typed where a query reads the
-     *  set. */
-    private static boolean mappableClass(String type, ModelBuilder model) {
-        return model.knowledge().hierarchyClass(type).isPresent()
-                && !type.equals(com.legend.compiler.element.type.PlatformTypes.ANY)
-                && !type.equals(com.legend.compiler.spec.InferenceKernel.ENUM_METACLASS_FQN);
     }
 
     private static void classNeedsJoin(boolean needsJoin, String property, String owner, String type,
@@ -564,53 +553,51 @@ final class MappingReferences {
      * It is not legend-pure's count ({@link #once}), which the compile check asks and which goes by the line of
      * the property just before: that one is legend-pure's verdict on the mapping, and this is whether lite can
      * read the property. A class's property with two lines is no part of it (a navigation, read through its join
-     * and its routes besides its binding: the normalizer on demand, the record's section 12).
+     * and its routes besides its binding: the normalizer on demand, the record's section 12). {@code declared},
+     * {@code at}: what the lines' class declares of {@code pm}, line {@code at} of them.
      */
     static boolean dataTypeMappedAgain(List<PropertyMapping> lines, PropertyMapping pm,
-            @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        if (pm instanceof PropertyMapping.LocalProperty) {
+            @com.legend.base.Nullable Declared declared, int at) {
+        if (pm instanceof PropertyMapping.LocalProperty || declared == null
+                || !dataType(declared.type(at), declared.held(at))) {
             return false;
         }
-        boolean before = false;
         for (PropertyMapping line : lines) {
             if (line == pm) {
-                break;
+                return false;
             }
             if (!(line instanceof PropertyMapping.LocalProperty) && line.propertyName().equals(pm.propertyName())) {
-                before = true;
-                break;
+                return true;
             }
         }
-        return before && dataTypeProperty(declaredType, model);
+        return false;
     }
 
     /** Whether {@code property} of {@code owner} is a data type's: declared of a primitive, an enumeration, or a
-     *  type no mapping maps as a class ({@link #mappableClass}). A property or a class the model lacks is none. */
+     *  type no mapping maps as a class ({@link Held#mappable}). A property or a class the model lacks is none. */
     static boolean dataTypeProperty(String owner, String property, ModelBuilder model) {
         ClassDefinition oc = linesClass(owner, model);
-        return oc != null && dataTypeProperty(model.knowledge().propertyType(oc, property), model);
+        TypeExpression type = oc == null ? null : model.knowledge().propertyType(oc, property);
+        return dataType(type, Held.of(type, model));
     }
 
-    /** Whether a property declared as {@code declaredType} is a data type's ({@link #dataTypeProperty(String,
-     *  String, ModelBuilder)}); none where it is declared as nothing. */
-    static boolean dataTypeProperty(@com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        return declaredType instanceof TypeExpression.NameRef type
-                && !(model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model));
+    private static boolean dataType(@com.legend.base.Nullable TypeExpression type, Held held) {
+        return type instanceof TypeExpression.NameRef && !held.mappable();
     }
 
     /** {@link #once} of each of a set's own lines ({@code written}: the set as written, before the record holds its
      *  parents' property mappings beside them; {@code declared}: what its class declares of the lines the record
      *  holds, the written ones among them). A property's type is asked only for its second line. */
     static void onceEach(List<PropertyMapping> written, Declared declared, String owner, Within within,
-            String mapping, ModelBuilder model) {
+            String mapping) {
         Map<String, PropertyMapping> seen = new java.util.HashMap<>();
         for (PropertyMapping pm : written) {
             if (pm instanceof PropertyMapping.LocalProperty || seen.putIfAbsent(pm.propertyName(), pm) == null) {
                 continue;
             }
-            if (declared.typeOf(pm) instanceof TypeExpression.NameRef type) {
-                once(pm, type.name(), model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model),
-                        owner, within, null, mapping, seen);
+            int at = declared.first(pm);
+            if (declared.type(at) instanceof TypeExpression.NameRef type) {
+                once(pm, type.name(), declared.held(at).mappable(), owner, within, null, mapping, seen);
             }
         }
     }
@@ -763,7 +750,7 @@ final class MappingReferences {
         LegacyMappingDefinition.TableReference main = parent != null && rcm.mainTable() != null
                 && rcm.mainTable().equals(parent.set().mainTable()) ? rcm.mainTable()
                 : SetWalk.mainTableOf(rcm, frame, model);
-        ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, parent);
+        ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, mapped, parent);
         if (parent != null && resolved.readsAs(parent)) {
             if (!java.util.Objects.equals(rcm.filter(), parent.set().filter())) {
                 new SetWalk(resolved, md, model, mapped).decideFilter();

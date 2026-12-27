@@ -1917,15 +1917,15 @@ public final class MappingNormalizer {
      * another between. Step 4 keeps a property's refusal on the pipeline for every reader to raise.
      *
      * <p>{@code lines}: the constructor's lines, read again only where a field is named a second time;
-     * {@code declaredType}: what their class declares {@code pm}'s property to hold. Returns
+     * {@code declared}, {@code at}: what their class declares of {@code pm}, line {@code at} of them. Returns
      * {@code again}, made on its first second binding: nearly every constructor has none.
      */
     static Map<String, SetNode.Bound> putField(Map<String, SetNode.Bound> fields,
             Map<String, SetNode.Bound> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,
-            @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
+            @com.legend.base.Nullable Declared declared, int at) {
         SetNode.Bound key = new SetNode.Bound(cf.name(), cf.value(), cf.isLocal());
         if (fields.put(cf.name(), key) == null
-                || !MappingReferences.dataTypeMappedAgain(lines, pm, declaredType, model)) {
+                || !MappingReferences.dataTypeMappedAgain(lines, pm, declared, at)) {
             return again;
         }
         Map<String, SetNode.Bound> more = again.isEmpty() ? new LinkedHashMap<>() : again;

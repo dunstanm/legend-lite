@@ -62,10 +62,9 @@ final class UnionSynthesis {
     }
 
     /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */
-    static @com.legend.base.Nullable String classOf(@com.legend.base.Nullable Declared declared, int at,
-            ModelBuilder model) {
-        return declared != null && declared.type(at) instanceof TypeExpression.NameRef nr
-                && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
+    static @com.legend.base.Nullable String classOf(@com.legend.base.Nullable Declared declared, int at) {
+        return declared != null && declared.type(at) instanceof TypeExpression.NameRef ? declared.held(at).cls()
+                : null;
     }
 
     /** Whether {@code line} goes to the root set of {@code target}: the set it names, else the one of the default id,

@@ -9,7 +9,6 @@ import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import com.legend.protocol.TypeExpression;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
@@ -50,11 +49,11 @@ final class JoinChainEmission {
     enum FromTable { YES, NO, BUT_AN_ASSOCIATIONS }
 
     /**
-     * Where a chain that ends at a class goes, for the navigation written there. {@code type}: what the class of the
-     * line declares its property to hold. {@code pin}: the set the line names, null where it names none.
-     * {@code several}: the property's routes, null where it needs none.
+     * Where a property mapping's chain goes, for the navigation written where it ends at a class. {@code target}: the
+     * class the line's property holds, null where it holds none. {@code pin}: the set the line names, null where it
+     * names none. {@code several}: the property's routes, null where it needs none.
      */
-    record Navigated(@com.legend.base.Nullable TypeExpression type, ResolvedSet.@com.legend.base.Nullable Pin pin,
+    record Navigated(@com.legend.base.Nullable String target, ResolvedSet.@com.legend.base.Nullable Pin pin,
             Routes.@com.legend.base.Nullable Several several) {
     }
 
@@ -84,7 +83,7 @@ final class JoinChainEmission {
             // as composition, §11 A15): its target resolves under the QUERIED
             // mapping at demand — a class no closure maps is loud there, never
             // a dropped PM or a physical sub-row
-            targetClassFqn = classTypedTarget(navigated.type(), model);
+            targetClassFqn = navigated.target();
             if (targetClassFqn != null && pin != null && pin.landing() != null
                     && (several == null || several.routes().size() == 1)) {
                 // the navigation's rows are the named set's own, through no route
@@ -587,9 +586,8 @@ final class JoinChainEmission {
      * distinguish a same-owner routed SIBLING (dedups into one routed
      * navigate) from a genuine cross-level clash (ledger cluster 66). */
     static void recordNavSlotOwner(Pipeline p, PropertyMapping sub,
-            String ownerCls, @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
-        if (sub instanceof PropertyMapping.Join j
-                && classTypedTarget(declaredType, model) != null) {
+            String ownerCls, @com.legend.base.Nullable Held held) {
+        if (sub instanceof PropertyMapping.Join j && held != null && held.cls() != null) {
             p.navSlotOwner.putIfAbsent(j.propertyName(), ownerCls);
         }
     }
@@ -697,39 +695,6 @@ final class JoinChainEmission {
                     + " navigates a join that was not hoisted as a slot");
         }
         return slot;
-    }
-
-    static @com.legend.base.Nullable String classTypedTargetIfMapped(
-            @com.legend.base.Nullable TypeExpression propType, ModelBuilder model, MappingLedger ledger) {
-        // a parameterized declaration (SetImplementation.class: Class<Any>,
-        // PropertyMapping.property: Property<Nil,Any|*> — the real m3 ends)
-        // targets its RAW class: the mapped set is the raw class's
-        String tgt = propType instanceof TypeExpression.NameRef nr ? nr.name()
-                : propType instanceof TypeExpression.Generic g ? g.name() : null;
-        if (tgt == null) return null;
-        // the declared class itself, or an ABSTRACTION of mapped classes
-        // (Table.columns : RelationalOperationElement[*] routed to the
-        // Column set): either way the property is a navigation, never a
-        // column read; the route names the concrete target downstream
-        return ledger.isMapped(tgt) || hasMappedSubclass(tgt, model, ledger) ? tgt : null;
-    }
-
-    /** The class a property declared as {@code propType} holds, mapped or not (a
-     * parameterized declaration targets its raw class); null when the
-     * property is not class-typed. */
-    static @com.legend.base.Nullable String classTypedTarget(
-            @com.legend.base.Nullable TypeExpression propType, ModelBuilder model) {
-        String tgt = propType instanceof TypeExpression.NameRef nr ? nr.name()
-                : propType instanceof TypeExpression.Generic g ? g.name() : null;
-        return tgt != null && model.knowledge().hierarchyClass(tgt).isPresent() ? tgt : null;
-    }
-
-    private static boolean hasMappedSubclass(String base, ModelBuilder model,
-            MappingLedger ledger) {
-        // the graph's classes strictly below base (the catalog's are not
-        // the graph's), any of them mapped in this mapping's closure
-        return model.knowledge().subtree(base).stream().anyMatch(c ->
-                model.findClass(c).isPresent() && ledger.isMapped(c));
     }
 
     record JoinNavSpec(List<JoinChainElement> chain, @com.legend.base.Nullable String chainDb) {}
