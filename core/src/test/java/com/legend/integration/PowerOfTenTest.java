@@ -23,14 +23,17 @@ class PowerOfTenTest {
         String rows = IntStream.rangeClosed(-306, 308).mapToObj(String::valueOf).collect(Collectors.joining("\n", "#TDS\nn:Integer\n", "\n#"));
         List<String> wrong = new ArrayList<>();
         try (Sessions.Session session = backend.openSession()) {
-            Lean.Result read = Lean.run(backend.withStorelessRuntime(""), "|" + rows
-                    + "->extend(~[here: r|10->pow($r.n->toOne()), before: r|10.0->pow($r.n->toOne() - 1)])", StorelessRuntime.RUNTIME, session);
+            // of a whole number as it is, worked out and summed, and of ten as each kind of number
+            Lean.Result read = Lean.run(backend.withStorelessRuntime(""), "|" + rows + "->groupBy(~n, ~total: r|$r.n : y|$y->sum())"
+                    + "->extend(~[here: r|10->pow($r.n->toOne()), before: r|10.0->pow($r.n->toOne() - 1), summed: r|10D->pow($r.total->toOne())])"
+                    + "->select(~[n, here, before, summed])", StorelessRuntime.RUNTIME, session);
             assertEquals(615, read.rows().size());
             for (List<Object> row : read.rows()) {
                 int n = ((Number) row.get(0)).intValue();
-                for (int i = 1; i <= 2; i++) {
-                    if (((Number) row.get(i)).doubleValue() != Double.parseDouble("1e" + (n + 1 - i))) {
-                        wrong.add("1e" + (n + 1 - i) + " read " + row.get(i));
+                int[] powers = {n, n - 1, n};
+                for (int i = 0; i < powers.length; i++) {
+                    if (((Number) row.get(i + 1)).doubleValue() != Double.parseDouble("1e" + powers[i])) {
+                        wrong.add(read.columns().get(i + 1).name() + " 1e" + powers[i] + " read " + row.get(i + 1));
                     }
                 }
             }
