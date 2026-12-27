@@ -904,6 +904,8 @@ legend_java_library(
             # and so do the functions a data quality rule is written with
             "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
             "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
+            # and two tables put together
+            "src/test/java/com/legend/integration/TablesPutTogetherPostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -3810,6 +3812,7 @@ junit_test(
         "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
+        "src/test/java/com/legend/integration/TablesPutTogetherPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3821,6 +3824,7 @@ junit_test(
         "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
         "--select-class=com.legend.integration.DataQualityFunctionsPostgresTest",
         "--select-class=com.legend.integration.DataQualityRuleRunPostgresTest",
+        "--select-class=com.legend.integration.TablesPutTogetherPostgresTest",
         "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
     ],
     runtime_deps = [":drivers"],

@@ -475,9 +475,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         for (SqlSelect.Projection p : ps) {
             List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
             boolean whole = p.expr() instanceof SqlExpr.Star st
-                    ? starred(s.from(), st.table(), List.of(), false, spelled)
+                    ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
                     : p.expr() instanceof SqlExpr.StarExcept se
-                            && starred(s.from(), se.table(), se.except(), false, spelled);
+                            && SqlSelect.starred(s.from(), se.table(), se.except(), false, spelled);
             if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 // a star over a source that declares no columns (a person's raw SQL) answers that source's own names:
                 // it is kept whole, never spelled as the other sources' columns alone, and the select's other columns
@@ -497,33 +497,6 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             }
         }
         return changed ? s.withProjections(out) : s;
-    }
-
-    /** The columns a star over {@code table} (null: every source) passes through from {@code src}, each a labeled
-     *  projection, but those named in {@code except}: a join's sides in turn, a padded side's columns nullable (as the
-     *  select's own outputs expand a star: SqlSelect.expandStar). False when a source it reads declares no columns,
-     *  whose names only the database knows. */
-    static boolean starred(SqlSource src, @com.legend.base.Nullable String table, List<String> except,
-            boolean padded, List<SqlSelect.Projection> into) {
-        if (src instanceof SqlSource.Join j) {
-            boolean left = starred(j.left(), table, except, padded || j.kind().padsLeft(), into);
-            return starred(j.right(), table, except, padded || j.kind().padsRight(), into) && left;
-        }
-        if (src instanceof SqlSource.Dual || (table != null && !table.equals(src.alias()))) {
-            return true;
-        }
-        if (src.outputs().isEmpty()) {
-            return false;
-        }
-        for (com.legend.sql.OutputCol c : src.outputs()) {
-            if (except.contains(c.name())) {
-                continue;
-            }
-            com.legend.sql.OutputCol slot = padded && !c.nullable()
-                    ? new com.legend.sql.OutputCol(c.name(), c.type(), true, c.origin()) : c;
-            into.add(new SqlSelect.Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
-        }
-        return true;
     }
 
     /** The query after this dialect's passes (package-private for the cast-and-case census's test-side reader,

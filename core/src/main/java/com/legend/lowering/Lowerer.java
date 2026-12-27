@@ -297,6 +297,9 @@ public final class Lowerer {
             }
             String name = SqlWith.SHARED_PREFIX + frame.written.size();
             frame.written.add(new SqlWith.Cte(name, body));
+            if (!UnionColumns.ofATable(body, frame.said)) {
+                frame.said.add(name);
+            }
             cte = new SqlSource.Cte(name, name, body.outputs());
             frame.read.put(spec, cte);
         }
@@ -1439,7 +1442,7 @@ public final class Lowerer {
      *  lowers to the expression's own name, so the step reads the previous round's rows; the database stops when a
      *  round yields none. The expression's columns are the base's. */
     private SqlSelect recurse(com.legend.compiler.spec.typed.TypedRecurse r) {
-        SqlSelect base = relation(r.source());
+        SqlSelect base = columnsSaid(relation(r.source()));
         // upper case: Snowflake refuses a recursive CTE whose quoted name has a lower-case letter ("'__walk0' is an
         // invalid Recursive CTE", measured on the account 2026-12-11), and a name kept as written (the user's ruling 3)
         // is then one every dialect takes
@@ -1451,7 +1454,7 @@ public final class Lowerer {
         SqlSource.Cte before = recursions.put(param, self);
         SqlSelect step;
         try {
-            step = relation(LambdaBinding.last(r.step()));
+            step = columnsSaid(relation(LambdaBinding.last(r.step())));
         } finally {
             if (before == null) {
                 recursions.remove(param);
@@ -1747,6 +1750,11 @@ public final class Lowerer {
                 : new SqlUnion(branches, true, outs);
     }
 
+    /** {@code branch}, one of a union's selects ({@link UnionColumns}). */
+    private SqlSelect columnsSaid(SqlSelect branch) {
+        return UnionColumns.said(branch, sharing == null ? java.util.Set.of() : sharing.said);
+    }
+
     private void collectBranches(TypedSpec spec, List<SqlQuery> out,
             java.util.function.Function<TypedSpec, SqlSelect> rows) {
         if (spec instanceof TypedConcatenate c) {
@@ -1756,8 +1764,8 @@ public final class Lowerer {
             // a union's branch has no ORDER BY, LIMIT or OFFSET of its own
             // in SQL: a branch that sorts or slices is a subselect
             SqlSelect branch = rows.apply(spec);
-            out.add(branch.orderBy().isEmpty() && branch.limit() == null
-                    && branch.offset() == null ? branch : isolate(branch));
+            out.add(columnsSaid(branch.orderBy().isEmpty() && branch.limit() == null
+                    && branch.offset() == null ? branch : isolate(branch)));
         }
     }
 

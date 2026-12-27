@@ -495,6 +495,8 @@ own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrati
 
 own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	9
 
+own_corpus.matched:src/test/java/com/legend/integration/TablesPutTogetherTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	17
