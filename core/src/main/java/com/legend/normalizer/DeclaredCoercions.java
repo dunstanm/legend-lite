@@ -114,7 +114,7 @@ final class DeclaredCoercions {
         if (declared == null) {
             return read;
         }
-        String colKind = terminal instanceof DatabaseDefinition.ColumnDefinition cd ? kind(cd) : null;
+        String colKind = terminal instanceof DatabaseDefinition.ColumnDefinition cd ? kind(cd.dataType()) : null;
         if (colKind == null || colKind.equals(declared)) {
             return read;
         }
@@ -127,9 +127,9 @@ final class DeclaredCoercions {
                 SetNodes.type(declared)));
     }
 
-    /** The platform kind a table's column holds. */
-    private static String kind(DatabaseDefinition.ColumnDefinition column) {
-        return RelationalKinds.pureKindOf(column.dataType());
+    /** The platform kind a column of the {@code stored} type holds. */
+    static String kind(com.legend.model.RelationalDataType stored) {
+        return RelationalKinds.pureKindOf(stored);
     }
 
     /**
@@ -167,7 +167,7 @@ final class DeclaredCoercions {
         // same Decimal → Float coercion a table column does (ledger F-AB).
         String colKind = switch (stored) {
             case null -> null;
-            case DatabaseDefinition.ColumnDefinition cd -> kind(cd);
+            case DatabaseDefinition.ColumnDefinition cd -> kind(cd.dataType());
             case DatabaseDefinition.ViewDefinition.ViewColumnMapping view -> views.kind(view);
         };
         if (colKind == null || colKind.equals(declared)) {

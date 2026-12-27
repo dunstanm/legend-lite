@@ -4,7 +4,6 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.RelationalKinds;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
@@ -131,7 +130,7 @@ final class LiftedViews {
             for (int i = 0; i < signed.stored().size(); i++) {
                 com.legend.model.RelationalDataType stored = signed.stored().get(i);
                 if (stored != null) {
-                    kinds.put(view.columnMappings().get(i), RelationalKinds.pureKindOf(stored));
+                    kinds.put(view.columnMappings().get(i), DeclaredCoercions.kind(stored));
                 }
             }
             ModelException atRun = record.raisedAtRun();
