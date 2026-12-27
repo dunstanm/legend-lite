@@ -85,25 +85,40 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
 where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
 
-**A test of a list that the query or a mapping's line filters, where the filter keeps none.** It is nothing in place of
-false, so an object is left out that Pure keeps (asked 2026-12-27; legend-engine keeps it too, asked with `!` and `!=`).
-Over plain tables too, where one old test expects the wrong answer
-(`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). With `T` for
-`$x.pets->filter(t|$t.age > 3).pn == 'rex'`:
+**A test of a list, where there is nothing in the list.** It is nothing in place of false, so an object is left out that Pure
+keeps (asked 2026-12-27; legend-engine keeps it too, asked with `!` and `!=`). Over plain tables too, where one old test
+expects the wrong answer (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). With `T` for
+`$x.pets->filter(t|$t.age > 3).pn == 'rex'`, of somebody none of whose pets the filter keeps:
 
-- `!T`, and `!=` in place of `==`. Built in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated
-  comparison in `Substitution`).
+- `!T`, and `!=` in place of `==`. Right where nothing filters the list. Built in `3da18ef86d`
+  (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`).
 - `T == false`, `eq(T, false)`, `T->in([false])`, `T->toString() == 'false'`, `xor(T, true)`, and `T` compared with another
-  test. Two such values that are both missing are not equal. In a sort by `T` the object comes last. Not built.
+  test; a list that nothing filters has this fault too (`($x.pets.pn == 'rex') == false` of somebody with no pets). Two such
+  values that are both missing are not equal. In a sort by `T` the object comes last. As a column, or in a tree, `T` is null.
+  Not built.
 
-`T` itself, under `&&` and `||`, and as the condition of an `if` is right. Before a graph fetch every query that filters or
-sorts its objects by such a list is refused (`SyntheticHeads.filtersAList`), `T` itself too, as it always was: that goes with
-the fix, and with it a mapped class whose line filters a list, `T.all()->filter(t|$t.mainPet.pn == 'rex')->graphFetch(…)`.
-Where two steps are filtered, `$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of
-the row, and the fix does too.
+`T` itself, under `&&` and `||`, and as the condition of an `if` is right, but that two pets that match give the object
+twice, as legend-engine's rows do; in Pure `['rex', 'rex'] == 'rex'` is false.
+
+Until the fix, a graph fetch of objects told, or sorted, by a list that the query or a line filters is refused, `T` itself too
+(`SyntheticHeads.filtersAList`), as it always was: `T.all()->filter(t|$t.mainPet.pn == 'rex')->graphFetch(…)`, `mainPet` a line
+that filters. But where the tree holds a value that a line works out, the fetch is planned as a table's rows (`GraphValues`)
+and answers: `T` right, the rest of the list above wrong, as on `main`. Whole objects with no tree are read alike, and are refused
+since #665 where no line works a value out; before it `T` was right there and `!T` wrong.
+
+Several lists put together, a merged class's sets or two that the query puts together, are answered as one of them is, so
+wrong in a table where that is wrong; a fetch of them is refused whatever the lines (`ListsTogether.ofEachObject` asks each
+list for a fetch of no property: that goes with the fix). Where two steps are filtered,
+`$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
+
+**A cut that counts rows.** Over plain tables: `P.all()->sortBy(x|-$x.id)->take(3)->filter(x|($x.pets.pn == 'rex') ==
+false)->take(5)`: only the last cut is put beneath the join of the list (`FlattenOps.cutBeneathAList`), and the first counts a
+person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')`, gives a person once for each pet too.
 
 **Refused, or an internal error.** Asked again the same day:
 
+- A join named as a column of the main table: every query of a class that reads through it, "the column 'ST' already exists in
+  the relation".
 - An internal error: `$x.friends->filter(c|$c.boss.boss.firm.nm == 'one').staff->size()`; `$x.tags->tail()->count()`, and
   with `init()`; `$x.tags->sort()->reverse()`; `P.all()->distinct().tags`; `P.all()->exists(p|$p.id == 1)`, but on SQLite.
 - A raw database error: `if($x.id > 1, |$x.tags, |[])->joinStrings(',')`; `$x.tags->sort()->map(…)`.
@@ -158,8 +173,10 @@ the row, and the fix does too.
 - A raw error: a list of values read through a link, after a sort or a cut of a union all of whose sets are mapped in Pure
   ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
   `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
-- Refused by name: a list, or a step, after a cut of a union with a set in tables, where `main` doubled or lost rows; a
-  link from one set to its class's default set and to a further one, or to several, that no union puts together, where
+- Refused by name: a list read as a value, or a step, after a cut of several lists, two that the query puts together or a
+  union's (a question of the list is answered): `main` refuses the first, and leaves out what the objects of the sets mapped in
+  Pure hold in a union with a set in tables. To answer it the lists are to be joined after the cut, or the objects numbered
+  before; a link from one set to its class's default set and to a further one, or to several, that no union puts together, where
   `main` gives the default set's objects alone; a line that names a second union of a class, and a union of unions,
   where a set of it is mapped in Pure; a list a join gathers, of a union in tables, by a property-space link that only
   some of its sets have; `reverse()`, `toOneMany()`, `distinct()`, `tail()` and `exists(…)` of two lists the query puts

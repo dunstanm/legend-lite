@@ -818,8 +818,8 @@ final class SyntheticHeads {
                     sl.start(), sl.stop(), sl.info(), sl.function());
             case TypedFrom fr -> fr.withSource(
                     liftFilteredHeads(fr.source(), enabled), fr.info());
-            case com.legend.compiler.spec.typed.TypedSerialize s ->
-                    s.mapChildren(c -> liftFilteredHeads(c, enabled));
+            case com.legend.compiler.spec.typed.TypedSerialize s -> filtersAList(s.source(), false) ? s
+                    : s.mapChildren(c -> liftFilteredHeads(c, enabled));
             case com.legend.compiler.spec.typed.TypedGraphFetch g -> filtersAList(g.source(), false) ? g
                     : g.mapChildren(c -> liftFilteredHeads(c, enabled));
             case TypedLambda l -> new TypedLambda(l.parameters(),

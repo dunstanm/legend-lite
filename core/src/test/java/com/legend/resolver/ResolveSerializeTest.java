@@ -32,6 +32,7 @@ class ResolveSerializeTest {
             Class m::Person { name: String[1]; age: Integer[1]; }
             Class m::Firm { legal: String[1]; }
             Association m::Emp { employer: m::Firm[0..1]; staff: m::Person[*]; }
+            Class m::Office { legal: String[1]; staff: m::Person[*]; hasAnn: Boolean[1]; }
             ###Relational
             Database s::DB (
               Table P (NAME VARCHAR(50), AGE INTEGER, FID INTEGER)
@@ -44,6 +45,11 @@ class ResolveSerializeTest {
                 name: P.NAME, age: P.AGE }
               *m::Firm: Relational { ~mainTable [s::DB] F legal: F.LEGAL }
               m::Emp: Relational { AssociationMapping ( employer: [s::DB] @PF, staff: [s::DB] @PF ) }
+              *m::Office: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(acme, others) }
+              m::Office[acme]: Pure { ~src m::Firm ~filter $src.legal == 'ACME'
+                legal: $src.legal, staff: $src.staff, hasAnn: $src.staff->filter(p|$p.age > 28).name == 'Ann' }
+              m::Office[others]: Pure { ~src m::Firm ~filter $src.legal != 'ACME'
+                legal: $src.legal, staff: $src.staff, hasAnn: $src.staff->filter(p|$p.age > 28).name == 'Ann' }
             )
             ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -141,16 +147,38 @@ class ResolveSerializeTest {
     @Test
     @DisplayName("a list the query filters, below the fetch: a question about it is answered, rows it tells are refused")
     void aFilteredListBelowTheFetch() {
-        String fetch = "->graphFetch(#{m::Firm{legal}}#)->serialize(#{m::Firm{legal}}#)";
         String staff = "$f.staff->filter(p|$p.age > 28)";
-        assertEquals("[{\"legal\":\"ACME\"}]", graph("m::Firm.all()->filter(f|" + staff + "->size() == 1)" + fetch));
+        String one = "filter(f|" + staff + "->size() == 1)";
         // a test of a list of which nothing is kept is nothing, not false: it would leave out a firm that is to be kept
         String ann = "(" + staff + ".name == 'Ann')";
-        for (String told : List.of("filter(f|" + ann + ")", "filter(f|!" + ann + ")", "filter(f|" + staff + ".name != 'Ann')",
+        List<String> tellings = List.of("filter(f|" + ann + ")", "filter(f|!" + ann + ")", "filter(f|" + staff + ".name != 'Ann')",
                 "filter(f|" + ann + " == false)", "filter(f|false == " + ann + ")", "filter(f|eq(" + ann + ", false))",
                 "filter(f|" + ann + "->in([false]))", "filter(f|" + ann + "->toString() == 'false')",
-                "filter(f|" + ann + " == ($f.legal == 'ACME'))", "filter(f|xor(" + ann + ", true))", "sortBy(f|" + ann + ")")) {
-            assertThrows(NotImplementedException.class, () -> graph("m::Firm.all()->" + told + fetch), told);
+                "filter(f|" + ann + " == ($f.legal == 'ACME'))", "filter(f|xor(" + ann + ", true))", "sortBy(f|" + ann + ")");
+        String acme = "{\"legal\":\"ACME\"}";
+        // one list, two put together, and a class merged from two sets, whose tree may read a line that is worked out
+        for (List<String> asked : List.of(List.of("m::Firm.all()", "m::Firm{legal}", acme),
+                List.of("m::Firm.all()->concatenate(m::Firm.all())", "m::Firm{legal}", acme + "," + acme),
+                List.of("m::Office.all()", "m::Office{legal}", acme),
+                List.of("m::Office.all()", "m::Office{legal,hasAnn}", "{\"legal\":\"ACME\",\"hasAnn\":true}"))) {
+            String tree = "(#{" + asked.get(1) + "}#)";
+            for (String fetch : List.of("->graphFetch" + tree + "->serialize" + tree, "->serialize" + tree)) {
+                for (String place : List.of("->%s", "->%s->sortBy(f|$f.legal)", "->sortBy(f|$f.legal)->%s->take(9)",
+                        "->sortBy(f|$f.legal)->take(9)->%s")) {
+                    String kept = asked.get(0) + place.formatted(one) + fetch;
+                    assertEquals("[" + asked.get(2) + "]", graph(kept), kept);
+                    tellings.forEach(told -> assertRefused(asked.get(0) + place.formatted(told) + fetch));
+                }
+                if (asked.get(0).startsWith("m::Office")) {
+                    for (String told : List.of("filter(f|$f.hasAnn == false)", "filter(f|!$f.hasAnn)", "sortBy(f|$f.hasAnn)")) {
+                        assertRefused(asked.get(0) + "->" + told + fetch);
+                    }
+                }
+            }
         }
+    }
+
+    private void assertRefused(String query) {
+        assertThrows(NotImplementedException.class, () -> graph(query), query);
     }
 }

@@ -23,6 +23,7 @@ import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedGroupBy;
+import com.legend.compiler.spec.typed.TypedJoin;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedLimit;
 import com.legend.compiler.spec.typed.TypedMap;
@@ -67,6 +68,8 @@ final class ListsTogether {
 
     /** The column that holds an object as its graph writes it. */
     private static final String OBJECT = "result";
+
+    private static final String OF_A_CUT = "a list of the objects a cut leaves";
 
     private final ClassSources sources;
     private final BiFunction<StoreResolver.Context, String, String> dispatch;
@@ -128,6 +131,7 @@ final class ListsTogether {
             throw refused(beyond);
         }
         if (objects) {
+            ofEachObject(n, t, context);
             return inTurn(whole(t.lists().stream().map(l -> answer(l, t, context)).toList(), t), t, n.info());
         }
         return switch (read) {
@@ -139,6 +143,49 @@ final class ListsTogether {
             case TypedNativeCall c when objects(list) -> asked(c, t, context);
             default -> null;
         };
+    }
+
+    /** Whether {@code read}, the objects of {@code t} or what reads them, may be worked out of each object before what is
+     *  done to all of them. It is refused where one of the lists, sorted and cut as all of them are, is refused it: a fetch
+     *  would be told its objects by a list that the query filters ({@link SyntheticHeads}). So it is where a list is joined
+     *  to an object that a cut leaves, which would count each of its rows; one that the row holds itself is read of a
+     *  union's one table. */
+    private boolean ofEachObject(TypedSpec read, Together t, StoreResolver.Context context) {
+        boolean ofItsRow = true;
+        for (TypedSpec list : t.lists()) {
+            TypedSpec one = list;
+            for (TypedSpec op : t.onAll()) {
+                ofItsRow &= !FlattenOps.cuts(op) || oneRowEach(answer(on(read, one), t, context));
+                one = on(op, one);
+            }
+            if (!(read instanceof TypedProject)) {
+                answer(new TypedSerialize(new TypedGraphFetch(one, List.of(), one.info()), List.of(), Optional.empty(),
+                        ExprType.one(Type.Primitive.STRING)), t, context);
+            }
+            ofItsRow &= t.onAll().isEmpty() || oneRowEach(answer(on(read, one), t, context));
+        }
+        if (!ofItsRow && (t.union() == null || !isOfOneTable(read, t.union()))) {
+            throw refused(OF_A_CUT);
+        }
+        return ofItsRow;
+    }
+
+    /** Whether each of the objects that a cut leaves is one of {@code rows}; refused where a list is joined to them. */
+    private static boolean oneRowEach(TypedSpec rows) {
+        boolean joined = false;
+        boolean listed = false;
+        for (TypedSpec at = rows; !at.children().isEmpty(); at = at.children().get(0)) {
+            joined |= at instanceof TypedJoin;
+            listed |= at instanceof TypedProject p && p.columns().stream().anyMatch(c ->
+                    c.fn().functionType().result().multiplicity().isMany());
+            if (joined && FlattenOps.cuts(at)) {
+                throw refused(OF_A_CUT);
+            }
+            if (listed && FlattenOps.cuts(at)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean objects(TypedSpec n) {
@@ -272,12 +319,7 @@ final class ListsTogether {
                 }
             }
         }
-        int cut = 0;
-        while (cut < onAll.size() && !FlattenOps.cuts(onAll.get(cut))) {
-            cut++;
-        }
-        return cut < onAll.size() && FlattenOps.readLists(onAll.subList(cut + 1, onAll.size()), n)
-                ? "a list of the objects a cut leaves" : null;
+        return null;
     }
 
     /** Whether {@code n} is still read of {@code union}'s sets as one table of their rows: where it leads to no list and
@@ -298,10 +340,13 @@ final class ListsTogether {
 
     // ---- what is asked of them -------------------------------------------
 
-    private TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
+    private @Nullable TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
         if (t.onAll().isEmpty()) {
             TypedSpec rows = each(t, p.info(), l -> answer(on(p, l), t, context));
             return t.union() == null ? rows : named(rows);   // a union's is the table of one class
+        }
+        if (!ofEachObject(p, t, context)) {
+            return null;
         }
         OnRows on = onRows(t.onAll());
         List<TypedFuncCol> columns = new ArrayList<>(p.columns());
@@ -344,7 +389,7 @@ final class ListsTogether {
         return over(x, new TypedPropertyAccess(x, read.property(), value));
     }
 
-    private TypedSpec groupBy(TypedGroupBy g, Together t, StoreResolver.Context context) {
+    private @Nullable TypedSpec groupBy(TypedGroupBy g, Together t, StoreResolver.Context context) {
         List<TypedFuncCol> read = new ArrayList<>();
         g.keys().forEach(k -> beside(read, k.fn().orElseThrow()));
         for (TypedAggCol a : g.aggs()) {
@@ -353,6 +398,9 @@ final class ListsTogether {
         }
         ExprType info = rows(read.stream().map(ListsTogether::column).toList());
         TypedSpec rows = project(new TypedProject(t.lists().get(0), read, info), t, context);
+        if (rows == null) {
+            return null;
+        }
         var at = read.iterator();
         java.util.function.Supplier<TypedLambda> next = () -> reading(rows, at.next().name());
         List<TypedGroupBy.GroupKey> keys = g.keys().stream()
@@ -400,7 +448,10 @@ final class ListsTogether {
 
     // ---- objects as they are written ---------------------------------------
 
-    private TypedSpec graph(TypedSerialize s, Together t, StoreResolver.Context context) {
+    private @Nullable TypedSpec graph(TypedSerialize s, Together t, StoreResolver.Context context) {
+        if (!ofEachObject(s, t, context)) {
+            return null;
+        }
         if (t.onAll().isEmpty()) {
             return inTurn(t.lists().stream().map(l -> answer(on(s, l), t, context)).toList(), t, s.info());
         }
