@@ -31,22 +31,13 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`.
-
-| Pull request | Branch | Holds |
-|---|---|---|
-| 707 | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
-| 710 | `claude/resolved-at-load-guard-1798335600` | item 1.17, stacked on 707 |
-
-What each is worth: `PLAN.md`, "Each pull request by itself".
-
-**What landing waits on.** The user's word, for each of the two: their go of 2026-12-26 covered 628, 633 and 662. Their
-word on the one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three
-totals, nothing else on a strict ledger.
+Part 1 is closed: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`)
+and 710 (`aa582f1c`) are on `main`. None is open. What each is worth: `PLAN.md`, "The numbers".
 
 **How each lands:** merge `main`, time it by itself (rule 4 of the plan), have its whole diff reviewed
 (`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request), land it on a green CI. Push only when its CI is
-idle. Watch `main` after each.
+idle. Watch `main` after each. The user's go covered part 1's; their word on the one-seam scoreboard (2026-12-26, "Yes on
+scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict ledger.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
 `bazel run //parser-equivalence:update_ratchets`.
@@ -82,9 +73,10 @@ failure met at load that only the writing raised is kept as data (`Found`) and r
 What the four entries that type legend-engine's rules of a mapping ask (`M2mTypings`, `BoundDocument`: 33 calls)
 writes no function. It is read at legend-engine's door alone, once a mapping, and is not in the guard's count.
 
-**The next work is part 2**, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how much of it goes
-is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no mapping's
-functions.
+**The next work is part 2**, once the user has settled its design. By samples of part 1's code on the JVM (60 checks at
+lite's door), what it replaces is 26% of a check of the projects model and 30% of the trading model's: a mapping's functions
+written, their rows, lines and constructions typed, a set compared with its parent. Only part of that goes, and how much is
+not known until item 2.2 is measured. Legend-engine's door, which writes few of a mapping's functions, gains 0 to 3%.
 
 ## How a change is checked
 
