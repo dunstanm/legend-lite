@@ -307,7 +307,7 @@ public final class ClassSources {
         if (cached != null) {
             return cached;
         }
-        if (JsonSourceFrame.mappingOf(setId) != null) {
+        if (setId != null && JsonSourceFrame.mappingOf(setId) != null) {
             ClassSource read = document(classFqn, setId, context);
             memo.put(asked, read);
             return read;
@@ -339,7 +339,7 @@ public final class ClassSources {
         return holder == null
                 ? JsonSourceFrame.frame(ctx, mapping, classFqn, Objects.requireNonNull(jsonConnection(classFqn, context)),
                         context)
-                : JsonSourceFrame.held(ctx, get(mapping, holder.classFqn(), holder.setId(), context), holder.property());
+                : JsonSourceFrame.held(ctx, get(mapping, holder.classFqn(), holder.setId(), context), holder.step());
     }
 
     /** The subclass of {@code classFqn} whose set {@code setId} names, where it names none of the class's own: a

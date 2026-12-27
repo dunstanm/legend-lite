@@ -18,12 +18,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * What a class's rows are read through: each property's value, by {@link #name} each column of the row itself, for
  * what the planner compares and no program names (a join's key), by {@link #none} a cell with no value in it, and by
- * {@link #held} a value the row's own record holds behind its objects.
+ * {@link #held} what a line reads of a row's own record.
  */
 final class RowReads extends AbstractMap<String, TypedSpec> {
 
@@ -36,15 +36,23 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
     /** Between two steps of a path: a column's quoted name may hold any other character. */
     private static final String STEP = "\u0000";
 
-    /** The column {@code name} of a row holds the whole record its object is: {@code behind} is, of that cell, what is at
-     *  the end of a path of the objects in it. */
-    record Cell(String name, BiFunction<TypedSpec, List<String>, TypedSpec> behind) {}
+    /** After a step that {@code toOne()} holds to one value. */
+    private static final String ONE = "\u0001";
+
+    /** A property that a line reads on its way through the record its object is: {@code one} where the line says that
+     *  it is one value, by {@code toOne()}. */
+    record Step(String property, boolean one) {}
+
+    /** What a row whose object is a record has at the end of a path of it, given the row's columns by their names. */
+    interface Record {
+        TypedSpec at(Function<String, TypedSpec> columns, List<Step> path);
+    }
 
     private final Map<String, TypedSpec> lines;
     private final String rowVar;
     private final Type.RelationType row;
     private final String prefix;
-    private final @com.legend.base.Nullable Cell whole;
+    private final @com.legend.base.Nullable Record whole;
 
     /** {@code bindings}, read of the row {@code rowVar}, a record's where theirs is. */
     RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix) {
@@ -52,7 +60,7 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
     }
 
     RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix,
-            @com.legend.base.Nullable Cell whole) {
+            @com.legend.base.Nullable Record whole) {
         this.lines = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
         this.rowVar = rowVar;
         this.row = row;
@@ -70,15 +78,18 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
         return COLUMN + String.join(STEP, path);
     }
 
-    /** The name of the values at the end of {@code path}, a property of the object, then of those that leads to, and so
-     *  on, as the record that holds the object has them: one list, not a row each. */
-    static String held(List<String> path) {
-        return HELD + String.join(STEP, path);
+    /** The name of what is at the end of {@code path}, as the record that the object is has it: plain values in one
+     *  list, not a row each, and one value only where the path says so. */
+    static String held(List<Step> path) {
+        return HELD + path.stream().map(s -> s.one() ? s.property() + ONE : s.property())
+                .collect(java.util.stream.Collectors.joining(STEP));
     }
 
     /** The path {@code property} is such a name of; null where it is none. */
-    static @com.legend.base.Nullable List<String> heldAt(String property) {
-        return property.startsWith(HELD) ? List.of(property.substring(HELD.length()).split(STEP)) : null;
+    static @com.legend.base.Nullable List<Step> heldAt(String property) {
+        return !property.startsWith(HELD) ? null : Arrays.stream(property.substring(HELD.length()).split(STEP))
+                .map(s -> s.endsWith(ONE) ? new Step(s.substring(0, s.length() - ONE.length()), true) : new Step(s, false))
+                .toList();
     }
 
     /** The name a cell of {@code type} with no value in it is read by, of any row. */
@@ -101,9 +112,8 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
         if (key instanceof String k && k.startsWith(NONE)) {
             return noneOf(k.substring(NONE.length()));
         }
-        if (key instanceof String h && heldAt(h) instanceof List<String> path) {
-            TypedSpec cell = whole == null ? null : column(name(List.of(whole.name())));
-            return cell == null ? null : whole.behind().apply(cell, path);
+        if (whole != null && key instanceof String h && heldAt(h) instanceof List<Step> path) {
+            return whole.at(c -> java.util.Objects.requireNonNull(column(name(List.of(c)))), path);
         }
         if (!(key instanceof String k) || !k.startsWith(COLUMN)) {
             return null;

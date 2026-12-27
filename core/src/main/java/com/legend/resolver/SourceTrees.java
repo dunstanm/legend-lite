@@ -189,14 +189,14 @@ final class SourceTrees {
 
     private TypedLambda again(TypedLambda l, Val of) {
         TypedVariable v = one(of);
-        return over(v, queries.plain(l.body().get(0), Env.MAPPING.with(l.parameters().get(0), of.seen(v))));
+        return over(v, queries.plain(l.body().get(0), Env.LAYER.with(l.parameters().get(0), of.seen(v))));
     }
 
     /** A node an earlier layer wrote: its value, read through the next mapping. */
     private TypedGraphTree again(TypedGraphTree t, Val of) {
         TypedLambda l = Objects.requireNonNull(t.value());
         TypedVariable v = one(of);
-        Val value = queries.eval(l.body().get(0), Env.MAPPING.with(l.parameters().get(0), of.seen(v)));
+        Val value = queries.eval(l.body().get(0), Env.LAYER.with(l.parameters().get(0), of.seen(v)));
         return written(t.property(), v, value, t.valueClass(), tree(t.children(), value, null, t.rules()),
                 t.defectsOnly(), l.functionType().result().multiplicity());
     }

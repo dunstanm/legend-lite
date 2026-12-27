@@ -124,6 +124,15 @@ public final class Pipelines {
                 ? c.args().get(0) : n;
     }
 
+    /** Whether {@code n} is a {@code toOne()} that raises where there is not one value: legend-engine's own, inside a
+     *  store query, does so of a list alone. */
+    static boolean isHeldToOne(TypedSpec n) {
+        return n instanceof com.legend.compiler.spec.typed.TypedNativeCall c && c.args().size() == 1
+                && (com.legend.builtin.Pure.AT_MULTIPLICITY_TO_ONE.contains(c.callee().id())
+                || com.legend.builtin.Pure.AT_LEGEND_LITE_TO_ONE_AS_THE_DATABASE.contains(c.callee().id())
+                && c.args().get(0).info().multiplicity().isMany());
+    }
+
     private Pipelines() {
     }
 

@@ -122,20 +122,38 @@ final class SourceQueries {
         }
     }
 
-    /** What the variables of some code stand for. Where no query wrote the code ({@code ofAMapping}) its lambdas'
-     *  parameters are named afresh, so that none is read as a variable of the query around it; {@code ofTheSource}, a
-     *  class it reads is the source's own. */
-    record Env(Map<String, Val> vars, boolean ofAMapping, boolean ofTheSource) {
-        static final Env QUERY = new Env(Map.of(), false, false);
-        /** A set's own extent. */
-        static final Env SOURCE = new Env(Map.of(), true, true);
-        /** The code of a mapping over the source's objects, which are given it. */
-        static final Env MAPPING = new Env(Map.of(), true, false);
+    /** Who wrote some code: the query; a mapping or its class, of the source's objects, which are given it; a set, of
+     *  its own extent; or an earlier layer, into a graph's tree. */
+    enum Code { QUERY, MAPPING, EXTENT, LAYER }
+
+    /** What the variables of some code stand for. */
+    record Env(Map<String, Val> vars, Code code) {
+        static final Env QUERY = new Env(Map.of(), Code.QUERY);
+        static final Env SOURCE = new Env(Map.of(), Code.EXTENT);
+        static final Env MAPPING = new Env(Map.of(), Code.MAPPING);
+        static final Env LAYER = new Env(Map.of(), Code.LAYER);
+
+        /** Whether no query wrote the code: its lambdas' parameters are named afresh, so that none is read as a variable
+         *  of the query around it. */
+        boolean ofAMapping() {
+            return code != Code.QUERY;
+        }
+
+        /** Whether a class the code reads is the source's own. */
+        boolean ofTheSource() {
+            return code == Code.EXTENT;
+        }
+
+        /** Whether the code says itself what it reads of a record: a query's reads, and those a layer handed on, are of
+         *  rows. */
+        boolean ofALine() {
+            return code == Code.MAPPING || code == Code.EXTENT;
+        }
 
         Env with(String name, Val value) {
             Map<String, Val> all = new HashMap<>(vars);
             all.put(name, value);
-            return new Env(all, ofAMapping, ofTheSource);
+            return new Env(all, code);
         }
 
         Val of(TypedVariable v) {
@@ -237,17 +255,18 @@ final class SourceQueries {
             StoreResolver.Context context) {
         return !n.anyNode(c -> c instanceof TypedPropertyAccess pa && RowReads.heldAt(pa.property()) != null) ? null
                 : new Written(n.rewriteNodes(c -> true, c -> c instanceof TypedPropertyAccess pa
-                        && RowReads.heldAt(pa.property()) instanceof List<String> path
+                        && RowReads.heldAt(pa.property()) instanceof List<RowReads.Step> path
                                 ? walked(sources.ctx(), pa.source(), path) : c), context);
     }
 
-    /** What {@code path}, a property and then those of what each leads to, is of {@code object}. */
-    static TypedSpec walked(com.legend.compiler.element.ModelContext ctx, TypedSpec object, List<String> path) {
+    /** What {@code path} leads to from {@code object}. */
+    static TypedSpec walked(com.legend.compiler.element.ModelContext ctx, TypedSpec object, List<RowReads.Step> path) {
         TypedSpec n = object;
-        for (String step : path) {
+        for (RowReads.Step step : path) {
             var p = ctx.findProperty(((Type.ClassType) java.util.Objects.requireNonNull(
-                    Type.asClassType(n.info().type()))).fqn(), step).orElseThrow();
-            n = new TypedPropertyAccess(n, step, through(n, new ExprType(p.type(), p.multiplicity())));
+                    Type.asClassType(n.info().type()))).fqn(), step.property()).orElseThrow();
+            n = new TypedPropertyAccess(n, step.property(), through(n, new ExprType(p.type(), p.multiplicity())));
+            n = step.one() ? JsonSourceFrame.one(ctx, n) : n;
         }
         return n;
     }
@@ -394,7 +413,7 @@ final class SourceQueries {
                 Val of = eval(pa.source(), env);
                 Val value = read(of, pa);
                 yield env.ofAMapping() && RowReads.isNone(base(value)) ? nothing(base(value).info().type())
-                        : led(pa, of, pa.property(), env.ofAMapping() ? asHeld(pa, env, value) : value);
+                        : led(pa, of, pa.property(), env.ofALine() ? asHeld(pa, env, value) : value);
             }
             case TypedMilestonedAccess ma -> {
                 List<TypedSpec> dates = ma.dates().stream().map(d -> plain(d, env)).toList();
@@ -406,7 +425,7 @@ final class SourceQueries {
             case TypedNewInstanceCast c -> throw new Cannot("a cast outside a transform");
             case TypedRefusal r -> throw r.atUse();
             case TypedIf i -> choice(i, env);
-            case TypedNativeCall c -> call(c, env);
+            case TypedNativeCall c -> env.ofALine() && Pipelines.isHeldToOne(c) ? asHeld(c, env, call(c, env)) : call(c, env);
             case TypedLambda l -> new Plain(inner(l, env));
             default -> new Plain(n.mapChildren(k -> plain(k, env)));
         };
@@ -675,31 +694,71 @@ final class SourceQueries {
         }
     }
 
-    /** {@code value}, what the path {@code read} of a line comes to: plain values behind the objects of a JSON record
-     *  are the record's own, one list as it holds them, where a path of the query's has a row for each object on the
-     *  way, as one over tables does. */
-    private Val asHeld(TypedPropertyAccess read, Env env, Val value) {
+    /** {@code value}, what {@code read} of a line comes to: where it is a path into a JSON record, its plain values are
+     *  the record's own, one list as it holds them, where a path of the query's has a row for each object on the way, as
+     *  one over tables does; and what its {@code toOne()} is of is one value, or an error. */
+    private Val asHeld(TypedSpec read, Env env, Val value) {
         TypedSpec object = read;
-        while (Questions.isRead(object)) {
-            object = Pipelines.unwrapToOne(Questions.readOf(object));
+        while (Questions.stepFrom(object) instanceof TypedSpec from) {
+            object = from;
         }
-        if (!(value instanceof Plain p) || Type.asClassType(p.n().info().type()) instanceof Type.ClassType
-                || !(object instanceof TypedVariable v) || !toOne(base(env.of(v)))) {
+        if (!(object instanceof TypedVariable v) || !toOne(base(env.of(v)))) {
             return value;
         }
-        java.util.LinkedList<String> path = new java.util.LinkedList<>();
-        TypedSpec row = p.n();
-        while (row instanceof TypedPropertyAccess step) {
-            path.addFirst(step.property());
-            row = Pipelines.unwrapToOne(step.source());
+        TypedSpec n = base(value);
+        List<RowReads.Step> path = new ArrayList<>();
+        TypedVariable row = walk(n, path);
+        TypedGetAll extent = rows.get(row);
+        boolean objects = Type.asClassType(n.info().type()) instanceof Type.ClassType;
+        if (path.stream().noneMatch(RowReads.Step::one) && (objects || path.size() < 2) || !isHeld(extent, path)) {
+            return value;
         }
-        return path.size() < 2 || !isHeld(rows.get(row), path) ? value
-                : new Plain(new TypedPropertyAccess(row, RowReads.held(path), p.n().info()), p.by());
+        if (!objects || JsonSourceFrame.mappingOf(java.util.Objects.requireNonNull(extent).setId()) == null) {
+            return value.seen(new TypedPropertyAccess(java.util.Objects.requireNonNull(row), RowReads.held(path), n.info()));
+        }
+        // the one object of a step of its own, from the one before it
+        if (!(Pipelines.isHeldToOne(n) && Pipelines.unwrapToOne(n) instanceof TypedPropertyAccess step)) {
+            return value;
+        }
+        if (!toOne(step.source())) {
+            throw new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "toOne() of the '" + step.property()
+                    + "' of several objects of a JSON document");
+        }
+        return value.seen(new TypedPropertyAccess(step.source(), RowReads.held(List.of(
+                new RowReads.Step(step.property(), true))), n.info()));
     }
 
-    /** Whether the record of each object of {@code extent} holds what is at the end of {@code path}; the set a source is
+    /** The variable that the path {@code n} starts from, the steps it takes put into {@code path}; null where it is no
+     *  path. */
+    private static @com.legend.base.Nullable TypedVariable walk(TypedSpec n, List<RowReads.Step> path) {
+        if (n instanceof TypedVariable v) {
+            return v;
+        }
+        if (n instanceof TypedMap m && m.mapper().parameters().size() == 1 && m.mapper().body().size() == 1) {
+            TypedVariable from = walk(m.source(), path);
+            TypedVariable each = from == null ? null : walk(m.mapper().body().get(0), path);
+            return each != null && each.name().equals(m.mapper().parameters().get(0)) ? from : null;
+        }
+        TypedSpec of = Pipelines.unwrapToOne(n);
+        if (of != n) {
+            TypedVariable from = walk(of, path);
+            if (from != null && Pipelines.isHeldToOne(n) && !path.isEmpty()) {
+                path.set(path.size() - 1, new RowReads.Step(path.get(path.size() - 1).property(), true));
+            }
+            return from;
+        }
+        if (!(n instanceof TypedPropertyAccess read) || Substitution.isNameOfAValue(read)) {
+            return null;
+        }
+        TypedVariable from = walk(read.source(), path);
+        List<RowReads.Step> held = RowReads.heldAt(read.property());
+        path.addAll(held != null ? held : List.of(new RowReads.Step(read.property(), false)));
+        return from;
+    }
+
+    /** Whether the record of each object of {@code extent} holds what {@code path} leads through; the set a source is
      *  itself mapped by says so of its own source in its turn. */
-    private boolean isHeld(@com.legend.base.Nullable TypedGetAll extent, List<String> path) {
+    private boolean isHeld(@com.legend.base.Nullable TypedGetAll extent, List<RowReads.Step> path) {
         if (extent == null) {
             return false;
         }
@@ -712,7 +771,7 @@ final class SourceQueries {
     }
 
     private Val read(Val of, TypedPropertyAccess pa) {
-        if (of instanceof Mapped m && RowReads.heldAt(pa.property()) instanceof List<String> path) {
+        if (of instanceof Mapped m && RowReads.heldAt(pa.property()) instanceof List<RowReads.Step> path) {
             TypedVariable object = new TypedVariable(unused(), ExprType.one(new Type.ClassType(m.set().classFqn())));
             return eval(walked(sources.ctx(), object, path), Env.MAPPING.with(object.name(), m));
         }
