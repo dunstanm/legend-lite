@@ -10,17 +10,14 @@ The places that need the user's word are marked **your word**.
 
 ## Where we are (2026-12-27)
 
-**Counts: 20 done, 1 in progress, 8 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+**Counts: 21 done, 1 in progress, 7 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
 Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`, each timed by
 itself: level or faster in every case (below).
 
-**Part 1: 16 of its 17 items are done.** What is left of it, in order:
+**Part 1: its 17 items are done.** What is left of it, in order:
 
 1. Landing item 1.16, with the wrong answers of `main`'s it found: pull request 707.
-2. Item 1.17: the code that writes a mapping's functions looks nothing up by name, and a test holds it to that. From
-   the two entries that write a mapping's functions 70 calls of a lookup are reached, in 38 methods, half of them
-   whether a table is a view; from the four that type legend-engine's rules of a mapping, 33 more (from the compiled
-   classes, 2026-12-27).
+2. Landing item 1.17, stacked on 707.
 3. The timing: `main` before part 1 against the end of it, on the JVM and in Chromium (rule 4).
 
 **Timing:** the benchmark of record is the first table under "The numbers"; no cell of it may be worse than `main`'s
@@ -87,7 +84,7 @@ last guard): each of those is one of the rows below, and "one walk at load" need
 | 1.14 | The load step's shape rules read the resolved properties | the lookups in `shapes`, `onceEach`, `structureOf`: an embedded block's class and each of its lines' properties by name, an AggregationAware view's lines, a second written line's property | done `f9c24cfe` |
 | 1.15 | Association mappings, unions, inheritance sets, Pure sets, Relation sets, cross-store lines | the check's `checkAssociation`, `predicate`, `firstLine`, `inheritance`; the implied-inheritance step's own collection of routes (`collectRoutedJoins`, 1.9 to 2.4 ms of a compile at legend-engine's door); the nine places that work out another set's main table again (`inferMainTableQuiet`); the structure rules' second resolution of a filter's chain and of an association line's (`filterJoinFromItsTable`, `associationChainsFromTheirTables`, left by item 1.14); the last 9 guards; the map of every set a mapping sees, built four times a mapping, and each mapping's copy of the root sets of all it includes | done: seven steps, listed below the table |
 | 1.16 | A set over a view: the resolution keeps the view, and the set over it is derived from the resolved one, nothing resolved again. Four wrong answers of `main`'s went with it: a view's column worked out from an aggregate, `joinStrings(T.X, ',')` in a view, a view that aggregates without a `~groupBy`, `count(distinct(...))` | `ViewRelation.throughFrame` and its helpers, the second resolution of such a set at build; the kind of a column read in a view, asked by name (`coerceColumnToDeclared`'s view case, left by item 1.13) | done `02487731`, `dca9f7e0` |
-| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`) | not started |
+| 1.17 | The guard: the writing code calls no lookup of the model by name, zero (`missedByRecord` went with item 1.15's second step, its last caller gone) | the guard function itself; the build's question of a second line's property kind by name (`dataTypeMappedAgain`, from `putField`); the model handed to every method that writes, 70 calls of a lookup reached from the two entries in 38 methods, half of them whether a table is a view; the five or six walks of a join's condition for each hop of each line, and the two of the rule that a join names two tables at most; a view lifted where it is read; a routed property's first join written once more for nothing, over which a set was refused | done `00daada0` to `7ff393c6`: `ArchitectureTest.theWritingOfAMappingLooksNothingUpByName`, at zero |
 
 **Item 1.15's steps**, in order (each a commit; an item is done when the last is):
 
