@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 
 /** The {@code ~filter} of a class mapping or a view through joins: an {@code (INNER)} join drops a row it finds no match
  *  for, an {@code (OUTER)} or untyped one keeps it, its columns null for the filter to judge. The answers are
- *  legend-engine's, but where it cannot group (register: grouped-filter-through-an-outer-join). */
+ *  legend-engine's, but where it cannot group (register: grouped-filter-through-an-outer-join) and where the filter's own
+ *  condition takes a join, a query legend-engine refuses. */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class FilterThroughJoinsTest {
 

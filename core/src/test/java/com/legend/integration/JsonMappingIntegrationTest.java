@@ -446,7 +446,7 @@ class JsonMappingIntegrationTest {
         @DisplayName("refuses a path legend-engine cannot read")
         void refusesAPathItCannotRead() {
             for (String path : java.util.List.of("legs[x]", "legs[0", "legs[0]hop", "legs[-1]")) {
-                assertTrue(assertThrows(com.legend.error.MappingResolutionException.class,
+                assertTrue(assertThrows(com.legend.error.NotImplementedException.class,
                         () -> extracted(path, "VARCHAR", "String")).getMessage()
                         .contains("the path '" + path + "' of an extractFromSemiStructured cannot be read"), path);
             }
@@ -694,7 +694,7 @@ class JsonMappingIntegrationTest {
                     {"array_sort(" + legs + ")", "answers an array here, where one value is read"},
                     {"array_size(array_distinct(" + legs + "))", "array_distinct over an array of documents"},
                     {"array_size([OrderDB] T_ORDERS.DATA)", "an array function is supported over an array"}}) {
-                String message = assertThrows(com.legend.error.MappingResolutionException.class,
+                String message = assertThrows(com.legend.error.NotImplementedException.class,
                         () -> mapped(refused[0], "String")).getMessage();
                 assertTrue(message.contains(refused[1]), refused[0] + ": " + message);
             }

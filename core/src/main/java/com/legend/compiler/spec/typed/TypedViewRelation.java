@@ -63,18 +63,15 @@ public record TypedViewRelation(String view, TypedSpec body, ExprType info)
         return fd.synthesizedFrom().memberName();
     }
 
-    /** The refusal of whatever needs the rows of a view lite did not lift ({@code Synthesized#withWall}): a gap of
-     *  lite's, the view named as not supported in the lift's words, or an error of the model raised at run; null for
-     *  a view that was lifted and for every other function. ONE reader of the wall. */
+    /** The refusal of whatever needs the rows of a view, or of a mapping's set, lite did not write ({@code
+     *  Synthesized#withWall}): a gap of lite's, the element named as not supported, or an error of the model raised
+     *  at run; null for a function that was written. ONE reader of the wall. */
     public static @com.legend.base.Nullable RuntimeException wallOf(TypedFunction fn) {
         if (!(fn.definition() instanceof FunctionDefinition fd)) {
             return null;
         }
         FunctionDefinition.Synthesized from = fd.synthesizedFrom();
-        if (from == null || from.hat() != SynthHat.VIEW) {
-            return null;
-        }
-        return from.wall();
+        return from == null ? null : from.wall();
     }
 
     /** THE one mint: the lifted view {@code fn}'s relation, its compiled

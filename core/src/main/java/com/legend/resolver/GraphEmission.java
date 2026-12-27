@@ -1950,6 +1950,9 @@ final class GraphEmission {
                     && com.legend.builtin.Pure.isToOneCall(tc1.callee().qualifiedName())) {
                 ei = tc1.args().get(0);
             }
+            if (ei instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                throw refused.atUse();
+            }
             if (ei instanceof TypedNewInstance subCtor) {
                 nested.add(inside.of(childClass, c, null).embeddedChild(cs, childClass, c, subCtor,
                         context, parentPipeline, null));

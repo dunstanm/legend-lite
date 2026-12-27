@@ -1294,26 +1294,7 @@ final class Substitution {
             // MULTI-HOP through NESTED EMBEDDED ctors ($p.firm.address.name
             // over a denormalized mapping): walk the ^Inner(...) chain to
             // the leaf expression — parent-alias reads all the way down
-            TypedSpec cur = target.bindings().get(path.get(0));
-            int hop = 1;
-            while (cur != null && hop < path.size()) {
-                TypedSpec inner = cur;
-                if (inner instanceof TypedNativeCall c1 && c1.args().size() == 1
-                        && com.legend.builtin.Pure.isToOneCall(c1.callee().qualifiedName())) {
-                    inner = c1.args().get(0);
-                }
-                var ow = otherwiseOf(inner);
-                if (ow != null) {
-                    inner = ow.args().get(0);
-                }
-                if (inner instanceof TypedNewInstance ni
-                        && ni.properties().containsKey(path.get(hop))) {
-                    cur = ni.properties().get(path.get(hop));
-                    hop++;
-                } else {
-                    cur = null;
-                }
-            }
+            TypedSpec cur = embeddedAt(target.bindings().get(path.get(0)), path, 1);
             if (cur != null) {
                 return renameRowVar(DocumentInstance.notWhole(cur, path.get(path.size() - 1)));
             }
@@ -1325,27 +1306,7 @@ final class Substitution {
             // through loud below.
             if (target.assocs().containsKey(path.get(0))) {
                 AssocSub ha = target.assocs().get(path.get(0));
-                TypedSpec curT = ha.targetBindings().get(path.get(1));
-                int h = 2;
-                while (curT != null && h < path.size()) {
-                    TypedSpec inner4 = curT;
-                    if (inner4 instanceof TypedNativeCall c4
-                            && c4.args().size() == 1
-                            && com.legend.builtin.Pure.isToOneCall(c4.callee().qualifiedName())) {
-                        inner4 = c4.args().get(0);
-                    }
-                    var ow4 = otherwiseOf(inner4);
-                    if (ow4 != null) {
-                        inner4 = ow4.args().get(0);
-                    }
-                    if (inner4 instanceof TypedNewInstance ni4
-                            && ni4.properties().containsKey(path.get(h))) {
-                        curT = ni4.properties().get(path.get(h));
-                        h++;
-                    } else {
-                        curT = null;
-                    }
-                }
+                TypedSpec curT = embeddedAt(ha.targetBindings().get(path.get(1)), path, 2);
                 if (curT != null && !(curT instanceof TypedNewInstance)) {
                     return assocBindingRead(ha, path.get(path.size() - 1), curT);
                 }
@@ -3487,27 +3448,24 @@ final class Substitution {
         return descendLeaf(cs.bindings().get(path.get(0)), path, 1);
     }
 
-    private static @com.legend.base.Nullable TypedSpec descendLeaf(
-            @com.legend.base.Nullable TypedSpec cur, List<String> path, int hop) {
-        int h = hop;
-        while (cur != null && h < path.size()) {
-            TypedSpec inner = cur;
-            if (inner instanceof TypedNativeCall c && c.args().size() == 1
-                    && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
-                inner = c.args().get(0);
+    /** What the embedded objects {@code value} builds bind from hop {@code at} of {@code path} on; null where one binds
+     *  none. A path through a property its mapping's typing refused is refused, in its own words. */
+    private static @com.legend.base.Nullable TypedSpec embeddedAt(
+            @com.legend.base.Nullable TypedSpec value, List<String> path, int at) {
+        TypedSpec cur = value;
+        for (int hop = at; cur != null && hop < path.size(); hop++) {
+            if (Pipelines.unwrapToOne(cur) instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                throw refused.atUse();
             }
-            var ow = otherwiseOf(inner);
-            if (ow != null) {
-                inner = ow.args().get(0);
-            }
-            if (inner instanceof TypedNewInstance ni
-                    && ni.properties().containsKey(path.get(h))) {
-                cur = ni.properties().get(path.get(h));
-                h++;
-            } else {
-                cur = null;
-            }
+            TypedNewInstance built = embeddedPartialOf(cur);
+            cur = built == null ? null : built.properties().get(path.get(hop));
         }
+        return cur;
+    }
+
+    private static @com.legend.base.Nullable TypedSpec descendLeaf(
+            @com.legend.base.Nullable TypedSpec value, List<String> path, int hop) {
+        TypedSpec cur = embeddedAt(value, path, hop);
         if (cur instanceof TypedNativeCall c && c.args().size() == 1
                 && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
             cur = c.args().get(0);

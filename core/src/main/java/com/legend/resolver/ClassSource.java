@@ -144,4 +144,19 @@ public record ClassSource(
         }
         return over.classFqn().equals(sourceClass) ? over.mappingFqn() : over.mappingOfSource(sourceClass);
     }
+
+    /** Refuses what reads {@code path} where this set's line for it is one lite cannot read, an embedded object's
+     *  among them: nothing else by the property's name answers for the line. A block with a join for what it does not
+     *  map is left to its reader, which takes the block's lines or the join. */
+    void refuseUnreadable(java.util.List<String> path) {
+        TypedSpec line = bindings.get(SyntheticHeads.realHead(path.get(0)));
+        for (int hop = 1; line != null; hop++) {
+            line = Pipelines.unwrapToOne(line);
+            if (line instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                throw refused.atUse();
+            }
+            line = hop < path.size() && line instanceof com.legend.compiler.spec.typed.TypedNewInstance block
+                    ? block.properties().get(SyntheticHeads.realHead(path.get(hop))) : null;
+        }
+    }
 }

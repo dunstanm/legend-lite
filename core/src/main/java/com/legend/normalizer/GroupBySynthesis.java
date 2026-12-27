@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 /**
  * ~groupBy synthesis (doc §5.3.5) + stage 2: class-typed Join PMs on a
@@ -148,10 +149,13 @@ final class GroupBySynthesis {
         };
     }
 
+    /** {@code source} grouped by the set's keys, with a column for each aggregate. {@code unwritten} is told of a line
+     *  lite cannot write over a group, whose property has no column. */
     static SetNode applyGroupBy(SetNode source,
                                                   ClassMapping.Relational rcm,
                                                   SetNode.Row rowBind, String mainTable,
-                                                  Pipeline p, ResolvedMapping md) {
+                                                  Pipeline p, ResolvedMapping md,
+                                                  BiConsumer<PropertyMapping, NotImplementedException> unwritten) {
         Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(mainTable, rowBind);
         MappingNormalizer.seedAliasScope(scope, p, rowBind, mainTable);
@@ -166,11 +170,11 @@ final class GroupBySynthesis {
             if (isAggregatePm(pm)) {
                 aggPms.add(pm);
             } else if (!(pm instanceof PropertyMapping.Join) && pmAsRelationalOp(pm) == null) {
-                throw new NotImplementedException(
+                unwritten.accept(pm, new NotImplementedException(
                         CatalogFeature.GROUP_BY, "PropertyMapping '" + pm.getClass().getSimpleName()
                       + "' for property '" + pm.propertyName()
                       + "' is not supported under ~groupBy (only a column, an expression, a join's column, an "
-                      + "enumeration of one, and an aggregate are). Mapping=" + md.qualifiedName());
+                      + "enumeration of one, and an aggregate are). Mapping=" + md.qualifiedName()));
             }
         }
         // Build key ColSpecs.
@@ -184,8 +188,12 @@ final class GroupBySynthesis {
         // Build aggregate ColSpecs with fn1 (selector) + fn2 (aggregate).
         List<SetNode.Col> aggCols = new ArrayList<>(aggPms.size());
         for (PropertyMapping pm : aggPms) {
-            aggCols.add(aggregate(pm.propertyName(), (RelationalOperation.FunctionCall)
-                    Objects.requireNonNull(pmAsRelationalOp(pm)), scope, rowBind, p.view(), false));
+            try {
+                aggCols.add(aggregate(pm.propertyName(), (RelationalOperation.FunctionCall)
+                        Objects.requireNonNull(pmAsRelationalOp(pm)), scope, rowBind, p.view(), false));
+            } catch (NotImplementedException gap) {
+                unwritten.accept(pm, gap);
+            }
         }
         // the mapped TABLE's rows are grouped by key EXPRESSIONS: the
         // internal-desugar identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS —

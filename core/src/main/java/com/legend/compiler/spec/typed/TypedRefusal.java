@@ -9,22 +9,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A RELATIONAL SET'S PROPERTY THE TYPER REFUSED (the normalizer on demand; the user's ruling of 2026-12-17, "Agree with
- * six as recommended", and the design's amendment of 2026-12-18; register relational-mapping-type-at-compile): in the
- * constructor a relational set's function builds, the value of one property whose code the typer refused -- a value of
- * another type than the property's, a multiplicity it cannot fill, a call lite does not know -- left in the value's
- * place, typed as the property is declared. The set's other properties stand, so a query that does not read this one
- * answers; one that reads it is refused with its error where the query is resolved
- * ({@code resolver.StoreEscapees}, the store-only nodes' post-condition), before anything is planned: the refusal
- * lands on its property, at use. A relational set's function is typed when a query first reads its set, in every
- * edition; on the compile route in lite's edition alone, which reports each refusal there as the model's error
- * ({@code SpecCompiler.checkEveryBody}: the compile check by edition, the design's amendment of 2026-12-18). A call lite
- * does not know ({@link #unsupported}) is refused as not supported, since it may be a function lite lacks.
+ * A SET'S PROPERTY THAT IS REFUSED (register relational-mapping-type-at-compile): in the constructor a set's function
+ * builds, the value of one property lite cannot write or type, left in the value's place and typed as the property is
+ * declared. The set's other properties stand, so a query that does not read this one answers; one that reads it is
+ * refused with its error where the query is resolved ({@code resolver.StoreEscapees}, the store-only nodes'
+ * post-condition), before anything is planned: the refusal lands on its property, at use.
  *
- * <p>The typer writes one for a relational set function's constructor alone ({@code compiler.spec.NewChecker} under
- * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, it refuses whole. The resolver writes
- * one for an M2M set's property whose transform types and it cannot compose over the source's rows, or that the set maps
- * by more than one line ({@code resolver.ClassSources}): refused at use too, as not supported.
+ * <p>The typer writes one ({@code compiler.spec.NewChecker} under {@code Env#leaves}) in any set's constructor for a
+ * line lite does not support, and in a relational set's for any other error of a line too: a value of another type than
+ * the property's, a multiplicity it cannot fill, a call lite does not know. An error in a set the user wrote as Pure
+ * refuses the set's function whole. A relational set's function is typed when a query first reads its set, in every
+ * edition, and on the compile route in lite's edition alone, which reports there each refusal that is the model's error
+ * ({@code SpecCompiler.checkEveryBody}). A call lite does not know ({@link #unsupported}) is refused as not supported,
+ * since it may be a function lite lacks. The resolver writes one for an M2M set's property whose transform types and it
+ * cannot compose over the source's rows, or that the set maps by more than one line ({@code resolver.ClassSources}):
+ * refused at use too, as not supported.
  *
  * @param property the property
  * @param owner    the class the constructor builds
@@ -42,11 +41,15 @@ public record TypedRefusal(String property, String owner, RuntimeException error
         java.util.Objects.requireNonNull(info, "info");
     }
 
-    /** Whether the refusal is lite's, not the model's: a call to a function nothing defines, or a construct lite
-     *  cannot type yet -- refused as not supported. */
+    /** Whether the refusal is a gap of lite's: a line lite does not support yet, and no mistake of the model's. */
+    public boolean gap() {
+        return error instanceof com.legend.error.NotImplementedException;
+    }
+
+    /** Whether the refusal is worded as not supported: a {@link #gap}, or a call to a function nothing defines, which
+     *  may be one lite lacks. */
     public boolean unsupported() {
-        return com.legend.error.UnknownFunctionException.in(error)
-                || error instanceof com.legend.error.NotImplementedException;
+        return gap() || com.legend.error.UnknownFunctionException.in(error);
     }
 
     /** The refusal a query that reads the property gets: the typer's error, or, for {@link #unsupported}, the

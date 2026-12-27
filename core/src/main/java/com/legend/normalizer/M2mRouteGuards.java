@@ -93,22 +93,20 @@ final class M2mRouteGuards {
     /** Mapping-LOCAL property field (+prodId: String[1]: expr — engine
      * local-property semantics; the XStore assoc-key idiom): typed by its
      * own value as a local binding, composed as an extra
-     * binding column. A local COLLIDING with a declared property stays
-     * the designed poison (audit 21a: the name-keyed binding table
-     * cannot hold both, and silent retargeting was the original bug). */
+     * binding column. One of a declared property's name is a gap of lite's: the binding table is keyed by name and
+     * cannot hold both, so the name is refused, whichever of the two is read. */
     static com.legend.model.SetNode.Bound localField(
             com.legend.model.ClassMapping.Pure.PropertyBinding pb,
             com.legend.model.@com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md, boolean collides) {
         if (tgt != null && collides) {
-            // a gap of lite's, refused when a query needs the class (legend-engine 4.145.0 compiles such a model:
-            // the normalizer on demand, 2026-12-16)
-            throw new com.legend.error.NotImplementedException(
+            return new com.legend.model.SetNode.Bound(pb.propertyName(), new com.legend.model.SetNode.Unsupported(
+                    new com.legend.error.NotImplementedException(
                     "M2M local mapping property '+" + pb.propertyName()
                   + "' collides with a declared property of '"
                   + tgt.qualifiedName() + "' — locals are distinct (engine)"
                   + " and the shared binding table cannot hold both;"
-                  + " mapping=" + md.qualifiedName());
+                  + " mapping=" + md.qualifiedName())), false);
         }
         return new com.legend.model.SetNode.Bound(pb.propertyName(),
                 new com.legend.model.SetNode.Pure(pb.expression()), true);

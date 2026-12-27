@@ -660,6 +660,12 @@ final class AssociationJoins {
      * declaration order — the class-binding resolution's exact rule). */
     private java.util.Optional<com.legend.model.MappingDefinition.AssociationBinding>
             associationBindingInClosure(String mappingFqn, String assocFqn) {
+        return inClosure(mappingFqn, m -> m.associationBinding(assocFqn));
+    }
+
+    /** What {@code of} finds in {@code mappingFqn}, else in a mapping it includes, nearest first. */
+    private <T> java.util.Optional<T> inClosure(String mappingFqn,
+            java.util.function.Function<com.legend.model.MappingDefinition, @com.legend.base.Nullable T> of) {
         java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
         Set<String> seen = new LinkedHashSet<>();
         queue.add(mappingFqn);
@@ -672,7 +678,7 @@ final class AssociationJoins {
             if (m.isEmpty()) {
                 continue;
             }
-            var hit = m.get().associationBinding(assocFqn);
+            T hit = of.apply(m.get());
             if (hit != null) {
                 return java.util.Optional.of(hit);
             }
@@ -869,6 +875,7 @@ final class AssociationJoins {
     private AssocJoin associationJoin(TemporalFrame temporal, ClassSource cs, String head,
             StoreResolver.Context context, boolean forExists, Set<String> demandedLeaves, String chainKey,
             Set<List<String>> navTails, Function<ClassSource, List<TypedGraphTree>> tree) {
+        cs.refuseUnreadable(List.of(head));
         // a UNION head ({@code #uN}) has no underlying property: its join
         // target is the UNION ALL of its branch chains (UnionHeads)
         if (SyntheticHeads.isUnion(head)) {
@@ -1303,7 +1310,8 @@ final class AssociationJoins {
      *  recorded where it holds its lines back. */
     private MappingResolutionException notMapped(String mappingFqn, String classFqn,
             com.legend.model.AssociationDefinition assoc) {
-        var withheld = ctx.mappingAssociationPoison(mappingFqn, assoc.qualifiedName())
+        var withheld = inClosure(mappingFqn, m -> ctx.mappingAssociationPoison(m.qualifiedName(),
+                assoc.qualifiedName()).orElse(null))
                 .or(() -> ctx.mappingPoison(mappingFqn, classFqn));
         return com.legend.model.Withheld.refusing(new MappingResolutionException("association '"
                 + assoc.qualifiedName() + "' is not mapped in mapping '" + mappingFqn + "'"

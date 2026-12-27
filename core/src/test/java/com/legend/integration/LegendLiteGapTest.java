@@ -53,6 +53,33 @@ class LegendLiteGapTest {
                         + "exclusion may have changed: " + poison);
     }
 
+    /** A gap of lite's in a line of {@code demo::Tgt}'s set is no model error (register row S1): the model compiles,
+     *  as legend-engine compiles it, and a query that reads the line's {@code property} is refused, naming the gap;
+     *  one that reads the set's others answers. */
+    private void refusedWhereRead(String label, String fragment, String src, String property) {
+        assertEquals(List.of(), com.legend.Compiler.compileErrors(src),
+                label + " is a gap of lite's, never a model error: the model compiles");
+        var ctx = com.legend.Compiler.compileModel(src + """
+                ###Runtime
+                Runtime demo::R
+                {
+                  mappings: [demo::M];
+                  connections: [ ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
+                    url: 'data:application/json,[{"k":"a"}]'; } }# ] ];
+                }
+                """);
+        java.util.function.Consumer<String> fetch = read -> com.legend.Compiler.query(ctx, "|demo::Tgt.all()->graphFetch("
+                + "#{demo::Tgt{" + read + "}}#)->serialize(#{demo::Tgt{" + read + "}}#)->from(demo::M, demo::R)")
+                .plan("demo::R");
+        fetch.accept("k");
+        Throwable refused = assertThrows(Throwable.class, () -> fetch.accept(property), label + " is realized now — "
+                + "the gap has CLOSED. Remove it from this test and from the exclusion that skips it.");
+        assertTrue(refused.getMessage().contains("property '" + property + "' of 'demo::Tgt' is not supported")
+                        && refused.getMessage().contains(fragment),
+                label + " is still refused but with a different message, so the reason for the "
+                        + "exclusion may have changed: " + refused);
+    }
+
     private void rejectsWith(String label, String fragment, String src) {
         String msg = reject(src);
         assertNotNull(msg, label + " now compiles — the gap has CLOSED. Remove it from "
@@ -148,16 +175,16 @@ class LegendLiteGapTest {
     }
 
     @Test
-    @DisplayName("an M2M local property colliding with a declared one compiles, and its class is refused when used")
+    @DisplayName("an M2M local property colliding with a declared one compiles, and the property is refused where read")
     void m2mLocalPropertyCollision() {
         // legend-engine 4.145.0 compiles it, a local being distinct from the declared property (the record's probe
         // m2m-local-collision.pure, 2026-12-16); lite's binding table cannot hold both
-        refusedWhenUsed("a colliding local mapping property", "local mapping property", """
+        refusedWhereRead("a colliding local mapping property", "local mapping property", """
                 Class demo::Src { k: String[1]; }
                 Class demo::Tgt { k: String[1]; localTag: String[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, +localTag: String[0..1]: 'from-m2m' } )
-                """, "demo::M", "demo::Tgt");
+                """, "localTag");
     }
 
     @Test

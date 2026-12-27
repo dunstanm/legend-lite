@@ -49,6 +49,7 @@ final class SetTyper {
                     () -> new IllegalStateException("a set's row '" + row.name() + "' is not in scope")));
             case SetNode.Read read -> t.memberOf(direct(t, read.receiver(), env), read.property());
             case SetNode.Trusted trusted -> t.trusted(direct(t, trusted.value(), env));
+            case SetNode.Unsupported line -> throw line.gap();
             case SetNode.Text text -> new TypedCString(text.value(), ExprType.one(Type.Primitive.STRING));
             case SetNode.Whole whole -> new TypedCInteger(whole.value(), ExprType.one(Type.Primitive.INTEGER));
             case SetNode.Real real -> new TypedCFloat(real.value(), null, ExprType.one(Type.Primitive.FLOAT));

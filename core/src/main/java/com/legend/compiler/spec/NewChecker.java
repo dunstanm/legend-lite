@@ -117,12 +117,16 @@ final class NewChecker {
         }
     }
 
-    /** A property's refusal in a relational set function's constructor: written in the property's place, typed as
-     *  the property is declared, and told to the function's compile ({@link Env#refused}). */
-    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, String classFqn, Property prop,
-            RuntimeException refused, Env env) {
+    private static ExprType declared(Property prop) {
+        return new ExprType(prop.type(), prop.multiplicity());
+    }
+
+    /** A property's refusal in a set function's constructor: written in the property's place, typed as
+     *  {@code declared}, and told to the function's compile ({@link Env#refused}). */
+    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, String classFqn,
+            ExprType declared, RuntimeException refused, Env env) {
         com.legend.compiler.spec.typed.TypedRefusal refusal = new com.legend.compiler.spec.typed.TypedRefusal(
-                name, classFqn, refused, new ExprType(prop.type(), prop.multiplicity()));
+                name, classFqn, refused, declared);
         env.refused(refusal);
         return refusal;
     }
@@ -202,7 +206,18 @@ final class NewChecker {
             // the MAPPING, not the class (engine local-property
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
-            properties.put(name, typed.get());
+            TypedSpec own;
+            try {
+                own = typed.get();
+            } catch (com.legend.error.NotImplementedException gap) {
+                if (!env.leaves(gap)) {
+                    throw gap;
+                }
+                own = refusal(name, classFqn, new ExprType(
+                        new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.ANY),
+                        Multiplicity.Bounded.ZERO_MANY), gap, env);
+            }
+            properties.put(name, own);
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -224,14 +239,13 @@ final class NewChecker {
         try {
             value = conforming(t, classFqn, name, prop, written, typed.get(), env);
         } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
-            // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
-            // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
-            // use (the normalizer on demand; the user's ruling of 2026-12-17, register
-            // relational-mapping-type-at-compile); a body the user wrote as Pure is refused whole
-            if (!env.setFunction()) {
+            // a set function's constructor (Env#leaves): the refused value's refusal stands in its place, typed as
+            // the property is declared, and lands on the property, at use (register
+            // relational-mapping-type-at-compile)
+            if (!env.leaves(refused)) {
                 throw refused;
             }
-            value = refusal(name, classFqn, prop, refused, env);
+            value = refusal(name, classFqn, declared(prop), refused, env);
         }
         if (declared.isEmpty()) {
             // the generated date's value is typed as any other; lite's instances carry the properties their class
@@ -241,17 +255,16 @@ final class NewChecker {
             value = new com.legend.compiler.spec.typed.TypedRefusal(name, classFqn,
                     new com.legend.error.NotImplementedException("a temporal class's generated date '" + name
                             + "' set by a constructor of '" + classFqn + "' is not supported yet: lite's"
-                            + " instances carry the properties their class declares"),
-                    new ExprType(prop.type(), prop.multiplicity()));
+                            + " instances carry the properties their class declares"), declared(prop));
         }
-        if (properties.put(name, value) != null && env.setFunction()) {
+        if (properties.put(name, value) != null && env.relationalSet()) {
             // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded
             // mapping's. A second binding is its mapping's second line of a data type's property (the
             // expansion writes one for nothing else), and no one value is the property's: refused, as a
             // value the property cannot hold is, where a query reads it. A constructor the user wrote keeps
             // its last binding, as before
-            properties.put(name, refusal(name, classFqn, prop, new TypeInferenceException("property '" + name
-                    + "' of '" + classFqn + "' has two mappings, and a property takes one"), env));
+            properties.put(name, refusal(name, classFqn, declared(prop), new TypeInferenceException("property '"
+                    + name + "' of '" + classFqn + "' has two mappings, and a property takes one"), env));
         }
     }
 
@@ -355,7 +368,7 @@ final class NewChecker {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
             // a binding the normalizer built has no Pure a person wrote to show: its property names it
-            if (written == null || env.setFunction()) {
+            if (written == null || env.relationalSet()) {
                 throw new TypeInferenceException("property '" + name + "' of '" + classFqn + "': " + e.getMessage());
             }
             String v = String.valueOf(written);

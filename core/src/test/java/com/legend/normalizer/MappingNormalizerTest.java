@@ -1233,7 +1233,7 @@ class MappingNormalizerTest {
                         + "    ) "
                         + "  } "
                         + ")");
-        String exMsg = poisonReasons(parsed);
+        String exMsg = unsupported(parsed);
         assertTrue(exMsg.contains("Embedded sub-PM"),
                 () -> "Expected nested-Join-in-Embedded error; got: " + exMsg);
     }
@@ -1845,11 +1845,9 @@ class MappingNormalizerTest {
                         + "    ) Otherwise ([firm_set1]: [db::DB] @Person_Firm) "
                         + "  } "
                         + ")");
-        // per-class fault isolation: recorded as a POISON on the compiled
-        // mapping's facts, raised at use
-        String reason = poisonsOf(normalizeViaPipeline(parsed)).get("my::M::model::Person");
-        assertTrue(reason != null && reason.contains("model::Firm"),
-                () -> "Expected a poisoned binding naming the unmapped target class; got: " + reason);
+        String reason = unsupported(parsed);
+        assertTrue(reason.contains("model::Firm"),
+                () -> "Expected the line's gap naming the unmapped target class; got: " + reason);
     }
 
     @Test
@@ -2678,6 +2676,13 @@ class MappingNormalizerTest {
         return String.join(" ;; ", poisonsOf(normalizeViaPipeline(parsed)).values());
     }
 
+    /** The functions of the sets that hold a line lite cannot write, each with the reason in its line's place. */
+    private static String unsupported(ParsedModel parsed) {
+        return liftedFunctions(normalizeViaPipeline(parsed)).stream()
+                .map(fn -> String.valueOf(PureWriter.body(fn.body()))).filter(body -> body.contains("not supported: "))
+                .collect(java.util.stream.Collectors.joining(" ;; "));
+    }
+
     /** Every compiled mapping's stamped poisons, keyed {@code mapping::key}
      * (T4.1 step 2: the facts ride the artifact, not the index). */
     static java.util.Map<String, String> poisonsOf(NormalizedModel normalized) {
@@ -3252,7 +3257,7 @@ class MappingNormalizerTest {
                         + "    id: T_TGT.ID "
                         + "  } "
                         + ")");
-        String exMsg = poisonReasons(parsed);
+        String exMsg = unsupported(parsed);
         assertTrue(exMsg.contains("T_OTHER"),
                 () -> "Diagnostic must name the offending table; got: " + exMsg);
         assertTrue(exMsg.contains("multi-table"),
@@ -4400,13 +4405,13 @@ class MappingNormalizerTest {
     }
 
     @Test
-    @DisplayName("M4: one property name routed under two owners is loud, never first-owner-wins")
-    void routedPropertyUnderTwoOwnersIsLoud() {
+    @DisplayName("M4: one property name routed under two owners is refused where read, never first-owner-wins")
+    void routedPropertyUnderTwoOwnersIsRefusedWhereRead() {
         // Firm routes `employees` at the top (owner Firm) AND inside the
         // embedded `address` block (owner Address, whose class also has an
         // `employees` property). The class mapping's routes are keyed by
-        // property name, so the collector cannot hold both owners: a STRICT
-        // build throws the fact; a MODULE build walls the mapping with it.
+        // property name, so the collector cannot hold both owners: the
+        // model compiles, and each owner's property is lite's gap.
         ParsedModel parsed = com.legend.testing.Own.model(
                 "Class model::Person  { name: String[1]; } "
                         + "Class model::Address { street: String[1]; employees: model::Person[*]; } "
@@ -4431,14 +4436,12 @@ class MappingNormalizerTest {
                         + "    ) "
                         + "  } "
                         + ")");
-        com.legend.error.ModelException ex = org.junit.jupiter.api.Assertions.assertThrows(
-                com.legend.error.ModelException.class, () -> normalizeStrict(parsed));
-        assertTrue(ex.getMessage().contains("'employees' is routed under two owners"),
-                () -> "Expected the two-owner fact; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("model::Firm") && ex.getMessage().contains("model::Address"),
-                () -> "Expected both owners named; got: " + ex.getMessage());
-        // a MODULE build keeps going: the mapping is walled with the reason
-        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> normalizeViaPipeline(parsed));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> normalizeStrict(parsed));
+        String reason = unsupported(parsed);
+        assertEquals(3, reason.split("'employees' is routed under two owners", -1).length,
+                () -> "Expected the two-owner fact on both properties; got: " + reason);
+        assertTrue(reason.contains("model::Firm") && reason.contains("model::Address"),
+                () -> "Expected both owners named; got: " + reason);
     }
 
     @Test
@@ -5340,7 +5343,7 @@ class MappingNormalizerTest {
                         + "    label: T_FIRM.NAME "
                         + "  } "
                         + ")");
-        String exMsg = poisonReasons(parsed);
+        String exMsg = unsupported(parsed);
         assertTrue(exMsg.contains("Ambiguous") && exMsg.contains("T_FIRM"),
                 () -> "Expected an ambiguous-table diagnostic naming T_FIRM; got: " + exMsg);
     }
@@ -5365,7 +5368,7 @@ class MappingNormalizerTest {
                         + "    +name: String[1]: $src.x "
                         + "  } "
                         + ")");
-        String reason = poisonReasons(parsed);
+        String reason = unsupported(parsed);
         assertTrue(reason.contains("local mapping property"),
                 () -> "Expected the designed local-property wall; got: " + reason);
     }

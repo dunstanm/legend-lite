@@ -36,6 +36,11 @@ final class Pipeline {
     /** The values a {@code ~distinct} set's rows are distinct by: a line's computed value, by the line, in the column
      *  it is computed into beneath the distinct. */
     final Map<PropertyMapping, String> distinctValues = new java.util.IdentityHashMap<>();
+    /** What lite cannot write of a line's own part of the pipeline: its value is refused with it. */
+    private final Map<PropertyMapping, com.legend.error.NotImplementedException> unwritten =
+            new java.util.IdentityHashMap<>(1);
+    /** What lite cannot write of a hop an expression takes: what reads past it is refused with it. */
+    private final Map<Step, com.legend.error.NotImplementedException> unreached = new java.util.HashMap<>(0);
     /** Nav-slot OWNER class (property name -> owning class FQN): the
      * collision guards fire only across DIFFERENT owners — same-owner
      * same-name routed siblings dedup into one routed navigate
@@ -106,21 +111,63 @@ final class Pipeline {
     /** An expression over the rows takes {@code chain}, and is translated after this. The chain is not carried for it:
      *  one whose joins no other carries is a gap where the expression reads it. */
     void navigates(ResolvedSet.Chain chain) {
-        navigated.merge(new Written(java.util.Objects.requireNonNull(chain.db(), "a chain over the pipeline's rows"),
-                chain.written()), chain, (one, other) -> one.end() != null ? one : other);
+        navigated.merge(written(chain), chain, (one, other) -> one.end() != null ? one : other);
+    }
+
+    /** Line {@code pm}'s own part of the pipeline is one lite cannot write. */
+    void unwritten(PropertyMapping pm, com.legend.error.NotImplementedException gap) {
+        unwritten.putIfAbsent(pm, gap);
+    }
+
+    /** What lite could not write of line {@code pm}'s own part of the pipeline; null where it wrote it. */
+    @com.legend.base.Nullable com.legend.error.NotImplementedException gapOf(PropertyMapping pm) {
+        return unwritten.isEmpty() ? null : unwritten.get(pm);
+    }
+
+    /** An expression over the rows takes {@code chain}, whose first hop that has no slot is one lite cannot write. */
+    void unreached(ResolvedSet.Chain chain, com.legend.error.NotImplementedException gap) {
+        navigates(chain);
+        String slot = null;
+        for (IndexedJoin join : chain.joins()) {
+            Step step = new Step(slot, join);
+            slot = slotOfStep.get(step);
+            if (slot == null) {
+                unreached.putIfAbsent(step, gap);
+                return;
+            }
+        }
+    }
+
+    private static Written written(ResolvedSet.Chain chain) {
+        return new Written(java.util.Objects.requireNonNull(chain.db(), "a chain over the pipeline's rows"),
+                chain.written());
+    }
+
+    /** Takes back what was written since the pipeline was {@code before} and had {@code slots} slots. */
+    void withdraw(SetNode before, int slots) {
+        expr = before;
+        for (String slot : List.copyOf(aliasToTargetTable.keySet()).subList(slots, aliasToTargetTable.size())) {
+            aliasToTargetTable.remove(slot);
+            classSlots.remove(slot);
+            joined.remove(slot);
+            slotOfStep.values().remove(slot);
+        }
     }
 
     /**
      * The slot of the {@code hops}-th hop of {@code chain}, read back through the joins it takes, so that one chain
      * has one slot however it is spelled (a view leaves its own database out of its expressions, a line names it).
-     * A chain that was never carried is loud: read by its name it would bind another chain's slot.
+     * A chain that was never carried is loud: read by its name it would bind another chain's slot. One that stops at
+     * a hop lite cannot write is refused with that hop's reason.
      */
     String slotAfter(ResolvedSet.Chain chain, int hops) {
         String slot = null;
         for (int at = 0; at < hops; at++) {
-            slot = at < chain.joins().size() ? slotOfStep.get(new Step(slot, chain.joins().get(at))) : null;
+            Step step = at < chain.joins().size() ? new Step(slot, chain.joins().get(at)) : null;
+            slot = step == null ? null : slotOfStep.get(step);
             if (slot == null) {
-                throw notHoisted(chain.written());
+                com.legend.error.NotImplementedException gap = step == null ? null : unreached.get(step);
+                throw gap != null ? gap : notHoisted(chain.written());
             }
         }
         return java.util.Objects.requireNonNull(slot, "a chain has a hop");
@@ -152,8 +199,9 @@ final class Pipeline {
             }
             @Override public RelOpTranslator.Hoisted hoisted(@com.legend.base.Nullable String db,
                     List<JoinChainElement> chain) {
-                ResolvedSet.Chain resolved = java.util.Objects.requireNonNull(navigated.get(new Written(
-                        db != null ? db : main.db(), chain)), "a chain an expression takes is resolved at load");
+                ResolvedSet.Chain resolved = java.util.Objects.requireNonNull(
+                        navigated.get(new Written(db != null ? db : main.db(), chain)),
+                        "a chain an expression takes is resolved at load");
                 String slot = slotAfter(resolved, chain.size());
                 return new RelOpTranslator.Hoisted(slot, java.util.Objects.requireNonNull(
                         aliasToTargetTable.get(slot), "a slot reads a table"), resolved.end());

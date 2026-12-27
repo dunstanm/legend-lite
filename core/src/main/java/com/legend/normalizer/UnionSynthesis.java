@@ -49,7 +49,7 @@ final class UnionSynthesis {
     static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
         return "property '" + prop + "' is routed under two owners, '" + prior
                 + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
-                + " by property name, so the mapping cannot be normalized; mapping=" + mapping;
+                + " by property name; mapping=" + mapping;
     }
 
     /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */
