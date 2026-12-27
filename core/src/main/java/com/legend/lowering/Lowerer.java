@@ -451,9 +451,13 @@ public final class Lowerer {
         if (n.args().size() == 2 && n.args().get(1) instanceof TypedLambda test && !test.body().isEmpty()
                 && POSITIVE_LIST_PREDICATES.contains(n.callee().id())) {
             return asCondition(LambdaBinding.last(test), n,
-                    () -> LambdaBinding.lowerNativeArgs(n, columns, this::scalar));
+                    () -> LambdaBinding.lowerNativeArgs(n, columns, this::argument));
         }
-        return LambdaBinding.lowerNativeArgs(n, columns, this::scalar);
+        return LambdaBinding.lowerNativeArgs(n, columns, this::argument);
+    }
+
+    private SqlExpr argument(TypedSpec arg, ColumnResolver columns) {
+        return Coercions.asRead(scalar(arg, columns), arg);
     }
 
     /** The planner's answers for comparisons of two whole sides ({@link #withWholeComparisons}); null where no
@@ -1161,7 +1165,7 @@ public final class Lowerer {
         }
         // A terminal concatenate is a BARE set operation — no wrapping SELECT *.
         if (spec instanceof TypedConcatenate c) {
-            return union(c);
+            return union(c, this::rootBranch);
         }
         // ANY relation-ish root — a table, the .rows collection, or ONE
         // ROW (an at()-pick: a one-row TABULAR, matching ResultShape) —
@@ -1632,6 +1636,10 @@ public final class Lowerer {
                             this::scalar, noScope(), this::nextAlias,
                             this::sqlTypeOf);
 
+            // each row's object as a graph writes it, and values of the row beside it
+            case TypedProject p when LambdaBinding.last(p.columns().get(0).fn()) instanceof TypedSerializeGraph g
+                    && g.source() instanceof TypedVariable -> objectRows(g, p);
+
             case TypedProject p -> project(relation(p.source()),
                     p.columns(), p.info());
 
@@ -1713,7 +1721,7 @@ public final class Lowerer {
     private final java.util.Set<String> setUnions = new java.util.HashSet<>();
 
     private SqlSelect concatenate(TypedConcatenate c) {
-        SqlUnion rows = union(c);
+        SqlUnion rows = union(c, this::relation);
         String alias = nextAlias();
         if (c.of() == TypedConcatenate.Of.SETS) {
             setUnions.add(alias);
@@ -1721,10 +1729,17 @@ public final class Lowerer {
         return SqlSelect.starOf(new SqlSource.Subselect(rows, alias, null));
     }
 
-    /** Nested concatenates flatten into ONE multi-branch union. */
-    private SqlUnion union(TypedConcatenate c) {
+    /** A branch of the statement's own union, its cells as those of a statement's whole answer are. */
+    private SqlSelect rootBranch(TypedSpec branch) {
+        SqlSelect rows = relation(branch);
+        return Type.schemaView(branch.info().type()) instanceof Type.RelationType row
+                ? Fold.collectionRootEgress(rows, row, true, this::nextAlias) : rows;
+    }
+
+    /** Nested concatenates flatten into ONE multi-branch union, each branch by {@code rows}. */
+    private SqlUnion union(TypedConcatenate c, java.util.function.Function<TypedSpec, SqlSelect> rows) {
         List<SqlQuery> branches = new ArrayList<>();
-        collectBranches(c, branches);
+        collectBranches(c, branches, rows);
         List<OutputCol> outs = outputsOf(c.info());
         // a VALUE-typed concatenate carries no relation schema: the
         // union's outputs are its branches' own (SqlUnion.ofBranches)
@@ -1732,14 +1747,15 @@ public final class Lowerer {
                 : new SqlUnion(branches, true, outs);
     }
 
-    private void collectBranches(TypedSpec spec, List<SqlQuery> out) {
+    private void collectBranches(TypedSpec spec, List<SqlQuery> out,
+            java.util.function.Function<TypedSpec, SqlSelect> rows) {
         if (spec instanceof TypedConcatenate c) {
-            collectBranches(c.left(), out);
-            collectBranches(c.right(), out);
+            collectBranches(c.left(), out, rows);
+            collectBranches(c.right(), out, rows);
         } else {
             // a union's branch has no ORDER BY, LIMIT or OFFSET of its own
             // in SQL: a branch that sorts or slices is a subselect
-            SqlSelect branch = relation(spec);
+            SqlSelect branch = rows.apply(spec);
             out.add(branch.orderBy().isEmpty() && branch.limit() == null
                     && branch.offset() == null ? branch : isolate(branch));
         }
@@ -1844,7 +1860,7 @@ public final class Lowerer {
      *  one; an object alone as it is. */
     private SqlSelect serializeGraph(TypedSerializeGraph g,
             boolean streamRoot) {
-        List<Sorts.Apart> each = g.writers().stream().map(this::objects).toList();
+        List<Sorts.Apart> each = g.writers().stream().map(w -> objects(w, List.of(), List.of())).toList();
         Sorts.Apart objects = each.size() == 1 ? each.get(0) : Sorts.inTurn(this, each);
         SqlExpr object = objects.rows().projections().get(0).expr();
         if (!g.arrayWrap() || streamRoot) {
@@ -1860,8 +1876,19 @@ public final class Lowerer {
                 new OutputCol("result", PureSql.type(Type.Primitive.STRING), false)));
     }
 
-    /** The objects {@code g} writes of its own rows, one a row, the order asked of them apart. */
-    private Sorts.Apart objects(TypedSerializeGraph g) {
+    /** The rows of {@code p}: the object {@code g} writes of each, then the other columns. */
+    private SqlSelect objectRows(TypedSerializeGraph g, TypedProject p) {
+        List<TypedSpec> over = new ArrayList<>(g.children());
+        over.set(0, p.source());
+        List<OutputCol> outputs = outputsOf(p.info());
+        Sorts.Apart rows = objects((TypedSerializeGraph) g.withChildren(over),
+                p.columns().subList(1, p.columns().size()), outputs.subList(1, outputs.size()));
+        return rows.rows().withOrderBy(rows.order());
+    }
+
+    /** The objects {@code g} writes of its own rows, one a row, {@code beside} each what the row holds of {@code shown},
+     *  the order asked of them apart. */
+    private Sorts.Apart objects(TypedSerializeGraph g, List<TypedFuncCol> shown, List<OutputCol> beside) {
         Sorts.Apart asked = Sorts.apart(this, relation(g.source()));
         SqlSelect base0 = asked.rows();
         SqlSelect[] fr = {base0};
@@ -1930,8 +1957,14 @@ public final class Lowerer {
             obj = SnapshotEnvelope.asorWrap(g.objectReference(), connection, obj,
                     k -> envelopeScalar(k, fr[0], "objectReference pk"));
         }
-        return new Sorts.Apart(fr[0].withProjections(List.of(new SqlSelect.Projection(obj, "result",
-                new OutputCol("result", SqlType.Scalar.JSON, false)))), asked.order());
+        List<SqlExpr> values = shown.stream().map(c -> GraphAggDecorrelate.apply(fr,
+                envelopeScalar(c, fr[0], "a value beside an object"), this::nextAlias)).toList();
+        List<SqlSelect.Projection> columns = new ArrayList<>(List.of(new SqlSelect.Projection(obj, "result",
+                new OutputCol("result", SqlType.Scalar.JSON, false))));
+        for (int i = 0; i < values.size(); i++) {
+            columns.add(new SqlSelect.Projection(values.get(i), beside.get(i).name(), beside.get(i)));
+        }
+        return new Sorts.Apart(fr[0].withProjections(columns), asked.order());
     }
 
     /** An INLINE (embedded) child's json object over the parent select:
@@ -2876,7 +2909,7 @@ public final class Lowerer {
                 || d.columns().equals((Type.requireRelationSchema(d.source().info().type()))
                         .columns().stream().map(Type.Column::name).toList());
         if (wholeRow && d.source() instanceof TypedConcatenate tc) {
-            SqlUnion u = union(tc);
+            SqlUnion u = union(tc, this::relation);
             SqlUnion dedup = new SqlUnion(u.branches(), false, u.outputs());
             SqlSource.Subselect sub = new SqlSource.Subselect(
                     dedup, nextAlias(), null);
@@ -4215,6 +4248,10 @@ public final class Lowerer {
                     new SqlExpr.Cast(new SqlExpr.StringLit(
                             "9999-12-31T00:00:00.0000"),
                             com.legend.sql.SqlType.Scalar.TEMPORAL_TEXT, SqlExpr.Reason.DECLARED);
+            // a decimal's of the least scale: a column of it and another's is of the other's
+            case com.legend.compiler.spec.typed.TypedMissingCell c -> new SqlExpr.Cast(new SqlExpr.NullLit(),
+                    c.info().type() == Type.Primitive.DECIMAL ? new SqlType.Decimal(1, 0)
+                            : PureSql.type(c.info().type()), SqlExpr.Reason.DECLARED);
             // The EMPTY collection [] (Nil[0]) in scalar position IS SQL
             // NULL — a [0] value has no cell representation other than null
             // (the mapping enum decode chain's tail: CASE ... ELSE NULL). An empty typed as the Variant

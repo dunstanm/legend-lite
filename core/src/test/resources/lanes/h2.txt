@@ -394,4 +394,9 @@ WorkedAnswersTest#answers[#1582]	measured 2026-12-26 (a new test): mapped-fetche
 WorkedAnswersTest#answers[#1623]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_an_object_of_the_row answers !! DialectCapability: nested checked defects reached a diale
 WorkedAnswersTest#answers[#1624]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_what_only_a_rule_reads answers !! DialectCapability: nested checked defects reached a dia
 WorkedAnswersTest#answers[#1632]	measured 2026-12-26 (a new test): mapped-fetched: P/a_rule_at_its_object_s_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list
+WorkedAnswersTest#answers[#1650]	measured 2026-12-26 (a new test): mapped-unions: U/checked answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::CT.al
+WorkedAnswersTest#answers[#1651]	measured 2026-12-26 (a new test): mapped-unions: U/checked_own answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::C
+WorkedAnswersTest#answers[#1800]	measured 2026-12-26 (a new test): mapped-unions: TWO/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
+WorkedAnswersTest#answers[#1847]	measured 2026-12-26 (a new test): mapped-unions: MIX/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
+WorkedAnswersTest#answers[#1977]	measured 2026-12-26 (a new test): mapped-links: EV/checked_at_a_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding t
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

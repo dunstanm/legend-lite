@@ -7,6 +7,7 @@
 // (//engine-client:records, tools/deps/ts-layers.txt). The questions they are asked in -- fileLoad, projectData, the
 // host's operations -- are the planner's (planner-sources.ts), which the run side never names.
 
+import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 
 /** What a statement is handed: a text, which it reads as the type of its value, a truth, or none. Never a number: the page's
@@ -210,6 +211,23 @@ export interface PlannedCommand {
   readonly next:
     | { readonly commands: readonly { readonly name: string; readonly command: DeploymentCommand; readonly after: readonly string[] }[] }
     | { readonly refused: string };
+}
+
+/** A data quality rule asked for by its name. `deployment`: the one that holds what the rule's query reads, where that query
+ *  names no place to run. `rows`: up to how many of the rows that break each validation are asked for, none unless said. */
+export interface RuleAsked {
+  readonly rule: string;
+  readonly deployment?: string;
+  readonly rows?: number;
+}
+
+/** The planner's answer for a rule: a query as any other, run on `runtime`, a runtime or a deployment. Its rows name one of
+ *  `rules`, the rule's validations as they are written, each in `DQ_RULE_NAME`, and beside it how many rows break it, in
+ *  `DEFECT_COUNT`: a row for each, or, where rows are asked for, one for each of those. */
+export interface RuleQuery {
+  readonly query: Lambda;
+  readonly runtime: string;
+  readonly rules: readonly string[];
 }
 
 /** The planner's answer for one project's database: its name, and the statements of each step, in order. */

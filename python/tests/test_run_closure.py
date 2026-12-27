@@ -131,6 +131,8 @@ PLANNER_DOORS = {
         ("queries", "run_query"),
         # 2026-12-26 (the same page, step 4): lite's server, which plans and runs both
         ("server", "LiteServer"),
+        # 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b): a data quality rule, run as a query
+        ("rules", "check_rule"),
         ("notebook", "DataCube"),
         ("page", "Page"),
     },

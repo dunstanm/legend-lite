@@ -5,7 +5,7 @@ package com.legend.caller;
 
 import java.util.Map;
 
-/** WHO A COMMAND'S DATABASE IS OPENED AS. */
+/** WHO A RUN'S DATABASE IS OPENED AS. */
 public sealed interface SignIn {
 
     /** Whoever its connection says, each secret it names one of {@code values} by that name, as the environment of the

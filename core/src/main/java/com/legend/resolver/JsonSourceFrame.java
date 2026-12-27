@@ -206,6 +206,7 @@ final class JsonSourceFrame {
                         : fr.runtime().isPresent() ? null : outer.explicitMapping(),
                 fr.runtime().isPresent() ? fr.runtime().get().fullPath() : outer.runtimeFqn(),
                 ownRuntime || fr.chainMappings() != null ? fr.chainMappings() : outer.chainMappings(),
-                json != null ? substituteUrlParams(json, letBindings) : ownRuntime ? null : outer.jsonSources(), null);
+                json != null ? substituteUrlParams(json, letBindings) : ownRuntime ? null : outer.jsonSources(), null)
+                .withAlone(outer.alone());
     }
 }

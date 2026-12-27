@@ -430,8 +430,7 @@ class LineSetRowsTest {
     }
 
     @Test
-    @DisplayName("a union whose members send their values to different sets is refused where the value is read, as any "
-            + "model-to-model union's object is")
+    @DisplayName("a union's members each lead to the set their own line names, in a table as in a graph fetch")
     void aUnionsMembersRouteApart() {
         ModelToModel k = new ModelToModel();
         String one = k.t("e_one", null), two = k.t("e_two", null);
@@ -440,9 +439,10 @@ class LineSetRowsTest {
                 + "*t::T: Operation { meta::pure::router::operations::"
                 + "union_OperationSetImplementation_1__SetImplementation_MANY_(one, two) }\n"
                 + k.e("t::E[e_one]", "one", null) + k.e("*t::E[e_two]", "two", null) + "*" + k.g("t::G", "own"));
-        for (String query : List.of("t::T.all()->project(~[id: x|$x.e.id])",
-                "t::T.all()->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)")) {
-            refuses("property 'e' of class 't::T' is not mapped", model, query);
-        }
+        answers("[[1, one:a], [1, two:a], [2, one:c], [2, two:c], [3, one:c], [3, two:c]]", model,
+                "t::T.all()->project(~[k: x|$x.k, id: x|$x.e.id])->sort([~k->ascending(), ~id->ascending()])");
+        answers("[[{\"e\":{\"id\":\"one:a\"}}], [{\"e\":{\"id\":\"two:a\"}}]]", model,
+                "t::T.all()->filter(x|$x.k == 1)->sortBy(x|$x.e.id->toOne())"
+                        + "->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)");
     }
 }

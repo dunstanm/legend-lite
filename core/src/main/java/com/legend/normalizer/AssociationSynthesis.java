@@ -344,21 +344,24 @@ final class AssociationSynthesis {
                         md.qualifiedName().substring(0, cut) + "::" + name);
     }
 
-    /** The two sets the predicate of an association mapping of {@code ad} pairs, by the ids its line goes between.
-     *  Null for a cross-store's, which pins its own, and for a model join, which pairs every set of the two classes. */
-    static MappingDefinition.AssociationBinding.@com.legend.base.Nullable Ends ends(AssociationDefinition ad,
+    /** The sets the predicate of an association mapping of {@code ad} pairs, by the ids its lines go between. None for a
+     *  model join, which pairs every set of the two classes. */
+    static List<MappingDefinition.AssociationBinding.Ends> ends(AssociationDefinition ad,
             @com.legend.base.Nullable ResolvedAssociation resolved) {
+        if (resolved instanceof ResolvedAssociation.Cross cross) {
+            return cross.between();
+        }
         AssociationPropertyMapping line = resolved instanceof ResolvedAssociation.Predicate predicate
                 ? predicate.line() : null;
         if (line == null) {
-            return null;
+            return List.of();
         }
         boolean toFirst = ad.property1().propertyName().equals(line.propertyName());
-        return new MappingDefinition.AssociationBinding.Ends(
+        return List.of(new MappingDefinition.AssociationBinding.Ends(
                 com.legend.model.SetId.of(toFirst ? targetId(line) : line.sourceSetId(),
                         ad.property1().targetClassFqn()),
                 com.legend.model.SetId.of(toFirst ? line.sourceSetId() : targetId(line),
-                        ad.property2().targetClassFqn()));
+                        ad.property2().targetClassFqn())));
     }
 
     /** The function of the association mapping at {@code position} of {@code md}, one the record did not refuse

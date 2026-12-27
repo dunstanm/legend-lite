@@ -120,6 +120,9 @@ final class GraphEmission {
             if (!own.isEmpty() && !own.contains(e.getKey())) {
                 continue;   // implicitly inherited: on demand, not eager
             }
+            if (ClassSource.UNION_SET_ID.equals(cs.setId()) && ctx.findProperty(cs.classFqn(), e.getKey()).isEmpty()) {
+                continue;   // a name of the sets' own
+            }
             TypedSpec inner = e.getValue();
             if (inner instanceof TypedNativeCall c
                     && c.args().size() == 1

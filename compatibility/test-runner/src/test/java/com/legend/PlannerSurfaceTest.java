@@ -222,6 +222,9 @@ class PlannerSurfaceTest {
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
             // deployment planned, its request closed by the one road's read and the command's own reader
             door("deploymentPlan", p("request", REQUEST)),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b): a data quality rule as a query, its request
+            // closed by the one road's read
+            door("ruleQuery", p("request", REQUEST)),
             door("modelCreateClass", p("request", REQUEST)),
             door("modelCreateAssociation", p("request", REQUEST)),
             door("modelCreateDataSpace", p("request", REQUEST)),
@@ -736,6 +739,8 @@ class PlannerSurfaceTest {
             Map.entry("queryPlanOrError", "queryPlan"), Map.entry("modelCreateClassOrError", "modelCreateClass"),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
             Map.entry("deploymentPlanOrError", "deploymentPlan"),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b)
+            Map.entry("ruleQueryOrError", "ruleQuery"),
             Map.entry("modelCreateAssociationOrError", "modelCreateAssociation"),
             Map.entry("modelCreateDataSpaceOrError", "modelCreateDataSpace"), Map.entry("tsItemOrError", "tsItem"),
             Map.entry("tsStatementOrError", "tsStatement"), Map.entry("fileLoadOrError", "fileLoad"),
@@ -785,6 +790,8 @@ class PlannerSurfaceTest {
             Map.entry("lite_query_type", "queryType"), Map.entry("lite_query_plan", "queryPlan"),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
             Map.entry("lite_deployment_plan", "deploymentPlan"),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b): a data quality rule as a query
+            Map.entry("lite_rule_query", "ruleQuery"),
             Map.entry("lite_model_create_class", "modelCreateClass"),
             Map.entry("lite_model_create_association", "modelCreateAssociation"),
             Map.entry("lite_model_create_data_space", "modelCreateDataSpace"),
@@ -854,6 +861,9 @@ class PlannerSurfaceTest {
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step)
             Map.entry("/api/lite/v1/deployment/plan", "a model's text, a deployment's name and a command on it: a load,"
                     + " a refresh or a deploy"),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b)
+            Map.entry("/api/lite/v1/rule/query", "a model's text, a data quality rule's name, a deployment's and how many"
+                    + " rows are asked for: answered with a query, planned and run as any other"),
             Map.entry("/api/lite/v1/query/run", "a model's text, a query's protocol JSON, a runtime, its parameters'"
                     + " values and a format"),
             // #TS's two lite operations (upstream has no #TS; merged main 3a217086a (#81), 2026-11-14)
@@ -893,8 +903,9 @@ class PlannerSurfaceTest {
                     // parameters' values and its format. 2026-12-23: kinds, the kinds of element model/elements is asked
                     // for; elements, the parse door's document read back, no longer read: the door writes the answer
                     // 2026-12-25: deployment/plan's deployment by its name, and the command on it (CommandRequest.java)
+                    // 2026-12-26: rule/query's data quality rule by its name, and how many rows that break it are shown
                     "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "kinds", OPTION, "deployment",
-                    NAME, "command", OBJECT)),
+                    NAME, "command", OBJECT, "rule", NAME, "rows", OPTION)),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step): a command on a
             // deployment -- an ingest and its datasets by name, each file by its name, size and SHA-256, a load's id
             // 2026-12-25, step 5 of the same page: or a file by the address its database reads it at
@@ -1028,6 +1039,8 @@ class PlannerSurfaceTest {
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its first step); the command's own
             // object is closed in CommandRequest.java
             Map.entry("/api/lite/v1/deployment/plan", "CLOSED \"a deployment/plan request\": model, deployment, command"),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b)
+            Map.entry("/api/lite/v1/rule/query", "CLOSED \"a rule/query request\": model, rule; optional deployment, rows"),
             // 2026-11-17 (the orchestrator's ruling on lite's API v1 §4: format is the caller's ask, never defaulted): format
             // required
             Map.entry("/api/lite/v1/query/run", "CLOSED \"a query/run request\": model, query, runtime, format; optional"
@@ -1238,7 +1251,9 @@ class PlannerSurfaceTest {
             // since 2026-12-12 (the serving path's step 3: the server's request's, which its transport stops)
             // and who the run is for since 2026-12-25 (docs/designs/2026-12-24-server-auth-delegation.md: a connection that
             // says auth: DelegatedKerberos opens as them): exec's to open a session with, never planned
-            Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Caller, Output, RunControl)",
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b): or the environment's values, for a rule a
+            // command line checks, as Execution#command takes them
+            Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, SignIn, Output, RunControl)",
                     List.of(LAMBDA, NAME, OPTION, VALUE, SESSION, OUTPUT, CONTROL)),
             // a command on a deployment, planned and run (2026-12-24, docs/designs/2026-12-23-access-points-as-views.md,
             // step 3 of docs/designs/2026-12-22-lakehouse-end-to-end.md: the deploy command is the second, so the load's
@@ -1431,7 +1446,7 @@ class PlannerSurfaceTest {
                     QueryRoad.REFUSES_RAW_SQL),
             // H7's values-taking overload (24ac6394a8; its row 2026-11-17, the HOST stream; the run's control since
             // 2026-12-12, the serving path's step 3)
-            Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Caller, Output, RunControl)",
+            Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, SignIn, Output, RunControl)",
                     QueryRoad.REFUSES_RAW_SQL),
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", QueryRoad.TEST_ROAD),
             // it reads facts of the body and plans nothing (C5-J item 2, 2026-11-15)
@@ -1506,6 +1521,8 @@ class PlannerSurfaceTest {
             Map.entry("queryPlan", List.of("lite_query_plan", "request")),
             // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its third step)
             Map.entry("deploymentPlan", List.of("lite_deployment_plan", "request")),
+            // 2026-12-26 (docs/designs/2026-12-24-data-quality-rules.md, step b)
+            Map.entry("ruleQuery", List.of("lite_rule_query", "request")),
             Map.entry("modelCreateClass", List.of("lite_model_create_class", "request")),
             Map.entry("modelCreateAssociation", List.of("lite_model_create_association", "request")),
             Map.entry("modelCreateDataSpace", List.of("lite_model_create_data_space", "request")),
@@ -2613,7 +2630,7 @@ class PlannerSurfaceTest {
                         () -> Execution.runOnProjectDatabases(typed.get(), runtime, null)),
                 Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Output)",
                         () -> Execution.runOnProjectDatabases(typed.get(), runtime, null, null)),
-                Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Caller, Output, RunControl)",
+                Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, SignIn, Output, RunControl)",
                         () -> Execution.runOnProjectDatabases(typed.get(), runtime, null, Map.of(), null, null,
                                 new com.legend.base.RunControl()))));
         Set<String> refusing = new TreeSet<>();

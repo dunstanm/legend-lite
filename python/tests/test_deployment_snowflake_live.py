@@ -1,8 +1,9 @@
-"""A query, a load, a refresh and a deploy from Python on a Snowflake account, by the account whose properties file the run
-names, as //core:history_loads_snowflake_test has it. Everything is made in schemas of the test's own, dropped after. By
-hand and with the label run-cloud: a run needs the account and costs money."""
+"""A query, a data quality rule, a load, a refresh and a deploy from Python on a Snowflake account, by the account whose
+properties file the run names, as //core:history_loads_snowflake_test has it. Everything is made in schemas of the test's
+own, dropped after. By hand and with the label run-cloud: a run needs the account and costs money."""
 
 import contextlib
+import hashlib
 import os
 import re
 import tempfile
@@ -49,6 +50,12 @@ DataProduct {OWN}::Desk
     symbols ('What is held of each symbol'): LH(|#I{{{OWN}::Views.BY_SYMBOL}}#),
     held ('What is held of one'): LH(symbol: String[1]|#I{{{OWN}::Views.BY_SYMBOL}}#->filter(v|$v.SYMBOL == $symbol))
   ] ]
+}}
+###DataQualityValidation
+DataQualityRelationValidation {OWN}::TradeRules
+{{
+  query: |#I{{{OWN}::Trades.TRADE}}#->select(~[ID, SYMBOL, QTY]);
+  validations: [ {{ name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; }} ];
 }}
 ###Relational
 Database {OWN}::DB ( )
@@ -149,6 +156,11 @@ class OnAnAccount(unittest.TestCase):
         held = f"|#P{{{OWN}::Desk.symbols}}#->filter(r|$r.SYMBOL == 'S9')->select(~[SYMBOL, QTY])"
         self.assertEqual(ll.run_query(MODEL, held, AT, opens=opens), [{"SYMBOL": "S9", "QTY": 7}])
         self.assertEqual(asked(f"SELECT COUNT(*), SUM(QTY) FROM {desk}.SYMBOLS"), [(6, many * 9 // 2 + 7)])
+        (broken,) = ll.check_rule(MODEL, f"{OWN}::TradeRules", AT, rows=1, opens=opens)
+        (row,) = broken.pop("rows")
+        self.assertEqual((broken, row["QTY"]), ({"rule": "quantityIsPositive", "breaks": many // 10}, 0))
+        said = "".join(f"\x1e\x1f\x1d{c}\x1e\x1f\x1d{row[c]}" for c in ("DQ_RULE_NAME", "ID", "QTY", "SYMBOL"))
+        self.assertEqual(row["DQ_LOGICAL_DEFECT_ID"], hashlib.md5(said.encode()).hexdigest())
 
 
 if __name__ == "__main__":

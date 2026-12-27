@@ -73,6 +73,9 @@ public final class PureModelContext implements ModelContext {
     private final com.legend.model.@com.legend.base.Nullable ConnectionData connectionData;
     /** The deployment this view reads as keeping history alone ({@link #onHistoryOf}); null on any other context. */
     private final @com.legend.base.Nullable String onHistory;
+    /** What this view's {@link #withAssociations} finds; null on any other context. */
+    private final java.util.function.@com.legend.base.Nullable BiFunction<String, String,
+            java.util.Optional<com.legend.model.AssociationDefinition>> associations;
 
     public PureModelContext(ModelBuilder model, com.legend.platform.Registrations registrations) {
         this(model, null, registrations);
@@ -107,6 +110,7 @@ public final class PureModelContext implements ModelContext {
         this.overlayConnection = null;
         this.connectionData = null;
         this.onHistory = null;
+        this.associations = null;
         // F.a + F.b: THE eager reference-safety pass — every reference every
         // element makes (types, realizers, mapping bindings, association ends)
         // is checked once, whole-model, before this context exists.
@@ -484,7 +488,7 @@ public final class PureModelContext implements ModelContext {
         // resolve at lookup time from the association index — never stored on
         // TypedClass (Property doc §5 discipline 3). Superclass-declared
         // associations are found through the recursion above.
-        return model.findAssociationEnd(classFqn, name).map(end ->
+        return findAssociationEnd(classFqn, name).map(end ->
                 new Property.Stored(end.propertyName(),
                         classifier.classify(end.targetClass(), java.util.List.of()),
                         TypeClassifier.multiplicity(end.multiplicity())));
@@ -639,7 +643,14 @@ public final class PureModelContext implements ModelContext {
     @Override
     public PureModelContext onHistoryOf(String deployment) {
         return new PureModelContext(this, overlayRuntime, overlayConnection, connectionData,
-                Objects.requireNonNull(deployment, "deployment"));
+                Objects.requireNonNull(deployment, "deployment"), associations);
+    }
+
+    @Override
+    public PureModelContext withAssociations(java.util.function.BiFunction<String, String,
+            java.util.Optional<com.legend.model.AssociationDefinition>> more) {
+        return new PureModelContext(this, overlayRuntime, overlayConnection, connectionData, onHistory,
+                associations == null ? more : (c, p) -> associations.apply(c, p).or(() -> more.apply(c, p)));
     }
 
     @Override
@@ -652,6 +663,12 @@ public final class PureModelContext implements ModelContext {
     public java.util.Optional<com.legend.model.DataSpaceDefinition> findDataSpace(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
         return model.findDataSpace(fqn);
+    }
+
+    @Override
+    public java.util.Optional<com.legend.model.DataQualityDefinition> findDataQualityRule(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.findDataQualityRule(fqn);
     }
 
     @Override
@@ -670,15 +687,18 @@ public final class PureModelContext implements ModelContext {
             com.legend.model.@com.legend.base.Nullable RuntimeDefinition runtime,
             com.legend.model.@com.legend.base.Nullable ConnectionDefinition connection,
             com.legend.model.@com.legend.base.Nullable ConnectionData connectionData) {
-        this(base, runtime, connection, connectionData, base.onHistory);
+        this(base, runtime, connection, connectionData, base.onHistory, base.associations);
     }
 
     private PureModelContext(PureModelContext base,
             com.legend.model.@com.legend.base.Nullable RuntimeDefinition runtime,
             com.legend.model.@com.legend.base.Nullable ConnectionDefinition connection,
             com.legend.model.@com.legend.base.Nullable ConnectionData connectionData,
-            @com.legend.base.Nullable String onHistory) {
+            @com.legend.base.Nullable String onHistory,
+            java.util.function.@com.legend.base.Nullable BiFunction<String, String,
+                    java.util.Optional<com.legend.model.AssociationDefinition>> associations) {
         this.onHistory = onHistory;
+        this.associations = associations;
         this.model = base.model;
         this.classifier = base.classifier;
         this.functions = base.functions;
@@ -845,7 +865,11 @@ public final class PureModelContext implements ModelContext {
     @Override
     public java.util.Optional<com.legend.model.AssociationDefinition> findAssociationOf(
             String ownerClassFqn, String propName) {
-        return model.findAssociationOf(ownerClassFqn, propName);
+        return model.findAssociationOf(ownerClassFqn, propName).or(() -> made(ownerClassFqn, propName));
+    }
+
+    private java.util.Optional<com.legend.model.AssociationDefinition> made(String ownerClassFqn, String propName) {
+        return associations == null ? java.util.Optional.empty() : associations.apply(ownerClassFqn, propName);
     }
 
     @Override
@@ -856,7 +880,8 @@ public final class PureModelContext implements ModelContext {
     @Override
     public java.util.Optional<com.legend.model.AssociationDefinition.AssociationEndDefinition>
             findAssociationEnd(String ownerClassFqn, String propName) {
-        return model.findAssociationEnd(ownerClassFqn, propName);
+        return model.findAssociationEnd(ownerClassFqn, propName).or(() -> made(ownerClassFqn, propName)
+                .map(a -> a.property1().propertyName().equals(propName) ? a.property1() : a.property2()));
     }
 
     @Override

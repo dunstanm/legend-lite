@@ -516,6 +516,19 @@ public final class Compiler {
         return answer(a);
     }
 
+    /** {@code rule/query}: the operation's request JSON in, its answer out ({@code Boundary.ruleQuery}). */
+    @CEntryPoint(name = "lite_rule_query")
+    static CCharPointer ruleQuery(IsolateThread thread, CCharPointer request) {
+        String a;
+        try {
+            String r = text(request);
+            a = Folded.of(() -> Boundary.ruleQuery(r));
+        } catch (Throwable failure) {
+            a = Folded.failure(failure);
+        }
+        return answer(a);
+    }
+
     /** {@code model/createClass}: the operation's request JSON in, its answer out ({@code Boundary.modelCreateClass}). */
     @CEntryPoint(name = "lite_model_create_class")
     static CCharPointer modelCreateClass(IsolateThread thread, CCharPointer request) {
