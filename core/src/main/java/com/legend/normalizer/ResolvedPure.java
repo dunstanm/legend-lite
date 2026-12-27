@@ -9,14 +9,17 @@ import com.legend.model.ClassMapping;
 import com.legend.model.EnumerationMapping;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A Pure set's lines as the load step resolved them, in their order. They end at the first line lite cannot expand
  * yet, which is where the set's function stops being written. {@code target}: the set's class, null where the model
- * has none of its name. A set of no {@code ~src} expands nothing, and has no lines here.
+ * has none of its name. {@code taken}: the properties no line gives, whose value is the source's of the same name. A
+ * set of no {@code ~src} expands nothing, and has no lines here.
  */
-record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implements Resolved {
+record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<String> taken) implements Resolved {
 
     /** One line, and what the set's class declares of it. */
     sealed interface Line {
@@ -47,7 +50,7 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
     static ResolvedPure of(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
         MappingReferences.enumerationMappingsFound(pcm, md);
         if (pcm.sourceClass() == null) {
-            return new ResolvedPure(null, List.of());
+            return new ResolvedPure(null, List.of(), List.of());
         }
         ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
         List<Line> lines = new ArrayList<>(pcm.propertyBindings().size());
@@ -58,13 +61,13 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
                 boolean collides = model.knowledge().propertyType(tgt, pb.propertyName()) != null;
                 lines.add(new Local(pb, collides));
                 if (collides) {
-                    break;
+                    return new ResolvedPure(tgt, lines, List.of());
                 }
                 continue;
             }
             if (pb.explode()) {
                 lines.add(new Explosion(pb));
-                break;
+                return new ResolvedPure(tgt, lines, List.of());
             }
             EnumerationMapping em = null;
             if (pb.enumMappingId() != null) {
@@ -86,6 +89,32 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
             // (register m2m-passthrough-refused-at-build)
             lines.add(new Value(pb, key, em, em != null ? null : MappingNormalizer.m2mTargetClass(pb, tgt, model)));
         }
-        return new ResolvedPure(tgt, lines);
+        return new ResolvedPure(tgt, lines, taken(pcm.sourceClass(), tgt, lines, model));
+    }
+
+    /**
+     * What a set of {@code target} takes of its class of origin, {@code source}, where {@code lines} say nothing: each
+     * property of a data type that {@code source} itself declares and {@code target} has one of the same name for, which
+     * can hold its values. As legend-engine (noMappingPassThruSourceProperty) and Pure's own executor have it.
+     */
+    private static List<String> taken(String source, @Nullable ClassDefinition target, List<Line> lines,
+            ModelBuilder model) {
+        ClassDefinition from = MissProbe.knownMiss(model.knowledge().hierarchyClass(source));
+        if (from == null || target == null) {
+            return List.of();
+        }
+        Set<String> given = new HashSet<>();
+        for (Line line : lines) {
+            given.add(line instanceof Value v ? v.key() : line.written().propertyName());
+        }
+        List<String> taken = new ArrayList<>();
+        for (ClassDefinition.PropertyDefinition p : from.properties()) {
+            ClassDefinition.PropertyDefinition to = given.add(p.name())
+                    ? model.knowledge().propertyDef(target, p.name()) : null;
+            if (to != null && model.knowledge().holdsData(to, p)) {
+                taken.add(p.name());
+            }
+        }
+        return taken;
     }
 }

@@ -262,9 +262,7 @@ final class QuestionPlanner {
         String prop = Questions.propertyOf(step);
         return rows.over() == null && Pipelines.unwrapToOne(rows.bindings().getOrDefault(SyntheticHeads.realHead(prop),
                 step)) instanceof TypedNewInstance inPlace
-                ? new Place(from.row(), new Rows(new ClassSource(rows.mappingFqn(), inPlace.classFqn(), rows.setId(),
-                        rows.pipeline(), rows.rowVar(), inPlace.properties(), rows.rowType(), rows.over(),
-                        rows.composedPrefix(), null, rows.merged(), rows.context()),
+                ? new Place(from.row(), new Rows(rows.withLines(inPlace.classFqn(), inPlace.properties()),
                         stated(from.of().dates(), step).nestedFrame(inPlace.classFqn(), prop)), from.there(),
                         from.whole())
                 : null;

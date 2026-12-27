@@ -2324,11 +2324,17 @@ final class Typer {
         return new TypeInferenceException("cannot access '" + property + "' on " + type.typeName());
     }
 
-    /** The column {@code name} of {@code source}, a row, or of every row of {@code source}, a relation. */
-    TypedSpec columnOf(TypedSpec source, String name) {
+    /** What {@code source} holds by {@code name}: a row's column, that of every row of a relation, or the property
+     *  that an object's class declares. */
+    TypedSpec memberOf(TypedSpec source, String name) {
         Type type = source.info().type();
         if (type instanceof Type.RelationType row) {
             return rowColumn(source, row, name);
+        }
+        if (type instanceof Type.ClassType object
+                && ctx.findProperty(object.fqn(), name).orElse(null) instanceof Property.Stored held) {
+            return new TypedPropertyAccess(source, name, new ExprType(held.type(),
+                    compose(source.info().multiplicity(), held.multiplicity())));
         }
         Type.RelationType rows = Type.relationSchema(type);
         if (rows == null) {

@@ -91,10 +91,12 @@ public sealed interface Type permits
 
         private final String qualifiedName;
         private final Family family;
+        private final com.legend.model.ClassDefinition source;
 
         Primitive(com.legend.model.ClassDefinition source, Family family) {
             this.qualifiedName = source.qualifiedName();
             this.family = family;
+            this.source = source;
         }
 
         /** Fully qualified name, e.g. {@code "meta::pure::metamodel::type::Integer"}. */
@@ -178,6 +180,17 @@ public sealed interface Type permits
         /** Looks up a built-in primitive by FQN; empty if {@code fqn} is not a known primitive. */
         public static Optional<Primitive> findByFqn(String fqn) {
             return Optional.ofNullable(BY_FQN.get(fqn));
+        }
+
+        /** The primitive that the platform's primitive {@code fqn} is declared to extend; null for one that extends no
+         *  other, and for what is no platform primitive. */
+        public static @com.legend.base.Nullable String above(String fqn) {
+            Primitive p = BY_FQN.get(fqn);
+            if (p == null || !p.qualifiedName.equals(fqn)) {
+                return p == null ? null : p.qualifiedName;
+            }
+            String parent = com.legend.protocol.TypeExpression.rawClassName(p.source.superClasses().get(0));
+            return parent != null && BY_FQN.containsKey(parent) ? parent : null;
         }
 
         /** Every FQN {@link #findByFqn} knows, to its primitive: the base primitives and the

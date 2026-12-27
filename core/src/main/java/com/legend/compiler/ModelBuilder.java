@@ -685,6 +685,13 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return java.util.Optional.empty();
     }
 
+    /** What the primitive {@code name}, the platform's or a declared one, is declared to extend; null for one that
+     *  extends no other primitive, and for any other type. */
+    @com.legend.base.Nullable String primitiveAbove(String name) {
+        String declared = primitiveExtensions.get(name);
+        return declared != null ? declared : com.legend.compiler.element.type.Type.Primitive.above(name);
+    }
+
     /** An include of a data space never reaches the index: {@code DataSpaceIncludes} reads it as the mapping it names
      *  before the model is indexed, so one here is a path past that step. */
     private static void requireNoDataSpaceInclude(String mapping, List<com.legend.model.MappingInclude> includes) {

@@ -178,7 +178,7 @@ final class SourceTrees {
         TypedVariable v = one(of);
         boolean versions = of.at() != null && of.at().isEmpty() && queries.datesOf(of.set().classFqn()) != null;
         return over(v, queries.plain(d.body(), Env.MAPPING.with(d.thisVar(),
-                new Mapped(v, of.set(), versions ? null : of.at()))));
+                new Mapped(v, of.set(), versions ? null : of.at(), of.rows()))));
     }
 
     /** A rule an earlier layer wrote, read through the next mapping. */
@@ -284,7 +284,7 @@ final class SourceTrees {
      *  those handed down to it. */
     private Val property(TypedGraphTree t, Mapped of, List<TypedSpec> passed) {
         ClassSources.PureSet set = of.set();
-        TypedSpec e = queries.mapped(set, t.property(), set.ctor().properties().get(t.property()));
+        TypedSpec e = queries.mapped(of, t.property());
         if (e != null) {
             return isStated(t) ? queries.at(of, t.property(), t.args(), t.sweep(), false) : queries.read(of, t.property());
         }
@@ -372,7 +372,7 @@ final class SourceTrees {
         boolean one = isOne(as);
         if (read instanceof TypedPropertyAccess pa && pa.source() == v && (rules == null || rules.isEmpty())
                 && SourceQueries.toOne(n) == one && SourceQueries.toOne(read) == one && declaresOne(pa) == one
-                && kids.stream().allMatch(SourceTrees::isReadOffItsRows)) {
+                && kids.stream().allMatch(k -> isReadOffItsRows(k, value instanceof Mapped m ? m.rows() : null))) {
             return new TypedGraphTree(pa.property(), kids, key, List.of(), false, null, null, cls, rules, defects);
         }
         if (read == v) {
@@ -398,12 +398,17 @@ final class SourceTrees {
                 || sources.ctx().findProperty(of.fqn(), read.property()).filter(p -> !isOne(p.multiplicity())).isEmpty();
     }
 
-    /** Whether {@code node} is read off the rows its owner's property reaches with no value computed of them: a
-     *  plain node, and an object written under a key whose own nodes all are. */
-    private static boolean isReadOffItsRows(TypedGraphTree node) {
+    /** Whether {@code node} is read off the rows its owner's property reaches, those {@code rows} tell of, with no value
+     *  computed of them: a plain node, one that holds nothing, and an object written under a key whose own nodes all
+     *  are. */
+    private static boolean isReadOffItsRows(TypedGraphTree node, @com.legend.base.Nullable SourceRows rows) {
         TypedLambda value = node.value();
-        return value == null || GraphEmission.ownObject(value) && (node.rules() == null || node.rules().isEmpty())
-                && node.children().stream().allMatch(SourceTrees::isReadOffItsRows);
+        if (value == null) {
+            return rows == null || rows.reach(node.property());
+        }
+        return value.body().get(0) instanceof TypedCollection c && c.elements().isEmpty()
+                || GraphEmission.ownObject(value) && (node.rules() == null || node.rules().isEmpty())
+                && node.children().stream().allMatch(k -> isReadOffItsRows(k, rows));
     }
 
     /** The node of {@code property}, whose line is {@code []}: no value, and no object whatever its tree. */
