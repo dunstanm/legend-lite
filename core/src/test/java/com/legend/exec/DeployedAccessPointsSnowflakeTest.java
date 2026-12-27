@@ -210,8 +210,8 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     @org.junit.jupiter.api.Test
     void aStatementThatGoesAloneAnswersTheSameWhateverItsSessionIsSetTo() throws Exception {
         Project p = new Project(database(), points());
-        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
-                + "\"{\"\"px\"\":2.5}\"\n");
+        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+                + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":2.5}\"\n");
         com.legend.compiler.element.ModelContext classes = classes(p.database);
         java.util.function.Function<String, com.legend.executionplan.ExecutionPlan.Sql> planned = query ->
                 ((com.legend.executionplan.ExecutionPlan.TdsResult) (query.contains(".all()")
@@ -250,7 +250,8 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
         // a value handed to a statement keeps it from going alone, a date-time's text is written as a format's, and a pivot
         // as groups
-        read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot"));
+        read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot",
+                "a given list counted"));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
     }
@@ -486,6 +487,32 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     @Override
     boolean whole() {
         return false;
+    }
+
+    @Override
+    String list(String... values) {
+        return "[" + String.join(", ", values) + "]";
+    }
+
+    @Override
+    String emptyList() {
+        return "[]";
+    }
+
+    @Override
+    String noList() {
+        return "NULL::ARRAY";
+    }
+
+    @Override
+    String day(String iso) {
+        return "TO_DATE('" + iso + "', 'YYYY-MM-DD')";
+    }
+
+    /** {@inheritDoc} Snowflake takes one of the parameter's own type alone. */
+    @Override
+    String decimal(String digits) {
+        return digits + "::NUMBER(38,18)";
     }
 
     @Override

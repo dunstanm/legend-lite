@@ -1,0 +1,45 @@
+diff --git a/core/src/main/java/com/legend/resolver/ClassSources.java b/core/src/main/java/com/legend/resolver/ClassSources.java
+index 13c8ae6065..1160e77df6 100644
+--- a/core/src/main/java/com/legend/resolver/ClassSources.java
++++ b/core/src/main/java/com/legend/resolver/ClassSources.java
+@@ -1064,6 +1064,7 @@ public final class ClassSources {
+                         CatalogFeature.M2M_TRANSFORM, "its model-to-model set in '" + mappingFqn
+                                 + "' maps it by more than one line, whose values together are the property's"), v.info())
+                 : callsInlined(v)));
++        sameNamed(classFqn, map.source().info().type(), map.mapper().parameters().get(0), lines);
+         return new PureSet(mappingFqn, classFqn, setIdOf(set), ofItsSet(callsInlined(extent)),
+                 map.mapper().parameters().get(0),
+                 new TypedNewInstance(ctor.classFqn(), lines, ctor.info(), ctor.evaluation()),
+@@ -1071,6 +1072,32 @@ public final class ClassSources {
+                 java.util.Set.of(), List.of());
+     }
+ 
++    /** What no line gives and the source has by the same name, of a data type the property may hold: the source's. */
++    private void sameNamed(String classFqn, Type source, String srcVar, Map<String, TypedSpec> lines) {
++        Type.ClassType from = (Type.ClassType) Objects.requireNonNull(Type.asClassType(source));
++        for (com.legend.compiler.element.Property.Stored p : ctx.storedProperties(classFqn)) {
++            var given = ctx.findProperty(from.fqn(), p.name()).orElse(null);
++            if (lines.containsKey(p.name()) || !(given instanceof com.legend.compiler.element.Property.Stored s)
++                    || Type.asClassType(p.type()) != null || Type.asClassType(s.type()) != null
++                    || !holds(p.multiplicity(), s.multiplicity()) || !isOf(s.type(), p.type())) {
++                continue;
++            }
++            lines.put(p.name(), new TypedPropertyAccess(new TypedVariable(srcVar, new ExprType(source,
++                    com.legend.compiler.element.type.Multiplicity.Bounded.ONE)), p.name(), new ExprType(s.type(), s.multiplicity())));
++        }
++    }
++
++    private static boolean holds(com.legend.compiler.element.type.Multiplicity outer, com.legend.compiler.element.type.Multiplicity inner) {
++        return outer instanceof com.legend.compiler.element.type.Multiplicity.Bounded o
++                && inner instanceof com.legend.compiler.element.type.Multiplicity.Bounded i && o.lower() <= i.lower()
++                && (o.upper() == null || i.upper() != null && i.upper() <= o.upper());
++    }
++
++    private boolean isOf(Type given, Type property) {
++        return given.equals(property) || given instanceof Type.Primitive g && property instanceof Type.Primitive q
++                && ctx.isSubtype(g.qualifiedName(), q.qualifiedName());
++    }
++
+     /** {@code extent}, its filters a set's own. */
+     private static TypedSpec ofItsSet(TypedSpec extent) {
+         return extent instanceof TypedFilter f ? new TypedFilter(ofItsSet(f.source()), f.predicate(), f.info(),

@@ -115,7 +115,7 @@ Ingest trades::Trades Snapshot<CSV> writeMode=BatchMilestoned
 ###DataQualityValidation
 DataQualityRelationValidation trades::TradeRules
 {
-   query: |#I{trades::Trades.TRADES}#->latest();
+   query: |#I{trades::Trades.TRADES}#->latest()->select(~[ID, QTY, DESK]);
    validations: [
      { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },
      { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }
@@ -136,11 +136,13 @@ FX,351613850f42230bed1801f0d8e5f5f4,quantityIsPositive,6,
 ,8797b2b01a8f8ae32893bb5786d83909,everyTradeHasADesk,3,
 ```
 
-The command is not built: this is what it would print over five trades, 1 (10, RATES), 2 (-5, FX), 3 (7, no desk), 4 (0,
-RATES) and 6 (no quantity, FX). The rows are from one run each of legend-engine, on DuckDB, and of lite's query by hand,
-on DuckDB and Postgres: all three gave these. The ids are lite's own (decided, 1), the same on both; the first is what
+This is what it prints over five trades, 1 (10, RATES), 2 (-5, FX), 3 (7, no desk), 4 (0, RATES) and 6 (no quantity,
+FX). Before it was built the rows came from one run each of legend-engine, on DuckDB, and of lite's query by hand, on
+DuckDB and Postgres: all three gave these. The ids are lite's own (decided, 1), the same on both; the first is what
 `printf '\x1e\x1f\x1d%s' DESK FX DQ_RULE_NAME quantityIsPositive ID 2 QTY -5 | md5sum` gives. The second rule shows the
-ID alone, so its row has no quantity. `trades::OnPostgres` is the deployment of the signed page's example.
+ID alone, so its row has no quantity. `trades::OnPostgres` is the deployment of the signed page's example. (Amended
+2026-12-26, as the command was built: the query names its columns. A deployment's table has the batch columns too,
+`LAKE_IN_ID` among them, so a rule over all of its columns shows them, and digests them, as it does any other.)
 
 - **A rule is checked** by edition, as every element is (`docs/decisions/check-what-is-asked.md`). Legend-engine's
   edition checks at compile all that its compiler checks (`DataQualityCompilerExtension`, `DataQualityValidationUtils`):

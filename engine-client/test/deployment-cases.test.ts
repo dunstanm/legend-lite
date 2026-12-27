@@ -61,6 +61,7 @@ sharedCases("the page's runner on its own DuckDB", () => planner, async () => {
   const { tab, registered } = await opened();
   return {
     command: (deployment, command) => runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, deployment, command),
+    runs: runsInTab(tab, tab.engine, planner),
     run: (plan, files) => runInTab(tab, planner, plan, files),
     rows: (sql) => rows(tab, sql),
     kept: () => [...registered],

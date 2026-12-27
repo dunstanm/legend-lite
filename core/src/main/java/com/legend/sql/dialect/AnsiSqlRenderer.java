@@ -68,9 +68,22 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** {@link #AnsiSqlRenderer(Lexicon)}, each value of what it renders written as {@code names} says. */
     AnsiSqlRenderer(Lexicon lexicon, @com.legend.base.Nullable NamedValues names) {
+        this(lexicon, names, false);
+    }
+
+    /** {@link #AnsiSqlRenderer(Lexicon)}, as {@link #ofAFunction}'s where {@code ofAFunction}. */
+    protected AnsiSqlRenderer(Lexicon lexicon, boolean ofAFunction) {
+        this(lexicon, null, ofAFunction);
+    }
+
+    private AnsiSqlRenderer(Lexicon lexicon, @com.legend.base.Nullable NamedValues names, boolean ofAFunction) {
         this.lexicon = java.util.Objects.requireNonNull(lexicon, "lexicon");
         this.names = names;
+        this.ofAFunction = ofAFunction;
     }
+
+    /** Whether this is the dialect a function's body is planned with ({@link #ofAFunction}). */
+    private final boolean ofAFunction;
 
     private static final Pattern PLAIN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -227,7 +240,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
                     SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
             java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE",
+                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
                     "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
                     "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
             java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
@@ -237,7 +250,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
+            java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
                     "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
                     "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
@@ -245,7 +258,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
                     "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
                     "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS"),
+                    "a window framed by RANGE of DAYS", "a given list counted"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
@@ -345,6 +358,44 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** A function's argument where its body reads it: the {@code position}th, from 1. */
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         throw new DialectCapability("a function's argument (" + parameter.name() + "): " + product() + " writes none");
+    }
+
+    /** The argument of {@code p}'s name, where a kept text reads it. */
+    private String given(SqlExpr.PlanParam p) {
+        List<com.legend.sql.SqlDdl.Parameter> parameters = java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
+        for (int i = 0; i < parameters.size(); i++) {
+            if (parameters.get(i).name().equals(p.name())) {
+                return argument(i + 1, parameters.get(i));
+            }
+        }
+        throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+    }
+
+    /** Whether {@code needle} is one of {@code list}, a function's argument: no value where the needle is none or the list
+     *  is, and a value the list has none of matches nothing. */
+    protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
+        return writer.append("(").expr(needle, 5).append(" = ANY(" + list + "))");
+    }
+
+    /** Whether the text under way may read a parameter that is a list as more than the list a value is looked for in: a
+     *  function's body, whose dialect is {@link #ofAFunction}'s until the text is written. */
+    protected final boolean takesLists() {
+        return ofAFunction || keptText();
+    }
+
+    /** How many values the function's list {@code p} was given, none where it was given no list. */
+    private SqlWriter countOfGiven(SqlWriter writer, SqlExpr.PlanParam p) {
+        return counted(writer, keptText() ? w -> w.append(given(p)) : w -> w.bind(listBind(p)));
+    }
+
+    /** The number of {@code list}'s values, a list given to a function. */
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        throw new DialectCapability("the length of a function's list: " + product() + " writes none");
+    }
+
+    /** A function's parameter's type as its declaration and its signature write it. */
+    protected String argumentType(com.legend.sql.SqlType type) {
+        return castTypeName(type);
     }
 
     /** The schema a kept text names a table in that a statement names in none; null where the database finds a
@@ -1335,6 +1386,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.ArrayLit a -> arrayLit(writer, a.elements());
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
+            // a function's list counted: the one thing beside membership asked of it
+            case SqlExpr.Call c when KeptForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
             case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
@@ -2613,14 +2666,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * answering as its literal does: docs/execution-plan-boundary-2026-10-05/probes/literal-results.txt).
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
-        Kept body = kept();
-        if (body != null) {
-            for (int i = 0; i < body.parameters().size(); i++) {
-                if (body.parameters().get(i).name().equals(p.name())) {
-                    return writer.append(argument(i + 1, body.parameters().get(i)));
-                }
-            }
-            throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        if (keptText()) {
+            return writer.append(given(p));
         }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);
@@ -2795,27 +2842,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * a named element type (a scalar's, a plan template's) is refused by name.
      */
     private SqlWriter anyOf(SqlWriter writer, SqlExpr needle, SqlExpr.PlanParam list, int parentPrec) {
-        if (!(list.type() instanceof com.legend.sql.TypeFact.Typed t
-                && t.type() instanceof com.legend.sql.SqlType.Array array
-                && array.element() instanceof com.legend.sql.SqlType.Scalar element)) {
-            throw new DialectCapability("plan parameter '" + list.name() + "' is not a list parameter (an array of a"
-                    + " named element type): it is not bound as a whole list");
+        if (keptText()) {
+            return inGiven(writer, needle, given(list));
         }
+        RenderedStatement.Bind bound = listBind(list);
         boolean wrap = 4 < parentPrec;
         if (wrap) {
             writer.append("(");
         }
-        // a date's or a date-time's elements are the driver's timestamps, which no statement's raise reads: the digits of
-        // a second its database keeps of one, the plan's, which the runner holds each element to (S181; the A delta
-        // audit's 2, 2026-11-11: measured on DuckDB 1.5.5, an element of nine digits cut to six; H2 keeps nine)
-        Integer fraction = null;
-        if (element == com.legend.sql.SqlType.Scalar.TIMESTAMP || element == com.legend.sql.SqlType.Scalar.DATE) {
-            ParameterType type = parameterType(com.legend.sql.DeclaredKind.DATE_TIME);
-            Integer kept = type == null || type.asText() == null ? null : type.asText().fraction();
-            fraction = kept == null || kept >= 9 ? null : kept;
-        }
-        writer.expr(needle, 5).append(" = ANY(").bind(new RenderedStatement.Bind(list.name(),
-                        new RenderedStatement.Binding.Array(element.name(), fraction)))
+        writer.expr(needle, 5).append(" = ANY(").bind(bound)
                 .append(")");
         return wrap ? writer.append(")") : writer;
     }
@@ -2828,6 +2863,26 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " contains); written where one value goes, it is not bound");
         }
         return p;
+    }
+
+    /** The list parameter {@code list} bound whole, as one array of its element type. */
+    private RenderedStatement.Bind listBind(SqlExpr.PlanParam list) {
+        if (!(list.type() instanceof com.legend.sql.TypeFact.Typed t
+                && t.type() instanceof com.legend.sql.SqlType.Array array
+                && array.element() instanceof com.legend.sql.SqlType.Scalar element)) {
+            throw new DialectCapability("plan parameter '" + list.name() + "' is not a list parameter (an array of a"
+                    + " named element type): it is not bound as a whole list");
+        }
+        // a date's or a date-time's elements are the driver's timestamps, which no statement's raise reads: the digits of
+        // a second its database keeps of one, the plan's, which the runner holds each element to (S181; the A delta
+        // audit's 2, 2026-11-11: measured on DuckDB 1.5.5, an element of nine digits cut to six; H2 keeps nine)
+        Integer fraction = null;
+        if (element == com.legend.sql.SqlType.Scalar.TIMESTAMP || element == com.legend.sql.SqlType.Scalar.DATE) {
+            ParameterType type = parameterType(com.legend.sql.DeclaredKind.DATE_TIME);
+            Integer kept = type == null || type.asText() == null ? null : type.asText().fraction();
+            fraction = kept == null || kept >= 9 ? null : kept;
+        }
+        return new RenderedStatement.Bind(list.name(), new RenderedStatement.Binding.Array(element.name(), fraction));
     }
 
     /** A writer for this dialect: its {@link SqlWriter#expr} writes a sub-expression in this dialect's spelling. */

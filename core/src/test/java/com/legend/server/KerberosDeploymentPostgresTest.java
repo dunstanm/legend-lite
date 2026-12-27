@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import com.legend.exec.DeploymentCasesCheck;
 import com.legend.executionplan.DataStores;
 import com.legend.json.Json;
 import com.legend.testing.EmbeddedKerberosPostgres;
@@ -178,25 +179,37 @@ class KerberosDeploymentPostgresTest {
         for (Json.Node n : one.getArr("steps").items()) {
             Json.Obj step = (Json.Obj) n;
             String says = one.getString("name") + " -- " + step.getString("says");
-            HttpResponse<String> answer = asked(on(database), deployment, step.getObj("command"));
-            if (step.has("refused")) {
-                // another file than the one it says is refused as it comes, before any run
-                String words = Json.toCompact(step.get("command")).contains("\"handed\"")
-                        ? "the bytes sent are not those of the SHA-256" : step.has("refusedOn") && step.getObj("refusedOn").has(
-                                "Postgres") ? step.getObj("refusedOn").getString("Postgres") : step.getString("refused");
-                assertTrue(answer.statusCode() >= 400, says + ": " + answer.body());
-                assertTrue(Json.parseObject(answer.body()).getString("message").contains(words), says + ": " + answer.body());
+            if (step.has("check")) {
+                DeploymentCasesCheck.answers(step, on(database), deployment, says, (operation, request) -> {
+                    HttpResponse<String> answer = send("POST", LiteV1Planning.API + operation, Json.toCompact(request)
+                            .getBytes(StandardCharsets.UTF_8), as(alice));
+                    assertEquals(200, answer.statusCode(), says + ": " + answer.body());
+                    return Json.parseObject(answer.body());
+                });
             } else {
-                assertEquals(200, answer.statusCode(), says + ": " + answer.body());
-                Json.Obj landed = Json.parseObject(answer.body());
-                assertEquals(Json.toCompact(step.get("answer")), cells(landed), says);
-                wentOn(step.has("next") ? step.getArr("next").items() : List.of(), landed.getArr("next").items(), says);
+                answers(step, asked(on(database), deployment, step.getObj("command")), says);
             }
             for (Json.Node t : step.getArr("tables").items()) {
                 Json.Obj table = (Json.Obj) t;
                 assertEquals(Json.toCompact(table.get("rows")), Json.toCompact(realm.asked(database, table.getString("sql"))),
                         says);
             }
+        }
+    }
+
+    private static void answers(Json.Obj step, HttpResponse<String> answer, String says) {
+        if (step.has("refused")) {
+            // another file than the one it says is refused as it comes, before any run
+            String words = Json.toCompact(step.get("command")).contains("\"handed\"")
+                    ? "the bytes sent are not those of the SHA-256" : step.has("refusedOn") && step.getObj("refusedOn").has(
+                            "Postgres") ? step.getObj("refusedOn").getString("Postgres") : step.getString("refused");
+            assertTrue(answer.statusCode() >= 400, says + ": " + answer.body());
+            assertTrue(Json.parseObject(answer.body()).getString("message").contains(words), says + ": " + answer.body());
+        } else {
+            assertEquals(200, answer.statusCode(), says + ": " + answer.body());
+            Json.Obj landed = Json.parseObject(answer.body());
+            assertEquals(Json.toCompact(step.get("answer")), cells(landed), says);
+            wentOn(step.has("next") ? step.getArr("next").items() : List.of(), landed.getArr("next").items(), says);
         }
     }
 

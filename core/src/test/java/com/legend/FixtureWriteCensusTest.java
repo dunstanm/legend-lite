@@ -176,8 +176,10 @@ class FixtureWriteCensusTest {
      *  loads and refreshes, docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): who that is and what they are
      *  granted, none of it a row and none of it a model's to say: on Postgres a role and its grants
      *  (HistoryLoadsPostgresTest, 3), on Snowflake what is made, a stage too, handed to a role of the database's own, which
-     *  is dropped after (HistoryLoadsSnowflakeTest, 5 -> 14). */
-    private static final int CEILING = 1008;
+     *  is dropped after (HistoryLoadsSnowflakeTest, 5 -> 14). 1008 -> 1009 (2026-12-27, a deployed view of a class as it was
+     *  known on a day): when each batch ended is moved to a day the test names, which a load takes from the clock and no
+     *  model's data says (DeployedAccessPoints, 1). */
+    private static final int CEILING = 1009;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -208,6 +210,8 @@ class FixtureWriteCensusTest {
             // memory shown spilling to its folder needs some 400 MB generated in the engine itself (one CREATE ... AS
             // SELECT from range), which no model's data says
             // 2026-12-24, access points deployed as views: a reader's own schema, roles and session (the ceiling's note)
+            // 2026-12-27: when each batch of a load ended (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPoints.java", 1),
             Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java", 2),
             Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsPostgresTest.java", 1),
             // 2026-12-24, the same step: 7 with the stranger's session, which sets what a session of lite's sets another

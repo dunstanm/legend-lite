@@ -219,9 +219,30 @@ public class DuckDb extends AnsiSqlRenderer {
         return new ArgumentsBesideGroups().rewrite(body);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public SqlDialect ofAFunction() {
+        return new DuckDb(true);
+    }
+
+    @Override
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        return writer.append("len((SELECT ").piece(list).append("))");
+    }
+
     @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
-        return "CAST(" + storedName(parameter.name(), false) + " AS " + castTypeName(parameter.type()) + ")";
+        String name = storedName(parameter.name(), false);
+        // no one DECIMAL holds every number a reader may write, and one written without a point is an INTEGER, whose
+        // arithmetic overflows: with a decimal zero it is a DECIMAL of its own digits
+        return parameter.type() instanceof com.legend.sql.SqlType.Decimal ? "(" + name + " + CAST(0 AS DECIMAL(1, 0)))" : "CAST(" + name + " AS "
+                + castTypeName(parameter.type()) + ")";
+    }
+
+    /** {@inheritDoc} The list as a query of its own, which stands beside a group too ({@link ArgumentsBesideGroups}). */
+    @Override
+    protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
+        return writer.append("list_contains((SELECT " + list + "), ").expr(needle, 0).append(")");
     }
 
     /** {@inheritDoc} A view's text is read in its reader's schema. */
@@ -544,6 +565,10 @@ public class DuckDb extends AnsiSqlRenderer {
         super(LEXICON);
     }
 
+    private DuckDb(boolean ofAFunction) {
+        super(LEXICON, ofAFunction);
+    }
+
     private DuckDb(NamedValues names) {
         super(LEXICON, names);
     }
@@ -790,8 +815,11 @@ public class DuckDb extends AnsiSqlRenderer {
             case MD5 -> writer.function("md5", c.args());
             case SHA1 -> writer.function("sha1", c.args());
             case SHA256 -> writer.function("sha256", c.args());
-            case EXTRACT -> writer.append("date_part(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
-                    .append(", ").list(a.subList(1, a.size())).append(")");
+            // DuckDB types the part of a NULL it is given as such DOUBLE, and of any other date BIGINT
+            case EXTRACT -> a.get(1) instanceof SqlExpr.Cast date && date.value() instanceof SqlExpr.NullLit
+                    ? writer.append("CAST(NULL AS BIGINT)")
+                    : writer.append("date_part(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
+                            .append(", ").list(a.subList(1, a.size())).append(")");
             case MAKE_DATE -> writer.function("make_date", c.args());
             case DATE_DIFF -> writer.append("date_diff(").append(stringLit(DuckDbSpellings.datePart(part(a.get(0)))))
                     .append(", ").list(a.subList(1, a.size())).append(")");
@@ -871,6 +899,8 @@ public class DuckDb extends AnsiSqlRenderer {
         // a chain of levels laid out again, each value once at its lowest level: two words' identical windows one
         // (SelectLayers, 2026-11-04, #169)
         ps.add(new SelectLayers(java.util.function.UnaryOperator.identity()));
+        ps.add(new DecimalPlacesKept());
+        ps.add(new KeysWrittenOnce());
         // last of this dialect's passes (StoredReads follows), on the statement root only: a stored Variant
         // column leaving through a star is read as JSON (docs/VARIANT_STORAGE_CENSUS_2026_09_27.md, the 2026-10-12
         // addendum)

@@ -1393,7 +1393,7 @@ final class Fold {
                             com.legend.sql.SqlType.Scalar.DOUBLE, col.nullable(),
                             col.origin())));
         }
-        return out == null ? s : s.withProjections(out);
+        return out == null ? s : s.withColumnsAs(out);
     }
 
     /** A root cell converted to DOUBLE — a LITERAL COLLECTION element-wise
@@ -1432,8 +1432,8 @@ final class Fold {
      * DECLARES Float converts to DOUBLE once, keyed by the declared column
      * type — on the select's OWN projections, never by rewriting its shape
      * (a wrap changed the plan text and did nothing for a wire already
-     * DOUBLE, 2026-09-17). A star projection carries no cell to convert
-     * and rides through unchanged. */
+     * DOUBLE, 2026-09-17). A star over a subselect names its columns where
+     * one of them converts. */
     static SqlSelect declaredKindEnvelope(SqlSelect rel,
             com.legend.compiler.element.type.Type.RelationType rt,
             java.util.function.Supplier<String> alias) {
@@ -1446,9 +1446,13 @@ final class Fold {
         if (floatCols.isEmpty()) {
             return rel;
         }
+        java.util.List<SqlSelect.Projection> shown = rel.projections().isEmpty()
+                && rel.from() instanceof SqlSource.Subselect sub ? sub.outputs().stream().map(oc ->
+                        new SqlSelect.Projection(SqlExpr.Column.of(sub.alias(), oc), null, oc)).toList()
+                : rel.projections();
         java.util.List<SqlSelect.Projection> out = null;
-        for (int i = 0; i < rel.projections().size(); i++) {
-            SqlSelect.Projection p = rel.projections().get(i);
+        for (int i = 0; i < shown.size(); i++) {
+            SqlSelect.Projection p = shown.get(i);
             OutputCol col = p.out();
             if (col == null || !floatCols.contains(col.name())) {
                 continue;
@@ -1458,13 +1462,13 @@ final class Fold {
                 continue;
             }
             if (out == null) {
-                out = new java.util.ArrayList<>(rel.projections());
+                out = new java.util.ArrayList<>(shown);
             }
             out.set(i, new SqlSelect.Projection(converted, p.outputName(),
                     new OutputCol(col.name(), com.legend.sql.SqlType.Scalar.DOUBLE,
                             col.nullable(), col.origin())));
         }
-        return out == null ? rel : rel.withProjections(out);
+        return out == null ? rel : rel.withColumnsAs(out);
     }
 
     /** Per-lane scope: {@link LiteralSpelling.ValueLane}. */

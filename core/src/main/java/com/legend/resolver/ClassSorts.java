@@ -3,11 +3,18 @@
 
 package com.legend.resolver;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedCInteger;
+import com.legend.compiler.spec.typed.TypedDistinct;
 import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedLimit;
 import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import java.util.List;
 
 /**
  * Class-space sorts recognized as the relation sort ({@code sortBy(coll,
@@ -29,6 +36,27 @@ final class ClassSorts {
         String fqn = c.callee().qualifiedName();
         return c.args().size() == 1
                 && (StoreResolver.FIRST_FQN.equals(fqn) || StoreResolver.HEAD_FQN.equals(fqn));
+    }
+
+    /** {@code n}, a native over a list of objects, as what it does to the rows they are: the first or the one at a place
+     *  is a cut, and a comparator's sort one by a key; null where it is none of these. */
+    static @com.legend.base.Nullable TypedSpec ofRows(TypedSpec n) {
+        if (n instanceof TypedNativeCall c && Pipelines.isClassDistinct(c)) {
+            // no column named: the whole row, for two sets may hold the same object
+            return new TypedDistinct(c.args().get(0), List.of(), c.info());
+        }
+        if (n instanceof TypedNativeCall c && isFirstLike(c)) {
+            return new TypedLimit(c.args().get(0), number(1), c.info());
+        }
+        if (n instanceof TypedNativeCall c && Anchors.isStaticAt(c)) {
+            long at = ((TypedCInteger) c.args().get(1)).value().longValue();
+            return new TypedSlice(c.args().get(0), number(at), number(at + 1), c.info(), TypedSlice.OF_A_LIST);
+        }
+        return classSortOf(n);
+    }
+
+    private static TypedCInteger number(long n) {
+        return new TypedCInteger(n, ExprType.one(Type.Primitive.INTEGER));
     }
 
     /**

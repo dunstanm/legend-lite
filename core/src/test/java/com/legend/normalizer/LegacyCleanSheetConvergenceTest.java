@@ -93,7 +93,7 @@ class LegacyCleanSheetConvergenceTest {
     private static java.util.List<MappingDefinition.AssociationBinding> sansEnds(
             java.util.List<MappingDefinition.AssociationBinding> bindings) {
         return bindings.stream().map(b -> new MappingDefinition.AssociationBinding(b.associationFqn(),
-                b.predicateFunctionFqn(), null)).toList();
+                b.predicateFunctionFqn(), java.util.List.of())).toList();
     }
 
     /** Binding-table-only convergence: the two surfaces yield identical binding

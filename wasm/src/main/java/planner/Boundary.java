@@ -143,6 +143,12 @@ public final class Boundary {
         return operate("deployment/plan", request);
     }
 
+    /** {@code rule/query {model, rule, rows?, deployment?}}: {@code {query, runtime, rules}}, a data quality rule as a
+     *  query. */
+    public static String ruleQuery(String request) {
+        return operate("rule/query", request);
+    }
+
     /** {@code model/createClass}: the action's request, its answer the model's writer's ({@code {changes}}). */
     public static String modelCreateClass(String request) {
         return operate("model/createClass", request);

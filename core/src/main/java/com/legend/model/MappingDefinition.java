@@ -505,19 +505,20 @@ public record MappingDefinition(
      *
      * @param associationFqn       the mapped association
      * @param predicateFunctionFqn the function that realizes its predicate
-     * @param ends                 the sets its rows pair; null where it pairs the two classes' roots (a clean-sheet
-     *                             mapping's, a model join's) or pins its own (a cross-store's)
+     * @param ends                 the sets its rows pair, two by two; none where it pairs the two classes' roots (a
+     *                             clean-sheet mapping's, a model join's)
      */
-    public record AssociationBinding(String associationFqn, String predicateFunctionFqn,
-            @com.legend.base.Nullable Ends ends) {
+    public record AssociationBinding(String associationFqn, String predicateFunctionFqn, List<Ends> ends) {
         public AssociationBinding {
             Objects.requireNonNull(associationFqn, "associationFqn");
             Objects.requireNonNull(predicateFunctionFqn, "predicateFunctionFqn");
+            ends = List.copyOf(ends);
         }
 
-        /** The two sets a legacy association mapping's line goes between, by id: {@code first} of the class the
+        /** Two sets a legacy association mapping's line goes between, by id: {@code first} of the class the
          *  association's first property is of, {@code second} of its second's. The line's own ids, or the classes'
-         *  default ids where it names none. */
+         *  default ids where it names none. A line of a union is one of each of its sets, and lines of every set of
+         *  a union are one of the union. */
         public record Ends(String first, String second) {
             public Ends {
                 Objects.requireNonNull(first, "first");

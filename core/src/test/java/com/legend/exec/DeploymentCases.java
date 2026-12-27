@@ -17,6 +17,7 @@ import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
 import com.legend.server.CommandRun;
+import com.legend.server.ConnectionResolver;
 import com.legend.server.LiteV1Api;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.Runfile;
@@ -92,13 +93,15 @@ abstract class DeploymentCases {
     }
 
     /** {@code one}'s steps, in order, on a database of its own. */
-    private void answers(Json.Obj fixture, Json.Obj one) throws IOException {
+    private void answers(Json.Obj fixture, Json.Obj one) throws Exception {
         String model = fixture.getString("model").replace("{CONNECTION}", database());
         String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
         for (Json.Node n : one.getArr("steps").items()) {
             Json.Obj step = (Json.Obj) n;
             String says = one.getString("name") + " -- " + step.getString("says");
-            if (step.has("refused")) {
+            if (step.has("check")) {
+                DeploymentCasesCheck.answers(step, model, deployment, says, DeploymentCases::asked);
+            } else if (step.has("refused")) {
                 RuntimeException refused = assertThrows(RuntimeException.class, () -> answer(model, deployment,
                         step.getObj("command")), says);
                 String words = step.has("refusedOn") && step.getObj("refusedOn").has(type().name())
@@ -114,6 +117,15 @@ abstract class DeploymentCases {
                 assertEquals(rows(table.getArr("rows")), held(model, deployment, table.getString("sql")), says);
             }
         }
+    }
+
+    /** Lite's server's answer. */
+    private static Json.Obj asked(String operation, Map<String, Object> request) {
+        LiteV1Api.Buffered whole = new LiteV1Api.Buffered();
+        LiteV1Api.Answer answer = whole.answer(LiteV1Api.route("/api/lite/v1/" + operation, Json.toCompact(request),
+                ConnectionResolver.liteRunner(null), LiteV1Api.Models.COMPILED, whole));
+        assertEquals(200, answer.status(), answer.json());
+        return Json.parseObject(answer.json());
     }
 
     /** What the run of a command's plan answers, each row its cells between commas, and what the plan's answer says it

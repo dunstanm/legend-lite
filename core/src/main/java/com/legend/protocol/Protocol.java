@@ -2539,6 +2539,8 @@ public final class Protocol {
                                    @com.legend.base.Nullable String description,
                                    com.legend.protocol.spec.LambdaFunction assertion,
                                    @com.legend.base.Nullable String type) {
+        /** The parameter an assertion about the whole relation takes the relation as. */
+        public static final String RELATION = "rel";
     }
 
     /** {@code DataQualityRelationValidation} (ZTailProbe
