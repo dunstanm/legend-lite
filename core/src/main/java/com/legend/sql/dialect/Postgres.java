@@ -2166,7 +2166,7 @@ public class Postgres extends AnsiSqlRenderer {
         SqlType slot = c.type() instanceof com.legend.sql.TypeFact.Typed t ? t.type() : null;
         SqlExpr.PlanParam argument = !keptText() ? null : c.whens().stream().map(w -> argumentIn(w.condition()))
                 .filter(java.util.Objects::nonNull).findFirst().orElse(null);
-        SqlWriter.Piece decides = argument == null ? null : w -> w.append("coalesce(CAST(" + given(argument) + " AS VARCHAR), '')");
+        SqlWriter.Piece decides = argument == null ? null : decidedBy(given(argument));
         boolean json = c.children().stream().anyMatch(Postgres::isBuiltJson);
         writer.append("CASE");
         for (SqlExpr.Case.When w : c.whens()) {
@@ -2177,6 +2177,15 @@ public class Postgres extends AnsiSqlRenderer {
             writer.append(" ELSE ").piece(branch(c.otherwise(), slot, json, decides));
         }
         return writer.append(" END");
+    }
+
+    @Override
+    protected SqlWriter refusedNone(SqlWriter writer, String argument, SqlExpr.Call refusal, SqlType type) {
+        return writer.piece(raise(raised(refusal).args(), type, false, decidedBy(argument)));
+    }
+
+    private static SqlWriter.Piece decidedBy(String argument) {
+        return w -> w.append("coalesce(CAST(" + argument + " AS VARCHAR), '')");
     }
 
     private static SqlExpr.@com.legend.base.Nullable PlanParam argumentIn(SqlExpr e) {

@@ -126,12 +126,16 @@ class TheSharedCases(OnAFile):
         return [list(row.values()) for row in rows]
 
     def breaks(self, deployment, check):
-        """What breaks the rule a step asks for, each row by its ID beside the id it has everywhere."""
+        """What breaks the rule a step asks for, each row by its ID, a comparison's by its source's, beside the id it has
+        everywhere."""
         found = ll.check_rule(self.model(), check["rule"], deployment, rows=check.get("rows", 0), **self.road())
-        by_id = [sorted((each["rows"]), key=lambda row: row["ID"] or 0) for each in found]
+        shown = [
+            [[row["ID" if "ID" in row else "ID_SOURCE"], row["DQ_LOGICAL_DEFECT_ID"]] for row in each["rows"]]
+            for each in found
+        ]
         return [
-            [each["rule"], each["breaks"], [[row["ID"], row["DQ_LOGICAL_DEFECT_ID"]] for row in rows]]
-            for each, rows in zip(found, by_id, strict=True)
+            [each["rule"], each["breaks"], sorted(rows, key=lambda row: row[0] or 0)]
+            for each, rows in zip(found, shown, strict=True)
         ]
 
     def broken(self, check):

@@ -362,13 +362,41 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** The argument of {@code p}'s name, where a kept text reads it. */
     protected final String given(SqlExpr.PlanParam p) {
-        List<com.legend.sql.SqlDdl.Parameter> parameters = java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
-        for (int i = 0; i < parameters.size(); i++) {
-            if (parameters.get(i).name().equals(p.name())) {
-                return argument(i + 1, parameters.get(i));
-            }
+        com.legend.sql.SqlDdl.Parameter its = parameterOf(p);
+        return argument(keptParameters().indexOf(its) + 1, its);
+    }
+
+    private List<com.legend.sql.SqlDdl.Parameter> keptParameters() {
+        return java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
+    }
+
+    private com.legend.sql.SqlDdl.Parameter parameterOf(SqlExpr.PlanParam p) {
+        return keptParameters().stream().filter(its -> its.name().equals(p.name())).findFirst().orElseThrow(() ->
+                new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name"));
+    }
+
+    /** {@code p} read as it is given, where its database takes a constant and no check of it. */
+    protected static SqlExpr.PlanParam bare(SqlExpr.PlanParam p) {
+        return new SqlExpr.PlanParam(p.name(), p.valueType(), true, p.type(), p.declared());
+    }
+
+    /** Texts that {@code joins} joins, of a database that takes a constant alone as what goes between them: where that is a
+     *  function's argument that refuses no value, it is checked before they are joined, as a query of its own where a group
+     *  takes an argument so ({@code asked}). */
+    protected final SqlWriter joined(SqlWriter writer, com.legend.sql.SqlAgg.Reducer r, boolean asked,
+            java.util.function.BiFunction<SqlWriter, com.legend.sql.SqlAgg.Reducer, SqlWriter> joins) {
+        if (!keptText() || r.args().size() != 2 || !(r.args().get(1) instanceof SqlExpr.PlanParam by) || by.optional()
+                || !parameterOf(by).refusesNone()) {
+            return joins.apply(writer, r);
         }
-        throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        writer.append(asked ? "CASE WHEN (SELECT " : "CASE WHEN (").expr(by, 0).append(") IS NULL THEN NULL ELSE ");
+        return joins.apply(writer, new com.legend.sql.SqlAgg.Reducer(r.fn(), List.of(r.args().get(0), bare(by)), r.distinct(),
+                r.orderBy())).append(" END");
+    }
+
+    /** {@code refusal} where {@code argument}, of {@code type}, is no value: a CASE's branch beside it. */
+    protected SqlWriter refusedNone(SqlWriter writer, String argument, SqlExpr.Call refusal, com.legend.sql.SqlType type) {
+        return raiseAs(writer, refusal, type);
     }
 
     /** Whether {@code needle} is one of {@code list}, a function's argument: no value where the needle is none or the list
@@ -2649,7 +2677,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
         if (keptText()) {
-            return writer.append(given(p));
+            String argument = given(p);
+            com.legend.sql.SqlDdl.Parameter its = parameterOf(p);
+            return !its.refusesNone() || p.optional() ? writer.append(argument) : refusedNone(writer.append("CASE WHEN " + argument
+                    + " IS NULL THEN "), argument, its.refusal(), its.type()).append(" ELSE " + argument
+                    + " END");
         }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);

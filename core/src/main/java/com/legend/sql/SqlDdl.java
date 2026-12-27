@@ -111,8 +111,20 @@ public sealed interface SqlDdl
         }
     }
 
-    /** A function's parameter: the name its body's {@link SqlExpr.PlanParam} has, and the type its argument is of. */
-    record Parameter(String name, SqlType type) {
+    /** A function's parameter: the name its body's {@link SqlExpr.PlanParam} has, the type its argument is of, and whether
+     *  no value given for it is refused where it is read, by {@link #refusal}. */
+    record Parameter(String name, SqlType type, boolean refusesNone) {
+        /** The raise of no value given for it. */
+        public SqlExpr.Call refusal() {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.PARAMETER_OF_TOO_FEW, List.of(
+                    new SqlExpr.StringLit(name))));
+        }
+
+        /** That raise in {@code words}, for a text whose reader has no plan. */
+        public Worded refusedIn(String words) {
+            SqlExpr.RaiseText its = (SqlExpr.RaiseText) refusal().args().get(0);
+            return new Worded(its.kind(), its.operands(), words);
+        }
     }
 
     /** A column a function returns. */
