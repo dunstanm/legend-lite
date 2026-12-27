@@ -11,6 +11,7 @@ import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSortBy;
+import com.legend.compiler.spec.typed.TypedSourceUrl;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
@@ -677,9 +678,16 @@ final class FlattenOps {
      * Mappings->first() is Foo by declaration, Active by key). A hop's
      * target columns arrive renamed {@code prefix + name} by its join, so
      * the ordinal is read through the join's prefix. A JSON document's
-     * objects are in its order, by their places. A sort already in
-     * force wins; an unordered row passes through untouched. */
+     * objects are in its order, by their places, but where a payload's
+     * records are read alone: the planner cuts those so (DataSources). A
+     * sort already in force wins; an unordered row passes through
+     * untouched. */
     static TypedSpec byDeclarationOrder(TypedSpec pipeline) {
+        return uncut(pipeline) instanceof TypedSourceUrl json && json.records() && json.url().startsWith("data:")
+                ? pipeline : inOrder(pipeline);
+    }
+
+    private static TypedSpec inOrder(TypedSpec pipeline) {
         Type.RelationType row = Type.schemaView(pipeline.info().type());
         if (row == null || sorted(pipeline)) {
             return pipeline;
@@ -697,7 +705,7 @@ final class FlattenOps {
 
     /** {@code rows} in the order a JSON document holds what they are made of; as they are where it is no document's. */
     static TypedSpec inDocumentOrder(TypedSpec rows) {
-        return JsonSourceFrame.places(rows).isEmpty() ? rows : byDeclarationOrder(rows);
+        return JsonSourceFrame.places(rows).isEmpty() ? rows : inOrder(rows);
     }
 
     /** {@code answer}, what a query answers of each of its rows, those of a document in its order where they are read
@@ -716,15 +724,19 @@ final class FlattenOps {
 
     /** Whether a sort orders {@code rows}, or those they are some or the values of. */
     private static boolean sorted(TypedSpec rows) {
+        TypedSpec from = uncut(rows);
+        return from instanceof TypedSortBy || from instanceof TypedSort
+                || from instanceof TypedProject p && sorted(p.source());
+    }
+
+    /** The rows that {@code rows} are some of. */
+    private static TypedSpec uncut(TypedSpec rows) {
         return switch (rows) {
-            case TypedSortBy ignored -> true;
-            case TypedSort ignored -> true;
-            case TypedFilter f -> sorted(f.source());
-            case TypedLimit l -> sorted(l.source());
-            case TypedDrop d -> sorted(d.source());
-            case TypedSlice s -> sorted(s.source());
-            case TypedProject p -> sorted(p.source());
-            default -> false;
+            case TypedFilter f -> uncut(f.source());
+            case TypedLimit l -> uncut(l.source());
+            case TypedDrop d -> uncut(d.source());
+            case TypedSlice s -> uncut(s.source());
+            default -> rows;
         };
     }
 }

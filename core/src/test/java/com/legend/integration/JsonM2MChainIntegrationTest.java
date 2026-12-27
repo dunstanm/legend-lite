@@ -1163,8 +1163,12 @@ class JsonM2MChainIntegrationTest {
                           *t::Order: Pure { ~src s::Order id: $src.id, firm: $src.firm.name, total: $src.items.qty->sum(), lines: $src.items }
                           *t::Line: Pure { ~src s::Item what: $src.item }
                         )
+                        ###Relational
+                        Database t::DB ()
+                        ###Connection
+                        RelationalDatabaseConnection t::C { type: DuckDB; specification: DuckDB { }; auth: Test; }
                         ###Runtime
-                        Runtime t::RT { mappings: [ t::M ]; connections: [ ModelStore: [ json: #{ JsonModelConnection { class: s::Order; url: '%s'; } }# ] ]; }
+                        Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::Order; url: '%s'; } }# ] ]; }
                         """.formatted(java.nio.file.Files.writeString(dir.resolve("orders.json"), text).toUri());
                 assertEquals("[{\"id\":2,\"firm\":\"F\",\"total\":3,\"lines\":[{\"what\":\"pen\"},{\"what\":\"ink\"}]},"
                                 + "{\"id\":1,\"firm\":null,\"total\":0,\"lines\":[]},"

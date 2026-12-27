@@ -15,7 +15,7 @@ to `FOLLOW-UPS.md`. A step is ticked here by the pull request that lands it.
 | Step | What | Enough to build? |
 |---|---|---|
 | 1 | Merged classes, links between mapped classes | **Landed**, #696 |
-| 2 | Objects inside JSON; a property with no line | 2a: **landed**, #716. 2b, a JSON document: **landed**, #PR. 2c: **yes**, a prototype exists |
+| 2 | Objects inside JSON; a property with no line | 2a: **landed**, #716. 2b, a JSON document: **landed**, #727. 2c: **yes**, a prototype exists |
 | 3 | Checked fetch with its source record | **Yes.** A prototype exists; 38 of legend-engine's tests lack only that record |
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
 | 5 | Subtypes | **In part.** The prototype answers 12 of 28 tests; the rest needs design, and one decision |
@@ -105,7 +105,7 @@ refused where it is required. Before it a required one was refused and an option
 - Three answers of #696's own `mapped-unions.txt` changed: `TWO/whole_objects`, `TWO/left_out_decimal`,
   `TWO/left_out_date`.
 
-**2b. A JSON document** (landed: #PR), written in the runtime or in a file. The class's records are its rows; an object or a list
+**2b. A JSON document** (landed: #727), written in the runtime or in a file. The class's records are its rows; an object or a list
 of objects inside a record is a step to rows of its own, in the document's order; a list of plain values stays a value of its row.
 - One place makes the rows, `JsonSourceFrame`. What a source's record holds is asked of the rows a line leads to
   (`SourceRows`), where the source is itself mapped in Pure too: the loss 2a left is repaired.
@@ -177,7 +177,7 @@ not there; Pure's richer model to model; typed objects in place of JSON text (`F
 
 | Step | Leaves `NotHere` | Then deleted |
 |---|---|---|
-| 2 | a dated class made of one that keeps no dates (`at`, `linked`): it stands until the user has said what lite answers (below, 6) | the JSON arm of `ClassSources.composeModelToModel` and what only it used: **gone**, #PR |
+| 2 | a dated class made of one that keeps no dates (`at`, `linked`): it stands until the user has said what lite answers (below, 6) | the JSON arm of `ClassSources.composeModelToModel` and what only it used: **gone**, #727 |
 | 3 | an extent no line leads to in Pure (`extent`), a checked fetch over tables (`SourceTrees`) | |
 | 4 | several lines for one property (`read`, `unmapped`), a union not read as one (`given`, `extent`, `targetSet`), an association's set elsewhere (`linked`) | `NotHere`, `composeModelToModel` and all that serves it: about 400 lines |
 | 5 | | `CastNav`, `CastReRoot`: about 235 lines |

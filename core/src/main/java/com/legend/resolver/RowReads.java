@@ -36,8 +36,8 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
     /** Between two steps of a path: a column's quoted name may hold any other character. */
     private static final String STEP = "\u0000";
 
-    /** After a step that {@code toOne()} holds to one value. */
-    private static final String ONE = "\u0001";
+    /** After a step that {@code toOne()} holds to one value; not 1 or 2, which TeaVM cannot join to a text by {@code +}. */
+    static final String ONE = "\u0003";
 
     /** A property that a line reads on its way through the record its object is: {@code one} where the line says that
      *  it is one value, by {@code toOne()}. */

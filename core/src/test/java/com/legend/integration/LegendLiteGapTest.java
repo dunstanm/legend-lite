@@ -171,11 +171,15 @@ class LegendLiteGapTest {
                 Class demo::Tgt { k: String[1]; firm: demo::Firm[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, firm: $src.firm } )
+                ###Relational
+                Database demo::DB ()
+                ###Connection
+                RelationalDatabaseConnection demo::C { type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime demo::R
                 {
                   mappings: [demo::M];
-                  connections: [ ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
+                  connections: [ demo::DB: [ c: demo::C ], ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
                     url: 'data:application/json,[{"k":"a","firm":{"name":"F"}}]'; } }# ] ];
                 }
                 """;

@@ -95,8 +95,6 @@ final class JsonSourceFrame {
      *  sets read the document, then the class and the property that hold the objects, and so on down. */
     private static final String DOCUMENT = "json";
     private static final String OF = "\u0000";
-    /** Before a property held to one object. */
-    private static final String ONE = "\u0001";
 
     /** The id of a document's records, as the sets of {@code mappingFqn} read them: none a mapping can write. */
     static String records(String mappingFqn) {
@@ -115,7 +113,7 @@ final class JsonSourceFrame {
     record Holder(String setId, String classFqn, RowReads.Step step) {
 
         private String id() {
-            return setId + OF + classFqn + OF + (step.one() ? ONE : "") + step.property();
+            return setId + OF + classFqn + OF + (step.one() ? RowReads.ONE : "") + step.property();
         }
 
         /** Null where {@code id} names a document's own records. */
@@ -125,9 +123,9 @@ final class JsonSourceFrame {
             if (cls < 0) {
                 return null;
             }
-            boolean one = id.startsWith(ONE, property + 1);
+            boolean one = id.startsWith(RowReads.ONE, property + 1);
             return new Holder(id.substring(0, cls), id.substring(cls + 1, property),
-                    new RowReads.Step(id.substring(property + 1 + (one ? ONE.length() : 0)), one));
+                    new RowReads.Step(id.substring(property + 1 + (one ? RowReads.ONE.length() : 0)), one));
         }
     }
 
