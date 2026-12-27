@@ -395,8 +395,8 @@ def run_rows(plan: Mapping[str, Any], given: Given, database: Database) -> list[
         return send(database, from_plan(text), values, sql.get("sites")).fetchall()
 
     if not keyed:
-        return _by_name([(c["name"], c["type"]) for c in root["columns"]], rows(root["sql"]))
-    fixed = [(o["column"]["name"], o["column"]["type"]) for o in root["outputs"] if o["_type"] == "fixed"]
+        return _by_name([(c["name"], c) for c in root["columns"]], rows(root["sql"]))
+    fixed = [(o["column"]["name"], o["column"]) for o in root["outputs"] if o["_type"] == "fixed"]
     each = [o for o in root["outputs"] if o["_type"] == "perKey"]
     keys = rows(root["keys"])
     width = len(fixed) + len(keys) * len(each)
@@ -406,16 +406,41 @@ def run_rows(plan: Mapping[str, Any], given: Given, database: Database) -> list[
         )
     # the body answers its fixed columns first, and the keys' stand among them
     n, at = len(fixed), root["perKeyAt"]
-    named = [(key[o["name"]], o["column"]["type"]) for key in keys for o in each]
+    named = [(key[o["name"]], o["column"]) for key in keys for o in each]
     return _by_name(fixed[:at] + named + fixed[at:], [r[:at] + r[n:] + r[at:n] for r in rows(root["body"], keys)])
 
 
-def _by_name(columns: list[tuple[str, str]], rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
-    read = [(name, _number(column_type)) for name, column_type in columns]
+def _by_name(columns: list[tuple[str, Mapping[str, Any]]], rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
+    kinds = [_kinds(column) for _, column in columns]
+    if any(kinds):
+        rows = [_by_kind(kinds, row) for row in rows]
+    read = [(name, _number(column["type"])) for name, column in columns]
     return [
         {name: v if number is None or v is None else number(v) for (name, number), v in zip(read, row, strict=True)}
         for row in rows
     ]
+
+
+def _kinds(column: Mapping[str, Any]) -> list[str]:
+    """The kinds of value that ``column`` may hold, where they are several: its slot is ``TAGGED<kind type, ...>``."""
+    slot = column.get("slot") or ""
+    if not slot.startswith("TAGGED<"):
+        return []
+    return [each.split()[0] for each in re.sub(r"\([^)]*\)", "", slot[len("TAGGED<") : -1]).split(",")]
+
+
+def _by_kind(kinds: list[list[str]], row: tuple[Any, ...]) -> tuple[Any, ...]:
+    """The ``row`` that a statement answers, a value for each column. Of one that may hold several ``kinds`` it answers which
+    kind the value is of, by its number, and then a place for each, of which that one holds the value."""
+    values, at = [], 0
+    for several in kinds:
+        value = row[at]
+        if several and value is not None:
+            number, value = _number(several[int(value)]), row[at + 1 + int(value)]
+            value = value if number is None else number(value)
+        values.append(value)
+        at += 1 + len(several)
+    return (*values, *row[at:])
 
 
 def _number(column_type: str) -> type[int | Decimal] | None:
