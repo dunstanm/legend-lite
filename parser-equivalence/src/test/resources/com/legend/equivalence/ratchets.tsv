@@ -463,6 +463,8 @@ own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingIntegra
 
 own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/RoutesByTheirOwnJoinsTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	57
