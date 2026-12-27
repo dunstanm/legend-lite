@@ -358,7 +358,12 @@ public final class PeRatchets {
                     + " docs/designs/2026-12-24-data-quality-rules.md, a rule on a class): the function its class is"
                     + " mapped over, which reads an ingest's dataset (#I{...}#), lite's own declared grammar, which"
                     + " legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse); its class, mapping"
-                    + " and rules match (own_corpus.matched 6 -> 10)");
+                    + " and rules match (own_corpus.matched 6 -> 10)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/OnlyLoadedTablesTest.java 0 -> 1, a new test file"
+                    + " (2026-12-27, step 1 of docs/designs/2026-12-26-any-query-as-a-view-or-a-product.md, signed by the user"
+                    + " 2026-12-26): its one model holds ###Lakehouse ingests, a view, data products over their tables and"
+                    + " Deployments, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

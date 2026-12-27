@@ -204,6 +204,11 @@ The last four rows are the differences: each is one the source forces, but the l
 
 **A view may read** datasets and views its deployment lands on the same target, `|metadata`, access points over those
 (`#P{}`) and the model's functions. Its function is typed when something first reads the view.
+*Amended 2026-12-27:* and classes, and a store's own views, each through the tables behind them
+(`2026-12-26-any-query-as-a-view-or-a-product.md`). Every table it comes to is read as point 4 says: of a class that
+says nothing of versions, and of a plain `#I{...}#`, the rows current at that batch; of a class asked for its versions
+or as of a day, those; of `|metadata`, the batches up to that one, and of the view's own ingest those before the one
+being landed.
 
 **Live tables, a browser's and Deephaven's** (a deployment's `live:` target), do what the user's answers of 2026-12-20
 say, and keep no history. In a browser's a view is a real table of its function's rows, replaced in one transaction
@@ -353,6 +358,8 @@ Four things must hold, and the rest follows from them:
 - **A view with parameters, one over classes, one that reads itself** through views or access points (refused when the
   model is compiled, naming the loop), **one that reads a table that is no dataset or a dataset on another target, and a
   function lite cannot write as one query:** each refused by name.
+  *Amended 2026-12-27:* one over classes is taken; one that gives a tree or whole objects is still refused
+  (`2026-12-26-any-query-as-a-view-or-a-product.md`).
 - **Databricks,** which gets its views with its loads. Business time, which no dataset has yet. **Watermarks on
   live tables,** a browser's or Deephaven's, which keep current rows only.
 
@@ -413,7 +420,8 @@ built as recommended unless they say otherwise, as they were told.
   the batch, and a rule with a break holds every later watermark until a corrected batch lands.
 - **Agreed: a view reads datasets its deployment has landed on the same target, not any table,** since a table lite
   did not load has no batches. Put to them as "Views over tables lite did not load: refused in the first version
-  unless you want them." Their answer: "6 refuse".
+  unless you want them." Their answer: "6 refuse". *Amended 2026-12-27:* the rule for a data product too, and an
+  invariant (`AGENTS.md`, invariant 9).
 - **Follows: what an incremental view has "not read yet" is kept in its own batch records and nowhere else.** Downsides:
   a key leaves it only by a delete mark; it does not see a row that a milestoned source closes; a changed function or
   delete mark applies from the next batch, the rows before staying as they were; a row that comes late, no newer than

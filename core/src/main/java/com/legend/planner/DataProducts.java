@@ -22,7 +22,6 @@ import com.legend.protocol.spec.SqlIsland;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -261,7 +260,7 @@ public final class DataProducts {
         v.children().forEach(c -> scan(ctx, c, out, entered, into));
     }
 
-    private static final Set<CoreFn> READS_A_CLASS = EnumSet.of(CoreFn.GET_ALL, CoreFn.GET_ALL_FOR_EACH_DATE,
+    private static final Set<CoreFn> READS_A_CLASS = Set.of(CoreFn.GET_ALL, CoreFn.GET_ALL_FOR_EACH_DATE,
             CoreFn.GET_ALL_VERSIONS, CoreFn.GET_ALL_VERSIONS_IN_RANGE);
 
     /**

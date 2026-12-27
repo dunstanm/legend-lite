@@ -405,7 +405,12 @@ class OwnCorpusConformanceTest {
                 // user on 2026-12-26): CheckCommandTest's model, a function
                 // over an ingest's dataset, which a class is mapped to
                 // (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 22),
+                // 22 -> 23 (2026-12-27, step 1 of
+                // docs/designs/2026-12-26-any-query-as-a-view-or-a-product.md,
+                // signed by the user on 2026-12-26): OnlyLoadedTablesTest's
+                // model, a view and a data product that come to a table in
+                // every way there is (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 23),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

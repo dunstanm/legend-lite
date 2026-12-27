@@ -32,6 +32,7 @@ class OnlyLoadedTablesTest {
         WAYS.put("a function", "|t::rowsOf[T]()");
         WAYS.put("another access point", "|#P{t::Others.[T]}#");
         WAYS.put("a class", "|t::Of[T].all()->project(~[ID: x|$x.id])->from(t::Map, t::RT)");
+        WAYS.put("a class, its mapping named alone", "|t::Of[T].all()->project(~[ID: x|$x.id])->withMapping(t::Map)");
         WAYS.put("a class of a function's rows", "|t::Rows[T].all()->project(~[ID: x|$x.id])->from(t::Map, t::RT)");
         WAYS.put("a link", "|t::Head.all()->filter(x|$x.of[T].id == 'a')->project(~[ID: x|$x.id])->from(t::Map, t::RT)");
         WAYS.put("a function that reads a class", "|t::classOf[T]()");
@@ -40,55 +41,67 @@ class OnlyLoadedTablesTest {
     private static final String LOADED = "TRADE";
     private static final String LOOSE = "BOOK";
 
-    private static String model(String function) {
-        return """
-                ###Lakehouse
-                Ingest t::Feed Delta<CSV> writeMode=BatchMilestoned
-                [ TRADE( ID: Varchar(12)[1] ) pk=[ ID ]; HEAD( ID: Varchar(12)[1] ) pk=[ ID ]; ]
-                Ingest t::Views
-                [ V( FUNCTION ) pk=[ ID ] writeMode=BatchMilestoned; ]
-                Deployment t::Products { deploys: [ t::Desk ]; history: t::Lake; }
-                Deployment t::Kept { deploys: [ t::Feed, t::Views ]; history: t::Lake; }
-                ###DataProduct
-                DataProduct t::Desk { accessPoints: [ Its [ it: LH(FUNCTION) ] ] }
-                DataProduct t::Others { accessPoints: [ Its [ BOOK: LH(|#>{t::Store.BOOK}#->select(~[ID])),
-                    TRADE: LH(|#>{t::Store.TRADE}#->select(~[ID])) ] ] }
-                """.replace("FUNCTION", function) + """
-                ###Relational
-                Database t::Store ( include Ingest t::Feed Table BOOK(ID VARCHAR(12) PRIMARY KEY)\
-                """ + each(" View [T]_SEEN(ID: [T].ID PRIMARY KEY) Join Head[T](HEAD.ID = [T].ID)") + """
-                 )
-                ###Pure
-                Class t::Head { id: String[1]; }
-                """ + each("""
-                Class t::Of[T] { id: String[1]; }
-                Class t::Rows[T] { id: String[1]; }
-                Association t::Head[T] { of[T]: t::Of[T][0..1]; heads[T]: t::Head[0..1]; }
-                function t::rowsOf[T](): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
-                { #>{t::Store.[T]}#->select(~[ID]) }
-                function t::classOf[T](): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
-                { t::Of[T].all()->project(~[ID: x|$x.id])->from(t::Map, t::RT) }
-                """) + """
-                ###Mapping
-                Mapping t::Map
-                (
-                  *t::Head: Relational { ~mainTable [t::Store]HEAD id: [t::Store]HEAD.ID }
-                """ + each("""
-                  *t::Of[T]: Relational { ~mainTable [t::Store][T] id: [t::Store][T].ID }
-                  *t::Rows[T]: Relation { ~func t::rowsOf[T]():Relation<Any>[1] id: ID }
-                  t::Head[T]: Relational { AssociationMapping ( of[T]: [t::Store]@Head[T], heads[T]: [t::Store]@Head[T] ) }
-                """) + """
-                )
-                ###Runtime
-                Runtime t::RT { mappings: [ t::Map ]; connections: [ t::Store: [ c: t::Lake ] ]; }
-                ###Connection
-                RelationalDatabaseConnection t::Lake
-                { store: t::Store; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test; }
-                """;
-    }
+    /** An ingest makes {@code TRADE}, and {@code BOOK} is the store's own; {@code |t::way()} stands for one of {@link #WAYS}. */
+    private static final String MODEL = """
+            ###Lakehouse
+            Ingest t::Feed Delta<CSV> writeMode=BatchMilestoned
+            [ TRADE( ID: Varchar(12)[1] ) pk=[ ID ]; HEAD( ID: Varchar(12)[1] ) pk=[ ID ]; ]
+            Ingest t::Views
+            [ V( |t::way() ) pk=[ ID ] writeMode=BatchMilestoned; ]
+            Deployment t::Products { deploys: [ t::Desk ]; history: t::Lake; }
+            Deployment t::Kept { deploys: [ t::Feed, t::Views ]; history: t::Lake; }
+            ###DataProduct
+            DataProduct t::Desk { accessPoints: [ Its [ it: LH(|t::way()) ] ] }
+            DataProduct t::Others { accessPoints: [ Its [
+              TRADE: LH(|#>{t::Store.TRADE}#->select(~[ID])),
+              BOOK: LH(|#>{t::Store.BOOK}#->select(~[ID])) ] ] }
+            ###Relational
+            Database t::Store
+            (
+              include Ingest t::Feed
+              Table BOOK(ID VARCHAR(12) PRIMARY KEY)
+              View TRADE_SEEN(ID: TRADE.ID PRIMARY KEY)
+              View BOOK_SEEN(ID: BOOK.ID PRIMARY KEY)
+              Join HeadTRADE(HEAD.ID = TRADE.ID)
+              Join HeadBOOK(HEAD.ID = BOOK.ID)
+            )
+            ###Pure
+            Class t::Head { id: String[1]; }
+            Class t::OfTRADE { id: String[1]; }
+            Class t::OfBOOK { id: String[1]; }
+            Class t::RowsTRADE { id: String[1]; }
+            Class t::RowsBOOK { id: String[1]; }
+            Association t::HeadTRADE { ofTRADE: t::OfTRADE[0..1]; headsTRADE: t::Head[0..1]; }
+            Association t::HeadBOOK { ofBOOK: t::OfBOOK[0..1]; headsBOOK: t::Head[0..1]; }
+            function t::rowsOfTRADE(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #>{t::Store.TRADE}#->select(~[ID]) }
+            function t::rowsOfBOOK(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #>{t::Store.BOOK}#->select(~[ID]) }
+            function t::classOfTRADE(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { t::OfTRADE.all()->project(~[ID: x|$x.id])->from(t::Map, t::RT) }
+            function t::classOfBOOK(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { t::OfBOOK.all()->project(~[ID: x|$x.id])->from(t::Map, t::RT) }
+            ###Mapping
+            Mapping t::Map
+            (
+              *t::Head: Relational { ~mainTable [t::Store]HEAD id: [t::Store]HEAD.ID }
+              *t::OfTRADE: Relational { ~mainTable [t::Store]TRADE id: [t::Store]TRADE.ID }
+              *t::OfBOOK: Relational { ~mainTable [t::Store]BOOK id: [t::Store]BOOK.ID }
+              *t::RowsTRADE: Relation { ~func t::rowsOfTRADE():Relation<Any>[1] id: ID }
+              *t::RowsBOOK: Relation { ~func t::rowsOfBOOK():Relation<Any>[1] id: ID }
+              t::HeadTRADE: Relational { AssociationMapping ( ofTRADE: [t::Store]@HeadTRADE, headsTRADE: [t::Store]@HeadTRADE ) }
+              t::HeadBOOK: Relational { AssociationMapping ( ofBOOK: [t::Store]@HeadBOOK, headsBOOK: [t::Store]@HeadBOOK ) }
+            )
+            ###Runtime
+            Runtime t::RT { mappings: [ t::Map ]; connections: [ t::Store: [ c: t::Lake ] ]; }
+            ###Connection
+            RelationalDatabaseConnection t::Lake
+            { store: t::Store; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test; }
+            """;
 
-    private static String each(String text) {
-        return text.replace("[T]", LOADED) + text.replace("[T]", LOOSE);
+    /** {@link #MODEL}, its view and its data product coming to {@code table} by {@code way}. */
+    private static ModelContext reading(String way, String table) {
+        return Compiler.compileModel(MODEL.replace("|t::way()", way.replace("[T]", table)));
     }
 
     /** What is asked of a data product and of a view, by the words it is told in. */
@@ -104,7 +117,7 @@ class OnlyLoadedTablesTest {
     @Test
     void aTableThatNoIngestMakesIsRefusedHoweverItIsReached() {
         for (Map.Entry<String, String> way : WAYS.entrySet()) {
-            ModelContext ctx = Compiler.compileModel(model(way.getValue().replace("[T]", LOOSE)));
+            ModelContext ctx = reading(way.getValue(), LOOSE);
             assertEquals(List.of("the deployment t::Products's data product t::Desk reads the table BOOK of t::Store, which no"
                     + " ingest makes"), DeploymentPlanner.validate(ctx, "t::Products"), way.getKey());
             asked(ctx).forEach((what, ask) -> {
@@ -121,7 +134,7 @@ class OnlyLoadedTablesTest {
     @Test
     void aTableThatAnIngestMakesIsReadHoweverItIsReached() throws Throwable {
         for (Map.Entry<String, String> way : WAYS.entrySet()) {
-            ModelContext ctx = Compiler.compileModel(model(way.getValue().replace("[T]", LOADED)));
+            ModelContext ctx = reading(way.getValue(), LOADED);
             assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Products"), way.getKey());
             for (Map.Entry<String, Executable> ask : asked(ctx).entrySet()) {
                 try {
