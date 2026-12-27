@@ -25,7 +25,7 @@ class PivotOfATableTest {
             Database store::DB
             (
                 Table WIDE (N BIGINT, M BIGINT, K VARCHAR(4), V BIGINT)
-                Table PAIRED (K VARCHAR(4), V BIGINT)
+                Table PAIRED (K OTHER, V BIGINT)
             )
 
             ###Connection
@@ -60,12 +60,14 @@ class PivotOfATableTest {
             "|#>{store::DB.WIDE}#" + WRITTEN + BY_N, ALL,
             "|#>{store::DB.WIDE}#" + NAMED + BY_N, ALL,
             "|#>{store::DB.WIDE}#" + FOUND + BY_N, ALL,
-            "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + WRITTEN, FIRST,
+            "|#>{store::DB.WIDE}#->pivot(~[K, M], ~[s: r|$r.V : v|$v->sum()])->cast(@meta::pure::metamodel::relation::Relation<("
+                    + "N:Integer, 'x__|__100__|__s':Integer, 'y__|__100__|__s':Integer)>)" + BY_N,
+            "[{N:1,x__|__100__|__s:10,y__|__100__|__s:20},{N:2,x__|__100__|__s:null,y__|__100__|__s:null}]",
             "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + NAMED, FIRST,
             // no row has the key zz
             "|#>{store::DB.WIDE}#" + NAMED.replace("'y__|__s':", "'y__|__s':Integer, 'zz__|__s':") + "->filter(r|$r.N == 1)",
             "[{N:1,M:100,x__|__s:10,y__|__s:20,zz__|__s:null}]",
-            // nothing is left to group by
+            // nothing is left to group by, and the key's stored type is none that Pure can name
             "|#>{store::DB.PAIRED}#" + WRITTEN, "[{x__|__s:40,y__|__s:20}]",
             // a pivot over it groups by what it made, too
             "|#>{store::DB.WIDE}#" + WRITTEN + "->pivot(~N, [1, 2], ~t: r|$r.'x__|__s' : v|$v->sum())" + BY_M, TWICE,

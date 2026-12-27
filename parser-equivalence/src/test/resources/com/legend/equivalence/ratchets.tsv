@@ -871,6 +871,8 @@ own_corpus.matched:src/test/java/com/legend/sql/dialect/PostgresDialectTest.java
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/PreQuotedNamesTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/sql/dialect/SnowflakeDialectTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/sql/dialect/SnowflakeLoneStatementsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/TrinoNanosecondTest.java	3

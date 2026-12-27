@@ -270,6 +270,23 @@ class SnowflakeDialectTest {
         }
     }
 
+    /** A pivot of two columns finds what it groups by in its source, all of a table's columns but those two. */
+    @Test
+    void aPivotOfTwoColumnsGroupsByWhatIsLeft() {
+        String sql = com.legend.Compiler.query(com.legend.Compiler.compileModel("""
+                ###Relational
+                Database t::DB ( Table T ( n BIGINT, m BIGINT, k VARCHAR(4), v BIGINT ) )
+                ###Connection
+                RelationalDatabaseConnection t::C { store: t::DB; type: Snowflake;
+                  specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; };
+                  auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; }; }
+                ###Runtime
+                Runtime t::RT { mappings: []; connections: [ t::DB: [ c: t::C ] ]; }
+                """), "|#>{t::DB.T}#->pivot(~[k, m], ~[s: r|$r.v : v|$v->sum()])->cast(@meta::pure::metamodel::relation::Relation<(n:Integer,"
+                + " 'x__|__1__|__s':Integer)>)").executionPlan("t::RT").answerSql().statement();
+        assertTrue(sql.endsWith("GROUP BY \"t0\".\"N\""), sql);
+    }
+
     /** What the average of a table's column {@code x} of {@code type}, over the rows whose {@code k} is 1, is written as. */
     private static String averageInAPivotOf(SqlType type) {
         OutputCol x = new OutputCol("x", type, true);

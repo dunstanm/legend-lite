@@ -344,7 +344,7 @@ public class Snowflake extends AnsiSqlRenderer {
         // the fold (D8's shape, 2026-12-05): a star's exclusion expanded into its columns, each spelled as the store
         // declared it (as Postgres's, whose fold it mirrors), and a table read that names a CTE of its own statement read
         // as that CTE, whose name keeps its case
-        return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new StarExceptToColumns(), new PivotAsGroupBy(),
+        return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new PivotAsGroupBy(), new StarExceptToColumns(),
                 new LateralRowsAsJoins(), new CheckedDefectsToLists(),
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
