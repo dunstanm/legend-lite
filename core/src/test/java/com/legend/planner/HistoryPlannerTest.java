@@ -175,6 +175,11 @@ class HistoryPlannerTest {
                       ANY: r|OF->map(x|$x.SEEN->toOne())->concatenate([$r.UNTIL->toOne()])->max(),
                       ENDS: r|OF->sort(~SEEN->descending())->map(x|$x.UNTIL->toOne())->first(), SAID: r|$r.SEEN->toOne()->toString()])
                       ->select(~[ID, TOP, LOW, NOT, ANY, ENDS, SAID]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TURNED( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), DAY: r|if($r.ID->toOne() == 'a', |$r.UNTIL->toOne(),
+                      |$r.SEEN->toOne()->datePart())])->select(~[ID, K, SEEN, UNTIL, DAY])->pivot(~K, ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max(),
+                      D: r|$r.DAY:y|$y->max()])->cast(@Relation<(ID:String, 'k__|__P':DateTime, 'k__|__Q':DateTime, 'k__|__D':DateTime)>)
+                      ->select(~[ID, 'k__|__P', 'k__|__Q', 'k__|__D'])->distinct()->rename(~'k__|__P', ~P)->rename(~'k__|__Q', ~Q)
+                      ->rename(~'k__|__D', ~D) ) pk=[ ID ] writeMode=BatchMilestoned;
                 ]""".replace("OF->", "#I{t::Trades.TRADES}#->filter(t|$t.ID == $r.ID)->");
         String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
                 "t::Views", Set.of())).replace("\"", "");
@@ -184,7 +189,8 @@ class HistoryPlannerTest {
                 "CHOSEN(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, NEXT TIMESTAMP_NTZ(6) NULL,"
                         + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ",
                 "LISTED(ID VARCHAR NOT NULL, TOP TIMESTAMP_NTZ(9) NULL, LOW TIMESTAMP_NTZ(9) NULL, NOT TIMESTAMP_NTZ(9) NULL,"
-                        + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ")) {
+                        + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ",
+                "TURNED(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, D TIMESTAMP_NTZ(6) NULL, ")) {
             assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
         }
     }

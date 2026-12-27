@@ -30,12 +30,13 @@ import java.util.stream.IntStream;
  *  is: {@link SqlType} has one. */
 final class FinestTimes extends SqlRewriter {
 
-    /** The columns that may hold such a time, in a list or a text too, by the table, the alias or the query they are of. */
+    /** The columns that may hold such a time, in a list or a text too, by the table, the alias or the query they are of.
+     *  Those a pivot makes, one for each value it meets, are there by the end they share ({@link #holds}). */
     private final Map<String, Set<String>> tables;
     private final Map<String, Set<String>> aliases = new HashMap<>();
     private final Map<SqlQuery, Set<String>> queries = new IdentityHashMap<>();
 
-    private static final Set<SqlType> NO_TIME = Set.of(SqlType.Scalar.BOOLEAN, SqlType.Scalar.INTEGER, SqlType.Scalar.BIGINT,
+    private static final Set<SqlType> NO_TIME = Set.of(SqlType.Scalar.BOOLEAN, SqlType.Scalar.DATE, SqlType.Scalar.INTEGER, SqlType.Scalar.BIGINT,
             SqlType.Scalar.HUGEINT, SqlType.Scalar.DOUBLE);
 
     private FinestTimes(Map<String, Set<String>> tables) {
@@ -46,8 +47,14 @@ final class FinestTimes extends SqlRewriter {
     static Set<String> of(SqlQuery rows, Map<String, Set<String>> tables) {
         FinestTimes walk = new FinestTimes(tables);
         Set<String> its = walk.those(walk.rewrite(rows));
-        return rows.outputs().stream().filter(o -> o.type() == SqlType.Scalar.TIMESTAMP && its.contains(o.name())).map(
+        return rows.outputs().stream().filter(o -> o.type() == SqlType.Scalar.TIMESTAMP && holds(its, o.name())).map(
                 OutputCol::name).collect(Collectors.toSet());
+    }
+
+    /** Whether {@code its} has the column {@code name}, by its name or by the end a pivot gave it. */
+    private static boolean holds(Set<String> its, String name) {
+        int end = name.indexOf(SqlSource.Pivot.SEPARATOR);
+        return its.contains(name) || end >= 0 && its.contains(name.substring(end));
     }
 
     /** Those of {@code table}. */
@@ -73,8 +80,8 @@ final class FinestTimes extends SqlRewriter {
             case SqlSource.Cte c -> tables.getOrDefault(c.name(), Set.of());
             case SqlSource.Subselect sub -> those(sub.inner());
             case SqlSource.Unpivot up -> those(up.rows());
-            case SqlSource.Pivot p -> p.outputs().stream().filter(o -> under(p.source()).contains(o.name())).map(
-                    OutputCol::name).collect(Collectors.toSet());
+            case SqlSource.Pivot p -> both(under(p.source()), p.usings().stream().filter(u -> gives(u.agg())).map(u ->
+                    SqlSource.Pivot.SEPARATOR + u.alias()).collect(Collectors.toSet()));
             // its two sides have aliases of their own, and the rest read no column a load keeps
             case SqlSource.Join j -> Set.of();
             case SqlSource.Dual d -> Set.of();
@@ -134,7 +141,7 @@ final class FinestTimes extends SqlRewriter {
 
     @Override
     protected SqlQuery union(SqlUnion u) {
-        queries.put(u, u.branches().stream().flatMap(b -> IntStream.range(0, u.outputs().size()).filter(i -> those(b).contains(
+        queries.put(u, u.branches().stream().flatMap(b -> IntStream.range(0, u.outputs().size()).filter(i -> holds(those(b),
                 b.outputs().get(i).name())).mapToObj(i -> u.outputs().get(i).name())).collect(Collectors.toSet()));
         return u;
     }
@@ -146,18 +153,19 @@ final class FinestTimes extends SqlRewriter {
     }
 
     /** Whether {@code e}'s value can be a time read from one of those columns. What only chooses the value gives none: a
-     *  condition, a group, an order, what an aggregate ranks by; nor does a yes or no, or a number. */
+     *  condition, a group, an order, what an aggregate ranks by; nor does a yes or no, a number, or a day. */
     private boolean gives(SqlExpr e) {
-        if (e.type() instanceof TypeFact.Typed t && NO_TIME.contains(t.type())) {
+        if (e.type() instanceof TypeFact.Typed t && (NO_TIME.contains(t.type()) || t.type() instanceof SqlType.Decimal)) {
             return false;
         }
         return switch (e) {
-            case SqlExpr.Column c -> c.table() != null && aliases.getOrDefault(c.table(), Set.of()).contains(c.name());
+            case SqlExpr.Column c -> c.table() != null && holds(aliases.getOrDefault(c.table(), Set.of()), c.name());
             case SqlExpr.Case c -> c.whens().stream().anyMatch(w -> gives(w.then())) || c.otherwise() != null && gives(c.otherwise());
             case SqlExpr.WindowCall w -> w.fn() instanceof SqlAgg.ValueFn v ? v.args().stream().anyMatch(this::gives)
                     : givesFirst(w.fn());
             case SqlAgg.Reducer a -> givesFirst(a);
             case SqlExpr.OrderedListAgg a -> gives(a.value());
+            case SqlExpr.JsonArrayAgg a -> gives(a.value());
             case SqlExpr.ReduceCollection a -> gives(a.collection());
             // walked again here, where the tables around it that it may read are known
             case SqlExpr.ScalarSubquery q -> !those(rewrite(q.subquery())).isEmpty();
