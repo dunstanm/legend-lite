@@ -200,7 +200,8 @@ final class VariantShapes {
             x = element.get();
             from = SqlExpr.Column.derived(null, x);
         } else {
-            through.add(Through.of(null, path.get(0).ofOne(), base.info().multiplicity()));
+            through.add(new Through(null, base.info().multiplicity().requireBounded("an object of a document"),
+                    path.get(0).ofOne()));
         }
         for (int i = 0; i < path.size(); i++) {
             TypedPropertyAccess step = path.get(i).read();
@@ -216,7 +217,7 @@ final class VariantShapes {
                 from = SqlExpr.Column.derived(null, x);
                 through = new ArrayList<>();
             } else if (step != p) {
-                through.add(Through.of(step, asked, own));
+                through.add(new Through(step, own.requireBounded("an object of a document"), asked));
             } else {
                 boolean required = list != null && Multiplicity.Bounded.ONE.equals(own) && !PlatformTypes.isVariant(leaf);
                 SqlExpr read = readThrough(through, from, document, required, false, names, held -> {
@@ -247,9 +248,8 @@ final class VariantShapes {
      *  how many the class says there are, and whether {@code toOne()} says that it is one: an error even where there is
      *  no object to have it. */
     private record Through(@com.legend.base.Nullable TypedPropertyAccess step, Multiplicity.Bounded declared, boolean asked) {
-        static Through of(@com.legend.base.Nullable TypedPropertyAccess step, boolean asked, Multiplicity declared) {
-            return new Through(step, asked ? Multiplicity.Bounded.ONE : declared.requireBounded("an object of a document"),
-                    asked);
+        Through {
+            declared = asked ? Multiplicity.Bounded.ONE : declared;
         }
 
         boolean required() {
