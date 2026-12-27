@@ -102,6 +102,9 @@ classes, associations, views, every kind of set, includes and operations over th
 failures at every edition, what its mappings say, its functions typed and a few queries' SQL are compared. 1,500 models
 take about two minutes. It found by itself both faults the second review of 633 found and the probes had missed (an included
 inheritance set's members, a property an association's end hides), so run it before a push, on a seed not used before.
+It finds only what its models hold. 710's third review found a filter whose condition takes a join of its own, which no
+model had: they have such filters and views now, and 45 of 400 crashed before the fix. So give the models the shapes a
+step touches before trusting them.
 
 **What the stack is known to answer differently from `main`** (`compare.sh f546d6ed` on 662, 2026-12-26; anything
 else is new):
