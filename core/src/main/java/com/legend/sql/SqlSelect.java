@@ -218,6 +218,19 @@ public record SqlSelect(List<Projection> projections, boolean distinct,
                 qualify, orderBy, limit, offset, out);
     }
 
+    /** The same columns, each written as {@code p} writes it, one for one. Distinct rows are sorted by what they show, so
+     *  a key that is what a column showed becomes what it shows now. */
+    public SqlSelect withColumnsAs(List<Projection> p) {
+        return withProjections(p).withOrderBy(!distinct ? orderBy : orderBy.stream().map(k -> {
+            for (int i = 0; i < projections.size(); i++) {
+                if (projections.get(i).expr().equals(k.expr())) {
+                    return new SortKey(p.get(i).expr(), k.ascending(), k.nullOrder(), k.outputName());
+                }
+            }
+            return k;
+        }).toList());
+    }
+
     /** STAR-FRAME outputs door ({@code SELECT *} — empty projections):
      * the one shape whose outputs are the caller's own fact (source
      * passthrough / schema-born at the physical doors). */

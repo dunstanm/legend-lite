@@ -295,6 +295,25 @@ class AccessPointPlannerTest {
                 s.contains("READER")), "nothing asks, so nothing is asked");
     }
 
+    /** A function's list and its Decimal are declared as each database takes one: a list's elements are of the parameter's
+     *  type but on Snowflake, whose lists are of none, and a Decimal has room for its digits. */
+    @Test
+    void aListAndADecimalAreDeclaredAsEachDatabaseTakesThem() {
+        String points = "p: LH({venues: String[*], above: Decimal[1]|#I{t::Trades.TRADE}#->latest()->filter(t|"
+                + "$t.VENUE->in($venues) && ($t.ID > $above))->select(~[ID])})";
+        java.util.function.BiFunction<String, String, String> made = (history, begins) -> statements(AccessPointPlanner.deploy(
+                model(history, points), "t::On")).stream().filter(s -> s.contains(begins)).findFirst().orElseThrow();
+        says(made.apply(FILE, "CREATE OR REPLACE MACRO"), "p(venues, above)", "list_contains((SELECT CAST(venues AS VARCHAR[])), t0.VENUE)",
+                "t0.ID > (above + CAST(0 AS DECIMAL(1, 0)))");
+        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "> $2");
+        says(made.apply(ACCOUNT, "CREATE OR REPLACE FUNCTION"), "(\"VENUES\" ARRAY, \"ABOVE\" DECIMAL(38, 18))",
+                "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "> \"ABOVE\"");
+        // lite's own query is handed no list on Snowflake, as before
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(model(ACCOUNT, points),
+                "{v: String[*]|#I{t::Trades.TRADE}#->latest()->filter(t|$t.VENUE->in($v))->select(~[ID])}").plan("t::On").sql())
+                .getMessage()).contains("which binds no array"));
+    }
+
     /** On DuckDB a function's argument beside a group is a query of its own, but in an aggregate; lite's own read binds it
      *  as it did. */
     @Test
@@ -409,16 +428,10 @@ class AccessPointPlannerTest {
     @Test
     void whatIsRefusedByName() {
         String rows = "#I{t::Trades.TRADE}#->latest()";
-        String parameter = "a function's parameter is one value or none of a String, an Integer, a Float, a Boolean, a StrictDate"
-                + " or a DateTime";
-        refused(NotImplementedException.class, "the access point t::Desk.p takes xs: String[*], and " + parameter,
-                "p: LH(xs: String[*]|" + rows + "->filter(t|$t.VENUE->in($xs)))");
-        refused(NotImplementedException.class, "takes d: Decimal[1], and " + parameter,
-                "p: LH(d: Decimal[1]|" + rows + "->filter(t|$t.ID > $d))");
-        refused(NotImplementedException.class, "takes d: Number[1], and " + parameter,
-                "p: LH(d: Number[1]|" + rows + "->filter(t|$t.ID > $d))");
-        refused(NotImplementedException.class, "takes d: Date[1], and " + parameter,
-                "p: LH(d: Date[1]|" + rows + "->filter(t|$t.DAY > $d))");
+        String parameter = "a function's parameter is one value or none of a String, an Integer, a Float, a Decimal, a Number,"
+                + " a Boolean, a StrictDate, a DateTime or a Date, or a list of String, Integer or StrictDate";
+        refused(NotImplementedException.class, "the access point t::Desk.p takes xs: Boolean[*], and " + parameter,
+                "p: LH(xs: Boolean[*]|" + rows + "->filter(t|($t.ID > 1)->in($xs)))");
         refused(NotImplementedException.class, "takes side: t::Side[1], and " + parameter,
                 "p: LH(side: t::Side[1]|" + rows + "->filter(t|$t.VENUE == $side->toString()))");
         refused(TypeInferenceException.class, "in the access point 't::Desk.p': its function returns Integer, not a relation",

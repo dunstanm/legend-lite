@@ -161,6 +161,16 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
     }
 
     @Override
+    String list(String... values) {
+        return "ARRAY[" + String.join(", ", values) + "]";
+    }
+
+    @Override
+    String emptyList() {
+        return "'{}'";
+    }
+
+    @Override
     String unmarked(String name) {
         return "COMMENT ON FUNCTION " + name + "(VARCHAR, DATE) IS NULL";
     }

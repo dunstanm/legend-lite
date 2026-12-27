@@ -221,7 +221,17 @@ public class DuckDb extends AnsiSqlRenderer {
 
     @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
-        return "CAST(" + storedName(parameter.name(), false) + " AS " + castTypeName(parameter.type()) + ")";
+        String name = storedName(parameter.name(), false);
+        // no one DECIMAL holds every number a reader may write, and one written without a point is an INTEGER, whose
+        // arithmetic overflows: with a decimal zero it is a DECIMAL of its own digits
+        return parameter.type() instanceof com.legend.sql.SqlType.Decimal ? "(" + name + " + CAST(0 AS DECIMAL(1, 0)))" : "CAST(" + name + " AS "
+                + castTypeName(parameter.type()) + ")";
+    }
+
+    /** {@inheritDoc} The list as a query of its own, which stands beside a group too ({@link ArgumentsBesideGroups}). */
+    @Override
+    protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
+        return writer.append("list_contains((SELECT " + list + "), ").expr(needle, 0).append(")");
     }
 
     /** {@inheritDoc} A view's text is read in its reader's schema. */
@@ -874,6 +884,8 @@ public class DuckDb extends AnsiSqlRenderer {
         // a chain of levels laid out again, each value once at its lowest level: two words' identical windows one
         // (SelectLayers, 2026-11-04, #169)
         ps.add(new SelectLayers(java.util.function.UnaryOperator.identity()));
+        ps.add(new DecimalPlacesKept());
+        ps.add(new KeysWrittenOnce());
         // last of this dialect's passes (StoredReads follows), on the statement root only: a stored Variant
         // column leaving through a star is read as JSON (docs/VARIANT_STORAGE_CENSUS_2026_09_27.md, the 2026-10-12
         // addendum)
