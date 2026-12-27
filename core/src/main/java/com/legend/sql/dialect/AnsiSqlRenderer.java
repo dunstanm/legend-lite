@@ -347,6 +347,28 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         throw new DialectCapability("a function's argument (" + parameter.name() + "): " + product() + " writes none");
     }
 
+    /** The argument of {@code p}'s name, where a kept text reads it. */
+    private String given(SqlExpr.PlanParam p) {
+        List<com.legend.sql.SqlDdl.Parameter> parameters = java.util.Objects.requireNonNull(kept(), "no text is kept").parameters();
+        for (int i = 0; i < parameters.size(); i++) {
+            if (parameters.get(i).name().equals(p.name())) {
+                return argument(i + 1, parameters.get(i));
+            }
+        }
+        throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+    }
+
+    /** Whether {@code needle} is one of {@code list}, a function's argument: no value where the needle is none or the list
+     *  is, and a value the list has none of matches nothing. */
+    protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
+        return writer.append("(").expr(needle, 5).append(" = ANY(" + list + "))");
+    }
+
+    /** A function's parameter's type as its declaration and its signature write it. */
+    protected String argumentType(com.legend.sql.SqlType type) {
+        return castTypeName(type);
+    }
+
     /** The schema a kept text names a table in that a statement names in none; null where the database finds a
      *  text's tables once, as it is kept. */
     protected @com.legend.base.Nullable String keptSchema() {
@@ -2613,14 +2635,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * answering as its literal does: docs/execution-plan-boundary-2026-10-05/probes/literal-results.txt).
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
-        Kept body = kept();
-        if (body != null) {
-            for (int i = 0; i < body.parameters().size(); i++) {
-                if (body.parameters().get(i).name().equals(p.name())) {
-                    return writer.append(argument(i + 1, body.parameters().get(i)));
-                }
-            }
-            throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        if (keptText()) {
+            return writer.append(given(p));
         }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);
@@ -2795,6 +2811,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * a named element type (a scalar's, a plan template's) is refused by name.
      */
     private SqlWriter anyOf(SqlWriter writer, SqlExpr needle, SqlExpr.PlanParam list, int parentPrec) {
+        if (keptText()) {
+            return inGiven(writer, needle, given(list));
+        }
         if (!(list.type() instanceof com.legend.sql.TypeFact.Typed t
                 && t.type() instanceof com.legend.sql.SqlType.Array array
                 && array.element() instanceof com.legend.sql.SqlType.Scalar element)) {

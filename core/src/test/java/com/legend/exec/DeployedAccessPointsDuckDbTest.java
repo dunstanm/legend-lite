@@ -54,6 +54,16 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
     }
 
     @Override
+    String list(String... values) {
+        return "[" + String.join(", ", values) + "]";
+    }
+
+    @Override
+    String emptyList() {
+        return "[]";
+    }
+
+    @Override
     String unmarked(String name) {
         return "COMMENT ON MACRO TABLE " + name + " IS NULL";
     }
