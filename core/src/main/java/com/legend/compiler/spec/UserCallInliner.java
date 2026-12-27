@@ -1792,9 +1792,7 @@ public final class UserCallInliner {
                     List<String> path = new ArrayList<>(accessPointsDissolving);
                     java.util.Collections.reverse(path);
                     path.add(name);
-                    throw new TypeInferenceException("the access point " + name + " reads itself ("
-                            + String.join(" -> ", path) + "): an access point's function cannot read its own access"
-                            + " point");
+                    throw new TypeInferenceException(AccessPointReads.itself("access point", name, path));
                 }
                 accessPointsDissolving.push(name);
                 try {

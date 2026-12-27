@@ -91,6 +91,9 @@ as it makes a view, at every start, and the server keeps it current.
 ## What it will not do
 
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
+  *Amended 2026-12-27:* one is taken, deployed as any other, and the deployment loads the tables that stand behind its
+  classes; one that gives a tree or whole objects is still refused
+  (`2026-12-26-any-query-as-a-view-or-a-product.md`).
 - **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
   *Amended 2026-12-26:* a `Decimal`, and a list of `String`, `Integer` or `StrictDate`, are taken too (the section

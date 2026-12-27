@@ -277,7 +277,7 @@ public final class IngestPlanner {
     /**
      * {@code view}'s function as a query on {@code deployment}, whose live target is a database of {@code type}, held
      * to what a target that keeps no batches lands of a view: one expression, read by one statement; datasets alone,
-     * once every call in it is inlined, and never the batches it has not read yet; and no clock, no reader and no
+     * once it stands on the tables it reads, and never the batches it has not read yet; and no clock, no reader and no
      * value drawn afresh, since {@code again} (what such a target does with the function a second time) would give
      * other rows. Each refusal by name.
      */
@@ -290,27 +290,28 @@ public final class IngestPlanner {
             throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
                     + ": a view's rows are put in appended (AppendOnly) or keyed (BatchMilestoned)");
         }
+        HistoryPlanner.readsNoRowsOfItsOwn(ctx, view);
         List<String> reads = new java.util.ArrayList<>();
         PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(ctx, view.function()), deployment,
-                java.util.Set.of(), false, inlined -> {
-                    if (inlined.size() != 1) {
+                java.util.Set.of(), false, function -> {
+                    if (function.size() != 1) {
                         throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS,
-                                where + "'s function is " + inlined.size() + " statements: a view lands whose function is"
+                                where + "'s function is " + function.size() + " statements: a view lands whose function is"
                                         + " one expression so far");
                     }
                     // what it reads is what it is landed after: datasets, as a refresh holds it to
-                    com.legend.compiler.spec.ViewReads.held(ctx, view, inlined.getFirst());
-                    if (com.legend.compiler.spec.ViewReads.incremental(inlined.getFirst())) {
+                    com.legend.compiler.spec.ViewReads.held(ctx, view, function.getFirst());
+                    if (com.legend.compiler.spec.ViewReads.incremental(function.getFirst())) {
                         throw new IllegalArgumentException(where + " reads the batches it has not read yet (|incoming): a"
                                 + " live target keeps no batches, so an incremental view is for a history target");
                     }
-                    inlined.getFirst().eachNode(n -> {
+                    function.getFirst().eachNode(n -> {
                         if (n instanceof com.legend.compiler.spec.typed.TypedTableReference read
                                 && !reads.contains(read.table())) {
                             reads.add(read.table());
                         }
                     });
-                    return inlined;
+                    return function;
                 });
         com.legend.sql.SqlQuery rows = planned.statement();
         if (rows == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult answered)) {

@@ -527,12 +527,8 @@ public class Snowflake extends AnsiSqlRenderer {
      *  TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
     @Override
     protected String timestampLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plainDateTime(iso)) {
             return super.timestampLit(iso);
-        }
-        if (!plainDateTime(iso)) {
-            throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
-                    + " this dialect writes with its format");
         }
         return "TO_TIMESTAMP_NTZ(" + stringLit(iso.substring(0, 10) + " " + nineDigits(iso.substring(11))) + ", "
                 + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
@@ -541,12 +537,8 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} In a text any session reads, with its format: a session reads a date's text by its own. */
     @Override
     protected String dateLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plainDate(iso)) {
             return super.dateLit(iso);
-        }
-        if (!plainDate(iso)) {
-            throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
-                    + " dialect writes with its format");
         }
         return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
     }
@@ -554,12 +546,8 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} In a text any session reads, with its format: a session reads a time's text by its own. */
     @Override
     protected String timeLit(String iso) {
-        if (!anySession()) {
+        if (!anySession() || !plain(iso, "dd:dd:dd")) {
             return super.timeLit(iso);
-        }
-        if (!plain(iso, "dd:dd:dd")) {
-            throw new DialectCapability("the time " + iso + " in a view's or a function's text: its form is not one this"
-                    + " dialect writes with its format");
         }
         return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
     }
