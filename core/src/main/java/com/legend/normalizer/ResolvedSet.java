@@ -198,8 +198,9 @@ final class ResolvedSet implements Resolved {
     private ResolvedSet(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
             DatabaseDefinition.@Nullable ViewDefinition view, List<Line> lines, @Nullable Declared declared,
             List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct, @Nullable Condition condition,
-            @Nullable Chain throughFilter, @Nullable Direct joined, boolean innerMainMissing, Routed routed, Routes routes, boolean anyUnread,
-            @Nullable ModelException lacks, DatabaseDefinition.@Nullable RelationColumn[] stored,
+            @Nullable Chain throughFilter, @Nullable Direct joined, boolean innerMainMissing, Routed routed,
+            Routes routes, boolean anyUnread, @Nullable ModelException lacks,
+            DatabaseDefinition.@Nullable RelationColumn[] stored,
             List<DatabaseDefinition.JoinDefinition> associated) {
         this.set = set;
         this.main = main;

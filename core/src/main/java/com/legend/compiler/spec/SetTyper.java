@@ -151,6 +151,10 @@ final class SetTyper {
                     && keys.colSpecs().stream().allMatch(c -> c.function1() != null && c.function2() == null)
                     && aggregates.colSpecs().stream().allMatch(c -> c.function1() != null && c.function2() != null)
                     ? GroupByChecker.of(application(t, call, parameters, env)) : generic(t, call, env);
+            // (rows, ~[aggregate: r|...: values|...]), as the grouping's
+            case AGGREGATE -> n == 2 && parameters.get(1) instanceof SetNode.Cols aggregates
+                    && aggregates.colSpecs().stream().allMatch(c -> c.function1() != null && c.function2() != null)
+                    ? AggregateChecker.of(application(t, call, parameters, env)) : generic(t, call, env);
             case SELECT -> SelectChecker.of(application(t, call, parameters, env));
             // one column is the list of it
             case DISTINCT -> DistinctChecker.of(t, application(t, named(call, "distinct"),
@@ -190,7 +194,7 @@ final class SetTyper {
             case DEACTIVATE, GET_RELATIONAL_CSV_DATA, GENERATE_TEST_DATA, GENERATE_SEED_DATA_STRING,
                     PLAN_TEST_DATA_GENERATION, MAY_EXECUTE_ALLOY_TEST, MAY_EXECUTE_LEGEND_TEST, VALIDATE, TABLE_TO_TDS,
                     SORT, RENAME, EMPTY_FIRST, EMPTY_LAST, WITHOUT, READ, LATEST, AS_OF, FOR_VECTOR_JSON,
-                    GROUP_BY_WITH_WINDOW_SUBSET, AGGREGATE, AS_OF_JOIN, MATCH, EVAL, TDS, FLATTEN, PIVOT, COLUMNS,
+                    GROUP_BY_WITH_WINDOW_SUBSET, AS_OF_JOIN, MATCH, EVAL, TDS, FLATTEN, PIVOT, COLUMNS,
                     TO_JSON, TDS_TO_JSON_KV, GET_ALL_FOR_EACH_DATE, GET_ALL_VERSIONS,
                     GET_ALL_VERSIONS_IN_RANGE, FROM, WRITE, DELETE, UPDATE, MERGE, FOLD, NAVIGATE, ROUTE, INLINE_VIEW,
                     RECURSE, STAGE, IS_DISTINCT, GRAPH_FETCH, GRAPH_FETCH_CHECKED, SERIALIZE, OVER ->

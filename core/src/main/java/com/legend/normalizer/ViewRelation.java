@@ -165,77 +165,8 @@ final class ViewRelation {
         if (kept != null) {
             src = SetNodes.platform("filter", List.of(src, new SetNode.Lambda(List.of(r), List.of(kept))));
         }
-        boolean syntheticKeyCols = false;
-        if (!view.groupByColumns().isEmpty()) {
-            List<RelationalOperation> keyOps = view.groupByColumns();
-            boolean[] claimed = new boolean[keyOps.size()];
-            List<SetNode.Col> keyCols = new ArrayList<>();
-            List<SetNode.Col> aggCols = new ArrayList<>();
-            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                RelationalOperation expr = vc.expression();
-                if (expr instanceof RelationalOperation.FunctionCall fc
-                        && GroupBySynthesis.isGroupReducer(fc)) {
-                    SetNode selector = RelOpTranslator.translate(
-                            fc.args().get(0), scope, null, r, vp.view());
-                    SetNode.Row vals = new SetNode.Row("vals");
-                    aggCols.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(r), List.of(selector)),
-                            new SetNode.Lambda(List.of(vals),
-                                    List.of(declaredOne(ones, vc.name(), SetNodes.platform(
-                                            RelOpTranslator.dynaFnName(fc),
-                                            List.of(vals)))))));
-                    continue;
-                }
-                int match = -1;
-                for (int i = 0; i < keyOps.size(); i++) {
-                    if (!claimed[i] && GroupBySynthesis.groupByOpsMatch(expr, keyOps.get(i))) {
-                        match = i;
-                        break;
-                    }
-                }
-                if (match < 0) {
-                    // H2-LENIENT per-row column under view ~groupBy
-                    // (modelJoins LegalEntity_View: name/value bare over
-                    // group by ENTITY_ID — H2 1.x returns a per-group
-                    // witness): an implicit first()-reduced aggregate —
-                    // DB-side (ANY_VALUE), the engine-style text spells
-                    // the bare column exactly like the golden
-                    SetNode wSel = RelOpTranslator.value(
-                            expr, scope, null, r, vp.view());
-                    if (wSel instanceof SetNode.Many none && none.values().isEmpty()) {
-                        // absent in every row: one more key that parts no group
-                        keyCols.add(new SetNode.Col(vc.name(), new SetNode.Lambda(List.of(r), List.of(wSel)), null));
-                        continue;
-                    }
-                    SetNode.Row wVals = new SetNode.Row("vals");
-                    aggCols.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(r), List.of(wSel)),
-                            new SetNode.Lambda(List.of(wVals),
-                                    List.of(declaredOne(ones, vc.name(),
-                                            SetNodes.platform("first", List.of(wVals)))))));
-                    continue;
-                }
-                claimed[match] = true;
-                SetNode keyValue = RelOpTranslator.value(expr, scope,
-                        null, r, vp.view());
-                keyCols.add(new SetNode.Col(vc.name(),
-                        new SetNode.Lambda(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),
-                        null));
-            }
-            for (int i = 0; i < keyOps.size(); i++) {
-                if (!claimed[i]) {
-                    // grouped-but-unprojected key: keep the grouping exact
-                    SetNode keyValue = RelOpTranslator.translate(keyOps.get(i),
-                            scope, null, r, vp.view());
-                    keyCols.add(new SetNode.Col("k" + i,
-                            new SetNode.Lambda(List.of(r), List.of(keyValue)), null));
-                    syntheticKeyCols = true;
-                }
-            }
-            // the view's rows grouped by key EXPRESSIONS: the internal-desugar
-            // identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS, batch 5 leg 5d)
-            src = SetNodes.exact(com.legend.builtin.Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(src,
-                    new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
+        if (GroupBySynthesis.groups(view)) {
+            src = GroupBySynthesis.viewRows(src, view, viewName, scope, r, ones, vp.view());
         } else {
             List<SetNode.Col> cols = new ArrayList<>(view.columnMappings().size());
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
@@ -248,25 +179,7 @@ final class ViewRelation {
             src = SetNodes.platform("project", List.of(src, new SetNode.Cols(cols)));
         }
         if (view.distinct()) {
-            // ~distinct is over the view's DECLARED columns (the engine
-            // projects only those, pureToSQLQuery.pure:5147-5157). The
-            // grouped path may carry synthetic k<i> columns keeping the
-            // grouping exact — distinct over rows already unique per
-            // keys+aggs removes NOTHING; drop the synthetic columns first
-            // so groups agreeing on declared columns collapse (audit 18
-            // finding 4).
-            if (syntheticKeyCols) {
-                SetNode.Row vd = new SetNode.Row("vd");
-                List<SetNode.Col> declared = new ArrayList<>(view.columnMappings().size());
-                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc
-                        : view.columnMappings()) {
-                    declared.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(vd),
-                                    List.of(new SetNode.Read(vd, vc.name()))), null));
-                }
-                src = SetNodes.platform("project",
-                        List.of(src, new SetNode.Cols(declared)));
-            }
+            // over the view's DECLARED columns, as the engine projects them (pureToSQLQuery.pure:5147-5157)
             src = SetNodes.platform("distinct", List.of(src));
         }
         return src;
@@ -275,7 +188,7 @@ final class ViewRelation {
     /** A column value the signature declares {@code [1]}, trusted to one
      *  (the store's contract: a view's PRIMARY KEY, a NOT NULL column);
      *  any other column as emitted. */
-    private static SetNode declaredOne(java.util.Set<String> ones, String column,
+    static SetNode declaredOne(java.util.Set<String> ones, String column,
             SetNode value) {
         return ones.contains(column)
                 ? new SetNode.Trusted(value)

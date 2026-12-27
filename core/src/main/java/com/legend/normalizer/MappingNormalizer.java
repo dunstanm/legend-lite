@@ -2382,9 +2382,8 @@ public final class MappingNormalizer {
                         : !viewChainReaches(phys, sourceTable, crDb, md, model)) {
                     yield cr;
                 }
-                if ((view.filter() != null || !view.groupByColumns().isEmpty()
-                        || view.distinct()) && !cr.table().equals(backingView)
-                        && onlyView == null) {
+                if (!cr.table().equals(backingView) && onlyView == null && (view.filter() != null
+                        || view.distinct() || GroupBySynthesis.groups(view))) {
                     // substituting the column expression alone would DROP the
                     // view's row semantics (filter/distinct/groupBy) — the
                     // join would match rows the view excludes. EXEMPT: the

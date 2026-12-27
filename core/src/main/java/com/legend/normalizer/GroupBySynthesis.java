@@ -9,6 +9,7 @@ import com.legend.builtin.Pure;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
+import com.legend.model.DatabaseDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 
@@ -178,30 +179,187 @@ final class GroupBySynthesis {
         // Build aggregate ColSpecs with fn1 (selector) + fn2 (aggregate).
         List<SetNode.Col> aggCols = new ArrayList<>(aggPms.size());
         for (PropertyMapping pm : aggPms) {
-            RelationalOperation.FunctionCall fc = (RelationalOperation.FunctionCall)
-                    Objects.requireNonNull(pmAsRelationalOp(pm));
-            if (fc.args().size() != 1) {
-                throw new NotImplementedException(
-                        "Aggregate PM '" + pm.propertyName() + "' uses '" + fc.name()
-                      + "' with " + fc.args().size() + " args; only single-argument "
-                      + "aggregates lift to the two-stage AggColSpec form. Mapping="
-                      + md.qualifiedName());
-            }
-            SetNode selector = RelOpTranslator.translate(fc.args().get(0), scope, null,
-                    rowBind, p.view());
-            SetNode.Row vals = new SetNode.Row("vals");
-            // the reducer is the engine dynafunction's pure passthrough
-            SetNode aggBody = SetNodes.platform(
-                    RelOpTranslator.dynaFnName(fc), List.of(vals));
-            aggCols.add(new SetNode.Col(pm.propertyName(),
-                    new SetNode.Lambda(List.of(rowBind), List.of(selector)),
-                    new SetNode.Lambda(List.of(vals), List.of(aggBody))));
+            aggCols.add(aggregate(pm.propertyName(), (RelationalOperation.FunctionCall)
+                    Objects.requireNonNull(pmAsRelationalOp(pm)), scope, rowBind, p.view(), false));
         }
         // the mapped TABLE's rows are grouped by key EXPRESSIONS: the
         // internal-desugar identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS —
         // upstream's relation groupBy takes bare column names; batch 5 leg 5d)
         return SetNodes.exact(Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(source,
                 new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
+    }
+
+    /** The aggregate column {@code name}: the value of each row that {@code call} reduces, and the reduction, which the
+     *  dynafunction's pure passthrough makes. A {@code distinct} the call takes is of the group's values, no row's;
+     *  what it takes besides is the same for every row. {@code one}: the column is declared {@code [1]}. */
+    private static SetNode.Col aggregate(String name, RelationalOperation.FunctionCall call,
+            Map<String, SetNode> scope, SetNode.Row row, RelOpTranslator.PipelineView pipeline, boolean one) {
+        RelationalOperation of = call.args().get(0);
+        boolean distinct = of instanceof RelationalOperation.FunctionCall inner && isDistinct(inner);
+        if (distinct) {
+            of = ((RelationalOperation.FunctionCall) of).args().get(0);
+        }
+        if (isDistinct(call) || aggregates(of)) {
+            throw new NotImplementedException(CatalogFeature.GROUP_BY, "column '" + name + "' "
+                    + (isDistinct(call) ? "is the distinct values of a group, which no function reduces to one"
+                            : "aggregates an aggregate") + ": not supported yet");
+        }
+        SetNode.Row vals = new SetNode.Row("vals");
+        List<SetNode> taken = new ArrayList<>(call.args().size());
+        taken.add(distinct ? SetNodes.platform("distinct", List.of(vals)) : vals);
+        for (RelationalOperation besides : call.args().subList(1, call.args().size())) {
+            if (readsARow(besides)) {
+                throw new NotImplementedException(CatalogFeature.GROUP_BY, "column '" + name + "' aggregates two"
+                        + " columns together ('" + call.name() + "'): not supported yet");
+            }
+            taken.add(RelOpTranslator.translate(besides, scope, null, row, pipeline));
+        }
+        SetNode reduced = SetNodes.platform(RelOpTranslator.dynaFnName(call), taken);
+        return new SetNode.Col(name,
+                new SetNode.Lambda(List.of(row), List.of(RelOpTranslator.translate(of, scope, null, row, pipeline))),
+                new SetNode.Lambda(List.of(vals), List.of(one ? new SetNode.Trusted(reduced) : reduced)));
+    }
+
+    private static boolean isDistinct(RelationalOperation.FunctionCall call) {
+        return call.args().size() == 1 && RelOpTranslator.dyna(call) == DynaFn.DISTINCT;
+    }
+
+    private static boolean readsARow(RelationalOperation op) {
+        for (RelationalOperation part : op.descendants()) {
+            if (part instanceof RelationalOperation.ColumnRef || part instanceof RelationalOperation.JoinNavigation) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether each row of a view is of a group of its table's rows: it has keys, or a column aggregates without. */
+    static boolean groups(DatabaseDefinition.ViewDefinition view) {
+        if (!view.groupByColumns().isEmpty()) {
+            return true;
+        }
+        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping column : view.columnMappings()) {
+            if (!(column.expression() instanceof RelationalOperation.ColumnRef) && aggregates(column.expression())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The rows of a view that {@link #groups}, of {@code source}'s: by the view's keys, or all as one group. A key and
+     * a reduction are columns of the grouped relation. A column worked out from them, {@code plus(max(T.X), 1)}, is
+     * projected over it, as SQL computes it from the group. A column that reads a row's value and no aggregate, in a
+     * view with keys, is any row's of the group, as H2 1.x answers it. {@code ones}: the columns declared {@code [1]}.
+     */
+    static SetNode viewRows(SetNode source, DatabaseDefinition.ViewDefinition view, String viewName,
+            Map<String, SetNode> scope, SetNode.Row row, Set<String> ones, RelOpTranslator.PipelineView pipeline) {
+        List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> columns = view.columnMappings();
+        List<RelationalOperation> keys = view.groupByColumns();
+        Set<String> names = new HashSet<>();
+        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping column : columns) {
+            names.add(column.name());
+        }
+        String[] keyNames = new String[keys.size()];
+        boolean[] over = new boolean[columns.size()];
+        boolean projected = false;
+        List<SetNode.Col> keyCols = new ArrayList<>();
+        List<SetNode.Col> aggCols = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i++) {
+            String name = columns.get(i).name();
+            RelationalOperation op = columns.get(i).expression();
+            if (op instanceof RelationalOperation.FunctionCall call
+                    && (reducesRows(call) || !keys.isEmpty() && isGroupReducer(call) && !aggregates(call))) {
+                aggCols.add(aggregate(name, call, scope, row, pipeline, ones.contains(name)));
+                continue;
+            }
+            int key = 0;
+            while (key < keyNames.length && !(keyNames[key] == null && groupByOpsMatch(op, keys.get(key)))) {
+                key++;
+            }
+            if (key == keyNames.length && (keys.isEmpty() || aggregates(op))) {
+                over[i] = true;
+                projected = true;
+                continue;
+            }
+            SetNode value = RelOpTranslator.value(op, scope, null, row, pipeline);
+            if (key < keyNames.length) {
+                keyNames[key] = name;
+                keyCols.add(new SetNode.Col(name, new SetNode.Lambda(List.of(row),
+                        List.of(ViewRelation.declaredOne(ones, name, value))), null));
+            } else if (value instanceof SetNode.Many none && none.values().isEmpty()) {
+                // absent in every row: one more key that parts no group
+                keyCols.add(new SetNode.Col(name, new SetNode.Lambda(List.of(row), List.of(value)), null));
+            } else {
+                SetNode.Row vals = new SetNode.Row("vals");
+                aggCols.add(new SetNode.Col(name, new SetNode.Lambda(List.of(row), List.of(value)),
+                        new SetNode.Lambda(List.of(vals), List.of(ViewRelation.declaredOne(ones, name,
+                                SetNodes.platform("first", List.of(vals)))))));
+            }
+        }
+        for (int i = 0; i < keyNames.length; i++) {
+            if (keyNames[i] == null) {
+                // a key the view does not show: the grouping stays exact, and rows that differ in it alone are the
+                // view's own, which its ~distinct makes one
+                String name = fresh("k" + i, names);
+                keyNames[i] = name;
+                keyCols.add(new SetNode.Col(name, new SetNode.Lambda(List.of(row),
+                        List.of(RelOpTranslator.translate(keys.get(i), scope, null, row, pipeline))), null));
+                projected |= view.distinct();
+            }
+        }
+        List<SetNode.Col> shown = new ArrayList<>();
+        if (projected) {
+            SetNode.Row group = new SetNode.Row("vd");
+            for (int i = 0; i < columns.size(); i++) {
+                String name = columns.get(i).name();
+                shown.add(new SetNode.Col(name, new SetNode.Lambda(List.of(group), List.of(!over[i]
+                        ? new SetNode.Read(group, name)
+                        : ViewRelation.declaredOne(ones, name, RelOpTranslator.value(
+                                overGroup(columns.get(i).expression(), name, viewName, keys, keyNames, call -> {
+                                    String own = fresh("a" + aggCols.size(), names);
+                                    aggCols.add(aggregate(own, call, scope, row, pipeline, false));
+                                    return own;
+                                }), Map.of(viewName, group), null, group,
+                                RelOpTranslator.PipelineView.outside(false, pipeline.names()))))), null));
+            }
+        }
+        // grouped by key EXPRESSIONS: the internal-desugar identity, as a set's rows are ({@link #applyGroupBy})
+        SetNode rows = keys.isEmpty()
+                ? SetNodes.platform("aggregate", List.of(source, new SetNode.Cols(aggCols)))
+                : SetNodes.exact(Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(source,
+                        new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
+        return projected ? SetNodes.platform("project", List.of(rows, new SetNode.Cols(shown))) : rows;
+    }
+
+    /** {@code name}, or the first like it that none of {@code taken} is. */
+    private static String fresh(String name, Set<String> taken) {
+        String own = name;
+        while (!taken.add(own)) {
+            own += "_";
+        }
+        return own;
+    }
+
+    /** {@code op} over the rows of a group: each part the group has a value of, a key or a reduction, is the column of
+     *  the grouped relation that holds it. */
+    private static RelationalOperation overGroup(RelationalOperation op, String column, String view,
+            List<RelationalOperation> keys, String[] keyNames,
+            java.util.function.Function<RelationalOperation.FunctionCall, String> reduction) {
+        for (int i = 0; i < keyNames.length; i++) {
+            if (groupByOpsMatch(op, keys.get(i))) {
+                return new RelationalOperation.ColumnRef(null, view, keyNames[i]);
+            }
+        }
+        if (op instanceof RelationalOperation.FunctionCall call && reducesRows(call)) {
+            return new RelationalOperation.ColumnRef(null, view, reduction.apply(call));
+        }
+        if (op instanceof RelationalOperation.ColumnRef || op instanceof RelationalOperation.JoinNavigation) {
+            throw new NotImplementedException(CatalogFeature.GROUP_BY, "column '" + column + "' of view '" + view
+                    + "' reads a row's value where the view's rows are groups: it is neither aggregated nor one of the"
+                    + " view's ~groupBy columns, so a group has no one value of it");
+        }
+        return op.mapChildren(x -> overGroup(x, column, view, keys, keyNames, reduction));
     }
 
     /**

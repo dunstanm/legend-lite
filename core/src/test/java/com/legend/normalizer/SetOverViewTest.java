@@ -5,7 +5,7 @@ package com.legend.normalizer;
 
 import com.legend.Compiler;
 import com.legend.compiler.spec.edition.Edition;
-import com.legend.exec.ExecutionPlan;
+import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
