@@ -12,6 +12,7 @@ import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -90,6 +91,14 @@ class DataQualityRuleRunTest {
             {
               query: |#>{store::DB.TYPED}#->from(store::RT);
               validations: [ { name: 'open'; assertion: row|$row.OPEN; type: ROW_LEVEL; } ];
+            }
+            DataQualityRelationValidation q::Numbers
+            {
+              query: |#>{store::DB.TYPED}#->from(store::RT);
+              validations: [
+                { name: 'whole'; assertion: rel|$rel->extend(~V: r|$r.ID)->assertRelationEmpty(~[V]); },
+                { name: 'amount'; assertion: rel|$rel->extend(~V: r|$r.AMOUNT)->assertRelationEmpty(~[V]); }
+              ];
             }
             DataQualityRelationValidation q::Said
             {
@@ -178,6 +187,10 @@ class DataQualityRuleRunTest {
                 id("none", "ID", "2"),
                 id("none", "ID", "3", "DAY", "0999-01-02", "MADE", "2026-12-24T00:00:00.000000000", "OPEN", "false",
                         "AMOUNT", "-0.07", "BIG", "-1")), ids(rules, "q::Typed")));
+        // one column of the answer holds a whole number for one validation and a decimal for the other
+        over(backend, Map.of("TYPED", ALL_TYPES.subList(0, 1)), rules -> assertEquals(List.of("amount 1.5", "whole 1"),
+                rules.asked("q::Numbers", 5).rows().stream().map(r -> r.get(2) + " " + new BigDecimal(String.valueOf(r.get(3)))
+                        .stripTrailingZeros()).sorted().toList()));
     }
 
     /** A Boolean column is an assertion by itself: 3 says no, and 2 says nothing, which is no yes (register:

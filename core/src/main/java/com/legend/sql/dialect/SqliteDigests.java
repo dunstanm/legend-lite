@@ -152,7 +152,8 @@ final class SqliteDigests {
         }
         String padded = "hex(CAST(__in.v AS BLOB)) || '80' || hex(zeroblob((((55 - " + n + ") % 64) + 64) % 64)) || "
                 + length;
-        return w -> w.append("(WITH RECURSIVE __in(v) AS (SELECT ").piece(text).append("), __m(h) AS (SELECT " + padded
+        // the padded bytes are read at every step of the walk: worked out once
+        return w -> w.append("(WITH RECURSIVE __in(v) AS (SELECT ").piece(text).append("), __m(h) AS MATERIALIZED (SELECT " + padded
                 + " FROM __in WHERE __in.v IS NOT NULL), __w(k, j, w) AS (SELECT 0, 0, '[]' UNION ALL SELECT CASE WHEN"
                 + " __w.j = " + words + " THEN __w.k + 1 ELSE __w.k END, CASE WHEN __w.j = " + words + " THEN 0 ELSE"
                 + " __w.j + 1 END, CASE WHEN __w.j = " + words + " THEN '[]' ELSE json_insert(__w.w, '$[#]', " + more
