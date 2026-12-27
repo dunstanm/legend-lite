@@ -1000,6 +1000,17 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** Lite's own query finds a text by a pattern its row makes, which no statement writes out. */
+    @Test
+    void aTextIsFoundByAPatternOfItsRow() throws Exception {
+        Project p = new Project(database(), "p: LH(|" + FILL + "->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(List.of("1,2,-1", "3,3,-1", "7,3,-1"), inOrder(p.query("|" + FILL.formatted(p.database.own()) + "->filter(x|$x.ID->in([1, 3, 7]))"
+                + "->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[AT: x|regexpIndexOf($x.S, '[' + $x.S->right(1) + ']'), NONE: x|"
+                + "regexpIndexOf($x.S, '[' + $x.S->right(1) + ']Q')])->select(~[ID, AT, NONE])")));
+    }
+
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
     @Test
     void whatIsNoNumberRaisesLitesWordsToAnyReader() throws Exception {
@@ -1519,6 +1530,8 @@ abstract class DeployedAccessPoints {
         read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
         read.add(com.legend.sql.SqlFn.RANDOM);   // whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's stranger reads both
         read.add(com.legend.sql.SqlFn.GUID);
+        // where a database takes them: aTextReadAsADateIsOneMomentToEveryReader
+        read.addAll(List.of(com.legend.sql.SqlFn.PARSE_DATE, "TIMESTAMP to TIMESTAMP"));
         read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");

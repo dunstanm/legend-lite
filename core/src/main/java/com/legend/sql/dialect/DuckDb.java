@@ -186,7 +186,8 @@ public class DuckDb extends AnsiSqlRenderer {
 
     @Override
     protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
+        // no setting says how a text is read as a date here
+        return READ_BY_A_STRANGER.and(SqlFn.PARSE_DATE, Set.of("TIMESTAMP to TIMESTAMP"));
     }
 
 

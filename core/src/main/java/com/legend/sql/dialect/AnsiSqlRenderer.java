@@ -349,6 +349,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             throw new IllegalStateException("a kept text written inside another");
         }
         KeptForms forms = KeptForms.of(body);
+        if (forms.functions().contains(SqlFn.PARSE_DATE) && !keptForms().functions().contains(SqlFn.PARSE_DATE)) {
+            throw new DialectCapability("parseDate in a view's or a function's text: which day " + product() + " reads in a text can"
+                    + " follow the settings of the session that reads the view. Declare the column a date in the ingest, where it is"
+                    + " read once; a query through lite still runs it");
+        }
         List<String> beyond = forms.beyond(keptForms());
         if (!beyond.isEmpty()) {
             throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
