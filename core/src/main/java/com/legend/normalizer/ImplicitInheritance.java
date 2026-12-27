@@ -37,7 +37,7 @@ final class ImplicitInheritance {
      * merge — unlike explicit extends, the extents are the child's). */
     static LegacyMappingDefinition apply(ResolvedMapping resolved, ModelBuilder model) {
         LegacyMappingDefinition md = resolved.raw();
-        Map<String, ClassMapping> bySetId = new HashMap<>(resolved.visibleSets());
+        Map<String, ClassMapping> bySetId = resolved.visibleSets();
         // class fqn -> its Relational mappings in scope
         Map<String, List<ClassMapping.Relational>> byClass = new HashMap<>();
         for (ClassMapping cm : bySetId.values()) {
@@ -118,22 +118,26 @@ final class ImplicitInheritance {
     static LegacyMappingDefinition implicitOpsForRoutedTargets(
             ResolvedMapping r, ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
-        Map<String, ClassMapping> bySetId = new HashMap<>(r.visibleSets());
+        Map<String, ClassMapping> bySetId = r.visibleSets();
         Set<String> mappedClasses = new HashSet<>();
         for (ClassMapping cm : bySetId.values()) {
             mappedClasses.add(cm.className());
         }
         Set<String> implied = new java.util.LinkedHashSet<>();
-        for (com.legend.model.AssociationMapping am : md.associationMappings()) {
+        List<com.legend.model.AssociationMapping> associations = md.associationMappings();
+        for (int position = 0; position < associations.size(); position++) {
+            com.legend.model.AssociationMapping am = associations.get(position);
             if (!(am instanceof com.legend.model.AssociationMapping.Relational rel)) {
                 continue;
             }
             // a mapping of an association the model has not is that model's error, in legend-engine's words
             // (2026-10-21, the independent audit: this "never fired" default was reachable from a user's text)
-            var ad = AssociationSynthesis.resolveAssociation(model, r, am)
-                    .orElseThrow(() -> new com.legend.error.ModelException(
-                            com.legend.error.LegendCompileException.Phase.MAPPING,
-                            com.legend.error.CompileKind.MISSING, java.util.List.of("association", am.associationName())));
+            var ad = r.association(position);
+            if (ad == null) {
+                throw new com.legend.error.ModelException(
+                        com.legend.error.LegendCompileException.Phase.MAPPING,
+                        com.legend.error.CompileKind.MISSING, java.util.List.of("association", am.associationName()));
+            }
             for (com.legend.model.AssociationPropertyMapping apm
                     : rel.propertyMappings()) {
                 String tgtSet = apm.body() instanceof PropertyMapping.Join j

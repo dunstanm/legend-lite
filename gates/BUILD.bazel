@@ -897,6 +897,7 @@ test_suite(
         # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_desk_loads_snowflake_test",
         "//core:history_loads_bigquery_test",
         "//core:history_loads_databricks_test",
         "//core:history_loads_snowflake_test",
@@ -1338,6 +1339,7 @@ test_suite(
     tags = ["manual"],
     tests = [
         "//core:deployed_access_points_snowflake_test",
+        "//core:history_desk_loads_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
         "//core:snowflake_exchange_live_test",

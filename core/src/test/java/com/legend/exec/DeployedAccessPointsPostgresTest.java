@@ -247,6 +247,41 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
                 + " JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 't__desk' AND c.relname = 'mine'"));
     }
 
+    /** A desk's rows for those a table says are on it: the text asks who reads it in a query inside another, and the view
+     *  and the function are each reader's own there too, the view as the kind that hides what it leaves out. */
+    @Test
+    void eachReaderReadsTheRowsOfTheirDesks() throws Exception {
+        String a = "a" + java.util.UUID.randomUUID().toString().substring(0, 7);
+        String b = "b" + java.util.UUID.randomUUID().toString().substring(0, 7);
+        roles.addAll(List.of(a, b));
+        String mine = MARK + "->filter(m|($m.KEY == currentUserId()) && ($m.SECTOR == $f.DESK))";
+        Map<String, String> filters = Map.of("counted", mine + "->size() > 0", "some", mine + "->isNotEmpty()", "within",
+                "$f.DESK->in(" + MARK + "->filter(m|$m.KEY == currentUserId())->select(~[SECTOR]))");
+        List<String> points = new ArrayList<>();
+        filters.forEach((name, filter) -> {
+            points.add(name + ": LH(|" + FILL + "->filter(f|" + filter + ")->select(~[ID]))");
+            points.add(name + "_up_to: LH(n: Integer[1]|" + FILL + "->filter(f|(" + filter + ") && ($f.ID <= $n))->select(~[ID]))");
+        });
+        Project p = new Project(database(), String.join(", ", points));
+        p.load("Fills", "FILL", FILLS);
+        p.load("Marks", "MARK", "NO,KEY,MARKED,PRICE,SECTOR\n1," + a + ",,,A\n2," + b + ",,,B\n3," + b + ",,,C\n4,,,,A\n");
+        p.deploy();
+        p.change("CREATE ROLE " + a + " LOGIN", "CREATE ROLE " + b + " LOGIN", "GRANT USAGE ON SCHEMA t__desk TO " + a + ", " + b,
+                "GRANT SELECT ON ALL TABLES IN SCHEMA t__desk TO " + a + ", " + b, "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA t__desk TO "
+                        + a + ", " + b);
+        for (String name : filters.keySet()) {
+            String view = "SELECT CAST(id AS VARCHAR) FROM " + p.deployed(name) + " ORDER BY 1";
+            String function = "SELECT CAST(id AS VARCHAR) FROM " + called(p.deployed(name + "_up_to"), "5") + " ORDER BY 1";
+            assertEquals(List.of("1", "2", "3", "4"), read(p, a, UTC, view), name);
+            assertEquals(List.of("1", "2", "3", "4"), read(p, a, UTC, function), name);
+            assertEquals(List.of("5", "6", "7", "8", "9"), read(p, b, UTC, view), name);
+            assertEquals(List.of("5"), read(p, b, UTC, function), name);
+            assertEquals(List.of(), read(p, "postgres", UTC, view), name);
+            assertEquals(List.of("{security_barrier=true}"), read(p, UTC, "SELECT CAST(c.reloptions AS VARCHAR) FROM pg_class c"
+                    + " JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 't__desk' AND c.relname = '" + name + "'"));
+        }
+    }
+
     private static void refused(String words, org.junit.jupiter.api.function.Executable read) {
         String said = String.valueOf(assertThrows(DataError.class, read).getMessage());
         assertTrue(said.contains(words), said);
