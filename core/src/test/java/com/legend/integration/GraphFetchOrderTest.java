@@ -283,11 +283,18 @@ class GraphFetchOrderTest {
         assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->size()"));
         assertEquals(true, value(none + "->concatenate(" + none + ")" + run + "->isEmpty()"));
         assertEquals(8L, value(all + "->concatenate(" + all + ")" + run + "->project(~[n: p|$p.name])->size()"));
-        for (String operation : List.of("take(3)", "drop(1)", "slice(1, 9)", "reverse()", "toOne()")) {
-            String cut = all + "->concatenate(" + all + ")->" + operation + "->size()";
-            assertTrue(assertThrows(NotImplementedException.class, () -> value(cut), cut).getMessage()
-                    .contains("of two lists of objects put together"), cut);
-        }
+        // cut, they are one list; legend-engine counts them so
+        assertEquals(3L, value(all + "->concatenate(" + all + ")->take(3)->size()"));
+        assertEquals(7L, value(all + "->concatenate(" + all + ")->drop(1)->size()"));
+        assertEquals(7L, value(all + "->concatenate(" + all + ")->slice(1, 9)->size()"));
+        assertEquals(8L, value(all + "->concatenate(" + all + ")->toOne()->size()"));
+        Map.of("reverse()", "'meta::pure::functions::collection::reverse'",
+                "toOneMany()", "'meta::pure::functions::multiplicity::toOneMany'",
+                "distinct()", "each of their objects once").forEach((operation, what) -> {
+                    String asked = all + "->concatenate(" + all + ")->" + operation + "->size()";
+                    String said = assertThrows(NotImplementedException.class, () -> value(asked), asked).getMessage();
+                    assertTrue(said.contains("a query over several lists of objects put together reads " + what), said);
+                });
     }
 
     private Object value(String query) {

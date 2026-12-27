@@ -9,7 +9,9 @@ import com.legend.compiler.SynthFqn;
 import com.legend.error.NotImplementedException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
+import com.legend.model.ClassMapping;
 import com.legend.model.FunctionDefinition;
+import com.legend.model.MappingDefinition.AssociationBinding.Ends;
 import com.legend.protocol.Multiplicity;
 import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
@@ -23,9 +25,11 @@ import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * XStore association ENDS and the PROPERTY-SPACE emission (route A,
@@ -48,8 +52,8 @@ final class XStorePureEnds {
     }
 
     /** What the load step finds of a cross-store association mapping, {@code first} telling for each of its lines
-     *  whether it maps the association's first property: its two ends, by the sets its first line names, and each
-     *  line's condition over their rows, where both have rows that every property is a column of. */
+     *  whether it maps the association's first property: the sets its lines go between, its two ends by those, and
+     *  each line's condition over the ends' rows, where both have rows that every property is a column of. */
     static ResolvedAssociation.Cross resolve(AssociationMapping.Cross xs, AssociationDefinition ad, boolean[] first,
             ResolvedMapping md, ModelBuilder model) {
         // the line's [srcSet, tgtSet] ids select the sets: srcSet = the
@@ -58,14 +62,17 @@ final class XStorePureEnds {
         AssociationMapping.Cross.XStoreProperty named = xs.propertyMappings2().get(0);
         String setA = first[0] ? named.targetSetId() : named.sourceSetId();
         String setB = first[0] ? named.sourceSetId() : named.targetSetId();
-        Found<ResolvedEnd> a = Found.of(() -> ResolvedEnd.of(md, ad.property1().targetClassFqn(), setA, model));
-        Found<ResolvedEnd> b = Found.of(() -> ResolvedEnd.of(md, ad.property2().targetClassFqn(), setB, model));
+        List<Ends> between = between(xs, ad, first, md);
+        Found<ResolvedEnd> a = Found.of(() -> ResolvedEnd.of(md, ad.property1().targetClassFqn(), setA,
+                between.stream().map(Ends::first).toList(), model));
+        Found<ResolvedEnd> b = Found.of(() -> ResolvedEnd.of(md, ad.property2().targetClassFqn(), setB,
+                between.stream().map(Ends::second).toList(), model));
         if (!(a.value() instanceof ResolvedEnd.OfRows endA) || !(b.value() instanceof ResolvedEnd.OfRows endB)
                 || endA instanceof ResolvedEnd.OfTable tableA && tableA.lossy()
                 || endB instanceof ResolvedEnd.OfTable tableB && tableB.lossy()) {
-            return new ResolvedAssociation.Cross(first, a, b, null);
+            return new ResolvedAssociation.Cross(first, between, a, b, null);
         }
-        return new ResolvedAssociation.Cross(first, a, b, Found.of(() -> {
+        return new ResolvedAssociation.Cross(first, between, a, b, Found.of(() -> {
             List<ResolvedAssociation.Condition> conditions = new ArrayList<>();
             for (int at = 0; at < first.length; at++) {
                 ValueSpecification written = xs.propertyMappings2().get(at).expression();
@@ -77,6 +84,63 @@ final class XStorePureEnds {
             }
             return conditions;
         }));
+    }
+
+    /** The sets the lines of {@code xs} go between: a line of a union is one of each of its sets, and lines of every set
+     *  of a union are one of the union. */
+    private static List<Ends> between(AssociationMapping.Cross xs, AssociationDefinition ad, boolean[] first,
+            ResolvedMapping md) {
+        AssociationLines.End endA = AssociationLines.End.of(ad.property1().targetClass(), md);
+        AssociationLines.End endB = AssociationLines.End.of(ad.property2().targetClass(), md);
+        Set<Ends> out = new LinkedHashSet<>();
+        for (int at = 0; at < first.length; at++) {
+            AssociationMapping.Cross.XStoreProperty line = xs.propertyMappings2().get(at);
+            for (String a : withItsSets(md, endA, first[at] ? line.targetSetId() : line.sourceSetId())) {
+                for (String b : withItsSets(md, endB, first[at] ? line.sourceSetId() : line.targetSetId())) {
+                    out.add(new Ends(a, b));
+                }
+            }
+        }
+        for (ClassMapping.Union u : unionsOf(md, endA)) {
+            for (String b : out.stream().map(Ends::second).distinct().toList()) {
+                if (u.memberSetIds().stream().allMatch(a -> out.contains(new Ends(a, b)))) {
+                    out.add(new Ends(ResolvedMapping.idOf(u), b));
+                }
+            }
+        }
+        for (ClassMapping.Union u : unionsOf(md, endB)) {
+            for (String a : out.stream().map(Ends::first).distinct().toList()) {
+                if (u.memberSetIds().stream().allMatch(b -> out.contains(new Ends(a, b)))) {
+                    out.add(new Ends(a, ResolvedMapping.idOf(u)));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** The unions of the end's class, each by the id the mapping sees it by. */
+    private static List<ClassMapping.Union> unionsOf(ResolvedMapping md, AssociationLines.End end) {
+        return end.cls() == null ? List.of() : md.sets(end.cls()).stream()
+                .filter(set -> md.set(ResolvedMapping.idOf(set)) == set)
+                .filter(ClassMapping.Union.class::isInstance).map(ClassMapping.Union.class::cast).toList();
+    }
+
+    /** The id of the set a line names, or of the one of {@code end} it means where it names none, and of a union those of
+     *  its sets. None where the mapping has no set of the end's class. */
+    private static Set<String> withItsSets(ResolvedMapping md, AssociationLines.End end,
+            @com.legend.base.Nullable String setId) {
+        Set<String> out = new LinkedHashSet<>();
+        String id = setId != null ? setId : end.id();
+        if (id != null) {
+            addWithItsSets(md, id, out);
+        }
+        return out;
+    }
+
+    private static void addWithItsSets(ResolvedMapping md, String id, Set<String> out) {
+        if (out.add(id) && md.set(id) instanceof ClassMapping.Union u) {
+            u.memberSetIds().forEach(m -> addWithItsSets(md, m, out));
+        }
     }
 
     /**

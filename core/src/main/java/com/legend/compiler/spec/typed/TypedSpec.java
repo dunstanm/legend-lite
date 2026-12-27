@@ -50,6 +50,7 @@ public sealed interface TypedSpec permits
         TypedCDate,
         TypedCTime,
         TypedCLatestDate,
+        TypedMissingCell,
         TypedTypeRef,
         TypedCast,
         TypedMatch,

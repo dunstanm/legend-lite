@@ -116,6 +116,7 @@ final class CollectionLanes {
             case TypedCDate ignored -> true;
             case TypedCTime ignored -> true;
             case TypedCLatestDate ignored -> true;
+            case com.legend.compiler.spec.typed.TypedMissingCell ignored -> false;   // a row's
             case TypedEnumValue ignored -> true;
             case TypedNewInstance ignored -> true;
             case TypedCopyInstance ignored -> true;
