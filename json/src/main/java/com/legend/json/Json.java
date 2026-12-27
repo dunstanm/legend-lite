@@ -94,12 +94,27 @@ public final class Json {
      *
      * @param maxDepth Maximum nesting depth. Inputs exceeding this throw
      *                 {@link IllegalArgumentException}. Default: {@link #DEFAULT_MAX_DEPTH}.
+     * @param names    The most distinct short strings read as one {@code String} each (a repeated string past that
+     *                 many is a new {@code String} each time, equal to the others). Default: {@link #FEW_NAMES}.
      */
-    public record Config(int maxDepth) {
+    public record Config(int maxDepth, int names) {
         public static final Config DEFAULT = new Config(DEFAULT_MAX_DEPTH);
+
+        /** The distinct short strings a document's table keeps unless its reader says otherwise: enough for a
+         *  document's keys and kinds, and bounded for one whose strings are its data. */
+        public static final int FEW_NAMES = 4096;
+
+        /** Every distinct short string kept: for a document whose strings are names, each repeated many times, such
+         *  as a model's (its elements' paths, its properties, tables and columns), which its reader holds anyway. */
+        public static final int EVERY_NAME = Integer.MAX_VALUE;
 
         public Config {
             if (maxDepth < 1) throw new IllegalArgumentException("maxDepth must be >= 1");
+            if (names < 0) throw new IllegalArgumentException("names must be >= 0");
+        }
+
+        public Config(int maxDepth) {
+            this(maxDepth, FEW_NAMES);
         }
     }
 
@@ -1173,9 +1188,9 @@ public final class Json {
      * {@code docs/records/pmcd-json-speed-2026-12-15/}).
      */
     static final class Parser {
-        /** The most distinct strings a document's table holds; past it a string is read new (the table bounded for a
-         *  document whose strings are its data). */
-        private static final int MAX_STRINGS = 4096;
+        /** The most places of the table a string is looked for in, or placed in: strings that share a hash fill one
+         *  run of places, and a document can spell as many as it likes. */
+        private static final int PROBES = 64;
         /** The longest string the table holds: a repeated string is a name, a key or a kind. */
         private static final int SHORT = 64;
 
@@ -1366,25 +1381,39 @@ public final class Json {
         private String canonical(int start, int len, int h) {
             String[] table = strings;
             int mask = table.length - 1;
-            int i = (h ^ (h >>> 16)) & mask;
-            for (String k = table[i]; k != null; k = table[i]) {
+            int i = slot(h, mask);
+            for (int probes = 0; probes < PROBES; probes++) {
+                String k = table[i];
+                if (k == null) {
+                    String string = src.substring(start, start + len);
+                    if (stringCount < config.names()) {
+                        table[i] = string;
+                        lastSlot = i;
+                        if (++stringCount * 2 > table.length) {
+                            grow();
+                        }
+                    } else {
+                        lastSlot = -1;
+                    }
+                    return string;
+                }
                 if (k.length() == len && k.hashCode() == h && sameChars(k, start, len)) {
                     lastSlot = i;
                     return k;
                 }
                 i = (i + 1) & mask;
             }
-            String string = src.substring(start, start + len);
-            if (stringCount < MAX_STRINGS) {
-                table[i] = string;
-                lastSlot = i;
-                if (++stringCount * 2 > table.length) {
-                    grow();
-                }
-            } else {
-                lastSlot = -1;
-            }
-            return string;
+            // no place within the probes a lookup makes (strings that share a hash fill one run of the table): read
+            // new and not kept, so a string costs a bounded number of comparisons whatever the document spells
+            lastSlot = -1;
+            return src.substring(start, start + len);
+        }
+
+        /** Where a string of hash {@code h} is first looked for in a table of {@code mask + 1} places: the hash
+         *  multiplied through, its high bits taken, so that names whose hashes run in sequence ({@code COL_1},
+         *  {@code COL_2}, ...) are spread over the table and do not fill one run of it. */
+        private static int slot(int h, int mask) {
+            return (h * 0x9E3779B9) >>> Integer.numberOfLeadingZeros(mask);
         }
 
         private boolean sameChars(String k, int start, int len) {
@@ -1409,9 +1438,18 @@ public final class Json {
                 String k = old[j];
                 if (k != null) {
                     int h = k.hashCode();
-                    int i = (h ^ (h >>> 16)) & mask;
-                    while (table[i] != null) {
+                    int i = slot(h, mask);
+                    int probes = 0;
+                    while (table[i] != null && ++probes < PROBES) {
                         i = (i + 1) & mask;
+                    }
+                    if (table[i] != null) {
+                        // no place within a lookup's probes in the new table: kept no longer (read new the next time)
+                        stringCount--;
+                        if (j == last) {
+                            lastSlot = -1;
+                        }
+                        continue;
                     }
                     table[i] = k;
                     tableNodes[i] = oldNodes[j];
