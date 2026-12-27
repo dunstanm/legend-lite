@@ -185,7 +185,8 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   writes them.
 - Null where Pure says 0: a query's `sum()` of one value that is not there, and a `groupBy`'s over an object with none.
   `distinct()` of such a value is a list of one null.
-- Null where legend-engine raises: a required plain value that a record does not give, as on `main`. A `null` in a list of objects,
+- Null where legend-engine raises, as on `main`: a required plain value that a record does not give, and `toOne()` of a value behind an
+  object (`$src.main.name->toOne()`), unless `toOne()` holds an object on the way too. A `null` in a list of objects,
   or `[null]` for one object, is an object with nothing in it, as legend-engine has it, so what is read of it is null too; a line that
   reads it through the list (`$src.firms.name`) raises.
 - Wrong, and on `main`: a plain value that a record writes as a list. `"name":["Ann"]` is read as the text `["Ann"]` and `[]` as the
@@ -204,8 +205,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   (`$x.dear.next->isEmpty()`; of the object itself it is answered); the names of an enumeration's values through a list, fetched over
   tables; a column of a line that computes (`k: $src.k + '?'`) through a list whose sets have a `~filter` in both of two mapped
   layers ("reached substitution unlifted"; the fetch and the count are right).
-- More SQL than it needs: a value read through single objects of a record writes each of them twice, once as the object and once
-  as the one of a list of one. Behind more than three of them it is read by rows, whose size grows evenly.
+- More SQL than `main`'s: at each object on the way to what a line reads, the SQL asks whether the record holds the object or a list
+  of one. That adds the same for each object, whatever lies behind them: on DuckDB a list behind ten takes 5,895 characters where
+  `main` takes 2,082, and a value 7,095 where it takes 427. SQLite, whose expressions may be 1,000 levels deep, refuses one value
+  behind eight or more objects that `toOne()` holds, or that stand below a list's elements; `main` answers the second.
 - Over tables only, refused in a fetch and wrong in a column: a line's `reverse()`, `tail()`, `init()` and `concatenate('z')` of a
   list behind a step (`$src.firms.name->reverse()`). Over a JSON document they are right.
 

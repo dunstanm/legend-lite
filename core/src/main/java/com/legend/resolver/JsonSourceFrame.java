@@ -405,22 +405,18 @@ final class JsonSourceFrame {
     /** What {@code json}, a record of {@code classFqn}, holds at the end of {@code path}: plain values, one list where a
      *  step of it leads to many. */
     private static TypedSpec behind(ModelContext ctx, String classFqn, TypedSpec json, List<RowReads.Step> path) {
-        RowReads.Step step = path.get(0);
-        Property p = ctx.findProperty(classFqn, step.property()).orElseThrow();
-        List<RowReads.Step> on = path.subList(1, path.size());
-        if (on.stream().limit(Math.max(0, on.size() - 1)).noneMatch(RowReads.Step::one) && !(step.one() && !on.isEmpty())) {
-            TypedSpec read = inPlace(ctx, json, p);
-            return SourceQueries.walked(ctx, step.one() ? one(ctx, read) : read, on);
+        TypedSpec read = null;
+        for (int i = 0; i < path.size(); i++) {
+            RowReads.Step step = path.get(i);
+            if (step.one() && i < path.size() - 1 && read != null && read.info().multiplicity().isMany()) {
+                throw new NotImplementedException(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "toOne() of the '"
+                        + step.property() + "' of several objects of a JSON document is not supported yet");
+            }
+            read = read == null ? inPlace(ctx, json, ctx.findProperty(classFqn, step.property()).orElseThrow())
+                    : SourceQueries.walked(ctx, read, List.of(new RowReads.Step(step.property(), false)));
+            read = step.one() ? one(ctx, read) : read;
         }
-        // to the last object that a toOne() on the way holds to one
-        if (p.multiplicity().isMany() && !step.one()) {
-            throw new NotImplementedException(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "toOne() of the '"
-                    + on.stream().filter(RowReads.Step::one).findFirst().orElseThrow().property() + "' of every one of '"
-                    + step.property() + "' of a JSON document is not supported yet");
-        }
-        TypedSpec held = get(ctx, json, p.name());
-        return behind(ctx, Objects.requireNonNull(objects(p)).fqn(),
-                step.one() ? valuesIn(ctx, held, VARIANT, Multiplicity.Bounded.ONE) : held, on);
+        return Objects.requireNonNull(read);
     }
 
     /** {@code value}, held to one by {@code toOne()}. */

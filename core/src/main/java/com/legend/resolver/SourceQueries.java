@@ -708,9 +708,10 @@ final class SourceQueries {
         TypedVariable row = walk(n, path);
         TypedGetAll extent = rows.get(row);
         boolean objects = Type.asClassType(n.info().type()) instanceof Type.ClassType;
-        // read in place, one value's SQL doubles with each object on the way: beyond three, a row for each is less
-        boolean far = toOne(n) && path.size() > 4;
-        if (path.stream().noneMatch(RowReads.Step::one) && (objects || path.size() < 2 || far) || !isHeld(extent, path)) {
+        // one value behind more than three objects has a row for each, where none of them is held to one
+        boolean far = !objects && toOne(n) && path.size() > 4
+                && path.subList(0, path.size() - 1).stream().noneMatch(RowReads.Step::one);
+        if (far || path.stream().noneMatch(RowReads.Step::one) && (objects || path.size() < 2) || !isHeld(extent, path)) {
             return value;
         }
         if (!objects || JsonSourceFrame.mappingOf(java.util.Objects.requireNonNull(extent).setId()) == null) {

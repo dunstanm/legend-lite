@@ -475,7 +475,7 @@ WorkedAnswersTest#answers[#2537]	measured 2026-12-27 (a new test): json-objects:
 WorkedAnswersTest#answers[#2538]	measured 2026-12-27 (a new test): json-objects: N/o_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
 WorkedAnswersTest#answers[#2539]	measured 2026-12-27 (a new test): json-objects: N/x_ex answers !! DialectCapability: collection exists reached a dialect without a list-predicate encodin
 WorkedAnswersTest#answers[#2540]	measured 2026-12-27 (a new test): json-objects: N/x_all answers !! DialectCapability: collection forAll reached a dialect without a list-predicate encodin
-WorkedAnswersTest#answers[#2541]	measured 2026-12-27 (a new test): json-objects: N/x_n answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to m::X.all()->f
+WorkedAnswersTest#answers[#2541]	measured 2026-12-27 (a new test): json-objects: N/x_n answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::X.all()
 WorkedAnswersTest#answers[#2544]	measured 2026-12-27 (a new test): json-objects: N/x_rel_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
 WorkedAnswersTest#answers[#2545]	measured 2026-12-27 (a new test): json-objects: N/x_cntmany answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to m::X.al
 WorkedAnswersTest#answers[#2546]	measured 2026-12-27 (a new test): json-objects: N/o_cnt_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
@@ -845,4 +845,70 @@ WorkedAnswersTest#answers[#3420]	measured 2026-12-27 (a new test): json-function
 WorkedAnswersTest#answers[#3421]	measured 2026-12-27 (a new test): json-functions: ends-inherited/c_e answers !! DialectCapability: a list's places over a list that is no literal reached
 WorkedAnswersTest#answers[#3423]	measured 2026-12-27 (a new test): json-functions: ends-inherited/w_ts answers !! DialectCapability: a list's places over a list that is no literal reached
 WorkedAnswersTest#answers[#3424]	measured 2026-12-27 (a new test): json-functions: ends-inherited/r_ts answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3425]	measured 2026-12-27 (a new test): json-functions: deep/pt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3426]	measured 2026-12-27 (a new test): json-functions: deep/pi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::N.all
+WorkedAnswersTest#answers[#3428]	measured 2026-12-27 (a new test): json-functions: deep/ot4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3429]	measured 2026-12-27 (a new test): json-functions: deep/oi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::N.all
+WorkedAnswersTest#answers[#3430]	measured 2026-12-27 (a new test): json-functions: deep/ov4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3431]	measured 2026-12-27 (a new test): json-functions: deep/ou4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3432]	measured 2026-12-27 (a new test): json-functions: deep/mt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3433]	measured 2026-12-27 (a new test): json-functions: deep/mi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::N.all
+WorkedAnswersTest#answers[#3434]	measured 2026-12-27 (a new test): json-functions: deep/mv4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3435]	measured 2026-12-27 (a new test): json-functions: deep/mu4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3436]	measured 2026-12-27 (a new test): json-functions: deep/e4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::N.all(
+WorkedAnswersTest#answers[#3437]	measured 2026-12-27 (a new test): json-functions: deep/pt7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3438]	measured 2026-12-27 (a new test): json-functions: deep/pi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3440]	measured 2026-12-27 (a new test): json-functions: deep/ot7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3441]	measured 2026-12-27 (a new test): json-functions: deep/oi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3442]	measured 2026-12-27 (a new test): json-functions: deep/ov7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3443]	measured 2026-12-27 (a new test): json-functions: deep/ou7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3444]	measured 2026-12-27 (a new test): json-functions: deep/mt7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3445]	measured 2026-12-27 (a new test): json-functions: deep/mi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all(
+WorkedAnswersTest#answers[#3446]	measured 2026-12-27 (a new test): json-functions: deep/mv7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3447]	measured 2026-12-27 (a new test): json-functions: deep/mu7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.all()-
+WorkedAnswersTest#answers[#3448]	measured 2026-12-27 (a new test): json-functions: deep/e7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::N.all()
+WorkedAnswersTest#answers[#3449]	measured 2026-12-27 (a new test): json-functions: deep-asList/pt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#3450]	measured 2026-12-27 (a new test): json-functions: deep-asList/pi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3452]	measured 2026-12-27 (a new test): json-functions: deep-asList/ot4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#3453]	measured 2026-12-27 (a new test): json-functions: deep-asList/oi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3454]	measured 2026-12-27 (a new test): json-functions: deep-asList/ov4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3455]	measured 2026-12-27 (a new test): json-functions: deep-asList/ou4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3456]	measured 2026-12-27 (a new test): json-functions: deep-asList/mt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#3457]	measured 2026-12-27 (a new test): json-functions: deep-asList/mi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3458]	measured 2026-12-27 (a new test): json-functions: deep-asList/mv4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3459]	measured 2026-12-27 (a new test): json-functions: deep-asList/mu4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3460]	measured 2026-12-27 (a new test): json-functions: deep-asList/e4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3461]	measured 2026-12-27 (a new test): json-functions: deep-asList/pt7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3462]	measured 2026-12-27 (a new test): json-functions: deep-asList/pi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3464]	measured 2026-12-27 (a new test): json-functions: deep-asList/ot7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3465]	measured 2026-12-27 (a new test): json-functions: deep-asList/oi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3466]	measured 2026-12-27 (a new test): json-functions: deep-asList/ov7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3467]	measured 2026-12-27 (a new test): json-functions: deep-asList/ou7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3468]	measured 2026-12-27 (a new test): json-functions: deep-asList/mt7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3469]	measured 2026-12-27 (a new test): json-functions: deep-asList/mi7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3470]	measured 2026-12-27 (a new test): json-functions: deep-asList/mv7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3471]	measured 2026-12-27 (a new test): json-functions: deep-asList/mu7 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N
+WorkedAnswersTest#answers[#3472]	measured 2026-12-27 (a new test): json-functions: deep-asList/e7 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3473]	measured 2026-12-27 (a new test): json-functions: deep-missing/pt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3474]	measured 2026-12-27 (a new test): json-functions: deep-missing/pi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3476]	measured 2026-12-27 (a new test): json-functions: deep-missing/ot4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3477]	measured 2026-12-27 (a new test): json-functions: deep-missing/oi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3478]	measured 2026-12-27 (a new test): json-functions: deep-missing/ov4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3479]	measured 2026-12-27 (a new test): json-functions: deep-missing/ou4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3480]	measured 2026-12-27 (a new test): json-functions: deep-missing/mt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3481]	measured 2026-12-27 (a new test): json-functions: deep-missing/mi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3482]	measured 2026-12-27 (a new test): json-functions: deep-missing/mv4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3483]	measured 2026-12-27 (a new test): json-functions: deep-missing/mu4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3484]	measured 2026-12-27 (a new test): json-functions: deep-missing/e4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3485]	measured 2026-12-27 (a new test): json-functions: deep-empty/pt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3486]	measured 2026-12-27 (a new test): json-functions: deep-empty/pi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3488]	measured 2026-12-27 (a new test): json-functions: deep-empty/ot4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3489]	measured 2026-12-27 (a new test): json-functions: deep-empty/oi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3490]	measured 2026-12-27 (a new test): json-functions: deep-empty/ov4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3491]	measured 2026-12-27 (a new test): json-functions: deep-empty/ou4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3492]	measured 2026-12-27 (a new test): json-functions: deep-empty/mt4 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3493]	measured 2026-12-27 (a new test): json-functions: deep-empty/mi4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3494]	measured 2026-12-27 (a new test): json-functions: deep-empty/mv4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3495]	measured 2026-12-27 (a new test): json-functions: deep-empty/mu4 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::N.
+WorkedAnswersTest#answers[#3496]	measured 2026-12-27 (a new test): json-functions: deep-empty/e4 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

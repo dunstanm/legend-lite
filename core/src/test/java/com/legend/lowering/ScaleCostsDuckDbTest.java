@@ -427,6 +427,37 @@ class ScaleCostsDuckDbTest {
         assertEquals(direct(fib(9)), island(fib(9)));
     }
 
+    @Test
+    @DisplayName("what a line reads behind the objects of a JSON record stays linear in the SQL, however it is read")
+    void whatLiesBehindARecordsObjectsStaysLinear() {
+        // each object may be written as a list of one, so what is read of it is written for either way it comes: where
+        // no name held it, that doubled at every object, and a list behind ten of them ran out of memory
+        for (String path : List.of("$src{n}.tags", "$src{n}.its.k", "$src.its{n}.k", "$src{n}.k", "$src{one}.tags",
+                "$src{one}.its.k", "$src{one}.k", "$src{one}.k->toOne()")) {
+            int four = behind(path, 4).length();
+            int seven = behind(path, 7).length();
+            int ten = behind(path, 10).length();
+            // three objects more cost what the three before them did, but for longer names
+            assertTrue(ten - seven < (seven - four) * 1.1, path + ": " + four + ", " + seven + ", " + ten);
+            assertTrue(ten < 10_000, path + ": " + ten + " characters");
+        }
+    }
+
+    /** The SQL of a mapping's line that reads {@code path} of a JSON record, its {@code {n}} {@code n} objects, its
+     *  {@code {one}} as many that {@code toOne()} holds. */
+    private static String behind(String path, int n) {
+        String line = path.replace("{n}", ".n".repeat(n)).replace("{one}", ".n->toOne()".repeat(n));
+        return Compiler.query(Compiler.compileModel("""
+                Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
+                Class t::N { v: String[*]; }
+                ###Mapping
+                Mapping t::M ( *t::N: Pure { ~src s::N v: %s } )
+                ###Runtime
+                Runtime t::RT { mappings: [ t::M ]; connections: [ ModelStore: [ json: #{ JsonModelConnection {
+                    class: s::N; url: 'data:application/json,[{"k":"a"}]'; } }# ] ]; }
+                """.formatted(line)), "|t::N.all()->project(~[v: x|$x.v])").plan("t::RT").sql();
+    }
+
     /** {@code n} levels of {@code SELECT *, c(k-2) + c(k-1) AS ck FROM (...) qk} over two copies of the age. */
     private static String fib(int n) {
         String sql = "SELECT age AS c0, age AS c1 FROM " + EMP;

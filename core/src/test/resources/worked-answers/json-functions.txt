@@ -2,7 +2,9 @@ Functions of what a JSON record's lists hold, as a line writes them: over the do
 in Pure themselves (lists2); the names of an enumeration's values, over tables (namesT) and JSON (namesJ); and toOne() of values
 (toOne-*) and of objects (toOneStep-*) where there is one, none, two, or one that holds nothing (hol). Then a record that writes a
 list where the class has one object (asList-*): a list of one is that one, of none is none, of two an error, however it is read;
-and the ends that associations give a class it extends (ends-inherited).
+the ends that associations give a class it extends (ends-inherited); and what lies behind four and seven objects, with toOne() at
+none, all or every other one of them (deep), each a list of one (deep-asList), one of them not there (deep-missing), the last one
+empty (deep-empty).
 @@model listsA
 ###Pure
 Class s::Staff { who: String[0..1]; age: Integer[0..1]; tags: String[*]; }
@@ -2301,3 +2303,421 @@ t::P.all().ts.t
 @@a
 [p]
 [q]
+@@model deep
+###Pure
+Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
+Class t::N { k: String[0..1]; pt4: String[*]; pi4: String[*]; pv4: String[0..1]; ot4: String[*]; oi4: String[*]; ov4: String[0..1]; ou4: String[0..1]; mt4: String[*]; mi4: String[*]; mv4: String[0..1]; mu4: String[0..1]; e4: String[*]; pt7: String[*]; pi7: String[*]; pv7: String[0..1]; ot7: String[*]; oi7: String[*]; ov7: String[0..1]; ou7: String[0..1]; mt7: String[*]; mi7: String[*]; mv7: String[0..1]; mu7: String[0..1]; e7: String[*]; }
+###Mapping
+Mapping t::M ( *t::N: Pure { ~src s::N
+  k: $src.k,
+  pt4: $src.n.n.n.n.tags,
+  pi4: $src.n.n.n.n.its.k,
+  pv4: $src.n.n.n.n.k,
+  ot4: $src.n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi4: $src.n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt4: $src.n->toOne().n.n->toOne().n.tags,
+  mi4: $src.n->toOne().n.n->toOne().n.its.k,
+  mv4: $src.n->toOne().n.n->toOne().n.k,
+  mu4: $src.n->toOne().n.n->toOne().n.k->toOne(),
+  e4: $src.its.n.n.n.n.k,
+  pt7: $src.n.n.n.n.n.n.n.tags,
+  pi7: $src.n.n.n.n.n.n.n.its.k,
+  pv7: $src.n.n.n.n.n.n.n.k,
+  ot7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().tags,
+  mi7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().its.k,
+  mv7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().k,
+  mu7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().k->toOne(),
+  e7: $src.its.n.n.n.n.n.n.n.k } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::N; url: 'data:application/json,[{"k":"k0","tags":["a0","b"],"its":[{"n":{"k":"e1","n":{"k":"e2","n":{"k":"e3","n":{"k":"e4","n":{"k":"e5","n":{"k":"e6","n":{"k":"e7"}}}}}}}},{"k":"bare"}],"n":{"k":"k1","tags":["a1","b"],"its":[{"k":"i1"},{"tags":["z"]}],"n":{"k":"k2","tags":["a2","b"],"its":[{"k":"i2"},{"tags":["z"]}],"n":{"k":"k3","tags":["a3","b"],"its":[{"k":"i3"},{"tags":["z"]}],"n":{"k":"k4","tags":["a4","b"],"its":[{"k":"i4"},{"tags":["z"]}],"n":{"k":"k5","tags":["a5","b"],"its":[{"k":"i5"},{"tags":["z"]}],"n":{"k":"k6","tags":["a6","b"],"its":[{"k":"i6"},{"tags":["z"]}],"n":{"k":"k7","tags":["a7","b"],"its":[{"k":"i7"},{"tags":["z"]}]}}}}}}}}]'; } }# ] ]; }
+@@q deep pt4 t::RT
+t::N.all()->graphFetch(#{t::N{pt4}}#)->serialize(#{t::N{pt4}}#)
+@@a
+[{"pt4":["a4","b"]}]
+@@q deep pi4 t::RT
+t::N.all()->graphFetch(#{t::N{pi4}}#)->serialize(#{t::N{pi4}}#)
+@@a
+[{"pi4":["i4"]}]
+@@q deep pv4 t::RT
+t::N.all()->graphFetch(#{t::N{pv4}}#)->serialize(#{t::N{pv4}}#)
+@@a
+[{"pv4":"k4"}]
+@@q deep ot4 t::RT
+t::N.all()->graphFetch(#{t::N{ot4}}#)->serialize(#{t::N{ot4}}#)
+@@a
+[{"ot4":["a4","b"]}]
+@@q deep oi4 t::RT
+t::N.all()->graphFetch(#{t::N{oi4}}#)->serialize(#{t::N{oi4}}#)
+@@a
+[{"oi4":["i4"]}]
+@@q deep ov4 t::RT
+t::N.all()->graphFetch(#{t::N{ov4}}#)->serialize(#{t::N{ov4}}#)
+@@a
+[{"ov4":"k4"}]
+@@q deep ou4 t::RT
+t::N.all()->graphFetch(#{t::N{ou4}}#)->serialize(#{t::N{ou4}}#)
+@@a
+[{"ou4":"k4"}]
+@@q deep mt4 t::RT
+t::N.all()->graphFetch(#{t::N{mt4}}#)->serialize(#{t::N{mt4}}#)
+@@a
+[{"mt4":["a4","b"]}]
+@@q deep mi4 t::RT
+t::N.all()->graphFetch(#{t::N{mi4}}#)->serialize(#{t::N{mi4}}#)
+@@a
+[{"mi4":["i4"]}]
+@@q deep mv4 t::RT
+t::N.all()->graphFetch(#{t::N{mv4}}#)->serialize(#{t::N{mv4}}#)
+@@a
+[{"mv4":"k4"}]
+@@q deep mu4 t::RT
+t::N.all()->graphFetch(#{t::N{mu4}}#)->serialize(#{t::N{mu4}}#)
+@@a
+[{"mu4":"k4"}]
+@@q deep e4 t::RT
+t::N.all()->graphFetch(#{t::N{e4}}#)->serialize(#{t::N{e4}}#)
+@@a
+[{"e4":["e4"]}]
+@@q deep pt7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pt7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep pi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep pv7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pv7],['k','v'])
+@@a
+[k0, k7]
+@@q deep ot7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ot7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep oi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.oi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep ov7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ov7],['k','v'])
+@@a
+[k0, k7]
+@@q deep ou7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ou7],['k','v'])
+@@a
+[k0, k7]
+@@q deep mt7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mt7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep mi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep mv7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mv7],['k','v'])
+@@a
+[k0, k7]
+@@q deep mu7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mu7],['k','v'])
+@@a
+[k0, k7]
+@@q deep e7 t::RT
+t::N.all()->project([x|$x.k, x|$x.e7],['k','v'])
+@@a
+[k0, e7]
+@@model deep-asList
+###Pure
+Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
+Class t::N { k: String[0..1]; pt4: String[*]; pi4: String[*]; pv4: String[0..1]; ot4: String[*]; oi4: String[*]; ov4: String[0..1]; ou4: String[0..1]; mt4: String[*]; mi4: String[*]; mv4: String[0..1]; mu4: String[0..1]; e4: String[*]; pt7: String[*]; pi7: String[*]; pv7: String[0..1]; ot7: String[*]; oi7: String[*]; ov7: String[0..1]; ou7: String[0..1]; mt7: String[*]; mi7: String[*]; mv7: String[0..1]; mu7: String[0..1]; e7: String[*]; }
+###Mapping
+Mapping t::M ( *t::N: Pure { ~src s::N
+  k: $src.k,
+  pt4: $src.n.n.n.n.tags,
+  pi4: $src.n.n.n.n.its.k,
+  pv4: $src.n.n.n.n.k,
+  ot4: $src.n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi4: $src.n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt4: $src.n->toOne().n.n->toOne().n.tags,
+  mi4: $src.n->toOne().n.n->toOne().n.its.k,
+  mv4: $src.n->toOne().n.n->toOne().n.k,
+  mu4: $src.n->toOne().n.n->toOne().n.k->toOne(),
+  e4: $src.its.n.n.n.n.k,
+  pt7: $src.n.n.n.n.n.n.n.tags,
+  pi7: $src.n.n.n.n.n.n.n.its.k,
+  pv7: $src.n.n.n.n.n.n.n.k,
+  ot7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou7: $src.n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().tags,
+  mi7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().its.k,
+  mv7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().k,
+  mu7: $src.n->toOne().n.n->toOne().n.n->toOne().n.n->toOne().k->toOne(),
+  e7: $src.its.n.n.n.n.n.n.n.k } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::N; url: 'data:application/json,[{"k":"k0","tags":["a0","b"],"its":[{"n":[{"k":"e1","n":[{"k":"e2","n":[{"k":"e3","n":[{"k":"e4","n":[{"k":"e5","n":[{"k":"e6","n":[{"k":"e7"}]}]}]}]}]}]}]},{"k":"bare"}],"n":[{"k":"k1","tags":["a1","b"],"its":[{"k":"i1"},{"tags":["z"]}],"n":[{"k":"k2","tags":["a2","b"],"its":[{"k":"i2"},{"tags":["z"]}],"n":[{"k":"k3","tags":["a3","b"],"its":[{"k":"i3"},{"tags":["z"]}],"n":[{"k":"k4","tags":["a4","b"],"its":[{"k":"i4"},{"tags":["z"]}],"n":[{"k":"k5","tags":["a5","b"],"its":[{"k":"i5"},{"tags":["z"]}],"n":[{"k":"k6","tags":["a6","b"],"its":[{"k":"i6"},{"tags":["z"]}],"n":[{"k":"k7","tags":["a7","b"],"its":[{"k":"i7"},{"tags":["z"]}]}]}]}]}]}]}]}]}]'; } }# ] ]; }
+@@q deep-asList pt4 t::RT
+t::N.all()->graphFetch(#{t::N{pt4}}#)->serialize(#{t::N{pt4}}#)
+@@a
+[{"pt4":["a4","b"]}]
+@@q deep-asList pi4 t::RT
+t::N.all()->graphFetch(#{t::N{pi4}}#)->serialize(#{t::N{pi4}}#)
+@@a
+[{"pi4":["i4"]}]
+@@q deep-asList pv4 t::RT
+t::N.all()->graphFetch(#{t::N{pv4}}#)->serialize(#{t::N{pv4}}#)
+@@a
+[{"pv4":"k4"}]
+@@q deep-asList ot4 t::RT
+t::N.all()->graphFetch(#{t::N{ot4}}#)->serialize(#{t::N{ot4}}#)
+@@a
+[{"ot4":["a4","b"]}]
+@@q deep-asList oi4 t::RT
+t::N.all()->graphFetch(#{t::N{oi4}}#)->serialize(#{t::N{oi4}}#)
+@@a
+[{"oi4":["i4"]}]
+@@q deep-asList ov4 t::RT
+t::N.all()->graphFetch(#{t::N{ov4}}#)->serialize(#{t::N{ov4}}#)
+@@a
+[{"ov4":"k4"}]
+@@q deep-asList ou4 t::RT
+t::N.all()->graphFetch(#{t::N{ou4}}#)->serialize(#{t::N{ou4}}#)
+@@a
+[{"ou4":"k4"}]
+@@q deep-asList mt4 t::RT
+t::N.all()->graphFetch(#{t::N{mt4}}#)->serialize(#{t::N{mt4}}#)
+@@a
+[{"mt4":["a4","b"]}]
+@@q deep-asList mi4 t::RT
+t::N.all()->graphFetch(#{t::N{mi4}}#)->serialize(#{t::N{mi4}}#)
+@@a
+[{"mi4":["i4"]}]
+@@q deep-asList mv4 t::RT
+t::N.all()->graphFetch(#{t::N{mv4}}#)->serialize(#{t::N{mv4}}#)
+@@a
+[{"mv4":"k4"}]
+@@q deep-asList mu4 t::RT
+t::N.all()->graphFetch(#{t::N{mu4}}#)->serialize(#{t::N{mu4}}#)
+@@a
+[{"mu4":"k4"}]
+@@q deep-asList e4 t::RT
+t::N.all()->graphFetch(#{t::N{e4}}#)->serialize(#{t::N{e4}}#)
+@@a
+[{"e4":["e4"]}]
+@@q deep-asList pt7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pt7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep-asList pi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep-asList pv7 t::RT
+t::N.all()->project([x|$x.k, x|$x.pv7],['k','v'])
+@@a
+[k0, k7]
+@@q deep-asList ot7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ot7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep-asList oi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.oi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep-asList ov7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ov7],['k','v'])
+@@a
+[k0, k7]
+@@q deep-asList ou7 t::RT
+t::N.all()->project([x|$x.k, x|$x.ou7],['k','v'])
+@@a
+[k0, k7]
+@@q deep-asList mt7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mt7],['k','v'])
+@@a
+[k0, a7]
+[k0, b]
+@@q deep-asList mi7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mi7],['k','v'])
+@@a
+[k0, i7]
+@@q deep-asList mv7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mv7],['k','v'])
+@@a
+[k0, k7]
+@@q deep-asList mu7 t::RT
+t::N.all()->project([x|$x.k, x|$x.mu7],['k','v'])
+@@a
+[k0, k7]
+@@q deep-asList e7 t::RT
+t::N.all()->project([x|$x.k, x|$x.e7],['k','v'])
+@@a
+[k0, e7]
+@@model deep-missing
+###Pure
+Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
+Class t::N { k: String[0..1]; pt4: String[*]; pi4: String[*]; pv4: String[0..1]; ot4: String[*]; oi4: String[*]; ov4: String[0..1]; ou4: String[0..1]; mt4: String[*]; mi4: String[*]; mv4: String[0..1]; mu4: String[0..1]; e4: String[*]; }
+###Mapping
+Mapping t::M ( *t::N: Pure { ~src s::N
+  k: $src.k,
+  pt4: $src.n.n.n.n.tags,
+  pi4: $src.n.n.n.n.its.k,
+  pv4: $src.n.n.n.n.k,
+  ot4: $src.n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi4: $src.n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt4: $src.n->toOne().n.n->toOne().n.tags,
+  mi4: $src.n->toOne().n.n->toOne().n.its.k,
+  mv4: $src.n->toOne().n.n->toOne().n.k,
+  mu4: $src.n->toOne().n.n->toOne().n.k->toOne(),
+  e4: $src.its.n.n.n.n.k } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::N; url: 'data:application/json,[{"k":"k0","its":[{"n":{"k":"e1"}}],"n":{"k":"k1"}}]'; } }# ] ]; }
+@@q deep-missing pt4 t::RT
+t::N.all()->graphFetch(#{t::N{pt4}}#)->serialize(#{t::N{pt4}}#)
+@@a
+[{"pt4":[]}]
+@@q deep-missing pi4 t::RT
+t::N.all()->graphFetch(#{t::N{pi4}}#)->serialize(#{t::N{pi4}}#)
+@@a
+[{"pi4":[]}]
+@@q deep-missing pv4 t::RT
+t::N.all()->graphFetch(#{t::N{pv4}}#)->serialize(#{t::N{pv4}}#)
+@@a
+[{"pv4":null}]
+@@q deep-missing ot4 t::RT
+t::N.all()->graphFetch(#{t::N{ot4}}#)->serialize(#{t::N{ot4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing oi4 t::RT
+t::N.all()->graphFetch(#{t::N{oi4}}#)->serialize(#{t::N{oi4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing ov4 t::RT
+t::N.all()->graphFetch(#{t::N{ov4}}#)->serialize(#{t::N{ov4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing ou4 t::RT
+t::N.all()->graphFetch(#{t::N{ou4}}#)->serialize(#{t::N{ou4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing mt4 t::RT
+t::N.all()->graphFetch(#{t::N{mt4}}#)->serialize(#{t::N{mt4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing mi4 t::RT
+t::N.all()->graphFetch(#{t::N{mi4}}#)->serialize(#{t::N{mi4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing mv4 t::RT
+t::N.all()->graphFetch(#{t::N{mv4}}#)->serialize(#{t::N{mv4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing mu4 t::RT
+t::N.all()->graphFetch(#{t::N{mu4}}#)->serialize(#{t::N{mu4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-missing e4 t::RT
+t::N.all()->graphFetch(#{t::N{e4}}#)->serialize(#{t::N{e4}}#)
+@@a
+[{"e4":[]}]
+@@model deep-empty
+###Pure
+Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
+Class t::N { k: String[0..1]; pt4: String[*]; pi4: String[*]; pv4: String[0..1]; ot4: String[*]; oi4: String[*]; ov4: String[0..1]; ou4: String[0..1]; mt4: String[*]; mi4: String[*]; mv4: String[0..1]; mu4: String[0..1]; e4: String[*]; }
+###Mapping
+Mapping t::M ( *t::N: Pure { ~src s::N
+  k: $src.k,
+  pt4: $src.n.n.n.n.tags,
+  pi4: $src.n.n.n.n.its.k,
+  pv4: $src.n.n.n.n.k,
+  ot4: $src.n->toOne().n->toOne().n->toOne().n->toOne().tags,
+  oi4: $src.n->toOne().n->toOne().n->toOne().n->toOne().its.k,
+  ov4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k,
+  ou4: $src.n->toOne().n->toOne().n->toOne().n->toOne().k->toOne(),
+  mt4: $src.n->toOne().n.n->toOne().n.tags,
+  mi4: $src.n->toOne().n.n->toOne().n.its.k,
+  mv4: $src.n->toOne().n.n->toOne().n.k,
+  mu4: $src.n->toOne().n.n->toOne().n.k->toOne(),
+  e4: $src.its.n.n.n.n.k } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::N; url: 'data:application/json,[{"k":"k0","its":[{"n":{"n":{"n":{"n":{}}}}}],"n":{"n":{"n":{"n":{}}}}}]'; } }# ] ]; }
+@@q deep-empty pt4 t::RT
+t::N.all()->graphFetch(#{t::N{pt4}}#)->serialize(#{t::N{pt4}}#)
+@@a
+[{"pt4":[]}]
+@@q deep-empty pi4 t::RT
+t::N.all()->graphFetch(#{t::N{pi4}}#)->serialize(#{t::N{pi4}}#)
+@@a
+[{"pi4":[]}]
+@@q deep-empty pv4 t::RT
+t::N.all()->graphFetch(#{t::N{pv4}}#)->serialize(#{t::N{pv4}}#)
+@@a
+[{"pv4":null}]
+@@q deep-empty ot4 t::RT
+t::N.all()->graphFetch(#{t::N{ot4}}#)->serialize(#{t::N{ot4}}#)
+@@a
+[{"ot4":[]}]
+@@q deep-empty oi4 t::RT
+t::N.all()->graphFetch(#{t::N{oi4}}#)->serialize(#{t::N{oi4}}#)
+@@a
+[{"oi4":[]}]
+@@q deep-empty ov4 t::RT
+t::N.all()->graphFetch(#{t::N{ov4}}#)->serialize(#{t::N{ov4}}#)
+@@a
+[{"ov4":null}]
+@@q deep-empty ou4 t::RT
+t::N.all()->graphFetch(#{t::N{ou4}}#)->serialize(#{t::N{ou4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-empty mt4 t::RT
+t::N.all()->graphFetch(#{t::N{mt4}}#)->serialize(#{t::N{mt4}}#)
+@@a
+[{"mt4":[]}]
+@@q deep-empty mi4 t::RT
+t::N.all()->graphFetch(#{t::N{mi4}}#)->serialize(#{t::N{mi4}}#)
+@@a
+[{"mi4":[]}]
+@@q deep-empty mv4 t::RT
+t::N.all()->graphFetch(#{t::N{mv4}}#)->serialize(#{t::N{mv4}}#)
+@@a
+[{"mv4":null}]
+@@q deep-empty mu4 t::RT
+t::N.all()->graphFetch(#{t::N{mu4}}#)->serialize(#{t::N{mu4}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q deep-empty e4 t::RT
+t::N.all()->graphFetch(#{t::N{e4}}#)->serialize(#{t::N{e4}}#)
+@@a
+[{"e4":[]}]
