@@ -4,42 +4,96 @@
 package com.legend.resolver;
 
 import com.legend.base.Nullable;
+import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedSpec;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The rows in tables that hold some objects of a source class. Which of its properties those objects have is told by
- * the lines of these rows, which need not be those of the class's root set: a property leads to the set its own line
- * names, and to an object that is a part of its owner's row, which has no set.
- *
- * @param of   the source the rows are of
- * @param part what its line says of an object that a row holds for its owner; null where the row is the object's own
+ * What holds in tables the objects of a source class that a line leads to. Which of its properties they have is told by
+ * the lines of the rows that hold them, which need not be those of the class's root set: a property leads to the set its
+ * own line names, and to an object that is a part of its owner's row, which has no set.
  */
-record SourceRows(ClassSource of, @Nullable TypedNewInstance part) {
+sealed interface SourceRows {
 
-    /** Whether they have a line for {@code property}. */
-    boolean give(String property) {
-        return lines().containsKey(property);
+    /** Whether one of the objects may have a value for {@code property}: not where none of their rows has a line for
+     *  it. */
+    boolean give(String property);
+
+    /** What holds the objects that {@code property} of these leads to. */
+    SourceRows behind(String property, ClassSources sources, AssociationJoins joins);
+
+    /** Whether the rows a step reaches have what the objects do for {@code property}: not where only their owners' rows
+     *  hold it. */
+    default boolean reach(String property) {
+        return true;
     }
 
-    private Map<String, TypedSpec> lines() {
-        return part == null ? of.bindings() : part.properties();
+    /** Not told: whether an object has a property is found where it is read, which refuses one its row has no line
+     *  for. */
+    static final SourceRows NOT_TOLD = new NotTold();
+
+    record NotTold() implements SourceRows {
+        @Override public boolean give(String property) {
+            return true;
+        }
+
+        @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            return this;
+        }
     }
 
-    /** The rows of what {@code property} of these objects leads to; null where that is no one source in tables, as
-     *  where an object is in part in its owner's row and in part in its own. */
-    @Nullable SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
-        TypedSpec line = lines().get(property);
-        if (line != null && Substitution.otherwiseOf(line) != null) {
-            return null;
+    /** The rows of one source. */
+    record One(ClassSource rows) implements SourceRows {
+        @Override public boolean give(String property) {
+            return rows.bindings().containsKey(property);
         }
-        TypedNewInstance held = Substitution.embeddedPartialOf(line);
-        if (held != null || part != null) {
-            return held == null ? null : new SourceRows(of, held);
+
+        @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            TypedSpec line = rows.bindings().get(property);
+            TypedNewInstance held = Substitution.embeddedPartialOf(line);
+            if (line == null || held == null) {
+                return of(line == null ? joins.targetOf(rows, property) : sources.sourceAt(rows, List.of(property)));
+            }
+            SourceRows part = new One(rows.withLines(held.classFqn(), held.properties()));
+            TypedNativeCall otherwise = Substitution.otherwiseOf(line);
+            return otherwise == null ? part : new InPart(part, of(sources.sourceAt(rows.withLines(rows.classFqn(),
+                    Map.of(property, otherwise.args().get(1))), List.of(property))));
         }
-        ClassSource to = line == null ? joins.targetOf(of, property) : sources.sourceAt(of, List.of(property));
-        return to == null ? null : new SourceRows(to, null);
+
+        private static SourceRows of(@Nullable ClassSource rows) {
+            return rows == null ? NOT_TOLD : new One(rows);
+        }
+    }
+
+    /** Objects each held in {@code part} by its owner's row, and for what that has no line for by a row of its own. */
+    record InPart(SourceRows part, SourceRows own) implements SourceRows {
+        @Override public boolean give(String property) {
+            return part.give(property) || own.give(property);
+        }
+
+        @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            return (part.give(property) ? part : own).behind(property, sources, joins);
+        }
+
+        @Override public boolean reach(String property) {
+            return own.give(property) || !part.give(property);
+        }
+    }
+
+    /** The objects of {@code lists} put together. */
+    record Together(List<SourceRows> lists) implements SourceRows {
+        @Override public boolean give(String property) {
+            return lists.stream().anyMatch(l -> l.give(property));
+        }
+
+        @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            return new Together(lists.stream().map(l -> l.behind(property, sources, joins)).toList());
+        }
+
+        @Override public boolean reach(String property) {
+            return lists.stream().allMatch(l -> l.reach(property));
+        }
     }
 }

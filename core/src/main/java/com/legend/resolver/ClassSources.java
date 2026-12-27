@@ -1018,6 +1018,12 @@ public final class ClassSources {
             return new PureSet(mappingFqn, classFqn, setId, extent, srcVar, ctor, from, severally, taken, sets);
         }
 
+        /** Whether this and {@code other} are one set, whatever objects each is given ({@link #taking}). */
+        boolean isSameAs(PureSet other) {
+            return mappingFqn.equals(other.mappingFqn) && classFqn.equals(other.classFqn)
+                    && Objects.equals(setId, other.setId) && among.equals(other.among);
+        }
+
         private PureSet without(List<String> properties) {
             Map<String, TypedSpec> lines = new LinkedHashMap<>(ctor.properties());
             lines.keySet().removeAll(properties);
@@ -1027,10 +1033,18 @@ public final class ClassSources {
     }
 
     /** {@code set}, read in {@code context} and given the objects that {@code rows} hold, its extent's where null: a
-     *  property it would take of its source is none where that is not known to have it. */
+     *  property it would take of its source is none where that does not have it. */
     PureSet taking(PureSet set, @com.legend.base.Nullable SourceRows rows, StoreResolver.Context context) {
         List<String> none = set.taken().stream().filter(p -> !given(set, rows, p, context).orElse(false)).toList();
         return none.isEmpty() ? set : set.without(none);
+    }
+
+    /** {@code set}, a set or a union's as one, given the objects that {@code rows} hold in place of those it was. */
+    PureSet regiven(PureSet set, @com.legend.base.Nullable SourceRows rows, StoreResolver.Context context) {
+        PureSet whole = pureSet(set.mappingFqn(), set.classFqn(), set.setId());
+        PureSet now = whole != null ? taking(whole, rows, context)
+                : unionAsOne(set.mappingFqn(), set.classFqn(), set.from(), rows, context);
+        return Objects.requireNonNull(now, "resolver bug: a set given objects is none").among(set.among());
     }
 
     /** The set {@code classFqn} is mapped by in {@code mappingFqn}, or the one {@code setId} names, where it is mapped
@@ -1198,7 +1212,7 @@ public final class ClassSources {
     }
 
     /** The stored property of its source that {@code line}, of a set read in {@code context}, reads though the source's
-     *  objects, those that {@code rows} hold where they are told, do not have it; null where it reads none. */
+     *  objects, those that {@code rows} hold or its extent's where null, do not have it; null where it reads none. */
     @com.legend.base.Nullable String leftOut(PureSet set, @com.legend.base.Nullable SourceRows rows, TypedSpec line,
             StoreResolver.Context context) {
         if (line instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v
@@ -1210,8 +1224,7 @@ public final class ClassSources {
     }
 
     /** Whether the source that {@code set}, read in {@code context}, maps from has the stored {@code property} of its
-     *  objects: of those that {@code rows} hold where they are told, else of its extent's; empty where its mapping does
-     *  not say. */
+     *  objects: of those that {@code rows} hold, else of its extent's; empty where its mapping does not say. */
     private Optional<Boolean> given(PureSet set, @com.legend.base.Nullable SourceRows rows, String property,
             StoreResolver.Context context) {
         String classFqn = set.from().fqn();
@@ -1243,14 +1256,14 @@ public final class ClassSources {
         return ctx.findMapping(mappingFqn).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isPresent();
     }
 
-    /** The rows of the set in tables that {@code set}, read in {@code context}, maps from; null where it maps from no
-     *  such set. */
+    /** What holds the objects of the set in tables that {@code set}, read in {@code context}, maps from; null where it
+     *  maps from no such set. */
     @com.legend.base.Nullable SourceRows rowsOf(PureSet set, StoreResolver.Context context) {
         String classFqn = set.from().fqn();
         StoreResolver.Context in = contextOf(set, context);
         String mapping = in == null ? null : mappingOfSource(set, context, in);
         return in == null || mapping == null || !hasRoot(mapping, classFqn) || hasPureSet(mapping, classFqn) ? null
-                : new SourceRows(get(mapping, classFqn, in), null);
+                : new SourceRows.One(get(mapping, classFqn, in));
     }
 
     /** The mapping that has the source of {@code set}, which is read in {@code context} and it {@code in}; null where

@@ -99,7 +99,7 @@ Three pull requests:
 where the target's type and multiplicity can hold it, as Pure and legend-engine have it. An inherited one, a computed one
 and an object do not, and neither does one that the source's own mapping leaves out: the property is then empty, and
 refused where it is required. Before it a required one was refused and an optional one `null`.
-- The rule is `ResolvedPure.taken`; what a source's objects have is asked of the set they are read by (`SourceRows`), where
+- The rule is `ResolvedPure.taken`; what a source's objects have is asked of the rows a line leads to (`SourceRows`), where
   #665 asked their class's default set, and lost the value of a line that names another. Where the source is itself mapped
   in Pure that loss stands until 2b (`FOLLOW-UPS.md`, section 2).
 - Three answers of #696's own `mapped-unions.txt` changed: `TWO/whole_objects`, `TWO/left_out_decimal`,
