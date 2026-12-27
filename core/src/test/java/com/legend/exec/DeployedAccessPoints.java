@@ -505,6 +505,46 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("5", "4"), p.read(UTC, "N", called(p.deployed("keyed"), two)).reversed());
     }
 
+    /** What a desk's screen asks of a list: none means all, some means those, and how many there are; asked beside a group
+     *  too. No list at all is none. */
+    @Test
+    void aFunctionAsksWhetherItsListIsEmpty() throws Exception {
+        Project p = new Project(database(), "chosen: LH(desks: String[*]|" + FILL + "->filter(x|$desks->isEmpty() || $x.SYMBOL->in($desks))"
+                + "->select(~[ID])), marked: LH(ns: Integer[*]|" + FILL + "->filter(x|$ns->isNotEmpty() && $x.QTY->in($ns))->select(~[ID])),"
+                + " several: LH(days: StrictDate[*]|" + FILL + "->filter(x|$days->size() > 1)->select(~[ID])), beside: LH(desks: String[*]|"
+                + FILL + "->groupBy(~[DESK], ~[N: x|$x.ID : y|$y->count()])->filter(x|$desks->isEmpty() || $x.DESK->in($desks))"
+                + "->extend(~[ASKED: x|$desks->size()]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> all = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        String chosen = p.deployed("chosen");
+        assertEquals(all, inOrder(p.query("|#P{" + p.point("chosen") + "([])}#")));
+        assertEquals(all, p.read(UTC, "ID", called(chosen, emptyList())));
+        assertEquals(all, p.read(UTC, "ID", called(chosen, noList())));
+        assertEquals(List.of("1", "2", "5"), inOrder(p.query("|#P{" + p.point("chosen") + "(['IBM'])}#")));
+        assertEquals(List.of("1", "2", "5"), p.read(UTC, "ID", called(chosen, list("'IBM'"))));
+        assertEquals(List.of(), p.read(UTC, "ID", called(chosen, list("'NONE'"))));
+        assertEquals(List.of(), p.read(UTC, "ID", called(p.deployed("marked"), emptyList())));
+        assertEquals(List.of("1", "2"), p.read(UTC, "ID", called(p.deployed("marked"), list("10"))));
+        assertEquals(List.of(), p.read(UTC, "ID", called(p.deployed("several"), list(day("2026-12-03")))));
+        assertEquals(all, p.read(UTC, "ID", called(p.deployed("several"), list(day("2026-12-03"), day("2026-12-09")))));
+        assertEquals(List.of("A,4,0", "B,4,0", "C,1,0"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), emptyList())));
+        assertEquals(List.of("B,4,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), list("'B'", "'X'"))));
+        assertEquals(List.of("A,4,0", "B,4,0", "C,1,0"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), noList())));
+        // a missing value in a list is a value given: the list is not empty, and matches no row by it
+        assertEquals(List.of(), p.read(UTC, "ID", called(chosen, list(noText()))));
+        assertEquals(List.of("1", "2", "5"), p.read(UTC, "ID", called(chosen, list("'IBM'", noText()))));
+        assertEquals(List.of("B,4,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), list("'B'", noText()))));
+        for (String zone : ZONES) {
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, emptyList()))), zone);
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, noList()))), zone);
+            assertEquals(List.of("1", "2", "5"), inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, list("'IBM'",
+                    noText())))), zone);
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(p.deployed("several"),
+                    list(day("2026-12-03"), day("2026-12-09"))))), zone);
+        }
+    }
+
     /** A function takes a Decimal, every digit of it: 1.005 is not 1. */
     @Test
     void aFunctionTakesADecimal() throws Exception {
@@ -1037,6 +1077,7 @@ abstract class DeployedAccessPoints {
         Set<Object> read = new java.util.LinkedHashSet<>();
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
+        read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
     }
