@@ -1243,9 +1243,10 @@ public final class MappingNormalizer {
                 case ResolvedPure.Value value -> fields.put(value.key(), new SetNode.Bound(value.key(),
                         value.decode() == null ? m2mPropertyValue(pb, value.valueClass(), md)
                                 : m2mEnumeration(pb, pcm.className(), value.decode()), false));
-                case ResolvedPure.Taken taken -> fields.put(pb.propertyName(),
-                        new SetNode.Bound(pb.propertyName(), new SetNode.Pure(pb.expression()), false));
             }
+        }
+        for (String name : resolved.taken()) {
+            fields.put(name, new SetNode.Bound(name, new SetNode.Read(srcBind, name), false));
         }
         return SetNodes.platform("map", List.of(source,
                 new SetNode.Lambda(List.of(srcBind),
