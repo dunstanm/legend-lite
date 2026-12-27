@@ -1275,6 +1275,28 @@ abstract class DeployedAccessPoints {
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
         out.put("coded", shape("%1$s::Lot.all()->filter(x|$x.term == %1$s::Term.LONG)->project(~[ID: x|$x.id, TERM: x|$x.term->toOne()"
                 + "->toString()])" + known, "ID", "TERM"));
+        // functions of a text, a number and a day that make no list, over texts of other alphabets, numbers below zero and zero
+        out.put("texts", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[T: x|'  ' + $x.SYMBOL->toOne() + '.éß.' + $x.DESK + ' '])"
+                + "->extend(~[TRIMMED: x|'<' + $x.T->ltrim() + '>', STARTS: x|$x.T->left(4), ENDS: x|$x.T->right(3), SECOND: x|$x.T->splitPart('.', 1),"
+                + " TWICE: x|repeatString($x.T, 2), UP: x|toUpperFirstCharacter('é' + $x.T), LOW: x|toLowerFirstCharacter($x.SYMBOL->toOne()),"
+                + " CODE: x|ascii($x.SYMBOL->toOne()), LETTER: x|char($x.ID + 64), CODED: x|encodeBase64($x.T),"
+                + " BACK: x|decodeBase64(encodeBase64($x.T))])", "ID", "TRIMMED", "STARTS", "ENDS", "SECOND", "TWICE", "UP", "LOW",
+                "CODE", "LETTER", "CODED", "BACK"));
+        List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
+        out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
+                + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("
+                + "$x.FEE->toOne(), 2), 9), PI_9: x|round(pi() * $x.FEE->toOne(), 9), ASIN_9: x|round(asin($x.FEE->toOne() / 10), 9),"
+                + " ACOS_9: x|round(acos($x.FEE->toOne() / 10), 9)])", java.util.stream.Stream.concat(java.util.stream.Stream.of("ID",
+                        "COT_9", "TWO_9", "PI_9", "ASIN_9", "ACOS_9"), angles.stream().map(fn -> fn + "_9")).toArray(String[]::new)));
+        out.put("bits", shape(FILL + "->filter(x|$x.QTY->isNotEmpty())->extend(~[BOTH: x|bitAnd($x.QTY->toOne(), 6), EITHER: x|bitOr($x.QTY->toOne(), 6),"
+                + " ONE: x|bitXor($x.QTY->toOne(), 6), NONE: x|bitNot($x.QTY->toOne()), UP: x|bitShiftLeft($x.QTY->toOne(), 2),"
+                + " DOWN: x|bitShiftRight($x.QTY->toOne(), 2), MORE: x|max($x.QTY->toOne(), 5), FEWER: x|min($x.QTY->toOne(), 5)])", "ID",
+                "BOTH", "EITHER", "ONE", "NONE", "UP", "DOWN", "MORE", "FEWER"));
+        out.put("days", shape(FILL + "->filter(x|$x.DAY->isNotEmpty())->extend(~[FRIDAY: x|$x.DAY->toOne()->previousDayOfWeek(DayOfWeek.Friday),"
+                + " LATELY: x|$x.DAY->toOne()->mostRecentDayOfWeek(DayOfWeek.Tuesday), MONTH: x|$x.DAY->toOne()->month(),"
+                + " SECONDS: x|$x.DAY->toOne()->toEpochValue(), THEN: x|fromEpochValue($x.ID * 86400),"
+                + " THEN_MS: x|fromEpochValue($x.ID * 1500, DurationUnit.MILLISECONDS)])", "ID", "FRIDAY", "LATELY", "MONTH", "SECONDS", "THEN",
+                "THEN_MS"));
         // a table a person writes in the query, of texts and whole numbers
         out.put("written", shape(FILL + "->join(#TDS{CODE:String, RANKED:Integer, NAME:String\nIBM,-7,a's\nAAPL,9007199254740993,Ž %% \\ b}#, JoinKind.INNER,"
                 + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME", "RANKED"));
