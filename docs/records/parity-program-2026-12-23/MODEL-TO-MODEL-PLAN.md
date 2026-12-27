@@ -1,7 +1,9 @@
 # Model to model: the execution plan (2026-12-26)
 
 The plan of record for the rest of model to model. The user, 2026-12-26: "Let's write this down as the formal execution
-plan / does it have enough information and resarch to be implementable?"
+plan / does it have enough information and resarch to be implementable?" And on 2026-12-27, asked whether to go ahead with
+it, the rule for a property with no line (2a) among it: "Didn't we write a plan?  Did something change?  If so let's hash
+it out so we can go go go". Nothing had changed.
 
 It builds the signed design, `docs/designs/2026-12-24-model-to-model-whole.md`: a query over a class mapped in Pure is
 rewritten into the same query over its source, and the ordinary planner answers it. **Over tables that is done. Over
@@ -183,13 +185,12 @@ while its lines stand.
 
 ## What the user decides
 
-1. **This plan, and with it the rule for a property with no line** (2a).
-2. Step 2: only if SQL grows by more than the 1.6% in one family that the signed design allows.
-3. Step 4: its one-page design.
-4. Step 5: whether legend-engine's silence about a `@type` that names nothing usable is kept for its own projects (the
+1. Step 2: only if SQL grows by more than the 1.6% in one family that the signed design allows.
+2. Step 4: its one-page design.
+3. Step 5: whether legend-engine's silence about a `@type` that names nothing usable is kept for its own projects (the
    design, item 3).
-5. Step 7: the one old answer that changes with `!=`.
-6. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
+4. Step 7: the one old answer that changes with `!=`.
+5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
 
 Settled by asking Pure, and no longer a question: a dated class made from one without dates; the five stress tests;
 `extends`.
