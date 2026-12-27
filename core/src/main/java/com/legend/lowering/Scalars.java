@@ -3309,8 +3309,11 @@ final class Scalars {
         } else {
             spread.add(argColl);
         }
-        if (spread.get(0) instanceof SqlExpr.StringLit fmt) {
-            rewriteFormatDirectives(fmt.value(), spread, typedElems, dateTimes);
+        int places = spread.get(0) instanceof SqlExpr.StringLit fmt
+                ? rewriteFormatDirectives(fmt.value(), spread, typedElems, dateTimes) : 1;
+        if (typedElems.size() > places && typedElems.stream().anyMatch(CollectionLanes::underACondition)) {
+            throw new com.legend.error.NotImplementedException("format of a filtered list of more values than it has places"
+                    + " for: not lowered (which value takes which place depends on what the filter keeps)");
         }
         return new SqlExpr.Call(SqlFn.FORMAT, spread);
     }
@@ -3319,8 +3322,9 @@ final class Scalars {
      * Scans a LITERAL printf format string for the pure-only directives,
      * rewriting each to %s and wrapping the matching spread argument
      * (spread = [fmt, arg1, ...]; directive order maps to argument order).
+     * Answers how many arguments the format has a place for.
      */
-    private static void rewriteFormatDirectives(String fmt, List<SqlExpr> spread,
+    private static int rewriteFormatDirectives(String fmt, List<SqlExpr> spread,
             List<TypedSpec> typedElems, DateTimeText dateTimes) {
         StringBuilder out = new StringBuilder();
         int argIdx = 1;
@@ -3415,6 +3419,7 @@ final class Scalars {
             i += 2;
         }
         spread.set(0, new SqlExpr.StringLit(out.toString()));
+        return argIdx - 1;
     }
 
     /**

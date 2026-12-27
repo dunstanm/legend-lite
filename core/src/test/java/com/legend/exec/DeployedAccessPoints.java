@@ -1540,7 +1540,7 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("1,", "3,", "9,9"), inOrder(p.query("|#P{" + p.point("the_first") + "(5)}#")));
     }
 
-    /** So does one in a window's column, in a group's, where a value is looked for in it, and in an instance. */
+    /** So does one in a window's column, in a group's, and where a value is looked for in it. */
     @Test
     void aWrittenListFilteredByAnArgumentHoldsOnlyWhatIsKeptWhereverItIs() throws Exception {
         String some = FILL + "->filter(x|$x.ID->in([1, 3, 9]))";
@@ -1569,6 +1569,32 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A text's places are filled by a filtered list's values where it has one for each: where the filter keeps fewer, the
+     *  text is none, and never one of what it left out. A list of more values than places is refused, for which value then
+     *  takes which place is not known until it runs. */
+    @Test
+    void aTextOfAFilteredListHasEachValueInItsPlace() throws Exception {
+        String text = FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|format(%s)])->select(~[ID, A])";
+        Map<String, String> queries = ordered("one_place", text.replace("format(%s)", "format('%%s', [if($x.ID > $n, |'a', |[])])"),
+                "two_places", text.replace("format(%s)", "format('%%s-%%s', [5, $x.ID]->filter(z|$z > $n))"));
+        Map<String, List<String>> kept = Map.of("one_place", List.of("1,", "3,a", "9,a"), "two_places", List.of("1,", "3,5-3",
+                "9,5-9"));
+        Project p = new Project(database(), queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|" + e.getValue()
+                + ")").collect(java.util.stream.Collectors.joining(", ")));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(kept.get("one_place"), inOrder(p.query("|" + queries.get("one_place").replace("$n", "2").formatted(
+                p.database.own()))));
+        for (String point : queries.keySet()) {
+            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+        Project more = new Project(p.database, "more: LH(n: Integer[1]|" + text.replace("format(%s)",
+                "format('%%s-%%s', [1, 5, $x.ID]->filter(z|$z > $n))") + ")");
+        String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, more::deploy).getMessage());
+        assertTrue(said.contains("format of a filtered list of more values than it has places for"), said);
+    }
+
     /** So does one of pairs of different types, each rebuilt as the type they share. */
     @Test
     void aWrittenListOfPairsFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
@@ -1576,8 +1602,7 @@ abstract class DeployedAccessPoints {
                 "the_first", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->map(z|$z.first)->first()",
                 "of_numbers", "[pair(1, 1.5), pair($x.ID, 2)]->filter(z|$z.first > $n)->size()",
                 "none", "[pair(1, 'a'), pair('q', $x.ID)]->filter(z|$x.ID > $n)->isEmpty()");
-        if (type() == DatabaseType.Postgres) {
-            // a list of pairs of two kinds of number has no one type there: refused by name, filtered or not
+        if (!keepsPairsOfTwoKindsOfNumber()) {
             ends.remove("of_numbers");
         }
         Map<String, String> queries = new java.util.LinkedHashMap<>();
@@ -1595,6 +1620,11 @@ abstract class DeployedAccessPoints {
             assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
             assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
         }
+    }
+
+    /** Whether a list may hold pairs of two kinds of number: where it has one type for all of them, it is refused by name. */
+    boolean keepsPairsOfTwoKindsOfNumber() {
+        return true;
     }
 
     /** Each form of {@code forms}. */

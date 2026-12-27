@@ -45,6 +45,11 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         return new Db(body, "t", null);
     }
 
+    @Override
+    boolean keepsPairsOfTwoKindsOfNumber() {
+        return false;
+    }
+
     private Fixture server() {
         return Fixture.on(databases.getLast());
     }
