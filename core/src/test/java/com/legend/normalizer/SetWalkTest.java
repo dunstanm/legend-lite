@@ -293,14 +293,14 @@ class SetWalkTest {
                   { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
                   m::Bank[bk]: Relational { ~mainTable [m::D0] B  a: [m::D0] B.A }
                   m::Shop[sh]: Relational { ~mainTable [m::D0] S  a: [m::D0] S.A }
-                %s
                 )
                 Mapping m::M
                 (
                   include m::Base
-                %s
+                  *m::P[p]: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N }
                 )
-                """.formatted(included, mapping);
+                """.replace("S.A }\n", "S.A }\n" + included + "\n")
+                .replace("*m::P[p]: Relational { ~mainTable [m::D0] T  n: [m::D0] T.N }", mapping);
     }
 
     private static final String TO_EACH_MEMBER =

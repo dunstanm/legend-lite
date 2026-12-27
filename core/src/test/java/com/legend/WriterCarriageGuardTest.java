@@ -301,7 +301,10 @@ class WriterCarriageGuardTest {
                     // site 4 (a BC year's era repair, P3-R4): after D1
                     Map.entry("getYear", 2),
                     Map.entry("withYear", 2),
-                    Map.entry("Calendar.", 1),
+                    // 1 -> 8 (2026-12-26, Snowflake through lite's server): what a Timestamp shows on a clock at UTC,
+                    // its seven fields read off the calendar its driver made it by (atUtc), where this process's own
+                    // clock would skip an hour a year
+                    Map.entry("Calendar.", 8),
                     // text tests of the plan's slot and Pure type names (DECIMAL(p,s), Decimal(p,s)), never a cell
                     Map.entry("startsWith(\"\")", 2),
                     Map.entry("endsWith(\"\")", 1))),
