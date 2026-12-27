@@ -1747,6 +1747,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case LIST_EXISTS -> listExists(writer, c.args());
             case ALL_DISTINCT -> allDistinct(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case TO_VARIANT -> variantConstruct(writer, c.args());
             case VARIANT_ELEMENTS -> variantElements(writer, c.args());
             case VARIANT_GET -> variantGet(writer, c.args());
@@ -1954,6 +1955,12 @@ public class Snowflake extends AnsiSqlRenderer {
     @Override
     protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
         return writer.append("ARRAY_SIZE(").piece(list).append(")");
+    }
+
+    /** {@inheritDoc} ARRAY_EXCEPT takes one of a value away for each it is given, so a value is looked at once. */
+    @Override
+    protected SqlWriter holdsOther(SqlWriter writer, SqlWriter.Piece list, List<SqlExpr> texts) {
+        return writer.append("ARRAY_SIZE(ARRAY_EXCEPT(ARRAY_DISTINCT(").piece(list).append("), [").list(texts).append("])) > 0");
     }
 
     /** The {@code IN} arm of {@link #call}. */

@@ -708,6 +708,47 @@ abstract class DeployedAccessPoints {
         };
     }
 
+    /** A function takes a list of an enumeration's values, none of them meaning all where it asks, and refuses one that holds
+     *  a text that is none of them, or a missing one, wherever it stands in the list. */
+    @Test
+    void aFunctionTakesAListOfAnEnumerationsValues() throws Exception {
+        Project p = new Project(database(), "mapped: LH(terms: %1$s::Term[*]|%1$s::Lot.all()->filter(x|$terms->isEmpty() ||"
+                + " $x.term->in($terms))->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), sized: LH(terms: %1$s::Term[1..*]|"
+                + "%1$s::Lot.all()->filter(x|$x.size->in($terms))->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)),"
+                + " beside: LH(terms: %1$s::Term[*]|" + FILL + "->groupBy(~[DESK], ~[N: x|$x.ID : y|$y->count()])"
+                + "->extend(~[ASKED: x|$terms->size()]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> every = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        String mapped = p.deployed("mapped");
+        String sized = p.deployed("sized");
+        Map<String, List<String>> lists = Map.of("[]", every, "['SHORT']", List.of("1", "2", "3", "4"), "['LONG']",
+                List.of("5", "6", "7", "8", "9"), "['SHORT', 'LONG', 'LONG']", every);
+        for (Map.Entry<String, List<String>> given : lists.entrySet()) {
+            String[] names = given.getKey().replaceAll("[\\[\\] ]", "").split(",");
+            String listed = given.getKey().equals("[]") ? emptyList() : list(names);
+            assertEquals(given.getValue(), inOrder(p.query("|#P{" + p.point("mapped") + "(" + given.getKey().replaceAll("'(\\w+)'",
+                    p.database.own() + "::Term.$1") + ")}#")), given.getKey());
+            for (String zone : ZONES) {
+                assertEquals(given.getValue(), inOrder(readAsAStranger(p, zone, List.of("ID"), called(mapped, listed))), given.getKey());
+            }
+        }
+        assertEquals(every, p.read(UTC, "ID", called(mapped, noList())));
+        assertEquals(List.of("1", "2", "5", "7"), p.read(UTC, "ID", called(sized, list("'LONG'", "'SHORT'"))));
+        assertEquals(List.of("A,4,2", "B,4,2", "C,1,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"),
+                list("'LONG'", "'SHORT'"))));
+        for (String point : List.of(mapped, sized, p.deployed("beside"))) {
+            for (String other : List.of(list("'x'"), list("'SHORT'", "'x'"), list("'short'", "'LONG'"), list("'SHORT'", noText()),
+                    list(noText()))) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, point.endsWith("beside") ? "ASKED" : "ID", called(point, other)),
+                        point + " of " + other).getMessage());
+                assertTrue(said.contains("what is given for terms is not a value of " + p.database.own() + "::Term [SHORT, LONG]"), said);
+            }
+        }
+        assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(sized, emptyList()))).getMessage())
+                .contains("too few values are given for terms, which takes at least 1"));
+    }
+
     /** A list that takes at least so many values refuses one of fewer, and none, wherever it is read, as lite's own query does. */
     @Test
     void aFunctionsListRefusesFewerValuesThanItTakes() throws Exception {
@@ -1329,6 +1370,7 @@ abstract class DeployedAccessPoints {
         Set<Object> read = new java.util.LinkedHashSet<>();
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
+        read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
         read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
