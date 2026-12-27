@@ -15,7 +15,7 @@
 //
 // What a value MEANS is its column's compiler type; this module only keeps it exact.
 
-import { isNumeric } from './types.ts';
+import { isNumeric, ofDecimals } from './types.ts';
 
 const MS_PER_DAY = 86_400_000;
 const pad = (n: number | bigint, w = 2): string => String(n).padStart(w, '0');
@@ -86,6 +86,24 @@ export function asDecimal(v: unknown): { unscaled: bigint; scale: number } | nul
   const frac = m[3] ?? '';
   const unscaled = BigInt(`${m[2]}${frac}`);
   return { unscaled: m[1] === '-' ? -unscaled : unscaled, scale: frac.length };
+}
+
+/** Which of two numeric cells comes first, by all their digits: below zero where `a` does. */
+export function byNumber(a: unknown, b: unknown): number {
+  const x = asDecimal(a);
+  const y = asDecimal(b);
+  // a float that is written with an exponent, or is no number
+  if (x === null || y === null) return Number(a) - Number(b);
+  const scale = Math.max(x.scale, y.scale);
+  const apart = x.unscaled * 10n ** BigInt(scale - x.scale) - y.unscaled * 10n ** BigInt(scale - y.scale);
+  return apart < 0n ? -1 : apart > 0n ? 1 : 0;
+}
+
+/** `rows` of `columns` with each Decimal its text. A database's decimal of no digits after its point is read as a whole
+ *  number, since a sum of whole numbers is one there; what it is, its column says. */
+export function decimalsAsText(columns: readonly { readonly type: string }[], rows: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  const decimal = columns.map((c) => ofDecimals(c.type));
+  return decimal.includes(true) ? rows.map((row) => row.map((v, i) => (decimal[i] && v !== null ? String(v) : v))) : rows;
 }
 
 /** The exact sum of numeric cells, as decimal text at the widest scale among them. */

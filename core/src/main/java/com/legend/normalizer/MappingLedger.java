@@ -88,9 +88,8 @@ final class MappingLedger {
      * navigable here. */
     private final Set<String> mappedInClosure;
 
-    MappingLedger(Set<String> mappedInClosure, Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines) {
+    MappingLedger(Set<String> mappedInClosure) {
         this.mappedInClosure = mappedInClosure;
-        this.associationLines = associationLines;
     }
 
     /** Whether {@code classFqn} has a set in this mapping's closure. */
@@ -101,14 +100,6 @@ final class MappingLedger {
     /** The classes with a set in this mapping's closure. */
     Set<String> mapped() {
         return mappedInClosure;
-    }
-
-    private final Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines;
-
-    /** The closure's association lines through joins, which the expansion's view injects into their source
-     *  sets. */
-    Map<String, List<List<com.legend.model.JoinChainElement>>> associationLines() {
-        return associationLines;
     }
 
     /** The mapped classes of {@code md}'s pre-passed closure. */

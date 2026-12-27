@@ -76,6 +76,22 @@ class DataSourceServersTest {
         }
     }
 
+    /** A value that a query is handed, in what it groups by or sorts its distinct rows by, on each server: a driver hands
+     *  one over at each place that a statement writes it (KeysWrittenOnce). */
+    @Test
+    void aHandedValueInAKeyIsAnsweredOnEachServer() throws Exception {
+        String keyed = "{n: Integer[1]|#TDS{v, s\n1, a\n2, b\n2, c}#->extend(~k: r|$r.v + $n)";
+        for (DatabaseType type : List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
+                DatabaseType.ClickHouse, DatabaseType.MongoDB)) {
+            assertEquals("[{\"k\":11,\"t\":1},{\"k\":12,\"t\":4}]", rows(type, keyed + "->groupBy(~[k], ~[t: r|$r.v :"
+                    + " y|$y->sum()])->filter(r|$r.k > $n)->sort(~k->ascending())}", Map.of("n", 10L)), type.name());
+            assertEquals("[{\"k\":12},{\"k\":11}]", rows(type, keyed + "->select(~k)->distinct()->sort(~k->descending())}",
+                    Map.of("n", 10L)), type.name());
+            assertEquals("[{\"k\":5.0},{\"k\":2.5}]", rows(type, "{f: Float[1]|#TDS{v\n1\n2\n2}#->extend(~k: r|$r.v * $f)"
+                    + "->select(~k)->distinct()->sort(~k->descending())}", Map.of("f", 2.5d)), type.name());
+        }
+    }
+
     /** The payload's elements read back exactly on each SQL server: a quote, a backslash, a line break, nested and
      *  typed values, a string and a null element; a frame's records with their places; an empty array no row. */
     @Test
@@ -385,16 +401,20 @@ class DataSourceServersTest {
 
     /** {@code type}'s plan of {@code query}, run: no load, its JSON rows. */
     private static String rows(DatabaseType type, String query) throws Exception {
+        return rows(type, query, Map.of());
+    }
+
+    private static String rows(DatabaseType type, String query, Map<String, ?> values) throws Exception {
         var backend = TestBackends.of(type);
         ExecutionPlan plan = Compiler.query(Compiler.compileModel(backend.withStorelessRuntime("")), query)
                 .executionPlan(StorelessRuntime.RUNTIME);
         StringWriter out = new StringWriter();
         if (type == DatabaseType.MongoDB) {
-            PlanRunner.stream(plan, Map.of(), PlanSessions.shared(), PlanCases.Written.JSON.writer(out,
+            PlanRunner.stream(plan, values, PlanSessions.shared(), PlanCases.Written.JSON.writer(out,
                     plan.answerShape()), java.util.UUID.randomUUID());
         } else {
             try (Sessions.Session c = backend.openSession()) {
-                PlanRunner.stream(plan, Map.of(), PlanSessions.of(c),
+                PlanRunner.stream(plan, values, PlanSessions.of(c),
                         PlanCases.Written.JSON.writer(out, plan.answerShape()), java.util.UUID.randomUUID());
             }
         }

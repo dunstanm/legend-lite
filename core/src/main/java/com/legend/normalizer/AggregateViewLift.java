@@ -43,7 +43,7 @@ final class AggregateViewLift {
                     MappingNormalizer.declaredPrimaryKeyColumns(view.set()),
                     declaredKeys.getOrDefault(SetKeyFacts.setKey(view.set()),
                             MappingDefinition.ClassBinding.DeclaredKeys.NONE),
-                    MappingNormalizer.relationalSourceOf(view.set()),
+                    MappingNormalizer.relationalSourceOf(md, view.set()),
                     List.of(), MappingNormalizer.propertyPinsOf(view.set())));
         }
     }

@@ -494,7 +494,7 @@ public class Postgres extends AnsiSqlRenderer {
                 // chain of windowed levels laid out again, each value once (SelectLayers, 2026-11-04, #169)
                 new SelectMerge(n -> n.toLowerCase(java.util.Locale.ROOT), SelectMerge.queriedBy(OPERANDS_IN_A_QUERY)),
                 new SelectLayers(n -> n.toLowerCase(java.util.Locale.ROOT)),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(), new KeysWrittenOnce());
     }
 
     /** Postgres 12+ evaluates a {@code MATERIALIZED} CTE once. */

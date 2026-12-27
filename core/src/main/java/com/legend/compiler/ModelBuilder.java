@@ -191,6 +191,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     private final ArrayList<com.legend.model.DeploymentDefinition> deployments = new ArrayList<>();
     /** {@code ###DataProduct} data products (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7). */
     private final ArrayList<com.legend.model.DataProductDefinition> dataProducts = new ArrayList<>();
+    /** {@code ###DataQualityValidation} rules (docs/designs/2026-12-24-data-quality-rules.md). */
+    private final ArrayList<com.legend.model.DataQualityDefinition> dataQualityRules = new ArrayList<>();
     /** An ingest whose database could not be made, and why: thrown by the integrity pass (poison-not-drop). */
     private final java.util.LinkedHashMap<String, String> ingestErrors = new java.util.LinkedHashMap<>();
     private final ArrayList<RuntimeDefinition>     runtimes      = new ArrayList<>();
@@ -452,6 +454,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         putAtId(deployments, intern(dp.qualifiedName()), dp);
                 case com.legend.model.DataProductDefinition dp ->
                         putAtId(dataProducts, intern(dp.qualifiedName()), dp);
+                case com.legend.model.DataQualityDefinition dq ->
+                        putAtId(dataQualityRules, intern(dq.qualifiedName()), dq);
                 case ConnectionDefinition cd -> putAtId(connections, intern(cd.qualifiedName()), cd);
                 case com.legend.model.ModelConnectionDefinition mc ->
                         modelConnections.put(mc.qualifiedName(), mc);
@@ -525,6 +529,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             case com.legend.model.IngestDefinition ing -> idGet(ingests, id) == ing;
             case com.legend.model.DeploymentDefinition dp -> idGet(deployments, id) == dp;
             case com.legend.model.DataProductDefinition dp -> idGet(dataProducts, id) == dp;
+            case com.legend.model.DataQualityDefinition dq -> idGet(dataQualityRules, id) == dq;
             case ConnectionDefinition cd -> idGet(connections, id) == cd;
             case RuntimeDefinition rd -> idGet(runtimes, id) == rd;
             case Function fn -> {
@@ -1801,6 +1806,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** All {@code ###DataProduct} data products in ingest order. */
     public Stream<com.legend.model.DataProductDefinition> dataProducts() {
         return inOrder(dataProducts);
+    }
+
+    /** All {@code ###DataQualityValidation} rules in ingest order. */
+    public Stream<com.legend.model.DataQualityDefinition> dataQualityRules() {
+        return inOrder(dataQualityRules);
     }
 
     /** All {@code ###Data} elements in ingest order. */

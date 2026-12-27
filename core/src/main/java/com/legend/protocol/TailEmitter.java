@@ -2573,8 +2573,7 @@ final class TailEmitter {
                         + "\"mapping\":");
                 pointer(b, v.contextPath(), v.contextPathSpan(), "MAPPING");
                 b.append(",\"runtime\":");
-                pointer(b, java.util.Objects.requireNonNull(v.contextSecond()),
-                        v.contextSecondSpan(), "RUNTIME");
+                pointer(b, v.contextSecond(), v.contextSecondSpan(), "RUNTIME");
                 b.append('}');
             }
             case "fromDataSpace" -> {
@@ -2583,8 +2582,7 @@ final class TailEmitter {
                         + "\"_type\":"
                         + "\"dataSpaceDataQualityExecutionContext\","
                         + "\"context\":");
-                ProtocolEmitter.str(b,
-                        java.util.Objects.requireNonNull(v.contextSecond()));
+                ProtocolEmitter.str(b, v.contextSecond());
                 b.append(",\"dataSpace\":");
                 pointer(b, v.contextPath(), v.contextPathSpan(), "DATASPACE");
                 b.append('}');

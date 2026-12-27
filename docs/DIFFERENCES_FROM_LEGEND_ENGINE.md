@@ -891,6 +891,17 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers the projection with the value the line gives, in every edition. The graph fetch is refused by name.
 - **Measured:** legend-engine 4.145.0, 2026-12-25.
 
+### 76. A data quality rule checks what it says it checks (the user's answer to the data quality page, 2026-12-26; registers `data-quality-constraint-names`, `data-quality-comparison-equality`, `rows-with-negative-value`)
+- **You write** a rule on a class with a constraint's name misspelt, `$[ my::Trade<positivQty>{ id } ]$`; a comparison
+  of two tables that keep one column as a Float here and as a whole number there; a rule on rows with
+  `rowsWithNegativeValue(~QTY)`.
+- **legend-engine** drops the misspelt name without a word and checks nothing; it compares the texts of the two
+  columns, so every row with a value differs, and a text `'1'` is the same as a number `1`; and it gives the rows at
+  zero among the negative ones.
+- **Lite** refuses the first two by name: when the model is compiled in lite's own edition, and when the rule is first
+  run in legend-engine's (lite does not run a rule yet). Zero is not negative, in any edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-26.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,
