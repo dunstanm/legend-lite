@@ -239,3 +239,27 @@ the design built on it, then "Yes" to adding it to the documents that state the 
 whole; exec sends the plan's own statements again from the first, in a new transaction, six times at most
 (`ProgramRunner.bracketed`, `Statements.clashed`). It writes no text, and applies and tells nothing twice.
 `docs/TENET_CHARTER.md` A3 says what and why.
+
+## Added 2026-12-27: invariant 9, a view and a data product read only what lite loads
+
+The user, 2026-12-26: "We should refuse matview and data product on anything we don't own/load ourselves that should
+stay an invariant / For everything else it should just work exactly like any query lite can run". Of views they had said
+it on 2026-12-24 ("6 refuse", to "Views over tables lite did not load: refused in the first version unless you want
+them"); this makes it the rule for both.
+
+**A materialized view and a data product read only tables that an ingest of the model makes,** however their function
+comes to one: written (`#>{db.table}#`), in SQL, through a store's own view, a function, another access point, a class,
+a link between classes, or a class made of a function's rows. Lite loaded such a table, so it knows which batches the
+table holds and what stood in it at each; of any other it knows neither, so a view of it could not be computed again and
+a data product's readers could not be told what they read.
+
+- **Where it is said, by name** ("the table BOOK of desk::Store, which no ingest makes"): of a data product when its
+  deployment is checked, when it is read there and when it is deployed; of a view when it is read and when it is
+  refreshed, and, where its text names the table, when the model is compiled.
+- **What it does not touch:** a query, which reads any table lite can reach, a data product asked on an ordinary runtime
+  (no deployment) among them.
+- **What holds it:** `OnlyLoadedTablesTest`, ten ways to a table, each as a data product and as a view, over a table no
+  ingest makes (refused) and over one that an ingest does (taken). A new way for a function to come to a table joins
+  that list in the pull request that adds it.
+
+The design: `docs/designs/2026-12-26-any-query-as-a-view-or-a-product.md`.

@@ -505,6 +505,7 @@ class DeploymentPlannerTest {
               WORDED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~class: r|1) ) writeMode=AppendOnly;
               HELPED( |#I{t::Seen.TRADES}#->select(~[ID])->extend(~__c1: r|1) ) writeMode=AppendOnly;
               double( |#I{t::Seen.TRADES}#->select(~[ID]) ) writeMode=AppendOnly;
+              ROUND( |t::round() ) writeMode=AppendOnly;
             ]
             Ingest t::Grouped datasetGroup=desk
             [
@@ -535,6 +536,10 @@ class DeploymentPlannerTest {
               mappings: [ ];
               connections: [ t::Lake: [ live: t::Server ] ];
             }
+
+            ###Pure
+            function t::round(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #I{t::Unmade.ROUND}#->select(~[ID]) }
             """;
 
     /** A server whose tables are made at its start makes each materialized view from its plan: the request the
@@ -606,6 +611,8 @@ class DeploymentPlannerTest {
         }
         assertEquals(cannot + "the view t::Grouped.G is in the dataset group desk: a server whose tables are made at"
                 + " its start has one namespace of tables", why.get("G"));
+        assertEquals(cannot + "the view t::Unmade.ROUND reads itself (t::Unmade.ROUND -> t::Unmade.ROUND): a view's function"
+                + " cannot read its own view", why.get("ROUND"));
         assertEquals("no deployment loads it", why.get("NOWHERE"));
 
         // the check on connect asks for the tables alone: a view not made refuses the queries that read it

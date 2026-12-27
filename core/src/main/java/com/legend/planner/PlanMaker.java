@@ -116,15 +116,15 @@ public final class PlanMaker {
         return read(query, given, Set.of(), false, java.util.function.UnaryOperator.identity(), SqlDialect::ofAFunction);
     }
 
-    /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once every call in it is inlined, is
-     *  {@code afterInlining}'s reading of it ({@link ProductStatements#prepare}). */
+    /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once it stands on the tables it reads, is
+     *  {@code onItsTables}' reading of it ({@link ProductStatements#prepare}). */
     static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
-            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
-        return read(query, given, features, projectDatabase, afterInlining, java.util.function.UnaryOperator.identity());
+            java.util.function.UnaryOperator<List<TypedSpec>> onItsTables) {
+        return read(query, given, features, projectDatabase, onItsTables, java.util.function.UnaryOperator.identity());
     }
 
     private static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
-            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining,
+            java.util.function.UnaryOperator<List<TypedSpec>> onItsTables,
             java.util.function.UnaryOperator<SqlDialect> as) {
         // a comparison across types in the query (B3 step 5, the one equality): a compile error, refused by name before
         // anything else is read -- a compatibility door rewrote upstream's before this (edge.EngineComparisons,
@@ -159,7 +159,7 @@ public final class PlanMaker {
         // a query's inline execute(...) reads are frames too (D15, M3f): their activities' stamps the statement's own
         ProgramFrames frames = new ProgramFrames();
         ProductStatements.Statement st = ProductStatements.prepare(query, query.body(), runtime, features, frames,
-                afterInlining);
+                onItsTables);
         ExecutionPlan.Constant constant = ProductStatements.constant(st);
         if (constant != null) {
             return new Read(ExecutionPlan.reading(declarations(declared, query.context()), constant), null);

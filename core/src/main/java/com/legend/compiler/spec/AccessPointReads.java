@@ -47,6 +47,12 @@ public final class AccessPointReads {
         return point;
     }
 
+    /** What is said of {@code name}, {@code what} it is (an access point, a view), that reads itself by {@code path}. */
+    public static String itself(String what, String name, List<String> path) {
+        return "the " + what + " " + name + " reads itself (" + String.join(" -> ", path) + "): " + (what.startsWith("a")
+                ? "an " : "a ") + what + "'s function cannot read its own " + what;
+    }
+
     /** What {@link #lookup} found: the access point, or the problem that names why there is none. */
     public record Found(Protocol.@com.legend.base.Nullable PLakehouseAccessPoint point,
             @com.legend.base.Nullable String problem) {

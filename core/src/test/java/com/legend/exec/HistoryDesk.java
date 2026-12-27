@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
@@ -580,6 +581,61 @@ abstract class HistoryDesk {
             same(p.rows(current("SELECT o.trader, o.desk, t.id, t.qty, r.symbol, f.ccy, f.rate FROM [org] o LEFT JOIN [trade] t"
                     + " ON t.trader = o.trader LEFT JOIN [ref] r ON r.symbol = t.symbol LEFT JOIN [fx] f ON f.ccy = r.ccy")),
                     leaves(Json.parse(tree.toString())), "the tree after step " + step);
+        }
+    }
+
+    /** The key of each of {@link #ASKED}'s rows, in its order. */
+    private static final List<List<String>> KEYS = List.of(List.of("id"), List.of("id"), List.of("desk", "sector"),
+            List.of("name"), List.of("name"), List.of("name"), List.of("name", "id"), List.of("symbol"), List.of("symbol"),
+            List.of("desk", "symbol"), List.of("id"), List.of("id"));
+
+    /** The same questions, each kept as a materialized view of the rows that have a whole key: after each delivery every view
+     *  holds what SQL by hand answers from the feeds' tables, and each batch of it is still there to read as it was. */
+    @Test
+    void theDesksQuestionsOfItsClassesAreKeptAsViews() throws Exception {
+        StringBuilder views = new StringBuilder("[ ");
+        Map<String, String> byHand = new LinkedHashMap<>();
+        int n = 0;
+        for (var asked : ASKED.entrySet()) {
+            List<String> key = KEYS.get(n++);
+            views.append("Q").append(n).append("( |").append(asked.getKey()).append("->filter(r|").append(String.join(" && ",
+                    key.stream().map(k -> "$r." + k + "->isNotEmpty()").toList())).append(")->from(t::Model, t::RT) ) pk=[ ")
+                    .append(String.join(", ", key)).append(" ] writeMode=BatchMilestoned; ");
+            byHand.put("q" + n, "SELECT * FROM (" + asked.getValue() + ") a WHERE " + String.join(" AND ", key.stream().map(k ->
+                    ("name".equals(k) ? "trader" : k) + " IS NOT NULL").toList()));
+        }
+        List<HistoryLoads.Declared> pipeline = new ArrayList<>(PIPELINE);
+        pipeline.add(views("t::OfClasses", views.append("]").toString()));
+        HistoryLoads.Db database = on.database();
+        HistoryLoads.Project p = on.new Project(database, pipeline, CLASSES.replace("[S]", database.own() == null ? ""
+                : database.own() + "."));
+        Random random = new Random(3);
+        Map<String, TreeMap<String, List<String>>> kept = new TreeMap<>();
+        for (int step = 0; step < 3 + more / 5; step++) {
+            if (step == 0) {
+                feedAll(p, random);
+            } else {
+                p.loadOf("t::Trades", "TRADE", trades(random, 90, 7, 5));
+                p.loadOf("t::Ref", "REF", symbols(random), "FX", rates(random));
+                p.loadOf("t::Org", "ORG", desks(random));
+            }
+            p.refresh("t::Enriched");
+            p.refresh("t::Desks");
+            List<String> said = p.refresh("t::OfClasses", byHand.keySet().stream().map(v -> v.toUpperCase(Locale.ROOT))
+                    .toArray(String[]::new));
+            for (var view : byHand.entrySet()) {
+                List<String> now = p.rows("SELECT * FROM " + view.getKey() + " WHERE " + OPEN).stream().map(row -> row
+                        .replaceFirst("(,[^,]*){3}$", "")).toList();
+                same(p.rows(view.getValue()), now, view.getKey() + " after step " + step + ", " + said);
+                kept.computeIfAbsent(view.getKey(), v -> new TreeMap<>()).put(String.valueOf(step + 1), now);
+            }
+        }
+        for (var view : kept.entrySet()) {
+            for (var batch : view.getValue().entrySet()) {
+                same(batch.getValue(), p.rows("SELECT * FROM " + view.getKey() + " WHERE lake_in_id <= " + batch.getKey()
+                        + " AND lake_out_id >= " + batch.getKey()).stream().map(row -> row.replaceFirst("(,[^,]*){3}$", ""))
+                        .toList(), view.getKey() + " as of its batch " + batch.getKey());
+            }
         }
     }
 

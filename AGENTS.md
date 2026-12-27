@@ -256,6 +256,10 @@ the end. `[ENFORCED]` means a test fails if you break it; `[CONVENTION]` means n
   not survive phase H (`StoreResolver.assertNoStoreOnlyEscapees`).
 - **8. The wall** `[ENFORCED — ArchitectureTest, rule "THE WALL"]`. No `com.legend..` → `com.gs.legend..` dependency,
   ever; no `util/` package anywhere.
+- **9. A view and a data product read only what lite loads** `[ENFORCED — OnlyLoadedTablesTest]`. A materialized view's
+  function and an access point's read only tables that an ingest of the model makes, however they come to one: written,
+  in SQL, through a store's view, a function, another access point, a class, a link. Any other is refused by name ("the
+  table BOOK of desk::Store, which no ingest makes"). A query reads any table lite can reach.
 
 ## Where things are written down
 

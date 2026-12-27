@@ -47,15 +47,15 @@ public final class IngestBarriers {
         }
     }
 
-    /** {@code body}, {@code ingest}'s barrier's with every call in it inlined, reads nothing but what it is given. */
-    public static void reads(String ingest, List<TypedSpec> body) {
-        body.forEach(statement -> statement.eachNode(n -> {
+    /** {@code answer}, {@code ingest}'s barrier's with every call in it inlined, reads nothing but what it is given. */
+    public static void reads(String ingest, TypedSpec answer) {
+        answer.eachNode(n -> {
             String read = n instanceof TypedTableReference t ? "the table '" + t.table() + "' of " + t.store()
                     : n instanceof TypedGetAll c ? "the class " + c.classFqn() : null;
             if (read != null) {
                 throw new TypeInferenceException("the barrier of " + ingest + " reads " + read + ": it reads the newest"
                         + " batch of each ingest its views read, which it is given, and nothing else");
             }
-        }));
+        });
     }
 }

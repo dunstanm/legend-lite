@@ -61,6 +61,12 @@ public final class DatedReads {
                 : eachDataset(model, rows, table -> IngestReads.knownNow(model, table), other -> other);
     }
 
+    /** {@code rows}, each dataset among them that is read at no date yet asked for every version it keeps. */
+    public static TypedSpec everyVersion(ModelContext model, TypedSpec rows) {
+        return eachDataset(model, rows, table -> table.historyOf() != null || table.versions() != null ? table
+                : table.asking(TypedTableReference.Versions.EVERY), other -> other);
+    }
+
     /** The dates {@code table} keeps: those it declares, or a materialized view's, which is no table a mapping names and
      *  is read inside a function. Whoever dates a read asks here: the model's own answer knows of no view, and a date
      *  asked of one would be passed over without a word. */
