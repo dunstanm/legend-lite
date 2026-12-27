@@ -351,7 +351,7 @@ const PLAN_VERSION = 73;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
-interface Column { readonly name: string; readonly type: string }
+interface Column { readonly name: string; readonly type: string; readonly slot?: string | null }
 type Step =
   | { readonly _type: 'update'; readonly sql: Sql; readonly count?: string | null }
   | { readonly _type: 'effect'; readonly sql: Sql; readonly script?: unknown }
@@ -789,6 +789,29 @@ export async function runPlan(plan: PlanText, session: PlanSession, o: RunOption
   return text ?? '[]';
 }
 
+/** How many places a statement answers beside `column` itself: one for each kind of value that it may hold, where they are several
+ *  (its slot is `TAGGED<kind type, ...>`). */
+const placesOf = ({ slot }: Column): number => (slot?.startsWith('TAGGED<') ? slot.replace(/\([^)]*\)/g, '').split(',').length : 0);
+
+/** The `rows` that a statement answers for `columns`, each row a value for each. Of a column that may hold several kinds it
+ *  answers which kind the value is of, by its number, and then a place for each kind, of which that one holds the value. */
+function byColumn(columns: readonly Column[], rows: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  const places = columns.map(placesOf);
+  const width = places.reduce((all, its) => all + its, columns.length);
+  const answered = rows[0]?.length ?? width;
+  if (answered !== width) throw new PlanRefusal(`the statement answers ${answered} columns, and its plan declares ${width}`);
+  if (width === columns.length) return rows;
+  return rows.map((row) => {
+    let at = 0;
+    return places.map((its) => {
+      const own = row[at];
+      const value = its === 0 || own === null ? own : row[at + 1 + Number(own)];
+      at += 1 + its;
+      return value;
+    });
+  });
+}
+
 /** How a plan runs: inside its caller's transaction (`joined`), on a session established for its target
  *  (`established`), its run's parameter values (`parameters`, checked against the plan's declarations and bound at
  *  run: checkParameters), and the host's own files that its load steps read (`files`). */
@@ -858,7 +881,7 @@ export async function askedRows(plan: PlanText, databaseType: string, values: Re
   const { root, parameters } = read(plan);
   if (root?._type !== 'keyed') {
     const whole = wholePlan(plan, databaseType, values);
-    return { columns: whole.columns, rows: await send(whole) };
+    return { columns: whole.columns, rows: byColumn(whole.columns, await send(whole)) };
   }
   const keyed = root as Keyed;
   const target = checkTarget(keyed.keys, none(databaseType), {});
@@ -1095,7 +1118,8 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
         if (count !== undefined) {
           given.set(count, { _type: 'one', value: countOf(rows) });
         } else if (step._type === 'tdsResult') {
-          answer((step as { readonly columns: readonly Column[] }).columns, rows);
+          const { columns } = step as { readonly columns: readonly Column[] };
+          answer(columns, byColumn(columns, rows));
         }
       }
     };
@@ -1208,7 +1232,7 @@ async function keyedRows(keyed: Keyed, run: (sql: Sql, keys: readonly (readonly 
   const inOrder: Column[] = new Array<Column>(width);
   answered.forEach((c, i) => { inOrder[place[i]!] = c; });
   // the copies' text raises the body's own sites: its regions copy its tokens
-  const rows = (await run(keyed.body, keys)).map((row) => {
+  const rows = byColumn(answered, await run(keyed.body, keys)).map((row) => {
     const placed = new Array<unknown>(width);
     row.forEach((cell, i) => { placed[place[i]!] = cell; });
     return placed;
