@@ -73,6 +73,10 @@ public class Postgres extends AnsiSqlRenderer {
         super(LEXICON);
     }
 
+    private Postgres(boolean ofAFunction) {
+        super(LEXICON, ofAFunction);
+    }
+
     /** Postgres's {@code FUNC_MAX_ARGS}: a call takes at most 100 arguments ("cannot pass more than 100 arguments to a
      *  function", measured 2026-10-18 on a concatenation of a spelled list's texts). */
     @Override
@@ -401,12 +405,7 @@ public class Postgres extends AnsiSqlRenderer {
     /** {@inheritDoc} */
     @Override
     public SqlDialect ofAFunction() {
-        return new Postgres() {
-            @Override
-            protected boolean takesLists() {
-                return true;
-            }
-        };
+        return new Postgres(true);
     }
 
     @Override

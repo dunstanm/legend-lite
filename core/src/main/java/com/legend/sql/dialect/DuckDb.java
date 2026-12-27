@@ -222,12 +222,7 @@ public class DuckDb extends AnsiSqlRenderer {
     /** {@inheritDoc} */
     @Override
     public SqlDialect ofAFunction() {
-        return new DuckDb() {
-            @Override
-            protected boolean takesLists() {
-                return true;
-            }
-        };
+        return new DuckDb(true);
     }
 
     @Override
@@ -568,6 +563,10 @@ public class DuckDb extends AnsiSqlRenderer {
 
     public DuckDb() {
         super(LEXICON);
+    }
+
+    private DuckDb(boolean ofAFunction) {
+        super(LEXICON, ofAFunction);
     }
 
     private DuckDb(NamedValues names) {

@@ -162,6 +162,10 @@ public class Snowflake extends AnsiSqlRenderer {
         super(LEXICON);
     }
 
+    private Snowflake(boolean ofAFunction) {
+        super(LEXICON, ofAFunction);
+    }
+
     // ==================================================================
     // Session and structure
     // ==================================================================
@@ -1944,12 +1948,7 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} A function's argument is a list, where no statement is handed one. */
     @Override
     public SqlDialect ofAFunction() {
-        return new Snowflake() {
-            @Override
-            protected boolean takesLists() {
-                return true;
-            }
-        };
+        return new Snowflake(true);
     }
 
     @Override

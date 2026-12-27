@@ -68,9 +68,22 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** {@link #AnsiSqlRenderer(Lexicon)}, each value of what it renders written as {@code names} says. */
     AnsiSqlRenderer(Lexicon lexicon, @com.legend.base.Nullable NamedValues names) {
+        this(lexicon, names, false);
+    }
+
+    /** {@link #AnsiSqlRenderer(Lexicon)}, as {@link #ofAFunction}'s where {@code ofAFunction}. */
+    protected AnsiSqlRenderer(Lexicon lexicon, boolean ofAFunction) {
+        this(lexicon, null, ofAFunction);
+    }
+
+    private AnsiSqlRenderer(Lexicon lexicon, @com.legend.base.Nullable NamedValues names, boolean ofAFunction) {
         this.lexicon = java.util.Objects.requireNonNull(lexicon, "lexicon");
         this.names = names;
+        this.ofAFunction = ofAFunction;
     }
+
+    /** Whether this is the dialect a function's body is planned with ({@link #ofAFunction}). */
+    private final boolean ofAFunction;
 
     private static final Pattern PLAIN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -366,8 +379,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** Whether the text under way may read a parameter that is a list as more than the list a value is looked for in: a
      *  function's body, whose dialect is {@link #ofAFunction}'s until the text is written. */
-    protected boolean takesLists() {
-        return keptText();
+    protected final boolean takesLists() {
+        return ofAFunction || keptText();
     }
 
     /** How many values the function's list {@code p} was given, none where it was given no list. */
