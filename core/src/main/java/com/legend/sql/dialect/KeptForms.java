@@ -112,6 +112,7 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
                 kinds.add(e.getClass());
                 switch (e) {
                     case SqlExpr.Call c when countsAGiven(c) -> shapes.add("a given list counted");
+                    case SqlExpr.Call c when c.fn() == SqlFn.LIST_HOLDS_OTHER -> shapes.add("a given list held to written texts");
                     case SqlExpr.Call c -> {
                         functions.add(c.fn());
                         for (SqlExpr argument : c.args()) {

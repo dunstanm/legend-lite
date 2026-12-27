@@ -345,7 +345,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Tes
 
 own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
-own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	25
+own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
@@ -471,6 +471,8 @@ own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingIntegra
 
 own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/RoutesByTheirOwnJoinsTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	57
@@ -524,6 +526,8 @@ own_corpus.matched:src/test/java/com/legend/integration/UnionTargetLeanJoinTest.
 own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationTest.java	89
 
 own_corpus.matched:src/test/java/com/legend/integration/VariantIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/ViewOfGroupsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/WhenSubTypeIntegrationTest.java	14
 
@@ -619,6 +623,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/normalizer/SetOverViewTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
@@ -626,6 +632,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
 own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ViewsByEditionTest.java	8
+
+own_corpus.matched:src/test/java/com/legend/normalizer/ViewsThatReadEachOtherTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	18
 

@@ -708,6 +708,47 @@ abstract class DeployedAccessPoints {
         };
     }
 
+    /** A function takes a list of an enumeration's values, none of them meaning all where it asks, and refuses one that holds
+     *  a text that is none of them, or a missing one, wherever it stands in the list. */
+    @Test
+    void aFunctionTakesAListOfAnEnumerationsValues() throws Exception {
+        Project p = new Project(database(), "mapped: LH(terms: %1$s::Term[*]|%1$s::Lot.all()->filter(x|$terms->isEmpty() ||"
+                + " $x.term->in($terms))->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), sized: LH(terms: %1$s::Term[1..*]|"
+                + "%1$s::Lot.all()->filter(x|$x.size->in($terms))->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)),"
+                + " beside: LH(terms: %1$s::Term[*]|" + FILL + "->groupBy(~[DESK], ~[N: x|$x.ID : y|$y->count()])"
+                + "->extend(~[ASKED: x|$terms->size()]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> every = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        String mapped = p.deployed("mapped");
+        String sized = p.deployed("sized");
+        Map<String, List<String>> lists = Map.of("[]", every, "['SHORT']", List.of("1", "2", "3", "4"), "['LONG']",
+                List.of("5", "6", "7", "8", "9"), "['SHORT', 'LONG', 'LONG']", every);
+        for (Map.Entry<String, List<String>> given : lists.entrySet()) {
+            String[] names = given.getKey().replaceAll("[\\[\\] ]", "").split(",");
+            String listed = given.getKey().equals("[]") ? emptyList() : list(names);
+            assertEquals(given.getValue(), inOrder(p.query("|#P{" + p.point("mapped") + "(" + given.getKey().replaceAll("'(\\w+)'",
+                    p.database.own() + "::Term.$1") + ")}#")), given.getKey());
+            for (String zone : ZONES) {
+                assertEquals(given.getValue(), inOrder(readAsAStranger(p, zone, List.of("ID"), called(mapped, listed))), given.getKey());
+            }
+        }
+        assertEquals(every, p.read(UTC, "ID", called(mapped, noList())));
+        assertEquals(List.of("1", "2", "5", "7"), p.read(UTC, "ID", called(sized, list("'LONG'", "'SHORT'"))));
+        assertEquals(List.of("A,4,2", "B,4,2", "C,1,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"),
+                list("'LONG'", "'SHORT'"))));
+        for (String point : List.of(mapped, sized, p.deployed("beside"))) {
+            for (String other : List.of(list("'x'"), list("'SHORT'", "'x'"), list("'short'", "'LONG'"), list("'SHORT'", noText()),
+                    list(noText()))) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, point.endsWith("beside") ? "ASKED" : "ID", called(point, other)),
+                        point + " of " + other).getMessage());
+                assertTrue(said.contains("what is given for terms is not a value of " + p.database.own() + "::Term [SHORT, LONG]"), said);
+            }
+        }
+        assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(sized, emptyList()))).getMessage())
+                .contains("too few values are given for terms, which takes at least 1"));
+    }
+
     /** A list that takes at least so many values refuses one of fewer, and none, wherever it is read, as lite's own query does. */
     @Test
     void aFunctionsListRefusesFewerValuesThanItTakes() throws Exception {
@@ -864,7 +905,11 @@ abstract class DeployedAccessPoints {
         }
         Project p = new Project(database(), String.join(", ", points.entrySet().stream().map(e -> e.getKey()
                 + ": LH(n: Integer[1]|" + FILL + e.getValue() + ")").toList()) + ", joined: LH(by: String[1]|" + FILL
-                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)]))");
+                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)])), joined_so_far: LH(by: String[1]|" + FILL + window
+                + "A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[ID, A])), joined_over: LH(by: String[1]|" + FILL
+                + "->extend(over(~SYMBOL), ~[A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[ID, A])), joined_in_groups:"
+                + " LH(by: String[1]|" + FILL + "->groupBy(~[DESK, SYMBOL], ~[N: x|$x.ID : y|$y->count()])->extend(over(~SYMBOL),"
+                + " ~[A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[DESK, SYMBOL, A]))");
         p.load("Fills", "FILL", FILLS);
         p.deploy();
         for (String point : points.keySet()) {
@@ -878,6 +923,13 @@ abstract class DeployedAccessPoints {
         }
         assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
                 p.deployed("joined"), "'/'"))));
+        for (String over : List.of("joined_so_far", "joined_over", "joined_in_groups")) {
+            String its = over.equals("joined_in_groups") ? "DESK, SYMBOL, A" : "ID, A";
+            assertEquals(inOrder(p.query("|#P{" + p.point(over) + "('/')}#")), inOrder(p.read(UTC, its, called(p.deployed(over),
+                    "'/'"))), over);
+            assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, its, called(p.deployed(over),
+                    "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"), over);
+        }
         // none given where a database takes a constant or a number of its own kind is refused as anywhere else
         for (String point : points.keySet()) {
             assertThrows(DataError.class, () -> read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "CAST(NULL AS "
@@ -1190,6 +1242,30 @@ abstract class DeployedAccessPoints {
         out.put("nearby", shape(FILL + "->extend(over(~DESK, ascending(~QTY), _range(-5, 1)), ~[NEAR: {p,w,r|$r.FEE} : y|$y->sum()])"
                 + "->extend(over(~DESK, ascending(~DAY), _range(-2, DurationUnit.DAYS, 0, DurationUnit.DAYS)),"
                 + " ~[DAYS_2: {p,w,r|$r.FEE} : y|$y->sum()])", "ID", "NEAR", "DAYS_2"));
+        // the same spreads over a desk's fills and over those up to each; its days in weeks, months and years
+        Map<String, String> spreads = ordered("A", "{p,w,r|$r.QTY} : y|$y->stdDevSample()", "B", "{p,w,r|$r.FEE} : y|$y->stdDevPopulation()",
+                "C", "{p,w,r|$r.PX} : y|$y->varianceSample()", "D", "{p,w,r|$r.QTY} : y|$y->variancePopulation()",
+                "E", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->corr()", "F", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->covarSample()",
+                "G", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->covarPopulation()");
+        ordered("spread_over", "over(~DESK)", "spread_so_far", "over(~DESK, [ascending(~DAY), ascending(~ID)])").forEach((point, over) ->
+                out.put(point, shape(FILL + "->extend(" + over + ", ~[" + String.join(", ", spreads.entrySet().stream().map(e ->
+                        e.getKey() + ": " + e.getValue()).toList()) + "])->extend(~[" + String.join(", ", spreads.keySet().stream().map(c ->
+                        c + "_6: x|if($x." + c + "->isEmpty(), |[], |round($x." + c + "->toOne()->toFloat(), 6))").toList()) + "])",
+                        "ID", "A_6", "B_6", "C_6", "D_6", "E_6", "F_6", "G_6")));
+        // a desk's middle, its symbols' most frequent length, which no two share, and its percentiles, beside each of its fills
+        String lengths = "->extend(~[LONG: x|if($x.SYMBOL->isEmpty(), |[], |$x.SYMBOL->toOne()->length())])";
+        out.put("middles", shape(FILL + lengths + "->extend(over(~DESK), ~[MIDDLE: {p,w,r|$r.QTY} : y|$y->median(),"
+                + " FEE_MID: {p,w,r|$r.FEE} : y|$y->median(), OFTEN: {p,w,r|$r.LONG} : y|$y->mode(),"
+                + " P75: {p,w,r|$r.QTY} : y|$y->percentile(0.75), HELD: {p,w,r|$r.QTY} : y|$y->percentile(0.6, true, false)])",
+                "ID", "MIDDLE", "FEE_MID", "OFTEN", "P75", "HELD"));
+        out.put("often", shape(FILL + lengths + "->groupBy(~[DESK], ~[OFTEN: x|$x.LONG : y|$y->mode()])", "DESK", "OFTEN"));
+        out.put("names_so_far", shape(FILL + "->extend(over(~DESK, ascending(~ID)), ~[NAMES: {p,w,r|$r.SYMBOL} : y|$y->joinStrings('/')])",
+                "ID", "NAMES"));
+        // days some weeks apart: three weeks, a month and a year before each hold other rows
+        ordered("WEEKS", "3", "MONTHS", "1", "YEARS", "1").forEach((unit, back) -> out.put("last_" + unit.toLowerCase(Locale.ROOT),
+                shape(FILL + "->filter(x|$x.DAY->isNotEmpty())->extend(~[SPACED: x|$x.DAY->toOne()->adjust($x.ID * 17, DurationUnit.DAYS)])"
+                        + "->extend(over(ascending(~SPACED), _range(-" + back + ", DurationUnit." + unit + ", 0, DurationUnit." + unit
+                        + ")), ~[SUM: {p,w,r|$r.ID} : y|$y->sum()])", "ID", "SUM")));
         out.put("ranked", shape(FILL + "->extend(over(~DESK, descending(~QTY)), ~[RANKED: {p,w,r|$p->rank($w, $r)},"
                 + " DENSE: {p,w,r|$p->denseRank($w, $r)}, PCT: {p,w,r|$p->percentRank($w, $r)},"
                 + " DIST: {p,w,r|$p->cumulativeDistribution($w, $r)}])->extend(over(~DESK, [ascending(~QTY), ascending(~ID)]),"
@@ -1234,6 +1310,28 @@ abstract class DeployedAccessPoints {
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
         out.put("coded", shape("%1$s::Lot.all()->filter(x|$x.term == %1$s::Term.LONG)->project(~[ID: x|$x.id, TERM: x|$x.term->toOne()"
                 + "->toString()])" + known, "ID", "TERM"));
+        // functions of a text, a number and a day that make no list, over texts of other alphabets, numbers below zero and zero
+        out.put("texts", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[T: x|'  ' + $x.SYMBOL->toOne() + '.éß.' + $x.DESK + ' '])"
+                + "->extend(~[TRIMMED: x|'<' + $x.T->ltrim() + '>', STARTS: x|$x.T->left(4), ENDS: x|$x.T->right(3), SECOND: x|$x.T->splitPart('.', 1),"
+                + " TWICE: x|repeatString($x.T, 2), UP: x|toUpperFirstCharacter('é' + $x.T), LOW: x|toLowerFirstCharacter($x.SYMBOL->toOne()),"
+                + " CODE: x|ascii($x.SYMBOL->toOne()), LETTER: x|char($x.ID + 64), CODED: x|encodeBase64($x.T),"
+                + " BACK: x|decodeBase64(encodeBase64($x.T))])", "ID", "TRIMMED", "STARTS", "ENDS", "SECOND", "TWICE", "UP", "LOW",
+                "CODE", "LETTER", "CODED", "BACK"));
+        List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
+        out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
+                + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("
+                + "$x.FEE->toOne(), 2), 9), PI_9: x|round(pi() * $x.FEE->toOne(), 9), ASIN_9: x|round(asin($x.FEE->toOne() / 10), 9),"
+                + " ACOS_9: x|round(acos($x.FEE->toOne() / 10), 9)])", java.util.stream.Stream.concat(java.util.stream.Stream.of("ID",
+                        "COT_9", "TWO_9", "PI_9", "ASIN_9", "ACOS_9"), angles.stream().map(fn -> fn + "_9")).toArray(String[]::new)));
+        out.put("bits", shape(FILL + "->filter(x|$x.QTY->isNotEmpty())->extend(~[BOTH: x|bitAnd($x.QTY->toOne(), 6), EITHER: x|bitOr($x.QTY->toOne(), 6),"
+                + " ONE: x|bitXor($x.QTY->toOne(), 6), NONE: x|bitNot($x.QTY->toOne()), UP: x|bitShiftLeft($x.QTY->toOne(), 2),"
+                + " DOWN: x|bitShiftRight($x.QTY->toOne(), 2), MORE: x|max($x.QTY->toOne(), 5), FEWER: x|min($x.QTY->toOne(), 5)])", "ID",
+                "BOTH", "EITHER", "ONE", "NONE", "UP", "DOWN", "MORE", "FEWER"));
+        out.put("days", shape(FILL + "->filter(x|$x.DAY->isNotEmpty())->extend(~[FRIDAY: x|$x.DAY->toOne()->previousDayOfWeek(DayOfWeek.Friday),"
+                + " LATELY: x|$x.DAY->toOne()->mostRecentDayOfWeek(DayOfWeek.Tuesday), MONTH: x|$x.DAY->toOne()->month(),"
+                + " SECONDS: x|$x.DAY->toOne()->toEpochValue(), THEN: x|fromEpochValue($x.ID * 86400),"
+                + " THEN_MS: x|fromEpochValue($x.ID * 1500, DurationUnit.MILLISECONDS)])", "ID", "FRIDAY", "LATELY", "MONTH", "SECONDS", "THEN",
+                "THEN_MS"));
         // a table a person writes in the query, of texts and whole numbers
         out.put("written", shape(FILL + "->join(#TDS{CODE:String, RANKED:Integer, NAME:String\nIBM,-7,a's\nAAPL,9007199254740993,Ž %% \\ b}#, JoinKind.INNER,"
                 + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME", "RANKED"));
@@ -1329,6 +1427,7 @@ abstract class DeployedAccessPoints {
         Set<Object> read = new java.util.LinkedHashSet<>();
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
+        read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
         read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");

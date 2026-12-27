@@ -214,47 +214,48 @@ public final class AccessPointPlanner {
     }
 
     /** {@code body} where each read of a parameter refuses what lite's own read refuses as it is given, and a function's
-     *  reader can give all the same: for an enumeration's value a text that is none of them, for a list of at least so many
-     *  values one of fewer. */
+     *  reader can give all the same: for an enumeration's value, or a list of them, a text that is none of them, for a list
+     *  of at least so many values one of fewer. */
     private static @Nullable SqlQuery asTheirParametersTake(ModelContext ctx, @Nullable SqlQuery body,
             List<QueryParameters.Declared> parameters) {
         Map<String, SqlExpr> checked = new LinkedHashMap<>();
-        Map<String, Integer> least = new LinkedHashMap<>();
+        Map<String, List<SqlExpr.Case.When>> refused = new LinkedHashMap<>();
         for (QueryParameters.Declared p : parameters) {
-            if (p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null && b.lower() > 0) {
-                least.put(p.name(), b.lower());
+            boolean many = p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null;
+            List<SqlExpr.Case.When> its = new ArrayList<>();
+            if (p.type() instanceof Type.EnumType) {
+                List<String> values = p.declaration(ctx).enumValues();
+                SqlExpr other = refusal(RaiseKind.PARAMETER_NOT_OF_ENUMERATION, p.name(), p.pureType(), String.join(", ", values));
+                if (many) {
+                    List<SqlExpr> held = new ArrayList<>(List.of(p.slot()));
+                    values.forEach(value -> held.add(new SqlExpr.StringLit(value)));
+                    its.add(new SqlExpr.Case.When(new SqlExpr.Call(SqlFn.LIST_HOLDS_OTHER, held), other));
+                } else {
+                    SqlExpr isOne = values.stream().map(value -> EqSame.ofThePlansOwn(p.slot(), new SqlExpr.StringLit(value)))
+                            .reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a, b)).orElseThrow();
+                    checked.put(p.name(), new SqlExpr.Case(List.of(new SqlExpr.Case.When(isOne, p.slot())), other,
+                            SqlExpr.Reason.RAISE));
+                }
             }
-            if (!(p.type() instanceof Type.EnumType)) {
-                continue;
+            if (many && p.multiplicity() instanceof Multiplicity.Bounded b && b.lower() > 0) {
+                its.add(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.LESS, SqlExpr.Call.of(SqlFn.COALESCE, SqlExpr.Call.of(
+                        SqlFn.LIST_LENGTH, p.slot()), new SqlExpr.IntLit(0)), new SqlExpr.IntLit(b.lower())),
+                        refusal(RaiseKind.PARAMETER_OF_TOO_FEW, p.name(), Integer.toString(b.lower()))));
             }
-            List<String> values = p.declaration(ctx).enumValues();
-            SqlExpr isOne = values.stream().map(value -> EqSame.ofThePlansOwn(p.slot(), new SqlExpr.StringLit(value)))
-                    .reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a, b)).orElseThrow();
-            checked.put(p.name(), new SqlExpr.Case(List.of(new SqlExpr.Case.When(isOne, p.slot())),
-                    SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.PARAMETER_NOT_OF_ENUMERATION, List.of(
-                            new SqlExpr.StringLit(p.name()), new SqlExpr.StringLit(p.pureType()),
-                            new SqlExpr.StringLit(String.join(", ", values))))), SqlExpr.Reason.RAISE));
+            if (!its.isEmpty()) {
+                refused.put(p.name(), its);
+            }
         }
-        return body == null || checked.isEmpty() && least.isEmpty() ? body : new SqlRewriter() {
+        return body == null || checked.isEmpty() && refused.isEmpty() ? body : new SqlRewriter() {
             @Override
             protected SqlExpr expr(SqlExpr e) {
                 if (e instanceof SqlExpr.PlanParam p) {
                     return checked.getOrDefault(p.name(), e);
                 }
-                SqlExpr.PlanParam list = e.children().stream().map(this::given).filter(java.util.Objects::nonNull).findFirst()
-                        .orElse(null);
-                if (list == null) {
-                    return e;
-                }
-                int takes = java.util.Objects.requireNonNull(least.get(list.name()));
-                SqlExpr few = SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.PARAMETER_OF_TOO_FEW,
-                        List.of(new SqlExpr.StringLit(list.name()), new SqlExpr.StringLit(Integer.toString(takes)))));
-                return new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.GREATER, SqlExpr.Call.of(
-                        SqlFn.LIST_LENGTH, list), new SqlExpr.IntLit(takes - 1)), e)), few, SqlExpr.Reason.RAISE);
-            }
-
-            private SqlExpr.@Nullable PlanParam given(SqlExpr e) {
-                return e instanceof SqlExpr.PlanParam p && least.containsKey(p.name()) ? p : null;
+                // a list is refused by what reads it, which takes it as it is
+                return e.children().stream().map(c -> c instanceof SqlExpr.PlanParam p ? refused.get(p.name()) : null)
+                        .filter(java.util.Objects::nonNull).findFirst()
+                        .<SqlExpr>map(its -> new SqlExpr.Case(its, e, SqlExpr.Reason.RAISE)).orElse(e);
             }
         }.rewrite(body);
     }
@@ -266,12 +267,18 @@ public final class AccessPointPlanner {
                 && Integer.valueOf(1).equals(b.upper());
     }
 
+    private static SqlExpr refusal(RaiseKind kind, String... facts) {
+        return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(kind, java.util.Arrays.stream(facts).<SqlExpr>map(
+                SqlExpr.StringLit::new).toList()));
+    }
+
     /** The type of a function's argument for the parameter {@code p}: one value or none, or a list, of a type every
      *  database lite deploys on takes as such an argument. */
     private static SqlType argument(String path, QueryParameters.Declared p) {
         boolean one = p.multiplicity() instanceof Multiplicity.Bounded b && Integer.valueOf(1).equals(b.upper());
         boolean many = p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null;
-        SqlType type = one && p.type() instanceof Type.EnumType ? SqlType.Scalar.VARCHAR
+        SqlType type = p.type() instanceof Type.EnumType && (one || many)
+                ? one ? SqlType.Scalar.VARCHAR : new SqlType.Array(SqlType.Scalar.VARCHAR)
                 : !(p.type() instanceof Type.Primitive primitive) || !one && !many ? null : one ? TAKEN.get(primitive)
                 : LISTED.contains(primitive) ? new SqlType.Array(java.util.Objects.requireNonNull(TAKEN.get(primitive))) : null;
         if (type == null) {
@@ -279,7 +286,7 @@ public final class AccessPointPlanner {
                     "the access point " + path + " takes " + p.name() + ": " + p.pureType()
                     + p.multiplicity().text() + ", and a function's parameter is one value or none of a String,"
                     + " an Integer, a Float, a Decimal, a Number, a Boolean, a StrictDate, a DateTime, a Date or an enumeration, or a list of String,"
-                    + " Integer or StrictDate");
+                    + " Integer, StrictDate or an enumeration");
         }
         return type;
     }
