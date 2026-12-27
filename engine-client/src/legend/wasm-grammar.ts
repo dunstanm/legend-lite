@@ -152,8 +152,8 @@ export class WasmGrammar {
    *  `projectData` is, since the query is planned on it next. */
   async ruleQuery(model: string, asked: RuleAsked): Promise<RuleQuery> {
     return this.#withHeld(model, async () => {
-      const answer = fromJson(await this.operate('ruleQuery', { model, ...asked })) as RuleQuery;
-      return { ...answer, query: readLambda(answer.query) };
+      const { counts, ...answer } = fromJson(await this.operate('ruleQuery', { model, ...asked })) as RuleQuery;
+      return { ...answer, query: readLambda(answer.query), ...(counts && { counts: readLambda(counts) }) };
     });
   }
 

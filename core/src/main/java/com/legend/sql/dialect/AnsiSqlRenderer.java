@@ -1144,6 +1144,17 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 + t.slots().stream().map(com.legend.sql.SqlType.Tagged.Slot::kind).toList() + ")");
     }
 
+    /** An object's defects with those of the objects below it: a dialect without list lambdas writes them its own way, or
+     *  refuses them. */
+    protected SqlWriter checkedDefects(SqlWriter writer, SqlExpr.CheckedDefects defects) {
+        throw new DialectCapability("nested checked defects reached a dialect without list lambdas");
+    }
+
+    /** The value beside a checked object's defects ({@link #checkedDefects}). */
+    protected SqlWriter checkedChildValue(SqlWriter writer, SqlExpr.CheckedChildValue child) {
+        throw new DialectCapability("a checked child's value reached a dialect without list lambdas");
+    }
+
     /** The CHECKED-NARROWING spelling (D1, the one semantic node):
      * execution dialects emit pure's toOne size guard; the engine-TEXT
      * subclasses override to the verbatim inner value (processNoOp). */
@@ -1400,10 +1411,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 inline(writer, i.subquery());
                 yield writer.append(")");
             }
-            case SqlExpr.CheckedDefects ignored -> throw new DialectCapability(
-                    "nested checked defects reached a dialect without list lambdas");
-            case SqlExpr.CheckedChildValue ignored -> throw new DialectCapability(
-                    "a checked child's value reached a dialect without list lambdas");
+            case SqlExpr.CheckedDefects d -> checkedDefects(writer, d);
+            case SqlExpr.CheckedChildValue v -> checkedChildValue(writer, v);
             case SqlExpr.Quantified q -> {
                 writer.expr(q.value(), 4);
                 writer.append(" ").append(java.util.Objects.requireNonNull(INFIX.get(q.comparison()),

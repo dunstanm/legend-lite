@@ -9,6 +9,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.SpecCompiler;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.platform.CoreFn;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -51,8 +53,13 @@ public final class DataQualityQuery {
     private DataQualityQuery() {
     }
 
-    /** A rule's query, and what its rows name as broken, in the order they are written. */
-    public record Asked(String query, List<String> rules) {
+    /** A rule's query.
+     *
+     * @param rules   what is broken by its name, in the order the rule writes them
+     * @param counts  the query of how many break each, where {@code query} does not say it: its answer is objects
+     * @param runtime where the rule says it runs, null for one whose own query says it, or its caller does
+     */
+    public record Asked(String query, List<String> rules, @Nullable String counts, @Nullable String runtime) {
     }
 
     /** What finds one rule's breaks: the rule's name, and the rows with their columns. */
@@ -60,21 +67,21 @@ public final class DataQualityQuery {
     }
 
     /**
-     * {@code rule}'s query: a row for each of its validations with the count of its breaks, or, where {@code rows} is
-     * more than none, up to that many of each validation's breaks, each with the count of them all; then a validation
-     * that nothing breaks has no row. Refused as a compile refuses it, and for what a compile lets pass.
+     * {@code rule}'s query. Of a relation: a row for each of its validations with the count of its breaks, or, where {@code
+     * rows} is more than none, up to that many of each validation's breaks, each with the count of them all; then a
+     * validation that nothing breaks has no row. Of a class: such a row for each constraint it names, or up to {@code rows}
+     * of the objects that break any ({@link ClassRuleQuery}). Refused as a compile refuses it, and for what a compile lets
+     * pass. {@code inlined}: a query's statements, typed, with everything they call written out in them.
      */
-    public static Asked of(Protocol.PDataQuality rule, long rows, SpecCompiler specs) {
+    public static Asked of(Protocol.PDataQuality rule, long rows, SpecCompiler specs, Function<String, List<TypedSpec>> inlined) {
         specs.checkToRun(rule);
         return switch (rule) {
             case Protocol.PDataQualityRelationValidation v -> new Asked(onARelation(v, rows, specs), v.validations().stream()
-                    .map(Protocol.PDqRelationCheck::name).toList());
-            case Protocol.PDataQualityValidation v -> throw new NotImplementedException(LakehouseFeature.DATA_QUALITY,
-                    "the data quality rule '" + v.qualifiedName() + "' is on a class, and lite runs only a rule on a"
-                    + " relation yet");
+                    .map(Protocol.PDqRelationCheck::name).toList(), null, null);
+            case Protocol.PDataQualityValidation v -> ClassRuleQuery.of(v, rows, specs, inlined);
             case Protocol.PDataQualityRelationComparison c -> throw new NotImplementedException(
                     LakehouseFeature.DATA_QUALITY, "the data quality rule '" + c.qualifiedName() + "' compares two"
-                    + " relations, and lite runs only a rule on a relation yet");
+                    + " relations, and lite runs none of those yet");
         };
     }
 
@@ -89,8 +96,8 @@ public final class DataQualityQuery {
         if (rows > 0) {
             each.forEach(b -> b.columns().forEach(c -> show(c, shown, rule.qualifiedName())));
         }
-        String found = each.stream().map(b -> rows == 0 ? counted(b) : shown(b, rows, each.size() == 1 ? null : shown))
-                .reduce((before, next) -> before + "->concatenate(" + next + ")").orElseThrow();
+        String found = each.stream().map(b -> rows == 0 ? counted(b.rule(), b.rows())
+                : shown(b, rows, each.size() == 1 ? null : shown)).reduce(DataQualityQuery::then).orElseThrow();
         // the name an assertion about the whole gives what it checks
         return "{|let " + Protocol.PDqRelationCheck.RELATION + " = " + code(rule.query().body().get(0)) + "; " + found + ";}";
     }
@@ -142,9 +149,15 @@ public final class DataQualityQuery {
         return rowOf(relation).columns();
     }
 
-    private static String counted(Breaks b) {
-        return b.rows() + "->aggregate(~" + COUNT + SIZE + ")->extend(~" + RULE + ": row|" + text(b.rule()) + ")->select("
+    /** One row, how many {@code rows} break {@code rule}. */
+    static String counted(String rule, String rows) {
+        return rows + "->aggregate(~" + COUNT + SIZE + ")->extend(~" + RULE + ": row|" + text(rule) + ")->select("
                 + columns(Stream.of(RULE, COUNT)) + ")";
+    }
+
+    /** The rows of {@code before}, then those of {@code next}. */
+    static String then(String before, String next) {
+        return before + "->concatenate(" + next + ")";
     }
 
     /** The first {@code rows} of what breaks a rule, counted, named and digested; its columns are its own, or, where it
@@ -165,7 +178,7 @@ public final class DataQualityQuery {
     // ---- the Pure a query is written in
 
     /** A person's code, as text. */
-    private static String code(ValueSpecification written) {
+    static String code(ValueSpecification written) {
         return PureComposer.valueSpecification(written, PureComposer.Style.STANDARD);
     }
 

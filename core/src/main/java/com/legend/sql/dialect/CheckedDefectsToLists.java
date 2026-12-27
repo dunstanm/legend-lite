@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.legend.sql.dialect;
 
+import com.legend.sql.OutputCol;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlRewriter;
+import com.legend.sql.SqlType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,8 +58,9 @@ final class CheckedDefectsToLists extends SqlRewriter {
                             prefixed(SqlExpr.Column.derived(null, "d"), h.path(), new SqlExpr.NullLit()))),
                     new SqlExpr.ArrayLit(List.of()));
         }
-        SqlExpr index = SqlExpr.Call.of(SqlFn.MINUS, SqlExpr.Column.derived(null, "i"),
-                new SqlExpr.IntLit(1));
+        // its type stated, for a dialect that hands it to the inner lambda in a value of its own (Snowflake)
+        SqlExpr index = SqlExpr.Call.of(SqlFn.MINUS, SqlExpr.Column.of(null, "i", SqlType.Scalar.INTEGER, false,
+                OutputCol.Origin.DERIVED), new SqlExpr.IntLit(1));
         return SqlExpr.Call.of(SqlFn.LIST_FLATTEN, SqlExpr.Call.of(SqlFn.LIST_TRANSFORM,
                 elements(h.envelope()),
                 new SqlExpr.Lambda(List.of("e", "i"), SqlExpr.Call.of(SqlFn.LIST_TRANSFORM,

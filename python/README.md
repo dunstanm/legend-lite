@@ -112,6 +112,14 @@ A rule is a query as any other, so it runs wherever `ll.run_query` does: on the 
 lite's server (`server=lite`). A row's `DQ_LOGICAL_DEFECT_ID` is the same whenever the rule is checked. The deployment is
 the one that holds what the rule's query reads; a rule whose query says where it runs (`->from(...)`) is given none.
 
+A rule on a class says where it runs itself. It is checked by each constraint it names, and `rows` are objects: each its
+`value`, and its `defects`, every constraint that it or an object it holds breaks:
+
+```python
+for each in ll.check_rule(model_text, "trades::TradeObjects", rows=10):
+    [(broken["value"]["id"], [defect["id"] for defect in broken["defects"]]) for broken in each["rows"]]
+```
+
 ## Dataframes as Legend tables
 
 ```python

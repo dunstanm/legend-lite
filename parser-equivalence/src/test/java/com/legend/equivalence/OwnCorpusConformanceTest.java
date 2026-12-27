@@ -400,7 +400,12 @@ class OwnCorpusConformanceTest {
                 // docs/designs/2026-12-26-query-from-anywhere.md, Snowflake
                 // through lite's server): SnowflakeTokenTest's model, two
                 // ingests kept there (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 21),
+                // 21 -> 22 (2026-12-27, pull request (c) of
+                // docs/designs/2026-12-24-data-quality-rules.md, signed by the
+                // user on 2026-12-26): CheckCommandTest's model, a function
+                // over an ingest's dataset, which a class is mapped to
+                // (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 22),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

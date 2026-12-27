@@ -134,6 +134,18 @@ class TheSharedCases(OnAFile):
             for each, rows in zip(found, by_id, strict=True)
         ]
 
+    def broken(self, check):
+        """And of a rule on a class, which names its own place to run: each object by its id, beside every constraint it
+        breaks."""
+        return [
+            [
+                each["rule"],
+                each["breaks"],
+                sorted([one["value"]["id"], [defect["id"] for defect in one["defects"]]] for one in each["rows"]),
+            ]
+            for each in ll.check_rule(self.model(), check["rule"], rows=check.get("rows", 0), **self.road())
+        ]
+
     def handed(self, model, deployment, asked, files, handed):
         """A run handed another file than its plan names: the door plans what it hands, so its two halves are apart."""
         from legend_lite.deployment import _measured
@@ -170,7 +182,9 @@ class TheSharedCases(OnAFile):
                 deployment = case.get("deployment", DEPLOYMENT)
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
-                    if "check" in step:
+                    if "broken" in step:
+                        self.assertEqual(self.broken(step["check"]), step["broken"], says)
+                    elif "check" in step:
                         self.assertEqual(self.breaks(deployment, step["check"]), step["breaks"], says)
                     elif "refused" in step:
                         with self.assertRaises(Exception) as refused:

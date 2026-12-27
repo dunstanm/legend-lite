@@ -79,6 +79,30 @@ class CheckCommandTest {
                   query: |#>{desk::DB.BOOK}#->from(desk::RT);
                   validations: [ { name: 'named'; assertion: row|$row.NOM->isNotEmpty(); type: ROW_LEVEL; } ];
                 }
+
+                ###Pure
+                function desk::trades(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{desk::Trades.TRADES}#->latest() }
+                """);
+        Files.writeString(model.resolve("classes.pure"), """
+                ###Pure
+                Class desk::Trade [ quantityIsPositive: $this.qty > 0, hasADesk: $this.desk->isNotEmpty() ]
+                { id: Integer[1]; qty: Integer[1]; desk: String[0..1]; }
+
+                ###Mapping
+                Mapping desk::OfTrades
+                ( *desk::Trade: Relation { ~func desk::trades():Relation<Any>[1] id: ID, qty: QTY, desk: DESK } )
+
+                ###DataQualityValidation
+                DataQualityValidation desk::TradeObjects
+                {
+                  context: fromMappingAndRuntime(desk::OfTrades, desk::OnFile);
+                  validationTree: $[ desk::Trade<quantityIsPositive, hasADesk>{ id } ]$;
+                }
+                DataQualityValidation desk::AnyTrade
+                {
+                  context: fromMappingAndRuntime(desk::OfTrades, desk::OnFile);
+                  validationTree: $[ desk::Trade{ id } ]$;
+                }
                 """);
         Files.writeString(model.resolve("databases.pure"), """
                 ###Relational
@@ -161,12 +185,44 @@ class CheckCommandTest {
                 check(rows));
     }
 
+    /** A rule on a class: how many objects break each constraint it names, then those objects, one a line, as JSON. Its
+     *  class is mapped over the dataset, so the deployment is where it says it runs. */
+    @Test
+    void aRuleOnAClassPrintsTheObjectsThatBreakIt() throws Exception {
+        load("1,10,RATES\n2,-5,\n3,7,\n6,,FX\n");
+        List<String> rule = args("--rule", "desk::TradeObjects");
+        List<String> rows = new ArrayList<>(rule);
+        rows.addAll(List.of("--rows", "10"));
+        String counts = COUNTS + "quantityIsPositive,2\r\nhasADesk,2\r\n";
+        assertEquals(new Answer(CheckCommand.BROKEN, counts, ""), check(rule));
+        Answer shown = check(rows);
+        assertEquals(CheckCommand.BROKEN, shown.code(), shown.err());
+        assertTrue(shown.out().startsWith(counts + "\r\n{"), shown.out());
+        String defect = "{\"id\":\"%s\",\"externalId\":null,\"message\":\"%s\",\"enforcementLevel\":\"Error\",\"ruleType\":"
+                + "\"ClassConstraint\",\"ruleDefinerPath\":\"desk::Trade\",\"path\":[]}";
+        String positive = defect.formatted("quantityIsPositive", "Constraint :[quantityIsPositive] violated in the Class Trade");
+        String desk = defect.formatted("hasADesk", "Constraint :[hasADesk] violated in the Class Trade");
+        assertEquals(List.of("{\"defects\":[" + desk + "],\"value\":{\"id\":3,\"desk\":null,\"qty\":7}}",
+                "{\"defects\":[" + positive + "," + desk + "],\"value\":{\"id\":2,\"desk\":null,\"qty\":-5}}",
+                "{\"defects\":[" + defect.formatted("quantityIsPositive", "Unable to evaluate constraint [quantityIsPositive]: data"
+                        + " not available - check your mappings") + "],\"value\":{\"id\":6,\"desk\":\"FX\",\"qty\":null}}"),
+                shown.out().substring(counts.length() + 2).lines().sorted().toList());
+
+        load("1,10,RATES\n2,5,FX\n");
+        String clean = COUNTS + "quantityIsPositive,0\r\nhasADesk,0\r\n";
+        assertEquals(new Answer(CheckCommand.CLEAN, clean, ""), check(rule));
+        assertEquals(new Answer(CheckCommand.CLEAN, clean + "\r\n", ""), check(rows));
+        // one that names no constraint would never have a break
+        refused(CheckCommand.BROKEN, "names no constraint", args("--rule", "desk::AnyTrade"));
+        refused(CheckCommand.BROKEN, "names no constraint", args("--rule", "desk::AnyTrade", "--rows", "10"));
+    }
+
     /** A rule whose query says where it runs is given no deployment; its database is made as the server makes it. */
     @Test
     void aRuleThatSaysWhereItRunsIsCheckedThere() {
         assertEquals(new Answer(CheckCommand.BROKEN, COUNTS + "\"a \"\"book\"\", named\",1\r\n", ""), check(args("--rule",
                 "desk::OfARuntime")));
-        refused(CheckCommand.BROKEN, "runs on 'desk::RT', as its query says, and 'desk::OnFile' was named too",
+        refused(CheckCommand.BROKEN, "runs on 'desk::RT', as it says itself, and 'desk::OnFile' was named too",
                 args("--rule", "desk::OfARuntime", "--deployment", "desk::OnFile"));
     }
 

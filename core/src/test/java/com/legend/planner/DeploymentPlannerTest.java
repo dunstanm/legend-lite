@@ -1080,6 +1080,9 @@ class DeploymentPlannerTest {
                 """);
         String quotes = "|t::Quote.all()->project(~[sym: q|$q.sym])->from(%s, t::OnTab)";
         assertTrue(planOn(ctx, quotes.formatted("t::OverTape"), "t::InTabDeployment").contains("QUOTES"));
+        // or by its mapping alone, the place being its caller's to name
+        assertEquals(planOn(ctx, quotes.formatted("t::OverTape"), "t::InTabDeployment"), planOn(ctx,
+                "|t::Quote.all()->project(~[sym: q|$q.sym])->withMapping(t::OverTape)", "t::InTabDeployment"));
         refusedOn(ctx, "t::InTabDeployment", quotes.formatted("t::OverOwn"), "the query reads the table QUOTES of"
                 + " t::Own, which no ingest makes: the deployment t::InTabDeployment does not load it");
         refusedOn(ctx, "t::InTabDeployment", "|t::Book.all()->project(~[b: q|$q.book])->from(t::OverTape,"
