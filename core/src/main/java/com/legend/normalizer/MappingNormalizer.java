@@ -468,8 +468,7 @@ public final class MappingNormalizer {
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
                                         setFn.qualifiedName(),
-                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model),
-                                        md.resolved((ClassMapping.Pure) cm).taken()));
+                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model), md.taken(cm)));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
                         if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
@@ -537,8 +536,7 @@ public final class MappingNormalizer {
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),
-                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model),
-                            md.resolved((ClassMapping.Pure) cm).taken()));
+                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model), md.taken(cm)));
         }
         // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
         // with this reason, never read from another set of its class

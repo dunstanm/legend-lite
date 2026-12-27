@@ -69,13 +69,13 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
                 boolean collides = model.knowledge().propertyType(tgt, pb.propertyName()) != null;
                 lines.add(new Local(pb, collides));
                 if (collides) {
-                    break;
+                    return new ResolvedPure(tgt, lines);
                 }
                 continue;
             }
             if (pb.explode()) {
                 lines.add(new Explosion(pb));
-                break;
+                return new ResolvedPure(tgt, lines);
             }
             EnumerationMapping em = null;
             if (pb.enumMappingId() != null) {
@@ -97,9 +97,7 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
             // (register m2m-passthrough-refused-at-build)
             lines.add(new Value(pb, key, em, em != null ? null : MappingNormalizer.m2mTargetClass(pb, tgt, model)));
         }
-        if (lines.size() == pcm.propertyBindings().size() && lines.stream().noneMatch(Explosion.class::isInstance)) {
-            take(pcm.sourceClass(), tgt, lines, model);
-        }
+        take(pcm.sourceClass(), tgt, lines, model);
         return new ResolvedPure(tgt, lines);
     }
 

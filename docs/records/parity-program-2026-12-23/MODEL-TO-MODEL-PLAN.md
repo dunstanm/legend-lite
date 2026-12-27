@@ -14,8 +14,8 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 
 | Step | What | Enough to build? |
 |---|---|---|
-| 1 | Merged classes, links between mapped classes (#696) | **Built** |
-| 2 | Objects inside JSON; a property with no line | **Yes.** Built as a trial on today's code, saved beside this page |
+| 1 | Merged classes, links between mapped classes | **Landed**, #696 |
+| 2 | Objects inside JSON; a property with no line | **Yes.** 2a is built; the rest as a trial, saved beside this page |
 | 3 | Checked fetch with its source record | **Yes.** A prototype exists; 38 of legend-engine's tests lack only that record |
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
 | 5 | Subtypes | **In part.** The prototype answers 12 of 28 tests; the rest needs design, and one decision |
@@ -24,13 +24,14 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 
 ## Where it stands
 
-"At least", but for the first row. Steps 4 to 6: from prototypes or from a count of causes, and set here before the step
-starts.
+The first three rows are measured; the others are "at least". Steps 4 to 6: from prototypes or from a count of causes, and
+set here before the step starts.
 
 | After | Features from tables (of 94) | Features from JSON (of 94) | Nested JSON stress tests (of 242) | Legend-engine's own tests (of 231) |
 |---|---|---|---|---|
-| `main` today | 79 | 42 | 42 | 31 |
+| Before step 1 | 79 | 42 | 42 | 31 |
 | Step 1 | 82 | 43 | 42 | 31 |
+| Step 2a | 86 | 45 | 42 | 31 |
 | Step 2 | 86 | 86 | 232 | 42 |
 | Step 3 | 86 | 86 | 232 | 80 |
 | Step 4 | 89 | 91 | 232 | about 91 |
@@ -38,8 +39,9 @@ starts.
 | Step 6 | 89 | 91 | 234 | about 120 |
 
 - **Features:** 54 features, basic to advanced, each asked from tables and from a JSON document, as columns and as
-  nested JSON (188 questions). `model-to-model/features.py` writes the questions and the right answers, worked out from
-  the rows apart from lite. Legend-engine 4.145.0 was asked the 43 nested JSON ones over JSON: 38 answers are as here.
+  nested JSON (188 questions): `core`'s worked answers `mapped-features`, what lite refuses held there as refused.
+  `model-to-model/features.py` writes the questions and the right answers, worked out from the rows apart from lite; it
+  goes with the last refusal. Legend-engine 4.145.0 was asked the 43 nested JSON ones over JSON: 38 answers are as here.
   The other five: it merges all records into one object, where lite makes one for each (signed); it writes `null-null`
   for a computed property whose inputs the query does not fetch; it fails inside on an object made in a line; and two it
   cannot be asked in this form.
@@ -52,7 +54,8 @@ starts.
 The user, 2026-12-26: "A useful thing to do when you think engine might have a bug or wrong/illogical answer is to try
 same thing in pure - pure sometimes has better m2m support or more correct". So a doubtful answer is asked of both,
 before it becomes an expected one. Pure here is legend-pure 5.99.0's interpreter; a mapping is run by legend-engine's
-own executor written in Pure, `core/store/m2m/inMemory.pure` (`model-to-model/PureAsk.java`, about 15 seconds).
+own executor written in Pure, `core/store/m2m/inMemory.pure` (`bazel run //tools/reference:pure_ask -- FILE.pure`, about
+15 seconds).
 
 | Asked | Pure | Legend-engine | So |
 |---|---|---|---|
@@ -73,7 +76,7 @@ own executor written in Pure, `core/store/m2m/inMemory.pure` (`model-to-model/Pu
 
 ## The steps
 
-### Step 1. Merged classes, and links between mapped classes (#696)
+### Step 1. Merged classes, and links between mapped classes (landed: #696)
 
 **Gives:** one class filled from two sources, and links between two mapped classes, over tables: 33 more stress tests
 right. And two things repaired that #665 and #682 had lost: a list its set's own `~filter` empties, under `!` or `!=`,
@@ -92,15 +95,15 @@ tables can.
 
 Three pull requests:
 
-**2a. A property with no line** takes the source's stored property of the same name, where the target's type and
-multiplicity can hold it; a class-typed or computed one does not; a merge's members do not. `main` refuses a required
-one and writes `null` for an optional one.
-- About 20 lines in `ClassSources.pureSet` (`model-to-model/trial-3-missing-line.patch`). It amends the signed design,
-  which says such a property is empty. Three answers of #696's own `mapped-unions.txt` change: `TWO/whole_objects`,
-  `TWO/left_out_decimal`, `TWO/left_out_date`.
-- The exception for a merge's members is not in the trial: merges are refused until step 4, which adds it.
-- The same pull request puts the feature check into the repository as worked answers, what is refused recorded as
-  refused, and `PureAsk` beside the engine runner.
+**2a. A property with no line** (built) takes the stored property of the same name that the source class itself declares,
+where the target's type and multiplicity can hold it, as Pure and legend-engine have it. An inherited one, a computed one
+and an object do not, and neither does one that the source's own mapping leaves out: the property is then empty, and
+refused where it is required. Before it a required one was refused and an optional one `null`.
+- The rule is `ResolvedPure.take`; what a source's objects have is asked of the set they are read by (`SourceRows`), where
+  #665 asked their class's default set, and lost the value of a line that names another. Where the source is itself mapped
+  in Pure that loss stands until 2b (`FOLLOW-UPS.md`, section 2).
+- Three answers of #696's own `mapped-unions.txt` changed: `TWO/whole_objects`, `TWO/left_out_decimal`,
+  `TWO/left_out_date`.
 
 **2b. A JSON document.** The class's records are its rows; an object or a list inside a record is a step to rows of its
 own, in the document's order; a list of plain values stays a value of its row.
@@ -112,7 +115,8 @@ own, in the document's order; a list of plain values stays a value of its row.
   order; a sum of nothing is null in place of `0`, a joined text null in place of `''`; an extra empty row for a list
   behind a list (`NJ_Values_Deep_Tds`, `_Totals`); `.name` of an enumeration's value; a list of one given to a property
   of one.
-- To do as well: a date-time inside a list; an undated source under a dated class; four of legend-engine's tests whose
+- To do as well: what the objects of a source that is itself mapped in Pure have (2a); a date-time inside a list; an undated
+  source under a dated class; four of legend-engine's tests whose
   cause is still to be read (`canNavigateSourceAssociationToClassNotSeparatelyMapped`, `canUseFunctionsInAMapping`,
   `testConflictVariableInMapping`, `testDefaultIfEmptyFunctionUsageInMapping`).
 
@@ -142,7 +146,7 @@ first (step 7), two give a runtime two JSON connections, which the test runner r
 
 | Part | Enough to build? |
 |---|---|
-| Two sources merged into one object | Yes: 4 of legend-engine's 4 tests. `9f1747ad56`, 25 conflicts with the trial |
+| Two sources merged into one object | Yes: 4 of legend-engine's 4 tests. `9f1747ad56`, 25 conflicts with the trial. A member's property with no line is empty (2a's rule is not for them) |
 | Several lines for one list of objects | Yes: 5 of 7. `c11084532e` |
 | One object for each item of a list (`name*:`), from JSON | Yes: 14 of 29; 8 more differ by the ruling on `first` and `take`. `8a0fbea238` |
 | A merged class one of whose sets is in tables and the other in Pure | **Design first.** The old code still answers it, and goes only with it |

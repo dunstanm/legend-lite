@@ -10,7 +10,7 @@ An item leaves this page in the pull request that settles it. **The order, and w
 
 | | What | Its page |
 |---|---|---|
-| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
+| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
 | Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
 | Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
 | Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
@@ -256,8 +256,10 @@ What Pure's mapping language has and legend-engine keeps only in part. A trial o
 | Subtypes (`instanceOf`, a cast, `match`) | 12 | `typeName()`; a `match` that gives a list |
 | JSON held in a table's column | 41 of 156 (32 before) | a table with no single key; a column reached through a join; `extractFromSemiStructured` |
 
-Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, and whatever else
-legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still to be read through for it.
+Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, an object
+property with no line, which Pure's own `T.all()` takes from its source as it does a plain value (legend-engine writes
+`null`, or refuses), and whatever else legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still
+to be read through for it.
 
 ## 5. Typed objects in place of JSON text
 
