@@ -214,9 +214,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return KeptForms.NONE;
     }
 
-    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, texts, the clock, a
-     *  date's parts, its arithmetic and its text, a member of a document, a text read as a number, a group's aggregates,
-     *  functions over a window, joins, unions, a pivot whose values are written. And the one that answers each reader with
+    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, a number's functions and
+     *  its bits, texts, the clock, a date's parts, its arithmetic and its text, a member of a document, a text read as a
+     *  number, a group's aggregates, functions over a window, joins, unions, a pivot whose values are written. And the one that answers each reader with
      *  their own name: the user who is querying. */
     protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
@@ -228,7 +228,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
                     SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
                     SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
-                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET, SqlFn.PARSE_INT, SqlFn.RTRIM)),
+                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET, SqlFn.PARSE_INT,
+                    SqlFn.RTRIM, SqlFn.LTRIM, SqlFn.LEFT, SqlFn.RIGHT, SqlFn.PURE_SPLIT_PART, SqlFn.REPEAT_STR,
+                    SqlFn.UC_FIRST, SqlFn.LC_FIRST, SqlFn.ASCII_CODE, SqlFn.CHR, SqlFn.SIN, SqlFn.COS, SqlFn.TAN,
+                    SqlFn.ATAN, SqlFn.ATAN2, SqlFn.COT, SqlFn.SINH, SqlFn.COSH, SqlFn.TANH, SqlFn.CBRT, SqlFn.DEGREES,
+                    SqlFn.RADIANS, SqlFn.PI, SqlFn.BIT_AND, SqlFn.BIT_OR, SqlFn.BIT_XOR, SqlFn.BIT_NOT,
+                    SqlFn.BIT_SHIFT_LEFT, SqlFn.BIT_SHIFT_RIGHT, SqlFn.GREATEST, SqlFn.LEAST,
+                    SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.ENCODE_BASE64, SqlFn.DECODE_BASE64, SqlFn.ASIN_IN_DOMAIN,
+                    SqlFn.ACOS_IN_DOMAIN)),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
                     SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
                     SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
@@ -239,16 +246,16 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class, SqlExpr.NullLit.class,
                     SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
                     SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
-            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
+            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "BIGINT to BIGINT", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
                     "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
                     "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
                     "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
             java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
                     "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
                     "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
-                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
+                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL_TEMPORAL by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
-                    "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
+                    "ADD_INTERVAL by SECOND", "ADD_INTERVAL by MILLISECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
             java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
