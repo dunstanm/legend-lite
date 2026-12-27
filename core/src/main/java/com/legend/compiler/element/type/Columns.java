@@ -22,12 +22,14 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
     private final Type.Column[] columns;
     private final @com.legend.base.Nullable Map<String, Type.Column> byName;
     private final @com.legend.base.Nullable String repeated;
+    private final boolean namesVariable;
 
     private Columns(Type.Column[] columns, @com.legend.base.Nullable Map<String, Type.Column> byName,
-            @com.legend.base.Nullable String repeated) {
+            @com.legend.base.Nullable String repeated, boolean namesVariable) {
         this.columns = columns;
         this.byName = byName;
         this.repeated = repeated;
+        this.namesVariable = namesVariable;
     }
 
     static Columns of(List<Type.Column> columns) {
@@ -36,8 +38,10 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
         }
         int n = columns.size();
         Type.Column[] own = new Type.Column[n];
+        boolean namesVariable = false;
         for (int i = 0; i < n; i++) {
             own[i] = Objects.requireNonNull(columns.get(i));
+            namesVariable = namesVariable || own[i].type().namesVariable();
         }
         String repeated = null;
         if (n <= FEW) {
@@ -50,7 +54,7 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
                     }
                 }
             }
-            return new Columns(own, null, repeated);
+            return new Columns(own, null, repeated, namesVariable);
         }
         Map<String, Type.Column> byName = new HashMap<>(n * 4 / 3 + 1);
         for (Type.Column c : own) {
@@ -58,12 +62,17 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
                 repeated = c.name();
             }
         }
-        return new Columns(own, byName, repeated);
+        return new Columns(own, byName, repeated, namesVariable);
     }
 
     /** The name of the first column, in order, that an earlier column already has; null when every name differs. */
     @com.legend.base.Nullable String repeated() {
         return repeated;
+    }
+
+    /** Whether a column's type {@linkplain Type#namesVariable() names a variable}. */
+    boolean namesVariable() {
+        return namesVariable;
     }
 
     /** The column of exactly this name, or null. */

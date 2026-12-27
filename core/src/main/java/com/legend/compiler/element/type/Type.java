@@ -55,6 +55,23 @@ public sealed interface Type permits
     /** Human-readable rendering, e.g. {@code "Integer"}, {@code "Decimal(38,2)"}, {@code "Relation<T>"}. */
     String typeName();
 
+    /** Whether this type names a type or a multiplicity variable, or is still to be worked out from its operands: one
+     *  that does not is the same type under any bindings. A relation's columns say it once, when they are made. */
+    default boolean namesVariable() {
+        return switch (this) {
+            case Primitive ignored -> false;
+            case ClassType ignored -> false;
+            case PrecisionDecimal ignored -> false;
+            case EnumType ignored -> false;
+            case TypeVar ignored -> true;
+            case SchemaAlgebra ignored -> true;
+            case RelationType r -> ((Columns) r.columns()).namesVariable();
+            case GenericType g -> g.arguments().stream().anyMatch(Type::namesVariable)
+                    || g.multArguments().stream().anyMatch(m -> m instanceof Multiplicity.Var);
+            case FunctionType f -> f.result().namesVariable() || f.params().stream().anyMatch(Param::namesVariable);
+        };
+    }
+
     // ====================================================================
     // Scalar leaves
     // ====================================================================
@@ -778,6 +795,10 @@ public sealed interface Type permits
         /** Rendering, e.g. {@code Integer[1]}. */
         public String text() {
             return type.typeName() + multiplicity.text();
+        }
+
+        boolean namesVariable() {
+            return type.namesVariable() || multiplicity instanceof Multiplicity.Var;
         }
     }
 
