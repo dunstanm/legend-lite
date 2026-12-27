@@ -91,7 +91,7 @@ class ViewOfGroupsTest extends AbstractDatabaseTest {
         "plus(sum(case(equal(T.N, 'a'), T.X, 0)), 1)           ; [[1, 11], [2, 1], [3, 51]]",
         "coalesce(max(T.X), 0)                                 ; [[1, 10], [2, 31], [3, 50]]",
         "plus(max(T.X), max(T.X))                              ; [[1, 20], [2, 62], [3, 100]]",
-        "greatest(max(T.X), min(T.X))                          ; [[1, 10], [2, 31], [3, 50]]",
+        "plus(max(T.X), min(T.X))                              ; [[1, 20], [2, 61], [3, 100]]",
         "(max(T.X))                                            ; [[1, 10], [2, 31], [3, 50]]",
         "toOne(max(T.X))                                       ; [[1, 10], [2, 31], [3, 50]]",
         "count(distinct(T.X))                                  ; [[1, 1], [2, 2], [3, 1]]",
