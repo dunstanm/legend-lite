@@ -59,9 +59,9 @@ public enum RaiseKind {
     /** An argument of a deployed function that is no value of its parameter's enumeration. Operands: the parameter, the
      *  enumeration, its values. */
     PARAMETER_NOT_OF_ENUMERATION,
-    /** An argument of a deployed function that is an empty list where its parameter takes at least one value. Operand: the
-     *  parameter. */
-    PARAMETER_WITHOUT_A_VALUE,
+    /** An argument of a deployed function that is a list of fewer values than its parameter takes. Operands: the parameter,
+     *  how many it takes at least. */
+    PARAMETER_OF_TOO_FEW,
     SECOND_FRACTION_NOT_KEPT,
     /** A date's text in a JSON document with a digit of a second the database would cut (S181). */
     TEXT_FRACTION_NOT_KEPT,

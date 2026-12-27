@@ -212,15 +212,15 @@ public final class AccessPointPlanner {
     }
 
     /** {@code body} where each read of a parameter refuses what lite's own read refuses as it is given, and a function's
-     *  reader can give all the same: for an enumeration's value a text that is none of them, for a list of at least one value
-     *  an empty one. */
+     *  reader can give all the same: for an enumeration's value a text that is none of them, for a list of at least so many
+     *  values one of fewer. */
     private static @Nullable SqlQuery asTheirParametersTake(ModelContext ctx, @Nullable SqlQuery body,
             List<QueryParameters.Declared> parameters) {
         Map<String, SqlExpr> checked = new LinkedHashMap<>();
-        Set<String> least = new LinkedHashSet<>();
+        Map<String, Integer> least = new LinkedHashMap<>();
         for (QueryParameters.Declared p : parameters) {
             if (p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null && b.lower() > 0) {
-                least.add(p.name());
+                least.put(p.name(), b.lower());
             }
             if (!(p.type() instanceof Type.EnumType)) {
                 continue;
@@ -241,14 +241,18 @@ public final class AccessPointPlanner {
                 }
                 SqlExpr.PlanParam list = e.children().stream().map(this::given).filter(java.util.Objects::nonNull).findFirst()
                         .orElse(null);
-                return list == null ? e : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.GREATER,
-                        SqlExpr.Call.of(SqlFn.LIST_LENGTH, list), new SqlExpr.IntLit(0)), e)), SqlExpr.Call.of(SqlFn.ERROR,
-                        new SqlExpr.RaiseText(RaiseKind.PARAMETER_WITHOUT_A_VALUE, List.of(new SqlExpr.StringLit(list.name())))),
-                        SqlExpr.Reason.RAISE);
+                if (list == null) {
+                    return e;
+                }
+                int takes = java.util.Objects.requireNonNull(least.get(list.name()));
+                SqlExpr few = SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.PARAMETER_OF_TOO_FEW,
+                        List.of(new SqlExpr.StringLit(list.name()), new SqlExpr.StringLit(Integer.toString(takes)))));
+                return new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.GREATER, SqlExpr.Call.of(
+                        SqlFn.LIST_LENGTH, list), new SqlExpr.IntLit(takes - 1)), e)), few, SqlExpr.Reason.RAISE);
             }
 
             private SqlExpr.@Nullable PlanParam given(SqlExpr e) {
-                return e instanceof SqlExpr.PlanParam p && least.contains(p.name()) ? p : null;
+                return e instanceof SqlExpr.PlanParam p && least.containsKey(p.name()) ? p : null;
             }
         }.rewrite(body);
     }

@@ -287,7 +287,7 @@ abstract class DeployedAccessPoints {
                     Class <<temporal.processingtemporal>> %1$s::Fill { id: Integer[1]; desk: String[1]; qty: Integer[0..1]; }
                     Class <<temporal.processingtemporal>> %1$s::Mark { no: Integer[1]; price: Decimal[0..1]; }
                     Enum %1$s::Term { SHORT, LONG }
-                    Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; }
+                    Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; size: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
 
                     ###Mapping
@@ -296,8 +296,10 @@ abstract class DeployedAccessPoints {
                       %1$s::Fill: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
                         desk: [%1$s::DB]%7$sFILL.DESK, qty: [%1$s::DB]%7$sFILL.QTY }
                       %1$s::Term: EnumerationMapping Terms { SHORT: ['A'], LONG: ['B', 'C'] }
+                      %1$s::Term: EnumerationMapping Sizes { SHORT: [10], LONG: [7, 3] }
                       %1$s::Lot: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
-                        term: EnumerationMapping Terms: [%1$s::DB]%7$sFILL.DESK }
+                        term: EnumerationMapping Terms: [%1$s::DB]%7$sFILL.DESK,
+                        size: EnumerationMapping Sizes: [%1$s::DB]%7$sFILL.QTY }
                       %1$s::Mark: Relational { ~mainTable [%1$s::DB]%7$sMARK no: [%1$s::DB]%7$sMARK.NO,
                         price: [%1$s::DB]%7$sMARK.PRICE }
                       %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
@@ -585,6 +587,7 @@ abstract class DeployedAccessPoints {
     @Test
     void aFunctionTakesAnEnumerationsValue() throws Exception {
         Project p = new Project(database(), "mapped: LH(term: %1$s::Term[1]|%1$s::Lot.all()->filter(x|$x.term == $term)"
+                + "->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), sized: LH(term: %1$s::Term[1]|%1$s::Lot.all()->filter(x|$x.size == $term)"
                 + "->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), plainly: LH(term: %1$s::Term[1]|" + FILL
                 + "->filter(x|$x.SYMBOL == $term->toString())->select(~[ID])), either: LH(term: %1$s::Term[1]|" + FILL
                 + "->filter(x|if($term == %1$s::Term.SHORT, |$x.QTY < 5, |$x.QTY > 5))->extend(~[TERM: x|$term->toString()])"
@@ -596,9 +599,9 @@ abstract class DeployedAccessPoints {
         String lites = String.valueOf(assertThrows(DataError.class, () -> p.query("|#P{" + p.point("shared") + "(0)}#")).getMessage());
         String zero = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(p.deployed("shared"), "0"))).getMessage());
         assertTrue(zero.contains(lites), zero + " says " + lites);
-        Map<String, List<String>> shorts = Map.of("mapped", List.of("1", "2", "3", "4"), "plainly", List.of(), "either",
+        Map<String, List<String>> shorts = Map.of("mapped", List.of("1", "2", "3", "4"), "sized", List.of("1", "2"), "plainly", List.of(), "either",
                 List.of("3,SHORT", "7,SHORT", "8,SHORT"));
-        Map<String, List<String>> longs = Map.of("mapped", List.of("5", "6", "7", "8", "9"), "plainly", List.of("3", "9"),
+        Map<String, List<String>> longs = Map.of("mapped", List.of("5", "6", "7", "8", "9"), "sized", List.of("5", "7"), "plainly", List.of("3", "9"),
                 "either", List.of("1,LONG", "2,LONG", "5,LONG"));
         for (String point : shorts.keySet()) {
             String columns = point.equals("either") ? "ID, TERM" : "ID";
@@ -615,12 +618,13 @@ abstract class DeployedAccessPoints {
         }
     }
 
-    /** A list that takes at least one value refuses an empty one and none, wherever it is read, as lite's own query does. */
+    /** A list that takes at least so many values refuses one of fewer, and none, wherever it is read, as lite's own query does. */
     @Test
-    void aFunctionsListOfAtLeastOneRefusesAnEmptyOne() throws Exception {
+    void aFunctionsListRefusesFewerValuesThanItTakes() throws Exception {
         Project p = new Project(database(), "within: LH(desks: String[1..*]|" + FILL + "->filter(x|$x.SYMBOL->in($desks))"
                 + "->select(~[ID])), without: LH(desks: String[1..*]|" + FILL + "->filter(x|!($x.SYMBOL->in($desks)))->select(~[ID])),"
-                + " longer: LH(desks: String[1..*]|" + FILL + "->filter(x|$desks->size() > 1)->select(~[ID]))");
+                + " longer: LH(desks: String[1..*]|" + FILL + "->filter(x|$desks->size() > 1)->select(~[ID])), two: LH(desks: String[2..*]|" + FILL
+                + "->filter(x|$x.SYMBOL->in($desks))->select(~[ID]))");
         p.load("Fills", "FILL", FILLS);
         p.deploy();
         Map<String, List<String>> answers = Map.of("within", List.of("1", "2", "5"), "without", List.of("3", "4", "6", "7", "8", "9"),
@@ -633,8 +637,14 @@ abstract class DeployedAccessPoints {
             for (String empty : List.of(emptyList(), noList())) {
                 String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(function, empty)),
                         point.getKey() + " of " + empty).getMessage());
-                assertTrue(said.contains("nothing is given for desks, which takes at least one value"), said);
+                assertTrue(said.contains("too few values are given for desks, which takes at least 1"), said);
             }
+        }
+        String two = p.deployed("two");
+        assertEquals(List.of("1", "2", "3", "5", "9"), p.read(UTC, "ID", called(two, list("'IBM'", "'MSFT'"))));
+        for (String few : List.of(list("'IBM'"), emptyList(), noList())) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(two, few)), few).getMessage());
+            assertTrue(said.contains("too few values are given for desks, which takes at least 2"), said);
         }
     }
 
@@ -1127,9 +1137,9 @@ abstract class DeployedAccessPoints {
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
         out.put("coded", shape("%1$s::Lot.all()->filter(x|$x.term == %1$s::Term.LONG)->project(~[ID: x|$x.id, TERM: x|$x.term->toOne()"
                 + "->toString()])" + known, "ID", "TERM"));
-        // a table a person writes in the query, all of it texts
-        out.put("written", shape(FILL + "->join(#TDS{CODE:String, NAME:String\nIBM,a's\nAAPL,Ž %% \\ b}#, JoinKind.INNER,"
-                + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME"));
+        // a table a person writes in the query, of texts and whole numbers
+        out.put("written", shape(FILL + "->join(#TDS{CODE:String, RANKED:Integer, NAME:String\nIBM,-7,a's\nAAPL,9007199254740993,Ž %% \\ b}#, JoinKind.INNER,"
+                + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME", "RANKED"));
         out.put("documents", shape("#I{%1$s::Ticks.TICK}#->latest()->extend(~[NAME: x|$x.DATA->get('name')->to(@String),"
                 + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String), OBJECT: x|$x.DATA->get('o')->to(@String),"
                 + " LISTED: x|$x.DATA->get('l')->to(@String), WHOLE: x|$x.DATA->to(@String)])", "SYMBOL", "NAME", "PX", "NONE", "OBJECT",

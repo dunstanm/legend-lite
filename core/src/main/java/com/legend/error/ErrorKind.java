@@ -117,8 +117,8 @@ public enum ErrorKind implements ErrorCode {
             + " refused, never cut (S181)")),
     /** [the parameter's name, the enumeration, its values]: lite's own. */
     PARAMETER_NOT_OF_ENUMERATION(Form.of(3, "what is given for %1$s is not a value of %2$s [%3$s]")),
-    /** [the parameter's name]: lite's own. */
-    PARAMETER_WITHOUT_A_VALUE(Form.of(1, "nothing is given for %1$s, which takes at least one value")),
+    /** [the parameter's name, how many values it takes at least]: lite's own. */
+    PARAMETER_OF_TOO_FEW(Form.of(2, "too few values are given for %1$s, which takes at least %2$s")),
     /** [the second, the digits kept]: lite's own (S181), a date()'s fractional second. */
     SECOND_FRACTION_NOT_KEPT(Form.of(2, "the second %1$s has more than %2$s fraction digits, which a date()'s fractional"
             + " second keeps: refused, never cut (S181)")),

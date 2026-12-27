@@ -64,7 +64,8 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
             @Override
             protected SqlSource source(SqlSource s) {
                 shapes.add(s instanceof SqlSource.Values v && v.payload() == null && v.rows().stream().flatMap(List::stream)
-                        .allMatch(cell -> cell instanceof SqlExpr.StringLit) ? "a table of written texts" : "a " + s.getClass().getSimpleName() + (s instanceof SqlSource.Join join ? " " + join.kind() : ""));
+                        .allMatch(cell -> cell instanceof SqlExpr.StringLit || cell instanceof SqlExpr.IntLit)
+                        ? "a table of written texts and whole numbers" : "a " + s.getClass().getSimpleName() + (s instanceof SqlSource.Join join ? " " + join.kind() : ""));
                 return s;
             }
 

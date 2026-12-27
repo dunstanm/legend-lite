@@ -129,8 +129,8 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   PARAMETER_NOT_OF_ENUMERATION: [
     { arity: 3, emptySlot: -1, template: 'what is given for %1$s is not a value of %2$s [%3$s]', slots: [], shape: 'TEMPLATE' },
   ],
-  PARAMETER_WITHOUT_A_VALUE: [
-    { arity: 1, emptySlot: -1, template: 'nothing is given for %1$s, which takes at least one value', slots: [], shape: 'TEMPLATE' },
+  PARAMETER_OF_TOO_FEW: [
+    { arity: 2, emptySlot: -1, template: 'too few values are given for %1$s, which takes at least %2$s', slots: [], shape: 'TEMPLATE' },
   ],
   SECOND_FRACTION_NOT_KEPT: [
     { arity: 2, emptySlot: -1, template: 'the second %1$s has more than %2$s fraction digits, which a date()\'s fractional second keeps: refused, never cut (S181)', slots: [], shape: 'TEMPLATE' },
