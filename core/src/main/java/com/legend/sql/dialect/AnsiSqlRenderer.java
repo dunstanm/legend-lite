@@ -238,7 +238,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlFn.ACOS_IN_DOMAIN, SqlFn.FORMAT, SqlFn.LEVENSHTEIN, SqlFn.JARO_WINKLER,
                     SqlFn.MATCHES, SqlFn.REGEXP_FULL_MATCH, SqlFn.REGEXP_REPLACE, SqlFn.HASH, SqlFn.MD5, SqlFn.SHA1, SqlFn.SHA256,
                     SqlFn.SPLIT, SqlFn.LIST_GET, SqlFn.LIST_LENGTH, SqlFn.LIST_SLICE, SqlFn.LIST_MIN, SqlFn.LIST_MAX, SqlFn.LIST_SUM,
-                    SqlFn.LIST_AVG, SqlFn.REGEXP_EXTRACT, SqlFn.REGEXP_EXTRACT_ALL)),
+                    SqlFn.LIST_AVG, SqlFn.REGEXP_EXTRACT, SqlFn.REGEXP_EXTRACT_ALL, SqlFn.RANDOM, SqlFn.GUID)),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
                     SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
                     SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,

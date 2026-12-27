@@ -582,6 +582,31 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A number and an id drawn at random are drawn for each row and at each reading, by any reader, from a view and from a
+     *  function; two readings of one function in one statement as well. */
+    @Test
+    void whatIsDrawnAtRandomIsDrawnAfreshAtEachReading() throws Exception {
+        String drawn = FILL + "->extend(~[R: x|random(), G: x|generateGuid()])->extend(~[IN_IT: x|($x.R >= 0) && ($x.R < 1)])";
+        Project p = new Project(database(), "drawn: LH(|" + drawn + "), drawn_to: LH(n: Integer[1]|" + drawn + "->filter(x|$x.ID <= $n))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        String view = p.deployed("drawn");
+        String function = called(p.deployed("drawn_to"), "9");
+        for (String from : List.of(view, function)) {
+            java.util.Set<String> numbers = new java.util.HashSet<>();
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (String zone : ZONES) {
+                numbers.addAll(readAsAStranger(p, zone, List.of("R"), from));
+                ids.addAll(readAsAStranger(p, zone, List.of("G"), from));
+                assertEquals(List.of("9"), readAsAStranger(p, zone, List.of("COUNT(*)"), from + " WHERE IN_IT"), from);
+            }
+            assertEquals(9 * ZONES.size(), numbers.size(), from);
+            assertEquals(9 * ZONES.size(), ids.size(), from);
+            assertEquals(List.of("0"), p.read(UTC, "COUNT(*)", "(SELECT G FROM " + from + ") a INNER JOIN (SELECT G FROM " + from
+                    + ") b ON a.G = b.G"), from);
+        }
+    }
+
     /** A function takes a value of an enumeration by its name, compared with a column's text and with one a mapping gives
      *  its codes, and refuses a text that is none of them, and none at all. */
     @Test
@@ -1492,6 +1517,8 @@ abstract class DeployedAccessPoints {
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
         read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
+        read.add(com.legend.sql.SqlFn.RANDOM);   // whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's stranger reads both
+        read.add(com.legend.sql.SqlFn.GUID);
         read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");

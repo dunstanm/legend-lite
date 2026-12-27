@@ -388,11 +388,13 @@ public class Postgres extends AnsiSqlRenderer {
      *  owner's rights, as a view does, so that a reader needs none on the tables behind it. */
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        // a STABLE one's answer may be read again for the same arguments in a statement; one that draws has another each time
+        String drawn = KeptForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
                 storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
-                + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
+                + ") LANGUAGE sql " + drawn + " SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
     }
 
