@@ -76,8 +76,9 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
         if (model.mayNameAView(from)) {
             return true;
         }
-        for (int at = 0; at < chain.joins().size(); at++) {
-            if (mayReadAView(chain.joins().get(at), model)) {
+        List<IndexedJoin> joins = chain.joins();
+        for (int at = 0, n = joins.size(); at < n; at++) {
+            if (mayReadAView(joins.get(at), model)) {
                 return true;
             }
         }
@@ -86,8 +87,9 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
 
     /** Whether a table {@code join} names is spelled as some database's view is. */
     static boolean mayReadAView(IndexedJoin join, ModelBuilder model) {
-        for (int i = 0; i < join.tables().size(); i++) {
-            String table = join.tables().get(i);
+        List<String> tables = join.tables();
+        for (int i = 0, n = tables.size(); i < n; i++) {
+            String table = tables.get(i);
             String canonical = MappingNormalizer.canonicalTable(table);
             if (model.mayNameAView(table) || !canonical.equals(table) && model.mayNameAView(canonical)) {
                 return true;

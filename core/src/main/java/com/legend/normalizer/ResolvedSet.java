@@ -990,7 +990,7 @@ final class ResolvedSet implements Resolved {
             }
             if (cr.databaseName() == null || written) {
                 // the value's assertion reads a table's column alone: beside a view of the name, the table's
-                in.stored()[at] = of.tableColumn(cr.column());
+                in.stored()[at] = of.view() == null ? found : of.tableColumn(cr.column());
             }
         }
 
