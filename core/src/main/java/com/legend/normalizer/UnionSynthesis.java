@@ -46,14 +46,6 @@ final class UnionSynthesis {
         return java.util.Objects.requireNonNull(out, "an operation with no members");
     }
 
-    /** Extends-merge identity: (property name, route) — per-set duplicates
-     * of a routed property are distinct mappings. */
-    static String pmIdentity(PropertyMapping pm) {
-        return pm.propertyName() + ' '
-                + (pm instanceof PropertyMapping.Join j
-                        && j.targetSetId() != null ? j.targetSetId() : "");
-    }
-
     static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
         return "property '" + prop + "' is routed under two owners, '" + prior
                 + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
