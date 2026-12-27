@@ -32,10 +32,14 @@ bash docs/records/pmcd-json-speed-2026-12-15/scripts/make-model.sh "$work/projec
 cp -f bazel-bin/scripts/corpus/trading-model.pure "$work/trading.pure"
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 
-# this folder's programs, but the one that runs legend-engine, which its own script compiles with that one's jars
+# this folder's programs, but the one that runs legend-engine, which its own script compiles with that one's jars, and
+# the two that ask the doors, whose classes are not core's
 programs=()
 for program in "$here"/*.java; do
-  [ "$(basename "$program")" = EngineJson.java ] || programs+=("$program")
+  case "$(basename "$program")" in
+    EngineJson.java | OneCheck.java | Work.java) ;;
+    *) programs+=("$program") ;;
+  esac
 done
 
 # compiled <name> <root>: core's main sources under <root>, and this folder's programs against them, into $work/<name>
