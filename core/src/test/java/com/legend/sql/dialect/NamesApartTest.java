@@ -45,21 +45,49 @@ class NamesApartTest {
 
     @Test
     void onADatabaseThatTellsThemApartTheyKeepTheirNames() {
-        OutputCol read = new OutputCol("QTY", SqlType.Scalar.INTEGER, false);
         SqlQuery second = SqlSelect.starOf(new SqlSource.Subselect(columns("qty", "QTY").withLimit(5L), "t0", null)).withProjections(
-                List.of(new SqlSelect.Projection(SqlExpr.Column.of("t0", read), "QTY", read)));
-        for (SqlDialect one : List.of(new DuckDb(), new SQLite(), new H2(), new MariaDb(), new MySql(), new Trino())) {
+                List.of(read("t0", "QTY", "QTY")));
+        for (SqlDialect one : List.of(new DuckDb(), new SQLite(), new MariaDb(), new MySql(), new Trino())) {
             assertTrue(one.render(second).contains("QTY_2"), one.render(second));
         }
-        for (SqlDialect two : List.of(new Postgres(), new Snowflake(), new ClickHouse())) {
+        for (SqlDialect two : List.of(new H2(), new Postgres(), new Snowflake(), new ClickHouse())) {
             assertFalse(two.render(second).contains("QTY_2"), two.render(second));
         }
+    }
+
+    /** SQLite's own passes give two sources one alias: a read is of the one in the innermost select around it. */
+    @Test
+    void aReadIsOfTheSourceInTheInnermostSelectAroundIt() {
+        SqlSource both = new SqlSource.Subselect(columns("qty", "QTY"), "t0", null);
+        SqlSource one = new SqlSource.Subselect(columns("QTY").withLimit(5L), "t0", null);
+        SqlSelect inner = SqlSelect.starOf(one).withProjections(List.of(read("t0", "QTY", "QTY")));
+        SqlSelect outer = SqlSelect.starOf(both).withProjections(List.of(read("t0", "QTY", "a"), new SqlSelect.Projection(
+                new SqlExpr.ScalarSubquery(inner), "b", new OutputCol("b", SqlType.Scalar.INTEGER, true))));
+        assertEquals("SELECT t0.QTY_2 AS a, (SELECT t0.QTY AS QTY FROM ( SELECT 1 AS QTY LIMIT 5 ) AS t0) AS b FROM ( SELECT 1"
+                + " AS qty, 1 AS QTY_2 ) AS t0", new DuckDb().render(outer).replaceAll("\\s+", " "));
+    }
+
+    @Test
+    void aStarLeavesOutTheColumnItWasToldTo() {
+        SqlSelect rest = SqlSelect.starOf(new SqlSource.Subselect(columns("id", "qty", "QTY"), "t0", null)).withProjections(List.of(
+                new SqlSelect.Projection(new SqlExpr.StarExcept("t0", List.of("QTY")), null, null), read("t0", "QTY", "k")));
+        assertEquals("SELECT t0.id AS id, t0.qty AS qty, t0.QTY_2 AS k FROM ( SELECT 1 AS id, 1 AS qty, 1 AS QTY_2 ) AS t0",
+                new DuckDb().render(rest).replaceAll("\\s+", " "));
+    }
+
+    /** DuckDB sorts by the last of two such labels, and MariaDB by the first. */
+    @Test
+    void distinctRowsAreSortedFromAbove_whereTwoOfTheirNamesDifferOnlyInCase() {
+        assertEquals("SELECT __k0.c0 AS QTY, __k0.c1 AS qty FROM ( SELECT DISTINCT _tds0.b + ? AS c0, _tds0.a AS c1 FROM (VALUES (5, 9),"
+                + " (6, 8)) AS _tds0(a, b) ) AS __k0 ORDER BY __k0.c0 NULLS LAST LIMIT 1", statement("{n: Integer[1]|#TDS\n a:Integer,"
+                        + " b:Integer\n 5, 9\n 6, 8\n#->project(~[QTY: x|$x.b + $n, qty: x|$x.a])->distinct()->sort(~QTY->ascending())"
+                        + "->limit(1)}"));
     }
 
     @Test
     void namesThatAreApartAreLeftAsTheyAre() {
         SqlQuery q = columns("qty", "other");
-        assertSame(q, new NamesApart(NamesApart.ANY_CASE).rewriteRoot(q));
+        assertSame(q, new NamesApart().rewriteRoot(q));
     }
 
     /** The names of a pivot's answer are the database's to give, and a recursion reads itself: neither is written with other
@@ -71,8 +99,13 @@ class NamesApartTest {
         SqlQuery one = columns("qty", "QTY");
         SqlQuery itself = new SqlWith(List.of(new SqlWith.Cte("r", new SqlUnion(List.of(one, SqlSelect.starOf(new SqlSource.Cte("r",
                 "r0", one.outputs()))), true, one.outputs()))), SqlSelect.starOf(new SqlSource.Cte("r", "r1", one.outputs())), true);
-        assertTrue(assertThrows(DialectCapability.class, () -> new NamesApart(NamesApart.ANY_CASE).rewriteRoot(itself)).getMessage().startsWith(
+        assertTrue(assertThrows(DialectCapability.class, () -> new NamesApart().rewriteRoot(itself)).getMessage().startsWith(
                 "a recursion of columns whose names differ only in case (QTY)"));
+    }
+
+    private static SqlSelect.Projection read(String table, String column, String label) {
+        OutputCol of = new OutputCol(column, SqlType.Scalar.INTEGER, false);
+        return new SqlSelect.Projection(SqlExpr.Column.of(table, of), label, of);
     }
 
     /** {@code SELECT 1 AS a, 1 AS b} */

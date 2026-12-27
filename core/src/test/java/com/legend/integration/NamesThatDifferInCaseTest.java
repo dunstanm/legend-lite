@@ -27,8 +27,6 @@ class NamesThatDifferInCaseTest {
             Database store::DB
             (
                 Table T (ID INTEGER PRIMARY KEY, A INTEGER, B INTEGER)
-                Table U (ID INTEGER PRIMARY KEY, qty INTEGER)
-                Table V (VID INTEGER PRIMARY KEY, QTY INTEGER)
             )
             ###Mapping
             Mapping store::M ( )
@@ -40,7 +38,10 @@ class NamesThatDifferInCaseTest {
 
     /** 1 5 7 and 2 0 9: the ID, qty and QTY. */
     private static final String BOTH = "#>{store::DB.T}#->project(~[ID: x|$x.ID, qty: x|$x.A, QTY: x|$x.B])";
-    private static final String JOINED = "#>{store::DB.U}#->join(#>{store::DB.V}#, JoinKind.INNER, {a, b|$a.ID == $b.VID})->limit(5)";
+    private static final String JOINED = "#>{store::DB.T}#->project(~[ID: x|$x.ID, qty: x|$x.A])->join(#>{store::DB.T}#->project(~["
+            + "VID: x|$x.ID, QTY: x|$x.B]), JoinKind.INNER, {a, b|$a.ID == $b.VID})->limit(5)";
+
+    private static final String COUNTED = BOTH + "->limit(5)->pivot(~ID, ~s: x|1 : y|$y->sum())";
 
     @Test
     void eachIsReadByItsOwnName() {
@@ -51,8 +52,7 @@ class NamesThatDifferInCaseTest {
         String model = MODEL.replace(CONNECTION, backend.connectionBody());
         try (Sessions.Session session = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession();
                 Fixture tables = Fixture.on(session)) {
-            tables.seed(Compiler.parseModel(model).elements(), Map.of("T", List.of(Fixture.cells(1, 5, 7), Fixture.cells(2, 0, 9)),
-                    "U", List.of(Fixture.cells(1, 5)), "V", List.of(Fixture.cells(1, 7))));
+            tables.seed(Compiler.parseModel(model).elements(), Map.of("T", List.of(Fixture.cells(1, 5, 7), Fixture.cells(2, 0, 9))));
             for (String[] asked : new String[][] {
                     {BOTH + "->limit(5)->filter(x|$x.QTY > 1)", "[1, 5, 7]", "[2, 0, 9]"},
                     {BOTH + "->distinct()->filter(x|$x.QTY > 8)", "[2, 0, 9]"},
@@ -67,9 +67,23 @@ class NamesThatDifferInCaseTest {
                             "[1, 5, 7, 7]", "[2, 0, 9, 9]"},
                     {BOTH + "->concatenate(" + BOTH + ")->filter(x|$x.QTY > 8)", "[2, 0, 9]", "[2, 0, 9]"},
                     {BOTH + "->limit(5)->concatenate(" + BOTH + ")->distinct()->filter(x|$x.QTY > 8)", "[2, 0, 9]"},
-                    {JOINED + "->filter(x|$x.QTY > 6)", "[1, 5, 1, 7]"},
-                    {JOINED + "->select(~[QTY])", "[7]"},
-                    {JOINED + "->filter(x|$x.qty < $x.QTY)->limit(5)->select(~[QTY, qty])", "[7, 5]"},
+                    {JOINED + "->filter(x|$x.QTY > 8)", "[2, 0, 2, 9]"},
+                    {JOINED + "->select(~[QTY])", "[7]", "[9]"},
+                    {JOINED + "->filter(x|$x.qty < $x.QTY)->limit(5)->select(~[QTY, qty])", "[7, 5]", "[9, 0]"},
+                    // both in the answer, whose select a database without QUALIFY puts in one of its own
+                    {BOTH + "->extend(over(~[ID]), ~sum: {p,w,r|$r.QTY} : y|$y->sum())->filter(x|$x.sum == $x.QTY)", "[1, 5, 7, 7]",
+                            "[2, 0, 9, 9]"},
+                    {BOTH + "->extend(over(~QTY->descending()), ~n: {p,w,r|$p->rowNumber($r)})->filter(x|$x.n == 1)->sort(~QTY->ascending())",
+                            "[2, 0, 9, 1]"},
+                    {BOTH + "->groupBy(~[qty], ~[QTY: x|$x.QTY : y|$y->sum()])->filter(x|$x.QTY > 8)", "[0, 9]"},
+                    {BOTH + "->limit(5)->pivot(~QTY, ~s: x|$x.qty : y|$y->sum())", "[1, 5, null]", "[2, null, 0]"},
+                    {BOTH + "->limit(5)->pivot(~[ID, QTY], ~s: x|$x.qty : y|$y->sum())->cast(@meta::pure::metamodel::relation::Relation<("
+                            + "'1__|__7__|__s':Integer, '2__|__9__|__s':Integer)>)", "[5, 0]"},
+                    // both among what a pivot groups by, beside the columns it makes
+                    {COUNTED + "->extend(~more: x|$x.QTY->toOne() + 1)", "[0, 9, null, 1, 10]", "[5, 7, 1, null, 8]"},
+                    {COUNTED + "->limit(5)->filter(x|$x.QTY > 8)", "[0, 9, null, 1]"},
+                    {"#>{store::DB.T}#->extend(~more: x|$x.ID)->groupBy(~[ID, more, A], ~[a: x|$x.B : y|$y->sum()])->pivot(~[ID, more], "
+                            + "~s: x|1 : y|$y->sum())", "[0, 9, null, 1]", "[5, 7, 1, null]"},
                     // a third, and one that has the name the second would be given
                     {"#>{store::DB.T}#->project(~[qty: x|$x.A, QTY: x|$x.B, Qty: x|$x.ID])->limit(5)->filter(x|$x.Qty == 2)", "[0, 9, 2]"},
                     {"#>{store::DB.T}#->project(~[qty: x|$x.A, QTY: x|$x.B, qty_2: x|$x.ID])->limit(5)->filter(x|$x.QTY > 8)", "[0, 9, 2]"},

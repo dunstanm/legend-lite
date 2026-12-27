@@ -271,8 +271,8 @@ public class SQLite extends AnsiSqlRenderer {
             SqlFn.MAP_FROM_ENTRIES));
 
     @Override
-    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
-        return NamesApart.ANY_CASE;
+    protected boolean takesNamesInAnyCase() {
+        return true;
     }
 
     @Override

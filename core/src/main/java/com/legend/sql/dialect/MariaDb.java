@@ -336,16 +336,16 @@ public class MariaDb extends AnsiSqlRenderer {
         return true;
     }
 
+    @Override
+    protected boolean takesNamesInAnyCase() {
+        return true;
+    }
+
     /** The portable carrier strategies, star exclusions spelled out, the substring start clamp, explosions placed as
      *  markers in FROM (a JSON_TABLE), QUALIFY as a wrapping subselect, and a constant GROUP BY or ORDER BY key as an
      *  expression (an integer one is a position). A repeated subexpression is NOT bound once here (CommonSubexpressions,
      *  SQLite's): its binding would be a correlated table function nested per reuse, and MariaDB's planner grew past
      *  11 GB on ten of them (measured, the server killed). */
-    @Override
-    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
-        return NamesApart.ANY_CASE;
-    }
-
     @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS), new StarExceptToColumns(),

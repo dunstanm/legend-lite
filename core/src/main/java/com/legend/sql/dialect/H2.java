@@ -159,11 +159,6 @@ public class H2 extends AnsiSqlRenderer {
     /** The base passes plus the lateral explode (H2 2.1 has no LATERAL;
      * see LateralExplodeToUnion). */
     @Override
-    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
-        return NamesApart.bare(n -> n.toUpperCase(java.util.Locale.ROOT));
-    }
-
-    @Override
     protected java.util.List<com.legend.sql.SqlRewriter> passes() {
         java.util.List<com.legend.sql.SqlRewriter> ps = new java.util.ArrayList<>();
         ps.add(new CarrierStrategies(CAPS));

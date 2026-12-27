@@ -203,6 +203,11 @@ public class Trino extends AnsiSqlRenderer {
         return true;
     }
 
+    @Override
+    protected boolean takesNamesInAnyCase() {
+        return true;
+    }
+
     /** Native lists (the carrier strategies stand aside); a static pivot as a grouped CASE aggregation and an as-of
      *  join as a window pick (Trino has neither, and refuses the portable form's correlated MAX in a join condition:
      *  "Reference to column from outer scope not allowed in this context", measured); the star exclusion expanded;
@@ -210,11 +215,6 @@ public class Trino extends AnsiSqlRenderer {
      *  averages delivered as DOUBLE (an average of a decimal is a decimal here); QUALIFY as a wrapping subselect; a
      *  constant GROUP BY or ORDER BY key as a typed expression (Trino reads an integer one as a position); the root's
      *  DECIMAL(p,s) and HUGEINT columns cast to their declared types. */
-    @Override
-    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
-        return NamesApart.ANY_CASE;
-    }
-
     @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS), new PivotAsGroupBy(), new AsOfAsPick(),

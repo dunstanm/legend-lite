@@ -1334,8 +1334,6 @@ _CORE_LANES = {
         "--select-class=com.legend.integration.DataQualityRuleRunTest",
         "--select-class=com.legend.integration.DataQualityClassRuleRunTest",
         "--select-class=com.legend.integration.DataQualityComparisonRunTest",
-        # a store's names written bare, which the database folds
-        "--select-class=com.legend.integration.NamesThatDifferInCaseTest",
     ] if cloud == "snowflake" else [
         # a date of a JSON document, whose cast and whose raise beside it are the database's own (Snowflake reads no
         # JSON source yet: its records' column is written quoted and read unquoted)

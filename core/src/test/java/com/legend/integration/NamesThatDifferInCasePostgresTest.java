@@ -7,7 +7,7 @@ import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
-/** {@link NamesThatDifferInCaseTest} on the embedded Postgres, which tells such names apart by itself but for a store's bare ones. */
+/** {@link NamesThatDifferInCaseTest} on the embedded Postgres, which tells such names apart by itself. */
 class NamesThatDifferInCasePostgresTest {
 
     @Test

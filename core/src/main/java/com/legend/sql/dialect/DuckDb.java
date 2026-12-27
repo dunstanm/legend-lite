@@ -877,8 +877,8 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
-    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
-        return NamesApart.ANY_CASE;
+    protected boolean takesNamesInAnyCase() {
+        return true;
     }
 
     @Override

@@ -151,6 +151,14 @@ public final class KeyedPivot {
             protected SqlSource source(SqlSource s) {
                 return s == pivot ? grouped(pivot, statics, onText, keyText) : s;
             }
+
+            /** A star over the pivot answers its per-key columns too, and says so. */
+            @Override
+            protected SqlQuery select(SqlSelect s) {
+                List<OutputCol> rows = s.from().outputs();
+                return s.projections().isEmpty() && rows.stream().anyMatch(c -> c.origin() == OutputCol.Origin.PER_KEY)
+                        ? s.withOutputs(rows) : s;
+            }
         }.rewrite(lowered);
         if (body0 == lowered) {
             throw new IllegalStateException("the dynamic pivot is not in the relation its probe plan is made of");
