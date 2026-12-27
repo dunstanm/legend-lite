@@ -10,8 +10,7 @@ An item leaves this page in the pull request that settles it. **The order, and w
 
 | | What | Its page |
 |---|---|---|
-| Step 1 | classes put together from two sources, and an association between two mapped classes (#696) | `MODEL-TO-MODEL-PLAN.md` |
-| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | the same |
+| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
 | Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
 | Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
 | Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
@@ -65,6 +64,7 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 | The query | It answers | Right |
 |---|---|---|
 | `$x.pets->filter(t\|$t.pn != 'rex')->first().pn` | every pet's: the `first()` is dropped | the first one's |
+| `$x.boss.home->filter(h\|$h.city != 'a').rooms.nm`, `home` an embedded object; and compared in a filter | the rooms of a home in `a` too: the filter is dropped. With no step before it (`$x.home->filter(…)`) an internal error | the rooms of the homes kept |
 | `if($x.id > 1, \|$x.pets.pn, \|[])->isEmpty()` | a row for each pet; on H2 and SQLite an error | one answer |
 | `$x.tags->concatenate('z')->joinStrings(',')`, and `$x.nick->concatenate($x.tags)->joinStrings(',')` | a row for each tag: `x,z` and `y,z` | `x,y,z` |
 | `$x.nick->map(n\|$x.tags)->isNotEmpty()`, and with `contains('x')` | a row for each tag | one answer |
@@ -88,8 +88,9 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
 **A filter the query or a mapping's line writes, under `!`, `!=` or `||`.** `$x.pets->filter(t|$t.age > 3).pn != 'rex'`
 leaves out a person none of whose pets the filter keeps; Pure and legend-engine keep them. Over plain tables too, where one old
 test expects the wrong answer (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). The fix is built
-in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`); the plan takes it out of
-#696 and puts it in step 7.
+in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`). Before a graph fetch the same
+question is refused (`SyntheticHeads.deniesAFilteredList`), as it always was: that goes with the fix. Where two steps are filtered,
+`$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
 
 **Refused, or an internal error.** Asked again the same day:
 

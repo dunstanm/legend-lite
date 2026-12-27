@@ -82,7 +82,7 @@ final class SyntheticHeads {
      * {@code #cN} convention lives in this record.
      */
     record JoinIdentity(String prop, Kind kind, int seq) {
-        enum Kind { PLAIN, FILTERED, DATED, CONCAT, POSITIONAL, UNION }
+        enum Kind { PLAIN, FILTERED, OF_A_SET, DATED, CONCAT, POSITIONAL, UNION }
 
         JoinIdentity {
             if (prop.indexOf('#') >= 0) {
@@ -106,6 +106,7 @@ final class SyntheticHeads {
             char k = head.charAt(i + 1);
             Kind kind = switch (k) {
                 case 'f' -> Kind.FILTERED;
+                case 's' -> Kind.OF_A_SET;
                 case 'd' -> Kind.DATED;
                 case 'c' -> Kind.CONCAT;
                 case 'p' -> Kind.POSITIONAL;
@@ -127,6 +128,7 @@ final class SyntheticHeads {
             return switch (kind) {
                 case PLAIN -> prop;
                 case FILTERED -> prop + "#f" + seq;
+                case OF_A_SET -> prop + "#s" + seq;
                 case DATED -> prop + "#d" + seq;
                 case CONCAT -> prop + "#c" + seq;
                 case POSITIONAL -> prop + "#p" + seq;
@@ -135,6 +137,12 @@ final class SyntheticHeads {
                 case UNION -> prop + "#u" + seq;
             };
         }
+    }
+
+    /** The head names a chain the query filters ({@code #fN}): one that only its set's own filter keeps
+     *  ({@code #sN}) is what the property leads to, whole. */
+    static boolean isFiltered(String head) {
+        return JoinIdentity.of(head).kind() == JoinIdentity.Kind.FILTERED;
     }
 
     /** Whether {@code head} is a property read at another date than the one its own name is joined at. */
@@ -285,8 +293,8 @@ final class SyntheticHeads {
      * minting over-fragments and cross-multiplies projection rows — the
      * Fork golden's 3 joins for 5 columns). Structural record equality;
      * alpha-variant spellings stay separate (safe over-fragmentation). */
-    private String parkFiltered(String prop, TypedLambda pred) {
-        return parkFiltered(prop, pred, false);
+    private String parkFiltered(String prop, TypedFilter f) {
+        return parkFiltered(prop, f, false);
     }
 
     /** {@code valuePosition}: the head joins ROW-DROPPING (INNER — §4AD
@@ -294,21 +302,25 @@ final class SyntheticHeads {
      * occurrence never shares a projection occurrence's join copy (one
      * join cannot be both INNER and LEFT); equal (prop, pred, placement)
      * still share one identity. */
-    private String parkFiltered(String prop, TypedLambda pred,
+    private String parkFiltered(String prop, TypedFilter f,
             boolean valuePosition) {
-        return parkFiltered(prop, pred, valuePosition, null);
+        return parkFiltered(prop, f.predicate(), kindOf(f), valuePosition, null);
+    }
+
+    private static JoinIdentity.Kind kindOf(TypedFilter f) {
+        return f.stamp() == TypedFilter.Stamp.OF_A_SET ? JoinIdentity.Kind.OF_A_SET : JoinIdentity.Kind.FILTERED;
     }
 
     /** {@code scope}: the ELEMENT the predicate was re-based onto
      * ({@link #rebaseToElement}) — part of the identity: two chains off
      * different heads never share one re-based predicate. */
-    private String parkFiltered(String prop, TypedLambda pred,
+    private String parkFiltered(String prop, TypedLambda pred, JoinIdentity.Kind kind,
             boolean valuePosition, @com.legend.base.Nullable ElementScope scope) {
         boolean closed = predClosedOverParam(pred);
         java.util.Map<String, TypedLambda> pool = closed ? preds : corrPreds;
         TypedSpec canon = alphaCanonicalBody(pred);
         for (var e : pool.entrySet()) {
-            if (realHead(e.getKey()).equals(prop)
+            if (realHead(e.getKey()).equals(prop) && JoinIdentity.of(e.getKey()).kind() == kind
                     && alphaCanonicalBody(e.getValue()).equals(canon)
                     && innerValueHeads.contains(e.getKey()) == valuePosition
                     && java.util.Objects.equals(elementScopes.get(e.getKey()),
@@ -316,7 +328,7 @@ final class SyntheticHeads {
                 return e.getKey();
             }
         }
-        String synth = mintFilteredName(prop);
+        String synth = new JoinIdentity(prop, kind, count++).encoded();
         pool.put(synth, pred);
         if (valuePosition) {
             innerValueHeads.add(synth);
@@ -521,10 +533,6 @@ final class SyntheticHeads {
                         "\u0000canon", pInfo));
     }
 
-    private String mintFilteredName(String prop) {
-        return new JoinIdentity(prop, JoinIdentity.Kind.FILTERED, count++).encoded();
-    }
-
     /** A fresh concatenated-stream identity for {@code prop}. */
     private String mintConcatName(String prop) {
         return new JoinIdentity(prop, JoinIdentity.Kind.CONCAT, count++).encoded();
@@ -556,25 +564,10 @@ final class SyntheticHeads {
      * pending conjuncts at the NEAREST boolean ancestor — the consuming
      * comparison — reproducing the engine's per-disjunct
      * (qual-pred AND cmp) grouping (testQualifierQueryWithOr cell)
-     * structurally, for every operator family.
-     * {@code beneathNot}: a comparison that holds of nothing. The filter of
-     * the step it reads is no condition of it, and those of the steps
-     * before that one stand beside the {@code not}, as legend-engine
-     * writes them (testChainedFiltersQuery). */
-    private record FilterCtx(List<TypedSpec> pending, boolean beneathNot) {
+     * structurally, for every operator family. */
+    private record FilterCtx(List<TypedSpec> pending) {
         FilterCtx() {
-            this(new java.util.ArrayList<>(), false);
-        }
-
-        /** What the arguments of {@code c} are lifted in; null where a filter of theirs is no condition of a row. */
-        static @com.legend.base.Nullable FilterCtx beneath(TypedNativeCall c, @com.legend.base.Nullable FilterCtx fc) {
-            boolean not = com.legend.builtin.Pure.AT_BOOLEAN_NOT.contains(c.callee().id());
-            if (fc == null || CorrelatedSubselects.isAggregate(c)
-                    || com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY.contains(c.callee().id())
-                    || not && !Substitution.keepsNothing(c.args().get(0))) {
-                return null;
-            }
-            return not ? new FilterCtx(fc.pending(), true) : fc;
+            this(new java.util.ArrayList<>());
         }
     }
 
@@ -585,7 +578,7 @@ final class SyntheticHeads {
     private TypedSpec liftFilteredHeads(TypedSpec n, boolean enabled,
             @com.legend.base.Nullable FilterCtx fc) {
         TypedSpec r = liftArms(n, enabled, fc);
-        if (fc != null && !fc.beneathNot() && !fc.pending().isEmpty()
+        if (fc != null && !fc.pending().isEmpty()
                 && r.info().type() == Type.Primitive.BOOLEAN
                 && r.info().multiplicity()
                         instanceof Multiplicity.Bounded mb1
@@ -663,12 +656,12 @@ final class SyntheticHeads {
             String synth0;
             if (head0 instanceof com.legend.compiler.spec.typed
                     .TypedMilestonedAccess ma0) {
-                synth0 = parkFiltered(ma0.property(), fs.predicate());
+                synth0 = parkFiltered(ma0.property(), fs);
                 renamed0 = new TypedMilestonedAccess(ma0.source(), synth0,
                         ma0.dates(), ma0.sweep(), ma0.info());
             } else {
                 var hp0 = (TypedPropertyAccess) head0;
-                synth0 = parkFiltered(hp0.property(), fs.predicate());
+                synth0 = parkFiltered(hp0.property(), fs);
                 renamed0 = new TypedPropertyAccess(hp0.source(), synth0,
                         hp0.info());
             }
@@ -721,12 +714,12 @@ final class SyntheticHeads {
             String synth;
             if (head instanceof com.legend.compiler.spec.typed
                     .TypedMilestonedAccess ma) {
-                synth = parkFiltered(ma.property(), f0.predicate());
+                synth = parkFiltered(ma.property(), f0);
                 renamed = new TypedMilestonedAccess(
                         ma.source(), synth, ma.dates(), ma.sweep(), ma.info());
             } else {
                 var hp = (TypedPropertyAccess) head;
-                synth = parkFiltered(hp.property(), f0.predicate());
+                synth = parkFiltered(hp.property(), f0);
                 renamed = new TypedPropertyAccess(
                         hp.source(), synth, hp.info());
             }
@@ -747,6 +740,15 @@ final class SyntheticHeads {
             return ccLift;
         }
         return descend(n, enabled, fc);
+    }
+
+    /** Whether {@code n} denies something of a list that it filters itself. A projection then leaves out an object none
+     *  of whose list is kept, which is wrong: before a fetch such a list stays as it is written, and is refused. */
+    private static boolean deniesAFilteredList(TypedSpec n) {
+        return n.anyNode(d -> d instanceof TypedNativeCall not
+                && com.legend.builtin.Pure.AT_BOOLEAN_NOT.contains(not.callee().id())
+                && not.anyNode(l -> l instanceof TypedFilter f && kindOf(f) == JoinIdentity.Kind.FILTERED
+                        && Type.asClassType(f.info().type()) instanceof Type.ClassType));
     }
 
     /** The structural descent: every node kind the lift walks through,
@@ -818,8 +820,8 @@ final class SyntheticHeads {
                     liftFilteredHeads(fr.source(), enabled), fr.info());
             case com.legend.compiler.spec.typed.TypedSerialize s ->
                     s.mapChildren(c -> liftFilteredHeads(c, enabled));
-            case com.legend.compiler.spec.typed.TypedGraphFetch g ->
-                    g.mapChildren(c -> liftFilteredHeads(c, enabled));
+            case com.legend.compiler.spec.typed.TypedGraphFetch g -> deniesAFilteredList(g.source()) ? g
+                    : g.mapChildren(c -> liftFilteredHeads(c, enabled));
             case TypedLambda l -> new TypedLambda(l.parameters(),
                     l.body().stream().map(b -> liftFilteredHeads(b, enabled))
                             .toList(), l.info());
@@ -828,11 +830,23 @@ final class SyntheticHeads {
             // subselect is the measured cell; a conjunct would widen
             // the boolean leaf across agg heads: the validation
             // milestoning-aggregation trio walled on exactly that).
+            // NEGATION suspends it too: the to-many negation arm
+            // transcribes the engine's null-compensation for equal/in
+            // — not(and(guard, cmp)) is outside its vocabulary
+            // (validateComplexValidation6 walled). Negated-consumption
+            // pad behavior stays the batch-7 residue (ledgered).
             // So does whether NOTHING is there, which holds of an object
             // its filter leaves out.
             case TypedNativeCall c ->
                     c.withChildren(c.args().stream()
-                            .map(a -> liftFilteredHeads(a, enabled, FilterCtx.beneath(c, fc))).toList());
+                            .map(a -> liftFilteredHeads(a, enabled,
+                                    CorrelatedSubselects.isAggregate(c)
+                                            || com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY.contains(c.callee().id())
+                                            || "meta::pure::functions::boolean::not"
+                                                    .equals(c.callee()
+                                                            .qualifiedName())
+                                            ? null : fc))
+                                    .toList());
             case TypedPropertyAccess pa ->
                     new TypedPropertyAccess(
                             liftFilteredHeads(pa.source(), enabled),
@@ -1063,33 +1077,31 @@ final class SyntheticHeads {
 
     private TypedSpec liftFilteredReadArm(TypedPropertyAccess pa,
             TypedFilter f, @com.legend.base.Nullable FilterCtx fc) {
-        if (fc != null && f.predicate().body().size() == 1 && f.stamp() != TypedFilter.Stamp.OF_A_SET) {
-            TypedSpec headF = liftFilteredHeads(f.source(), true, new FilterCtx(fc.pending(), false));
+        if (fc != null && f.predicate().body().size() == 1 && kindOf(f) == JoinIdentity.Kind.FILTERED) {
+            TypedSpec headF = liftFilteredHeads(f.source(), true, fc);
             TypedSpec renamedF;
             if (headF instanceof TypedMilestonedAccess maF) {
                 renamedF = new TypedMilestonedAccess(maF.source(),
-                        parkFiltered(maF.property(), f.predicate()),
+                        parkFiltered(maF.property(), f),
                         maF.dates(), maF.sweep(), maF.info());
             } else {
                 var hpF = (TypedPropertyAccess) headF;
                 renamedF = new TypedPropertyAccess(hpF.source(),
-                        parkFiltered(hpF.property(), f.predicate()),
+                        parkFiltered(hpF.property(), f),
                         hpF.info());
             }
-            if (!fc.beneathNot()) {
-                fc.pending().add(Substitution.inlineParam(
-                        f.predicate().body().get(0),
-                        f.predicate().parameters().get(0), renamedF));
-            }
+            fc.pending().add(Substitution.inlineParam(
+                    f.predicate().body().get(0),
+                    f.predicate().parameters().get(0), renamedF));
             return new TypedPropertyAccess(renamedF, pa.property(),
                     pa.info());
         }
-        TypedSpec head = liftFilteredHeads(f.source(), true);
+        TypedSpec head = liftFilteredHeads(f.source(), true, fc);
         TypedSpec renamed;
         String synth;
         if (head instanceof com.legend.compiler.spec.typed
                 .TypedMilestonedAccess ma) {
-            synth = parkFiltered(ma.property(), f.predicate());
+            synth = parkFiltered(ma.property(), f);
             renamed = new TypedMilestonedAccess(ma.source(), synth,
                     ma.dates(), ma.sweep(), ma.info());
         } else {
@@ -1097,8 +1109,8 @@ final class SyntheticHeads {
             // ISOLATION: an outer read that passes through the chain's
             // first hop is the fan-out element's own — re-base (batch 106)
             Rebased rb = rebaseToElement(f.predicate(), hp.source());
-            synth = rb == null ? parkFiltered(hp.property(), f.predicate())
-                    : parkFiltered(hp.property(), rb.pred(), false, rb.scope());
+            synth = rb == null ? parkFiltered(hp.property(), f)
+                    : parkFiltered(hp.property(), rb.pred(), kindOf(f), false, rb.scope());
             renamed = new TypedPropertyAccess(hp.source(), synth, hp.info());
         }
         markParentScoped(synth, f);
@@ -1175,12 +1187,12 @@ final class SyntheticHeads {
         TypedSpec renamed;
         String synth;
         if (head instanceof TypedMilestonedAccess ma) {
-            synth = parkFiltered(ma.property(), fa.predicate());
+            synth = parkFiltered(ma.property(), fa);
             renamed = new TypedMilestonedAccess(
                     ma.source(), synth, ma.dates(), ma.sweep(), ma.info());
         } else {
             var hp = (TypedPropertyAccess) head;
-            synth = parkFiltered(hp.property(), fa.predicate());
+            synth = parkFiltered(hp.property(), fa);
             renamed = new TypedPropertyAccess(
                     hp.source(), synth, hp.info());
         }
@@ -1286,13 +1298,13 @@ final class SyntheticHeads {
                     .TypedMilestonedAccess ma) {
                 renamed = new TypedMilestonedAccess(
                         ma.source(),
-                        parkFiltered(ma.property(), f.predicate(), dropping),
+                        parkFiltered(ma.property(), f, dropping),
                         ma.dates(), ma.sweep(), ma.info());
             } else {
                 var hp = (TypedPropertyAccess) f.source();
                 renamed = new TypedPropertyAccess(
                         hp.source(),
-                        parkFiltered(hp.property(), f.predicate(), dropping),
+                        parkFiltered(hp.property(), f, dropping),
                         hp.info());
             }
             lifted[0] = true;

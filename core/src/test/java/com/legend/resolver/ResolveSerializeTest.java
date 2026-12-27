@@ -1,5 +1,6 @@
 package com.legend.resolver;
 
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.Lean;
@@ -10,10 +11,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -133,5 +136,18 @@ class ResolveSerializeTest {
                 + "->graphFetch(#{m::Person{name}}#)->serialize(#{m::Person{name}}#)"
                 + "");
         assertEquals("[{\"name\":\"Ann\"},{\"name\":\"Bob\"}]", json);
+    }
+
+    @Test
+    @DisplayName("a list the query filters, below the fetch: asked for is answered, denied is refused")
+    void aFilteredListBelowTheFetch() {
+        String fetch = "->graphFetch(#{m::Firm{legal}}#)->serialize(#{m::Firm{legal}}#)";
+        assertEquals("[{\"legal\":\"ACME\"}]",
+                graph("m::Firm.all()->filter(f|$f.staff->filter(p|$p.age > 28).name == 'Ann')" + fetch));
+        // a projection leaves out a firm none of whose staff is kept, which is wrong: not to be answered here too
+        for (String denied : List.of("!($f.staff->filter(p|$p.age > 28).name == 'Ann')",
+                "$f.staff->filter(p|$p.age > 28).name != 'Ann'")) {
+            assertThrows(NotImplementedException.class, () -> graph("m::Firm.all()->filter(f|" + denied + ")" + fetch));
+        }
     }
 }

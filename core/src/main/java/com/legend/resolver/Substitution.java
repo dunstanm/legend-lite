@@ -1114,8 +1114,10 @@ final class Substitution {
                 // exactly that compensation, so it may serve ONLY the
                 // compensated family; other operators are loud until
                 // their engine emission is transcribed.
-                TypedSpec negated = lc.withChildren(rewriteAll(lc.args()));
-                if (!keepsNothing(lc.args().get(0))) {
+                if (!(lc.args().get(0) instanceof TypedNativeCall innerCmp
+                        && (Comparisons.EQUAL.contains(innerCmp.callee().id())
+                                || (Comparisons.IN.contains(innerCmp.callee().id()) || Comparisons.IN_RELATION.contains(innerCmp.callee().id()))
+                                || (Comparisons.CONTAINS.contains(innerCmp.callee().id()) || Pure.AT_STRING_CONTAINS.contains(innerCmp.callee().id()))))) {
                     // ORDERING comparisons keep the engine's THREE-VALUED
                     // semantics: no processNotLessThan exists — the
                     // emission is a plain not() over the joined read and
@@ -1125,7 +1127,7 @@ final class Substitution {
                                     || Comparisons.LESS_THAN_EQUAL.contains(oc2.callee().id())
                                     || Comparisons.GREATER_THAN.contains(oc2.callee().id())
                                     || Comparisons.GREATER_THAN_EQUAL.contains(oc2.callee().id()))) {
-                        return negated;
+                        return lc.withChildren(rewriteAll(lc.args()));
                     }
                     throw new NotImplementedException("negated '"
                             + (lc.args().get(0) instanceof TypedNativeCall ic
@@ -1135,14 +1137,24 @@ final class Substitution {
                             + " null-compensates only equal/in; this"
                             + " operator's emission is not transcribed yet");
                 }
-                // a negated equality is null-safe as it is written (EqNot)
-                return isEquality(lc.args().get(0)) ? negated : new TypedIf(
+                TypedSpec readInner = rewrite(read);
+                TypedSpec notInner = lc.withChildren(rewriteAll(lc.args()));
+                // a FILTER-LIFTED head ('#f' synthetic): the engine parks
+                // the chain filter in the outer WHERE — a parent with NO
+                // MATCHING child FAILS the enclosing filter (audit 14 pin:
+                // testChainedFiltersQuery golden conjoins LASTNAME='Smith');
+                // plain chains keep the engine's ANY-semantics pass-through
+                // (testInNegated: NOT X OR read IS NULL)
+                List<String> crossPath = pathOf(read, target.userVar());
+                boolean filteredHead = crossPath != null
+                        && SyntheticHeads.isFiltered(crossPath.get(0));
+                return new TypedIf(
                         new TypedNativeCall(neCallee(),
-                                List.of(rewrite(read)),
+                                List.of(readInner),
                                 new ExprType(Type.Primitive.BOOLEAN,
                                         Multiplicity.Bounded.ONE)),
-                        negated,
-                        Optional.of(new TypedCBoolean(true,
+                        notInner,
+                        Optional.of(new TypedCBoolean(!filteredHead,
                                 new ExprType(Type.Primitive.BOOLEAN,
                                         Multiplicity.Bounded.ONE))),
                         new ExprType(Type.Primitive.BOOLEAN,
@@ -1150,18 +1162,6 @@ final class Substitution {
             }
         }
         return null;
-    }
-
-    /** Whether what {@code comparison} asks, negated, holds where there is no value to compare. */
-    static boolean keepsNothing(TypedSpec comparison) {
-        return isEquality(comparison) || comparison instanceof TypedNativeCall c
-                && (Comparisons.IN.contains(c.callee().id()) || Comparisons.IN_RELATION.contains(c.callee().id())
-                        || Comparisons.CONTAINS.contains(c.callee().id())
-                        || Pure.AT_STRING_CONTAINS.contains(c.callee().id()));
-    }
-
-    private static boolean isEquality(TypedSpec n) {
-        return n instanceof TypedNativeCall c && Comparisons.EQUAL.contains(c.callee().id());
     }
 
     /** A MULTI-HOP path read (size > 2): milestone structs, the

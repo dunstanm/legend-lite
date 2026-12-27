@@ -399,4 +399,5 @@ WorkedAnswersTest#answers[#1651]	measured 2026-12-26 (a new test): mapped-unions
 WorkedAnswersTest#answers[#1800]	measured 2026-12-26 (a new test): mapped-unions: TWO/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
 WorkedAnswersTest#answers[#1847]	measured 2026-12-26 (a new test): mapped-unions: MIX/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
 WorkedAnswersTest#answers[#1977]	measured 2026-12-26 (a new test): mapped-links: EV/checked_at_a_date answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#2016]	measured 2026-12-27 (a new test): mapped-filters: Fl/w_sorted_fetch answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reach
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

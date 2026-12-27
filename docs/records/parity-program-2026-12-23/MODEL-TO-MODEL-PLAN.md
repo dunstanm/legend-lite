@@ -12,7 +12,7 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 
 | Step | What | Enough to build? |
 |---|---|---|
-| 1 | Finish #696: merged classes, links between mapped classes | **Yes.** Built; the smaller fix it needs was tried and measured |
+| 1 | Merged classes, links between mapped classes (#696) | **Built** |
 | 2 | Objects inside JSON; a property with no line | **Yes.** Built as a trial on today's code, saved beside this page |
 | 3 | Checked fetch with its source record | **Yes.** A prototype exists; 38 of legend-engine's tests lack only that record |
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
@@ -71,26 +71,17 @@ own executor written in Pure, `core/store/m2m/inMemory.pure` (`model-to-model/Pu
 
 ## The steps
 
-### Step 1. Finish #696
+### Step 1. Merged classes, and links between mapped classes (#696)
 
 **Gives:** one class filled from two sources, and links between two mapped classes, over tables: 33 more stress tests
-right.
+right. And two things repaired that #665 and #682 had lost: a list its set's own `~filter` empties, under `!`, `!=` or
+`||`, no longer drops the object, before a graph fetch too; and a list behind an object that its set's `~filter` may
+leave out is answered.
 
 **Done when:** its checks pass, one review passes, and nothing `main` answers right is lost.
 
-**How.** The last commit (`3da18ef86d`) repairs two things #665 and #682 had lost, but also changes filters the query
-itself writes, which breaks two old tests over plain tables. Only that part goes:
-
-- Kept: `TypedFilter.Stamp.OF_A_SET`, `ClassSources.ofItsSet` and `embeds`, `SourceQueries.mappingOf` and `inTheRow`,
-  and in `SyntheticHeads` a set's own filter not lifted and `descend`'s arms for fetches.
-- Back as at `37a61d465f`: `SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`. The
-  change taken out is step 7's, saved in that commit.
-- Tried: a set's own filter under `!`, `!=` and `||` 30 of 30 (`main` 23); lists behind an object its set's filter may
-  leave out 22 of 22 (`main` none); the two old tests pass; the SQL over plain tables is `main`'s.
-- `main` is merged in first (`3f26bb835a`, 2026-12-26). One conflict: #628 moved the walk of a union's sets into
-  `UnionSynthesis.unionMembers`, so the condition `md.isRootOrSole(u)` moves there. Tried: the features and the mapped
-  stress tests over tables are as before, and step 2's trial applies on it cleanly with the same numbers.
-- Then its tests, as a new last file of `WorkedAnswersTest`, and both door-parity lists written again.
+A filter that the query or a line writes stays as `main` has it: the change to those, built in `3da18ef86d`, breaks two
+old tests over plain tables, and is step 7's.
 
 ### Step 2. Objects inside JSON, and a property with no line
 
