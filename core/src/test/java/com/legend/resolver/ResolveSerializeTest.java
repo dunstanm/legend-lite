@@ -166,7 +166,11 @@ class ResolveSerializeTest {
                 for (String place : List.of("->%s", "->%s->sortBy(f|$f.legal)", "->sortBy(f|$f.legal)->%s->take(9)",
                         "->sortBy(f|$f.legal)->take(9)->%s")) {
                     String kept = asked.get(0) + place.formatted(one) + fetch;
-                    assertEquals("[" + asked.get(2) + "]", graph(kept), kept);
+                    if (tree.contains("hasAnn") && place.contains("take")) {
+                        assertRefused(kept);   // the line reads a list as a value, of the objects a cut leaves
+                    } else {
+                        assertEquals("[" + asked.get(2) + "]", graph(kept), kept);
+                    }
                     tellings.forEach(told -> assertRefused(asked.get(0) + place.formatted(told) + fetch));
                 }
                 if (asked.get(0).startsWith("m::Office")) {
