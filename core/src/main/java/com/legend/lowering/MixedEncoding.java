@@ -1193,23 +1193,11 @@ final class MixedEncoding {
      * compaction was whack-a-mole): a VALUE-lane literal collection with an
      * element that CAN be empty ([0..1]/[0..*] stamped — an optional, a
      * conditional-membership residual) compacts ONCE so every consumer sees
-     * the pure collection. A list with a row's cell in it keeps its empty slots, an empty cell being data, but where an
-     * element is kept under a condition ({@link #underACondition}): the slot of one whose condition does not hold is no
-     * cell, and a list that was filtered holds what was kept alone. */
+     * the pure collection, as does one that was filtered ({@link CollectionLanes#underACondition}). */
     static boolean compacts(TypedCollection c) {
-        return c.elements().stream().anyMatch(CollectionLanes.valueLane(c) ? MixedEncoding::mayBeEmpty
-                : MixedEncoding::underACondition);
-    }
-
-    private static boolean mayBeEmpty(TypedSpec e) {
-        return e.info().multiplicity() instanceof com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0;
-    }
-
-    /** Whether {@code e} is {@code if(condition, |x, |[])}: what a filter of a written list leaves of an element whose
-     *  condition the database decides. */
-    private static boolean underACondition(TypedSpec e) {
-        return e instanceof com.legend.compiler.spec.typed.TypedIf i && i.elseBranch().map(PureSql::thunkBody).filter(none ->
-                none instanceof TypedCollection c && c.elements().isEmpty()).isPresent();
+        return c.elements().stream().anyMatch(CollectionLanes::underACondition) || CollectionLanes.valueLane(c)
+                && c.elements().stream().anyMatch(e -> e.info().multiplicity() instanceof
+                        com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0);
     }
 
     /** 2^53, past which a DOUBLE does not hold every integer. */
