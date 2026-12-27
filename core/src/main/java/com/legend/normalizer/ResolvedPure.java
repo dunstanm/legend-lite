@@ -34,8 +34,8 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
     record Local(ClassMapping.Pure.PropertyBinding written, boolean collides) implements Line {
     }
 
-    /** An explosion, a gap of lite's. {@code key}: the property it is kept under. */
-    record Explosion(ClassMapping.Pure.PropertyBinding written, String key) implements Line {
+    /** An explosion, a gap of lite's. */
+    record Explosion(ClassMapping.Pure.PropertyBinding written) implements Line {
     }
 
     /**
@@ -90,14 +90,11 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
                 throw MappingReferences.refused(java.util.Objects.requireNonNull(
                         M2mRouteGuards.undeclaredBinding(pb, tgt, md, declared)));
             }
-            if (pb.explode()) {
-                gaps.add(key);
-            }
             if (!mapped.add(key) && !gaps.contains(key)) {
                 again.add(key);
             }
             if (pb.explode()) {
-                lines.add(new Explosion(pb, key));
+                lines.add(new Explosion(pb));
                 continue;
             }
             // a class-typed property whose class no set maps is no name to decide: the value passes through as

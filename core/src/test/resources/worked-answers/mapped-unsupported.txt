@@ -495,13 +495,11 @@ g::Person.all()->project([x|$x.address.firm.legal],['v'])
 @@q kinds Modelled_label rt::Modelled
 g::Shown.all()->project([x|$x.label],['v'])
 @@a
-[Ann]
-[Bob]
-[Cyd]
+!! MappingResolutionException: class 'g::Shown' is not mapped in mapping 'g::Modelled' (M2M explosion 'letter*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=g::Modelled)
 @@q kinds Modelled_letter rt::Modelled
 g::Shown.all()->project([x|$x.letter],['v'])
 @@a
-!! NotImplementedException: property 'letter' of 'g::Shown' is not supported: M2M explosion 'letter*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=g::Modelled
+!! MappingResolutionException: class 'g::Shown' is not mapped in mapping 'g::Modelled' (M2M explosion 'letter*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=g::Modelled)
 @@q kinds ModelledLocal_label rt::ModelledLocal
 g::Shown.all()->project([x|$x.label],['v'])
 @@a

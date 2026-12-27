@@ -5388,7 +5388,7 @@ class MappingNormalizerTest {
                         + "    name*: $src.x "
                         + "  } "
                         + ")");
-        String reason = unsupported(parsed);
+        String reason = poisonReasons(parsed);
         assertTrue(reason.contains("explosion"),
                 () -> "Expected the designed explosion wall; got: " + reason);
     }

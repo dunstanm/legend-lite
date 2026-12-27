@@ -1242,12 +1242,12 @@ public final class MappingNormalizer {
             switch (line) {
                 case ResolvedPure.Local local -> fields.put(pb.propertyName(),
                         M2mRouteGuards.localField(pb, resolved.target(), md, local.collides()));
-                case ResolvedPure.Explosion explosion -> fields.put(explosion.key(), new SetNode.Bound(
-                        explosion.key(), new SetNode.Unsupported(new NotImplementedException(
+                // it makes an instance of each of its values, so it says how many the set has
+                case ResolvedPure.Explosion explosion -> throw new NotImplementedException(
                         CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "M2M explosion '" + pb.propertyName() + "*' is a"
                       + " roadmap feature (index-aligned zip fan-out \u2014 one"
                       + " target instance per source element); mapping="
-                      + md.qualifiedName())), false));
+                      + md.qualifiedName());
                 // a name an earlier line made a gap stays one
                 case ResolvedPure.Value value -> fields.merge(value.key(), new SetNode.Bound(value.key(),
                         value.decode() == null ? m2mPropertyValue(pb, value.valueClass(), md)

@@ -40,6 +40,19 @@ class LegendLiteGapTest {
         assertNull(reject(src), label + " is expected to be ACCEPTED at model build");
     }
 
+    /** A gap of lite's in a mapping is no model error (the normalizer on demand, 2026-12-16; register row S1): the
+     *  model compiles, as legend-engine compiles it, and the class is refused when a query needs it, naming the
+     *  gap. */
+    private void refusedWhenUsed(String label, String fragment, String src, String mapping, String classFqn) {
+        assertNull(reject(src), label + " is a gap of lite's, never a model error: the model compiles");
+        String poison = com.legend.Compiler.compileModel(src).mappingPoison(mapping, classFqn).map(com.legend.model.Withheld::reason).orElse(null);
+        assertNotNull(poison, label + " is realized now — the gap has CLOSED. Remove it from "
+                + "this test and from the exclusion that skips it.");
+        assertTrue(poison.contains(fragment),
+                label + " is still refused but with a different message, so the reason for the "
+                        + "exclusion may have changed: " + poison);
+    }
+
     /** A gap of lite's in a line of {@code demo::Tgt}'s set is no model error (register row S1): the model compiles,
      *  as legend-engine compiles it, and a query that reads the line's {@code property} is refused, naming the gap;
      *  one that reads the set's others answers. */
@@ -52,7 +65,7 @@ class LegendLiteGapTest {
                 {
                   mappings: [demo::M];
                   connections: [ ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
-                    url: 'data:application/json,[{"k":"a","parts":["x"]}]'; } }# ] ];
+                    url: 'data:application/json,[{"k":"a"}]'; } }# ] ];
                 }
                 """);
         java.util.function.Consumer<String> fetch = read -> com.legend.Compiler.query(ctx, "|demo::Tgt.all()->graphFetch("
@@ -151,14 +164,14 @@ class LegendLiteGapTest {
     }
 
     @Test
-    @DisplayName("an M2M explosion (prop*:) compiles, and its property is refused where read")
+    @DisplayName("an M2M explosion (prop*:) compiles, and its class is refused when used")
     void m2mExplosion() {
-        refusedWhereRead("an M2M explosion", "M2M explosion", """
+        refusedWhenUsed("an M2M explosion", "M2M explosion", """
                 Class demo::Src { k: String[1]; parts: String[*]; }
                 Class demo::Tgt { k: String[1]; part: String[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, part*: $src.parts } )
-                """, "part");
+                """, "demo::M", "demo::Tgt");
     }
 
     @Test
