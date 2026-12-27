@@ -817,8 +817,7 @@ final class JoinChainEmission {
         }
         DatabaseDefinition.ViewDefinition vd =
                 model.findView(hopDb, viewTarget).orElseThrow();
-        if (vd.filter() != null || !vd.groupByColumns().isEmpty()
-                || vd.distinct()) {
+        if (vd.filter() != null || vd.distinct() || GroupBySynthesis.groups(vd)) {
             return null;
         }
         // JOIN-NAVIGATING columns disqualify too: substituting them would

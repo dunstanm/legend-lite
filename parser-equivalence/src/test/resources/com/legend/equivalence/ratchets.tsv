@@ -524,6 +524,8 @@ own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/VariantIntegrationTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/ViewOfGroupsTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/WhenSubTypeIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/WindowFunctionTest.java	5
@@ -617,6 +619,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
+
+own_corpus.matched:src/test/java/com/legend/normalizer/SetOverViewTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
