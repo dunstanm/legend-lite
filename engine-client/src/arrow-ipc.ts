@@ -34,10 +34,10 @@ export function arrowIpcAnswer(stream: Uint8Array): {
 }
 
 /** Lite's `query/run` answer as Arrow IPC (lite's API v1 spec §4): the answer's shape (the stream's `legend.shape`), each
- *  column's name and Pure type (the plan's facts its field carries, `legend.type`), and its table. A stream without them
- *  is not lite's typed answer, refused by name. */
+ *  column's name, Pure type and slot (the plan's facts its field carries, `legend.type` and `legend.slot`), and its table. A
+ *  stream without a shape and types is not lite's typed answer, refused by name. */
 export function arrowIpcTyped(body: Uint8Array): {
-  readonly shape: string; readonly columns: readonly { readonly name: string; readonly type: string }[];
+  readonly shape: string; readonly columns: readonly { readonly name: string; readonly type: string; readonly slot?: string | null }[];
   readonly table: ArrowishTable;
 } {
   // without the status after it, which the reader of a stream with no rows would take for a part of the stream
@@ -47,7 +47,7 @@ export function arrowIpcTyped(body: Uint8Array): {
   const columns = fields.map((f) => {
     const type = f.metadata.get('legend.type');
     if (type === undefined) throw new Error(`the Arrow answer's column ${f.name} carries no legend.type: not lite's typed column`);
-    return { name: f.name, type };
+    return { name: f.name, type, slot: f.metadata.get('legend.slot') ?? null };
   });
   return { shape, columns, table };
 }

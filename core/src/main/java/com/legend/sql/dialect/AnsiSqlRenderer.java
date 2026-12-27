@@ -239,7 +239,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
                     SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
                     SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
-                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG)),
+                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.MODE)),
             java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
                     SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
                     SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
@@ -261,11 +261,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
                     "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
                     "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
+                    "STDDEV_SAMP over a window", "STDDEV_POP over a window", "VAR_SAMP over a window", "VAR_POP over a window",
+                    "CORR over a window", "COVAR_SAMP over a window", "COVAR_POP over a window", "STRING_AGG over a window",
+                    "MEDIAN over a window", "MODE over a window", "QUANTILE_CONT over a window", "QUANTILE_DISC over a window",
                     "ROW_NUMBER over a window", "RANK over a window", "DENSE_RANK over a window",
                     "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
                     "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
                     "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS", "a given list counted", "a given list held to written texts"),
+                    "a window framed by RANGE of DAYS", "a window framed by RANGE of WEEKS",
+                    "a window framed by RANGE of MONTHS", "a window framed by RANGE of YEARS", "a given list counted", "a given list held to written texts"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
@@ -517,7 +521,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** {@code s}, each column it answers labeled ({@link #labeled}); itself when every one already is. */
-    private static SqlSelect labeledSelect(SqlSelect s) {
+    static SqlSelect labeledSelect(SqlSelect s) {
         List<SqlSelect.Projection> ps = s.projections().isEmpty()
                 ? List.of(new SqlSelect.Projection(new SqlExpr.Star(null), null, null)) : s.projections();
         List<SqlSelect.Projection> out = new java.util.ArrayList<>(ps.size());
@@ -525,9 +529,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         for (SqlSelect.Projection p : ps) {
             List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
             boolean whole = p.expr() instanceof SqlExpr.Star st
-                    ? starred(s.from(), st.table(), List.of(), false, spelled)
+                    ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
                     : p.expr() instanceof SqlExpr.StarExcept se
-                            && starred(s.from(), se.table(), se.except(), false, spelled);
+                            && SqlSelect.starred(s.from(), se.table(), se.except(), false, spelled);
             if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 // a star over a source that declares no columns (a person's raw SQL) answers that source's own names:
                 // it is kept whole, never spelled as the other sources' columns alone, and the select's other columns
@@ -546,34 +550,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 out.add(p);
             }
         }
+        // a star's per-key columns are written where a select writes them, last
+        out.sort(java.util.Comparator.comparing(AnsiSqlRenderer::perKey));
         return changed ? s.withProjections(out) : s;
-    }
-
-    /** The columns a star over {@code table} (null: every source) passes through from {@code src}, each a labeled
-     *  projection, but those named in {@code except}: a join's sides in turn, a padded side's columns nullable (as the
-     *  select's own outputs expand a star: SqlSelect.expandStar). False when a source it reads declares no columns,
-     *  whose names only the database knows. */
-    static boolean starred(SqlSource src, @com.legend.base.Nullable String table, List<String> except,
-            boolean padded, List<SqlSelect.Projection> into) {
-        if (src instanceof SqlSource.Join j) {
-            boolean left = starred(j.left(), table, except, padded || j.kind().padsLeft(), into);
-            return starred(j.right(), table, except, padded || j.kind().padsRight(), into) && left;
-        }
-        if (src instanceof SqlSource.Dual || (table != null && !table.equals(src.alias()))) {
-            return true;
-        }
-        if (src.outputs().isEmpty()) {
-            return false;
-        }
-        for (com.legend.sql.OutputCol c : src.outputs()) {
-            if (except.contains(c.name())) {
-                continue;
-            }
-            com.legend.sql.OutputCol slot = padded && !c.nullable()
-                    ? new com.legend.sql.OutputCol(c.name(), c.type(), true, c.origin()) : c;
-            into.add(new SqlSelect.Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
-        }
-        return true;
     }
 
     /** The query after this dialect's passes (package-private for the cast-and-case census's test-side reader,
@@ -622,8 +601,17 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         // (FloatShortestText.Expansion: gone 2026-11-26, the edition program's step 8 -- legend-pure's print of a Float
         // is Java's at a last step, at the edge; no SQL composes it)
         ps.addAll(passes());
+        if (takesNamesInAnyCase()) {
+            ps.add(new NamesApart());
+        }
         ps.add(new StoredReads(this::readsStored));
         return java.util.List.copyOf(ps);
+    }
+
+    /** Whether this database takes two columns whose names differ only in case for one, quoted or not: such are told apart
+     *  ({@link NamesApart}). */
+    protected boolean takesNamesInAnyCase() {
+        return false;
     }
 
     /** A HUGEINT-fact integer literal (past a signed BIGINT): bare, the database types it by its magnitude. */

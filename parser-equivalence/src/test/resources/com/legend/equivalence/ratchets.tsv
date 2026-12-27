@@ -316,6 +316,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegratio
 
 own_corpus.matched:src/test/java/com/legend/integration/ClassOrderFunctionsIntegrationTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/ColumnsByPlaceTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/ConvertTimeZoneIntegrationTest.java	6
@@ -446,6 +448,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ModelToModelEnumerationT
 
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
 
+own_corpus.matched:src/test/java/com/legend/integration/NamesThatDifferInCaseTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/NullableColumnInAMappingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
@@ -521,6 +525,8 @@ own_corpus.matched:src/test/java/com/legend/integration/TsIslandTest.java	6
 own_corpus.matched:src/test/java/com/legend/integration/TsScaleMeasureTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/integration/UnionJoinMappedPropertyTest.java	9
+
+own_corpus.matched:src/test/java/com/legend/integration/UnionOfNumbersTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/UnionTargetLeanJoinTest.java	7
 

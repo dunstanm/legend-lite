@@ -76,6 +76,8 @@ final class SharedRelations {
         final Set<TypedSpec> nodes;
         final Map<TypedSpec, SqlSource.Cte> read = new IdentityHashMap<>();
         final List<SqlWith.Cte> written = new ArrayList<>();
+        /** The names of those whose star gives the columns that the statement says ({@link SaidColumns}). */
+        final Set<String> said = new java.util.HashSet<>();
         final Set<TypedSpec> lowering = Collections.newSetFromMap(new IdentityHashMap<>());
 
         Frame(Set<TypedSpec> nodes) {

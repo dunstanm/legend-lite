@@ -25,6 +25,8 @@ export interface PlanColumn {
    * (saved-queries.ts `enumsAsStrings`), without which legend-lite cannot plan it on DuckDB.
    */
   readonly enumeration?: string;
+  /** Where its cells are each said by its JSON (types.ts `saidInJson`), the slot that says so. */
+  readonly slot?: string | null;
 }
 
 /** A column of lite's `query/type` answer (lite's API v1 spec §2, 2026-11-17): its name and its Pure type's name -- an

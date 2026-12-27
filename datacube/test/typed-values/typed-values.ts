@@ -318,6 +318,34 @@ function exported(view: { rows: ResultTable }, column: string): string[] {
   return lines.sort();
 }
 
+describe('a calculated column of a number or a text', () => {
+  const either = (text: string) => lambda(['x'],
+    fn('if', fn('greaterThan', fn('toOne', col('x', 'qty')), lit.integer(1)), lambda([], lit.integer(1)), lambda([], lit.string(text))));
+  const opened = (rows: string[], text = 'say "a"') => openCube({
+    source: { query: SOURCE }, columns: COLUMNS.slice(0, 2), derived: [{ name: 'either', lambda: either(text) }], rows, pivotOn: [],
+    measures: rows.length > 0 ? [{ name: 'sum_qty', column: 'qty', fn: 'sum' }] : [], sorts: [], epoch: 1,
+  });
+
+  it('shows each value as it is, and exports it so', async () => {
+    const o = await opened([]);
+    assert.deepEqual(o.errors, []);
+    const { rows } = o.app.view!;
+    assert.deepEqual(rows.columns.map((c) => [c.name, c.type, c.values]).at(-1), ['either', 'Any', ['say "a"', 1, 1]]);
+    assert.ok([...o.root.querySelectorAll('td, [role=gridcell]')].some((e) => e.textContent === 'say "a"'));
+    assert.deepEqual(exported({ rows }, 'either'), ['"say ""a"""', '1', '1']);
+  });
+
+  for (const text of ['say "a"', '1']) {
+    it(`groups by it, ${text} a group beside the number 1's, each with its own figures`, async () => {
+      const o = await opened(['either'], text);
+      assert.deepEqual(o.errors, []);
+      const { columns } = o.app.view!.rows;
+      const of = (name: string): readonly unknown[] => columns.find((c) => c.name === name)!.values;
+      assert.deepEqual(columns[0]!.values.map((label, i) => [label, of('sum_qty')[i]]).sort((a, b) => Number(a[1]) - Number(b[1])), [[text, 1], ['1', 5]]);
+    });
+  }
+});
+
 describe('step 2: exact cells, whatever the time zone (run under TZ lanes)', () => {
   it('the lane runs in the zone it names (EXPECTED_UTC_OFFSET_MINUTES, January)', () => {
     const expected = process.env['EXPECTED_UTC_OFFSET_MINUTES'];

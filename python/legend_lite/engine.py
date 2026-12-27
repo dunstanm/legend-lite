@@ -80,7 +80,7 @@ from ._planned import PlannedSql, across_the_bridge, connect
 from ._plans import PlanParamsRefused
 from ._pool import _on_compiler_threads, _workers
 from ._reads import count_of, read_plane, run_on_plane, run_plan
-from ._types import is_float, is_model_type, is_strict_date
+from ._types import is_float, is_model_type, is_strict_date, said_in_json
 from .compiler import LegendError
 from .frames import Frames, ModelRefused, Reading, UntypedColumn, redact_held
 from .keeper import PageKeeper, Refused
@@ -262,6 +262,10 @@ def _lite_cell(cell: Any, column: compiler.Column) -> Any:
     name, a string); a Decimal its plain text, a string; a boolean, a text (a Variant's JSON text among them); a
     StrictDate, or a date-time of a column that holds days, its day; any other date-time UTC, nine fraction digits and
     Z. A list or a structure is refused by name: the server writes its own JSON form, which Python does not yet."""
+    if cell is not None and said_in_json(column.type, column.raw.get("slot")):
+        cell = _json.held(cell)
+        if isinstance(cell, (dict, list)):
+            return cell
     float_column = not is_model_type(column.type) and is_float(column.type)
     if cell is None or isinstance(cell, (bool, str)):
         return cell

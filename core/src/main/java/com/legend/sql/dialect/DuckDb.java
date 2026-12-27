@@ -884,6 +884,11 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    protected boolean takesNamesInAnyCase() {
+        return true;
+    }
+
+    @Override
     protected java.util.List<com.legend.sql.SqlRewriter> passes() {
         // carrier strategies FIRST (base contract), then this dialect's
         // structural rewrites
@@ -998,8 +1003,8 @@ public class DuckDb extends AnsiSqlRenderer {
             } else if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
                 boolean known = p.expr() instanceof SqlExpr.Star st
-                        ? starred(s.from(), st.table(), List.of(), false, spelled)
-                        : starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
+                        ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
+                        : SqlSelect.starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
                                 ((SqlExpr.StarExcept) p.expr()).except(), false, spelled);
                 if (!known) {
                     return null;
@@ -1105,6 +1110,10 @@ public class DuckDb extends AnsiSqlRenderer {
      *  means what it says (register: ema-moving-average). */
     @Override
     protected SqlWriter windowCall(SqlWriter writer, SqlExpr.WindowCall w) {
+        if (w.fn() instanceof com.legend.sql.SqlAgg.Reducer r && r.fn() == com.legend.sql.SqlAgg.Fn.STRING_AGG) {
+            // what checks a function's argument stands around the window, never between the aggregate and its OVER
+            return joined(writer, r, false, (v, its) -> over(aggregate(v, "STRING_AGG", its), w));
+        }
         if (!(w.fn() instanceof com.legend.sql.SqlAgg.Reducer r) || r.fn() != com.legend.sql.SqlAgg.Fn.EMA) {
             return super.windowCall(writer, w);
         }

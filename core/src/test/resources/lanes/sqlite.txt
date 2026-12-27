@@ -96,7 +96,6 @@ WorkedAnswersTest#answers[#1623]	measured 2026-12-26 (a new test): mapped-fetche
 WorkedAnswersTest#answers[#1624]	measured 2026-12-26 (a new test): mapped-fetched: O/a_rule_below_what_only_a_rule_reads answers !! DialectCapability: nested checked defects reached a dia
 WorkedAnswersTest#answers[#1800]	measured 2026-12-26 (a new test): mapped-unions: TWO/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
 WorkedAnswersTest#answers[#1847]	measured 2026-12-26 (a new test): mapped-unions: MIX/whole_objects answers [{"n":1,"label":"x","key":5,"f":1.5,"opt":"ox","req":"x","amt":1.50,"day":"2024
-WorkedAnswersTest#answers[#1853]	measured 2026-12-26 (a new test): mapped-unions: MIX/left_out_decimal answers [1, 1.500000000000000000]
 WorkedAnswersTest#answers[#2276]	measured 2026-12-27 (a new test): mapped-features: T/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
 WorkedAnswersTest#answers[#2370]	measured 2026-12-27 (a new test): mapped-features: J/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
 WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B] [C] [D] [null] [null] to m::X.all().best.code->sort() ==> expected: <[B] [C] [D]
