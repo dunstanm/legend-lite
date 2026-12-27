@@ -1857,13 +1857,13 @@ abstract class HistoryLoads {
         return said(String.valueOf(assertThrows(RuntimeException.class, load::call, what).getMessage()));
     }
 
-    /** Two tables put together whose columns are kept otherwise, decimals of other places and whole numbers of other types: a
+    /** Two tables put together whose columns are kept otherwise, decimals of other places and whole numbers beside decimals: a
      *  query sums, sorts and finds them as the same SQL by hand does. */
     @Test
     void twoTablesOfOtherColumnTypesArePutTogetherAsTheyAre() throws Exception {
         Project p = new Project(database(), "t::One", "[ A( ID: Varchar(4), PX: Decimal(10,2), N: BigInt );"
-                + " B( ID: Varchar(4), PX: Decimal(10,4), N: Decimal(38,0) ); ]");
-        p.load(null, "A", "ID,PX,N\na,1.50,5\nb,2.25,8\n", "B", "ID,PX,N\nc,2.2525,7\nd,0.0001,6\n");
+                + " B( ID: Varchar(4), PX: Decimal(10,4), N: Decimal(38,1) ); ]");
+        p.load(null, "A", "ID,PX,N\na,1.50,5\nb,2.25,8\n", "B", "ID,PX,N\nc,2.2525,7\nd,0.0001,6.5\n");
         String both = "|#I{t::One.A}#->select(~[ID, PX, N])->concatenate(#I{t::One.B}#->select(~[ID, PX, N]))";
         String byHand = " FROM (SELECT id, px, n FROM a UNION ALL SELECT id, px, n FROM b) t";
         Map<String, String> asked = Map.of(
