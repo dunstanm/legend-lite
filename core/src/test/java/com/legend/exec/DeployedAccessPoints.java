@@ -531,6 +531,18 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("A,4,0", "B,4,0", "C,1,0"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), emptyList())));
         assertEquals(List.of("B,4,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), list("'B'", "'X'"))));
         assertEquals(List.of("A,4,0", "B,4,0", "C,1,0"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), noList())));
+        // a missing value in a list is a value given: the list is not empty, and matches no row by it
+        assertEquals(List.of(), p.read(UTC, "ID", called(chosen, list(noText()))));
+        assertEquals(List.of("1", "2", "5"), p.read(UTC, "ID", called(chosen, list("'IBM'", noText()))));
+        assertEquals(List.of("B,4,2"), p.read(UTC, "DESK, N, ASKED", called(p.deployed("beside"), list("'B'", noText()))));
+        for (String zone : ZONES) {
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, emptyList()))), zone);
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, noList()))), zone);
+            assertEquals(List.of("1", "2", "5"), inOrder(readAsAStranger(p, zone, List.of("ID"), called(chosen, list("'IBM'",
+                    noText())))), zone);
+            assertEquals(all, inOrder(readAsAStranger(p, zone, List.of("ID"), called(p.deployed("several"),
+                    list(day("2026-12-03"), day("2026-12-09"))))), zone);
+        }
     }
 
     /** A function takes a Decimal, every digit of it: 1.005 is not 1. */
@@ -1065,7 +1077,7 @@ abstract class DeployedAccessPoints {
         Set<Object> read = new java.util.LinkedHashSet<>();
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
-        read.add("a given list counted");
+        read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
     }
