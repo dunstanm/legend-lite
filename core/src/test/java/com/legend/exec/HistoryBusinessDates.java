@@ -328,27 +328,7 @@ abstract class HistoryBusinessDates {
                         "processing\\(.*?\\), business", "business") + its + ") " + plain.apply(joins) + " )\n";
         String mappings = "###Mapping\nMapping t::OverDataset ( " + lake.apply(map) + ")\nMapping t::OverTable ( "
                 + plain.apply(map) + ")\n";
-        HistoryLoads.Project p = on.new Project(on.database(), List.of(new Declared("t::Feed", "Delta<" + HEADED
-                + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])" + MODE,
-                POSITION), new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
-                        "[ TRADE( ID: Varchar(8), POS: Varchar(8), DAY: StrictDate ); ]")),
-                runtime + classes + functions + stores + mappings);
-        String header = "ID,AS_OF,QTY,GONE\n";
-        p.load(null, "POSITION", header + "a,2026-11-01,100,N\nb,2026-11-03,10,N\n");
-        p.load(null, "POSITION", header + "a,2026-12-01,150,N\nb,2026-11-20,,Y\n");
-        p.load(null, "POSITION", header + "a,2026-11-15,120,N\nb,2026-11-10,12,N\n");
-        List<String> times = List.of("2026-11-02 09:00:00", "2026-11-20 00:00:00", "2026-12-05 09:00:00");
-        for (int i = 1; i <= times.size(); i++) {
-            p.change("UPDATE batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times.get(i - 1) + "' WHERE table_name = '"
-                    + p.recorded("position") + "' AND table_batch_id = " + i);
-        }
-        p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
-        p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
-                + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
-                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
-                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
-        p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
-        List<String> days = List.of("%2026-11-01", "%2026-11-12", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00", "%latest",
+        List<String> days = List.of("%latest", "%2026-11-12", "%2026-11-01", "%2026-11-20", "%2026-11-25", "%2026-12-01T10:30:00",
                 "%2026-10-01");
         List<String> asked = new ArrayList<>(List.of(
                 "t::True.allVersions()->project(~[id: x|$x.id, qty: x|$x.qty])",
@@ -366,8 +346,31 @@ abstract class HistoryBusinessDates {
             }
             asked.add("t::Trade.all()->project(~[id: x|$x.id, qty: x|$x.is(D).qty, was: x|$x.both(%2026-12-01, D).qty])"
                     .replace("D", day));
-            asked.add("t::True.all(D)->project(~[id: x|$x.id, day: x|$x.businessDate])".replace("D", day));
+            asked.add("t::True.all(" + day + ")->project(~[id: x|$x.id, day: x|$x.businessDate])");
         }
+        // no table keeps the day a query was asked as
+        KeptQuestions kept = new KeptQuestions(asked.stream().filter(q -> !q.endsWith("businessDate])")).limit(24).toList(),
+                "t::OverDataset, t::RT");
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new Declared("t::Feed", "Delta<" + HEADED
+                + "> businessTemporalField=AS_OF deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])" + MODE,
+                POSITION), new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
+                        "[ TRADE( ID: Varchar(8), POS: Varchar(8), DAY: StrictDate ); ]"), kept.declared()),
+                runtime + classes + functions + stores + mappings);
+        String header = "ID,AS_OF,QTY,GONE\n";
+        p.load(null, "POSITION", header + "a,2026-11-01,100,N\nb,2026-11-03,10,N\n");
+        p.load(null, "POSITION", header + "a,2026-12-01,150,N\nb,2026-11-20,,Y\n");
+        p.load(null, "POSITION", header + "a,2026-11-15,120,N\nb,2026-11-10,12,N\n");
+        List<String> times = List.of("2026-11-02 09:00:00", "2026-11-20 00:00:00", "2026-12-05 09:00:00");
+        for (int i = 1; i <= times.size(); i++) {
+            p.change("UPDATE batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times.get(i - 1) + "' WHERE table_name = '"
+                    + p.recorded("position") + "' AND table_batch_id = " + i);
+        }
+        p.loadOf("t::Log", "TRADE", "ID,POS,DAY\nt1,a,2026-11-25\nt2,a,2026-12-02\nt3,b,2026-11-21\nt4,c,2026-11-21\n");
+        p.change("CREATE TABLE plain_all AS SELECT r.id, r.qty, r.lake_from, r.lake_thru, i.batch_end_ts_utc AS known_from,"
+                + " COALESCE(o.batch_end_ts_utc, TIMESTAMP '9999-12-31 00:00:00') AS known_until FROM position r JOIN"
+                + " batch_metadata i ON i.table_name = '" + p.recorded("position") + "' AND i.table_batch_id = r.lake_in_id LEFT JOIN batch_metadata"
+                + " o ON o.table_name = '" + p.recorded("position") + "' AND o.table_batch_id = r.lake_out_id + 1");
+        p.change("CREATE TABLE plain_now AS SELECT id, qty, lake_from, lake_thru FROM position WHERE lake_out_id = 999999999");
         List<String> wrong = new ArrayList<>();
         for (String q : asked) {
             List<String> over = answered(p, q, "t::OverDataset", "t::Deployed");
@@ -387,6 +390,9 @@ abstract class HistoryBusinessDates {
         }
         assertEquals(List.of("id,qty", "t1,150", "t2,150", "t3,", "t4,"), answered(p, latest.replace("DATES",
                 "$x.day, %latest"), "t::OverTable", "t::RT"));
+        // each kept as a materialized view holds what it answers
+        kept.holdTheirAnswers(p);
+        assertEquals(List.of("id,qty", "t1,120", "t2,150"), kept.held(p, 3));
     }
 
     private static List<String> answered(HistoryLoads.Project p, String query, String mapping, String where) {

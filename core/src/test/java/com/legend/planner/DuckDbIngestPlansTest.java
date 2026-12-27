@@ -254,7 +254,7 @@ class DuckDbIngestPlansTest {
     private static final String CLASSED = """
             ###Pure
             Class t::Trade { id: String[1]; }
-            function t::ids(): meta::pure::metamodel::relation::Relation<Any>[1]
+            function t::ids(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
             {
               t::Trade.all()->project(~[ID: x|$x.id])->from(t::M, t::RT)
             }
@@ -395,12 +395,18 @@ class DuckDbIngestPlansTest {
             assertEquals("the deployment t::WithLate's live target cannot land it: " + refused, DeploymentPlanner.tables(
                     asking).stream().filter(t -> t.name().equals("LATE")).findFirst().orElseThrow().why(), asked.get(0));
         }
-        // what a function it calls reads is held as its own reads are: a class is no dataset, and the host would not
-        // be told which tables to land the view after
-        com.legend.compiler.element.ModelContext classed = com.legend.Compiler.compileModel(VIEWS.replace(
-                "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])", "|t::ids()") + CLASSED);
-        assertTrue(assertThrows(RuntimeException.class, () -> viewPlans(classed, "LATE", "t::WithLate")).getMessage().contains(
-                "the view t::Late.LATE's function reads a class: a view reads datasets, by #I{...}#"));
+        // a view over a class, here read by a function it calls, is landed after the tables the class is mapped to
+        IngestPlanner.Plans classed = viewPlans(com.legend.Compiler.compileModel(VIEWS.replace(
+                "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])", "|t::ids()") + CLASSED), "LATE", "t::WithLate");
+        assertEquals(List.of("TRADES"), classed.reads());
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, trades.make(), null);
+            run(st, classed.make(), null);
+            run(st, trades.land(), "SELECT * FROM (VALUES ('a', 'x', 120, 1.5), ('b', 'x', 40, 2.5)) t(ID, DESK, QTY, D)");
+            land(st, classed.land());
+            assertEquals(List.of("a", "b"), rows(st, "SELECT ID FROM LATE ORDER BY ID"));
+        }
         // and a view's plans are asked for with the deployment its function is planned on
         assertTrue(assertThrows(IllegalArgumentException.class, () -> IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB,
                 new LoadPlanner.DeclaredTable(ctx, "t::DB", "default", "BIG"), "batch")).getMessage().contains(

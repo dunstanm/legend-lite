@@ -31,22 +31,15 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`.
+Part 1 is closed: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`)
+and 710 (`aa582f1c`) are on `main`. What each is worth: `PLAN.md`, "The numbers".
 
-| Pull request | Branch | Holds |
-|---|---|---|
-| 707 | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
-| 710 | `claude/resolved-at-load-guard-1798335600` | item 1.17, stacked on 707 |
-
-What each is worth: `PLAN.md`, "Each pull request by itself".
-
-**What landing waits on.** The user's word, for each of the two: their go of 2026-12-26 covered 628, 633 and 662. Their
-word on the one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three
-totals, nothing else on a strict ledger.
+Part 2: pull request 729 is item 2.1a. It moves tests' answers, so it lands on the user's word.
 
 **How each lands:** merge `main`, time it by itself (rule 4 of the plan), have its whole diff reviewed
 (`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request), land it on a green CI. Push only when its CI is
-idle. Watch `main` after each.
+idle. Watch `main` after each. The user's go covered part 1's; their word on the one-seam scoreboard (2026-12-26, "Yes on
+scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict ledger.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
 `bazel run //parser-equivalence:update_ratchets`.
@@ -82,9 +75,87 @@ failure met at load that only the writing raised is kept as data (`Found`) and r
 What the four entries that type legend-engine's rules of a mapping ask (`M2mTypings`, `BoundDocument`: 33 calls)
 writes no function. It is read at legend-engine's door alone, once a mapping, and is not in the guard's count.
 
-**The next work is part 2**, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how much of it goes
-is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no mapping's
-functions.
+**The next work is part 2** (below). By samples of part 1's code on the JVM (60 checks at
+lite's door), what it replaces is 26% of a check of the projects model and 30% of the trading model's: a mapping's functions
+written, their rows, lines and constructions typed, a set compared with its parent. Only part of that goes, and how much is
+not known until item 2.2 is measured. Legend-engine's door, which writes few of a mapping's functions, gains 0 to 3%.
+
+## Part 2, as designed
+
+The signed design's step 2 with its amendment of 2026-12-27 (`docs/designs/2026-12-23-mapping-compile.md`), which says what
+and why. How, worked out on part 1's code:
+
+**A function is written when it is compiled, in one walk, and typed as it is written.** Today a mapping's functions are all
+written, as set nodes, when the first of them is needed; each is typed later from its nodes; and a set that extends another
+is compared with its parent, node by node, to find what the two share.
+
+1. *The operations.* One class in `compiler.spec`: the type-checker's rules on operands typed already, what `SetTyper`'s
+   cases call now. A row's variable is made from the rows it is one of, so it has their type; a value is written over it; the
+   two together are a function, closed against the type the call's parameter declares (`Overloads.closeLambda`), which must
+   give the variable the same type. A call whose function is known names it; one that turns on its operands' types (`plus`)
+   goes through the type-checker's rule.
+2. *A generated function's body is what writes it*, given the operations. It holds what the load found and nothing else.
+3. *The writing never looks inside what it is given back.* A guard holds it. The places that look today:
+   `GroupBySynthesis` (its grouped columns, a grouped row's navigation renamed), `MappingNormalizer`'s `line`, `decode` and
+   `declaredValue`, `RelOpTranslator.toOneAll`, `JoinChainEmission.filterThroughJoins`. Each has its fact at load: a column's
+   name and whether it holds one value, a literal written on the relational operation, the row a table is read by.
+4. *What lite cannot write.* A line's gap is its property's (`NewChecker.bind`), a gap of the rows the function's own: it is
+   declared with the gap for a body (`MappingNormalizer.unwritten`, `FunctionDefinition.Synthesized.withWall`), as every
+   set will be declared at load. Every set is bound then, so no mapping's table waits on the writing.
+5. *A set that extends another* takes its parent's typed parts where its walk makes the same step: its hops while they are
+   its parent's in the same order, by the join each takes; a line whose resolution is its parent's own, where their rows are
+   of one type. Nothing is compared as written.
+
+**What item 2.1b has to cover** (counted 2026-12-27): 330 places in 16 files of `normalizer` build a node, 45 of them a
+function of a row, over 37 rows each made in one place under a name of its own. They come to these operations:
+
+- *Of rows:* a table, a filter, a join's slot (its name, its rows, a view's frame, what they agree on), a class's slot (its
+  set, or its routes to the members of a union), a grouping (keys; aggregates, each what it takes and what it makes of
+  that), a projection, `distinct`, `concatenate`, a call of another set's or view's function, a map over the rows.
+- *Of values:* a row, a read of one, a column read as its declaration says, a literal, an enumeration's value, a call by
+  the exact name of its function, a call one name of which its operands choose, a run of an infix operator, a choice (its
+  condition, its two values), a line a person wrote and the rows its names stand for, a construction, lite's gap.
+
+A row is made by an operation that is given the rows it is one of, once they are complete: the walk already makes a set's
+row after its last join. The three that look inside today turn on what was written, not on what was built: a grouped row's
+navigation can be written over the group's columns at once; a line that is one plain column is known by the line; a Boolean
+property's `'true'` and `'false'`, an untyped read of a document's field and a value taken as it is are known by the
+relational operation.
+
+**The order that keeps each step provable.** Item 2.1b puts the operations in with the nodes of today as what they answer.
+That settles the order things are written in (the rows before the variable that is one of them, a pipeline complete before
+a line reads it) while every generated function can still be compared as it is. The switch then changes what the operations
+answer and when a function is written, and little of the code that calls them.
+
+**To watch.** Fresh names are numbered in the order things are typed. A construction and a call of a function of the model
+have an identity of their own (`Evaluation`, `TypedUserCall.origin`), a set's own even where its parent's typed part is
+taken. A property two lines write keeps the last, and a data type's is refused (`MappingNormalizer.putField`). An expression
+a person wrote names a row by its own names: what each stands for is handed to the type-checker, which asks it for a
+property (`SetNode.View` today).
+
+**What item 2.1a taught.**
+
+- *Where a refused property is read by its name, not by its binding, something else answers for it.* A refused link was read
+  through an embedded block's link of the same name; a withheld set's class through another set, or another mapping of the
+  runtime. `ClassSource.refuseUnreadable` asks the binding first. With a step for each link line there is nothing of the
+  same name to find.
+- *Much is registered before it is known to be read* (what an `exists` needs, a nested scope, a union's lifted columns). A
+  registration that meets a refusal returns; the read refuses.
+- *In a union a refusal is narrowed to its property only where it is lite's gap* (`TypedRefusal.gap`). A mistake in a
+  member's line, and a function nothing defines, refuse the union.
+- *A chain's gap belongs to the hop it stops at* (`Pipeline.unreached`), not to the line that takes it: a filter that takes
+  the same join gives the same reason.
+- *A refused line leaves nothing in the rows that a later step cannot read past.* A block's link under a `~groupBy` stopped
+  every query on the class, in internal words: on a grouped set only a value's joins go under the grouping
+  (`SetWalk.passes`). `--random` over whole mappings found it, not the models made for this rule: ask it for messages `main`
+  never gives.
+- Refused more widely than need be, each with the right reason: every line that joins to a view one of whose columns lite
+  does not support, and a set over such a view, whole; in a union, a property embedded with an Otherwise whose block holds
+  such a line.
+
+**Not chosen.** *The writing generic in what it builds, nodes or types*: two ways to build at once, one of them only to be
+deleted. *A second walk that types nothing*, to find what lite cannot write before a function is compiled: item 2.1a makes
+it needless. *Typing where the mapping is expanded*: a query would type every set of a mapping it reads one of.
 
 ## How a change is checked
 
@@ -105,6 +176,11 @@ inheritance set's members, a property an association's end hides), so run it bef
 It finds only what its models hold. 710's third review found a filter whose condition takes a join of its own, which no
 model had: they have such filters and views now, and 45 of 400 crashed before the fix. So give the models the shapes a
 step touches before trusting them.
+
+**`scripts/compare.sh --gaps <seed> <models> [<commit>]`** does the same with lines lite does not support in the models.
+The rule such a line is held to (it refuses its own property, and nothing answers in its place) is
+`RefusalInvariantTest`'s, over 13 kinds of set. What that test had not found, and pairs of random models did, one with
+`chr` where the other had a supported text: a refused link read through another link of its name.
 
 **What the stack is known to answer differently from `main`** (`compare.sh f546d6ed` on 662, 2026-12-26; anything
 else is new):
@@ -166,6 +242,27 @@ numbers") after the timings had only said that there was one.
 
 ## Faults of `main`'s, found and left
 
+The first four give wrong rows; the others refuse what could be answered, or refuse in words that say nothing.
+
+- **Links of one name in two places of a set** (a class embedded in itself with a link of one name in both places; an
+  Inline of a set whose link has the name of another link) share one step, so one is read through the other's join: a
+  link's step is named and found by its property's name (`JoinChainEmission.navSlotFor`, `Pipeline.navSlotByProp`). The
+  switch gives each line a step of its own.
+- **A union's rows are multiplied by a join to many of a member's line the query does not read.** A set alone is not.
+- A class's property joined twice to one set: `DIFFERENCES_FROM_LEGEND_ENGINE.md`, section 42.
+- In a union, an Otherwise block's own lines are passed over for its join (seen in SQL, not looked into).
+- Two sets of a hierarchy on one table, one extending the other, each with a link and a local property, reached by a link
+  that names both: "resolver bug: the arms of the single-table hierarchy … differently". `StackBuilder.collapseOntoOneScan`
+  compares the first arm's readings as they stand with the others' moved onto its row; moving the first's too ends it.
+- An Otherwise block whose property is named as a column of the set's table, whatever the case (property `firm`, column
+  `FIRM`), is refused "relation has no column 'firm'" and fails lite's check: the step is then `firm_nav`, and
+  `SetWalk.read` looks for the block's by the property's name. In a union a block's link so named meets an
+  "IsolationWall" (`StackBuilder.collectLeaves`).
+- An Inline line that takes in an included mapping's set whose lines take joins no other line carries is refused
+  "relation has no column 'y'". A `~groupBy` set's link on a key no line maps, "relation has no column 'firm'".
+- A line of a class's own property that names a set nothing has is passed over, and the property refused as not mapped,
+  without the reason; an association's property gets it.
+- A query over model-to-model sets whose sources form a ring goes round until the stack runs out.
 - A `~groupBy` set (not a view) with a line worked out from an aggregate, `plus(max(T.X), 1)` or
   `joinStrings(T.N, ',')`, is refused at the query with words that say nothing ("relation has no column 'i'");
   legend-engine answers it. A view's such column is answered since item 1.16 (`GroupBySynthesis.viewRows`), and a set's

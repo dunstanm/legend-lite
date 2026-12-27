@@ -54,17 +54,23 @@ never depends on what is deployed.
    Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
    own queries stay as they are. *Amended 2026-12-24:* `currentUserId()` alone is its reader's (the last section).
 
-   **Amended 2026-12-25, as built.** A view's text holds only the forms that a session with every setting turned
-   another way was shown to read as lite does, and any other is refused by name at `deploy`; the settings are each
-   database's own list of them, on Snowflake the ones it documents. On Postgres and on Snowflake a view follows none
-   of them. On DuckDB a view answers as its reader's own queries do under the settings the reader's own session
-   changed in how DuckDB reads or evaluates SQL: thirteen that DuckDB lists (among them how texts compare, how rows
-   and nulls sort and how whole numbers divide; with `ieee_floating_point_ops` off, `log10` of zero raises where lite
-   answers `-Infinity`) and those it takes without listing (`error_on_division_by_zero`, with which `mod` by zero is
-   no value where lite raises). The user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in
-   lite?" Wherever a query goes through lite the DuckDB session is lite's own, on DuckDB's defaults; the limit is for
-   one who opens the database file with a DuckDB of their own and has changed a setting. The register's row
-   `access-points-as-views` holds the measurements, and its test the thirteen by name.
+   **Amended 2026-12-27: a view holds whatever lite runs.** From 2026-12-25 a view's text held only the forms of SQL
+   that a session with every setting turned another way had been shown to read as lite does, and `deploy` refused any
+   other by name. That list is deleted. The user, 2026-12-27: "I think we should assume that users are reading and
+   writing through platform", and of the list: "Yes delete, keep deploy / We still want deploy - notebooks and dashboards
+   etc will still get sql from platform even if they run themselves".
+   - `deploy` refuses only what the database itself takes in no view or function, and what this page says is not built.
+   - What a text already says for itself it goes on saying: the clock, the first day of a week, a date's text, a sort's
+     direction.
+   - **Settings.** Lite's own sessions, its Python library's on a person's own DuckDB connection among them, are set as
+     its SQL expects before a query runs, and a plan carries the statements that do it. One who copies a query's SQL, or
+     reads a deployed view, on a session of their own sets it the same: the time zone UTC, and on Snowflake the week
+     (`WEEK_START = 1`, `WEEK_OF_YEAR_POLICY = 1`) and `TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ'`. Downside: on a session
+     set another way a few answers can differ, and nothing says so: a text read as a date, a time bucket of weeks on
+     Snowflake, a Float's digits on Postgres.
+   - On DuckDB a view answers as its reader's own queries do under the settings the reader's own session changed. The
+     user, 2026-12-25: "1 duckdb accept but when do we not control the duckdb in lite?" The register's row
+     `access-points-as-views` holds the measurements.
 
 ## On Deephaven
 
@@ -85,6 +91,9 @@ as it makes a view, at every start, and the server keeps it current.
 ## What it will not do
 
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
+  *Amended 2026-12-27:* one is taken, deployed as any other, and the deployment loads the tables that stand behind its
+  classes; one that gives a tree or whole objects is still refused
+  (`2026-12-26-any-query-as-a-view-or-a-product.md`).
 - **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
   *Amended 2026-12-26:* a `Decimal`, and a list of `String`, `Integer` or `StrictDate`, are taken too (the section

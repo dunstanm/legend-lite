@@ -147,9 +147,9 @@ public final class SpecCompiler {
                     + fn.qualifiedName() + "': " + wall);
         }
         CompiledFunction cf;
-        // a relational set's function: the one body the typer leaves a refused property in (Env#withSetFunction),
-        // each added here as it is written
-        List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
+        // a set's function: the one body the typer leaves a refused property in (Env#withSetFunction), each added
+        // here as it is written
+        List<TypedRefusal> refused = setFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
             // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
             cf = sharing && fn.body().orElse(null) instanceof com.legend.model.SetBody set
@@ -239,16 +239,21 @@ public final class SpecCompiler {
     }
 
 
-    /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
+    /** Whether {@code fn} is a mapping's set's function: the one body the typer leaves a refused property in
      *  ({@link Env#withSetFunction}, {@code NewChecker}). */
-    private static boolean relationalSetFunction(TypedFunction fn) {
-        return fn.qualifiedName().contains("$class$")
-                && fn.definition() instanceof com.legend.model.FunctionDefinition set && set.synthesizedFrom() != null
+    private static boolean setFunction(TypedFunction fn) {
+        // the marker is the engine's own generated-name convention: '$' cannot appear in a user's identifiers
+        return fn.qualifiedName().contains("$class$");
+    }
+
+    /** Whether {@code fn}, a set's function, is written in the relational language. */
+    private static boolean relationalLanguage(TypedFunction fn) {
+        return fn.definition() instanceof com.legend.model.FunctionDefinition set && set.synthesizedFrom() != null
                 && set.synthesizedFrom().relationalLanguage();
     }
 
-    /** The properties the typer refused in {@code compiled}, a relational set's function this compiler compiled,
-     *  in order ({@link TypedRefusal}); none in a function that holds none, which is not walked. */
+    /** The properties the typer refused in {@code compiled}, a set's function this compiler compiled, in order
+     *  ({@link TypedRefusal}); none in a function that holds none, which is not walked. */
     public List<TypedRefusal> refusals(CompiledFunction compiled) {
         return refusing.contains(compiled.signature()) ? TypedRefusal.in(compiled.body()) : List.of();
     }
@@ -340,20 +345,15 @@ public final class SpecCompiler {
         return typer.inFunctionScope(fn, () -> checkBody(fn, refused));
     }
 
-    /** The scope {@code fn}'s body is typed in. {@code refused}: a relational set's function's refusals, added as the
-     *  typer writes each; null for any other function. */
+    /** The scope {@code fn}'s body is typed in. {@code refused}: a set's function's refusals, added as the typer
+     *  writes each; null for any other function. */
     private Env scopeOf(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
         Env scope = Env.empty();
-        // generated-source escape (pure NewValidator parity): a
-        // mapping-synth ctor body ($class$ marker — the engine's own
-        // generated-FQN convention; '$' cannot appear in user pure
-        // identifiers) constructs partial instances by design
-        if (fn.qualifiedName().contains("$class$")) {
-            // a relational set's function is typed when a query first reads its set (and on the compile route in
-            // lite's edition): a property's value the typer refuses stands in its place, refused where a query
-            // reads that property (typed.TypedRefusal). An M2M set's is the user's Pure, typed on every edition's
-            // compile route and refused whole
-            scope = refused != null ? scope.withSetFunction(refused) : scope.withLenientNew();
+        if (refused != null) {
+            // a set's function constructs partial instances by design (pure NewValidator parity), and holds the
+            // refusals of its properties. A relational set's is typed when a query first reads its set (and on the
+            // compile route in lite's edition); any other's is the user's Pure, typed on every edition's
+            scope = scope.withSetFunction(refused, relationalLanguage(fn));
         }
         // a property's default value: legend-pure checks a default's type and multiplicity alone (PropertyValidator),
         // never its new instances' required properties (NewValidator), and the engine checks none -- the engine's own
@@ -401,14 +401,14 @@ public final class SpecCompiler {
     }
 
 
-    /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
+    /** {@code refused}: a set's function's refusals, added as the typer writes each; null for any other
      *  function. A body the normalizer built is typed from its nodes ({@link SetTyper}, {@link SetChecker}). */
     private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
-        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
-        // or the model's error raised at run)
-        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
-        if (viewWall != null) {
-            throw viewWall;
+        // a view or a set lite did not write has no body to type: what needs it meets the wall (a gap of lite's, or
+        // the model's error raised at run)
+        RuntimeException wall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
+        if (wall != null) {
+            throw wall;
         }
         if (fn.body().isEmpty()) {
             throw new TypeInferenceException(

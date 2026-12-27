@@ -206,8 +206,6 @@ class MaterializedViewTest {
                 "the view m::Views.V's function reads the table 'ELSEWHERE' of m::Landed", "no ingest makes");
         refused("V( |#I{m::Feed.NOPE}#->select(~[SYMBOL]) ) writeMode=AppendOnly;", "in the view 'm::Views.V'",
                 "has no dataset 'NOPE'");
-        refused("V( |#>{m::Landed.SOME_ELSEWHERE}#->filter(r|$r.ID > 0) ) writeMode=AppendOnly;",
-                "the view m::Views.V's function reads the view 'SOME_ELSEWHERE' of a store, which no ingest makes");
         // what a file-fed dataset is held to in its key, its partitions and what it is sorted by
         refused("V( |#I{m::Feed.QUOTE}#->select(~[SYMBOL]) ) writeMode=AppendOnly storageLayoutClusterColumns=[ AT ];",
                 "the view m::Views.V is sorted by 'AT' (storageLayoutClusterColumns), which is not one of its function's"

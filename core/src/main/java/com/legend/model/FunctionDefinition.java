@@ -212,10 +212,10 @@ public record FunctionDefinition(
          *  lite's (a shape it cannot write yet) or an error of the model its upstream raises only when a query runs
          *  (a {@code RUNNING} kind of {@code CompileKind}). Its function is its declared signature and no body: what
          *  reads the signature (the type-checker, where a function or a query names it) is answered, and what needs
-         *  the body meets the wall. A store view's lift is the one writer (views follow the edition, 2026-12-19: both
+         *  the body meets the wall. Its writers are a store view's lift (views follow the edition, 2026-12-19: both
          *  upstream compilers compile a view whatever its columns' expressions, so a view lite cannot lift fails no
          *  build; check what is asked, 2026-12-20: lite's edition refuses the model's error at compile, every edition
-         *  at the first query that needs the view's rows). */
+         *  at the first query that needs the view's rows) and a mapping's set whose rows lite cannot write. */
         public Synthesized withWall(RuntimeException wall) {
             return new Synthesized(hat, ownerFqn, memberName, forwardProperty, relationalLanguage,
                     Objects.requireNonNull(wall, "wall"));

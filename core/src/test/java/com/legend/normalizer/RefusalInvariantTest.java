@@ -59,8 +59,10 @@ class RefusalInvariantTest {
               Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200))
               Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)
               Join PersonFirmBroken(noSuchFn(PERSON.FIRM_ID) = FIRM.ID)
+              Join PersonFirmUnsupported(chr(PERSON.FIRM_ID) = FIRM.LEGAL)
               Filter Adults(PERSON.AGE >= 18)
               Filter AdultsBroken(noSuchFn(PERSON.AGE) >= 18)
+              Filter AdultsUnsupported(chr(PERSON.AGE) = 'x')
             )
 
             ###Mapping
@@ -97,6 +99,8 @@ class RefusalInvariantTest {
             "<JOIN>", "@PersonFirm",
             "<LEGAL>", "[w::DB] FIRM.LEGAL",
             "<EMBEDDED_LEGAL>", "[w::DB] PERSON.FIRM_NAME");
+
+    private static final String UNSUPPORTED = "'chr' is not supported by this platform yet";
 
     /** The typer's words for a property its set maps twice. */
     private static final String TWO_MAPPINGS = "has two mappings, and a property takes one";
@@ -145,9 +149,15 @@ class RefusalInvariantTest {
         }
 
         /** A {@code ~distinct} set's rows are distinct over every column its lines read, so a line's break is in
-         *  every query's SQL as the mapping writes it: there, the SQL is compared but for that list of columns. */
+         *  every query's SQL as the mapping writes it: there, the SQL is compared but for that list of columns. A
+         *  count reads no column of the rows it counts, and a union lists each its members all have: there, the SQL
+         *  is compared but for the members' lists. */
         String comparable(String sql) {
-            return sets.contains("~distinct") ? sql.replaceAll("SELECT DISTINCT [^\\n]*", "SELECT DISTINCT ...") : sql;
+            if (sets.contains("~distinct")) {
+                return sql.replaceAll("SELECT DISTINCT [^\\n]*", "SELECT DISTINCT ...");
+            }
+            return sql.startsWith("SELECT (SELECT COUNT(1)")
+                    ? sql.replaceAll("SELECT (?!DISTINCT|\\().*? FROM ", "SELECT ... FROM ") : sql;
         }
 
         /** Whether the query reads what the break breaks. */
@@ -248,6 +258,15 @@ class RefusalInvariantTest {
             this(name, slot, text, site, List.of(words));
         }
 
+        /** What {@code slot} holds is a function lite does not support, which is no mistake: no compile fails on it. */
+        static Break unsupported(String of, String slot, String text) {
+            return new Break(of + ": a function lite does not support", slot, text, of.replace("the ", ""), UNSUPPORTED);
+        }
+
+        boolean fails() {
+            return !words.contains(UNSUPPORTED);
+        }
+
         boolean wordedAs(@com.legend.base.Nullable String refusal) {
             return refusal != null && words.stream().anyMatch(refusal::contains);
         }
@@ -289,7 +308,15 @@ class RefusalInvariantTest {
             new Break("the join: an unknown function", "<JOIN>", "@PersonFirmBroken",
                     "join", "noSuchFn"),
             new Break("the filter: an unknown function", "<FILTER>", "AdultsBroken",
-                    "filter", "noSuchFn"));
+                    "filter", "noSuchFn"),
+            Break.unsupported("name", "<NAME>", "chr([w::DB] PERSON.AGE)"),
+            Break.unsupported("born", "<BORN>", "chr([w::DB] PERSON.AGE)"),
+            Break.unsupported("kind", "<KIND>", "EnumerationMapping KM: chr([w::DB] PERSON.AGE)"),
+            Break.unsupported("nicks", "<NICKS>", "nicks: chr([w::DB] PERSON.AGE),\n    "),
+            Break.unsupported("legal", "<LEGAL>", "chr([w::DB] FIRM.ID)"),
+            Break.unsupported("embedded legal", "<EMBEDDED_LEGAL>", "chr([w::DB] PERSON.AGE)"),
+            Break.unsupported("the join", "<JOIN>", "@PersonFirmUnsupported"),
+            Break.unsupported("the filter", "<FILTER>", "AdultsUnsupported"));
 
     /**
      * One query.
@@ -468,13 +495,22 @@ class RefusalInvariantTest {
                     + " the firms' ids");
         }
         // an association's mapping is one function of both directions: the other direction's queries too
-        louder.put("association mapping / the join: an unknown function", "firms' id where staff of that age exist;"
-                + " firms' id where staff of that name exist; firms' staff's ages; firms' staff's names");
+        for (String broken : List.of("an unknown function", "a function lite does not support")) {
+            louder.put("association mapping / the join: " + broken, "firms' id where staff of that age exist;"
+                    + " firms' id where staff of that name exist; firms' staff's ages; firms' staff's names");
+        }
         // a ~distinct set lists its columns before its lines: a column of another table is refused there
         louder.put("distinct / name: a column of another table", EVERY_OTHER);
         // and is distinct by the values its lines compute, so a value that cannot be computed is every query's
         // (2026-12-24, the user's ruling on #517, "Yes, both": the design's amendment of that day)
         louder.put("distinct / name: an unknown function", EVERY_OTHER);
+        for (String line : List.of("name", "born", "kind", "nicks", "the join")) {
+            louder.put("distinct / " + line + ": a function lite does not support", EVERY_OTHER);
+        }
+        // an embedded block and the join it takes for what it does not map are one line of one property
+        louder.put("embedded, otherwise a join / the join: a function lite does not support", "age and the firm's"
+                + " legal; age where a firm of that legal exists; age where the firm's legal; age where there is a"
+                + " firm; the firm's legal; the firm's legal, derived; the firms' legals");
         return louder;
     }
 
@@ -496,8 +532,8 @@ class RefusalInvariantTest {
                 }
                 String cell = shape.name() + " / " + broken.name();
                 String model = model(shape, broken);
-                // lite's own compile check types the set and refuses it; the grid is of a model no check compiled
-                assertTrue(!failures(model).isEmpty(), cell + ": lite's own compile check");
+                // lite's own compile check types the set and refuses a mistake; the grid is of a model no check compiled
+                assertEquals(broken.fails(), !failures(model).isEmpty(), cell + ": lite's own compile check");
                 // each query alone on a model just built, and all of them on one model in both orders
                 PureModelContext forward = build(model);
                 Map<Query, Outcome> inOrder = new LinkedHashMap<>();

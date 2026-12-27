@@ -101,21 +101,22 @@ abstract class HistoryDates {
                 "\\$") + "$1");
     }
 
-    private HistoryLoads.Project project() throws Exception {
+    private HistoryLoads.Project project(List<Declared> more) throws Exception {
         HistoryLoads.Db database = on.database();
-        return on.new Project(database, List.of(
+        List<Declared> ingests = new ArrayList<>(List.of(
                 new Declared("t::Feed", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned",
                         "[ POSITION( ID: Varchar(8)[1], DESK: Varchar(8), QTY: Int ) pk=[ ID ]; ]"),
                 new Declared("t::Desks", "Delta<" + HEADED + "> writeMode=BatchMilestoned",
                         "[ DESK( NAME: Varchar(8)[1], HEAD: Varchar(8) ) pk=[ NAME ]; ]"),
                 new Declared("t::Log", "Delta<" + HEADED + "> writeMode=AppendOnly",
-                        "[ NOTE( ID: Varchar(8), TEXT: Varchar(8) ); TRADE( ID: Varchar(8), POS: Varchar(8), BOOKED: Timestamp ); ]")),
-                over(database.own()));
+                        "[ NOTE( ID: Varchar(8), TEXT: Varchar(8) ); TRADE( ID: Varchar(8), POS: Varchar(8), BOOKED: Timestamp ); ]")));
+        ingests.addAll(more);
+        return on.new Project(database, ingests, over(database.own()));
     }
 
     /** Every table of the project landed three times or twice, and when each batch was. */
-    private HistoryLoads.Project landed() throws Exception {
-        HistoryLoads.Project p = project();
+    private HistoryLoads.Project landed(Declared... more) throws Exception {
+        HistoryLoads.Project p = project(List.of(more));
         p.load(null, "POSITION", "ID,DESK,QTY\na,x,100\nb,y,10\n");
         p.load(null, "POSITION", "ID,DESK,QTY\na,x,150\nb,y,10\nc,x,70\n");
         p.load(null, "POSITION", "ID,DESK,QTY\na,x,150\nc,y,75\n");
@@ -184,6 +185,11 @@ abstract class HistoryDates {
     private static final List<String> BETWEEN = List.of("t::Position", "t::Note", "t::Held", "t::Offered", "t::Paired",
             "t::PairOffered");
 
+    private static String between(String of, String range) {
+        return of + ".all(" + range + ")->project(~[id: x|$x.id, " + (of.equals("t::Note") ? "text: x|$x.text"
+                : of.equals("t::PairOffered") ? "head: x|$x.head" : "qty: x|$x.qty") + "])";
+    }
+
     @Test
     void aClassAnswersAsOverATableOfTimes() throws Exception {
         if (!on.datesAClass()) {
@@ -195,9 +201,7 @@ abstract class HistoryDates {
             ASKED.forEach(q -> asked.add(q.replace("(D)", "(" + date + ")")));
         }
         for (String range : RANGES.subList(0, on.sent(RANGES.size()))) {
-            BETWEEN.forEach(c -> asked.add(c + ".all(" + range + ")->project(~[id: x|$x.id, "
-                    + (c.equals("t::Note") ? "text: x|$x.text" : c.equals("t::PairOffered") ? "head: x|$x.head"
-                            : "qty: x|$x.qty") + "])"));
+            BETWEEN.forEach(c -> asked.add(between(c, range)));
         }
         List<String> wrong = new ArrayList<>();
         for (String q : asked) {
@@ -223,6 +227,27 @@ abstract class HistoryDates {
         List<String> before = answered(p, positions.formatted("%2026-12-06"), "t::OverDatasets", "t::Deployed");
         p.load(null, "POSITION", "ID,DESK,QTY\nz,x,1\n");
         assertEquals(before, answered(p, positions.formatted("%2026-12-06"), "t::OverDatasets", "t::Deployed"));
+    }
+
+    /** Each question kept as a materialized view: once refreshed it holds what the question answers. */
+    @Test
+    void aViewHoldsWhatItsClassAnswers() throws Exception {
+        if (!on.datesAClass()) {
+            return;
+        }
+        List<String> asked = new ArrayList<>(OF_VERSIONS);
+        for (String date : List.of("%2026-12-04", "%latest", "%2026-12-02").subList(0, on.sent(3))) {
+            ASKED.stream().filter(q -> !q.contains("graphFetch")).forEach(q -> asked.add(q.replace("(D)", "(" + date + ")")));
+        }
+        BETWEEN.forEach(c -> asked.add(between(c, RANGES.getFirst())));
+        KeptQuestions kept = new KeptQuestions(asked, "t::OverDatasets, t::OfTables");
+        HistoryLoads.Project p = landed(kept.declared());
+        kept.holdTheirAnswers(p);
+        assertEquals(List.of("a,100", "a,150", "b,10", "c,70", "c,75", "id,qty"), kept.held(p, 0), "and not both wrong alike");
+        p.load(null, "POSITION", "ID,DESK,QTY\na,y,150\nz,x,90\n");
+        p.loadOf("t::Desks", "DESK", "NAME,HEAD\ny,Zoe\n");
+        kept.holdTheirAnswers(p);
+        assertEquals(List.of("a,100", "a,150", "b,10", "c,70", "c,75", "id,qty", "z,90"), kept.held(p, 0));
     }
 
     private List<String> answered(HistoryLoads.Project p, String query, String mapping, String where) throws Exception {

@@ -8,7 +8,6 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
-import com.legend.error.NotImplementedException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
 import com.legend.model.AssociationPropertyMapping;
@@ -18,11 +17,9 @@ import com.legend.model.PropertyMapping;
 import com.legend.protocol.TypeExpression;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -168,8 +165,6 @@ final class ImplicitInheritance {
 
         private final ResolvedMapping md;
         private final ModelBuilder model;
-        /** The class each property is one of: a set's routes are keyed by the property's name. */
-        private final Map<String, String> owners = new HashMap<>();
         private final List<Line> unmapped = new ArrayList<>();
         /** The Inline sets being spliced right now: the one way the walk can return to a line. */
         private final Set<String> splicing = new LinkedHashSet<>();
@@ -182,7 +177,6 @@ final class ImplicitInheritance {
         /** Adds to {@code out} each class that the lines of {@code set} imply a set of, in the order its lines name
          *  the properties. */
         void implied(ClassMapping.Relational set, Set<String> out) {
-            owners.clear();
             unmapped.clear();
             lines(set.propertyMappings(), set.className(), md.declared(set, model));
             for (Line line : unmapped) {
@@ -198,13 +192,13 @@ final class ImplicitInheritance {
                 int i = at++;
                 switch (line) {
                     case PropertyMapping.Join join when join.targetSetId() != null ->
-                            line(join.propertyName(), join.targetSetId(), owner, declared, i);
+                            line(join.propertyName(), join.targetSetId(), declared, i);
                     case PropertyMapping.Embedded embedded -> block(embedded.propertyMappings(), declared, i);
                     case PropertyMapping.OtherwiseEmbedded otherwise -> {
                         // the fallback join is a line of the property to the set it names
                         if (otherwise.fallback() instanceof PropertyMapping.Join join) {
                             line(otherwise.propertyName(), join.targetSetId() != null ? join.targetSetId()
-                                    : otherwise.fallbackSetId(), owner, declared, i);
+                                    : otherwise.fallbackSetId(), declared, i);
                         }
                         block(otherwise.embedded(), declared, i);
                     }
@@ -240,15 +234,8 @@ final class ImplicitInheritance {
             splicing.remove(inline.setId());
         }
 
-        /** Line {@code at}, of {@code property} of {@code owner}, to the set {@code setId}. A property routed under
-         *  two owners has no place in a set's routes, which are keyed by its name: a gap of lite's, refused when a
-         *  query needs it. */
-        private void line(String property, @Nullable String setId, String owner, @Nullable Declared declared, int at) {
-            String prior = owners.putIfAbsent(property, owner);
-            if (prior != null && !prior.equals(owner)) {
-                throw new NotImplementedException(
-                        UnionSynthesis.routedUnderTwoOwners(property, prior, owner, md.qualifiedName()));
-            }
+        /** Line {@code at}, of {@code property}, to the set {@code setId}. */
+        private void line(String property, @Nullable String setId, @Nullable Declared declared, int at) {
             if (declared != null && declared.type(at) instanceof TypeExpression.NameRef holds
                     && !md.maps(holds.name()) && model.knowledge().hierarchyClass(holds.name()).isPresent()) {
                 unmapped.add(new Line(property, holds.name(), ofASubclass(setId, holds.name(), md, model)));

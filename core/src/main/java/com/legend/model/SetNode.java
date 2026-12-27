@@ -24,6 +24,7 @@ public sealed interface SetNode {
             case Call call -> call.parameters();
             case Read read -> List.of(read.receiver());
             case Trusted trusted -> List.of(trusted.value());
+            case Unsupported ignored -> List.of();
             case Row ignored -> List.of();
             case Lambda lambda -> lambda.body();
             case Text ignored -> List.of();
@@ -63,6 +64,7 @@ public sealed interface SetNode {
             case Call call -> call.withParameters(children);
             case Read read -> new Read(children.get(0), read.property());
             case Trusted ignored -> new Trusted(children.get(0));
+            case Unsupported ignored -> this;
             case Row ignored -> this;
             case Lambda lambda -> new Lambda(lambda.parameters(), children);
             case Text ignored -> this;
@@ -176,6 +178,14 @@ public sealed interface SetNode {
     record Trusted(SetNode value) implements SetNode {
         public Trusted {
             Objects.requireNonNull(value, "value");
+        }
+    }
+
+    /** The value of a line lite cannot write, {@code gap} saying what of it: the line's property is refused with it
+     *  where a query reads the property, and the set's others stand. */
+    record Unsupported(com.legend.error.NotImplementedException gap) implements SetNode {
+        public Unsupported {
+            Objects.requireNonNull(gap, "gap");
         }
     }
 

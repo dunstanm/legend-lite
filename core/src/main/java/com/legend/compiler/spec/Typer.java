@@ -159,9 +159,7 @@ final class Typer {
             List<String> path = new ArrayList<>(readsTyping);
             java.util.Collections.reverse(path);
             path.add(name);
-            String a = what.startsWith("a") ? "an " : "a ";
-            throw new TypeInferenceException("the " + what + " " + name + " reads itself ("
-                    + String.join(" -> ", path) + "): " + a + what + "'s function cannot read its own " + what);
+            throw new TypeInferenceException(AccessPointReads.itself(what, name, path));
         }
         readsTyping.push(name);
         try {
@@ -190,8 +188,8 @@ final class Typer {
         }
         // its lets folded into the value as an evaluated lambda's are (EvalChecker), else the body typed whole
         LambdaFunction folded = fn.body().size() == 1 ? fn : SourceSubst.inlineLets(fn);
-        TypedSpec body = folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), scope)
-                : synthBody(fn, scope);
+        TypedSpec body = FromChecker.throughItsMapping(folded != null && folded.body().size() == 1
+                ? synth(folded.body().get(0), scope) : synthBody(fn, scope));
         CrossTypeComparisons.refuse(List.of(body));
         return AccessPointReads.function(names, parameters, body, what);
     }

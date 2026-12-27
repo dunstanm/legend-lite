@@ -853,22 +853,19 @@ class ViewsByEditionTest {
         String filter = "   Filter F2(T2.LABEL = 'a')\n";
         String mapping = "~mainTable [model::DB]V\n    id: [model::DB]V.id,\n    name: [model::DB]V.x\n";
         assertTrue(MODEL.contains(filter) && MODEL.contains(mapping), "the model has no " + filter + " or " + mapping);
-        record Written(String name, String model, String query, Class<? extends RuntimeException> refusal) {
+        record Written(String name, String model, String query) {
         }
         String byU = "|#>{model::DB.U}#->select(~[x])->from(model::RT)";
         for (Written written : List.of(
-                new Written("a function's argument", unread(ID + ",\n      x: isNotNull(@T_T2)"), byU,
-                        NotImplementedException.class),
+                new Written("a function's argument", unread(ID + ",\n      x: isNotNull(@T_T2)"), byU),
                 new Written("a filter", unread("      ~filter FJ\n" + ID + ",\n      x: T.NAME")
-                        .replace(filter, filter + "   Filter FJ(isNotNull(@T_T2))\n"), byU,
-                        NotImplementedException.class),
+                        .replace(filter, filter + "   Filter FJ(isNotNull(@T_T2))\n"), byU),
                 new Written("a group-by key", unread("      ~groupBy (@T_T2)\n" + ID + ",\n      x: T.NAME"),
-                        "|#>{model::DB.U}#->select(~[id])->from(model::RT)", NotImplementedException.class),
+                        "|#>{model::DB.U}#->select(~[id])->from(model::RT)"),
                 new Written("a mapping's property", MODEL.replace(mapping, "~mainTable [model::DB]T\n"
-                        + "    id: [model::DB]T.ID,\n    name: concat([model::DB]@T_T2, 'a')\n"), THE_CLASS,
-                        MappingResolutionException.class))) {
+                        + "    id: [model::DB]T.ID,\n    name: concat([model::DB]@T_T2, 'a')\n"), THE_CLASS))) {
             compilesOnEveryEdition(written.model(), written.name());
-            RuntimeException refused = assertThrows(written.refusal(),
+            NotImplementedException refused = assertThrows(NotImplementedException.class,
                     () -> sql(written.model(), written.query()), written.name());
             assertTrue(refused.getMessage().contains(NO_COLUMN), written.name() + ": " + refused.getMessage());
         }

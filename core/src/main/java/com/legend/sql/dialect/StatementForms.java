@@ -26,34 +26,13 @@ import java.util.Set;
  * The forms a statement holds: its functions, its aggregates, the kinds of its expressions, its casts, each from the
  * type it reads to the type it makes, the units its functions of dates count by, and its shapes: what it reads from and
  * what it does with rows (a join, a union, distinct rows, a group, a sort, a limit, each function over a window and how
- * the window is framed, an aggregate that says its order). A text a database keeps (a view's, a function's)
- * is read by sessions lite never set up, whose settings an account, a database or a user's profile may have chosen. So such a text holds only the forms
- * its dialect names ({@code AnsiSqlRenderer#keptForms}), each of which a session with every such setting another way has
- * read through a view and answered as lite does ({@code exec.DeployedAccessPoints}, which holds the dialect's forms to
- * those it read); any other is refused by name. One kind of form answers each reader otherwise, as it is meant to:
- * {@code ofItsReader}, the functions that say who is reading, each read by other users than the one who deployed it.
+ * the window is framed, an aggregate that says its order).
  */
-public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Class<? extends SqlExpr>> kinds,
-        Set<String> casts, Set<String> units, Set<String> shapes, Set<SqlFn> ofItsReader) {
-
-    /** No form: a dialect whose database keeps no text of lite's. */
-    static final KeptForms NONE = new KeptForms(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
-
-    /** These and more of them. */
-    KeptForms and(Set<SqlAgg.Fn> moreAggregates, Set<Class<? extends SqlExpr>> moreKinds, Set<String> moreCasts,
-            Set<String> moreShapes) {
-        return new KeptForms(functions, both(aggregates, moreAggregates), both(kinds, moreKinds), both(casts, moreCasts),
-                units, both(shapes, moreShapes), ofItsReader);
-    }
-
-    private static <T> Set<T> both(Set<? extends T> some, Set<? extends T> more) {
-        Set<T> out = new LinkedHashSet<>(some);
-        out.addAll(more);
-        return Collections.unmodifiableSet(out);
-    }
+public record StatementForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Class<? extends SqlExpr>> kinds,
+        Set<String> casts, Set<String> units, Set<String> shapes) {
 
     /** What {@code body} holds. */
-    public static KeptForms of(SqlQuery body) {
+    public static StatementForms of(SqlQuery body) {
         Set<SqlFn> functions = EnumSet.noneOf(SqlFn.class);
         Set<SqlAgg.Fn> aggregates = EnumSet.noneOf(SqlAgg.Fn.class);
         Set<Class<? extends SqlExpr>> kinds = new LinkedHashSet<>();
@@ -151,9 +130,9 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
                 }
             }
         }.rewrite(body);
-        return new KeptForms(Collections.unmodifiableSet(functions), Collections.unmodifiableSet(aggregates),
+        return new StatementForms(Collections.unmodifiableSet(functions), Collections.unmodifiableSet(aggregates),
                 Collections.unmodifiableSet(kinds), Collections.unmodifiableSet(casts), Collections.unmodifiableSet(units),
-                Collections.unmodifiableSet(shapes), Set.of());
+                Collections.unmodifiableSet(shapes));
     }
 
     /** Whether {@code c} counts a list its reader gives, which is no list the text makes. */
@@ -161,16 +140,10 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
         return c.fn() == SqlFn.LIST_LENGTH && c.args().get(0) instanceof SqlExpr.PlanParam;
     }
 
-    /** Whether this statement asks who is reading it, as {@code named} says that is asked. */
-    public boolean asksItsReader(KeptForms named) {
-        return functions.stream().anyMatch(named.ofItsReader::contains);
-    }
-
     /** Those of this statement's forms that {@code named} does not hold, each in words. */
-    List<String> beyond(KeptForms named) {
+    List<String> beyond(StatementForms named) {
         List<String> out = new ArrayList<>();
-        functions.stream().filter(f -> !named.functions.contains(f) && !named.ofItsReader.contains(f)).forEach(f ->
-                out.add(f.toString()));
+        functions.stream().filter(f -> !named.functions.contains(f)).forEach(f -> out.add(f.toString()));
         aggregates.stream().filter(a -> !named.aggregates.contains(a)).forEach(a -> out.add("the aggregate " + a));
         kinds.stream().filter(k -> !named.kinds.contains(k)).forEach(k -> out.add("a " + k.getSimpleName()));
         casts.stream().filter(c -> !named.casts.contains(c)).forEach(c -> out.add("a cast of " + c));

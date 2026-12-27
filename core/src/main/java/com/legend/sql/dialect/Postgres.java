@@ -276,12 +276,6 @@ public class Postgres extends AnsiSqlRenderer {
         return new PostgresDeployedViews(new Postgres());
     }
 
-    @Override
-    protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
-    }
-
-
     /** {@inheritDoc} A comparison is read first here. */
     @Override
     protected int ofIs() {
@@ -358,7 +352,7 @@ public class Postgres extends AnsiSqlRenderer {
     }
 
     /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
-     *  DateStyle the reader's has; a text read as a date is not written so far. */
+     *  DateStyle the reader's has. */
     @Override
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
         if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
@@ -388,11 +382,13 @@ public class Postgres extends AnsiSqlRenderer {
      *  owner's rights, as a view does, so that a reader needs none on the tables behind it. */
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        // a STABLE one's answer may be read again for the same arguments in a statement; one that draws has another each time
+        String drawn = StatementForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
                 storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
-                + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
+                + ") LANGUAGE sql " + drawn + " SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
     }
 
@@ -2579,10 +2575,17 @@ public class Postgres extends AnsiSqlRenderer {
         if (literal != null && (m = RE2_FLAGS.matcher(literal)).lookingAt()) {
             flags = m.group(1);
             literal = literal.substring(m.end());
-        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT && c.args().size() == 2
-                && c.args().get(0) instanceof SqlExpr.StringLit lit && (m = RE2_FLAGS.matcher(lit.value())).matches()) {
-            flags = m.group(1);
-            body = c.args().get(1);
+        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT) {
+            List<SqlExpr> parts = new java.util.ArrayList<>(flattenConcat(c.args()));
+            if (parts.getFirst() instanceof SqlExpr.StringLit first && (m = RE2_FLAGS.matcher(first.value())).lookingAt()) {
+                // the text after the flags is the body's own first part
+                flags = m.group(1);
+                parts.set(0, new SqlExpr.StringLit(first.value().substring(m.end())));
+                if (m.end() == first.value().length()) {
+                    parts.removeFirst();
+                }
+                body = parts.size() == 1 ? parts.getFirst() : SqlExpr.Call.of(SqlFn.CONCAT, parts.toArray(SqlExpr[]::new));
+            }
         }
         boolean multiline = flags.contains("m");
         boolean dotAll = flags.contains("s");

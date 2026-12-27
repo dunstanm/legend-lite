@@ -4,6 +4,7 @@
 
 Steps 1 and 2 below are signed off. Step 3 is not: it is measured again on both models once 1 and 2 have landed (the
 user, 2026-12-23: "It might change calculus on 3 too since copying bigger models takes more time").
+Step 2 is amended at the end (2026-12-27): one answer changes, and it is built in three steps.
 
 Step 1's second half is built inside step 2, and step 2 starts with a set's rows (the user, 2026-12-23: "please go
 ahead with anything else you want to do", in answer to both recommendations, with "Don't push anything to main").
@@ -146,3 +147,54 @@ Tier 2 (`core/`). Step 1's first PR: the child's typing, with the guard. Step 2 
 time is first: a set's rows (join hops and filters), then its construction and plain columns, expressions, unions,
 associations; each PR deletes the Pure it wrote, and the children's copies go with the rows. Both models are
 benchmarked after 1 and 2, and step 3 is decided on that. No step is done until its old mechanism is gone.
+
+## Amended (2026-12-27): an unsupported line refuses its own property, and how step 2 is built
+
+**Signed off:** the user, 2026-12-27: "Yes", answering "when a line is correct but lite doesn't support it yet, refuse only
+the queries that read that property, instead of every query on the class?"
+
+**The one answer that changes.** Until now a set with a line lite cannot write (a dynafunction it does not support yet)
+was not bound, so every query on its class was refused with that line's reason. The set is bound now, and the line is
+its property's refusal, as a line's type error already is (`TypedRefusal`): a query that reads the property is refused
+for the same reason, and one that does not is answered. What lite cannot write of a set's rows, its filter, its
+grouping, a join a line takes under that grouping (every aggregate is of the rows it makes), its main table, what
+`~distinct` tells them apart by or a model-to-model explosion (`property*`, an instance for each of its values), still
+refuses every query on the class, for the same reason as before. A compile is as it was: a
+mistake fails lite's edition, and lite's own gap fails none
+(`docs/decisions/check-what-is-asked.md`). What is a gap and what a mistake is decided as before, by the list of the
+functions legend-engine has (`DynaFn`). For everything else "What it will not do" stands.
+
+**What came with it when it was built:**
+
+- *A mistake beside a gap is seen.* Nothing of a set with a gap was typed, so a mistake in another of its lines was
+  reported by no compile. It is now, as in a set without a gap.
+- *Lite's own gap failed a compile, and does no more.* A union or an inheritance one of whose sets lite cannot write, and a
+  class with a link to it, failed lite's compile check: they call that set's function, which was not declared. It is
+  declared now, with the gap for a body, so what names the set compiles, and a query that needs the set's rows is refused
+  with the reason.
+- *Nothing answers in the place of what is refused:* not another set of the class, not another mapping of the runtime, not
+  another line, join or association mapping of the same property's name. Where one did, with rows that are not the
+  mapping's, the query is refused.
+- *In a union* a line lite does not support refuses its property alone too. A mistake in a member's line, and a function
+  nothing defines, still refuse every query on the union.
+- *A property with several lines in one set* is refused if lite cannot write one of them: the others are not its rows.
+- *One property name routed under two classes of one set* (a person's `firm` and an embedded address's `firm`, each to a
+  named set) is a gap of lite's: it refused the whole model, and refuses those two properties now.
+
+**Why.** It is that ruling's own measure: the query that reaches a gap is refused. And it is what lets a function be written
+once. To leave a set unbound for one of its lines, every set of a mapping a query reads would have to be written a second
+time, only to look for such lines.
+
+**What step 2 comes to.** The body of a generated function is what writes it. The type-checker runs that where it compiles
+the function and gives it its own rules to write with, each over operands typed already, so the function is written and typed
+in one walk, and a function nothing compiles is not written. The writing never looks inside what it is given back: what it
+must know of a table, a column or a property the load step found. A set that extends another takes its parent's typed parts
+where it makes the same steps.
+
+**It is built in three steps,** each proved before the next:
+
+1. *The answer that changes,* alone, on the code as it is.
+2. *Preparation.* What writes a mapping goes through one set of building operations, still answering the nodes of today, and
+   looks inside none of them. Every generated function stays the same.
+3. *The switch.* The operations answer typed nodes and a function is written where it is compiled; the nodes in between,
+   what typed them and what compared a set with its parent are deleted. This is the step that takes time off a check.

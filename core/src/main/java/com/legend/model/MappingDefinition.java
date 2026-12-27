@@ -56,7 +56,9 @@ public record MappingDefinition(
      * artifact (T4.1 step 2 — never written into a shared index): the
      * per-class poison ledger (a class, {@code class[setId]} set, or
      * association whose synthesis hit a roadmap/user-model wall &mdash;
-     * the binding is withheld and the reason raises at use), the
+     * the binding is withheld and the reason raises at use), the classes
+     * whose own set, the root or the only one, is so withheld (no other set
+     * of theirs answers for it), the
      * mixed-kind Operation unions (class &rarr; member set ids; the
      * resolver synthesizes their arms), the Operation unions' primary-key
      * threads (class &rarr; the engine's importDataFlow columns), and the
@@ -65,13 +67,14 @@ public record MappingDefinition(
      */
     public record NormalizationFacts(
             java.util.Map<PoisonKey, Withheld> poisons,
+            java.util.Set<String> withheld,
             java.util.Map<String, List<String>> mixedUnions,
             java.util.Map<String, List<KeyThread>> unionKeyThreads,
             java.util.Map<String, List<String>> unionMembers,
             java.util.Map<String, java.util.Map<String, String>> routedTargetClasses) {
 
         public static final NormalizationFacts NONE = new NormalizationFacts(
-                java.util.Map.of(), java.util.Map.of(), java.util.Map.of(),
+                java.util.Map.of(), java.util.Set.of(), java.util.Map.of(), java.util.Map.of(),
                 java.util.Map.of(), java.util.Map.of());
 
         public NormalizationFacts {
@@ -90,10 +93,22 @@ public record MappingDefinition(
                 routedTargetClasses.forEach((k, v) -> copy.put(k, java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(v))));
                 routedTargetClasses = java.util.Collections.unmodifiableMap(copy);
             }
+            withheld = withheld.isEmpty() ? java.util.Set.of()
+                    : java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(withheld));
             poisons = poisons == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(poisons));
             mixedUnions = mixedUnions == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(mixedUnions));
             unionKeyThreads = unionKeyThreads == null
                     ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(unionKeyThreads));
+        }
+
+        /** Why the set {@code setId}, whichever its class, is withheld; null where it is not. */
+        public @com.legend.base.Nullable Withheld withheldSet(String setId) {
+            for (var poison : poisons.entrySet()) {
+                if (poison.getKey() instanceof PoisonKey.ForSet set && set.setId().equals(setId)) {
+                    return poison.getValue();
+                }
+            }
+            return null;
         }
     }
 

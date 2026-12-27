@@ -1193,11 +1193,11 @@ final class MixedEncoding {
      * compaction was whack-a-mole): a VALUE-lane literal collection with an
      * element that CAN be empty ([0..1]/[0..*] stamped — an optional, a
      * conditional-membership residual) compacts ONCE so every consumer sees
-     * the pure collection. */
+     * the pure collection, as does one that was filtered ({@link CollectionLanes#underACondition}). */
     static boolean compacts(TypedCollection c) {
-        return CollectionLanes.valueLane(c) && c.elements().stream().anyMatch(e ->
-                e.info().multiplicity() instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
-                && b.lower() == 0);
+        return c.elements().stream().anyMatch(CollectionLanes::underACondition) || CollectionLanes.valueLane(c)
+                && c.elements().stream().anyMatch(e -> e.info().multiplicity() instanceof
+                        com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0);
     }
 
     /** 2^53, past which a DOUBLE does not hold every integer. */
