@@ -8,6 +8,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.SetNode;
+import com.legend.protocol.DerivedPropertyDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.ValueSpecification;
@@ -17,51 +18,80 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * How an XStore's or a ModelJoin's condition reads the instances of its ends, where an end is a relation-function
- * set (or a table-backed set's column view): {@code $this.p} is the column of the end's row the set binds
- * {@code p} to. The condition stays as it was written; this is the view of each of its variables
- * ({@link SetNode.View}), every property the condition reads from it stated. A [1]-DECLARED property is read trusted
- * to one — the column view types [0..1] (physical nullability) and would summon comparison guards the engine never
- * spells (the multiplicity-masking trap, 4th sighting).
+ * What a condition (an XStore line's, a ModelJoin's) reads of one of its ends, where the end's set has rows: each
+ * property by what the set binds it to, found where the mapping's record is made. {@code reads}: the properties read
+ * of the end itself. {@code through}: by the property that leads to each end a join puts beside the row (a
+ * ModelJoin's nested hops), the column of each property read of that end.
  */
-final class RelationReads {
+record RelationReads(Map<String, Read> reads, Map<String, Map<String, String>> through) {
 
-    private RelationReads() {
+    /** How a property is read of a row. */
+    sealed interface Read {
     }
 
-    /** The view of {@code read}'s variable {@code var}: {@code row}, a row of the set {@code rf}. {@code nested}:
-     *  the ends a join put beside the row, by the property that leads to each, with the column of each of their
-     *  properties (a ModelJoin's nested hops); null where there is none. */
-    static SetNode.View view(String var, SetNode row, ClassMapping.RelationFunction rf, String assocName,
-            ResolvedMapping md, @com.legend.base.Nullable Map<String, Map<String, String>> nested,
-            @com.legend.base.Nullable ModelBuilder model, ValueSpecification read) {
-        return new Reader(var, row, rf, assocName, md, nested == null ? Map.of() : nested, model)
-                .view(var, read, 0);
+    /** By the column the set binds it to. {@code one}: its class declares it [1], so it is read trusted to one: the
+     *  column view types [0..1] (physical nullability) and would summon comparison guards the engine never spells. */
+    record Column(String name, boolean one) implements Read {
+    }
+
+    /** By the expression the set binds it to, over the same row. */
+    record Expression(ValueSpecification written) implements Read {
+    }
+
+    /** By its class's derived property: the engine inlines the qualifier's body into the condition, {@code $this}
+     *  the same row. */
+    record Derived(ValueSpecification body, RelationReads ofThis) implements Read {
+    }
+
+    /** What {@code condition} reads of its variable {@code var}, a row of the set {@code rf}. {@code nested}: the
+     *  ends a join puts beside the row, by the property that leads to each, with the column of each of their
+     *  properties. */
+    static RelationReads of(String var, ClassMapping.RelationFunction rf, String assocName, String mapping,
+            Map<String, Map<String, String>> nested, ModelBuilder model, ValueSpecification condition) {
+        ClassDefinition owner = model.knowledge().hierarchyClass(rf.className())
+                .orElseThrow(() -> MappingReferences.unknown("class", rf.className()));
+        return new Finder(var, rf, owner, assocName, mapping, nested, model).of(var, condition, 0);
+    }
+
+    /** The view of a condition's variable that is {@code row}: every property the condition reads of it, stated. */
+    SetNode.View over(SetNode row) {
+        Map<String, SetNode> own = new LinkedHashMap<>();
+        reads.forEach((property, read) -> own.put(property, over(row, read)));
+        Map<String, SetNode.View> ends = new LinkedHashMap<>();
+        through.forEach((slot, columns) -> {
+            SetNode beside = new SetNode.Read(row, slot);
+            Map<String, SetNode> leaves = new LinkedHashMap<>();
+            columns.forEach((property, column) -> leaves.put(property, new SetNode.Read(beside, column)));
+            ends.put(slot, new SetNode.View(beside, false, leaves, Map.of()));
+        });
+        return new SetNode.View(row, false, own, ends);
+    }
+
+    private static SetNode over(SetNode row, Read read) {
+        return switch (read) {
+            case Column column -> {
+                SetNode value = new SetNode.Read(row, column.name());
+                yield column.one() ? new SetNode.Trusted(value) : value;
+            }
+            case Expression bound -> new SetNode.Pure(bound.written(), Map.of("src", new SetNode.View(row)));
+            case Derived derived -> new SetNode.Pure(derived.body(), Map.of("this", derived.ofThis().over(row)));
+        };
     }
 
     /** The reads of one row. {@code shown}: the variable the condition names the row by, as a refusal says it. */
-    private record Reader(String shown, SetNode row, ClassMapping.RelationFunction rf, String assocName,
-            ResolvedMapping md, Map<String, Map<String, String>> nested,
-            @com.legend.base.Nullable ModelBuilder model) {
+    private record Finder(String shown, ClassMapping.RelationFunction rf, ClassDefinition owner, String assocName,
+            String mapping, Map<String, Map<String, String>> nested, ModelBuilder model) {
 
-        /** The view of {@code read}'s variable {@code var}. {@code derivedDepth}: how many derived properties'
-         *  bodies enclose {@code read}; a self-referential derived property runs out of depth and meets the loud
-         *  wall. */
-        SetNode.View view(String var, ValueSpecification read, int derivedDepth) {
-            Map<String, SetNode> reads = new LinkedHashMap<>();
-            Map<String, Map<String, SetNode>> slots = new LinkedHashMap<>();
-            collect(read, var, derivedDepth, reads, slots);
-            Map<String, SetNode.View> through = new LinkedHashMap<>();
-            slots.forEach((slot, leaves) ->
-                    through.put(slot, new SetNode.View(new SetNode.Read(row, slot), false, leaves, Map.of())));
-            return new SetNode.View(row, false, reads, through);
+        /** What {@code read} reads of {@code var}. {@code derivedDepth}: how many derived properties' bodies enclose
+         *  {@code read}; a self-referential derived property runs out of depth and is refused. */
+        RelationReads of(String var, ValueSpecification read, int derivedDepth) {
+            RelationReads found = new RelationReads(new LinkedHashMap<>(), new LinkedHashMap<>());
+            collect(read, var, derivedDepth, found);
+            return found;
         }
 
-        private void collect(ValueSpecification v, String var, int derivedDepth, Map<String, SetNode> reads,
-                Map<String, Map<String, SetNode>> slots) {
-            // a NESTED hop: $end.assocProp.leaf is the nested end's column on the END's composite row, read
-            // through the slot the join put there ($row.<navSlot>.<COL>), typed and demanded by the stock
-            // navigate-step machinery
+        private void collect(ValueSpecification v, String var, int derivedDepth, RelationReads found) {
+            // a NESTED hop: $end.assocProp.leaf is the nested end's column, beside the end's row
             if (v instanceof AppliedProperty leaf && leaf.receiver() instanceof AppliedProperty mid
                     && mid.receiver() instanceof Variable of && of.name().equals(var)
                     && nested.containsKey(mid.property())) {
@@ -71,63 +101,50 @@ final class RelationReads {
                             "association '" + assocName + "': $" + shown
                             + "." + mid.property() + "." + leaf.property()
                             + " has no column binding on the nested Relation"
-                            + " mapping (mapping=" + md.qualifiedName() + ")");
+                            + " mapping (mapping=" + mapping + ")");
                 }
-                slots.computeIfAbsent(mid.property(), slot -> new LinkedHashMap<>()).put(leaf.property(),
-                        new SetNode.Read(new SetNode.Read(row, mid.property()), col));
+                found.through().computeIfAbsent(mid.property(), slot -> new LinkedHashMap<>())
+                        .put(leaf.property(), col);
                 return;
             }
             if (v instanceof AppliedProperty ap && ap.receiver() instanceof Variable of && of.name().equals(var)) {
-                if (!reads.containsKey(ap.property())) {
-                    reads.put(ap.property(), read(ap.property(), derivedDepth));
+                if (!found.reads().containsKey(ap.property())) {
+                    found.reads().put(ap.property(), read(ap.property(), derivedDepth));
                 }
                 return;
             }
             for (ValueSpecification child : v.children()) {
-                collect(child, var, derivedDepth, reads, slots);
+                collect(child, var, derivedDepth, found);
             }
         }
 
-        private SetNode read(String property, int derivedDepth) {
+        private Read read(String property, int derivedDepth) {
             for (ClassMapping.RelationFunction.Col c : rf.columns()) {
                 if (c.property().equals(property) && c.column() != null) {
-                    SetNode read = new SetNode.Read(row, c.column());
-                    // conform-by-emission: a [1]-DECLARED property reads
-                    // through toOne — the column view types [0..1]
-                    // (physical nullability) and would summon comparison
-                    // guards the engine never spells (masking trap #4)
-                    ClassDefinition rcd = model == null ? null
-                            : model.knowledge().hierarchyClass(rf.className()).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at RelationReads#1 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + rf.className()));
-                    return model != null && rcd != null && Multiplicity.Concrete.PURE_ONE.equals(
-                            model.knowledge().propertyMultiplicity(rcd, property)) ? new SetNode.Trusted(read) : read;
+                    return new Column(c.column(), Multiplicity.Concrete.PURE_ONE.equals(
+                            model.knowledge().propertyMultiplicity(owner, property)));
                 }
             }
-            // an EXPRESSION-bodied binding (prop: $src.COL + 1 / 'lit') is read as it was written, $src this
-            // row; the plain-column branch above stays first (a $src.COL spelling carries BOTH fields and the
-            // column read is the proven path)
+            // an EXPRESSION-bodied binding (prop: $src.COL + 1 / 'lit') is read as it was written; the plain-column
+            // branch above stays first (a $src.COL spelling carries BOTH fields and the column read is the proven
+            // path)
             for (ClassMapping.RelationFunction.Col c : rf.columns()) {
                 if (c.property().equals(property) && c.expr() != null) {
-                    return new SetNode.Pure(c.expr(), Map.of("src", new SetNode.View(row)));
+                    return new Expression(c.expr());
                 }
             }
-            // DERIVED (qualified) property read in a join condition (ledger cluster 51): the engine inlines the
-            // qualifier body into the condition — its body is read with $this this row, its own reads taking
-            // the plain-column arm above. Depth-guarded: a self-referential derived property falls through to
-            // the loud wall below.
-            if (model != null && derivedDepth < 16) {
-                ClassDefinition dcd =
-                        model.knowledge().hierarchyClass(rf.className()).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at RelationReads#2 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + rf.className()));
-                com.legend.protocol.DerivedPropertyDefinition dp = model.knowledge().derivedInline(dcd, property);
-                if (dp != null) {
-                    ValueSpecification body = dp.expression().get(0);
-                    return new SetNode.Pure(body, Map.of("this", view("this", body, derivedDepth + 1)));
+            if (derivedDepth < 16) {
+                DerivedPropertyDefinition derived = model.knowledge().derivedInline(owner, property);
+                if (derived != null) {
+                    ValueSpecification body = derived.expression().get(0);
+                    return new Derived(body, of("this", body, derivedDepth + 1));
                 }
             }
             throw new NotImplementedException(
                     "association '" + assocName + "': $" + shown + "."
                     + property + " has no column binding on the Relation"
                     + " mapping of '" + rf.className() + "' (mapping="
-                    + md.qualifiedName() + ")");
+                    + mapping + ")");
         }
     }
 }

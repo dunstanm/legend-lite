@@ -6,16 +6,11 @@ import com.legend.model.SetNode;
 import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.SynthFqn;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
-import com.legend.model.AssociationMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
@@ -28,121 +23,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-/**
- * Union/inheritance operation-mapping synthesis: member-set concatenation, route classification, nav lifts and inbound route keys. Split from MappingNormalizer (the Doors split).
- */
+
+/** An operation set's function, a union's or an inheritance's, and the member sets it stacks. */
 final class UnionSynthesis {
 
     private UnionSynthesis() {}
-
-
-    /** One routed navigation entry: the target's union-member ORDINAL
-     * (declaration order = concatenate thread order = the engine's
-     * {@code _N} suffix) and the entry's own join. Ordinal {@code -1}
-     * marks a root/sole-set route (the un-routed navigation). */
-    record UnionRoute(int targetOrdinal, PropertyMapping.Join join) {
-    }
-
-    /** The ordinal of a single set-pinned route to a NON-root set outside
-     * any union: a route list of one; {@code -1} marks a root route (the
-     * un-routed navigation). */
-    static final int PINNED_SINGLE = -2;
-
-    /** The function realizing {@code member}, named by the mapping that
-     * DEFINES the set and by the driver's own rule: by class when the set
-     * is its class's root or sole set in that mapping, by class and set id
-     * otherwise (the driver binds every non-root set of a multi-set class
-     * that way). A plain function reference: an include is a call. The
-     * own record is searched first (a hoisted copy shadows the include's). */
-    static String memberFunction(ResolvedMapping md, ClassMapping member) {
-        String id = ResolvedMapping.idOf(member);
-        for (LegacyMappingDefinition m : md.closure()) {
-            for (ClassMapping cm : m.classMappings()) {
-                if (cm.className().equals(member.className()) && ResolvedMapping.idOf(cm).equals(id)) {
-                    return memberFunction(new PinTarget(m, member));
-                }
-            }
-        }
-        return memberFunction(new PinTarget(md.closure().get(0), member));
-    }
-
-    /** The set's own function under the mapping that DEFINES it. */
-    static String memberFunction(PinTarget pt) {
-        ClassMapping member = pt.set();
-        long setsOfClass = pt.defining().classMappings().stream()
-                .filter(cm -> cm.className().equals(member.className())).count();
-        return member.root() || setsOfClass <= 1
-                ? com.legend.compiler.SynthFqn.mappingClass(pt.defining().qualifiedName(), member.className())
-                : com.legend.compiler.SynthFqn.mappingClassSet(pt.defining().qualifiedName(),
-                        member.className(), ResolvedMapping.idOf(member));
-    }
-
-    /** A property pin ({@code prop[setId]}) resolved: the set and the
-     * mapping that defines it. */
-    record PinTarget(LegacyMappingDefinition defining, ClassMapping set) {
-    }
-
-    /** A pin is a NAME (engine: {@code targetSetImplementationId} is a
-     * string the QUERIED mapping resolves at query time; the compiler
-     * accepts a pin its own closure cannot see — the stress corpus'
-     * {@code book[positions_Book]} in a project mapping that does not
-     * include the positions mapping). The defining mapping's closure
-     * resolves it first; otherwise the whole model does, by effective
-     * set id — the same set any including mapping resolves, as long as
-     * the id is unique model-wide. Null when no set carries the id;
-     * loud when several do (the pin is ambiguous, not resolvable). The
-     * route names the set's function under ITS defining mapping; the
-     * queried mapping binds that function at query time like every
-     * other route. Declared divergence: a query under a mapping that
-     * cannot see the set still navigates here, where the engine fails. */
-    static @com.legend.base.Nullable PinTarget resolvePin(ResolvedMapping md,
-            @com.legend.base.Nullable String setId, ModelBuilder model) {
-        if (setId == null) {
-            return null;
-        }
-        ClassMapping own = md.set(setId);
-        if (own != null) {
-            // the defining mapping: matched by class + effective id (the
-            // closure hands out SUBSTITUTED copies, never the same object)
-            for (LegacyMappingDefinition m : md.closure()) {
-                for (ClassMapping cm : m.classMappings()) {
-                    if (cm.className().equals(own.className())
-                            && setId.equals(ResolvedMapping.idOf(cm))) {
-                        return new PinTarget(m, own);
-                    }
-                }
-            }
-            return new PinTarget(md.closure().get(0), own);
-        }
-        List<PinTarget> hits = pinOwners(setId, model);
-        return hits.size() == 1 ? hits.get(0) : null;
-    }
-
-    /** Every mapping in the model defining a set with effective id
-     * {@code setId} — one is a resolvable pin; several, an AMBIGUOUS one
-     * (the poison reason names them; the property drops from this
-     * synthesis exactly as an unknown pin does). */
-    static List<PinTarget> pinOwners(String setId, ModelBuilder model) {
-        List<PinTarget> hits = new ArrayList<>();
-        for (ModelBuilder.LegacySet s : model.legacySetsWithId(setId)) {
-            hits.add(new PinTarget(s.defining(), s.set()));
-        }
-        return hits;
-    }
 
     /** THE STACK (legacy routes as composition, design §9/§11): an
      * operation's function is its members' functions concatenated —
      * {@code m1() -> concatenate(m2()) -> …} in member order, nothing else.
      * The query side builds the union from the arms (ClassSources' stack
      * builder); the normalizer publishes nothing about them. */
-    static SetNode stackBody(ResolvedMapping md, ClassMapping operation,
-            List<? extends ClassMapping> members, MappingLedger ledger) {
+    static SetNode stackBody(ClassMapping operation, List<NamedSet> members, MappingLedger ledger) {
         SetNode out = null;
         List<String> ids = new ArrayList<>(members.size());
-        for (ClassMapping m : members) {
-            SetNode call = SetNodes.exact(memberFunction(md, m), List.of());
+        for (NamedSet m : members) {
+            SetNode call = SetNodes.exact(m.function(), List.of());
             out = out == null ? call : SetNodes.platform("concatenate", List.of(out, call));
-            ids.add(ResolvedMapping.idOf(m));
+            ids.add(m.id());
         }
         // the arms as a FACT beside the body (the binding's memberSetIds)
         ledger.operationMembers.put(ResolvedMapping.idOf(operation), List.copyOf(ids));
@@ -157,125 +55,10 @@ final class UnionSynthesis {
                         && j.targetSetId() != null ? j.targetSetId() : "");
     }
 
-
-    /** Routed (set-pinned) Join PMs, DESCENDING into embedded bodies with
-     * the owner class threaded (ledger cluster 66 — the flat scan left
-     * unionRoutes blind to bridge(employees[set1], employees[set2])
-     * declared inside an embedded block). ONE owner per property name so
-     * the route's target class resolves against the EMBEDDED class: the
-     * routes of a class mapping are keyed by property name, so the same
-     * name routed under two owners has no place in this synthesis — it is
-     * loud ({@link #recordOwner}), never first-owner-wins. */
-    static void collectRoutedJoins(List<PropertyMapping> pms,
-            String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp,
-            Map<String, String> ownerByProp) {
-        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, ownerByProp, new LinkedHashSet<>());
-    }
-
-    /** {@code splicing}: the Inline embedded
-     * set ids being descended right now — the one way this walk can recurse (set a splices set b splices
-     * set a); re-entry is a model error, never a StackOverflowError
-     * (audit 2026-09-15 P0-3). */
-    private static void collectRoutedJoins(List<PropertyMapping> pms,
-            String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp,
-            Map<String, String> ownerByProp, Set<String> splicing) {
-        for (PropertyMapping pm : pms) {
-            switch (pm) {
-                case PropertyMapping.Join j when j.targetSetId() != null -> {
-                    routedByProp.computeIfAbsent(j.propertyName(),
-                            k -> new ArrayList<>()).add(j);
-                    recordOwner(ownerByProp, j.propertyName(), ownerCls, md);
-                }
-                case PropertyMapping.Embedded emb -> {
-                    String inner = embeddedOwner(ownerCls,
-                            emb.propertyName(), model);
-                    if (inner != null) {
-                        collectRoutedJoins(emb.propertyMappings(), inner,
-                                md, model, routedByProp, ownerByProp, splicing);
-                    }
-                }
-                case PropertyMapping.OtherwiseEmbedded oe -> {
-                    // the fallback join is a pinned route of the property
-                    if (oe.fallback() instanceof PropertyMapping.Join fj) {
-                        String pin = fj.targetSetId() != null ? fj.targetSetId()
-                                : oe.fallbackSetId();
-                        routedByProp.computeIfAbsent(oe.propertyName(),
-                                k -> new ArrayList<>()).add(new PropertyMapping.Join(
-                                        oe.propertyName(), fj.database(), fj.joins(), pin));
-                        recordOwner(ownerByProp, oe.propertyName(), ownerCls, md);
-                    }
-                    String inner = embeddedOwner(ownerCls,
-                            oe.propertyName(), model);
-                    if (inner != null) {
-                        collectRoutedJoins(oe.embedded(), inner, md, model,
-                                routedByProp, ownerByProp, splicing);
-                    }
-                }
-                case PropertyMapping.InlineEmbedded ie -> {
-                    if (!splicing.add(ie.setId())) {
-                        throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                                "Cycle materializing Inline embedded set '" + ie.setId()
-                              + "' via '" + ie.propertyName() + "' on '" + ownerCls
-                              + "': the splice chain " + splicing + " returns to it; mapping="
-                              + md.qualifiedName());
-                    }
-                    try {
-                        for (ClassMapping cm : md.classMappings()) {
-                            if (cm instanceof ClassMapping.Relational r2
-                                    && java.util.Objects.equals(
-                                            ResolvedMapping.idOf(r2),
-                                            ie.setId())) {
-                                collectRoutedJoins(r2.propertyMappings(),
-                                        r2.className(), md, model,
-                                        routedByProp, ownerByProp, splicing);
-                                break;
-                            }
-                        }
-                    } finally {
-                        splicing.remove(ie.setId());
-                    }
-                }
-                case PropertyMapping.LocalProperty lp ->
-                        collectRoutedJoins(List.of(lp.body()), ownerCls,
-                                md, model, routedByProp, ownerByProp, splicing);
-                default -> {
-                }
-            }
-        }
-    }
-
-    /** The owner class a routed property name resolves against — a fact
-     * with ONE value per name in a class mapping's collection. A second,
-     * different owner (the same property name routed at the top and inside
-     * an embedded block of another class) is a shape this synthesis does
-     * not key: a model error, walled with its reason in a module build and
-     * thrown in a strict one — never the first owner seen. */
-    private static void recordOwner(Map<String, String> ownerByProp, String prop,
-            String ownerCls, ResolvedMapping md) {
-        String prior = ownerByProp.get(prop);
-        if (prior == null) {
-            ownerByProp.put(prop, ownerCls);
-        } else if (!prior.equals(ownerCls)) {
-            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            throw new NotImplementedException(routedUnderTwoOwners(prop, prior, ownerCls, md.qualifiedName()));
-        }
-    }
-
     static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
         return "property '" + prop + "' is routed under two owners, '" + prior
                 + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
                 + " by property name, so the mapping cannot be normalized; mapping=" + mapping;
-    }
-
-    private static @com.legend.base.Nullable String embeddedOwner(String ownerCls,
-            String prop, ModelBuilder model) {
-        ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerCls));
-        TypeExpression pt = oc == null ? null
-                : model.knowledge().propertyType(oc, prop);
-        return pt instanceof TypeExpression.NameRef nr
-                && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
     }
 
     /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */
@@ -290,154 +73,8 @@ final class UnionSynthesis {
     static boolean toRootOf(ResolvedMapping md, String target, PropertyMapping.Join line) {
         ClassMapping set = md.set(line.targetSetId() != null ? line.targetSetId()
                 : com.legend.model.SetId.defaultFor(target));
-        return set == null ? line.targetSetId() == null && md.roots().get(target) != null
+        return set == null ? line.targetSetId() == null && md.root(target) != null
                 : set.className().equals(target) && md.isRootOrSole(set);
-    }
-
-    /**
-     * Classify every {@code prop[setId]}-routed class-typed Join PM of
-     * {@code rcm} from its OWN {@code targetSetId} (per-PM fidelity —
-     * audit 11: the name-keyed map's put() lost duplicates and made the
-     * outcome depend on textual PM order). Outcomes per property:
-     * <ul>
-     *   <li>ONE line, to a set of the target class &rarr; the un-routed
-     *       navigation, which carries the set's id;</li>
-     *   <li>several, to members of the target class's union &rarr;
-     *       {@code p.unionRoutes} (ONE navigate, OR over the entries,
-     *       each member-suffixed — engine parity; coverage of ALL members
-     *       is NOT assumed, un-routed members read NULL keys). A line that
-     *       names no set goes to its class's of the default id, and a set
-     *       that extends a member counts as the member;</li>
-     *   <li>several, all to the target's root/sole set &rarr; the un-routed
-     *       navigation (duplicates dedup at emission);</li>
-     *   <li>several, none to the root &rarr; pinned routes, which the query
-     *       that reads the property refuses;</li>
-     *   <li>anything else (unknown set, chained join on a routed entry,
-     *       mixed root+member) &rarr; the property DROPS from this
-     *       synthesis with the reason on the poison ledger; demanding it
-     *       fails loudly.</li>
-     * </ul>
-     */
-    static void classifyUnionRoutes(ResolvedMapping md,
-            ClassMapping.Relational rcm, ModelBuilder model, Pipeline p, ResolvedSet.Routed routed) {
-        for (var e : routed.byProperty().entrySet()) {
-            String prop = e.getKey();
-            String targetClass = routed.targets().get(prop);
-            ClassMapping.Union tu = targetClass == null ? null
-                    : md.unionOf(targetClass);
-            // FIX-A (audit-17 bucket analysis): an INHERITANCE op is a
-            // union at the routing level — member set ids in the shared
-            // enumeration's order
-            List<String> memberIds = tu != null ? tu.memberSetIds() : null;
-            if (memberIds == null && targetClass != null) {
-                ClassMapping.Inheritance tih =
-                        md.inheritanceOf(targetClass);
-                if (tih != null) {
-                    memberIds = md.members(tih).stackedIds();
-                }
-            }
-            List<PropertyMapping.Join> lines = new ArrayList<>(e.getValue());
-            List<PropertyMapping.Join> withoutSet = routed.unnamed().getOrDefault(prop, List.of());
-            String defaultId = targetClass == null ? null : com.legend.model.SetId.defaultFor(targetClass);
-            // beside a line to a subclass's set (in a set an Inline splices, which readLines does not see), a line that
-            // names no set goes to the root where none has the default id (toRootOf)
-            ClassMapping root = targetClass == null ? null : md.roots().get(targetClass);
-            String unnamedTo = md.set(defaultId) != null ? defaultId
-                    : root != null && lines.stream().anyMatch(j -> md.set(j.targetSetId()) instanceof ClassMapping named
-                            && !named.className().equals(targetClass)) ? ResolvedMapping.idOf(root) : null;
-            if (unnamedTo != null) {
-                for (PropertyMapping.Join j : withoutSet) {
-                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), unnamedTo));
-                }
-            }
-            // ONE line to a set of the property's class: the navigation reads that set itself (its id rides the step)
-            if (lines.size() == 1 && withoutSet.isEmpty()
-                    && md.set(lines.get(0).targetSetId()) instanceof ClassMapping named
-                    && named.className().equals(targetClass)) {
-                continue;
-            }
-            List<UnionRoute> routes = new ArrayList<>();
-            List<UnionRoute> dead = new ArrayList<>();
-            String poison = null;
-            // R-target (docs/LEG2_STACK_AUDIT_2026_09_14.md): several distinct
-            // pins resolve to the target's root — a pin outside is dead; ONE
-            // distinct pin is that set, member of the root or not
-            long distinctPins = lines.stream()
-                    .map(PropertyMapping.Join::targetSetId).distinct().count();
-            for (PropertyMapping.Join j : lines) {
-                PinTarget pin = resolvePin(md, j.targetSetId(), model);
-                if (pin == null) {
-                    List<PinTarget> owners = j.targetSetId() == null ? List.of()
-                            : pinOwners(j.targetSetId(), model);
-                    poison = owners.size() > 1
-                            ? "an AMBIGUOUS mapping set '" + j.targetSetId()
-                                    + "' (not visible through the includes; defined by "
-                                    + owners.stream().map(o -> o.defining().qualifiedName()).toList() + ")"
-                            : "unknown mapping set '" + j.targetSetId() + "'";
-                    break;
-                }
-                ClassMapping set = pin.set();
-                int ord = memberIds == null ? -1
-                        : md.memberOrdinal(memberIds, j.targetSetId());
-                // engine rootClassMappingByClass — ONE owner, the resolved
-                // mapping (audit 2026-09-15 P2-2: the inline count here
-                // judged sole-ness over the QUERYING mapping's own sets
-                // while the set itself was resolved through the closure).
-                // A set OUTSIDE this closure is never this mapping's root:
-                // its route names the set's function (pinned-single).
-                boolean rootOrSole = set instanceof ClassMapping.Relational
-                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set)
-                        // nor is a SUBCLASS's set the root of the property's class, beside another line
-                        && (distinctPins == 1 || set.className().equals(targetClass));
-                if (ord >= 0) {
-                    routes.add(new UnionRoute(ord, j));
-                } else if (memberIds != null && distinctPins > 1) {
-                    // the TARGET class is union-mapped, this route's set is
-                    // not among the members and the property pins several
-                    // sets: the router resolves to the root, so the entry is
-                    // the member its set extends, else DEAD — never a root
-                    // route and never a poison (multipleChainedJoins V4:
-                    // included y2/y3 sets beside a (y0, y1) union). A
-                    // property's ONLY pin to such a set is that set (the
-                    // pinned-single route below).
-                    int extended = md.extendedMember(memberIds, ResolvedMapping.idOf(set));
-                    if (extended < 0) {
-                        dead.add(new UnionRoute(PINNED_SINGLE, j));
-                    } else {
-                        routes.add(new UnionRoute(extended, new PropertyMapping.Join(prop, j.database(), j.joins(),
-                                memberIds.get(extended))));
-                    }
-                } else if (rootOrSole) {
-                    routes.add(new UnionRoute(-1, j));
-                } else {
-                    // a set-pinned route to a NON-root set: a route naming
-                    // that set's function (legacy routes as composition) —
-                    // one (employees2[p2] over multi-set Person) or several
-                    // (the queried mapping resolves the pins: engine R-target)
-                    routes.add(new UnionRoute(PINNED_SINGLE, j));
-                }
-            }
-            // CHAINED member routes come in two engine shapes, both
-            // accepted here: SHARED-PREFIX (unionOfViews golden — the
-            // identical prefix hops emit ONCE as physical joins, the final
-            // hop dispatches per member) and PER-ARM (V4 pair routes /
-            // unionOfViews2 — routes diverge, each route's mid hops
-            // materialize INSIDE the owning member's thread and the ONE
-            // navigate reads each route's FIRST hop). The split is decided
-            // by uniformChainedRoutes at the emitter AND the inbound key
-            // collector — the same predicate, never allowed to drift.
-            if (poison != null) {
-                p.droppedRoutedProps.add(prop);
-                p.ledger().poison(new com.legend.model.PoisonKey.ForClass(rcm.className()),
-                        "property '" + prop + "' routes to " + poison
-                                + "; the property is dropped from this synthesis");
-                continue;
-            }
-            if (!routes.isEmpty() && routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
-                continue;   // root routes = the un-routed navigation
-            }
-            p.unionRoutes.put(prop, routes.isEmpty() ? dead : routes);
-        }
     }
 
     /**
@@ -447,13 +84,9 @@ final class UnionSynthesis {
      * set) is a gap of lite's, and ends the members found.
      */
     static Members membersOf(ResolvedMapping md, ClassMapping.Union u, ModelBuilder model) {
-        Map<String, ClassMapping> bySetId = new LinkedHashMap<>(md.includedSets());
-        for (ClassMapping cm : md.classMappings()) {
-            bySetId.put(ResolvedMapping.idOf(cm), cm);
-        }
-        List<ClassMapping> memberSets = new ArrayList<>();
+        List<NamedSet> members = new ArrayList<>(u.memberSetIds().size());
         for (String setId : u.memberSetIds()) {
-            ClassMapping member = bySetId.get(setId);
+            ClassMapping member = md.set(setId);
             if (!(member instanceof ClassMapping.Relational) && !(member instanceof ClassMapping.RelationFunction)) {
                 if (member instanceof ClassMapping.Pure) {
                     // a Pure member's relation exists only at resolve time: the member list is kept for the
@@ -472,9 +105,9 @@ final class UnionSynthesis {
                 throw MappingReferences.refused(MappingReferences.unionMemberUnrelated(setId,
                         member.className(), u.className(), md.qualifiedName()));
             }
-            memberSets.add(member);
+            members.add(NamedSet.seen(member, md));
         }
-        return Members.of(memberSets);
+        return Members.of(members);
     }
 
     /**
@@ -482,13 +115,13 @@ final class UnionSynthesis {
      * and read where its function and the routes to it are. {@code gap}: why lite cannot stack them yet, the
      * members as far as they were found; {@code mixed}: the member it stops at is a Pure set.
      */
-    record Members(List<ClassMapping> sets, List<String> ids, @com.legend.base.Nullable String gap, boolean mixed)
+    record Members(List<NamedSet> sets, List<String> ids, @com.legend.base.Nullable String gap, boolean mixed)
             implements Resolved {
 
-        static Members of(List<? extends ClassMapping> sets) {
+        static Members of(List<NamedSet> sets) {
             List<String> ids = new ArrayList<>(sets.size());
-            for (ClassMapping set : sets) {
-                ids.add(ResolvedMapping.idOf(set));
+            for (NamedSet set : sets) {
+                ids.add(set.id());
             }
             return new Members(List.copyOf(sets), ids, null, false);
         }
@@ -498,17 +131,11 @@ final class UnionSynthesis {
         }
 
         /** The members, each of which can be stacked; lite's gap where one cannot. */
-        List<ClassMapping> stacked() {
+        List<NamedSet> stacked() {
             if (gap != null) {
                 throw new NotImplementedException(gap);
             }
             return sets;
-        }
-
-        /** {@link #stacked}'s ids, in their order. */
-        List<String> stackedIds() {
-            stacked();
-            return ids;
         }
     }
 
@@ -533,54 +160,9 @@ final class UnionSynthesis {
         if (found.mixed() && md.isRootOrSole(u)) {
             ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
         }
-        List<ClassMapping> memberSets = new ArrayList<>(found.stacked());
-        // per-pair AssociationMapping entries ([sourceSet, targetSet]) land
-        // on their owning MEMBER set as routed class-typed Join PMs — the
-        // engine dispatches union navigation per member pair
-        Map<String, List<PropertyMapping.Join>> pairEntries = new LinkedHashMap<>();
-        md.pairEntries(u.className()).forEach((k, v) -> pairEntries.computeIfAbsent(k, x -> new ArrayList<>()).addAll(v));
-        if (!pairEntries.isEmpty()) {
-            for (int i = 0; i < memberSets.size(); i++) {
-                if (!(memberSets.get(i) instanceof ClassMapping.Relational mr)) {
-                    continue;
-                }
-                // OWN entries + EXTENDS-routed entries merged (e[aSet1,
-                // eSet1] serves bSet1 extends aSet1 ALONGSIDE bSet1's own
-                // h entry) — engine golden testExtendsForPropertyMapping
-                // WithUnion result2 joins ONLY the routed thread (the
-                // other thread carries a NULL key). Own entries first;
-                // the pmIdentity dedup below keeps them authoritative.
-                List<PropertyMapping.Join> add = new ArrayList<>();
-                String cur = ResolvedMapping.idOf(mr);
-                Set<String> seenSets = new HashSet<>();
-                while (cur != null && seenSets.add(cur)) {
-                    List<PropertyMapping.Join> lvl = pairEntries.get(cur);
-                    if (lvl != null) {
-                        add.addAll(lvl);
-                    }
-                    ClassMapping up =
-                            md.set(cur);
-                    cur = up instanceof ClassMapping.Relational ur
-                            ? ur.extendsSetId() : null;
-                }
-                if (add.isEmpty()) {
-                    continue;
-                }
-                List<PropertyMapping> pms = new ArrayList<>(mr.propertyMappings());
-                for (PropertyMapping.Join j : add) {
-                    if (pms.stream().noneMatch(p ->
-                            pmIdentity(p).equals(pmIdentity(j)))) {
-                        pms.add(j);
-                    }
-                }
-                memberSets.set(i, new ClassMapping.Relational(mr.className(),
-                        mr.setId(), mr.extendsSetId(), mr.root(), mr.mainTable(),
-                        mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        pms, mr.propertyTargetSets(), mr.aggregation()));
-            }
-        }
-        recordKeyThreadsOf(md, u.className(), memberSets, model, ledger);
-        return stackBody(md, u, memberSets, ledger);
+        List<NamedSet> members = found.stacked();
+        recordKeyThreads(u.className(), members, model, ledger);
+        return stackBody(u, members, ledger);
     }
 
     /**
@@ -597,10 +179,7 @@ final class UnionSynthesis {
         // the ordered member enumeration is SHARED with route
         // classification (inheritanceMembers): ordinal alignment by
         // construction.
-        List<ClassMapping.Relational> members = new ArrayList<>();
-        for (ClassMapping member : md.members(ih).stacked()) {
-            members.add((ClassMapping.Relational) member);
-        }
+        List<NamedSet> members = md.members(ih).stacked();
         if (members.isEmpty()) {
             throw new NotImplementedException(
                     "inheritance Operation for '" + ih.className()
@@ -610,46 +189,21 @@ final class UnionSynthesis {
         if (members.size() == 1) {
             // the sole member's own synthesis is the class's function (no
             // stack); the fact names the one arm
-            ledger.operationMembers.put(ResolvedMapping.idOf(ih),
-                    List.of(ResolvedMapping.idOf(members.get(0))));
-            return MappingNormalizer.synthRelational(md, members.get(0), model, ledger);
+            NamedSet sole = members.get(0);
+            ledger.operationMembers.put(ResolvedMapping.idOf(ih), List.of(sole.id()));
+            return MappingNormalizer.synthRelational(md, (ClassMapping.Relational) sole.set(), model, ledger);
         }
         // a SINGLE-TABLE hierarchy (every member over one bare table) is
         // the same stack: the builder reads the arms' shared table and
         // scans it once (StackBuilder.collapsedTable) — no policy here
-        // per-pair AssociationMapping entries land on their owning member
-        // exactly like the Union-op arm (person[map1,per1]: @PersonCar on
-        // the Car member — engine dispatches inheritance navigation per
-        // member pair; testGetAllFilterWithAssociation)
-        recordKeyThreadsOf(md, ih.className(), members, model, ledger);
-        return new com.legend.model.NodeBody(stackBody(md, ih, members, ledger));
-    }
-
-    /** The primary-key threads fact of an operation's row ({@code
-     * <col>_<ordinal>} per member, a store fact for {@code importDataFlow}),
-     * recorded from the members alone. */
-    private static void recordKeyThreadsOf(ResolvedMapping md, String className,
-            List<? extends ClassMapping> members, ModelBuilder model, MappingLedger ledger) {
-        // a member without a declared ~mainTable keys on its INFERRED one
-        List<ClassMapping> ms = new ArrayList<>(members.size());
-        for (ClassMapping m : members) {
-            if (m instanceof ClassMapping.Relational mr && mr.mainTable() == null
-                    && MappingNormalizer.inferMainTableQuiet(mr) != null) {
-                ms.add(new ClassMapping.Relational(mr.className(), mr.setId(),
-                        mr.extendsSetId(), mr.root(), MappingNormalizer.inferMainTableQuiet(mr),
-                        mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        mr.propertyMappings(), mr.propertyTargetSets(), mr.aggregation()));
-            } else {
-                ms.add(m);
-            }
-        }
-        recordKeyThreads(md, className, ms, ownSharedKeys(ms, model), model, ledger);
+        recordKeyThreads(ih.className(), members, model, ledger);
+        return new com.legend.model.NodeBody(stackBody(ih, members, ledger));
     }
 
     /** The member sets of the inheritance operation {@code ih} as {@code md} sees them, or lite's gap. */
     static Members membersOf(ResolvedMapping md, ClassMapping.Inheritance ih, ModelBuilder model) {
         try {
-            return Members.of(inheritanceMembers(md, ih, model));
+            return Members.of(inheritanceMembers(md, ih, model).stream().map(set -> NamedSet.seen(set, md)).toList());
         } catch (NotImplementedException gap) {
             return Members.gap(String.valueOf(gap.getMessage()), false);
         }
@@ -671,13 +225,8 @@ final class UnionSynthesis {
             switch (cm) {
                 case ClassMapping.Relational mr -> members.add(mr);
                 case ClassMapping.Union u2 -> {
-                    Map<String, ClassMapping> bySetId = new LinkedHashMap<>();
-                    bySetId.putAll(md.includedSets());
-                    for (ClassMapping own : md.classMappings()) {
-                        bySetId.put(ResolvedMapping.idOf(own), own);
-                    }
                     for (String setId : u2.memberSetIds()) {
-                        if (bySetId.get(setId) instanceof ClassMapping.Relational mr2) {
+                        if (md.set(setId) instanceof ClassMapping.Relational mr2) {
                             members.add(mr2);
                         } else {
                             throw new NotImplementedException(
@@ -697,12 +246,9 @@ final class UnionSynthesis {
         return members;
     }
 
-
     /** The engine's leaf-most-root member selection for an inheritance op. */
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {
-        // ROOT class mapping per class, includes first (own definitions win)
-        Map<String, ClassMapping> rootByClass = md.roots();
         // the strict subtree of base, the model's classes in the model's order and then the natives (a mapped
         // metaclass's subclasses): the order the rosters pin the members in
         java.util.Set<String> subtree = model.knowledge().subtree(base);
@@ -743,7 +289,7 @@ final class UnionSynthesis {
                     if (!subtree.contains(c)) {
                         continue;
                     }
-                    ClassMapping cm = rootByClass.get(c);
+                    ClassMapping cm = md.root(c);
                     if (cm != null) {
                         if (cm instanceof ClassMapping.Inheritance) {
                             collectInheritanceMembers(md, c, model, chosen);
@@ -765,62 +311,6 @@ final class UnionSynthesis {
         }
     }
 
-
-
-    static final String MEMBER_WITNESS = ClassMapping.memberWitness();
-
-
-    /** The normalizer's own filter form (the member pipeline a ~filter
-     * emits) — matched by name in the parse-level spec, as the rest of
-     * this synthesis does. */
-    private static final String FILTER_FORM = "filter";
-
-    record Thread(SetNode pipe, List<SetNode.Col> cols) {
-    }
-
-    /** A member's scan source split into its innermost TABLE and the
-     * navigation-slot wrappers ({@code legacyNavigate(source, slot, …)})
-     * around it, innermost first. */
-    record ScanSource(SetNode table, List<SetNode.Call> wrappers) {
-        static ScanSource of(SetNode source) {
-            ArrayDeque<SetNode.Call> ws = new ArrayDeque<>();
-            SetNode cur = source;
-            while (cur instanceof SetNode.Call af
-                    && af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
-                    && af.parameters().size() >= 2) {
-                ws.push(af);
-                cur = af.parameters().get(0);
-            }
-            return new ScanSource(cur, new ArrayList<>(ws));
-        }
-
-        static String slotName(SetNode.Call w) {
-            return w.parameters().get(1) instanceof SetNode.Col cs ? cs.name()
-                    : w.parameters().get(1).toString();
-        }
-
-        /** The table wrapped in the deduped union of {@code sources}'
-         * slots, in first-seen order. */
-        static SetNode merged(List<SetNode> sources) {
-            SetNode out = null;
-            Set<String> seen = new LinkedHashSet<>();
-            for (SetNode src : sources) {
-                ScanSource ss = of(src);
-                if (out == null) {
-                    out = ss.table();
-                }
-                for (SetNode.Call w : ss.wrappers()) {
-                    if (seen.add(slotName(w))) {
-                        List<SetNode> ps = new ArrayList<>(w.parameters());
-                        ps.set(0, out);
-                        out = w.withParameters(ps);
-                    }
-                }
-            }
-            return java.util.Objects.requireNonNull(out);
-        }
-    }
-
     /**
      * THE TABLE KEY OF A SINGLE-TABLE HIERARCHY IS SHARED: a member's key
      * column that is its main table's sole PRIMARY KEY spells
@@ -833,13 +323,10 @@ final class UnionSynthesis {
      */
     static final String TABLE_KEY_SUFFIX = "__pk";
 
-    /** The sole PRIMARY KEY column of a member set's main table, else null. */
-    static @com.legend.base.Nullable String tableKey(@com.legend.base.Nullable ClassMapping cm,
+    /** The sole PRIMARY KEY column of {@code main}, a member set's main table, else null. */
+    private static @com.legend.base.Nullable String tableKey(LegacyMappingDefinition.TableReference main,
             ModelBuilder model) {
-        if (!(cm instanceof ClassMapping.Relational r) || r.mainTable() == null) {
-            return null;
-        }
-        DatabaseDefinition.TableDefinition td = model.knowledge().table(r.mainTable().database(), r.mainTable().table()).orElseGet(MissProbe::miss);
+        DatabaseDefinition.TableDefinition td = model.knowledge().table(main.database(), main.table()).orElseGet(MissProbe::miss);
         if (td == null) {
             return null;
         }
@@ -856,74 +343,21 @@ final class UnionSynthesis {
     }
 
     /**
-     * THE chained-route classification (shared by the emitter and the
-     * inbound key collector): TRUE when every member route walks the
-     * IDENTICAL prefix (all hops but the last) — the shared-prefix model
-     * where the prefix emits once as physical joins. FALSE (per-arm /
-     * push-into-arm) when member routes diverge in length or mid joins:
-     * each route's mids then live INSIDE the owning member's thread and
-     * the navigate reads each route's FIRST hop.
-     */
-    static boolean uniformChainedRoutes(List<PropertyMapping.Join> memberJs) {
-        if (memberJs.isEmpty()
-                || memberJs.stream().noneMatch(j -> j.joins().size() > 1)) {
-            return true;
-        }
-        PropertyMapping.Join first = memberJs.get(0);
-        for (PropertyMapping.Join j : memberJs) {
-            if (j.joins().size() != first.joins().size()) {
-                return false;
-            }
-            for (int h = 0; h + 1 < j.joins().size(); h++) {
-                JoinChainElement a = first.joins().get(h);
-                JoinChainElement b = j.joins().get(h);
-                String dbA = a.databaseName() != null
-                        ? a.databaseName() : first.database();
-                String dbB = b.databaseName() != null
-                        ? b.databaseName() : j.database();
-                if (!a.joinName().equals(b.joinName())
-                        || !java.util.Objects.equals(dbA, dbB)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    /** The union-member routes of a routed property (root/sole routes carry ordinal -1). */
-    static List<PropertyMapping.Join> memberJoins(List<UnionRoute> routes) {
-        return routes.stream().filter(r -> r.targetOrdinal() >= 0)
-                .map(UnionRoute::join).toList();
-    }
-
-    /**
      * PER-ARM inbound mid steps (push-into-arm, engine
      * unionOfViews2/JoinSequenceInProperty behavior): the route's chain
      * walked from the TARGET member's table BACK through the mids (all
      * hops but the FIRST, reversed), each joined inside the member
-     * thread. The route key the navigate reads is the FIRST hop's
-     * landing-table columns, exposed under the PROPERTY-SCOPED suffixed
-     * name ({@code col__prop_ord} — deterministic on BOTH the emission
-     * and registration sides, and collision-free across a member's
-     * chains) off the last emitted mid alias — the exact mirror of
-     * {@link #liftMidSteps} for outbound lifts.
+     * thread. The first hop's condition reads the last mid's row.
      */
-    static List<LiftMidStep> inboundArmSteps(PropertyMapping.Join j,
-            String prop, String memberTable, ResolvedMapping md,
-            ModelBuilder model) {
+    static List<LiftMidStep> inboundArmSteps(ResolvedSet.Chain chain,
+            String prop, String memberTable, ResolvedMapping md) {
         List<LiftMidStep> steps = new ArrayList<>();
         String prevTable = memberTable;
         String prevAlias = null;
-        for (int h = j.joins().size() - 1; h >= 1; h--) {
-            JoinChainElement midHop = j.joins().get(h);
-            String midDb = midHop.databaseName() != null
-                    ? midHop.databaseName() : j.database();
-            DatabaseDefinition.JoinDefinition mjd =
-                    model.findJoin(midDb, midHop.joinName()).orElseThrow(() ->
-                            MappingReferences.refused(MappingReferences.joinNotFound(midHop.joinName(),
-                                    midDb, prop, md.qualifiedName())));
-            String midTgt = MappingNormalizer.determineTargetTable(mjd.operation(),
-                    prevTable, midHop.joinName(), prop, h,
+        for (int h = chain.written().size() - 1; h >= 1; h--) {
+            RelationalOperation joined = chain.join(h).operation();
+            String join = chain.written().get(h).joinName();
+            String midTgt = MappingNormalizer.determineTargetTable(joined, prevTable, join, prop, h,
                     md.qualifiedName());
             SetNode.Row ms = new SetNode.Row("s");
             SetNode.Row mt = new SetNode.Row("t");
@@ -933,11 +367,10 @@ final class UnionSynthesis {
             if (!midTgt.equals(prevTable)) {
                 midScope.put(midTgt, mt);
             }
-            SetNode midCond = RelOpTranslator.translate(
-                    mjd.operation(), midScope, mt, null,
+            SetNode midCond = RelOpTranslator.translate(joined, midScope, mt, null,
                     RelOpTranslator.PipelineView.outside(true, md.names()));
-            String midAlias = "nl__" + prop + "__inb__" + midHop.joinName();
-            steps.add(new LiftMidStep(midAlias, midDb, midTgt,
+            String midAlias = "nl__" + prop + "__inb__" + join;
+            steps.add(new LiftMidStep(midAlias, chain.db(h), midTgt,
                     new SetNode.Lambda(List.of(ms, mt),
                             List.of(midCond))));
             prevTable = midTgt;
@@ -954,7 +387,6 @@ final class UnionSynthesis {
             SetNode.Lambda cond) {
     }
 
-
     /**
      * The union's OWN shared table keys (B3.1: decided from the members
      * alone, no inbound scan): members over ONE main table whose sole
@@ -964,18 +396,14 @@ final class UnionSynthesis {
      * single-table hierarchy. (db, canonical table, key) &rarr; the first
      * member over it.
      */
-    static Map<List<String>, Integer> ownSharedKeys(List<ClassMapping> members,
-            ModelBuilder model) {
+    private static Map<List<String>, Integer> ownSharedKeys(List<NamedSet> members, ModelBuilder model) {
         Map<List<String>, List<Integer>> byTable = new LinkedHashMap<>();
         for (int o = 0; o < members.size(); o++) {
-            if (members.get(o) instanceof ClassMapping.Relational mr
-                    && mr.mainTable() != null) {
-                String key = tableKey(mr, model);
-                if (key != null) {
-                    byTable.computeIfAbsent(List.of(mr.mainTable().database(),
-                            MappingNormalizer.canonicalTable(mr.mainTable().table()), key),
-                            k -> new ArrayList<>()).add(o);
-                }
+            LegacyMappingDefinition.TableReference main = members.get(o).main();
+            String key = main == null ? null : tableKey(main, model);
+            if (main != null && key != null) {
+                byTable.computeIfAbsent(List.of(main.database(), MappingNormalizer.canonicalTable(main.table()), key),
+                        k -> new ArrayList<>()).add(o);
             }
         }
         Map<List<String>, Integer> out = new LinkedHashMap<>();
@@ -1012,18 +440,18 @@ final class UnionSynthesis {
      * builder projects the threads from them and the execute option
      * surfaces them as result columns ({@code ModelContext.unionKeyThreads}).
      */
-    private static void recordKeyThreads(ResolvedMapping md, String className,
-            List<ClassMapping> members, Map<List<String>, Integer> sharedKeys,
-            ModelBuilder model, MappingLedger ledger) {
+    private static void recordKeyThreads(String className, List<NamedSet> members, ModelBuilder model,
+            MappingLedger ledger) {
+        Map<List<String>, Integer> sharedKeys = ownSharedKeys(members, model);
         List<com.legend.model.KeyThread> threads = new ArrayList<>();
         for (int o = 0; o < members.size(); o++) {
-            if (!(members.get(o) instanceof ClassMapping.Relational mr)
-                    || mr.mainTable() == null) {
+            LegacyMappingDefinition.TableReference main = members.get(o).main();
+            if (main == null || !(members.get(o).set() instanceof ClassMapping.Relational mr)) {
                 continue;   // a Relation(~func) member has no key table
             }
-            String db = mr.mainTable().database();
-            String table = mr.mainTable().table();
-            for (String col : memberPrimaryKey(mr, model)) {
+            String db = main.database();
+            String table = main.table();
+            for (String col : memberPrimaryKey(mr, main, model)) {
                 if (sharedKeys.containsKey(List.of(db,
                         MappingNormalizer.canonicalTable(table), col))) {
                     continue;
@@ -1038,8 +466,7 @@ final class UnionSynthesis {
             String db = sk.getKey().get(0);
             String table = sk.getKey().get(1);
             String col = sk.getKey().get(2);
-            ClassMapping.Relational first = (ClassMapping.Relational) members.get(sk.getValue());
-            String physicalTable = java.util.Objects.requireNonNull(first.mainTable()).table();
+            String physicalTable = java.util.Objects.requireNonNull(members.get(sk.getValue()).main()).table();
             threads.add(new com.legend.model.KeyThread(sharedKeyName(table, col),
                     model.knowledge().columnKind(db, physicalTable, col), col, -1, db, table));
         }
@@ -1049,8 +476,8 @@ final class UnionSynthesis {
     /** A member set's primary key on its MAIN table: the declared
      * {@code ~primaryKey} plain column refs of that table, else the table's
      * PRIMARY KEY columns in declaration order (engine resolvePrimaryKey). */
-    private static List<String> memberPrimaryKey(ClassMapping.Relational mr, ModelBuilder model) {
-        var main = java.util.Objects.requireNonNull(mr.mainTable());
+    private static List<String> memberPrimaryKey(ClassMapping.Relational mr,
+            LegacyMappingDefinition.TableReference main, ModelBuilder model) {
         List<String> declared = new ArrayList<>();
         for (RelationalOperation op : mr.primaryKey()) {
             if (op instanceof RelationalOperation.ColumnRef cr

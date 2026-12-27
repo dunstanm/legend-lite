@@ -12,6 +12,7 @@ import com.legend.model.ClassDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,66 +36,72 @@ final class BoundDocument {
     private BoundDocument() {
     }
 
-    /** The class of {@code owner}'s {@code property} where {@code binding} is one read here (a JSON one), else null. */
-    static @com.legend.base.Nullable String readClass(String owner, String property,
+    /** The instance read of a document: its class and, of the class's stored properties, those read. */
+    record Shape(String className, List<Key> keys) {
+    }
+
+    /** One property read at its key: {@code inner}, the instance it holds, else {@code primitive}, the data type
+     *  its value is read as. */
+    record Key(ClassDefinition.PropertyDefinition property, @com.legend.base.Nullable Shape inner,
+            @com.legend.base.Nullable String primitive) {
+    }
+
+    /** What is read of {@code owner}'s {@code property} through {@code binding}: null where its document is not
+     *  read here, and for a binding that is no JSON one. */
+    static @com.legend.base.Nullable Shape shape(String owner, String property,
             @com.legend.base.Nullable String binding, ModelBuilder model) {
         if (binding == null || !model.isJsonBinding(binding)) {
             return null;
         }
-        return readClass(model.knowledge().propertyDef(model.knowledge().lineage(owner).get(0), property), model);
+        return shape(model.knowledge().propertyDef(model.knowledge().lineage(owner).get(0), property), model);
     }
 
-    /** The same of line {@code at} of a run of lines of {@code owner}; {@code declared}: what {@code owner}
-     *  declares of them, null where the model has no such class. */
-    static @com.legend.base.Nullable String readClass(String owner, @com.legend.base.Nullable Declared declared,
-            int at, @com.legend.base.Nullable String binding, ModelBuilder model) {
-        if (binding == null || !model.isJsonBinding(binding)) {
+    /** The same of a property as its class stores it. */
+    static @com.legend.base.Nullable Shape shape(ClassDefinition.@com.legend.base.Nullable PropertyDefinition p,
+            ModelBuilder model) {
+        if (p == null || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)
+                || model.findClass(type.name()).isEmpty()) {
             return null;
         }
-        if (declared == null) {
-            throw new IllegalStateException("class unresolved on a hierarchy walk (a real model gap): " + owner);
+        List<Key> keys = keys(type.name(), new HashSet<>(), model);
+        return keys.isEmpty() ? null : new Shape(type.name(), keys);
+    }
+
+    /** The instance of {@code shape} in {@code value}, a column's text or its semi-structured value. */
+    static SetNode instance(Shape shape, SetNode value) {
+        return made(shape, SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
+                new SetNode.TypeOf(PlatformTypes.VARIANT))));
+    }
+
+    private static SetNode made(Shape shape, SetNode document) {
+        Map<String, MappingNormalizer.DeclaredField> fields = new LinkedHashMap<>();
+        for (Key key : shape.keys()) {
+            String name = key.property().name();
+            SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(name)));
+            fields.put(name, new MappingNormalizer.DeclaredField(key.inner() != null ? made(key.inner(), at)
+                    : SetNodes.platform("to", List.of(at, SetNodes.type(java.util.Objects.requireNonNull(
+                            key.primitive())))), Found.is(key.property())));
         }
-        return readClass(declared.stored(at), model);
+        return MappingNormalizer.instanceOf(shape.className(), fields);
     }
 
-    private static @com.legend.base.Nullable String readClass(
-            ClassDefinition.@com.legend.base.Nullable PropertyDefinition p, ModelBuilder model) {
-        return p != null && toOne(p) && p.type() instanceof TypeExpression.NameRef type
-                && model.findClass(type.name()).isPresent()
-                && !keys(type.name(), new SetNode.Text(""), new HashSet<>(), model).isEmpty() ? type.name() : null;
-    }
-
-    /** The instance of {@code classFqn} in {@code value}, a column's text or its semi-structured value. */
-    static SetNode instance(String classFqn, SetNode value, ModelBuilder model) {
-        SetNode document = SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                new SetNode.TypeOf(PlatformTypes.VARIANT)));
-        return MappingNormalizer.buildNewInstanceToOne(classFqn, keys(classFqn, document, new HashSet<>(), model),
-                model);
-    }
-
-    /** The properties of {@code classFqn} read here, each at its key of {@code document}; {@code within}: the classes
-     *  the walk is inside. */
-    private static Map<String, SetNode.Bound> keys(String classFqn, SetNode document, Set<String> within,
-            ModelBuilder model) {
+    /** The properties of {@code classFqn} read here; {@code within}: the classes the walk is inside. */
+    private static List<Key> keys(String classFqn, Set<String> within, ModelBuilder model) {
         within.add(classFqn);
-        Map<String, SetNode.Bound> keys = new LinkedHashMap<>();
+        List<Key> keys = new ArrayList<>();
         for (ClassDefinition.PropertyDefinition p : model.knowledge().storedProperties(classFqn)) {
             if (!toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
                 continue;
             }
-            SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(p.name())));
             String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
                     : type.name();
             if (model.findClass(type.name()).isPresent()) {
-                Map<String, SetNode.Bound> inner = within.contains(type.name()) ? Map.of()
-                        : keys(type.name(), at, within, model);
+                List<Key> inner = within.contains(type.name()) ? List.of() : keys(type.name(), within, model);
                 if (!inner.isEmpty()) {
-                    keys.put(p.name(), new SetNode.Bound(p.name(),
-                            MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false));
+                    keys.add(new Key(p, new Shape(type.name(), inner), null));
                 }
             } else if (READ.contains(primitive)) {
-                keys.put(p.name(), new SetNode.Bound(p.name(),
-                        SetNodes.platform("to", List.of(at, SetNodes.type(primitive))), false));
+                keys.add(new Key(p, null, primitive));
             }
         }
         within.remove(classFqn);

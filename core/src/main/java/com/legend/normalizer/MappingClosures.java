@@ -4,14 +4,10 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
-import com.legend.model.AssociationDefinition;
-import com.legend.model.AssociationMapping;
-import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.ClassMapping;
 import com.legend.model.EnumerationMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.MappingInclude;
-import com.legend.model.PropertyMapping;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,7 +78,10 @@ final class MappingClosures {
         private @com.legend.base.Nullable LinkedHashMap<String, ClassMapping> roots;
         private @com.legend.base.Nullable List<EnumerationMapping> enums;
         private @com.legend.base.Nullable Map<String, List<ClassMapping.Relational>> relationalSets;
-        private final Map<String, Map<String, List<PropertyMapping.Join>>> pairEntries = new HashMap<>();
+        /** The mapping each of {@link #sets()} is defined by, by the set's id. */
+        private final Map<String, LegacyMappingDefinition> defining = new HashMap<>();
+        /** {@link #sets()} by the class each is of. */
+        private final Map<String, List<ClassMapping>> setsByClass = new HashMap<>();
 
         private Closure(String fqn) {
             this.fqn = fqn;
@@ -147,9 +146,18 @@ final class MappingClosures {
             if (out == null) {
                 out = new LinkedHashMap<>();
                 walkSets(includes(), out, new HashSet<>());
+                for (ClassMapping set : out.values()) {
+                    setsByClass.computeIfAbsent(set.className(), k -> new ArrayList<>(1)).add(set);
+                }
                 sets = out;
             }
             return out;
+        }
+
+        /** The sets of {@link #sets()} that are of {@code classFqn}. */
+        List<ClassMapping> sets(String classFqn) {
+            sets();
+            return setsByClass.getOrDefault(classFqn, List.of());
         }
 
         private void walkSets(List<MappingInclude> incs, Map<String, ClassMapping> bySetId,
@@ -163,13 +171,21 @@ final class MappingClosures {
                 Map<String, ClassMapping> local = new LinkedHashMap<>();
                 walkSets(included.includes(), local, seen);
                 for (ClassMapping cm : included.classMappings()) {
-                    local.put(ResolvedMapping.idOf(cm), cm);
+                    String id = ResolvedMapping.idOf(cm);
+                    local.put(id, cm);
+                    defining.put(id, included);
                 }
                 if (!inc.substitutions().isEmpty()) {
                     local.replaceAll((k, v) -> StoreSubstitutionRewrite.apply(v, inc.substitutions()));
                 }
                 bySetId.putAll(local);
             }
+        }
+
+        /** The included mapping that defines the set {@link #sets()} holds of the id {@code setId}. */
+        LegacyMappingDefinition defining(String setId) {
+            sets();
+            return java.util.Objects.requireNonNull(defining.get(setId), "a set the includes show");
         }
 
         /** The Union operation set for {@code classFqn} through the
@@ -191,16 +207,11 @@ final class MappingClosures {
             return classFqn == null ? null : out.get(classFqn);
         }
 
-        /** The included mappings' Inheritance operation sets, by class. */
-        Map<String, ClassMapping.Inheritance> inheritances() {
-            union("");   // builds both
-            return java.util.Objects.requireNonNull(inheritances);
-        }
-
         /** The Inheritance operation set for {@code classFqn}, the same
          * last-wins rule. */
         ClassMapping.@com.legend.base.Nullable Inheritance inheritance(String classFqn) {
-            return inheritances().get(classFqn);
+            union("");   // builds both
+            return java.util.Objects.requireNonNull(inheritances).get(classFqn);
         }
 
         private void walkOps(LegacyMappingDefinition md, Map<String, ClassMapping.Union> out,
@@ -360,66 +371,5 @@ final class MappingClosures {
             }
         }
 
-        /** Per-pair association entries for {@code classFqn} (or a
-         * subclass of the end's owner) through the includes: source set
-         * id &rarr; the routed Join PMs, the mapping's own entries first
-         * (supplied by the caller), then each include's, depth-first. */
-        Map<String, List<PropertyMapping.Join>> pairEntries(String classFqn) {
-            Map<String, List<PropertyMapping.Join>> hit = pairEntries.get(classFqn);
-            if (hit == null) {
-                Map<String, List<PropertyMapping.Join>> out = new LinkedHashMap<>();
-                Set<String> seen = new HashSet<>();
-                seen.add(fqn);
-                for (MappingInclude inc : includes()) {
-                    written(inc.mappingPath()).ifPresent(m -> walkPairs(m, classFqn, out, seen));
-                }
-                out.replaceAll((k, v) -> List.copyOf(v));
-                hit = java.util.Collections.unmodifiableMap(out);
-                pairEntries.put(classFqn, hit);
-            }
-            return hit;
-        }
-
-        private void walkPairs(LegacyMappingDefinition md, String classFqn,
-                Map<String, List<PropertyMapping.Join>> out, Set<String> seen) {
-            if (!seen.add(md.qualifiedName())) {
-                return;
-            }
-            ownPairs(md, classFqn, out);
-            for (MappingInclude inc : md.includes()) {
-                written(inc.mappingPath()).ifPresent(m -> walkPairs(m, classFqn, out, seen));
-            }
-        }
-
-        /** The mapping's own pair entries for {@code classFqn}. */
-        void ownPairs(LegacyMappingDefinition md, String classFqn,
-                Map<String, List<PropertyMapping.Join>> out) {
-            for (AssociationMapping am : md.associationMappings()) {
-                if (!(am instanceof AssociationMapping.Relational rel)) continue;
-                AssociationDefinition ad =
-                        model.findAssociation(am.associationName()).orElseThrow(() -> new com.legend.error.ModelException(
-                                com.legend.error.LegendCompileException.Phase.MAPPING,
-                                com.legend.error.CompileKind.MISSING, java.util.List.of("association", am.associationName())));
-                for (AssociationPropertyMapping apm : rel.propertyMappings()) {
-                    if (!(apm.body() instanceof PropertyMapping.Join join)
-                            || apm.sourceSetId() == null) {
-                        continue;
-                    }
-                    String owner = AssociationSynthesis.associationOwnerClass(ad, apm.propertyName());
-                    // the union class may INHERIT the end (B extends A picking
-                    // up AE's 'e' — extends/union family): owner-or-superclass
-                    if (owner == null || !(owner.equals(classFqn)
-                            || model.knowledge().isSubtype(classFqn, owner))) {
-                        continue;
-                    }
-                    PropertyMapping.Join stamped = join.targetSetId() == null
-                            ? new PropertyMapping.Join(join.propertyName(),
-                                    join.database(), join.joins(), apm.targetSetId())
-                            : join;
-                    out.computeIfAbsent(apm.sourceSetId(), k -> new ArrayList<>())
-                            .add(stamped);
-                }
-            }
-        }
     }
 }

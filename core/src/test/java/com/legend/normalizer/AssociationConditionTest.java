@@ -8,6 +8,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.Env;
 import com.legend.compiler.spec.edition.Edition;
+import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.SetNode;
 import com.legend.protocol.spec.CInteger;
@@ -80,6 +81,22 @@ class AssociationConditionTest {
                 "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm->map(x|$x.id)} }");
         assertEquals(1, join.size(), String.valueOf(join));
         assertTrue(join.get(0).contains("unbound variable '$firm'"), String.valueOf(join));
+    }
+
+    /** A model join's hop reads the end of another association, by that association's own model join. */
+    @Test
+    void aHopThatLeadsToNoEndOfRowsIsRefusedByName() {
+        String hop = "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.%s.id == $firm.id} }";
+        assertEquals(List.of("class m::P has no property 'nope'"), refusals(COLUMN, hop.formatted("nope")));
+        // a set over instances has no rows to join: a gap of lite's, which fails no compile
+        String led = "Class m::B { id: Integer[1]; }\nAssociation m::Led { boss: m::B[0..1]; led: m::P[*]; }\n";
+        String toInstances = model(COLUMN, hop.formatted("boss"))
+                .replace("Association m::A", led + "Association m::A")
+                .replace("  m::A: ModelJoin", "  *m::B[b]: Pure { ~src m::F  id: $src.id->toOne() }\n"
+                        + "  m::Led: ModelJoin { {boss: m::B[1], led: m::P[1] | $led.fk == $boss.id} }\n  m::A: ModelJoin");
+        assertEquals(List.of(), Compiler.compileFailures(toInstances, Edition.LITE));
+        String gap = String.valueOf(assertThrows(MappingResolutionException.class, () -> planOf(toInstances)).getMessage());
+        assertTrue(gap.contains("ModelJoin association 'm::Led' has a Pure-set end"), gap);
     }
 
     @Test
