@@ -1105,6 +1105,10 @@ public class DuckDb extends AnsiSqlRenderer {
      *  means what it says (register: ema-moving-average). */
     @Override
     protected SqlWriter windowCall(SqlWriter writer, SqlExpr.WindowCall w) {
+        if (w.fn() instanceof com.legend.sql.SqlAgg.Reducer r && r.fn() == com.legend.sql.SqlAgg.Fn.STRING_AGG) {
+            // what checks a function's argument stands around the window, never between the aggregate and its OVER
+            return joined(writer, r, false, (v, its) -> over(aggregate(v, "STRING_AGG", its), w));
+        }
         if (!(w.fn() instanceof com.legend.sql.SqlAgg.Reducer r) || r.fn() != com.legend.sql.SqlAgg.Fn.EMA) {
             return super.windowCall(writer, w);
         }

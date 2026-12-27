@@ -905,7 +905,11 @@ abstract class DeployedAccessPoints {
         }
         Project p = new Project(database(), String.join(", ", points.entrySet().stream().map(e -> e.getKey()
                 + ": LH(n: Integer[1]|" + FILL + e.getValue() + ")").toList()) + ", joined: LH(by: String[1]|" + FILL
-                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)]))");
+                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)])), joined_so_far: LH(by: String[1]|" + FILL + window
+                + "A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[ID, A])), joined_over: LH(by: String[1]|" + FILL
+                + "->extend(over(~SYMBOL), ~[A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[ID, A])), joined_in_groups:"
+                + " LH(by: String[1]|" + FILL + "->groupBy(~[DESK, SYMBOL], ~[N: x|$x.ID : y|$y->count()])->extend(over(~SYMBOL),"
+                + " ~[A: {p,w,r|$r.SYMBOL} : y|$y->joinStrings($by)])->select(~[DESK, SYMBOL, A]))");
         p.load("Fills", "FILL", FILLS);
         p.deploy();
         for (String point : points.keySet()) {
@@ -919,6 +923,13 @@ abstract class DeployedAccessPoints {
         }
         assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
                 p.deployed("joined"), "'/'"))));
+        for (String over : List.of("joined_so_far", "joined_over", "joined_in_groups")) {
+            String its = over.equals("joined_in_groups") ? "DESK, SYMBOL, A" : "ID, A";
+            assertEquals(inOrder(p.query("|#P{" + p.point(over) + "('/')}#")), inOrder(p.read(UTC, its, called(p.deployed(over),
+                    "'/'"))), over);
+            assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, its, called(p.deployed(over),
+                    "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"), over);
+        }
         // none given where a database takes a constant or a number of its own kind is refused as anywhere else
         for (String point : points.keySet()) {
             assertThrows(DataError.class, () -> read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "CAST(NULL AS "
