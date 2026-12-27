@@ -201,9 +201,10 @@ final class ViewRelation {
      * view): the flattened set reads the base tables, so its filter must
      * too. Non-view references pass through. A column that is no one row's
      * ({@link #noRowsOwn}) is refused, as a join over such a view is
-     * ({@link MappingNormalizer#resolveViewRefsInJoin}). */
+     * ({@link MappingNormalizer#resolveViewRefsInJoin}). {@code path}: the views' columns gone into to reach
+     * {@code op}, null for a condition as it is written. */
     static RelationalOperation inlineViewRefs(RelationalOperation op, String db,
-            ModelBuilder model) {
+            ModelBuilder model, com.legend.compiler.element.@com.legend.base.Nullable ViewColumnPath path) {
         if (op instanceof RelationalOperation.ColumnRef cr) {
             DatabaseDefinition.ViewDefinition view = model.findView(db, cr.table()).orElseGet(MissProbe::miss);
             if (view != null) {
@@ -215,13 +216,14 @@ final class ViewRelation {
                                     + " reads column '" + cr.column() + "' of view '" + cr.table() + "', which " + why
                                     + ", is not supported yet");
                         }
-                        return inlineViewRefs(vc.expression(), db, model);
+                        return inlineViewRefs(vc.expression(), db, model,
+                                com.legend.compiler.element.ViewColumnPath.into(vc, view, db, path));
                     }
                 }
             }
             return op;
         }
-        return op.mapChildren(x -> inlineViewRefs(x, db, model));
+        return op.mapChildren(x -> inlineViewRefs(x, db, model, path));
     }
 
     /** Why a view's {@code column} is not a value each row of the base table has of its own: the view leaves rows out,

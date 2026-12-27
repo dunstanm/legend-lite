@@ -204,12 +204,13 @@ final class SetWalk {
             if (condition == null) {
                 throw refused(filterNotFound(d.filter().name(), direct.db(), rcm.className(), md.qualifiedName()));
             }
-            if (condition.read() != null) {
-                noTarget(condition.read());
+            RelationalOperation read = condition.read().value();
+            if (read != null) {
+                noTarget(read);
             }
             if (p != null) {
                 p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind,
-                        java.util.Objects.requireNonNull(mainTable), p, condition.get());
+                        java.util.Objects.requireNonNull(mainTable), p, condition.read().found());
             }
         }
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {

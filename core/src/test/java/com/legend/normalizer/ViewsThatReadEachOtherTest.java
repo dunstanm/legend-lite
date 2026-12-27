@@ -80,6 +80,8 @@ class ViewsThatReadEachOtherTest {
         models.put("through a join to its own view", MODEL.replace(VIEWS,
                 "View A (I: T.ID, K: @S | A.K)  Join S(T.ID = A.I)  Join J(A.K = U.ID)")
                 .replace(SET, "~mainTable [m::D]T  k: [m::D]T.K, q: [m::D]@J"));
+        models.put("a filter that reads one", MODEL.replace(VIEWS, VIEWS + "  Filter F(A.I = 1)")
+                .replace(SET, "~filter [m::D]F  ~mainTable [m::D]T  k: [m::D]T.K"));
         models.forEach((name, model) -> {
             Compiler.BuiltModule built = built(name, model);
             assertEquals("class 'm::P' is not mapped in mapping 'm::M' (" + RING + ")",

@@ -1764,7 +1764,7 @@ public final class MappingNormalizer {
             return null;
         }
         SetNode rows = applyDirectFilter(parts.pipeline(), parts.rowBind(), canonicalTable(main.table()),
-                parts.state(), condition.get());
+                parts.state(), condition.read().found());
         return new Built(rcm, new RelationalParts(rows, parts.rowBind(), parts.fields(), parts.again(),
                 parts.state(), parts.declared()), parent.lines(), resolved);
     }
@@ -2117,7 +2117,7 @@ public final class MappingNormalizer {
         RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
         return model.findView(mainDb, mainTable).isPresent()
                 ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(written, dbFqn, model);
+                : ViewRelation.inlineViewRefs(written, dbFqn, model, null);
     }
 
     /** A direct {@code ~filter} over {@code source}: its {@code condition} is the one {@link #directCondition} gives. */

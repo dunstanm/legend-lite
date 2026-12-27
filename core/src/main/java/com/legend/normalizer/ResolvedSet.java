@@ -7,7 +7,6 @@ import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.ModelBuilder.IndexedJoin;
 import com.legend.error.ModelException;
-import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
@@ -261,17 +260,9 @@ final class ResolvedSet implements Resolved {
     }
 
     /** A direct {@code ~filter}'s condition as the set reads it ({@link MappingNormalizer#directCondition}), and the
-     *  joins it takes. {@code read} is null where lite cannot read it, which {@code gap} says, and where the set has
-     *  no main table: the joins are then those of the condition as it is written. */
-    record Condition(@Nullable RelationalOperation read, @Nullable NotImplementedException gap, List<Chain> joins) {
-
-        /** The condition as a set that is built reads it, or lite's gap in reading it, raised. */
-        RelationalOperation get() {
-            if (gap != null) {
-                throw gap;
-            }
-            return Objects.requireNonNull(read, "a set that is built has its main table");
-        }
+     *  joins it takes. {@code read} has no value where the condition cannot be read, and where the set has no main
+     *  table: the joins are then those of the condition as it is written. */
+    record Condition(Found<RelationalOperation> read, List<Chain> joins) {
     }
 
     private final ClassMapping.Relational set;
@@ -901,18 +892,13 @@ final class ResolvedSet implements Resolved {
 
         /** The condition of the filter {@code filter} of {@code db}, direct in a set over {@code main}. */
         private Condition condition(DatabaseDefinition.FilterDefinition filter, String db) {
-            RelationalOperation read = null;
-            NotImplementedException gap = null;
-            if (main != null) {
-                try {
-                    read = MappingNormalizer.directCondition(filter, db, main.db(), main.table(), md, model);
-                } catch (NotImplementedException e) {
-                    gap = e;    // raised where the set is written
-                }
-            }
+            StoreRelation from = main;
+            Found<RelationalOperation> read = from == null ? Found.is(null)
+                    : Found.of(() -> MappingNormalizer.directCondition(filter, db, from.db(), from.table(), md, model));
+            RelationalOperation condition = read.value();
             List<Chain> joins = new ArrayList<>();
-            navigations(read != null ? read : filter.condition(), joins);
-            return new Condition(read, gap, joins.isEmpty() ? List.of() : joins);
+            navigations(condition != null ? condition : filter.condition(), joins);
+            return new Condition(read, joins.isEmpty() ? List.of() : joins);
         }
 
         /** {@code table} of {@code db}: the set's main table, found once for all its lines, or another a line names. */
