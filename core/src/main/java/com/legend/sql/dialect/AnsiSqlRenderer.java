@@ -245,7 +245,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
                     "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
                     "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS"),
+                    "a window framed by RANGE of DAYS", "a given list counted"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
@@ -362,6 +362,22 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  is, and a value the list has none of matches nothing. */
     protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
         return writer.append("(").expr(needle, 5).append(" = ANY(" + list + "))");
+    }
+
+    /** Whether the text under way may read a parameter that is a list as more than the list a value is looked for in: a
+     *  function's body, whose dialect is {@link #ofAFunction}'s until the text is written. */
+    protected boolean takesLists() {
+        return keptText();
+    }
+
+    /** How many values the function's list {@code p} was given, none where it was given no list. */
+    private SqlWriter countOfGiven(SqlWriter writer, SqlExpr.PlanParam p) {
+        return counted(writer, keptText() ? w -> w.append(given(p)) : w -> w.bind(listBind(p)));
+    }
+
+    /** The number of {@code list}'s values, a list given to a function. */
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        throw new DialectCapability("the length of a function's list: " + product() + " writes none");
     }
 
     /** A function's parameter's type as its declaration and its signature write it. */
@@ -1357,6 +1373,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.ArrayLit a -> arrayLit(writer, a.elements());
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
+            // a function's list counted: the one thing beside membership asked of it
+            case SqlExpr.Call c when KeptForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
             case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
@@ -2814,27 +2832,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (keptText()) {
             return inGiven(writer, needle, given(list));
         }
-        if (!(list.type() instanceof com.legend.sql.TypeFact.Typed t
-                && t.type() instanceof com.legend.sql.SqlType.Array array
-                && array.element() instanceof com.legend.sql.SqlType.Scalar element)) {
-            throw new DialectCapability("plan parameter '" + list.name() + "' is not a list parameter (an array of a"
-                    + " named element type): it is not bound as a whole list");
-        }
+        RenderedStatement.Bind bound = listBind(list);
         boolean wrap = 4 < parentPrec;
         if (wrap) {
             writer.append("(");
         }
-        // a date's or a date-time's elements are the driver's timestamps, which no statement's raise reads: the digits of
-        // a second its database keeps of one, the plan's, which the runner holds each element to (S181; the A delta
-        // audit's 2, 2026-11-11: measured on DuckDB 1.5.5, an element of nine digits cut to six; H2 keeps nine)
-        Integer fraction = null;
-        if (element == com.legend.sql.SqlType.Scalar.TIMESTAMP || element == com.legend.sql.SqlType.Scalar.DATE) {
-            ParameterType type = parameterType(com.legend.sql.DeclaredKind.DATE_TIME);
-            Integer kept = type == null || type.asText() == null ? null : type.asText().fraction();
-            fraction = kept == null || kept >= 9 ? null : kept;
-        }
-        writer.expr(needle, 5).append(" = ANY(").bind(new RenderedStatement.Bind(list.name(),
-                        new RenderedStatement.Binding.Array(element.name(), fraction)))
+        writer.expr(needle, 5).append(" = ANY(").bind(bound)
                 .append(")");
         return wrap ? writer.append(")") : writer;
     }
@@ -2847,6 +2850,26 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " contains); written where one value goes, it is not bound");
         }
         return p;
+    }
+
+    /** The list parameter {@code list} bound whole, as one array of its element type. */
+    private RenderedStatement.Bind listBind(SqlExpr.PlanParam list) {
+        if (!(list.type() instanceof com.legend.sql.TypeFact.Typed t
+                && t.type() instanceof com.legend.sql.SqlType.Array array
+                && array.element() instanceof com.legend.sql.SqlType.Scalar element)) {
+            throw new DialectCapability("plan parameter '" + list.name() + "' is not a list parameter (an array of a"
+                    + " named element type): it is not bound as a whole list");
+        }
+        // a date's or a date-time's elements are the driver's timestamps, which no statement's raise reads: the digits of
+        // a second its database keeps of one, the plan's, which the runner holds each element to (S181; the A delta
+        // audit's 2, 2026-11-11: measured on DuckDB 1.5.5, an element of nine digits cut to six; H2 keeps nine)
+        Integer fraction = null;
+        if (element == com.legend.sql.SqlType.Scalar.TIMESTAMP || element == com.legend.sql.SqlType.Scalar.DATE) {
+            ParameterType type = parameterType(com.legend.sql.DeclaredKind.DATE_TIME);
+            Integer kept = type == null || type.asText() == null ? null : type.asText().fraction();
+            fraction = kept == null || kept >= 9 ? null : kept;
+        }
+        return new RenderedStatement.Bind(list.name(), new RenderedStatement.Binding.Array(element.name(), fraction));
     }
 
     /** A writer for this dialect: its {@link SqlWriter#expr} writes a sub-expression in this dialect's spelling. */

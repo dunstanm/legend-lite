@@ -398,6 +398,22 @@ public class Postgres extends AnsiSqlRenderer {
         return type instanceof SqlType.Decimal ? "NUMERIC" : castTypeName(type);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public SqlDialect ofAFunction() {
+        return new Postgres() {
+            @Override
+            protected boolean takesLists() {
+                return true;
+            }
+        };
+    }
+
+    @Override
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        return writer.append("cardinality(").piece(list).append(")");
+    }
+
     @Override
     protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
         return "$" + position;

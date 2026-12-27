@@ -1952,9 +1952,9 @@ public class Snowflake extends AnsiSqlRenderer {
         };
     }
 
-    /** Whether the text under way may read a parameter that is a list. */
-    protected boolean takesLists() {
-        return keptText();
+    @Override
+    protected SqlWriter counted(SqlWriter writer, SqlWriter.Piece list) {
+        return writer.append("ARRAY_SIZE(").piece(list).append(")");
     }
 
     /** The {@code IN} arm of {@link #call}. */
