@@ -4,17 +4,24 @@
 package com.legend.exec;
 
 import com.legend.base.Nullable;
+import com.legend.caller.DatabaseToken;
+import com.legend.error.DataError;
+import com.legend.error.ErrorKind;
 import com.legend.executionplan.AuthenticationSpec;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
+import com.legend.result.Batch;
 
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Properties;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /** Snowflake's sessions: signed in to at its account's address, or a test harness's; a session handed to execution is
  *  checked against its driver's product name. */
@@ -57,6 +64,11 @@ final class SnowflakeConnector implements DatabaseConnector {
         StringBuilder url = new StringBuilder("jdbc:snowflake://");
         for (String part : parts) {
             if (part != null) {
+                // who signs in is known to the host it says: each part is a name, and nothing that makes it another site's
+                if (!part.matches("[\\w-]+(\\.[\\w-]+)*")) {
+                    throw new IllegalArgumentException("connection '" + connection + "': '" + part + "' is no part of a"
+                            + " Snowflake account's address");
+                }
                 url.append(part).append('.');
             }
         }
@@ -100,6 +112,36 @@ final class SnowflakeConnector implements DatabaseConnector {
         return signed;
     }
 
+    /** {@inheritDoc} One of the company's own sign-in service, and one a person makes on Snowflake's site. */
+    @Override
+    public List<String> tokenKinds() {
+        return List.of("OAUTH", "PROGRAMMATIC_ACCESS_TOKEN");
+    }
+
+    /** {@inheritDoc} The token says who they are: no user is named beside it, and nobody's word taken for it. Their rows come
+     *  in Arrow, the one format in which a Float has all its digits, and a time of day is read in the session's own zone,
+     *  whatever the account says of either. */
+    @Override
+    public Properties tokenAccess(DatabaseToken token) {
+        if (!ByteBuffer.class.getModule().isOpen("java.nio", SnowflakeConnector.class.getModule())) {
+            String said = "Snowflake's driver reads a query's rows only in a Java that was started with"
+                    + " --add-opens=java.base/java.nio=ALL-UNNAMED, and this one was not";
+            throw DataError.database(ErrorKind.CONNECTION_ERROR, null, said, said, new IllegalStateException(said));
+        }
+        Properties signed = new Properties();
+        signed.setProperty("authenticator", token.kind());
+        signed.setProperty("token", token.token());
+        signed.setProperty("JDBC_QUERY_RESULT_FORMAT", "ARROW");
+        signed.setProperty("JDBC_USE_SESSION_TIMEZONE", "true");
+        return signed;
+    }
+
+    /** {@inheritDoc} Snowflake numbers those from 390000. */
+    @Override
+    public boolean refusesWhoAsks(int errorCode) {
+        return errorCode / 10_000 == 39;
+    }
+
     /** {@code key} between the lines a key's file has: legend-engine takes a key without them too. */
     private static String pem(String key) {
         return key.contains("-----BEGIN ") ? key : "-----BEGIN ENCRYPTED PRIVATE KEY-----\n"
@@ -132,6 +174,26 @@ final class SnowflakeConnector implements DatabaseConnector {
     @Override
     public DatabaseConnector.Decoding decoding() {
         return new DatabaseConnector.Decoding(false, false, false, false, false, false);
+    }
+
+    /** {@inheritDoc} Microseconds: no count of 64 bits holds its nine digits in every year it has. A date-time of more
+     *  digits is held as it is. */
+    @Override
+    public Batch.@Nullable Unit timestampUnit(String typeName) {
+        return typeName.startsWith("TIMESTAMP") ? Batch.Unit.MICROSECOND : null;
+    }
+
+    /** Where Java's old calendar and today's part, the driver is out by days: about the end of February of a century's year
+     *  that has no leap day today, and where the calendars change (4.4.0, each day of the years 1 to 2400 run through its
+     *  readers). */
+    private static final List<YearMonth> MISREAD = Stream.concat(
+            Stream.of(100, 200, 300, 500, 600, 700, 900, 1000, 1100, 1300, 1400, 1500).flatMap(year -> Stream.of(
+                    YearMonth.of(year, 2), YearMonth.of(year, 3))),
+            Stream.of(YearMonth.of(1582, 9), YearMonth.of(1582, 10))).toList();
+
+    @Override
+    public List<YearMonth> monthsMisread() {
+        return MISREAD;
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:
