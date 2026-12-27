@@ -770,6 +770,7 @@ public class H2 extends AnsiSqlRenderer {
                  LIST_BOOL_AND, LIST_BOOL_OR, LIST_REVERSE, TYPEOF -> listCall(writer, c.fn(), c.args());
             case LIST_EXISTS -> listExists(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case STRUCT_INSERT -> structInsert(writer, c.args());
             case UNNEST -> unnestProjection(writer, c.args());
             case ROUND -> roundHalfEven(writer, c.args());

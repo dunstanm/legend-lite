@@ -104,7 +104,12 @@ class SqlFnSortedTest {
             "JARO_WINKLER", "JSON_ARRAY_LENGTH", "JSON_DATE_TIME", "JSON_MERGE_PATCH", "JSON_PRETTY", "JSON_TYPE", "LC_FIRST", "LEAST",
             "LEFT", "LENGTH", "LESS", "LESS_EQUAL", "LEVENSHTEIN", "LIST_APPEND", "LIST_AT", "LIST_AVG",
             "LIST_BOOL_AND", "LIST_BOOL_OR", "LIST_CONCAT", "LIST_DISTINCT", "LIST_EXISTS", "LIST_FILTER",
-            "LIST_FLATTEN", "LIST_FOR_ALL", "LIST_GET", "LIST_INIT", "LIST_LENGTH", "LIST_MAX", "LIST_MEDIAN",
+            "LIST_FLATTEN", "LIST_FOR_ALL", "LIST_GET",
+            // LIST_HOLDS_OTHER (2026-12-27, a deployed function's list of an enumeration's values,
+            // docs/designs/2026-12-23-access-points-as-views.md): written by planner.AccessPointPlanner -- product code
+            // alone writes it: PRODUCT, by the user's standing rule of 2026-11-23 (dated here and reported)
+            "LIST_HOLDS_OTHER",
+            "LIST_INIT", "LIST_LENGTH", "LIST_MAX", "LIST_MEDIAN",
             "LIST_MIN", "LIST_MODE", "LIST_POSITION", "LIST_PRODUCT", "LIST_REDUCE", "LIST_REVERSE", "LIST_SLICE",
             "LIST_SORT", "LIST_SORT_DESC", "LIST_SUM", "LIST_TAIL", "LIST_TRANSFORM", "LIST_ZIP", "LN", "LOG10",
             "LOWER", "LPAD", "LTRIM", "MAKE_DATE", "MAKE_TIMESTAMP", "MAP_CONCAT", "MAP_EMPTY", "MAP_EXTRACT",

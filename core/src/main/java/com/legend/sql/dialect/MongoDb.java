@@ -1223,8 +1223,7 @@ public class MongoDb extends AnsiSqlRenderer {
             case DATE_DIFF -> dateDiff(writer, a);
             case TIME_BUCKET -> timeBucket(writer, a);
             case TIMEZONE -> timezone(writer, a);
-            case DATE_AT_TIME -> throw new DialectCapability("a date at a time of day reached MongoDb, which has"
-                    + " no time type");
+            case DATE_AT_TIME -> throw new DialectCapability("a date at a time of day reached MongoDb, which has no time type");
             case EPOCH_NS, FROM_EPOCH_NS -> throw new DialectCapability(c.fn() + " reached MongoDb, whose date"
                     + " holds milliseconds");
             case EPOCH_SECONDS -> writer.append("{\"$divide\": [{\"$toLong\": ").expr(a.get(0), 0)
@@ -1250,6 +1249,7 @@ public class MongoDb extends AnsiSqlRenderer {
             case LIST_POSITION -> listPosition(writer, a);
             case LIST_EXISTS -> listExists(writer, a);
             case LIST_FOR_ALL -> listForAll(writer, a);
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case LIST_LENGTH, JSON_ARRAY_LENGTH -> MongoJson.guardedOp(writer, "$size", a);
             case LIST_FLATTEN -> writer.append("{\"$reduce\": {\"input\": ").expr(a.get(0), 0)
                     .append(", \"initialValue\": [], \"in\": {\"$concatArrays\": [" + VALUE + ", " + THIS + "]}}}");
