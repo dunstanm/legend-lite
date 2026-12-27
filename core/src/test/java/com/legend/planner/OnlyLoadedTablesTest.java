@@ -47,9 +47,14 @@ class OnlyLoadedTablesTest {
             Ingest t::Feed Delta<CSV> writeMode=BatchMilestoned
             [ TRADE( ID: Varchar(12)[1] ) pk=[ ID ]; HEAD( ID: Varchar(12)[1] ) pk=[ ID ]; ]
             Ingest t::Views
-            [ V( |t::way() ) pk=[ ID ] writeMode=BatchMilestoned; ]
+            [
+              V( |t::way() ) pk=[ ID ] writeMode=BatchMilestoned;
+              BESIDE( |#I{t::Views.V}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned;
+            ]
+            Ingest t::After
+            [ BEHIND( |#I{t::Views.V}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
             Deployment t::Products { deploys: [ t::Desk ]; history: t::Lake; }
-            Deployment t::Kept { deploys: [ t::Feed, t::Views ]; history: t::Lake; }
+            Deployment t::Kept { deploys: [ t::Feed, t::Views, t::After ]; history: t::Lake; }
             ###DataProduct
             DataProduct t::Desk { accessPoints: [ Its [ it: LH(|t::way()) ] ] }
             DataProduct t::Others { accessPoints: [ Its [
@@ -71,12 +76,23 @@ class OnlyLoadedTablesTest {
             Class t::OfBOOK { id: String[1]; }
             Class t::RowsTRADE { id: String[1]; }
             Class t::RowsBOOK { id: String[1]; }
+            Class t::RowsV { id: String[1]; }
+            Class t::RowsBESIDE { id: String[1]; }
+            Class t::RowsBEHIND { id: String[1]; }
             Association t::HeadTRADE { ofTRADE: t::OfTRADE[0..1]; headsTRADE: t::Head[0..1]; }
             Association t::HeadBOOK { ofBOOK: t::OfBOOK[0..1]; headsBOOK: t::Head[0..1]; }
             function t::rowsOfTRADE(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
             { #>{t::Store.TRADE}#->select(~[ID]) }
             function t::rowsOfBOOK(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
             { #>{t::Store.BOOK}#->select(~[ID]) }
+            function t::rowsOfV(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #I{t::Views.V}#->latest()->select(~[ID]) }
+            function t::rowsOfBESIDE(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #I{t::Views.BESIDE}#->latest()->select(~[ID]) }
+            function t::rowsOfBEHIND(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
+            { #I{t::After.BEHIND}#->latest()->select(~[ID]) }
+            function t::known(id: String[1]): Boolean[1] { $id != 'none' }
+            function t::known(at: Integer[1]): Boolean[1] { #>{t::Store.BOOK}#->size() > $at }
             function t::classOfTRADE(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
             { t::OfTRADE.all()->project(~[ID: x|$x.id])->from(t::Map, t::RT) }
             function t::classOfBOOK(): meta::pure::metamodel::relation::Relation<(ID: String[1])>[1]
@@ -89,6 +105,9 @@ class OnlyLoadedTablesTest {
               *t::OfBOOK: Relational { ~mainTable [t::Store]BOOK id: [t::Store]BOOK.ID }
               *t::RowsTRADE: Relation { ~func t::rowsOfTRADE():Relation<Any>[1] id: ID }
               *t::RowsBOOK: Relation { ~func t::rowsOfBOOK():Relation<Any>[1] id: ID }
+              *t::RowsV: Relation { ~func t::rowsOfV():Relation<Any>[1] id: ID }
+              *t::RowsBESIDE: Relation { ~func t::rowsOfBESIDE():Relation<Any>[1] id: ID }
+              *t::RowsBEHIND: Relation { ~func t::rowsOfBEHIND():Relation<Any>[1] id: ID }
               t::HeadTRADE: Relational { AssociationMapping ( ofTRADE: [t::Store]@HeadTRADE, headsTRADE: [t::Store]@HeadTRADE ) }
               t::HeadBOOK: Relational { AssociationMapping ( ofBOOK: [t::Store]@HeadBOOK, headsBOOK: [t::Store]@HeadBOOK ) }
             )
@@ -134,14 +153,39 @@ class OnlyLoadedTablesTest {
     @Test
     void aTableThatAnIngestMakesIsReadHoweverItIsReached() throws Throwable {
         for (Map.Entry<String, String> way : WAYS.entrySet()) {
-            ModelContext ctx = reading(way.getValue(), LOADED);
-            assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Products"), way.getKey());
-            for (Map.Entry<String, Executable> ask : asked(ctx).entrySet()) {
-                try {
-                    ask.getValue().execute();
-                } catch (RuntimeException e) {
-                    throw new AssertionError(way.getKey() + ": " + ask.getKey(), e);
-                }
+            read(way.getKey(), reading(way.getValue(), LOADED));
+        }
+    }
+
+    /** What is read is what runs: of two functions of one name, the one that is not called may read any table. */
+    @Test
+    void aTableThatOnlyAnotherFunctionOfTheNameReadsIsNotRead() throws Throwable {
+        for (String way : List.of("written", "a class")) {
+            read(way, reading(WAYS.get(way) + "->filter(r|t::known($r.ID))", LOADED));
+        }
+    }
+
+    private static void read(String way, ModelContext ctx) throws Throwable {
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::Products"), way);
+        for (Map.Entry<String, Executable> ask : asked(ctx).entrySet()) {
+            try {
+                ask.getValue().execute();
+            } catch (RuntimeException e) {
+                throw new AssertionError(way + ": " + ask.getKey(), e);
+            }
+        }
+    }
+
+    /** A view is loaded by its refresh, so one that comes to its own rows never is: refused with the way round. */
+    @Test
+    void aViewThatReadsItselfIsRefusedHoweverItComesRound() {
+        for (Map.Entry<String, String> round : Map.of("V", "", "BESIDE", "t::Views.BESIDE -> ", "BEHIND",
+                "t::After.BEHIND -> ").entrySet()) {
+            for (String way : List.of("a function", "a class of a function's rows")) {
+                ModelContext ctx = reading(WAYS.get(way), round.getKey());
+                assertEquals("the view t::Views.V reads itself (t::Views.V -> " + round.getValue() + "t::Views.V): a view's"
+                        + " function cannot read its own view", assertThrows(IllegalArgumentException.class, () ->
+                                HistoryPlanner.refresh(ctx, "t::Kept", "t::Views", Set.of())).getMessage(), way);
             }
         }
     }

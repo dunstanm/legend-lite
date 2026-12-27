@@ -51,7 +51,8 @@ holds and what stood in it at each. Of any other it knows neither, and a view co
 
 - **Where it is said.** Of a data product: when its deployment is checked, when it is read there and when it is
   deployed. Of a view: when it is read and when it is refreshed, so a wrong view stops its own refresh and no load. Each
-  says "the table BOOK of desk::Store, which no ingest makes".
+  says "the table BOOK of desk::Store, which no ingest makes". Of a data product's function that lite cannot plan, a
+  deployment's check says nothing of the tables behind its classes: its read and its deploy say why it cannot.
 - **What it does not touch.** A query may read any table lite can reach. A data product asked on an ordinary runtime,
   with no deployment, is such a query.
 
@@ -72,6 +73,8 @@ batch its ingest had landed when the refresh began.
 - **Nothing new is written in the model.** The function names its mapping as a query on a deployment does, by
   `->withMapping(desk::Map)` or by `->from(desk::Map, desk::RT)`.
 - **A deployment loads what stands behind a data product's classes,** so one that names only the data product is enough.
+- **A view that comes round to itself,** through a class, a function or another view, is refused by name where its rows
+  would be computed, with the way round: it could never have a first batch.
 - **What is built.** No new mechanism. Holding a table to its batch moves from the function as written to the function
   once its classes are tables; a table's reference says "now", "as of a day" or "every version" where it had one flag
   for the second; and what a function reads is worked out once and kept.

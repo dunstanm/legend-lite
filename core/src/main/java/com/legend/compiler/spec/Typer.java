@@ -159,9 +159,7 @@ final class Typer {
             List<String> path = new ArrayList<>(readsTyping);
             java.util.Collections.reverse(path);
             path.add(name);
-            String a = what.startsWith("a") ? "an " : "a ";
-            throw new TypeInferenceException("the " + what + " " + name + " reads itself ("
-                    + String.join(" -> ", path) + "): " + a + what + "'s function cannot read its own " + what);
+            throw new TypeInferenceException(AccessPointReads.itself(what, name, path));
         }
         readsTyping.push(name);
         try {

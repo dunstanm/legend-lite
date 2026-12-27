@@ -4,6 +4,7 @@
 package com.legend.planner;
 
 import com.legend.Compiler;
+import com.legend.base.Nullable;
 import com.legend.compiler.ResolvedNames;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.AccessPointReads;
@@ -68,13 +69,18 @@ public final class DataProducts {
         }
     }
 
-    /** What {@code product} reads, as its text says it. */
-    public static Read datasets(ModelContext ctx, DataProductDefinition product) {
-        return read(ctx, product, ap -> datasets(ctx, product, ap));
+    /** What {@code product} reads as far as its texts tell it, with nothing planned: of an access point whose text does not
+     *  name every table it reads, what is wrong with it alone. */
+    static Read said(ModelContext ctx, DataProductDefinition product) {
+        return read(ctx, product, ap -> {
+            Read written = datasets(ctx, product, ap);
+            return written.through().isEmpty() ? written
+                    : new Read(new LinkedHashSet<>(), written.unlanded(), written.through());
+        });
     }
 
     /** What {@code product}'s access point {@code ap} reads, as its text says it. */
-    static Read datasets(ModelContext ctx, DataProductDefinition product, Protocol.PLakehouseAccessPoint ap) {
+    private static Read datasets(ModelContext ctx, DataProductDefinition product, Protocol.PLakehouseAccessPoint ap) {
         return read(ctx, ap.func(), new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())));
     }
 
@@ -91,10 +97,12 @@ public final class DataProducts {
         return whole(ctx, view.name(), view.function(), read(ctx, view.function(), new HashSet<>()));
     }
 
-    /** As {@code written}, its text's own, where that says it all; else as it is {@link #planned}. Where lite refuses to
-     *  plan it, what its text names: whoever reads it is told why. */
+    /** As {@code written}, its text's own, where that names every table and finds none wrong: a text calls each function of
+     *  a name, those it does not run among them. Else as it is {@link #planned}. Where lite refuses to plan it, what its
+     *  text names: whoever reads it is told why. */
     private static Read whole(ModelContext ctx, String name, LambdaFunction function, Read written) {
-        return written.through().isEmpty() ? written : planned(ctx, name, function).orElse(written);
+        return written.through().isEmpty() && written.unlanded().isEmpty() ? written
+                : planned(ctx, name, function).orElse(written);
     }
 
     /** What the function of {@code view} reads, as its refresh does; nothing known where lite refuses to plan it. */
@@ -126,6 +134,31 @@ public final class DataProducts {
             known.putIfAbsent(name, planned);
         }
         return planned;
+    }
+
+    /** Why no rows can be computed for {@code view}: it, or a view it reads, reads itself, by the functions and the classes
+     *  of the views between, which the typing of a view's function does not enter; null where none does. */
+    static @Nullable String loop(ModelContext ctx, IngestDefinition.View view) {
+        return loop(ctx, view, List.of(), new HashSet<>());
+    }
+
+    private static @Nullable String loop(ModelContext ctx, IngestDefinition.View view, List<String> path,
+            Set<String> entered) {
+        List<String> on = new ArrayList<>(path);
+        on.add(view.name());
+        if (path.contains(view.name())) {
+            return AccessPointReads.itself("view", view.name(), on.subList(path.indexOf(view.name()), on.size()));
+        }
+        if (entered.add(view.name())) {
+            for (Dataset read : planned(ctx, view).map(Read::datasets).orElse(Set.of())) {
+                String loop = ctx.findIngestView(read.ingest(), read.name()).map(v -> loop(ctx, v, on, entered))
+                        .orElse(null);
+                if (loop != null) {
+                    return loop;
+                }
+            }
+        }
+        return null;
     }
 
     /** The datasets that the text of {@code view}'s function names, and every function of the names it calls: what is
@@ -188,19 +221,19 @@ public final class DataProducts {
 
     /** The dataset {@code table} ({@code T}, or {@code SCHEMA.T}) of {@code database} is, a materialized view among
      *  them, which has no table in the model; null where no ingest makes the table. */
-    static @com.legend.base.Nullable Dataset datasetOf(ModelContext ctx, String database, String table) {
+    static @Nullable Dataset datasetOf(ModelContext ctx, String database, String table) {
         String owner = ownerOf(ctx, database, table);
         return owner == null ? null : ctx.findIngest(owner).flatMap(ingest -> ingest.dataset(table)).map(d ->
                 new Dataset(owner, d.name())).orElse(null);
     }
 
     /** The dataset whose rows, or the record of whose batches, {@code table} reads; null where no ingest makes it. */
-    static @com.legend.base.Nullable Dataset datasetOf(ModelContext ctx, TypedTableReference table) {
+    static @Nullable Dataset datasetOf(ModelContext ctx, TypedTableReference table) {
         return datasetOf(ctx, table.connectedStore(), table.historyOf() != null ? table.historyOf() : table.table());
     }
 
     /** The store that has {@code table}, as a read of {@code database} finds it; null where none does. */
-    static @com.legend.base.Nullable String ownerOf(ModelContext ctx, String database, String table) {
+    static @Nullable String ownerOf(ModelContext ctx, String database, String table) {
         return ctx.findDatasetOwner(database, table).orElse(null);
     }
 
@@ -271,7 +304,7 @@ public final class DataProducts {
      * query runs. A query on no runtime is refused where one is asked for.
      */
     public static void served(ModelContext ctx, com.legend.compiler.spec.typed.TypedAccessPointRead read,
-            @com.legend.base.Nullable String runtime) {
+            @Nullable String runtime) {
         if (read.target() == null || runtime == null) {
             return;
         }

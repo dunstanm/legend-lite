@@ -371,8 +371,9 @@ public final class HistoryPlanner {
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (views.contains(d.name())) {
                 Set<String> read = new LinkedHashSet<>();
-                made.put(d.name(), reads.landing(new IngestDefinition.View(declared, d), STAGED + (made.size() + 1),
-                        mayBeEmpty.contains(d.name()), read));
+                IngestDefinition.View view = new IngestDefinition.View(declared, d);
+                readsNoRowsOfItsOwn(ctx, view);
+                made.put(d.name(), reads.landing(view, STAGED + (made.size() + 1), mayBeEmpty.contains(d.name()), read));
                 after.put(d.name(), read);
             }
         }
@@ -389,8 +390,8 @@ public final class HistoryPlanner {
                 }
             });
             if (placed.size() == before) {
-                throw new IllegalStateException("the views of " + ingest + " read each other in a loop, which their typing"
-                        + " refuses: " + after);
+                throw new IllegalStateException("the views of " + ingest + " read each other in a loop, which is refused"
+                        + " before they are landed: " + after);
             }
         }
         ExecutionPlan.Target target = Targets.landing(
@@ -428,6 +429,15 @@ public final class HistoryPlanner {
             case LandingInOneText text -> new InOneText(refresh, text, dialect, target, names);
         };
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
+    }
+
+    /** Refuses {@code view} where its rows would be computed from rows of its own, on any target ({@link
+     *  DataProducts#loop}). */
+    static void readsNoRowsOfItsOwn(ModelContext ctx, IngestDefinition.View view) {
+        String loop = DataProducts.loop(ctx, view);
+        if (loop != null) {
+            throw new IllegalArgumentException(loop);
+        }
     }
 
     /** {@code rows}, a view's statement, held to what rows computed once and kept can be, on any target: whatever its
@@ -611,7 +621,7 @@ public final class HistoryPlanner {
                 laid = laid(declared, change(of, d, false, null), d.storageLayoutClusterColumns());
             } else if (own) {
                 if (dataset.name().equals(view.dataset().name())) {
-                    throw new IllegalStateException(view.name() + " reads itself, which its typing refuses");
+                    throw new IllegalStateException(view.name() + " reads itself, which is refused before it is landed");
                 }
                 after.add(dataset.name());
                 return;

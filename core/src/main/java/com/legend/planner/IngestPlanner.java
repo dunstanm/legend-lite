@@ -290,6 +290,7 @@ public final class IngestPlanner {
             throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
                     + ": a view's rows are put in appended (AppendOnly) or keyed (BatchMilestoned)");
         }
+        HistoryPlanner.readsNoRowsOfItsOwn(ctx, view);
         List<String> reads = new java.util.ArrayList<>();
         PlanMaker.Read planned = PlanMaker.read(com.legend.Compiler.queryResolved(ctx, view.function()), deployment,
                 java.util.Set.of(), false, function -> {

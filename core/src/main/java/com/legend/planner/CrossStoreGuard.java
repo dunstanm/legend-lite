@@ -209,10 +209,10 @@ public final class CrossStoreGuard {
         }
         tables.forEach(CrossStoreGuard::notYetRead);
         DeploymentPlanner.Landed said = DeploymentPlanner.said(ctx, deployment);
-        // what stands behind the classes that a data product reads is asked only where a table is not found without it
+        // a plan of what its data products read is asked only where their texts tell of a problem or not of a table read
         DeploymentPlanner.Landed landed = said.problems().isEmpty() && tables.stream().map(t -> DataProducts.datasetOf(ctx,
-                t)).anyMatch(d -> d != null && !said.datasets().contains(d) && !said.views().contains(d))
-                        ? DeploymentPlanner.landed(ctx, deployment) : said;
+                t)).allMatch(d -> d == null || said.datasets().contains(d) || said.views().contains(d)) ? said
+                        : DeploymentPlanner.landed(ctx, deployment);
         if (!landed.problems().isEmpty()) {
             throw new com.legend.error.MappingResolutionException("the query runs on the deployment " + deployment
                     + ", which cannot be landed: " + String.join("; ", landed.problems()), deployment);

@@ -346,7 +346,7 @@ public final class DeploymentPlanner {
             List<DeephavenLoad.View> next = waiting.stream().filter(v -> placed.containsAll(v.reads())).toList();
             if (next.isEmpty()) {
                 throw new IllegalStateException("the views " + waiting.stream().map(DeephavenLoad.View::name).toList()
-                        + " of " + deployment + " read each other, which a view's typing refuses");
+                        + " of " + deployment + " read each other, which the plan of each refuses");
             }
             ordered.addAll(next);
             next.forEach(v -> placed.add(v.name()));
@@ -388,10 +388,10 @@ public final class DeploymentPlanner {
         return landed(ctx, deployment, DataProducts::whole);
     }
 
-    /** What {@code deployment} lands as its data products' texts say it: nothing of what stands behind the classes they
-     *  read, which is asked of a plan. */
+    /** What {@code deployment} lands as far as its data products' texts tell it ({@link DataProducts#said}): all of it is
+     *  {@link #landed}, but for a problem, which may be of a function that nothing runs. */
     static Landed said(ModelContext ctx, String deployment) {
-        return landed(ctx, deployment, DataProducts::datasets);
+        return landed(ctx, deployment, DataProducts::said);
     }
 
     private static Landed landed(ModelContext ctx, String deployment, ReadBy reads) {
@@ -676,7 +676,7 @@ public final class DeploymentPlanner {
         }
     }
 
-    /** How what a data product reads is told: {@link DataProducts#whole}, or as its text says it. */
+    /** How what a data product reads is told: {@link DataProducts#whole}, or {@link DataProducts#said}. */
     private interface ReadBy {
         DataProducts.Read of(ModelContext ctx, com.legend.model.DataProductDefinition product);
     }
