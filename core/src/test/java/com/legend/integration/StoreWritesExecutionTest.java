@@ -182,8 +182,9 @@ class StoreWritesExecutionTest {
             run(c, "CREATE TABLE WIDER (ID INTEGER, NAME VARCHAR(20), AGE INTEGER, TWICE INTEGER)");
             assertEquals(1L, count(backend, c, "|#>{w::DB.REV}#->extend(~TWICE: r|$r.AGE->toOne() * 2)"
                     + "->write(#>{w::DB.WIDER}#)"), name);
-            assertEquals(1L, count(backend, c, "|#>{w::DB.WIDER}#->filter(r|$r.ID == 7 && $r.AGE == 70 && $r.TWICE == 140)"
-                    + "->size()"), name);
+            try (Fixture wider = Fixture.on(c)) {
+                assertEquals(List.of(List.of("7", "g", "70", "140")), wider.texts("SELECT ID, NAME, AGE, TWICE FROM WIDER"), name);
+            }
             run(c, "DELETE FROM T");
             assertEquals(2L, count(backend, c, "|#>{w::DB.REV}#->concatenate(#>{w::DB.SRC}#->filter(r|$r.ID == 1))"
                     + "->write(#>{w::DB.T}#)"), name);
