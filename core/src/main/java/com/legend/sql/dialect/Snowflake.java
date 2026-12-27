@@ -2409,7 +2409,11 @@ public class Snowflake extends AnsiSqlRenderer {
             int width = m.group(3).isEmpty() ? 0 : Integer.parseInt(m.group(3));
             char conversion = m.group(5).charAt(0);
             SqlWriter.Piece value = switch (conversion) {
-                case 's' -> isText(x) ? w -> w.expr(x, 0) : w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
+                // a date's text follows the session, but where the cast says its format
+                case 's' -> isText(x) ? w -> w.expr(x, 0) : anySession() && x.type() instanceof com.legend.sql.TypeFact.Typed t
+                        && (t.type() == SqlType.Scalar.DATE || t.type() == SqlType.Scalar.TIMESTAMP)
+                        ? w -> w.expr(new SqlExpr.Cast(x, SqlType.Scalar.VARCHAR, SqlExpr.Reason.DIALECT), 0)
+                        : w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
                 case 'd' -> w -> w.append("TO_VARCHAR(").expr(x, 0).append(")");
                 case 'f' -> {
                     int precision = m.group(4) == null ? 6 : Integer.parseInt(m.group(4));

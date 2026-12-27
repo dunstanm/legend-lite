@@ -939,6 +939,28 @@ abstract class DeployedAccessPoints {
                 "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"));
     }
 
+    /** A function's argument stands where a form of a text takes one, as lite's own read has it, and none given is refused. */
+    @Test
+    void aFunctionsArgumentIsReadInAFormOfATexts() throws Exception {
+        Map<String, String> made = ordered(
+                "formatted", "format('%%s: %%s', [$t, $x.QTY->toOne()])",
+                "how_far", "levenshteinDistance($x.S, $t)->toString()",
+                "how_near", "round(jaroWinklerSimilarity($t, $x.S), 9)->toString()");
+        Project p = new Project(database(), String.join(", ", made.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
+                + "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[A: x|"
+                + e.getValue() + "])->select(~[ID, A]))").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : made.keySet()) {
+            for (String given : List.of("IBM", "[A-M]", "é")) {
+                assertEquals(inOrder(p.query("|#P{" + p.point(point) + "('" + given + "')}#")), inOrder(p.read(UTC, "ID, A", called(
+                        p.deployed(point), "'" + given + "'"))), point + " of " + given);
+            }
+            assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, A", called(p.deployed(point),
+                    "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for t, which takes one"), point);
+        }
+    }
+
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
     @Test
     void whatIsNoNumberRaisesLitesWordsToAnyReader() throws Exception {
@@ -1317,6 +1339,15 @@ abstract class DeployedAccessPoints {
                 + " CODE: x|ascii($x.SYMBOL->toOne()), LETTER: x|char($x.ID + 64), CODED: x|encodeBase64($x.T),"
                 + " BACK: x|decodeBase64(encodeBase64($x.T))])", "ID", "TRIMMED", "STARTS", "ENDS", "SECOND", "TWICE", "UP", "LOW",
                 "CODE", "LETTER", "CODED", "BACK"));
+        // a text made of a pattern: a text, whole numbers and numbers below zero, a day and a moment by their patterns and by
+        // none, a half that is rounded, a sign that is kept; a truth read from a text; how near two texts are
+        out.put("formats", shape(FILL + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~["
+                + "ITS: x|format('%%s of %%s is 100%%%%; %%d', [$x.DESK, $x.QTY->toOne(), $x.ID]), PRICE: x|format('%%.1f; %%.0f', [$x.PX->toOne(),"
+                + " $x.PX->toOne()]), DAY_1: x|format('%%s', [$x.DAY->toOne()]), DAY_2: x|format('%%t{dd/MM/yyyy}', [$x.DAY->toOne()]),"
+                + " AT: x|format('%%s', [$x.DAY->toOne()->adjust(5, DurationUnit.HOURS)]), FEE_1: x|format('%%s', [$x.QTY->toOne()->divide(7)]),"
+                + " SO: x|parseBoolean(if($x.QTY > 7, |'true', |'false'))])", "ID", "ITS", "PRICE", "DAY_1", "DAY_2", "AT", "FEE_1", "SO"));
+        out.put("nearness", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[FAR: x|levenshteinDistance($x.SYMBOL->toOne(), 'IBé'),"
+                + " NEAR_9: x|round(jaroWinklerSimilarity($x.SYMBOL->toOne(), 'MAPL'), 9)])", "ID", "FAR", "NEAR_9"));
         List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
         out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
                 + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("

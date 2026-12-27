@@ -2269,6 +2269,12 @@ public class Postgres extends AnsiSqlRenderer {
                 case 's', 'd' -> isText(x) ? w -> w.expr(x, 0) : w -> w.expr(asText, 0);
                 case 'f' -> {
                     int precision = m.group(4) == null ? 6 : Integer.parseInt(m.group(4));
+                    if (anySession() && !(x.type() instanceof com.legend.sql.TypeFact.Typed t && (t.type() instanceof SqlType.Decimal
+                            || t.type() == SqlType.Scalar.INTEGER || t.type() == SqlType.Scalar.BIGINT || t.type() == SqlType.Scalar.HUGEINT))) {
+                        throw new DialectCapability("a Float written with %" + (m.group(4) == null ? "" : "." + precision) + "f in a view's or"
+                                + " a function's text: how many of its digits Postgres writes follows the session that reads the text"
+                                + " (extra_float_digits); a Decimal, as toDecimal() makes one, is written the same for all");
+                    }
                     // Pure rounds the value's own decimal text half-EVEN (FormatTools, RoundingMode.HALF_EVEN): the
                     // text is the shortest one that reads back (a float8's text; its cast to numeric keeps 15 digits),
                     // and numeric rounds half away from zero, so an exact half of the scaled value steps to its even
