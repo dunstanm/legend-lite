@@ -1540,6 +1540,35 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("1,", "3,", "9,9"), inOrder(p.query("|#P{" + p.point("the_first") + "(5)}#")));
     }
 
+    /** So does one in a window's column, in a group's, where a value is looked for in it, and in an instance. */
+    @Test
+    void aWrittenListFilteredByAnArgumentHoldsOnlyWhatIsKeptWhereverItIs() throws Exception {
+        String some = FILL + "->filter(x|$x.ID->in([1, 3, 9]))";
+        String window = some + "->extend(~ONE: x|1)->extend(over(~ONE, ascending(~ID)), ~[A: {p,w,r|[1, 5, $r.ID]->filter(z|$z >"
+                + " $n)->END}])->select(~[ID, A])";
+        String group = some + "->groupBy(~[ID], ~[A: x|$x.ID : y|[1, 5, $y->sum()]->filter(z|$z > $n)->END])";
+        Map<String, String> queries = ordered("window_size", window.replace("END", "size()"),
+                "group_size", group.replace("END", "size()"), "group_first", group.replace("END", "first()"),
+                "is_in", some + "->extend(~[A: x|$x.ID->in([1, 5, $x.ID]->filter(z|$z > $n))])->select(~[ID, A])",
+                "is_not_in", some + "->extend(~[A: x|!$x.ID->in([1, 5, 7]->filter(z|$z > $n))])->select(~[ID, A])",
+                "is_five", some + "->extend(~[A: x|[1, 5, $x.ID]->filter(z|$z > $n) == [5]])->select(~[ID, A])");
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> sizes = List.of("1,1", "3,2", "9,2");
+        List<String> firsts = List.of("1,5", "3,5", "9,5");
+        Map<String, List<String>> kept = Map.of("window_size", sizes, "group_size", sizes, "group_first",
+                firsts, "is_in", List.of("1,false", "3,true", "9,true"), "is_not_in", List.of("1,true", "3,true", "9,true"),
+                "is_five", List.of("1,true", "3,false", "9,false"));
+        for (String point : queries.keySet()) {
+            assertEquals(kept.get(point), inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                    point);
+            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+    }
+
     /** So does one of pairs of different types, each rebuilt as the type they share. */
     @Test
     void aWrittenListOfPairsFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
@@ -1547,6 +1576,10 @@ abstract class DeployedAccessPoints {
                 "the_first", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->map(z|$z.first)->first()",
                 "of_numbers", "[pair(1, 1.5), pair($x.ID, 2)]->filter(z|$z.first > $n)->size()",
                 "none", "[pair(1, 'a'), pair('q', $x.ID)]->filter(z|$x.ID > $n)->isEmpty()");
+        if (type() == DatabaseType.Postgres) {
+            // a list of pairs of two kinds of number has no one type there: refused by name, filtered or not
+            ends.remove("of_numbers");
+        }
         Map<String, String> queries = new java.util.LinkedHashMap<>();
         ends.forEach((point, end) -> queries.put(point, FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|" + end
                 + "])->select(~[ID, A])"));

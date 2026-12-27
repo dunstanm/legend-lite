@@ -2616,10 +2616,13 @@ public final class Lowerer {
     }
 
     /** The list literal a collection lowers to — ONE construction site;
-     *  the element lowering is the caller's channel (plain or window). */
+     *  the element lowering is the caller's channel (plain or window). What a filter left out of a written list is no
+     *  element of it, in any channel; an operator's operand that is empty stays one, and makes the operator's value. */
     static SqlExpr listLiteral(TypedCollection c,
             java.util.function.Function<TypedSpec, SqlExpr> element) {
-        return new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        SqlExpr written = new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        return !c.operatorRun() && c.elements().stream().anyMatch(CollectionLanes::underACondition)
+                ? new SqlExpr.CompactList(written) : written;
     }
 
     /** A statement's WHERE with {@code predicate} appended: conjunct order is no answer's. (The style's merge until
@@ -4352,7 +4355,7 @@ public final class Lowerer {
                 // testSelfJoinPropertyMapping): a ROW-cells list
                 // ($r.values / hand-written property reads) keeps its
                 // NULL cells — TDSNull is DATA on the grid convention.
-                yield MixedEncoding.compacts(c) ? new SqlExpr.CompactList(arr) : arr;
+                yield MixedEncoding.compacts(c) && !(arr instanceof SqlExpr.CompactList) ? new SqlExpr.CompactList(arr) : arr;
             }
             // an enum value's `.name` IS the value (TypedEnumValue's name string)
             case TypedPropertyAccess pa when pa.property().equals("name")
