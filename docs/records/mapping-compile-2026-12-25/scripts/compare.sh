@@ -32,6 +32,12 @@ bash docs/records/pmcd-json-speed-2026-12-15/scripts/make-model.sh "$work/projec
 cp -f bazel-bin/scripts/corpus/trading-model.pure "$work/trading.pure"
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 
+# this folder's programs, but the one that runs legend-engine, which its own script compiles with that one's jars
+programs=()
+for program in "$here"/*.java; do
+  [ "$(basename "$program")" = EngineJson.java ] || programs+=("$program")
+done
+
 # compiled <name> <root>: core's main sources under <root>, and this folder's programs against them, into $work/<name>
 compiled() {
   local out="$work/$1"
@@ -39,7 +45,7 @@ compiled() {
   mkdir -p "$out/classes" "$out/programs"
   find "$2/core/src/main/java" -name '*.java' > "$out/sources"
   "$java/javac" -nowarn -proc:none -J-Xmx2g -cp "$jars" -d "$out/classes" @"$out/sources" > "$out/javac.log" 2>&1 \
-    && "$java/javac" -nowarn -proc:none -cp "$out/classes:$jars" -d "$out/programs" "$here"/*.java >> "$out/javac.log" 2>&1 \
+    && "$java/javac" -nowarn -proc:none -cp "$out/classes:$jars" -d "$out/programs" "${programs[@]}" >> "$out/javac.log" 2>&1 \
     || { echo "$1 does not compile:"; grep -v '^Note:' "$out/javac.log" | head -30; return 1; }
 }
 # run <name> <root> <heap> <program> <argument...>
