@@ -2439,6 +2439,10 @@ the parent with no children).
 `$src.sliced + 1.0` stays null, so a total over it misses that 1. Pinned by four `stress::MXC_Sliced_*` services
 (quarantined).
 
+`stress::MXC_Sliced_TreeKept_Union_Link1`, which legend-engine fails for its union (F86), keeps what it links to where the total is not
+0. lite's total of no slices is null too, by the signed design (`docs/designs/2026-12-25-a-question-is-a-query-of-its-own.md`), and is
+not 0, so lite answers one slip more than the test expects.
+
 
 ## F83 — A literal list in a relational property mapping or join fails at test setup
 

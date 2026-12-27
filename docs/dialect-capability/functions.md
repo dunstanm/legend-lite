@@ -1394,7 +1394,7 @@ Database types planned with it: DuckDB.
 | `SHA1` | spelled | `sha1` |  | 1 |
 | `SHA256` | spelled | `sha256` |  | 1 |
 | `RANDOM` | spelled | `random` |  | 0 |
-| `EXTRACT` | emulated | `stringLit, datePart, part: date_part(…, …)` |  | 24 |
+| `EXTRACT` | emulated | `by its operands: CAST(NULL AS BIGINT) / date_part(…, …)` |  | 24 |
 | `TODAY` | emulated | `keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date` |  | 0 |
 | `NOW` | emulated | `keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)` |  | 0 |
 | `CLOCK` | emulated | `keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)` |  | 0 |

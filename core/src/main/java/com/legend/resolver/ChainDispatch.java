@@ -310,7 +310,7 @@ final class ChainDispatch {
     }
 
     private TypedFunction concatCallee() {
-        return ctx.findFunction(StoreResolver.CONCAT_FQN).stream()
+        return ctx.findFunction(ListsTogether.CONCATENATE).stream()
                 .filter(f -> f.parameters().size() == 2).findFirst()
                 .orElseThrow(() -> new IllegalStateException(
                         "resolver bug: no concatenate(a, b) registration"));

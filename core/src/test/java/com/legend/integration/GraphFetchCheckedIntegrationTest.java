@@ -530,21 +530,20 @@ class GraphFetchCheckedIntegrationTest {
                 """, defects(model, "test::FRT", "test::Firm", "legalName"));
     }
 
-    /** A constraint on a property the mapping leaves out is refused over a store, where legend-engine skips it, and
-     *  over a union of models. */
+    /** A constraint on a property the mapping leaves out is refused over a store, where legend-engine skips it. */
     @Test
     void aConstraintOnAnUnmappedPropertyIsRefused() {
-        for (String c : java.util.List.of("test::Table", "test::Both")) {
-            String said = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
-                    () -> defects(unmappedModel(), "test::RT", c, "id"), c).getMessage();
-            assertTrue(said.contains("reads 'lost' which is not a stored binding"), c + ": " + said);
-        }
+        String said = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
+                () -> defects(unmappedModel(), "test::RT", "test::Table", "id")).getMessage();
+        assertTrue(said.contains("reads 'lost' which is not a stored binding"), said);
     }
 
-    /** Over a model the property is empty, and the constraint is checked of that. */
+    /** Over a model, or a union of them, the property is empty, and the constraint is checked of that. */
     @Test
     void aConstraintOnAnUnmappedPropertyIsCheckedOverAModel() {
         assertEquals("1: kept\n2: kept\n5: kept\n", defects(unmappedModel(), "test::RT", "test::Over", "id"));
+        assertEquals("1: kept\n1: kept\n2: kept\n2: kept\n5: kept\n5: kept\n",
+                defects(unmappedModel(), "test::RT", "test::Both", "id"));
     }
 
     private static String unmappedModel() {

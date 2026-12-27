@@ -4,21 +4,26 @@
 package com.legend.resolver;
 
 import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedMissingCell;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * What a class's rows are read through: each property's value, and by {@link #name} each column of the row itself, for
- * what the planner compares and no program names (a join's key).
+ * What a class's rows are read through: each property's value, by {@link #name} each column of the row itself, for
+ * what the planner compares and no program names (a join's key), and by {@link #none} a cell with no value in it.
  */
 final class RowReads extends LinkedHashMap<String, TypedSpec> {
 
     private static final String COLUMN = "$row:";
+
+    private static final String NONE = "$none:";
 
     /** Between two steps of a path: a column's quoted name may hold any other character. */
     private static final String STEP = "\u0000";
@@ -39,7 +44,26 @@ final class RowReads extends LinkedHashMap<String, TypedSpec> {
         return COLUMN + String.join(STEP, path);
     }
 
+    /** The name a cell of {@code type} with no value in it is read by, of any row. */
+    static String none(Type type) {
+        return NONE + (type instanceof Type.PrecisionDecimal ? Type.Primitive.DECIMAL : type).typeName();
+    }
+
+    /** Whether {@code n} reads a cell by such a name. */
+    static boolean isNone(TypedSpec n) {
+        return n instanceof TypedPropertyAccess read && read.property().startsWith(NONE);
+    }
+
+    private static TypedSpec noneOf(String type) {
+        return new TypedMissingCell(new ExprType(Arrays.stream(Type.Primitive.values()).map(Type.class::cast)
+                .filter(p -> p.typeName().equals(type)).findFirst().orElse(new Type.EnumType(type)),
+                Multiplicity.Bounded.ZERO_ONE));
+    }
+
     private @com.legend.base.Nullable TypedSpec column(Object key) {
+        if (key instanceof String k && k.startsWith(NONE)) {
+            return noneOf(k.substring(NONE.length()));
+        }
         if (!(key instanceof String k) || !k.startsWith(COLUMN)) {
             return null;
         }

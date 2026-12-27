@@ -47,7 +47,8 @@ CAUSES: list[tuple[str, str]] = [
      "an embedded mapping in a ~groupBy set"),
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
-    (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
+    (r"inside an exists/isEmpty predicate is not supported yet|its association maps for some of the sets of a union alone",
+     "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
     (r"crosses a MODEL-TO-MODEL cast binding|modelChainTestMapping.*expected String, got .*AddressType",
      "an embedded property read through a model-to-model mapping"),
     # the second: a mapping such a file declares
