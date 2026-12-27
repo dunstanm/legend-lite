@@ -1637,7 +1637,7 @@ final class ModelIntegrity {
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
             com.legend.compiler.RelationalArrayRules.check(j.operation(), db.qualifiedName(), model);
-            checkJoinTables(db, j);
+            checkJoinTables(db, j, model);
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
@@ -1702,14 +1702,20 @@ final class ModelIntegrity {
      * nothing writes, where lite keeps main's and legend-engine's answer.
      */
     private static void checkJoinTables(com.legend.model.DatabaseDefinition db,
-            com.legend.model.DatabaseDefinition.JoinDefinition j) {
-        java.util.Set<String> tables = new java.util.LinkedHashSet<>();
-        ownTables(j.operation(), tables);
-        boolean target = j.operation().descendants().stream()
-                .anyMatch(o -> o instanceof com.legend.model.RelationalOperation.TargetColumnRef);
-        com.legend.error.CompileKind kind = tables.isEmpty() ? com.legend.error.CompileKind.JOIN_NO_TABLE
-                : tables.size() > 2 ? com.legend.error.CompileKind.JOIN_MANY_TABLES
-                : tables.size() == 1 && !target ? com.legend.error.CompileKind.JOIN_UNDIRECTED_SELF
+            com.legend.model.DatabaseDefinition.JoinDefinition j, ModelBuilder model) {
+        ModelBuilder.IndexedJoin read = model.indexedJoin(db.qualifiedName(), j.name());
+        if (read == null || read.definition() != j) {
+            read = ModelBuilder.IndexedJoin.of(j);   // a later join of its database has its name
+        }
+        int tables = read.tables().size();
+        if (read.navigates()) {
+            java.util.Set<String> own = new java.util.LinkedHashSet<>();
+            ownTables(j.operation(), own);
+            tables = own.size();
+        }
+        com.legend.error.CompileKind kind = tables == 0 ? com.legend.error.CompileKind.JOIN_NO_TABLE
+                : tables > 2 ? com.legend.error.CompileKind.JOIN_MANY_TABLES
+                : tables == 1 && !read.target() ? com.legend.error.CompileKind.JOIN_UNDIRECTED_SELF
                 : null;
         if (kind != null) {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, kind,
