@@ -139,6 +139,11 @@ the one loaded first read 10 to 30 in 100 slower in half the runs, whichever it 
 Legend-engine's door is timed on the model as JSON (`scripts/EngineJson.java` writes it), lite's on its text. Nothing
 else may run during a timing; `bazel shutdown` first.
 
+**Under about 2% no timing tells two builds apart; a count does.** `scripts/Work.java` counts what one compile does, the
+same on every run: the bytes it allocates, how often each of our methods is entered and each platform method called.
+`Work compare` lists what a change added, method by method. It found both causes of item 1.17's slowdown (PLAN.md, "The
+numbers") after the timings had only said that there was one.
+
 **Guards this work has met,** each of which moves only with a dated note naming the task:
 `ArchitectureTest.theExpansionRaisesNoModelError` (its list of methods that make a model error),
 `ErrorShapeGuardrailTest.catchThatReturnsValueOnlyShrinks` (33 on `main` and 601, 34 on 628, 35 on 633, 36 on 662),
@@ -168,6 +173,9 @@ else may run during a timing; `bazel shutdown` first.
   has a key the view does not show, is refused at the query with words that say nothing ("union key thread 'ID_1' reads
   column 'ID', which no arm's row carries", `StackBuilder.threadType`). A line to a set over its own class's table, by a
   join to a view of that table, is refused by name. legend-engine answers both.
+- A property's line that names no set, beside one that does, where its class has no set of the default id: lite passes
+  over the line and answers; legend-engine refuses the query ("Did not find setID t_C from properties r in any in scope
+  mapping"). Two lines of one property to one set are the register's row `relational-property-mapped-twice`.
 - Refused or wrong at the query, each with a rare shape: a model's ordinary function called in a relational line;
   `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
   in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a
