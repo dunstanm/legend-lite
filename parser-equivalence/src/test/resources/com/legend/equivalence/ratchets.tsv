@@ -737,7 +737,7 @@ own_corpus.matched:src/test/java/com/legend/resolver/ResolveOtherwiseTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/resolver/ResolveOuterDatedNavTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/resolver/ResolveSerializeTest.java	7
+own_corpus.matched:src/test/java/com/legend/resolver/ResolveSerializeTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/resolver/ResolveSimpleClassTest.java	8
 
