@@ -1231,6 +1231,30 @@ abstract class DeployedAccessPoints {
         out.put("nearby", shape(FILL + "->extend(over(~DESK, ascending(~QTY), _range(-5, 1)), ~[NEAR: {p,w,r|$r.FEE} : y|$y->sum()])"
                 + "->extend(over(~DESK, ascending(~DAY), _range(-2, DurationUnit.DAYS, 0, DurationUnit.DAYS)),"
                 + " ~[DAYS_2: {p,w,r|$r.FEE} : y|$y->sum()])", "ID", "NEAR", "DAYS_2"));
+        // the same spreads over a desk's fills and over those up to each; its days in weeks, months and years
+        Map<String, String> spreads = ordered("A", "{p,w,r|$r.QTY} : y|$y->stdDevSample()", "B", "{p,w,r|$r.FEE} : y|$y->stdDevPopulation()",
+                "C", "{p,w,r|$r.PX} : y|$y->varianceSample()", "D", "{p,w,r|$r.QTY} : y|$y->variancePopulation()",
+                "E", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->corr()", "F", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->covarSample()",
+                "G", "{p,w,r|rowMapper($r.QTY, $r.FEE)} : y|$y->covarPopulation()");
+        ordered("spread_over", "over(~DESK)", "spread_so_far", "over(~DESK, [ascending(~DAY), ascending(~ID)])").forEach((point, over) ->
+                out.put(point, shape(FILL + "->extend(" + over + ", ~[" + String.join(", ", spreads.entrySet().stream().map(e ->
+                        e.getKey() + ": " + e.getValue()).toList()) + "])->extend(~[" + String.join(", ", spreads.keySet().stream().map(c ->
+                        c + "_6: x|if($x." + c + "->isEmpty(), |[], |round($x." + c + "->toOne()->toFloat(), 6))").toList()) + "])",
+                        "ID", "A_6", "B_6", "C_6", "D_6", "E_6", "F_6", "G_6")));
+        // a desk's middle, its symbols' most frequent length, which no two share, and its percentiles, beside each of its fills
+        String lengths = "->extend(~[LONG: x|if($x.SYMBOL->isEmpty(), |[], |$x.SYMBOL->toOne()->length())])";
+        out.put("middles", shape(FILL + lengths + "->extend(over(~DESK), ~[MIDDLE: {p,w,r|$r.QTY} : y|$y->median(),"
+                + " FEE_MID: {p,w,r|$r.FEE} : y|$y->median(), OFTEN: {p,w,r|$r.LONG} : y|$y->mode(),"
+                + " P75: {p,w,r|$r.QTY} : y|$y->percentile(0.75), HELD: {p,w,r|$r.QTY} : y|$y->percentile(0.6, true, false)])",
+                "ID", "MIDDLE", "FEE_MID", "OFTEN", "P75", "HELD"));
+        out.put("often", shape(FILL + lengths + "->groupBy(~[DESK], ~[OFTEN: x|$x.LONG : y|$y->mode()])", "DESK", "OFTEN"));
+        out.put("names_so_far", shape(FILL + "->extend(over(~DESK, ascending(~ID)), ~[NAMES: {p,w,r|$r.SYMBOL} : y|$y->joinStrings('/')])",
+                "ID", "NAMES"));
+        // days some weeks apart: three weeks, a month and a year before each hold other rows
+        ordered("WEEKS", "3", "MONTHS", "1", "YEARS", "1").forEach((unit, back) -> out.put("last_" + unit.toLowerCase(Locale.ROOT),
+                shape(FILL + "->filter(x|$x.DAY->isNotEmpty())->extend(~[SPACED: x|$x.DAY->toOne()->adjust($x.ID * 17, DurationUnit.DAYS)])"
+                        + "->extend(over(ascending(~SPACED), _range(-" + back + ", DurationUnit." + unit + ", 0, DurationUnit." + unit
+                        + ")), ~[SUM: {p,w,r|$r.ID} : y|$y->sum()])", "ID", "SUM")));
         out.put("ranked", shape(FILL + "->extend(over(~DESK, descending(~QTY)), ~[RANKED: {p,w,r|$p->rank($w, $r)},"
                 + " DENSE: {p,w,r|$p->denseRank($w, $r)}, PCT: {p,w,r|$p->percentRank($w, $r)},"
                 + " DIST: {p,w,r|$p->cumulativeDistribution($w, $r)}])->extend(over(~DESK, [ascending(~QTY), ascending(~ID)]),"
