@@ -235,7 +235,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlFn.RADIANS, SqlFn.PI, SqlFn.BIT_AND, SqlFn.BIT_OR, SqlFn.BIT_XOR, SqlFn.BIT_NOT,
                     SqlFn.BIT_SHIFT_LEFT, SqlFn.BIT_SHIFT_RIGHT, SqlFn.GREATEST, SqlFn.LEAST,
                     SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.ENCODE_BASE64, SqlFn.DECODE_BASE64, SqlFn.ASIN_IN_DOMAIN,
-                    SqlFn.ACOS_IN_DOMAIN)),
+                    SqlFn.ACOS_IN_DOMAIN, SqlFn.FORMAT, SqlFn.LEVENSHTEIN, SqlFn.JARO_WINKLER,
+                    SqlFn.MATCHES, SqlFn.REGEXP_FULL_MATCH, SqlFn.REGEXP_REPLACE, SqlFn.HASH, SqlFn.MD5, SqlFn.SHA1, SqlFn.SHA256,
+                    SqlFn.SPLIT, SqlFn.LIST_GET, SqlFn.LIST_LENGTH, SqlFn.LIST_SLICE, SqlFn.LIST_MIN, SqlFn.LIST_MAX, SqlFn.LIST_SUM,
+                    SqlFn.LIST_AVG, SqlFn.REGEXP_EXTRACT, SqlFn.REGEXP_EXTRACT_ALL, SqlFn.RANDOM, SqlFn.GUID)),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
                     SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
                     SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
@@ -245,9 +248,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
                     SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class, SqlExpr.NullLit.class,
                     SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
-                    SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
+                    SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class, SqlExpr.CompactList.class,
+                    SqlExpr.CheckedOne.class, SqlExpr.ReduceCollection.class),
             java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "BIGINT to BIGINT", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
+                    "VARCHAR to VARCHAR", "VARCHAR to BOOLEAN", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
                     "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
                     "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
             java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
@@ -345,6 +349,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             throw new IllegalStateException("a kept text written inside another");
         }
         KeptForms forms = KeptForms.of(body);
+        if (forms.functions().contains(SqlFn.PARSE_DATE) && !keptForms().functions().contains(SqlFn.PARSE_DATE)) {
+            throw new DialectCapability("parseDate in a view's or a function's text: which day " + product() + " reads in a text can"
+                    + " follow the settings of the session that reads the view. Declare the column a date in the ingest, where it is"
+                    + " read once; a query through lite still runs it");
+        }
         List<String> beyond = forms.beyond(keptForms());
         if (!beyond.isEmpty()) {
             throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"

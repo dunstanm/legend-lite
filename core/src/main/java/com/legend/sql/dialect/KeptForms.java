@@ -40,6 +40,11 @@ public record KeptForms(Set<SqlFn> functions, Set<SqlAgg.Fn> aggregates, Set<Cla
     static final KeptForms NONE = new KeptForms(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 
     /** These and more of them. */
+    /** These forms, and {@code function} with the casts it comes in. */
+    KeptForms and(SqlFn function, Set<String> moreCasts) {
+        return new KeptForms(both(functions, Set.of(function)), aggregates, kinds, both(casts, moreCasts), units, shapes, ofItsReader);
+    }
+
     KeptForms and(Set<SqlAgg.Fn> moreAggregates, Set<Class<? extends SqlExpr>> moreKinds, Set<String> moreCasts,
             Set<String> moreShapes) {
         return new KeptForms(functions, both(aggregates, moreAggregates), both(kinds, moreKinds), both(casts, moreCasts),

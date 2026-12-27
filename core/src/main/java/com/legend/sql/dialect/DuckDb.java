@@ -186,7 +186,8 @@ public class DuckDb extends AnsiSqlRenderer {
 
     @Override
     protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
+        // no setting says how a text is read as a date here
+        return READ_BY_A_STRANGER.and(SqlFn.PARSE_DATE, Set.of("TIMESTAMP to TIMESTAMP"));
     }
 
 
@@ -939,11 +940,20 @@ public class DuckDb extends AnsiSqlRenderer {
      * 'name', extras...)} — byte-identical to the pre-R1 emission. */
     @Override
     protected SqlWriter reduceCollection(SqlWriter writer, SqlExpr.ReduceCollection rc) {
-        writer.append("list_aggregate(").expr(rc.collection(), 0).append(", '")
-                .append(rc.reducer().name().toLowerCase(java.util.Locale.ROOT)).append("'");
-        for (SqlExpr x : rc.extras()) {
-            writer.append(", ").expr(x, 0);
+        if (keptText() && rc.extras().stream().anyMatch(SqlExpr.ScalarSubquery.class::isInstance)) {
+            throw new DialectCapability("the texts of a list joined by a function's argument beside a group's key reached DuckDB,"
+                    + " which takes a constant between them, and an argument beside a group as a query alone");
         }
+        // what goes between joined texts is a constant alone here, as in the aggregate
+        return rc.reducer() != com.legend.sql.SqlAgg.Fn.STRING_AGG ? listAggregate(writer, rc.reducer(), rc.collection(), rc.extras())
+                : joined(writer, new com.legend.sql.SqlAgg.Reducer(rc.reducer(), java.util.stream.Stream.concat(java.util.stream.Stream.of(
+                        rc.collection()), rc.extras().stream()).toList(), false, List.of()), false, (w, its) -> listAggregate(w, its.fn(),
+                                its.args().get(0), its.args().subList(1, its.args().size())));
+    }
+
+    private static SqlWriter listAggregate(SqlWriter writer, com.legend.sql.SqlAgg.Fn fn, SqlExpr list, List<SqlExpr> extras) {
+        writer.append("list_aggregate(").expr(list, 0).append(", '").append(fn.name().toLowerCase(java.util.Locale.ROOT)).append("'");
+        extras.forEach(x -> writer.append(", ").expr(x, 0));
         return writer.append(")");
     }
 

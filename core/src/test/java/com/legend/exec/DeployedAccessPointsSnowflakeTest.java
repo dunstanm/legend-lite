@@ -253,6 +253,8 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         // as groups
         read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot",
                 "a given list counted", "a given list held to written texts", "a table of written texts and whole numbers"));
+        // what is drawn is another at each reading: whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's strangers read both
+        read.addAll(List.of(com.legend.sql.SqlFn.RANDOM, com.legend.sql.SqlFn.GUID));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
     }

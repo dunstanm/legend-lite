@@ -388,11 +388,13 @@ public class Postgres extends AnsiSqlRenderer {
      *  owner's rights, as a view does, so that a reader needs none on the tables behind it. */
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        // a STABLE one's answer may be read again for the same arguments in a statement; one that draws has another each time
+        String drawn = KeptForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
                 storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
-                + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
+                + ") LANGUAGE sql " + drawn + " SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
     }
 
@@ -2273,6 +2275,12 @@ public class Postgres extends AnsiSqlRenderer {
                 case 's', 'd' -> isText(x) ? w -> w.expr(x, 0) : w -> w.expr(asText, 0);
                 case 'f' -> {
                     int precision = m.group(4) == null ? 6 : Integer.parseInt(m.group(4));
+                    if (anySession() && !(x.type() instanceof com.legend.sql.TypeFact.Typed t && (t.type() instanceof SqlType.Decimal
+                            || t.type() == SqlType.Scalar.INTEGER || t.type() == SqlType.Scalar.BIGINT || t.type() == SqlType.Scalar.HUGEINT))) {
+                        throw new DialectCapability("a Float written with %" + (m.group(4) == null ? "" : "." + precision) + "f in a view's or"
+                                + " a function's text: how many of its digits Postgres writes follows the session that reads the text"
+                                + " (extra_float_digits); a Decimal, as toDecimal() makes one, is written the same for all");
+                    }
                     // Pure rounds the value's own decimal text half-EVEN (FormatTools, RoundingMode.HALF_EVEN): the
                     // text is the shortest one that reads back (a float8's text; its cast to numeric keeps 15 digits),
                     // and numeric rounds half away from zero, so an exact half of the scaled value steps to its even
@@ -2510,6 +2518,11 @@ public class Postgres extends AnsiSqlRenderer {
      *  {@code 'x' || 'ffffffffffffffff'} is -1) -- MariaDB's construction. */
     @Override
     protected SqlWriter hashSigned(SqlWriter writer, List<SqlExpr> a) {
+        if (anySession() && a.stream().anyMatch(Postgres::isDouble)) {
+            throw new DialectCapability("a Float's hashCode in a view's or a function's text: Postgres hashes its text, whose digits"
+                    + " follow the session that reads it (extra_float_digits); a Decimal, as toDecimal() makes one, is hashed the same"
+                    + " for all");
+        }
         writer.append("CAST(CAST('x' || left(md5(CAST(json_build_array(");
         writer.join(a, ", ", (w, x) -> w.expr(isText(x) || x instanceof SqlExpr.NullLit ? x
                 : new SqlExpr.Cast(x, SqlType.Scalar.VARCHAR, SqlExpr.Reason.DIALECT), 0));
@@ -2579,10 +2592,17 @@ public class Postgres extends AnsiSqlRenderer {
         if (literal != null && (m = RE2_FLAGS.matcher(literal)).lookingAt()) {
             flags = m.group(1);
             literal = literal.substring(m.end());
-        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT && c.args().size() == 2
-                && c.args().get(0) instanceof SqlExpr.StringLit lit && (m = RE2_FLAGS.matcher(lit.value())).matches()) {
-            flags = m.group(1);
-            body = c.args().get(1);
+        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT) {
+            List<SqlExpr> parts = new java.util.ArrayList<>(flattenConcat(c.args()));
+            if (parts.getFirst() instanceof SqlExpr.StringLit first && (m = RE2_FLAGS.matcher(first.value())).lookingAt()) {
+                // the text after the flags is the body's own first part
+                flags = m.group(1);
+                parts.set(0, new SqlExpr.StringLit(first.value().substring(m.end())));
+                if (m.end() == first.value().length()) {
+                    parts.removeFirst();
+                }
+                body = parts.size() == 1 ? parts.getFirst() : SqlExpr.Call.of(SqlFn.CONCAT, parts.toArray(SqlExpr[]::new));
+            }
         }
         boolean multiline = flags.contains("m");
         boolean dotAll = flags.contains("s");

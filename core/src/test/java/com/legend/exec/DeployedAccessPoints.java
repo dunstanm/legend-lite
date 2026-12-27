@@ -582,6 +582,31 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A number and an id drawn at random are drawn for each row and at each reading, by any reader, from a view and from a
+     *  function; two readings of one function in one statement as well. */
+    @Test
+    void whatIsDrawnAtRandomIsDrawnAfreshAtEachReading() throws Exception {
+        String drawn = FILL + "->extend(~[R: x|random(), G: x|generateGuid()])->extend(~[IN_IT: x|($x.R >= 0) && ($x.R < 1)])";
+        Project p = new Project(database(), "drawn: LH(|" + drawn + "), drawn_to: LH(n: Integer[1]|" + drawn + "->filter(x|$x.ID <= $n))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        String view = p.deployed("drawn");
+        String function = called(p.deployed("drawn_to"), "9");
+        for (String from : List.of(view, function)) {
+            java.util.Set<String> numbers = new java.util.HashSet<>();
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (String zone : ZONES) {
+                numbers.addAll(readAsAStranger(p, zone, List.of("R"), from));
+                ids.addAll(readAsAStranger(p, zone, List.of("G"), from));
+                assertEquals(List.of("9"), readAsAStranger(p, zone, List.of("COUNT(*)"), from + " WHERE IN_IT"), from);
+            }
+            assertEquals(9 * ZONES.size(), numbers.size(), from);
+            assertEquals(9 * ZONES.size(), ids.size(), from);
+            assertEquals(List.of("0"), p.read(UTC, "COUNT(*)", "(SELECT G FROM " + from + ") a INNER JOIN (SELECT G FROM " + from
+                    + ") b ON a.G = b.G"), from);
+        }
+    }
+
     /** A function takes a value of an enumeration by its name, compared with a column's text and with one a mapping gives
      *  its codes, and refuses a text that is none of them, and none at all. */
     @Test
@@ -937,6 +962,53 @@ abstract class DeployedAccessPoints {
         }
         assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "SYMBOL, A", called(p.deployed("joined"),
                 "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"));
+    }
+
+    /** A function's argument stands where a form of a text takes one, as lite's own read has it, and none given is refused. */
+    @Test
+    void aFunctionsArgumentIsReadInAFormOfATexts() throws Exception {
+        Map<String, String> made = ordered(
+                "formatted", "format('%%s: %%s', [$t, $x.QTY->toOne()])",
+                "how_far", "levenshteinDistance($x.S, $t)->toString()",
+                "how_near", "round(jaroWinklerSimilarity($t, $x.S), 9)->toString()",
+                "whole", "$x.S->matches($t)->toString()",
+                "part", "regexpLike($x.S, $t)->toString()",
+                "put_in", "regexpReplace($x.S, '[A-M]', $t, true)",
+                "taken_out", "regexpReplace($x.S, $t, '-', false)",
+                "hashed", "hash($t + $x.S, meta::pure::functions::hash::HashType.SHA256)",
+                "cut_in", "$x.S->split($t)->size()->toString()",
+                "first_part", "'-' + ($x.S + $t + 'end')->split($t)->at(1)",
+                "among", "$x.S->split('M')->contains($t)->toString()",
+                "how_often", "regexpCount($x.S, $t)->toString()",
+                "found_at", "regexpIndexOf($x.S, $t)->toString()",
+                "put_between", "joinStrings([$x.S, 'and', $x.S], $t)",
+                "one_of", "joinStrings([$x.S, $t], '/')");
+        Map<String, String> forms = new java.util.LinkedHashMap<>();
+        made.forEach((point, form) -> forms.put(point, "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|"
+                + "$x.SYMBOL->toOne()])->extend(~[A: x|" + form + "])"));
+        Project p = new Project(database(), String.join(", ", forms.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
+                + e.getValue() + "->select(~[ID, A]))").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : forms.keySet()) {
+            for (String given : List.of("IBM", "[A-M]", "é")) {
+                assertEquals(inOrder(p.query("|#P{" + p.point(point) + "('" + given + "')}#")), inOrder(p.read(UTC, "ID, A", called(
+                        p.deployed(point), "'" + given + "'"))), point + " of " + given);
+            }
+            assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, A", called(p.deployed(point),
+                    "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for t, which takes one"), point);
+        }
+    }
+
+    /** Lite's own query finds a text by a pattern its row makes, which no statement writes out. */
+    @Test
+    void aTextIsFoundByAPatternOfItsRow() throws Exception {
+        Project p = new Project(database(), "p: LH(|" + FILL + "->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(List.of("1,2,-1", "3,3,-1", "7,3,-1"), inOrder(p.query("|" + FILL.formatted(p.database.own()) + "->filter(x|$x.ID->in([1, 3, 7]))"
+                + "->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[AT: x|regexpIndexOf($x.S, '[' + $x.S->right(1) + ']'), NONE: x|"
+                + "regexpIndexOf($x.S, '[' + $x.S->right(1) + ']Q')])->select(~[ID, AT, NONE])")));
     }
 
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
@@ -1317,6 +1389,34 @@ abstract class DeployedAccessPoints {
                 + " CODE: x|ascii($x.SYMBOL->toOne()), LETTER: x|char($x.ID + 64), CODED: x|encodeBase64($x.T),"
                 + " BACK: x|decodeBase64(encodeBase64($x.T))])", "ID", "TRIMMED", "STARTS", "ENDS", "SECOND", "TWICE", "UP", "LOW",
                 "CODE", "LETTER", "CODED", "BACK"));
+        // a text made of a pattern: a text, whole numbers and numbers below zero, a day and a moment by their patterns and by
+        // none, a half that is rounded, a sign that is kept; a truth read from a text; how near two texts are
+        out.put("formats", shape(FILL + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~["
+                + "ITS: x|format('%%s of %%s is 100%%%%; %%d', [$x.DESK, $x.QTY->toOne(), $x.ID]), PRICE: x|format('%%.1f; %%.0f', [$x.PX->toOne(),"
+                + " $x.PX->toOne()]), DAY_1: x|format('%%s', [$x.DAY->toOne()]), DAY_2: x|format('%%t{dd/MM/yyyy}', [$x.DAY->toOne()]),"
+                + " AT: x|format('%%s', [$x.DAY->toOne()->adjust(5, DurationUnit.HOURS)]), FEE_1: x|format('%%s', [$x.QTY->toOne()->divide(7)]),"
+                + " SO: x|parseBoolean(if($x.QTY > 7, |'true', |'false'))])", "ID", "ITS", "PRICE", "DAY_1", "DAY_2", "AT", "FEE_1", "SO"));
+        out.put("nearness", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[FAR: x|levenshteinDistance($x.SYMBOL->toOne(), 'IBé'),"
+                + " NEAR_9: x|round(jaroWinklerSimilarity($x.SYMBOL->toOne(), 'MAPL'), 9)])", "ID", "FAR", "NEAR_9"));
+        // a text by a pattern, in capitals or not, with a letter outside ASCII, and what is matched put back; a value's hashes
+        String odd = "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[T: x|$x.SYMBOL->toOne() + ' é.' + $x.DESK->toOne()])";
+        out.put("patterns", shape(FILL + odd + "->filter(x|regexpLike($x.T, '^(IBM|A{2}P).*[.]'))->extend(~[WHOLE: x|$x.T->matches('[A-Z]+ .[.][AB]'),"
+                + " PART: x|$x.T->matches('IBM'), SMALL: x|regexpLike($x.T, 'ibm', RegexpParameter.CASE_INSENSITIVE),"
+                + " EVERY: x|regexpReplace($x.T, '[AM]', '<é>', true), FIRST: x|regexpReplace($x.T, '([AM])', '<\\\\1\\\\1>', false)])",
+                "ID", "WHOLE", "PART", "SMALL", "EVERY", "FIRST"));
+        String hash = "meta::pure::functions::hash::HashType.";
+        out.put("hashes", shape(FILL + odd + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~[M: x|hash($x.T, "
+                + hash + "MD5), S1: x|hash($x.T, " + hash + "SHA1), S256: x|hash($x.T, " + hash + "SHA256), H_T: x|hashCode($x.T),"
+                + " H_Q: x|hashCode($x.QTY->toOne()), H_P: x|hashCode($x.PX->toOne()), H_D: x|hashCode($x.DAY->toOne()),"
+                + " H_AT: x|hashCode($x.DAY->toOne()->adjust(5, DurationUnit.HOURS))])", "ID", "M", "S1", "S256", "H_T", "H_Q", "H_P", "H_D", "H_AT"));
+        // a text cut in parts, one of them and how many; the least, greatest, sum and mean of some numbers, and texts joined
+        out.put("parts", shape(FILL + odd + "->extend(~[PIECES: x|$x.T->replace(' ', '.')->split('.')->size(), SECOND: x|$x.T->replace(' ', '.')->split('.')->at(1),"
+                + " HAS: x|$x.T->split('.')->contains('A'), VOWELS: x|regexpCount($x.T, '[AIé]'), AT: x|regexpIndexOf($x.T, '[Lé]'),"
+                + " FOUND: x|regexpExtract($x.T, '([A-Z])(.)', false, 2)->toOne(), JOINED: x|joinStrings([$x.T, 'é', $x.T], '/')])",
+                "ID", "PIECES", "SECOND", "HAS", "VOWELS", "AT", "FOUND", "JOINED"));
+        out.put("some_numbers", shape(FILL + "->filter(x|$x.QTY->isNotEmpty())->extend(~[LOW: x|[$x.QTY->toOne(), 3, $x.ID]->min(),"
+                + " HIGH: x|[$x.QTY->toOne(), 3, $x.ID]->max(), ALL: x|[$x.QTY->toOne(), 3, $x.ID]->sum(),"
+                + " MEAN_9: x|round([$x.QTY->toOne(), 3, $x.ID]->average(), 9)])", "ID", "LOW", "HIGH", "ALL", "MEAN_9"));
         List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
         out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
                 + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("
@@ -1428,6 +1528,10 @@ abstract class DeployedAccessPoints {
         // a function's argument stands, in its text, where the read through lite has the value given for it
         read.add(com.legend.sql.SqlExpr.PlanParam.class);
         read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
+        read.add(com.legend.sql.SqlFn.RANDOM);   // whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's stranger reads both
+        read.add(com.legend.sql.SqlFn.GUID);
+        // where a database takes them: aTextReadAsADateIsOneMomentToEveryReader
+        read.addAll(List.of(com.legend.sql.SqlFn.PARSE_DATE, "TIMESTAMP to TIMESTAMP"));
         read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
         held.forEach(forms -> read.addAll(all(forms)));
         assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");

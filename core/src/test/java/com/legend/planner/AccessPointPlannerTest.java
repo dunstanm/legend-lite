@@ -205,8 +205,7 @@ class AccessPointPlannerTest {
     void whatCouldFollowAReadersSessionIsWrittenForAnyReaderOrRefused() {
         String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
-                {"format('%s', [$t.DAY->toOne()])", "FORMAT"},
+            for (String[] rare : new String[][] {{"[$t.ID->toOne(), 3, 1]->median()", "LIST_MEDIAN"},
                 {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"},
                 {"[$t.ID->toOne(), 3, 1]->sort()->at(0)", "LIST_SORT"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
@@ -479,6 +478,26 @@ class AccessPointPlannerTest {
             says(bucket, "the access point t::Desk.p is not deployed on ", ": TIME_BUCKET by WEEK in a view's or a function's"
                     + " text: not yet shown to answer the same for a reader of other settings on ");
         }
+        // a text read as a date, by the settings of whoever reads the view but on a file's database
+        String read = "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))";
+        for (String history : List.of(SERVER, ACCOUNT)) {
+            says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(history, read),
+                    "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ", "parseDate in a view's or a function's text",
+                    "Declare the column a date in the ingest", "a query through lite still runs it");
+        }
+        AccessPointPlanner.deploy(model(FILE, read), "t::On");
+        // a Float by its digits, which a Postgres session's own setting cuts short; a Decimal deploys there
+        String priced = "p: LH(|" + rows + "->extend(~[P: t|format('%.2f', [$t.ID->toOne()->@@()])]))";
+        says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER,
+                priced.replace("@@", "toFloat")), "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ",
+                "a Float written with %.2f in a view's or a function's text", "extra_float_digits");
+        AccessPointPlanner.deploy(model(SERVER, priced.replace("@@", "toDecimal")), "t::On");
+        String hashed = "p: LH(|" + rows + "->extend(~[H: t|hashCode($t.ID->toOne()->@@())]))";
+        says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER,
+                hashed.replace("@@", "toFloat")), "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ",
+                "a Float's hashCode in a view's or a function's text", "extra_float_digits");
+        AccessPointPlanner.deploy(model(SERVER, hashed.replace("@@", "toDecimal")), "t::On");
+        AccessPointPlanner.deploy(model(FILE, priced.replace("@@", "toFloat")), "t::On");
         // a database lite lands history on and deploys no view on so far: a part of the Lakehouse that is not built
         NotImplementedException elsewhere = assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
                 model("type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };"

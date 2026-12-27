@@ -87,6 +87,33 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         return set;
     }
 
+    /** A text read as a date, with a time, a zone or neither, is to every reader what lite's own read has; a function's
+     *  argument too. */
+    @org.junit.jupiter.api.Test
+    void aTextReadAsADateIsOneMomentToEveryReader() throws Exception {
+        String read = "->filter(x|$x.DAY->isNotEmpty())->extend(~[T: x|$x.DAY->toOne()->toString()])"
+                + "->extend(~[A: x|parseDate($x.T)->toString(), B: x|parseDate($x.T + 'T10:11:12.5')->toString(),"
+                + " C: x|parseDate($x.T + 'T10:11:12+05:00')->toString()])";
+        Project p = new Project(database(), "dated: LH(|" + FILL + read + "->select(~[ID, A, B, C])), since: LH(t: String[1]|"
+                + FILL + "->filter(x|$x.DAY->isNotEmpty())->filter(x|$x.DAY->toOne() >= parseDate($t))->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> lites = inOrder(p.query("|#P{" + p.point("dated") + "}#"));
+        List<String> since = List.of("5", "6", "8");
+        org.junit.jupiter.api.Assertions.assertTrue(lites.getFirst().startsWith("1,2026-12-01 00:00:00,2026-12-01 10:11:12.5,"),
+                lites.getFirst());
+        org.junit.jupiter.api.Assertions.assertEquals(since, inOrder(p.query("|#P{" + p.point("since") + "('2026-12-03')}#")));
+        for (String zone : ZONES) {
+            org.junit.jupiter.api.Assertions.assertEquals(lites, inOrder(readAsAStranger(p, zone, List.of("ID", "A", "B", "C"),
+                    p.deployed("dated"))), zone);
+            org.junit.jupiter.api.Assertions.assertEquals(since, inOrder(readAsAStranger(p, zone, List.of("ID"), called(
+                    p.deployed("since"), "'2026-12-03'"))), zone);
+        }
+        String none = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                p.read(UTC, "ID", called(p.deployed("since"), "CAST(NULL AS VARCHAR)"))).getMessage());
+        org.junit.jupiter.api.Assertions.assertTrue(none.contains("no value is given for t, which takes one"), none);
+    }
+
     /** A sort inside a view's text, a window's, an as-of join's, a percentile's or a page's, is lite's for a reader whose
      *  session sorts the other way and puts no value first. */
     @org.junit.jupiter.api.Test
