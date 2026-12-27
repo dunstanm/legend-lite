@@ -1,6 +1,6 @@
 A line of a class's set that lite does not write yet (`chr`, or a shape of its kind of set): a query that reads the line's
-property is refused with the reason, one that does not answers. What makes the set's rows (its filter, its grouping, what
-`~distinct` compares) is the whole class's, and no other set of the class answers in its place. A mapping a kind of set.
+property is refused with the reason, one that does not answers. What makes the set's rows (its filter, its grouping, the
+joins under it, what `~distinct` compares) is the whole class's, and no other set of the class answers in its place. A mapping a kind of set.
 @@seed kinds
 PERSON|1|Ann|65|1|High|A
 PERSON|2|Bob|66|2|Low|A
@@ -27,6 +27,7 @@ Database g::DB
   Join PersonFirm (PERSON.WORKS = FIRM.ID)
   Join OtherFirm (OTHER.WORKS = FIRM.ID)
   Join OddFirm (chr(PERSON.CODE) = FIRM.LEGAL)
+  Join Above (PERSON.CODE < FIRM.CODE)
   Join OddOther (chr(FIRM.CODE) = OTHER.NAME)
   Filter Odd (chr(PERSON.CODE) = 'A')
   Filter OddFirm (chr(FIRM.CODE) = 'F')
@@ -66,6 +67,11 @@ Mapping g::GroupedBlock
   *g::Firm[f]: Relational { ~mainTable [g::DB]FIRM legal: [g::DB]FIRM.LEGAL }
 )
 Mapping g::GroupedByOne ( *g::Dept: Relational { ~groupBy(chr([g::DB]PERSON.CODE)) ~mainTable [g::DB]PERSON dept: chr([g::DB]PERSON.CODE), total: sum([g::DB]PERSON.CODE) } )
+// a grouped set's lines join under its grouping: each person meets two firms, and every aggregate counts them twice
+Mapping g::GroupedJoined ( *g::Dept: Relational { ~groupBy([g::DB]PERSON.DEPT) ~mainTable [g::DB]PERSON dept: [g::DB]PERSON.DEPT, total: sum([g::DB]PERSON.CODE), odd: max([g::DB]@Above | FIRM.LEGAL) } )
+Mapping g::GroupedJoinedOdd ( *g::Dept: Relational { ~groupBy([g::DB]PERSON.DEPT) ~mainTable [g::DB]PERSON dept: [g::DB]PERSON.DEPT, total: sum([g::DB]PERSON.CODE), odd: max(chr([g::DB]@Above | FIRM.CODE)) } )
+Mapping g::GroupedOddJoined ( *g::Dept: Relational { ~groupBy([g::DB]PERSON.DEPT) ~mainTable [g::DB]PERSON dept: [g::DB]PERSON.DEPT, total: sum([g::DB]PERSON.CODE), odd: max([g::DB]@OddFirm | FIRM.LEGAL) } )
+Mapping g::GroupedJoinedBlock ( *g::Dept: Relational { ~groupBy([g::DB]PERSON.DEPT) ~mainTable [g::DB]PERSON dept: [g::DB]PERSON.DEPT, total: sum([g::DB]PERSON.CODE), firm ( mark: max([g::DB]@Above | FIRM.LEGAL) ) } )
 Mapping g::Distinct ( *g::Person: Relational { ~distinct ~mainTable [g::DB]PERSON name: [g::DB]PERSON.NAME, initial: chr([g::DB]PERSON.CODE) } )
 Mapping g::Filtered
 (
@@ -165,6 +171,10 @@ Runtime rt::Mended { mappings: [ g::Mended ]; connections: [ g::DB: [ c: g::C ] 
 Runtime rt::Grouped { mappings: [ g::Grouped ]; connections: [ g::DB: [ c: g::C ] ]; }
 Runtime rt::GroupedBlock { mappings: [ g::GroupedBlock ]; connections: [ g::DB: [ c: g::C ] ]; }
 Runtime rt::GroupedByOne { mappings: [ g::GroupedByOne ]; connections: [ g::DB: [ c: g::C ] ]; }
+Runtime rt::GroupedJoined { mappings: [ g::GroupedJoined ]; connections: [ g::DB: [ c: g::C ] ]; }
+Runtime rt::GroupedJoinedOdd { mappings: [ g::GroupedJoinedOdd ]; connections: [ g::DB: [ c: g::C ] ]; }
+Runtime rt::GroupedOddJoined { mappings: [ g::GroupedOddJoined ]; connections: [ g::DB: [ c: g::C ] ]; }
+Runtime rt::GroupedJoinedBlock { mappings: [ g::GroupedJoinedBlock ]; connections: [ g::DB: [ c: g::C ] ]; }
 Runtime rt::Distinct { mappings: [ g::Distinct ]; connections: [ g::DB: [ c: g::C ] ]; }
 Runtime rt::Filtered { mappings: [ g::Filtered ]; connections: [ g::DB: [ c: g::C ] ]; }
 Runtime rt::FilteredIncluded { mappings: [ g::FilteredIncluded ]; connections: [ g::DB: [ c: g::C ] ]; }
@@ -576,3 +586,20 @@ g::Dept.all()->project([x|$x.dept,x|$x.total],['d','t'])
 g::Dept.all()->project([x|$x.firm.legal],['v'])
 @@a
 !! NotImplementedException: property 'firm' of 'g::Dept' is not supported: PropertyMapping 'OtherwiseEmbedded' for property 'firm' is not supported under ~groupBy (only a column, an expression, a join's column, an enumeration of one, and an aggregate are). Mapping=g::GroupedBlock
+@@q kinds GroupedJoined_total rt::GroupedJoined
+g::Dept.all()->project([x|$x.dept,x|$x.total],['d','t'])
+@@a
+[A, 262]
+[B, 134]
+@@q kinds GroupedJoinedOdd_total rt::GroupedJoinedOdd
+g::Dept.all()->project([x|$x.dept,x|$x.total],['d','t'])
+@@a
+!! MappingResolutionException: class 'g::Dept' is not mapped in mapping 'g::GroupedJoinedOdd' (engine dynafunction 'chr' is not supported by this platform yet (DynaFn.CHR; the engine's dialects that register it: docs/engine-dynafunctions.tsv))
+@@q kinds GroupedOddJoined_total rt::GroupedOddJoined
+g::Dept.all()->project([x|$x.dept,x|$x.total],['d','t'])
+@@a
+!! MappingResolutionException: class 'g::Dept' is not mapped in mapping 'g::GroupedOddJoined' (engine dynafunction 'chr' is not supported by this platform yet (DynaFn.CHR; the engine's dialects that register it: docs/engine-dynafunctions.tsv))
+@@q kinds GroupedJoinedBlock_total rt::GroupedJoinedBlock
+g::Dept.all()->project([x|$x.dept,x|$x.total],['d','t'])
+@@a
+!! MappingResolutionException: class 'g::Dept' is not mapped in mapping 'g::GroupedJoinedBlock' (PropertyMapping 'Embedded' for property 'firm' is not supported under ~groupBy (only a column, an expression, a join's column, an enumeration of one, and an aggregate are). Mapping=g::GroupedJoinedBlock)

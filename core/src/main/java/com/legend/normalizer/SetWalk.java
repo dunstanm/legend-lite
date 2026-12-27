@@ -180,7 +180,7 @@ final class SetWalk {
             try {
                 navigation(chain, FromTable.YES);
             } catch (NotImplementedException gap) {
-                if (p == null || rcm.distinct()) {
+                if (p == null || rcm.distinct() || grouped) {
                     throw gap;
                 }
                 p.unreached(chain, gap);
@@ -384,12 +384,32 @@ final class SetWalk {
     }
 
     /** Lite cannot write {@code pm}: its property is refused with {@code gap}, where a query reads it. But the rows of
-     *  a {@code ~distinct} set are told apart by what its lines read, so without one they are not known. */
+     *  a {@code ~distinct} set are told apart by what its lines read, and a group's aggregates are of the rows the joins
+     *  under the grouping make, whichever line takes them: without such a line, the others' values are not known. */
     private void unwritten(PropertyMapping pm, NotImplementedException gap) {
-        if (p == null || rcm.distinct()) {
+        if (p == null || rcm.distinct() || !rcm.groupBy().isEmpty() && joinsUnderAGrouping(pm)) {
             throw gap;
         }
         p.unwritten(pm, gap);
+    }
+
+    /** Whether {@code pm}, a line of a {@code ~groupBy} set, takes a join under the grouping. A class's line navigates
+     *  the grouped rows instead; the lines an Inline takes in are another set's, and are not asked. */
+    private static boolean joinsUnderAGrouping(PropertyMapping pm) {
+        return switch (pm) {
+            case PropertyMapping.JoinTerminalColumn ignored -> true;
+            case PropertyMapping.InlineEmbedded ignored -> true;
+            case PropertyMapping.Expression line -> line.expression().navigatesJoin();
+            case PropertyMapping.EnumeratedExpression line -> line.expression().navigatesJoin();
+            case PropertyMapping.LocalProperty local -> joinsUnderAGrouping(local.body());
+            case PropertyMapping.Embedded block ->
+                    block.propertyMappings().stream().anyMatch(SetWalk::joinsUnderAGrouping);
+            case PropertyMapping.OtherwiseEmbedded block ->
+                    block.embedded().stream().anyMatch(SetWalk::joinsUnderAGrouping);
+            case PropertyMapping.Column ignored -> false;
+            case PropertyMapping.EnumeratedColumn ignored -> false;
+            case PropertyMapping.Join ignored -> false;
+        };
     }
 
     /**

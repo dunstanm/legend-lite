@@ -1208,8 +1208,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **A line lite does not support yet** (a function legend-engine's mappings have and lite does not, `chr` for one, in
   the line or in the condition of a join it takes) is no mistake: no compile fails on it, and a query is refused, with
   the reason, only where it reads the line's property, in a union too (ruled 2026-12-27, register `S1`). In what makes
-  a class mapping's rows (its filter, its grouping, its main table, what `~distinct` tells them apart by) it refuses
-  every query on the class.
+  a class mapping's rows (its filter, its grouping, a join a line takes under that grouping, its main table, what
+  `~distinct` tells them apart by, a model-to-model explosion) it refuses every query on the class.
 - **A primitive or enumeration property with two lines is refused where a query reads it** (ruled
   2026-12-19). legend-engine refuses such a query ("Found 2 property mappings"), and so does lite, naming the
   property: "property 'legal' of 'w::Firm' has two mappings, and a property takes one". Any other query answers.
