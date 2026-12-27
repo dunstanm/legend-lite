@@ -90,7 +90,9 @@ record GraphValues(List<TypedGraphTree> tree, @Nullable List<TypedGraphTree.Rule
             return node;
         }
         if (!(held.source() instanceof TypedGraphFetch fetch)) {
-            return node.holding(new TypedLambda(f.parameters(), List.of(held.source()), f.info()), List.of(), null);
+            return node.holding(new TypedLambda(f.parameters(), List.of(held.source()), ExprType.one(new Type.FunctionType(
+                    f.functionType().params(), new Type.Param(held.source().info().type(),
+                            f.functionType().result().multiplicity())))), List.of(), null);
         }
         if (!GraphEmission.ownObject(new TypedLambda(f.parameters(), List.of(fetch.source()), f.info()))) {
             throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a graph child that is its owner's own"
