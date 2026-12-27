@@ -14,18 +14,13 @@ import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.FilterMapping;
-import com.legend.model.FilterPointer;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -201,10 +196,6 @@ final class MappingReferences {
 
     static String associationNoPropertyMappings(String association, String mapping) {
         return "AssociationMapping for '" + association + "' has no property mappings; mapping=" + mapping;
-    }
-
-    static String associationEmptyJoinChain(String association, String mapping) {
-        return "AssociationMapping for '" + association + "' has empty join chain; mapping=" + mapping;
     }
 
     static String associationAnchorJoinNotFound(String join, String db, String mapping) {
@@ -643,17 +634,19 @@ final class MappingReferences {
      * The first refusal of {@code cm} as the expansion over {@code md} would meet it. {@code mapped}: the classes
      * the mapping's closure maps (the ledger's fact, {@link MappingLedger#mappedInClosure}); {@code aggregateViews}:
      * whether the expansion synthesizes the set's AggregationAware views after it (a root or sole set's). The
-     * set as it was resolved; null for a Relation set. {@code resolved}: the mapping's sets resolved so far, each
-     * by the set. {@code columns}: where the set's first column its store lacks is kept,
+     * set as it was resolved. {@code resolvedSets}: what {@code md} holds of the sets resolved so far, where the
+     * sets {@code cm}'s function is written of beside its own are kept too: its views', and the sole member of an
+     * inheritance. {@code columns}: where the set's first column its store lacks is kept,
      * by the set's id (its own, else the first of its views'): the record raises it after every set's other rules.
      */
-    static @com.legend.base.Nullable Resolved checkSet(ClassMapping cm, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped, boolean aggregateViews, Map<String, List<List<JoinChainElement>>> associationLines,
-            Map<ClassMapping, Resolved> resolvedSets, Map<String, ModelException> columns) {
+    static Resolved checkSet(ClassMapping cm, ResolvedMapping md, ModelBuilder model,
+            Set<String> mapped, boolean aggregateViews, Map<ClassMapping, Resolved> resolvedSets,
+            Map<String, ModelException> columns) {
         switch (cm) {
             case ClassMapping.Relational rcm -> {
                 String id = ResolvedMapping.idOf(cm);
-                ResolvedSet resolved = relational(rcm, md, model, mapped, associationLines, resolvedSets,
+                ResolvedSet resolved = relational(rcm, java.util.Objects.requireNonNull(md.frame(rcm),
+                        "the frame of a relational set of the view"), md, model, mapped,
                         rcm.extendsSetId() != null && resolvedSets.get(md.set(rcm.extendsSetId()))
                                 instanceof ResolvedSet parent ? parent : null, id, columns);
                 if (aggregateViews && rcm.aggregation() != null) {
@@ -663,7 +656,8 @@ final class MappingReferences {
                         if (lines != null) {
                             embeddedEach(lines, md.qualifiedName(), model);
                         }
-                        relational(view.set(), md, model, mapped, associationLines, resolvedSets, null, id, columns);
+                        resolvedSets.put(view.set(), relational(view.set(), SetFrame.of(view.set(), md, model), md,
+                                model, mapped, null, id, columns));
                     }
                 }
                 return resolved;
@@ -681,18 +675,22 @@ final class MappingReferences {
             }
             case ClassMapping.Inheritance ih -> {
                 // UnionSynthesis.synthInheritance: a sole member's own synthesis is the operation's function
-                UnionSynthesis.Members found = members(ih, md, model, resolvedSets);
+                UnionSynthesis.Members found = md.members(ih, model);
                 if (found.sets().size() == 1) {
-                    relational((ClassMapping.Relational) found.sets().get(0), md, model, mapped, associationLines,
-                            resolvedSets, null, null, null);
+                    // the member is held here as its own set is; an included mapping's is resolved for this one
+                    ClassMapping.Relational member = (ClassMapping.Relational) found.sets().get(0).set();
+                    if (!resolvedSets.containsKey(member)) {
+                        SetFrame own = md.frame(member);
+                        resolvedSets.put(member, relational(member, own != null ? own
+                                : SetFrame.of(member, md, model), md, model, mapped, null, null, null));
+                    }
                 }
                 return found;
             }
-            case ClassMapping.RelationFunction rf ->
-                    MappingNormalizer.relationCols(null, rf.columns(), null, rf.className(), md, model,
-                            new HashSet<>());
+            case ClassMapping.RelationFunction rf -> {
+                return ResolvedRelation.of(rf, md, model);
+            }
         }
-        return null;
     }
 
     /** Every enumeration mapping a Pure set's bindings name by id is one of the mapping or its includes:
@@ -708,25 +706,6 @@ final class MappingReferences {
         }
     }
 
-    /** The lines through joins of the association mappings of {@code md}'s closure, which the expansion's view
-     *  injects into their source sets (AssociationSynthesis.injectMultiHopAssociationPMs): each one's chain, by the
-     *  property it maps. Read once a record, for every set its walk checks. */
-    static Map<String, List<List<JoinChainElement>>> associationLines(ResolvedMapping md) {
-        Map<String, List<List<JoinChainElement>>> lines = new HashMap<>();
-        for (LegacyMappingDefinition m : md.closure()) {
-            for (AssociationMapping am : m.associationMappings()) {
-                if (am instanceof AssociationMapping.Relational rel) {
-                    for (AssociationPropertyMapping line : rel.propertyMappings()) {
-                        if (line.body() instanceof PropertyMapping.Join lj) {
-                            lines.computeIfAbsent(lj.propertyName(), property -> new ArrayList<>(1)).add(lj.joins());
-                        }
-                    }
-                }
-            }
-        }
-        return lines;
-    }
-
     /**
      * Legend-pure's rule of an association mapping's line through joins, like {@link #filterJoinFromItsTable} a
      * structure rule legend-pure holds and legend-engine does not: the line's chain starts at its source set's table
@@ -740,21 +719,16 @@ final class MappingReferences {
             ResolvedMapping md, ModelBuilder model) {
         List<AssociationMapping> associations = md.associationMappings();
         for (int position = 0; position < associations.size(); position++) {
-            // an association the model does not have is refused by its name where the model is built
-            AssociationDefinition ad = md.association(position);
-            if (!(associations.get(position) instanceof AssociationMapping.Relational rel) || ad == null) {
-                continue;
-            }
-            for (AssociationPropertyMapping line : rel.propertyMappings()) {
-                ClassMapping source = md.set(AssociationSynthesis.sourceId(md, ad, line));
-                if (!(line.body() instanceof PropertyMapping.Join join) || join.joins().isEmpty()
-                        || !(source instanceof ClassMapping.Relational rcm)) {
+            for (AssociationLines.Line line : md.associationLines().own(position)) {
+                if (line.chain() == null || !(md.set(line.source()) instanceof ClassMapping.Relational rcm)) {
                     continue;
                 }
-                LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
-                        : MappingNormalizer.inferMainTable(rcm, model);
+                // a set of an included mapping is no set of this record's: its table is found for this line
+                SetFrame own = md.frame(rcm);
+                LegacyMappingDefinition.TableReference main = (own != null ? own : SetFrame.of(rcm, md, model))
+                        .named();
                 try {
-                    SetWalk.fromItsTable(join.joins(), join.database(), join.propertyName(), main, md, model);
+                    SetWalk.fromItsTable(line.chain(), line.property(), main, md, model);
                 } catch (ModelException e) {
                     return new com.legend.model.MappingExpansion.Refusal(rcm.className(),
                             e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
@@ -771,59 +745,37 @@ final class MappingReferences {
         if (!(rcm.filter() instanceof FilterMapping.JoinMediated jm) || jm.inner()) {
             return;
         }
-        LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
-                : MappingNormalizer.inferMainTable(rcm, model);
-        SetWalk.fromItsTable(jm.joins(), jm.sourceDb(), null, main, md, model);
+        SetFrame frame = java.util.Objects.requireNonNull(md.frame(rcm), "the frame of a relational set of the mapping");
+        SetWalk.fromItsTable(java.util.Objects.requireNonNull(frame.throughFilter()), null, frame.named(), md, model);
     }
 
-    /** MappingNormalizer.synthRelational: the set resolved, each of its rules held; null where its routes are a
-     *  gap of lite's, and nothing is built of it. {@code parent}: the set it extends, resolved and held to each
+    /** MappingNormalizer.synthRelational: the set resolved, each of its rules held as far as its routes let the
+     *  walk go (past a gap of lite's in them nothing is decided, and nothing is built). {@code parent}: the set it
+     *  extends, resolved and held to each
      *  rule, where that is known: a set that reads as its parent does is held as its parent was, its own filter
      *  apart. {@code columns}: where the first column the set reads that its store lacks is kept under {@code id}
      *  once the set's rules hold, a gap of lite's among them; null where the set is checked for another's sake. */
-    private static @com.legend.base.Nullable ResolvedSet relational(ClassMapping.Relational rcm, ResolvedMapping md,
-            ModelBuilder model, Set<String> mapped, Map<String, List<List<JoinChainElement>>> associationLines,
-            Map<ClassMapping, Resolved> resolvedSets, @com.legend.base.Nullable ResolvedSet parent,
-            @com.legend.base.Nullable String id,
+    private static ResolvedSet relational(ClassMapping.Relational rcm, SetFrame frame,
+            ResolvedMapping md, ModelBuilder model, Set<String> mapped,
+            @com.legend.base.Nullable ResolvedSet parent, @com.legend.base.Nullable String id,
             @com.legend.base.Nullable Map<String, ModelException> columns) {
         // the table a set writes as the set it extends wrote it was found for that set
         LegacyMappingDefinition.TableReference main = parent != null && rcm.mainTable() != null
-                && rcm.mainTable().equals(parent.set().mainTable()) ? rcm.mainTable() : SetWalk.mainTableOf(rcm, model);
-        ResolvedSet resolved = ResolvedSet.of(rcm, main, md, model, parent);
-        boolean held = true;
+                && rcm.mainTable().equals(parent.set().mainTable()) ? rcm.mainTable()
+                : SetWalk.mainTableOf(rcm, frame, model);
+        ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, parent);
         if (parent != null && resolved.readsAs(parent)) {
             if (!java.util.Objects.equals(rcm.filter(), parent.set().filter())) {
-                new SetWalk(resolved, md, model, mapped, associationLines).decideFilter();
+                new SetWalk(resolved, md, model, mapped).decideFilter();
             }
         } else {
-            held = new SetWalk(resolved, md, model, mapped, associationLines).decide();
+            new SetWalk(resolved, md, model, mapped).decide();
         }
         ModelException lacks = resolved.lacks();
         if (columns != null && id != null && lacks != null) {
             columns.putIfAbsent(id, lacks);
         }
-        // the writing of a set reads the members of each inheritance set its lines go to: of every set that is
-        // written, one the record does not keep too (an inheritance set's sole member, an aggregate's view, a set
-        // whose routes as written are a gap)
-        for (String target : resolved.routedRead().targets().values()) {
-            ClassMapping.Inheritance to = md.unionOf(target) == null ? md.inheritanceOf(target) : null;
-            if (to != null) {
-                members(to, md, model, resolvedSets);
-            }
-        }
-        return held ? resolved : null;
-    }
-
-    /** The member sets of {@code hierarchy}, the mapping's own inheritance set or an included one's, as the mapping
-     *  sees them: found where the record first meets the set. */
-    private static UnionSynthesis.Members members(ClassMapping.Inheritance hierarchy, ResolvedMapping md,
-            ModelBuilder model, Map<ClassMapping, Resolved> resolvedSets) {
-        if (resolvedSets.get(hierarchy) instanceof UnionSynthesis.Members found) {
-            return found;
-        }
-        UnionSynthesis.Members found = UnionSynthesis.membersOf(md, hierarchy, model);
-        resolvedSets.put(hierarchy, found);
-        return found;
+        return resolved;
     }
 
     /** A written {@code ~mainTable}: its database, then the relation it names, as the expansion's accessor
@@ -854,7 +806,7 @@ final class MappingReferences {
      * pre-pass's own refusal of a Relational one, {@code ImplicitInheritance.implicitOpsForRoutedTargets}, in
      * legend-engine's words); then the kind's own steps.
      */
-    static @com.legend.base.Nullable ResolvedAssociation checkAssociation(int position, ResolvedMapping md,
+    static ResolvedAssociation checkAssociation(int position, ResolvedMapping md,
             ModelBuilder model) {
         AssociationMapping am = md.associationMappings().get(position);
         AssociationDefinition ad = md.association(position);
@@ -864,7 +816,7 @@ final class MappingReferences {
         }
         switch (am) {
             case AssociationMapping.Relational rel -> {
-                return predicate(rel, ad, md, model);
+                return predicate(rel.associationName(), ad, md.associationLines().own(position), md, model);
             }
             case AssociationMapping.Cross xs -> {
                 // synthesizeXStoreMapping / XStorePureEnds.synthesize: the same lines, either route
@@ -892,10 +844,10 @@ final class MappingReferences {
                         }
                     }
                 }
-                return new ResolvedAssociation.Ends(first);
+                return XStorePureEnds.resolve(xs, ad, first, md, model);
             }
-            case AssociationMapping.ModelJoin ignored -> {
-                return null;
+            case AssociationMapping.ModelJoin join -> {
+                return ModelJoinNesting.resolve(join, ad, md, model);
             }
         }
     }
@@ -915,75 +867,76 @@ final class MappingReferences {
 
     /** The predicate path's steps over the FIRST line (a multi-hop or routed line's joins are the injected ends',
      *  checked on the sets that receive them), stopping where it withholds the predicate. */
-    private static ResolvedAssociation.Predicate predicate(AssociationMapping.Relational rel,
-            AssociationDefinition ad, ResolvedMapping md, ModelBuilder model) {
-        String name = rel.associationName();
-        if (rel.propertyMappings().isEmpty()) {
+    private static ResolvedAssociation.Predicate predicate(String name, AssociationDefinition ad,
+            List<AssociationLines.Line> lines, ResolvedMapping md, ModelBuilder model) {
+        if (lines.isEmpty()) {
             throw refused(associationNoPropertyMappings(name, md.qualifiedName()));
         }
         // every line names an end of the association (legend-engine's "Can't find property 'x' in association";
         // legend-pure: "The property 'x' is unknown in the Element"); let through until 2026-12-19, the line never
         // read (legend-engine's own compile tests, testFaultyRelationalMapping)
-        for (AssociationPropertyMapping line : rel.propertyMappings()) {
-            String property = line.body().propertyName();
+        for (AssociationLines.Line line : lines) {
+            String property = line.property();
             if (!namesEnd(property, ad.property1(), model) && !namesEnd(property, ad.property2(), model)) {
                 throw new ModelException(LegendCompileException.Phase.MAPPING,
                         CompileKind.MISSING_ASSOCIATION_PROPERTY, List.of(property, ad.qualifiedName()),
                         md.qualifiedName());
             }
         }
-        ResolvedAssociation.Predicate resolved = firstLine(rel, ad, md, model, name);
+        ResolvedAssociation.Predicate resolved = firstLine(name, ad, lines, md, model);
         // every line's joins are names the mapping writes, each bound to its join as legend-engine binds them ("Can't
         // find join"), though the predicate reads the first line's alone (the audit of PR #323, M2)
-        for (AssociationPropertyMapping line : rel.propertyMappings()) {
-            if (line.body() instanceof PropertyMapping.Join lineJoin) {
-                for (JoinChainElement hop : lineJoin.joins()) {
-                    String db = hop.databaseName() != null ? hop.databaseName() : lineJoin.database();
-                    if (model.findJoin(db, hop.joinName()).isEmpty()) {
-                        throw refused(associationJoinNotFound(hop.joinName(), db, name, md.qualifiedName()));
-                    }
-                }
+        for (AssociationLines.Line line : lines) {
+            if (line.chain() != null && line.chain().refusal() != null) {
+                throw missing(line.chain(), name, md);
             }
         }
         return resolved;
     }
 
-    /** The predicate's own steps over the first line: what it reads, as far as it reads. */
-    private static ResolvedAssociation.Predicate firstLine(AssociationMapping.Relational rel,
-            AssociationDefinition ad, ResolvedMapping md, ModelBuilder model, String name) {
-        AssociationPropertyMapping first = AssociationSynthesis.predicateLine(md, ad, rel);
-        if (first == null || !(first.body() instanceof PropertyMapping.Join join) || join.joins().size() >= 2) {
-            return new ResolvedAssociation.Predicate(first, null, null);
+    /** The refusal of an association's line through {@code chain}, whose next join its database lacks. */
+    private static ModelException missing(ResolvedSet.Chain chain, String association, ResolvedMapping md) {
+        int at = chain.joins().size();
+        return refused(associationJoinNotFound(chain.written().get(at).joinName(), chain.db(at), association,
+                md.qualifiedName()));
+    }
+
+    /** The predicate's own steps over the line it is made of, the first between its classes' roots: what it reads, as
+     *  far as it reads. */
+    private static ResolvedAssociation.Predicate firstLine(String name, AssociationDefinition ad,
+            List<AssociationLines.Line> lines, ResolvedMapping md, ModelBuilder model) {
+        AssociationLines.Line line = null;
+        for (int at = 0; line == null && at < lines.size(); at++) {
+            line = lines.get(at).betweenRoots() ? lines.get(at) : null;
         }
-        AssociationSynthesis.OwnAnchors anchors = AssociationSynthesis.lineAnchors(md, ad, first, join, model);
-        if (anchors.a() == null && anchors.b() == null) {
-            // withheld: neither end has a table to anchor on
-            return new ResolvedAssociation.Predicate(first, anchors, null);
+        if (line == null) {
+            return new ResolvedAssociation.Predicate(null, null, null, null);
         }
-        if (anchors.a() == null || anchors.b() == null) {
-            // the missing end's table is taken from the join, where the line has one hop
-            if (join.joins().size() != 1) {
-                return new ResolvedAssociation.Predicate(first, anchors, null);
-            }
-            JoinChainElement hop = join.joins().get(0);
-            String db = hop.databaseName() != null ? hop.databaseName() : join.database();
-            return new ResolvedAssociation.Predicate(first, anchors, model.findJoin(db, hop.joinName())
-                    .orElseThrow(() -> refused(associationAnchorJoinNotFound(hop.joinName(), db, md.qualifiedName()))));
+        AssociationPropertyMapping first = line.written();
+        ResolvedSet.Chain chain = line.chain();
+        if (chain == null || chain.written().size() >= 2) {
+            return new ResolvedAssociation.Predicate(first, null, null, null);
         }
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
-        if (md.unionOf(classA) != null || md.inheritanceOf(classA) != null
-                || md.unionOf(classB) != null || md.inheritanceOf(classB) != null) {
+        AssociationSynthesis.OwnAnchors anchors = AssociationSynthesis.lineAnchors(md, ad, first, model);
+        String tableless = anchors.a() != null && anchors.b() != null ? null
+                : AssociationSynthesis.anchorTableOf(md, classA, model) == null ? classA : classB;
+        if (anchors.a() == null && anchors.b() == null) {
+            // withheld: neither end has a table to anchor on
+            return new ResolvedAssociation.Predicate(first, anchors, null, tableless);
+        }
+        if (tableless == null && (md.unionOf(classA) != null || md.inheritanceOf(classA) != null
+                || md.unionOf(classB) != null || md.inheritanceOf(classB) != null)) {
             // withheld: an operation-mapped end
-            return new ResolvedAssociation.Predicate(first, anchors, null);
+            return new ResolvedAssociation.Predicate(first, anchors, null, null);
         }
-        if (join.joins().isEmpty()) {
-            throw refused(associationEmptyJoinChain(name, md.qualifiedName()));
+        if (chain.refusal() != null) {
+            // the missing end's table is taken from the join
+            throw tableless != null ? refused(associationAnchorJoinNotFound(chain.written().get(0).joinName(),
+                    chain.db(0), md.qualifiedName())) : missing(chain, name, md);
         }
-        JoinChainElement hop = join.joins().get(0);
-        String hopDb = hop.databaseName() != null ? hop.databaseName() : join.database();
-        return new ResolvedAssociation.Predicate(first, anchors, model.findJoin(hopDb, hop.joinName())
-                .orElseThrow(() -> refused(associationJoinNotFound(hop.joinName(), hopDb, name, md.qualifiedName()))));
+        return new ResolvedAssociation.Predicate(first, anchors, chain.joins().get(0), tableless);
     }
 
     /** A table or column the mapping reads that its store does not declare: the model's reference error, as an

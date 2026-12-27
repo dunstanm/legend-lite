@@ -357,28 +357,14 @@ final class M2mTypings {
             if (!(cm instanceof ClassMapping.RelationFunction rf)) {
                 continue;
             }
-            ValueSpecification pipeline = pipeline(rf, model);
+            // a set whose function the model does not hold as one of no parameter and one expression has none: the
+            // record's and the type-checker's own refusals say why
+            ValueSpecification pipeline = ResolvedRelation.rows(rf, model).written();
             if (pipeline != null) {
                 relationColumns(rf.columns(), rf.className(), pipeline, model, out);
             }
         }
         return out;
-    }
-
-    /** The relation a relation-function set reads: its inline source, or its function's one expression, where the
-     *  model holds the function as one of no parameter; null otherwise (the record's and the type-checker's own
-     *  refusals say why). */
-    private static @com.legend.base.Nullable ValueSpecification pipeline(ClassMapping.RelationFunction rf,
-            ModelBuilder model) {
-        if (rf.funcRef() == null) {
-            return rf.inlineSource();
-        }
-        List<com.legend.model.Function> found = model.findFunction(rf.funcRef());
-        if (found.isEmpty()) {
-            found = model.findFunctionById(rf.funcRef());
-        }
-        return found.size() == 1 && found.get(0) instanceof com.legend.model.FunctionDefinition fd
-                && fd.parameters().isEmpty() && fd.statements().size() == 1 ? fd.statements().get(0) : null;
     }
 
     private static void relationColumns(List<ClassMapping.RelationFunction.Col> cols, String ownerFqn,
@@ -401,7 +387,7 @@ final class M2mTypings {
             // (MappingNormalizer.putRelationCols), so this program alone reads its column, whatever the property is (an association's
             // end too: legend-engine's MappingValidator checks every line's multiplicity, a transformer's included)
             boolean ownRead = c.binding() != null
-                    && BoundDocument.readClass(ownerFqn, c.property(), c.binding(), model) == null;
+                    && BoundDocument.shape(ownerFqn, c.property(), c.binding(), model) == null;
             Multiplicity mult = ownRead ? multiplicity(owner, c.property(), model)
                     : model.knowledge().propertyMultiplicity(owner, c.property());
             if (!(mult instanceof Multiplicity.Concrete declared)) {

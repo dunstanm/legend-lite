@@ -70,7 +70,6 @@ class FallbackLedgerTest {
             // (ResolvedSet.java, 0 -> 1). The package's total stays 30
             Map.entry("ResolvedSet.java", 1),
             Map.entry("ResolvedPure.java", 1),
-            Map.entry("ImplicitInheritance.java", 1),
             // 2026-12-24, a filter through joins reads the table its joins end at: a view's filter refused by the
             // table its joins end at takes no empty answer now (4 -> 3)
             // 2026-12-25, the single walk of a relational set (PR #628): the build's two steps that emitted a
@@ -92,7 +91,12 @@ class FallbackLedgerTest {
             // which the model may lack (refused by its name elsewhere, so no line beneath it is a property's),
             // is met there and no longer in the build's walk: the site moved (7 -> 6 here, ResolvedPure.java
             // 0 -> 1). The package's total stays 29
-            Map.entry("MappingNormalizer.java", 6),
+            // 2026-12-26, the same design, item 1.15: a Relation set's lines are resolved once, where the mapping's
+            // record is written (ResolvedRelation.of), and the set's function is written from them. The class of
+            // a run of its lines, which the model may lack, is met there by the record's own site
+            // (MappingReferences.linesClass) and no longer where an instance of it is written: that site went with
+            // the instance builder that read the model (6 -> 5). The package's total goes from 29 to 28
+            Map.entry("MappingNormalizer.java", 5),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
@@ -141,7 +145,11 @@ class FallbackLedgerTest {
             // the set's routes are gathered as it is resolved (ResolvedSet); the routes' classifier no longer
             // looks the property's owner up by name, so its empty answer for an owner the model lacks is gone.
             // The package's total went from 31 to 30
-            Map.entry("UnionSynthesis.java", 3),
+            // 2026-12-26, the same design, item 1.15: 3 -> 2, and ImplicitInheritance.java 1 -> 0. The inheritance
+            // sets a mapping's lines imply are read off what the sets' classes declare of them, found before; the
+            // step's own collection of the routes looked each line's class and property up by name again, with an
+            // empty answer for a class the model lacks. The package's total went from 30 to 28
+            Map.entry("UnionSynthesis.java", 2),
             Map.entry("ViewRelation.java", 5)));
 
     /** Loud "this default never fired" sites. Growth is GOOD (a silent
@@ -158,7 +166,13 @@ class FallbackLedgerTest {
     // 6 -> 5 (2026-10-21, the independent audit of the reference checks): ImplicitInheritance#1, an association
     // mapping of an association the model has not, reached from a user's text (ReferenceIntegrityTest
     // anAssociationMappingsAssociationExists): "Can't find association 'x'" now
-    private static final int NEVER_FIRED_FLOOR = 5;
+    // 5 -> 4 (2026-12-26, the mapping compile's plan, item 1.15): ModelJoinNesting#1, a model join's hop through a
+    // property that is neither a column nor an association's end, reached from a user's text (AssociationConditionTest
+    // aHopThatLeadsToNoEndOfRowsIsRefusedByName): refused by name now, as every gap of lite's is
+    // 4 -> 3 (2026-12-26, the mapping compile's plan, item 1.15): AssociationSynthesis#1, an included mapping's
+    // association mapping of an association the model has not, reached from a user's text by a tolerant build
+    // (MappingRecordTest includedUndeclaredAssociation): the error of the mapping that writes it, alone
+    private static final int NEVER_FIRED_FLOOR = 3;
 
     @org.junit.jupiter.api.Test
     void noBareEmptyAnswerOutsideTheFunnel() throws IOException {

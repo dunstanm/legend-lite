@@ -565,7 +565,7 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
-own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	16
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 
@@ -608,6 +608,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingRecordTest.java	19
 own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
+
+own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
