@@ -86,6 +86,11 @@ class DataQualityRuleRunTest {
               query: |#>{store::DB.TYPED}#->from(store::RT);
               validations: [ { name: 'none'; assertion: row|$row.ID < 0; type: ROW_LEVEL; } ];
             }
+            DataQualityRelationValidation q::Open
+            {
+              query: |#>{store::DB.TYPED}#->from(store::RT);
+              validations: [ { name: 'open'; assertion: row|$row.OPEN; type: ROW_LEVEL; } ];
+            }
             DataQualityRelationValidation q::Said
             {
               query: |#>{store::DB.SAID}#->extend(~OF_ALL: r|$r.WORDS->toOne()->parseFloat())->select(~[ID, OF_ALL])->from(store::RT);
@@ -162,19 +167,36 @@ class DataQualityRuleRunTest {
         assertTexts(LaneFloor.backend());
     }
 
+    private static final List<List<String>> ALL_TYPES = List.of(Fixture.cells(1, "2026-12-24", "2026-12-24 09:30:00.123",
+            true, "1.5", "9007199254740993"), Fixture.cells(2, null, null, null, null, null), Fixture.cells(3, "0999-01-02",
+                    "2026-12-24 00:00:00", false, "-0.07", "-1"));
+
     static void assertTexts(TestBackend backend) {
-        over(backend, Map.of("TYPED", List.of(Fixture.cells(1, "2026-12-24", "2026-12-24 09:30:00.123", true, "1.5",
-                "9007199254740993"), Fixture.cells(2, null, null, null, null, null), Fixture.cells(3, "0999-01-02",
-                        "2026-12-24 00:00:00", false, "-0.07", "-1"))), rules -> assertEquals(List.of(
-                                id("none", "ID", "1", "DAY", "2026-12-24", "MADE", "2026-12-24T09:30:00.123000000", "OPEN",
-                                        "true", "AMOUNT", "1.50", "BIG", "9007199254740993"),
-                                id("none", "ID", "2"),
-                                id("none", "ID", "3", "DAY", "0999-01-02", "MADE", "2026-12-24T00:00:00.000000000", "OPEN",
-                                        "false", "AMOUNT", "-0.07", "BIG", "-1")), ids(rules, "q::Typed")));
+        over(backend, Map.of("TYPED", ALL_TYPES), rules -> assertEquals(List.of(
+                id("none", "ID", "1", "DAY", "2026-12-24", "MADE", "2026-12-24T09:30:00.123000000", "OPEN", "true", "AMOUNT",
+                        "1.50", "BIG", "9007199254740993"),
+                id("none", "ID", "2"),
+                id("none", "ID", "3", "DAY", "0999-01-02", "MADE", "2026-12-24T00:00:00.000000000", "OPEN", "false",
+                        "AMOUNT", "-0.07", "BIG", "-1")), ids(rules, "q::Typed")));
     }
 
-    /** A Float is digested by its first 16 digits and its power of ten, on every database alike; one that has no such
-     *  digits stops no rule. */
+    /** A Boolean column is an assertion by itself: 3 says no, and 2 says nothing, which is no yes (register:
+     *  data-quality-missing-value). */
+    @Test
+    void aRowThatDoesNotSayYesBreaksTheRule() {
+        assertNoYes(LaneFloor.backend());
+    }
+
+    static void assertNoYes(TestBackend backend) {
+        over(backend, Map.of("TYPED", ALL_TYPES), rules -> {
+            assertEquals(List.of("[open, 2]"), rows(rules.asked("q::Open", 0)));
+            assertEquals(List.of("2", "3"), rules.asked("q::Open", 5).rows().stream().map(r -> String.valueOf(r.get(0)))
+                    .sorted().toList());
+        });
+    }
+
+    /** A Float is digested by its first 16 digits and its power of ten, on every database alike, so that a row of
+     *  999.9999999999999 is another than a row of 1000; one that has no such digits stops no rule. */
     @Test
     void aFloatIsDigestedByItsDigits() {
         assertFloats(LaneFloor.backend());
@@ -183,11 +205,17 @@ class DataQualityRuleRunTest {
     static void assertFloats(TestBackend backend) {
         List<String[]> texts = List.of(new String[][] {{"0", "0.000000000000000E+000"}, {"0.1", "1.000000000000000E-001"},
                 {"-2.5", "-2.500000000000000E+000"}, {"123456789012345678", "1.234567890123457E+017"},
-                {"9.9999999999999999e22", "1.000000000000000E+023"}, {"1e308", "1.000000000000000E+308"},
+                {"1e22", "1.000000000000000E+022"}, {"1e308", "1.000000000000000E+308"},
                 {"1e-300", "1.000000000000000E-300"}, {"-7e-12", "-7.000000000000000E-012"},
                 // Snowflake's logarithm of each of these is just short of 3, 6 and 9
                 {"1000", "1.000000000000000E+003"}, {"-1000000", "-1.000000000000000E+006"},
-                {"1000000000", "1.000000000000000E+009"}, {"999.99", "9.999900000000000E+002"}});
+                {"1000000000", "1.000000000000000E+009"}, {"999.99", "9.999900000000000E+002"},
+                // and every database's of the values just before 1000, 100000 and 0.1 is 3, 5 and -1
+                {"999.9999999999999", "9.999999999999998E+002"}, {"-99999.99999999999", "-9.999999999999998E+004"},
+                {"0.09999999999999999", "9.999999999999998E-002"},
+                // apart only after the sixteenth digit, and the first of two that are as near to one as to the other
+                {"0.3", "3.000000000000000E-001"}, {"0.30000000000000004", "3.000000000000000E-001"},
+                {"1.0000000000000004", "1.000000000000000E+000"}});
         List<List<String>> shares = new ArrayList<>();
         List<String> ids = new ArrayList<>();
         for (String[] one : texts) {

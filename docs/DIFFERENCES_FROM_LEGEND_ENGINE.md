@@ -891,7 +891,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers the projection with the value the line gives, in every edition. The graph fetch is refused by name.
 - **Measured:** legend-engine 4.145.0, 2026-12-25.
 
-### 76. A data quality rule checks what it says it checks (the user's answer to the data quality page, 2026-12-26; registers `data-quality-answer`, `data-quality-constraint-names`, `data-quality-comparison-equality`, `rows-with-negative-value`)
+### 76. A data quality rule checks what it says it checks (the user's answer to the data quality page, 2026-12-26; registers `data-quality-answer`, `data-quality-constraint-names`, `data-quality-missing-value`, `data-quality-comparison-equality`, `rows-with-negative-value`)
 - **You write** a rule on a class with a constraint's name misspelt, `$[ my::Trade<positivQty>{ id } ]$`; a comparison
   of two tables that keep one column as a Float here and as a whole number there; a rule on rows with
   `rowsWithNegativeValue(~QTY)`.
@@ -901,6 +901,9 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** refuses the first two by name: when the model is compiled in lite's own edition, and when the rule is first
   run in legend-engine's (lite runs a rule on a relation; one on a class and a comparison it refuses by name for now).
   Zero is not negative, in any edition.
+- **A rule on rows is broken by a row it has no answer for.** Of `row|$row.QTY > 0` that is a row with no quantity, in
+  both; of an assertion that is a Boolean of the row's own, `row|$row.OPEN`, it is a row with none, which legend-engine
+  leaves out.
 - **What a run answers** is each validation's count of all that breaks it and, when asked for, the first rows, where
   legend-engine answers rows alone, or a count but not both. A row's `DQ_LOGICAL_DEFECT_ID` is another than
   legend-engine's: there two different rows may have one (row 1 of a quantity of 0 and row 10 of none, both of the desk

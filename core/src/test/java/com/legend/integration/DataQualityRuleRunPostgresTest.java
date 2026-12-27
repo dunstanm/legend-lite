@@ -21,6 +21,11 @@ class DataQualityRuleRunPostgresTest {
     }
 
     @Test
+    void aRowThatDoesNotSayYesBreaksTheRule() {
+        DataQualityRuleRunTest.assertNoYes(TestBackends.of(DatabaseType.Postgres));
+    }
+
+    @Test
     void aFloatIsDigestedByItsDigits() {
         DataQualityRuleRunTest.assertFloats(TestBackends.of(DatabaseType.Postgres));
     }

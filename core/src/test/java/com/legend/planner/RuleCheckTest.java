@@ -24,6 +24,8 @@ class RuleCheckTest {
             (
               Table TRADE (ID INTEGER PRIMARY KEY, QTY INTEGER)
               Table SCAN (ID INTEGER PRIMARY KEY, PAGE VARBINARY(20))
+              Table TALLY (ID INTEGER PRIMARY KEY, COUNT VARCHAR(20))
+              Table BATCH (ID INTEGER PRIMARY KEY, DEFECT_COUNT INTEGER)
             )
             ###Mapping
             Mapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )
@@ -50,6 +52,19 @@ class RuleCheckTest {
             {
               query: |#>{t::DB.SCAN}#->from(t::RT);
               validations: [ { name: 'paged'; assertion: r|$r.PAGE->isNotEmpty(); type: ROW_LEVEL; } ];
+            }
+            DataQualityRelationValidation t::Tallies
+            {
+              query: |#>{t::DB.TALLY}#->from(t::RT);
+              validations: [
+                { name: 'told'; assertion: r|$r.COUNT->isNotEmpty(); type: ROW_LEVEL; },
+                { name: 'some'; assertion: rel|$rel->assertRelationNotEmpty(); }
+              ];
+            }
+            DataQualityRelationValidation t::Batches
+            {
+              query: |#>{t::DB.BATCH}#->from(t::RT);
+              validations: [ { name: 'clean'; assertion: r|$r.DEFECT_COUNT == 0; type: ROW_LEVEL; } ];
             }
             DataQualityValidation t::Objects
             {
@@ -117,11 +132,16 @@ class RuleCheckTest {
     @Test
     void whatIsNotWrittenYetIsRefusedByName() {
         for (String[] refused : new String[][] {{"t::OfADay", "takes parameters"}, {"t::Pages", "the column 'PAGE' is Binary"},
-                {"t::Objects", "is on a class"}, {"t::Copy", "compares two relations"}}) {
+                {"t::Objects", "is on a class"}, {"t::Copy", "compares two relations"},
+                {"t::Tallies", "show a column 'COUNT', one of String and one of Integer"},
+                {"t::Batches", "shows a column 'DEFECT_COUNT', and its answer has one of that name"}}) {
             String why = assertThrows(NotImplementedException.class, () -> asked(refused[0], 5), refused[0]).getMessage();
             assertTrue(why.contains(refused[1]), why);
         }
-        // nothing digests a Binary value where no row is shown
+        // where no row is shown nothing digests a Binary value, and no two columns meet
         assertEquals(java.util.List.of("paged"), asked("t::Pages", 0).rules());
+        for (String counted : new String[] {"t::Tallies", "t::Batches"}) {
+            Compiler.query(Compiler.compileModel(MODEL), asked(counted, 0).query()).plan("t::RT");
+        }
     }
 }

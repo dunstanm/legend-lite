@@ -87,16 +87,17 @@ final class RowDigest {
         return "DQ_D_" + c.name();
     }
 
-    /** The power of ten the value's first digit stands at, held to the value: a database's logarithm may fall just short
-     *  of a whole number, as Snowflake's of 1000 does. None for a value with no digits to work out ({@link
+    /** The power of ten the value's first digit stands at. A database's logarithm errs in its last digit, Snowflake's of
+     *  1000 down and every one's of the value just before it up: it is asked for a little more, so that it never falls
+     *  short, and what it gives is held to the value. None for a value with no digits to work out ({@link
      *  #textOfAFloat}): zero, and what is no number, infinite, or too near to zero for a power of ten to divide. */
     private static String exponentOf(Type.Column c) {
         String size = read(c.name()) + "->toOne()->abs()";
         String none = none(Type.Primitive.INTEGER);
-        String power = size + "->log10()->floor()";
+        String power = "(" + size + "->log10() + 0.000000001)->floor()";
         return "if(" + read(c.name()) + "->isEmpty(), |" + none + ", |if(" + size + " < " + LEAST + ", |" + none + ", |if("
-                + size + " > " + Double.MAX_VALUE + ", |" + none + ", |if(" + size + " / 10->pow(" + power + ") >= 10, |"
-                + power + " + 1, |" + power + "))))";
+                + size + " > " + Double.MAX_VALUE + ", |" + none + ", |if(" + size + " < 10->pow(" + power + "), |" + power
+                + " - 1, |" + power + "))))";
     }
 
     /** Its first sixteen digits as a whole number. */

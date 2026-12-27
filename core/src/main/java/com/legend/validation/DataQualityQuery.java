@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -85,20 +86,43 @@ public final class DataQualityQuery {
         ExprType checked = specs.typeQueryBody(rule.query()).getLast().info();
         List<Breaks> each = rule.validations().stream().map(v -> breaks(v, checked, specs)).toList();
         Map<String, Type.Column> shown = new TreeMap<>();
-        each.forEach(b -> b.columns().forEach(c -> shown.putIfAbsent(c.name(), c)));
+        if (rows > 0) {
+            each.forEach(b -> b.columns().forEach(c -> show(c, shown, rule.qualifiedName())));
+        }
         String found = each.stream().map(b -> rows == 0 ? counted(b) : shown(b, rows, each.size() == 1 ? null : shown))
                 .reduce((before, next) -> before + "->concatenate(" + next + ")").orElseThrow();
         // the name an assertion about the whole gives what it checks
         return "{|let " + Protocol.PDqRelationCheck.RELATION + " = " + code(rule.query().body().get(0)) + "; " + found + ";}";
     }
 
+    /** {@code c} beside what {@code rule}'s rows show already. */
+    private static void show(Type.Column c, Map<String, Type.Column> shown, String rule) {
+        if (Set.of(RULE, ID, COUNT).contains(c.name())) {
+            throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the data quality rule '" + rule
+                    + "' shows a column '" + c.name() + "', and its answer has one of that name of its own: rename the"
+                    + " column in the rule");
+        }
+        Type before = shown.computeIfAbsent(c.name(), name -> c).type();
+        if (!before.equals(c.type()) && !(isNumber(before) && isNumber(c.type()))) {
+            throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "two validations of the data quality rule '"
+                    + rule + "' show a column '" + c.name() + "', one of " + before.typeName() + " and one of "
+                    + c.type().typeName() + ", and one answer holds the rows of both: rename the column in the rule");
+        }
+    }
+
+    private static boolean isNumber(Type type) {
+        return type instanceof Type.PrecisionDecimal || type instanceof Type.Primitive p && p.isNumeric();
+    }
+
     private static Breaks breaks(Protocol.PDqRelationCheck check, ExprType checked, SpecCompiler specs) {
         LambdaFunction assertion = check.assertion();
         ValueSpecification asserted = assertion.body().get(0);
         if ("ROW_LEVEL".equals(check.type())) {
+            String row = assertion.parameters().get(0).name();
             // broken where it is false, and where it cannot be told for a value that is missing
-            return new Breaks(check.name(), "$" + Protocol.PDqRelationCheck.RELATION + "->filter(" + assertion.parameters()
-                    .get(0).name() + "|if(" + code(asserted) + ", |false, |true))", columnsOf(checked));
+            return new Breaks(check.name(), "$" + Protocol.PDqRelationCheck.RELATION + "->filter(" + row + "|if("
+                    + condition(asserted, Map.of(row, ExprType.one(rowOf(checked))), specs) + ", |false, |true))",
+                    columnsOf(checked));
         }
         AppliedFunction end = (AppliedFunction) asserted;
         ValueSpecification found = end.parameters().get(0);
@@ -114,8 +138,12 @@ public final class DataQualityQuery {
                 .map(ColSpec::name).map(n -> held.stream().filter(c -> c.name().equals(n)).findFirst().orElseThrow()).toList());
     }
 
+    private static Type.RelationType rowOf(ExprType relation) {
+        return Objects.requireNonNull(Type.relationSchema(relation.type()), "a rule's rows are a relation");
+    }
+
     private static List<Type.Column> columnsOf(ExprType relation) {
-        return Objects.requireNonNull(Type.relationSchema(relation.type()), "a rule's rows are a relation").columns();
+        return rowOf(relation).columns();
     }
 
     private static String counted(Breaks b) {
@@ -143,6 +171,13 @@ public final class DataQualityQuery {
     /** A person's code, as text. */
     private static String code(ValueSpecification written) {
         return PureComposer.valueSpecification(written, PureComposer.Style.STANDARD);
+    }
+
+    /** A person's Boolean as a condition: one there may be no value of is no condition by itself, and is asked whether it
+     *  is true. */
+    private static String condition(ValueSpecification written, Map<String, ExprType> read, SpecCompiler specs) {
+        boolean always = Multiplicity.Bounded.ONE.equals(specs.typeExpression(written, read).info().multiplicity());
+        return always ? code(written) : "(" + code(written) + ") == true";
     }
 
     static String text(String value) {
