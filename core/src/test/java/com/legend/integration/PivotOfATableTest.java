@@ -24,8 +24,8 @@ class PivotOfATableTest {
             ###Relational
             Database store::DB
             (
-                Table T (N BIGINT, M BIGINT, K VARCHAR(4), V BIGINT)
-                Table PAIRS (K VARCHAR(4), V BIGINT)
+                Table WIDE (N BIGINT, M BIGINT, K VARCHAR(4), V BIGINT)
+                Table PAIRED (K VARCHAR(4), V BIGINT)
             )
 
             ###Connection
@@ -40,8 +40,8 @@ class PivotOfATableTest {
             ###Relational
             Database store::Kept
             (
-                Table T (M BIGINT, V BIGINT, K VARCHAR(4), N BIGINT, MORE VARCHAR(4))
-                Table PAIRS (V BIGINT, K VARCHAR(4), MORE VARCHAR(4))
+                Table WIDE (M BIGINT, V BIGINT, K VARCHAR(4), N BIGINT, MORE VARCHAR(4))
+                Table PAIRED (V BIGINT, K VARCHAR(4), MORE VARCHAR(4))
             )
             """;
 
@@ -55,15 +55,15 @@ class PivotOfATableTest {
     private static final String FIRST = "[{N:1,M:100,x__|__s:10,y__|__s:20}]";
 
     static final Map<String, String> ASKED = Map.of(
-            "|#>{store::DB.T}#" + WRITTEN + BY_N, ALL,
-            "|#>{store::DB.T}#" + NAMED + BY_N, ALL,
-            "|#>{store::DB.T}#" + FOUND + BY_N, ALL,
-            "|#>{store::DB.T}#->filter(r|$r.N == 1)" + WRITTEN, FIRST,
-            "|#>{store::DB.T}#->filter(r|$r.N == 1)" + NAMED, FIRST,
+            "|#>{store::DB.WIDE}#" + WRITTEN + BY_N, ALL,
+            "|#>{store::DB.WIDE}#" + NAMED + BY_N, ALL,
+            "|#>{store::DB.WIDE}#" + FOUND + BY_N, ALL,
+            "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + WRITTEN, FIRST,
+            "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + NAMED, FIRST,
             // nothing is left to group by
-            "|#>{store::DB.PAIRS}#" + WRITTEN, "[{x__|__s:40,y__|__s:20}]",
+            "|#>{store::DB.PAIRED}#" + WRITTEN, "[{x__|__s:40,y__|__s:20}]",
             // of what is computed with a value that is handed over
-            "{x: Integer[1]|#>{store::DB.T}#->extend(~W: r|$r.V->toOne() * $x)->select(~[N, M, K, W])->rename(~W, ~V)" + NAMED
+            "{x: Integer[1]|#>{store::DB.WIDE}#->extend(~W: r|$r.V->toOne() * $x)->select(~[N, M, K, W])->rename(~W, ~V)" + NAMED
                     + BY_N + "}", "[{N:1,M:100,x__|__s:20,y__|__s:40},{N:2,M:200,x__|__s:60,y__|__s:null}]");
 
     @Test
@@ -75,8 +75,8 @@ class PivotOfATableTest {
         var model = Compiler.compileModel(MODEL.replace("type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;",
                 backend.connectionBody()));
         try (Sessions.Session session = backend.openSession(); Fixture tables = Fixture.on(session)) {
-            tables.seed(Compiler.parseModel(KEPT).elements(), Map.of("T", List.of(Fixture.cells(100, 10, "x", 1, "p"), Fixture
-                    .cells(100, 20, "y", 1, "q"), Fixture.cells(200, 30, "x", 2, "r")), "PAIRS", List.of(Fixture.cells(10, "x",
+            tables.seed(Compiler.parseModel(KEPT).elements(), Map.of("WIDE", List.of(Fixture.cells(100, 10, "x", 1, "p"), Fixture
+                    .cells(100, 20, "y", 1, "q"), Fixture.cells(200, 30, "x", 2, "r")), "PAIRED", List.of(Fixture.cells(10, "x",
                             "p"), Fixture.cells(20, "y", "q"), Fixture.cells(30, "x", "r"))));
             for (Map.Entry<String, String> asked : ASKED.entrySet()) {
                 ExecutionPlan plan = Compiler.query(model, asked.getKey()).executionPlan("store::RT");

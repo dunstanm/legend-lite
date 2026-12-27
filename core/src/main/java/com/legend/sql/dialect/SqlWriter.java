@@ -60,6 +60,8 @@ public final class SqlWriter {
 
     /** The names that the statement has for its values; null where each place of one is a {@code ?}. */
     private final @com.legend.base.Nullable NamedValues names;
+    /** The values that a name is written for, a value as often as its name. */
+    private final List<RenderedStatement.Bind> named = new ArrayList<>();
 
     /** How a text stands within one that the database reads as SQL: none, or the one's being written ({@link #within}). */
     private final java.util.ArrayDeque<java.util.function.UnaryOperator<String>> quoting = new java.util.ArrayDeque<>();
@@ -171,6 +173,7 @@ public final class SqlWriter {
     SqlWriter bind(RenderedStatement.Bind bind) {
         if (names != null) {
             names.write(this, bind);
+            named.add(bind);
             return this;
         }
         return bind("?", bind);
@@ -184,6 +187,13 @@ public final class SqlWriter {
         append(placeholder);
         binds.add(bind);
         return this;
+    }
+
+    /** Writes {@code piece}, and says whether it holds a value that is handed over beside the text. */
+    boolean holdsAValue(Piece piece) {
+        int before = binds.size() + named.size();
+        piece.writeTo(this);
+        return binds.size() + named.size() > before;
     }
 
     /** How many parameters are bound so far: the index the next placeholder takes. */

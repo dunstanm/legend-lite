@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A QUERY'S PLAN AS A HOST TAKES IT ({@link HostPlans}): a statement with each value named once, on Postgres and DuckDB by its
@@ -159,6 +160,13 @@ class NamedValuesTest {
                 FROM T AS t0
                 WHERE t0.ID > from_json_strict($1 -> 0, $1 -> 1)""", marked(body.statement(), body.regions()));
         assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("x", false, true), new ExecutionPlan.Named.Value.Keys(0)), body.values());
+        // one that a cast names the columns of says its keys where a value is handed over, in both of its texts: DuckDB finds none there
+        ExecutionPlan.Sql cast = planned("""
+                {n: Integer[1]|#>{t::DB.T}#->filter(r|$r.ID > $n)->select(~[S, ID])->pivot(~[S], ~[n: r|$r.ID : y|$y->count()])
+                ->cast(@meta::pure::metamodel::relation::Relation<('a__|__n':Integer)>)}""", "DuckDB").getFirst();
+        for (String text : List.of(cast.statement(), named(cast).statement())) {
+            assertTrue(text.contains("AS t1 ON \"S\" IN ('a') USING COUNT(ID)"), text);
+        }
     }
 
     /** A write's values on the one database whose page writes; its count is a value like another. */

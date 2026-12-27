@@ -1060,8 +1060,7 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         writer.append("(PIVOT ");
-        int bound = writer.bound();
-        source(writer, p.source(), depth);
+        boolean handed = writer.holdsAValue(w -> source(w, p.source(), depth));
         // ON columns quote UNCONDITIONALLY (the corpus pins "year" — the
         // usual pivot keys are date-part words DuckDB half-reserves).
         // args arrive pre-unqualified (the UnqualifyPivotArgs pass)
@@ -1072,8 +1071,8 @@ public class DuckDb extends AnsiSqlRenderer {
                 w.expr(e, 0);
             }
         });
-        // it finds the values itself, but not where the source holds one that the run hands over
-        List<SqlExpr> values = writer.bound() > bound ? p.values() : p.in();
+        // DuckDB finds the keys itself, but not where the source holds a value that is handed over
+        List<SqlExpr> values = handed ? p.values() : p.in();
         if (!values.isEmpty()) {
             writer.append(" IN (").list(values).append(")");
         }
