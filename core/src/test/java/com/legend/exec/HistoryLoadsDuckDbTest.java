@@ -176,4 +176,12 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
             super(HistoryLoadsDuckDbTest.this);
         }
     }
+
+    @Nested
+    @Tag("desk")
+    class Desk extends HistoryDesk {
+        Desk() {
+            super(HistoryLoadsDuckDbTest.this, 8);
+        }
+    }
 }

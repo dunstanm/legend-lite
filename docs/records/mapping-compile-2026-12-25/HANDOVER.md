@@ -31,25 +31,24 @@ every item of the plan, for the architecture as well as the speed. Settled, so n
 
 Counts: `PLAN.md`, its first section.
 
-Pull requests 601 (`76640d2e`) and 628 (`adbb5548`) are on `main`. The rest is a stack of draft pull requests, each on
-the one above it.
+Pull requests 601 (`76640d2e`), 628 (`adbb5548`) and 633 (`66ab6904`) are on `main`. The rest is a stack of draft pull
+requests, each on the one above it.
 
 | Pull request | Branch | Holds |
 |---|---|---|
-| 633 | `claude/resolved-at-load-1798230000` | items 1.9 to 1.14, item 1.15's steps 1 to 3, the Pure half of step 4 |
 | 662 | `claude/resolved-at-load-rest-1798247679` | the rest of item 1.15 |
 | to be opened | | items 1.16 and 1.17 |
 
-What each is worth: `PLAN.md`, "Each pull request by itself". 662 is timed once 633 is on `main`.
+What each is worth: `PLAN.md`, "Each pull request by itself".
 
-**What landing waits on.** The user's go for 633 and 662 (2026-12-26): merge each when its tests pass, its head has a
-passing review, and its timing is better than `main`'s or level with it. Their word on the one-seam scoreboard
-(2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing else on a strict
-ledger.
+**What landing waits on.** The user's go for 662 (2026-12-26): merge it when its tests pass, its head has a passing
+review, and its timing is better than `main`'s or level with it. The one after it needs their word. Their word on the
+one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing
+else on a strict ledger.
 
-**The order of landing:** 633, then 662 the same way: merge `main`, point the pull request at `main`, time it by itself
-(rule 4 of the plan), have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the report posted on the pull request),
-land it on a green CI. Push only when its CI is idle. Watch `main` after each.
+**The order of landing:** 662, then the one after it, the same way: merge `main`, point the pull request at `main`,
+time it by itself (rule 4 of the plan), have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the report posted on
+the pull request), land it on a green CI. Push only when its CI is idle. Watch `main` after each.
 
 Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
 `bazel run //parser-equivalence:update_ratchets`.

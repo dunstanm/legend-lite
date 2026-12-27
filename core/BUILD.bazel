@@ -692,6 +692,30 @@ legend_java_binary(
     ],
 )
 
+# THE SAME WITH SNOWFLAKE'S DRIVER BESIDE IT, as whoever opens Snowflake through it starts it (README.md), for the tests that
+# run on an account (//engine-client:snowflake_server_live_test)
+legend_java_binary(
+    name = "server_with_snowflake",
+    testonly = True,
+    # it carries legend-engine's module, as :server does
+    tags = ["edge_test"],
+    main_class = "com.legend.server.jetty.Main",
+    data = ["//duckdb:library"],
+    # the driver's Arrow (SnowflakeConnector.tokenAccess)
+    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
+    visibility = [
+        "//datacube:__pkg__",
+        "//engine-client:__pkg__",
+    ],
+    runtime_deps = [
+        ":core",
+        ":drivers",
+        ":edge_server",
+        ":jetty_transport",
+        "@snowflake_jdbc//jar",
+    ],
+)
+
 # THE SERVER AS IT SHIPS (the serving path's D18; the audit of PR #316, 2026-12-15, found the library put beside the
 # jar by no rule): one folder, bazel-bin/core/server_folder, holding server_deploy.jar and DuckDB's C library under its
 # platform's name. `java -jar server_folder/server_deploy.jar` reads DuckDB with no flag, the server finding the
@@ -790,6 +814,7 @@ legend_java_library(
             # cases, and one of them the embedded Postgres
             "src/test/java/com/legend/exec/HistoryBusinessDates.java",
             "src/test/java/com/legend/exec/HistoryDates.java",
+            "src/test/java/com/legend/exec/HistoryDesk.java",
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistoryViews.java",
@@ -1160,6 +1185,8 @@ _CORE_MANUAL_PROBES = {
         ["--exclude-classname=.*CorpusDifferentialTest"] if p == "integration" else []
     ) + ["--exclude-classname=" + c for c in _CORE_MANUAL_PROBES.get(p, [])],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
+    # what a server that opens Snowflake is started with (SnowflakeTokenTest)
+    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"] if p == "server" else [],
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",
@@ -2337,12 +2364,13 @@ junit_test(
 junit_test(
     name = "history_loads_test",
     memory_mb = 768,
-    # two halves, each a program of its own: whole, its cases come near a medium test's 300 s
-    shard_count = 2,
+    # three parts, each a program of its own: in two, its cases come near a medium test's 300 s
+    shard_count = 3,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
+        "src/test/java/com/legend/exec/HistoryDesk.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
@@ -2375,6 +2403,7 @@ junit_test(
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
+        "src/test/java/com/legend/exec/HistoryDesk.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
@@ -2409,7 +2438,7 @@ junit_test(
 
 # The same cases on a cloud account, each database a test asks for a schema of its own there, dropped after it. Manual, in
 # //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so each case is a shard of its
-# own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart.
+# own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart, as a desk's whole pipeline is.
 [junit_test(
     name = "history_%sloads_%s_test" % (which, database.lower()),
     memory_mb = 192,
@@ -2418,6 +2447,7 @@ junit_test(
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
+        "src/test/java/com/legend/exec/HistoryDesk.java",
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoads%sTest.java" % database,
@@ -2439,6 +2469,7 @@ junit_test(
         "--select-class=com.legend.exec.HistoryLoads%sTest" % database,
         its,
     ],
+    exclude_tags = [] if which == "desk_" else ["desk"],
     runtime_deps = [
         ":drivers",
         "@%s_jdbc//jar" % database.lower(),
@@ -2466,7 +2497,7 @@ junit_test(
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),
-]]
+] + ([("desk_", "--include-tag=desk", 4)] if database == "Snowflake" else [])]
 
 # A deployment's access points deployed as views and functions on its history target, and read as any tool reads a
 # database (docs/designs/2026-12-23-access-points-as-views.md): on a DuckDB file, on the embedded Postgres, and on a
