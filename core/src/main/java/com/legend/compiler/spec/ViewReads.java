@@ -8,14 +8,9 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
-import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedPlannedValue;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
-import com.legend.compiler.spec.typed.TypedUserCall;
-import com.legend.compiler.spec.typed.TypedViewRelation;
-import com.legend.error.LakehouseFeature;
-import com.legend.error.NotImplementedException;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.IngestDefinition;
 import com.legend.protocol.IngestWords;
@@ -88,31 +83,23 @@ public final class ViewReads {
     }
 
     /**
-     * What a refresh lands of {@code view}: {@code function}, its function's body as typed with every call in it
-     * inlined, each dataset it reads as it was at the batch that the statement {@code batch} gives for the dataset's
-     * ingest answers ({@link IngestReads#asOf}). Held to what {@link #read} holds a view to; one that reads the record
-     * of a dataset's batches is refused by name for now. A read of the batches the view has not read yet is of those
-     * after the batch that {@code after}'s statement answers for the dataset's ingest. What its statement may not ask
-     * of the database, the planner asks of the statement.
+     * What a refresh lands of {@code view}: {@code function}, its function's body once every call in it is inlined and
+     * each class it reads stands as the tables the class is mapped to, each table as it was at the batch that the
+     * statement {@code batch} gives for its ingest answers ({@link IngestReads#held}). Held to what {@link #read} holds
+     * a view to. A read of the batches the view has not read yet is of those after the batch that {@code after}'s
+     * statement answers for the dataset's ingest. What its statement may not ask of the database, the planner asks of
+     * the statement.
      */
     public static TypedSpec landed(ModelContext model, IngestDefinition.View view, TypedSpec function,
             java.util.function.Function<String, SqlQuery> batch, java.util.function.Function<String, SqlQuery> after) {
         given(model, view, function);
-        String where = "the view " + view.name();
-        function.eachNode(n -> {
-            if (n instanceof TypedTableReference read && read.historyOf() != null) {
-                throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
-                        + "'s function reads the record of a dataset's batches"
-                        + " (|metadata), which a refresh does not read as of a batch yet");
-            }
-        });
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
-        return IngestReads.asOf(model, function, of -> new TypedPlannedValue(batch.apply(of), integer),
-                of -> new TypedPlannedValue(after.apply(of), integer));
+        return IngestReads.held(model, function, view.ingest().qualifiedName(), of -> new TypedPlannedValue(batch.apply(of),
+                integer), of -> new TypedPlannedValue(after.apply(of), integer));
     }
 
-    /** {@code function}, {@code view}'s as typed with every call in it inlined, held to what {@link #read} holds a
-     *  view to, where a target that keeps no batches lands it: what the functions it calls read is seen here. */
+    /** {@code function}, {@code view}'s as {@link #landed} is given it, held to what {@link #read} holds a view to,
+     *  where a target that keeps no batches lands it. */
     public static void held(ModelContext model, IngestDefinition.View view, TypedSpec function) {
         given(model, view, function);
     }
@@ -201,25 +188,17 @@ public final class ViewReads {
         return view.ingest().milestoned(view.dataset());
     }
 
-    /** What {@code body}, a view's function, reads itself: a class, a table no ingest makes, or a store's own view,
-     *  which none makes, refused by name. What the functions it calls read is seen once they are inlined, where the view
-     *  is landed. */
+    /** Refuses, by name, a table that {@code body}, a view's function, reads and no ingest makes: lite keeps no batches
+     *  of it. What the function reads through a class, a store's view or another function is seen where the view is
+     *  landed, once each stands as its tables. */
     private static void reads(ModelContext model, String where, TypedSpec body) {
-        String datasets = ": a view reads datasets";
         body.eachNode(n -> {
-            if (n instanceof TypedGetAll) {
-                throw new TypeInferenceException(where + "'s function reads a class" + datasets + ", by #I{...}#");
-            }
             // the record of a dataset's batches is read as its dataset's table is
-            if (n instanceof TypedTableReference read && !model.ingestMakes(read.store(), read.historyOf() != null
+            if (n instanceof TypedTableReference read && !model.ingestMakes(read.connectedStore(), read.historyOf() != null
                     ? read.historyOf() : read.table())) {
                 throw new TypeInferenceException(where + "'s function reads the table '" + read.table() + "' of "
-                        + read.store() + ", which no ingest makes" + datasets + ", and a dataset read straight"
+                        + read.connectedStore() + ", which no ingest makes: a view reads datasets, and a dataset read straight"
                         + " from a store's table is a plain read of it, |#>{db.table}#");
-            }
-            if (n instanceof TypedUserCall call && TypedViewRelation.liftedViewName(call.callee()) != null) {
-                throw new TypeInferenceException(where + "'s function reads the view '" + TypedViewRelation.liftedViewName(
-                        call.callee()) + "' of a store, which no ingest makes" + datasets);
             }
         });
     }

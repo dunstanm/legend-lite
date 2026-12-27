@@ -61,8 +61,12 @@ public final class DeploymentPlanner {
 
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
+        return validate(ctx, deployment, DataProducts::whole);
+    }
+
+    private static List<String> validate(ModelContext ctx, String deployment, ReadBy reads) {
         DeploymentDefinition dp = find(ctx, deployment);
-        List<String> problems = new ArrayList<>(new Check(ctx, dp).run());
+        List<String> problems = new ArrayList<>(new Check(ctx, dp, reads).run());
         String notWhole = notWhole(ctx, dp);
         if (notWhole != null) {
             problems.add(notWhole);
@@ -227,7 +231,7 @@ public final class DeploymentPlanner {
         }
         Map<String, Protocol.PKeepRule> keep = keepByScope(live);
         List<DeephavenLoad.Table> tables = new ArrayList<>();
-        for (Deployed deployed : deployed(ctx, d, new ArrayList<>())) {
+        for (Deployed deployed : deployed(ctx, d)) {
             for (Landing t : deployed.landings(ctx)) {
                 DeephavenLoad.Source source = t.topic() != null
                         ? new DeephavenLoad.Topic(t.topic(), kafka(ctx, d, t.store()).orElseThrow().bootstrapServers())
@@ -307,7 +311,7 @@ public final class DeploymentPlanner {
                     : HistoryPlanner.keptAs("the access point", c.name(), rows.outputs().get(i).type()),
                     point.id() + "." + c.name())));
         }
-        java.util.Set<DataProducts.Dataset> read = DataProducts.datasets(ctx, product, point).datasets();
+        java.util.Set<DataProducts.Dataset> read = DataProducts.whole(ctx, product, point).datasets();
         return view(name.replace("::", "__") + "__" + point.id(), answered, columns, landed(ctx, deployment).views().stream()
                 .filter(read::contains).map(DataProducts.Dataset::name).toList(), null);
     }
@@ -342,7 +346,7 @@ public final class DeploymentPlanner {
             List<DeephavenLoad.View> next = waiting.stream().filter(v -> placed.containsAll(v.reads())).toList();
             if (next.isEmpty()) {
                 throw new IllegalStateException("the views " + waiting.stream().map(DeephavenLoad.View::name).toList()
-                        + " of " + deployment + " read each other, which a view's typing refuses");
+                        + " of " + deployment + " read each other, which the plan of each refuses");
             }
             ordered.addAll(next);
             next.forEach(v -> placed.add(v.name()));
@@ -361,7 +365,7 @@ public final class DeploymentPlanner {
             String dataset) {
         DeploymentDefinition dp = landable(ctx, deployment);
         // the ingest as the deployment holds it (the same record), and the dataset's landing there
-        Landing landing = deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
+        Landing landing = deployed(ctx, dp.deployment()).stream()
                 .filter(d -> d.ingest().equals(ingest) && d.datasetNames(ctx).contains(dataset))
                 .flatMap(d -> d.landings(ctx).stream()).filter(l -> l.table().equals(dataset)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the deployment " + deployment + " lands no dataset "
@@ -381,13 +385,23 @@ public final class DeploymentPlanner {
 
     /** What {@code deployment} lands. */
     static Landed landed(ModelContext ctx, String deployment) {
+        return landed(ctx, deployment, DataProducts::whole);
+    }
+
+    /** What {@code deployment} lands as far as its data products' texts tell it ({@link DataProducts#said}): all of it is
+     *  {@link #landed}, but for a problem, which may be of a function that nothing runs. */
+    static Landed said(ModelContext ctx, String deployment) {
+        return landed(ctx, deployment, DataProducts::said);
+    }
+
+    private static Landed landed(ModelContext ctx, String deployment, ReadBy reads) {
         java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
         java.util.Set<DataProducts.Dataset> views = new java.util.LinkedHashSet<>();
-        for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
+        for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>(), reads)) {
             d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
             d.viewNames(ctx).forEach(n -> views.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
-        return new Landed(datasets, views, validate(ctx, deployment));
+        return new Landed(datasets, views, validate(ctx, deployment, reads));
     }
 
     /**
@@ -407,8 +421,7 @@ public final class DeploymentPlanner {
 
     /** Every dataset and access point of the model, each with the deployments that hold it live: those that load every
      *  dataset it reads and, where the access point names the engine it is served on, whose live target is that engine --
-     *  what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The tables a
-     *  class is mapped to are known only then, so an access point that reads one is not held to them here. A deployment
+     *  what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). A deployment
      *  that keeps history alone holds them where its history is on a database a page opens one in; any other is a
      *  server's to read. */
     public static List<Table> tables(ModelContext ctx) {
@@ -420,11 +433,11 @@ public final class DeploymentPlanner {
         List<Table> tables = new ArrayList<>();
         model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
                 i.qualifiedName(), d.name(), false, i.keepsBusinessDates(d),
-                new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(i.qualifiedName(), d.name())), List.of()),
-                null, deployments))));
+                new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(i.qualifiedName(), d.name())), List.of(),
+                        java.util.Set.of(), null), null, deployments))));
         model.dataProducts().toList().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints()
                 .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, false,
-                        DataProducts.datasets(ctx, p, ap), ap.targetEnvironment(), deployments)))));
+                        DataProducts.whole(ctx, p, ap), ap.targetEnvironment(), deployments)))));
         return tables;
     }
 
@@ -432,6 +445,9 @@ public final class DeploymentPlanner {
             DataProducts.Read read, @com.legend.base.Nullable String target, Map<String, Landed> deployments) {
         List<String> on = new ArrayList<>();
         List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
+        if (why.isEmpty() && read.refused() != null) {
+            why.add("no deployment runs its function: " + read.refused());
+        }
         if (why.isEmpty()) {
             deployments.forEach((deployment, landed) -> {
                 boolean opensHistory = openedHistory(ctx, deployment, Databases.OPENED_FROM_A_PAGE) != null;
@@ -531,7 +547,7 @@ public final class DeploymentPlanner {
             Protocol.PDeploymentTarget live = dp.deployment().live();
             return live == null || targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN
                     ? List.of()
-                    : held(ctx, dp, deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
+                    : held(ctx, dp, deployed(ctx, dp.deployment()).stream()
                             .map(d -> d.ingest().qualifiedName()).toList());
         }
         com.legend.model.RuntimeDefinition rt = ctx.findRuntime(runtime).orElseThrow(() -> new IllegalArgumentException(
@@ -590,7 +606,7 @@ public final class DeploymentPlanner {
             throw new IllegalArgumentException("the deployment " + deployment + " has no history target (history: ...):"
                     + " a load's batches are kept on one");
         }
-        landable(deployment, new Check(ctx, find(ctx, deployment)).run());
+        landable(deployment, new Check(ctx, find(ctx, deployment), DataProducts::whole).run());
         return ctx.findConnection(history.connection()).orElseThrow();
     }
 
@@ -663,10 +679,20 @@ public final class DeploymentPlanner {
         }
     }
 
+    /** How what a data product reads is told: {@link DataProducts#whole}, or {@link DataProducts#said}. */
+    private interface ReadBy {
+        DataProducts.Read of(ModelContext ctx, com.legend.model.DataProductDefinition product);
+    }
+
+    private static List<Deployed> deployed(ModelContext ctx, Protocol.PDeployment d) {
+        return deployed(ctx, d, new ArrayList<>(), DataProducts::whole);
+    }
+
     /** What {@code d} deploys, as ingests: each ingest it names, and the datasets each data product it names reads
      *  (DataProducts), in its order, an ingest named twice once; a name that is neither, and a table a product reads
      *  that no ingest makes, added to {@code problems}. */
-    private static List<Deployed> deployed(ModelContext ctx, Protocol.PDeployment d, List<String> problems) {
+    private static List<Deployed> deployed(ModelContext ctx, Protocol.PDeployment d, List<String> problems,
+            ReadBy reads) {
         Map<String, Deployed> out = new LinkedHashMap<>();
         String where = "the deployment " + d.qualifiedName();
         for (String name : d.deploys()) {
@@ -675,7 +701,7 @@ public final class DeploymentPlanner {
             if (ingest.isPresent()) {
                 out.put(name, new Deployed(ingest.get(), null));
             } else if (product.isPresent()) {
-                DataProducts.Read read = DataProducts.datasets(ctx, product.get());
+                DataProducts.Read read = reads.of(ctx, product.get());
                 read.unlanded().forEach(u -> problems.add(where + "'s data product " + name + " reads " + u));
                 for (DataProducts.Dataset dataset : read.datasets()) {
                     java.util.Set<String> some = out.computeIfAbsent(dataset.ingest(), i -> new Deployed(
@@ -820,9 +846,11 @@ public final class DeploymentPlanner {
         private final Protocol.PDeployment d;
         private final String name;
         private final String where;
+        private final ReadBy reads;
         private final List<String> problems = new ArrayList<>();
 
-        Check(ModelContext ctx, DeploymentDefinition dp) {
+        Check(ModelContext ctx, DeploymentDefinition dp, ReadBy reads) {
+            this.reads = reads;
             this.ctx = ctx;
             this.d = dp.deployment();
             this.name = dp.qualifiedName();
@@ -830,7 +858,7 @@ public final class DeploymentPlanner {
         }
 
         List<String> run() {
-            List<Deployed> ingests = deployed(ctx, d, problems);
+            List<Deployed> ingests = deployed(ctx, d, problems, reads);
             sources();
             Protocol.PDeploymentTarget live = d.live();
             Protocol.PDeploymentTarget history = d.history();

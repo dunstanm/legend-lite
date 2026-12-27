@@ -215,8 +215,8 @@ final class FromChecker {
                 fqn -> !model.modelChains(fqn).isEmpty() || !model.jsonConnections(fqn).isEmpty());
     }
 
-    /** {@code answer}, a query's, read through the mapping it ends by naming, {@code ->withMapping(M)}: its runtime is
-     *  whoever runs it's to name. Any other, itself. */
+    /** {@code answer}, a query's or that of an access point's or a view's function, read through the mapping it ends by
+     *  naming, {@code ->withMapping(M)}: its runtime is whoever runs it's to name. Any other, itself. */
     static TypedSpec throughItsMapping(TypedSpec answer) {
         TypedPackageableRef[] named = new TypedPackageableRef[1];
         TypedSpec read = stripWithMapping(answer, named);

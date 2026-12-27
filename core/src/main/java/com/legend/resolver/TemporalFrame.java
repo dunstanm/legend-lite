@@ -790,9 +790,13 @@ final class TemporalFrame {
     TypedSpec fetched(TypedSpec rows, TypedGetAll g) {
         List<TypedSpec> dates = g.milestoning();
         if (dates.isEmpty()) {
+            MilestoningStrategy strategy = temporalStrategy(g.classFqn());
+            if (strategy == null || DatedReads.dataset(ctx, rows) == null) {
+                return rows;
+            }
             // every version of a class with a business date alone: every period known now
-            return DatedReads.dataset(ctx, rows) == null || temporalStrategy(g.classFqn()) != MilestoningStrategy.BUSINESS
-                    ? rows : settled(rows, MilestoningStrategy.BUSINESS, g.classFqn());
+            return strategy == MilestoningStrategy.BUSINESS ? settled(rows, strategy, g.classFqn())
+                    : DatedReads.everyVersion(ctx, rows);
         }
         if (g.forEachDate()) {
             return forEachDatePipe(rows, dates.get(0), g.classFqn());
@@ -2461,7 +2465,7 @@ final class TemporalFrame {
         }
         TemporalSpec spec = specs.get(head);
         if (spec != null && spec.sweep() && spec.dates().isEmpty()) {
-            return pipe;   // propAllVersions(): the RAW extent, any dimension
+            return DatedReads.everyVersion(ctx, pipe);   // propAllVersions(): the RAW extent, any dimension
         }
         if (strat == MilestoningStrategy.BITEMPORAL) {
             List<TypedSpec> dates = biTemporalDatesFor(head, parent);

@@ -105,9 +105,11 @@ class ErrorShapeGuardrailTest {
             // why, and the rest run, as the page's runner and Python's do; a narrowed list left the run at the first
             // view that lite's SQL refuses with an IllegalStateException. AutoTrigger: what a view reads, asked beside
             // the plan of a load -- whatever its typing raises is its own refresh's to say, never that load's, so the
-            // names in its text say whether that refresh is gone on to, and nothing is swallowed
+            // names in its text say whether that refresh is gone on to, and nothing is swallowed. That catch moved to
+            // DataProducts 2026-12-27 (AutoTrigger 1 -> 0, DataProducts 0 -> 1, materialized views and data products over
+            // classes): a data product's access point is asked the same beside a deployment's plan, by the same function
             Map.entry("CommandRun.java", 1),
-            Map.entry("AutoTrigger.java", 1),
+            Map.entry("DataProducts.java", 1),
             // 1 = the pure/v1 call boundary's engine half (2026-11-17, lite's API v1 J18): legend-engine's envelope
             // and its catch moved byte for byte from LiteV1Api to the edge; LiteV1Api's one catch above is now lite's
             // own boundary, answering {kind, message, where?, raise?} (a bug logged whole, kind internal, 500)
