@@ -58,6 +58,7 @@ describe('numbers, exactly', () => {
     assert.deepEqual(inOrder('12345678901234567.90', '12345678901234567.89', 9007199254740993n, 9007199254740992),
       [9007199254740992, 9007199254740993n, '12345678901234567.89', '12345678901234567.90']);
     assert.deepEqual(inOrder(2.5e-7, 1, -3.5e-7, 0.5), [-3.5e-7, 2.5e-7, 0.5, 1]);
+    assert.deepEqual(inOrder(3, NaN, 1, 'NaN', Infinity, 2, -Infinity), [-Infinity, 1, 2, 3, Infinity, NaN, 'NaN']);
     assert.equal(byNumber('1.50', '1.5'), 0);
   });
 
@@ -78,7 +79,7 @@ describe('numbers, exactly', () => {
       ['"say \\"a\\""', 'say "a"'], ['""', ''], ['"1"', '1'], ['true', true], ['false', false], ['null', null],
       ['7', 7], ['-7', -7], ['9007199254740993', 9007199254740993n], ['2.50', 2.5], ['-0.5', -0.5], ['-0.0', -0], ['120.0', 120],
       ['1.5e-7', 1.5e-7], ['0.00000015', 1.5e-7], ['2.500000000000000e+00', 2.5], ['100000000000000000000.5', '100000000000000000000.5'],
-      ['NaN', NaN], ['"NaN"', 'NaN'], ['-Infinity', -Infinity], ['{"a":1}', '{"a":1}'], ['[1,"b"]', '[1,"b"]'],
+      ['NaN', 'NaN'], ['"NaN"', 'NaN'], ['-Infinity', '-Infinity'], ['{"a":1}', '{"a":1}'], ['[1,"b"]', '[1,"b"]'],
     ];
     assert.deepEqual(held.map(([json]) => heldIn(json)), held.map(([, value]) => value));
   });

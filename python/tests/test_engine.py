@@ -622,7 +622,7 @@ class QueryRunRoute(Served):
             )
 
     def test_a_value_of_any_kind_is_what_it_is_in_both_forms(self):
-        table = self.frames.register("kinds", pa.table({"v": pa.array([1, 2, 3], pa.int64())}))
+        table = self.frames.register("kinds", pa.table({"v": pa.array([1, 2, 3, 4], pa.int64())}))
         for text, held, said in (
             (
                 "|[1, 2.5D, 4.5, 'a', true, %2024-01-05]",
@@ -634,9 +634,10 @@ class QueryRunRoute(Served):
             (
                 "|"
                 + table.accessor
-                + "->extend(~x: r|if($r.v == 1, |1, |if($r.v == 2, |'say \"a\"', |'NaN'->parseFloat())))->sort(~v->ascending())->select(~x)",
-                ["1", '"say \\"a\\""', "NaN"],
-                '[1],["say \\"a\\""],["NaN"]',
+                + "->extend(~x: r|if($r.v == 1, |1, |if($r.v == 2, |'say \"a\"', |if($r.v == 3, |'NaN'->parseFloat(), "
+                + "|list([1.5, 'NaN'->parseFloat()])))))->sort(~v->ascending())->select(~x)",
+                ["1", '"say \\"a\\""', "NaN", "[1.5,NaN]"],
+                '[1],["say \\"a\\""],["NaN"],[[1.5,"NaN"]]',
             ),
         ):
             asked = {"model": table.model, "query": ll.parse(text), "runtime": table.runtime}

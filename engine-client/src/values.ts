@@ -74,10 +74,11 @@ export function exactInteger(v: bigint): number | bigint {
 }
 
 /** What a cell holds that is said by its JSON: a number, a text or a truth. A number whose digits a double would drop is their
- *  text, and a structure is its text, as every structure is. DuckDB writes a number that JSON has not too, as `NaN`. */
+ *  text, and a structure is its text, as every structure is. A number that JSON has not (`NaN`) is its name, as lite writes it. */
 export function heldIn(json: string): string | number | bigint | boolean | null {
   if (/^["tfn]/.test(json)) return JSON.parse(json) as string | boolean | null;
-  if (/^[[{]/.test(json)) return json;
+  // a structure, or a name that DuckDB writes bare
+  if (!/^-?\d/.test(json)) return json;
   if (/^-?\d+$/.test(json)) return exactInteger(BigInt(json));
   const near = Number(json);
   return digitsOf(String(near)) === digitsOf(json) ? near : json;
@@ -101,12 +102,15 @@ export function asDecimal(v: unknown): { unscaled: bigint; scale: number } | nul
   return { unscaled: m[1] === '-' ? -unscaled : unscaled, scale: frac.length };
 }
 
-/** Which of two numeric cells comes first, by all their digits: below zero where `a` does. */
+/** Which of two numeric cells comes first, by all their digits: below zero where `a` does. `NaN` comes after every number. */
 export function byNumber(a: unknown, b: unknown): number {
   const x = asDecimal(a);
   const y = asDecimal(b);
   // a float that is written with an exponent, or is no number
-  if (x === null || y === null) return Number(a) - Number(b);
+  if (x === null || y === null) {
+    const [p, q] = [Number(a), Number(b)];
+    return Number(Number.isNaN(p)) - Number(Number.isNaN(q)) || p - q;
+  }
   const scale = Math.max(x.scale, y.scale);
   const apart = x.unscaled * 10n ** BigInt(scale - x.scale) - y.unscaled * 10n ** BigInt(scale - y.scale);
   return apart < 0n ? -1 : apart > 0n ? 1 : 0;

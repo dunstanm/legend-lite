@@ -26,9 +26,9 @@ def exactly(number: str | Decimal) -> float | Decimal:
 
 
 def held(text: str) -> Any:
-    """What a cell holds that is said by its JSON, each number as a cell has one. DuckDB writes a number that JSON has not too, as
-    ``NaN``."""
-    return json.loads(text, parse_float=exactly)
+    """What a cell holds that is said by its JSON, each number as a cell has one. A number that JSON has not (``NaN``), which
+    DuckDB writes bare, is its name, as lite writes it."""
+    return json.loads(text, parse_float=exactly, parse_constant=str)
 
 
 def dumps(value: Any, indent: int | None = None) -> str:

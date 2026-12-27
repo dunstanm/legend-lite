@@ -54,7 +54,8 @@ class Trees(unittest.TestCase):
             "2.50": 2.5,
             "0.00000015": 1.5e-07,
             "100000000000000000000.5": Decimal("100000000000000000000.5"),
-            "-Infinity": float("-inf"),
+            "-Infinity": "-Infinity",
+            "[1.5,NaN]": [1.5, "NaN"],
             '{"a":1}': {"a": 1},
         }
         self.assertEqual(repr([_json.held(each) for each in said]), repr(list(said.values())))

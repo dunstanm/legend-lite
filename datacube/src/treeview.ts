@@ -268,7 +268,9 @@ export async function withChildAggregates(
     const keyColumn = found.columns[level - 1];
     const byKey = new Map<string, number>();
     keyColumn?.values.forEach((v, i) => {
-      byKey.set(pathKey([...request.parent, groupValue(v, keyColumn.type)]), i);
+      const key = pathKey([...request.parent, groupValue(v, keyColumn.type)]);
+      // two groups of one text cannot be told apart here: neither gets a figure, which may be the other's
+      byKey.set(key, byKey.has(key) ? -1 : i);
     });
     for (const p of paths) at.push(byKey.get(pathKey(p)) ?? -1);
   }
