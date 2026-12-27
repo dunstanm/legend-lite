@@ -87,8 +87,8 @@ def asked(sql):
 
 class AQueryOnAnAccount(TheValues):
     def test_each_value_is_the_one_every_runner_answers_whatever_the_callers_connection_says(self):
-        self.said(CONNECTION, opens)
-        self.said(CONNECTION, opens_otherwise)
+        self.said(CONNECTION, opens, where="driver")
+        self.said(CONNECTION, opens_otherwise, where="driver")
 
 
 class OnAnAccount(unittest.TestCase):

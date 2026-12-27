@@ -118,8 +118,9 @@ public final class OutputPlan {
             throw new IllegalStateException("an output that makes its table is planned as its making: " + mode);
         }
         try (var planning = com.legend.base.RunScope.plans("a table output")) {
-            ExecutionPlan written = Compiler.query(ctx, com.legend.protocol.ProtocolReader.lambda(program))
-                    .executionPlan(runtime);
+            TypedQuery query = Compiler.query(ctx, com.legend.protocol.ProtocolReader.lambda(program));
+            // its answer takes the write's count, which a host hands over by its name
+            ExecutionPlan written = HostPlans.of(query.executionPlan(runtime), query, runtime);
             List<ExecutionPlan.Node> steps = written.root() instanceof ExecutionPlan.Sequence s ? s.steps()
                     : List.of(written.root());
             return ExecutionPlan.writing(written.parameters(), new ExecutionPlan.Sequence(steps));

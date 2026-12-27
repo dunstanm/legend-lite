@@ -11,6 +11,8 @@
 export interface PageConfig {
   /** legend-lite's server: the server-mode page plans there. Empty: not configured. */
   readonly legendLite: string;
+  /** Whether the page's own address named that server, and not config.json: a link's word, so no token of the person's goes there. */
+  readonly linked?: boolean;
   /** legend-engine: the engine-mode page runs there. Empty: not configured. */
   readonly legendEngine: string;
   /** The warehouse the Data window offers first. Empty: none. */
@@ -50,9 +52,10 @@ export interface PageConfig {
   readonly contexts: Readonly<Record<string, string>>;
   /**
    * The road a grid's queries take to a database outside the page, by the database's name: `{"Postgres": "server"}`, by
-   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse; `{"Snowflake": "direct"}`, straight there. A
-   * database it does not name goes by the only one the page has, Snowflake straight; one that fails is said, and the other
-   * never taken in its place (src/roads.ts).
+   * lite's server (`legendLite`), or `"warehouse"`, by lite's warehouse; `{"Snowflake": "direct"}`, straight there, or
+   * `"server"`, by lite's server, which is sent the person's token, and so is the one this file names and never one that a
+   * link does. A database it does not name goes by the only one the page has, Snowflake straight; one that fails is said,
+   * and the other never taken in its place (src/roads.ts).
    */
   readonly roads: Readonly<Record<string, string>>;
   /**
@@ -125,6 +128,7 @@ export async function pageConfig(location: Location = window.location): Promise<
   const q = new URLSearchParams(location.search);
   return {
     legendLite: text(q.get('legendLite')) || file.legendLite,
+    linked: !!text(q.get('legendLite')),
     legendEngine: text(q.get('engine')) || file.legendEngine,
     warehouse: text(q.get('warehouse')) || file.warehouse,
     queryStore: text(q.get('queryStore')) || file.queryStore,

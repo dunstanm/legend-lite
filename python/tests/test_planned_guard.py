@@ -245,12 +245,16 @@ ATTACHES = {
 # leave the list.
 # 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, a query's values; PR #690's review): LongValue, which says that
 # a value handed over is a whole number of 64 bits -- a value's type, and never a send.
+# 2026-12-26 (the same page, values on the page's own DuckDB): Value and decimal_type, which say what digits a decimal handed
+# over has -- a value's type too.
 DUCKDB_NAMES = {
     "Error",
     "LongValue",
     "TransactionException",
     "DuckDBPyConnection",
+    "Value",
     "__version__",
+    "decimal_type",
 }
 SUBMITS = {"warehouse.py": 1}
 NETWORK = {

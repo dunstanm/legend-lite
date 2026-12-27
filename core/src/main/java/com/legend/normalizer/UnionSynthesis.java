@@ -179,7 +179,7 @@ final class UnionSynthesis {
      * set ids being descended right now — the one way this walk can recurse (set a splices set b splices
      * set a); re-entry is a model error, never a StackOverflowError
      * (audit 2026-09-15 P0-3). */
-    private static void collectRoutedJoins(List<PropertyMapping> pms,
+    static void collectRoutedJoins(List<PropertyMapping> pms,
             String ownerCls, ResolvedMapping md, ModelBuilder model,
             Map<String, List<PropertyMapping.Join>> routedByProp, Map<String, List<PropertyMapping.Join>> unnamed,
             Map<String, String> ownerByProp, Set<String> splicing) {
@@ -359,18 +359,9 @@ final class UnionSynthesis {
      * </ul>
      */
     static void classifyUnionRoutes(ResolvedMapping md,
-            ClassMapping.Relational rcm, ModelBuilder model, Pipeline p) {
-        Map<String, List<PropertyMapping.Join>> routedByProp = new LinkedHashMap<>();
-        Map<String, List<PropertyMapping.Join>> unnamed = new HashMap<>();
-        Map<String, String> ownerByProp = new LinkedHashMap<>();
-        try {
-            collectRoutedJoins(rcm.propertyMappings(), rcm.className(), md,
-                    model, routedByProp, unnamed, ownerByProp, new LinkedHashSet<>());
-        } catch (ModelException refused) {
-            // an Inline splice returning to itself: the record collects the same routes first and refuses it
-            // there (MappingReferences; the pre-pass's own sets in ImplicitInheritance before it)
-            throw MappingReferences.missedByRecord(String.valueOf(refused.getMessage()));
-        }
+            ClassMapping.Relational rcm, ModelBuilder model, Pipeline p,
+            Map<String, List<PropertyMapping.Join>> routedByProp, Map<String, List<PropertyMapping.Join>> unnamed,
+            Map<String, String> ownerByProp) {
         for (var e : routedByProp.entrySet()) {
             String prop = e.getKey();
             ClassDefinition owner = model.knowledge().hierarchyClass(ownerByProp
@@ -499,6 +490,51 @@ final class UnionSynthesis {
     }
 
     /**
+     * The member sets of {@code u}, resolved by set id across includes: each maps the operation's class or a
+     * subclass (a stray id landing on an unrelated class with coincidental property names would union unrelated
+     * rows), which is refused. A member the expansion cannot stack yet (a Pure set's mixed-kind union, a missing
+     * set) is a gap of lite's with {@code ledger}; without one, where nothing is built, it ends the members
+     * decided: null.
+     */
+    static @com.legend.base.Nullable List<ClassMapping> unionMembers(ResolvedMapping md, ClassMapping.Union u,
+            ModelBuilder model, @com.legend.base.Nullable MappingLedger ledger) {
+        Map<String, ClassMapping> bySetId = new LinkedHashMap<>(md.includedSets());
+        for (ClassMapping cm : md.classMappings()) {
+            bySetId.put(ResolvedMapping.idOf(cm), cm);
+        }
+        List<ClassMapping> memberSets = new ArrayList<>();
+        for (String setId : u.memberSetIds()) {
+            ClassMapping member = bySetId.get(setId);
+            if (!(member instanceof ClassMapping.Relational) && !(member instanceof ClassMapping.RelationFunction)) {
+                if (ledger == null) {
+                    return null;
+                }
+                if (member instanceof ClassMapping.Pure) {
+                    // a Pure member's relation exists only at resolve time: the member list is kept for the
+                    // resolver's arms, and the class's function withheld (docs/XSTORE_LEG.md, route b)
+                    ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
+                    throw new NotImplementedException(
+                            "Operation union member set '" + setId + "' of class '"
+                          + u.className() + "' is a Pure (M2M) set \u2014 the mixed-kind"
+                          + " union extent synthesizes at the resolver; mapping="
+                          + md.qualifiedName());
+                }
+                throw new NotImplementedException(
+                        "Operation union member set '" + setId + "' of class '"
+                      + u.className() + "' is " + (member == null ? "missing"
+                              : "not a Relational or Relation(~func) set")
+                      + "; mapping=" + md.qualifiedName());
+            }
+            if (!model.knowledge().isSubtype(member.className(), u.className())) {
+                throw MappingReferences.refused(MappingReferences.unionMemberUnrelated(setId,
+                        member.className(), u.className(), md.qualifiedName()));
+            }
+            memberSets.add(member);
+        }
+        return memberSets;
+    }
+
+    /**
      * An Operation UNION class mapping: the extent is UNION ALL of the
      * member sets. Each member synthesizes its own pipeline+fields; the
      * SHARED SCALAR properties (declared type not a model class) project to
@@ -515,50 +551,8 @@ final class UnionSynthesis {
                     "Operation union with no member sets; class="
                   + u.className() + ", mapping=" + md.qualifiedName());
         }
-        // member sets resolve by setId ACROSS INCLUDES; a member may map a
-        // SUBCLASS of the operation class (special_union over an
-        // inheritance hierarchy) — the shared-property projection over the
-        // operation class is the semantics either way
-        Map<String, ClassMapping> bySetId = new LinkedHashMap<>();
-        bySetId.putAll(md.includedSets());
-        for (ClassMapping cm : md.classMappings()) {
-            bySetId.put(ResolvedMapping.idOf(cm), cm);
-        }
-        List<ClassMapping> memberSets = new ArrayList<>();
-        for (String setId : u.memberSetIds()) {
-            ClassMapping member = bySetId.get(setId);
-            if (member instanceof ClassMapping.Pure) {
-                // MIXED-KIND union (route b, docs/XSTORE_LEG.md): a Pure
-                // member's relation exists only at resolve time — record
-                // the member list for ClassSources' resolver-side arm
-                // synthesis and withhold the eager class function (the
-                // throw lands on the poison ledger; the resolver route
-                // recognizes the registry before the ledger surfaces).
-                ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
-                throw new NotImplementedException(
-                        "Operation union member set '" + setId + "' of class '"
-                      + u.className() + "' is a Pure (M2M) set — the mixed-kind"
-                      + " union extent synthesizes at the resolver; mapping="
-                      + md.qualifiedName());
-            }
-            if (!(member instanceof ClassMapping.Relational)
-                    && !(member instanceof ClassMapping.RelationFunction)) {
-                throw new NotImplementedException(
-                        "Operation union member set '" + setId + "' of class '"
-                      + u.className() + "' is " + (member == null ? "missing"
-                              : "not a Relational or Relation(~func) set")
-                      + "; mapping=" + md.qualifiedName());
-            }
-            // a member must map the operation class or a SUBCLASS — a
-            // stray setId landing on an unrelated class with coincidental
-            // property names would union unrelated rows (audit 8 S8)
-            if (!model.knowledge().isSubtype(member.className(), u.className())) {
-                // the record refuses it first (MappingReferences)
-                throw MappingReferences.missedByRecord(MappingReferences.unionMemberUnrelated(setId,
-                        member.className(), u.className(), md.qualifiedName()));
-            }
-            memberSets.add(member);
-        }
+        List<ClassMapping> memberSets = java.util.Objects.requireNonNull(unionMembers(md, u, model, ledger),
+                "a union the expansion builds stacks every member");
         // per-pair AssociationMapping entries ([sourceSet, targetSet]) land
         // on their owning MEMBER set as routed class-typed Join PMs — the
         // engine dispatches union navigation per member pair
@@ -942,10 +936,9 @@ final class UnionSynthesis {
             JoinChainElement midHop = j.joins().get(h);
             String midDb = midHop.databaseName() != null
                     ? midHop.databaseName() : j.database();
-            // the record refuses an unknown join first (MappingReferences)
             DatabaseDefinition.JoinDefinition mjd =
                     model.findJoin(midDb, midHop.joinName()).orElseThrow(() ->
-                            MappingReferences.missedByRecord(MappingReferences.joinNotFound(midHop.joinName(),
+                            MappingReferences.refused(MappingReferences.joinNotFound(midHop.joinName(),
                                     midDb, prop, md.qualifiedName())));
             String midTgt = MappingNormalizer.determineTargetTable(mjd.operation(),
                     prevTable, midHop.joinName(), prop, h,

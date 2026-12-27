@@ -131,7 +131,7 @@ export class RuntimeEngines {
     const { module, roads, warehouse } = this.#o;
     let code = this.#roads.get(database);
     if (code === undefined) {
-      code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server' ? m.serverGrids(module, roads.legendLite)
+      code = lazily(() => import('./outside-grids.ts')).then((m) => (by === 'server' ? m.serverGrids(module, roads.legendLite, database, roads.signIn[database])
         : by === 'direct' ? m.snowflakeGrids(module, roads.signIn[database]) : new m.WarehouseGrids(module, warehouse, roads.warehouse)));
       this.#roads.set(database, code);
       code.catch(() => { this.#roads.delete(database); });

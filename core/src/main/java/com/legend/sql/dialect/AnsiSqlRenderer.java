@@ -57,9 +57,19 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     private final Lexicon lexicon;
 
+    /** The names of a write's values, where this is its dialect with them ({@link #named(com.legend.sql.SqlDml,
+     *  NamedValues.Naming, java.util.function.Function)}); else null. */
+    private final @com.legend.base.Nullable NamedValues names;
+
     /** A dialect over its own lexicon ({@code LEXICON}, a constant of its class: the dialect program's Phase 1a). */
     protected AnsiSqlRenderer(Lexicon lexicon) {
+        this(lexicon, null);
+    }
+
+    /** {@link #AnsiSqlRenderer(Lexicon)}, each value of what it renders written as {@code names} says. */
+    AnsiSqlRenderer(Lexicon lexicon, @com.legend.base.Nullable NamedValues names) {
         this.lexicon = java.util.Objects.requireNonNull(lexicon, "lexicon");
+        this.names = names;
     }
 
     private static final Pattern PLAIN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -100,6 +110,16 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         NamedValues names = NamedValues.of(statement, naming);
         return names == null ? statement : statement.named(collectingSites(
                 () -> names.statement(newWriter(names), w -> query(w, written(query), 0)), (named, sites) -> named));
+    }
+
+    /** {@code dml}'s statement, and rendered once more by {@code again}, this dialect with the names that {@code naming} has for
+     *  its values: a write is whole in its own writer, and has no per-key region. */
+    protected final RenderedStatement named(com.legend.sql.SqlDml dml, NamedValues.Naming naming,
+            java.util.function.Function<NamedValues, SqlDialect> again) {
+        RenderedStatement statement = renderStatement(dml);
+        NamedValues names = NamedValues.of(statement, naming);
+        return names == null ? statement
+                : statement.named(names.statement(newWriter(names), w -> w.append(again.apply(names).renderStatement(dml).sql())));
     }
 
     /** {@code query}'s statement; where it {@code goes} alone, as this dialect's passes leave it, written for a stranger's
@@ -2812,7 +2832,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** A writer for this dialect: its {@link SqlWriter#expr} writes a sub-expression in this dialect's spelling. */
     protected final SqlWriter newWriter() {
-        return newWriter(null);
+        return newWriter(names);
     }
 
     private SqlWriter newWriter(@com.legend.base.Nullable NamedValues names) {

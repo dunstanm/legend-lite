@@ -2,7 +2,7 @@
 // //core:history_loads_snowflake_test has it, a person signed in to it, and statements of a test's own.
 
 import assert from 'node:assert/strict';
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import type { PageSnowflake } from '../src/doors/snowflake.ts';
@@ -61,4 +61,29 @@ export async function asked(on: PageSnowflake, statement: string): Promise<(stri
   const { data, message } = await answer.json() as { data?: (string | null)[][]; message?: string };
   assert.equal(answer.status, 200, String(message));
   return data ?? [];
+}
+
+/** A token as a person makes one on Snowflake's site (a programmatic access token), made for the test's user and this run: it may
+ *  do what the test's role may, and for a quarter of an hour from any address. `gone` takes it away, and so does a signal that
+ *  ends this process; one that a killed run leaves ends by itself in a day. */
+export async function tokenMade(on: PageSnowflake): Promise<{ readonly token: string; readonly gone: () => Promise<void> }> {
+  const name = `LEGEND_LITE_TEST_${randomUUID().slice(0, 8).toUpperCase()}`;
+  const signals = ['SIGINT', 'SIGTERM'] as const;
+  const stopped = (): void => { void gone().finally(() => process.exit(1)); };
+  let there = true;
+  const gone = async (): Promise<void> => {
+    if (!there) return;
+    await asked(on, `ALTER USER REMOVE PROGRAMMATIC ACCESS TOKEN ${name}`);
+    there = false;
+    for (const signal of signals) process.removeListener(signal, stopped);
+  };
+  for (const signal of signals) process.once(signal, stopped);
+  try {
+    const [made] = await asked(on, `ALTER USER ADD PROGRAMMATIC ACCESS TOKEN ${name} ROLE_RESTRICTION = '${role!.toUpperCase()}' DAYS_TO_EXPIRY = 1 MINS_TO_BYPASS_NETWORK_POLICY_REQUIREMENT = 15`);
+    return { token: made![1]!, gone };
+  } catch (e) {
+    // it may have been made, and its answer lost
+    await gone().catch(() => undefined);
+    throw e;
+  }
 }
