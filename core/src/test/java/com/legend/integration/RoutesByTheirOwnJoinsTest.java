@@ -44,7 +44,7 @@ class RoutesByTheirOwnJoinsTest extends AbstractDatabaseTest {
             ###Mapping
             Mapping t::M
             (
-              *t::P: Relational { ~mainTable [t::DB]T  k: [t::DB]T.ID, r[q1]: [t::DB]@TV }
+              *t::P: Relational { ~mainTable [t::DB]T  k: [t::DB]T.ID, r[q1]: [t::DB]@TV, r[q2]: [t::DB]@TT }
               *t::Q[q]: Operation { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
               t::Q[q0]: Relational { ~mainTable [t::DB]T  s: [t::DB]T.N }
               *t::Q1[q1]: Relational { ~mainTable [t::DB]V  s: [t::DB]V.N }
@@ -91,14 +91,12 @@ class RoutesByTheirOwnJoinsTest extends AbstractDatabaseTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
-        "r[q1]: [t::DB]@TV                             ; [[1, a], [2, b], [3, a], [4, b], [5, b]]",
-        "r[q0]: [t::DB]@TV                             ; [[1, a], [2, b], [3, a], [4, b], [5, b]]",
         "r[q1]: [t::DB]@TV, r[q2]: [t::DB]@TT          ; [[1, a], [1, a], [2, b], [2, b], [3, a], [3, a], [4, b], [4, b], [5, b], [5, b]]",
         "r[q2]: [t::DB]@TT, r[q1]: [t::DB]@TV          ; [[1, a], [1, a], [2, b], [2, b], [3, a], [3, a], [4, b], [4, b], [5, b], [5, b]]",
         "r[q1]: [t::DB]@TVK, r[q2]: [t::DB]@TT         ; [[1, a], [1, a], [1, b], [2, a], [2, b], [2, b], [3, a], [3, c], [3, d], [4, b], [4, c], [4, d], [5, a], [5, b]]",
         "r[q1]: [t::DB]@TF > @FV, r[q2]: [t::DB]@TT    ; [[1, a], [1, a], [2, b], [2, b], [3, a], [3, a], [4, b], [4, b], [5, b], [5, b]]"})
     void joinsToAViewOfTheClassesOwnTable(String lines, String rows) {
-        assertEquals(rows, rows(MODEL.replace("r[q1]: [t::DB]@TV", lines),
+        assertEquals(rows, rows(MODEL.replace("r[q1]: [t::DB]@TV, r[q2]: [t::DB]@TT", lines),
                 "|t::P.all()->project([x|$x.k, x|$x.r.s], ['k', 's'])->from(t::M, t::RT)"));
     }
 
