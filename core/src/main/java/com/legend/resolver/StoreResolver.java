@@ -543,7 +543,7 @@ public final class StoreResolver {
      *  read as it is. {@code among}: the sets of the union it asks one of. */
     private @com.legend.base.Nullable TypedSpec overSource(TypedSpec n, List<String> among, Context context) {
         SourceQueries.Written over = SourceQueries.of(n, among, sources, assocMaterial, () -> freshVarCounter++,
-                this::dispatch, RoutingContext.spineContext(n, context, this::fromContext));
+                this::dispatch, questions::named, RoutingContext.spineContext(n, context, this::fromContext));
         return over == null ? null : resolveNode(over.query(), over.context());
     }
 
@@ -2946,6 +2946,7 @@ public final class StoreResolver {
         }
 
         QuestionPlanner.Rows extent = questions.extent(g);
+        ClassSource records = questions.root(g);
         FlattenOps.sortAboveCuts(extent == null ? List.of(ops) : java.util.stream.Stream.concat(
                 java.util.stream.Stream.of(ops), flatSegs.stream()).toList(), top, extent != null,
                 extent == null ? FlattenOps.tellsOrder(top) : !questions.isInAnyOrder(g));
@@ -2966,15 +2967,15 @@ public final class StoreResolver {
         final Context fctx = chainContext;
         // AGGREGATION-AWARE rewrite: a groupBy over an aggregation-aware root
         // re-roots at the view whose specification covers the query
-        String aggSet = extent != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
+        String aggSet = extent != null || records != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
                 dispatch(fctx, g.classFqn()), g, ops, top);
-        String mainSet = extent != null ? null
+        String mainSet = extent != null || records != null ? null
                 : AggregationAwareRouting.mainSet(ctx, dispatch(fctx, g.classFqn()), g.classFqn());
         if (mainSet != null) {
             // the routing, a fact of the resolution (census C15, 2026-12-03): the view chosen, else the main set
             routedSets.add(aggSet != null ? aggSet : mainSet);
         }
-        ClassSource cs = extent != null ? extent.of()
+        ClassSource cs = extent != null ? extent.of() : records != null ? records
                 : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet != null ? aggSet : g.setId(), fctx);
         if (extent == null && fctx.extentFrame() != null) {
             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
@@ -3318,7 +3319,8 @@ public final class StoreResolver {
         TypedSpec there = !mayBeNone(held.multiplicity()) ? values : new TypedFilter(values, lambdaOver(v,
                 new TypedNativeCall(java.util.Objects.requireNonNull(callees.isNotEmpty()), List.of(value),
                         ExprType.one(Type.Primitive.BOOLEAN))), values.info(), TypedFilter.Stamp.NONE);
-        return new TypedSerializeGraph(there, v.name(), List.of(new TypedFuncCol("value", lambdaOver(v, value), null)),
+        return new TypedSerializeGraph(GraphEmission.inItsDocumentsOrder(there), v.name(),
+                List.of(new TypedFuncCol("value", lambdaOver(v, value), null)),
                 List.of(), true, true, new ExprType(held.type(),
                         com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
     }

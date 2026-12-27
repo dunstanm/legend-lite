@@ -1225,9 +1225,28 @@ private static boolean referencesVar(TypedSpec n, String var) {
                             java.util.Objects.requireNonNull(corrRowVar, "corrRowVar"),
                             java.util.Objects.requireNonNull(corrJoinedRow, "corrJoinedRow"));
         }
-        return new TypedAggCol(alias, map, reduce, orderLambda == null ? List.of()
-                : List.of(new TypedAggCol.AggOrder(orderLambda, d.orderAsc(), null)));
+        List<TypedAggCol.AggOrder> order = new ArrayList<>();
+        if (orderLambda != null) {
+            order.add(new TypedAggCol.AggOrder(orderLambda, d.orderAsc(), null));
+        }
+        if (com.legend.builtin.Pure.AT_STRING_JOIN_STRINGS.contains(d.node().callee().id())) {
+            order.addAll(listed(map));
+        }
+        return new TypedAggCol(alias, map, reduce, order);
     }
+
+    /** The order of the list {@code map} reads each value of, where its rows say their places in one. */
+    private static List<TypedAggCol.AggOrder> listed(TypedLambda map) {
+        Type.Param row = map.functionType().params().get(0);
+        TypedVariable r = new TypedVariable(map.parameters().get(0), new ExprType(row.type(), row.multiplicity()));
+        return JsonSourceFrame.places(Objects.requireNonNull(Type.schemaView(row.type()))).stream().map(c -> {
+            ExprType place = new ExprType(c.type(), c.multiplicity());
+            return new TypedAggCol.AggOrder(new TypedLambda(map.parameters(),
+                    List.of(new TypedPropertyAccess(r, c.name(), place)), new ExprType(new Type.FunctionType(List.of(row),
+                    new Type.Param(place.type(), place.multiplicity())), map.info().multiplicity())), true, null);
+        }).toList();
+    }
+
     /** The bare column a side of an equi conjunct reads on {@code var}. */
     private static @com.legend.base.Nullable String bareColumnOn(TypedSpec n, String var) {
         return n instanceof TypedPropertyAccess pa

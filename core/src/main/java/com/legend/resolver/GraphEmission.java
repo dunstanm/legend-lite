@@ -513,7 +513,8 @@ final class GraphEmission {
                             new ExprType(fnType,
                                     com.legend.compiler.element.type.Multiplicity.Bounded.ONE))));
         }
-        TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar, leaves, children, arrayWrap, false,
+        TypedSerializeGraph node = new TypedSerializeGraph(arrayWrap ? inItsDocumentsOrder(pipeline) : pipeline, rowVar,
+                leaves, children, arrayWrap, false,
                 written != null && written.classFqn() != null ? written.classFqn() : cs.classFqn(), info, false,
                 subTypePatches);
         if (written != null && written.rules() != null) {
@@ -522,6 +523,12 @@ final class GraphEmission {
         return checks == null ? node : withChecked(node, cs, slotPrefixes, stripped,
                 rowVar, rowType, context, toRow, checks.own(),
                 unwrittenChildren(cs, tree, checks, context, rowVar, rowType, pipeline));
+    }
+
+    /** {@code rows}, those of a list a document holds in the order it holds them. */
+    static TypedSpec inItsDocumentsOrder(TypedSpec rows) {
+        return JsonSourceFrame.places(rows).isEmpty() || rows.anyNode(n -> n instanceof com.legend.compiler.spec.typed.TypedSort
+                || n instanceof com.legend.compiler.spec.typed.TypedSortBy) ? rows : FlattenOps.byDeclarationOrder(rows);
     }
 
     /** A node that holds its line's value: a value of the row, or the graph of the objects it leads to. */
@@ -779,7 +786,7 @@ final class GraphEmission {
      *  read in the one the context names for it. */
     private ClassSource stepTarget(ClassSource cs, TypedNavigate step, StoreResolver.Context context) {
         String target = ((TypedGetAll) step.target()).classFqn();
-        return !step.routes().isEmpty() || sources.binds(cs.mappingOf(step), target)
+        return !step.routes().isEmpty() || sources.bindsTarget(cs, step)
                 ? sources.stepTarget(cs, target, step)
                 : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step), cs.context());
     }

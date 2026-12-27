@@ -67,6 +67,8 @@ final class QuestionPlanner {
     private final Questions questions;
     /** The rows each question is over, by the name its extent carries. */
     private final Map<String, Rows> extents = new HashMap<>();
+    /** The rows a query's root is read from where a JSON text gives them, by the name they are given. */
+    private final Map<String, ClassSource> roots = new HashMap<>();
     /** Those of a question with one answer whatever their order. */
     private final Set<String> inAnyOrder = new LinkedHashSet<>();
     /** The enclosing queries' rows, by the variable each is read by. */
@@ -102,7 +104,19 @@ final class QuestionPlanner {
         return all.setId() == null ? null : extents.get(all.setId());
     }
 
-    /** Whether {@code all} are the objects a question asks about, read by the name they are given here. */
+    /** The name a query reads {@code rows} by as its root's. */
+    String named(ClassSource rows) {
+        String id = EXTENT + fresh.getAsInt();
+        roots.put(id, rows);
+        return id;
+    }
+
+    /** The rows {@link #named} gave the name {@code all} carries; null where they are a class's own. */
+    @Nullable ClassSource root(TypedGetAll all) {
+        return all.setId() == null ? null : roots.get(all.setId());
+    }
+
+    /** Whether {@code all} are read by a name given here: a question's own objects, or a JSON text's. */
     static boolean holds(TypedGetAll all) {
         return all.setId() != null && all.setId().startsWith(EXTENT);
     }

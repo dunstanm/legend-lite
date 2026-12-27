@@ -673,7 +673,8 @@ final class FlattenOps {
      * a keyed table in key order; corpus testEnumTheSame: enumeration-
      * Mappings->first() is Foo by declaration, Active by key). A hop's
      * target columns arrive renamed {@code prefix + name} by its join, so
-     * the ordinal is read through the join's prefix. A sort already in
+     * the ordinal is read through the join's prefix. A JSON document's
+     * objects are in its order, by their places. A sort already in
      * force wins; an unordered row passes through untouched. */
     static TypedSpec byDeclarationOrder(TypedSpec pipeline) {
         if (pipeline instanceof com.legend.compiler.spec.typed.TypedSortBy
@@ -684,6 +685,12 @@ final class FlattenOps {
                 com.legend.compiler.element.type.Type.schemaView(pipeline.info().type());
         if (row == null) {
             return pipeline;
+        }
+        List<Type.Column> places = JsonSourceFrame.places(pipeline);
+        if (!places.isEmpty()) {
+            return new com.legend.compiler.spec.typed.TypedSort(pipeline, places.stream()
+                    .map(c -> new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c.name(), true, null)).toList(),
+                    pipeline.info());
         }
         String ord = com.legend.builtin.SystemMetamodel.ORDINAL_COLUMN;
         String col = pipeline instanceof com.legend.compiler.spec.typed.TypedJoin j

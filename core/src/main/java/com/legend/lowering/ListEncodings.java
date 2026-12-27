@@ -161,7 +161,9 @@ final class ListEncodings {
     static SqlExpr valuesIn(com.legend.compiler.spec.typed.TypedSpec document,
             com.legend.compiler.element.type.ExprType listed, SqlExpr json) {
         if (!isDate(listed.type())) {
-            return listOf(document, listed, json, listed.type());
+            var size = listed.multiplicity().requireBounded("a property's multiplicity");
+            return size.isToOne() && com.legend.compiler.element.type.PlatformTypes.isVariant(listed.type())
+                    ? oneIn(json, size) : listOf(document, listed, json, listed.type());
         }
         var text = com.legend.compiler.element.type.Type.Primitive.STRING;
         boolean many = listed.multiplicity().requireBounded("a date's multiplicity").isMany();
@@ -170,6 +172,38 @@ final class ListEncodings {
                         new com.legend.compiler.element.type.ExprType(text,
                                 com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
                         com.legend.compiler.spec.typed.TypedCast.PURE_CAST), json, false), many);
+    }
+
+    /** The one value {@code json} is, or the one of a list of one, as it is held; null where it is none. */
+    private static SqlExpr oneIn(SqlExpr json,
+            com.legend.compiler.element.type.Multiplicity.Bounded bounds) {
+        boolean required = bounds.lower() > 0;
+        SqlExpr many = SqlExpr.Call.of(SqlFn.JSON_ARRAY_LENGTH, json);
+        SqlExpr ofAList = within(bounds, many, SqlExpr.Call.of(SqlFn.VARIANT_GET, json, new SqlExpr.IntLit(0)));
+        SqlExpr none = SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.IS_NULL, json),
+                Scalars.isOfKind(json, com.legend.sql.JsonKind.NULL));
+        SqlExpr alone = required ? Scalars.guarded(none, notOfSize(bounds, new SqlExpr.IntLit(0)), json)
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.NOT, none), json)), null,
+                        SqlExpr.Reason.USER);
+        return new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(json, com.legend.sql.JsonKind.ARRAY),
+                ofAList)), alone, SqlExpr.Reason.USER);
+    }
+
+    /** {@code values}, {@code size} of them: raises where {@code bounds} do not hold as many. */
+    private static SqlExpr within(
+            com.legend.compiler.element.type.Multiplicity.Bounded bounds, SqlExpr size, SqlExpr values) {
+        SqlExpr outside = bounds.lower() == 0 ? null
+                : SqlExpr.Call.of(SqlFn.LESS, size, new SqlExpr.IntLit(bounds.lower()));
+        if (bounds.upper() != null) {
+            SqlExpr over = SqlExpr.Call.of(SqlFn.GREATER, size, new SqlExpr.IntLit(bounds.upper()));
+            outside = outside == null ? over : SqlExpr.Call.of(SqlFn.OR, outside, over);
+        }
+        return outside == null ? values : Scalars.guarded(outside, notOfSize(bounds, size), values);
+    }
+
+    private static SqlExpr.RaiseText notOfSize(com.legend.compiler.element.type.Multiplicity.Bounded bounds, SqlExpr size) {
+        return new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY,
+                List.of(new SqlExpr.StringLit(bounds.text()), size));
     }
 
     static boolean isDate(com.legend.compiler.element.type.Type type) {
@@ -187,7 +221,10 @@ final class ListEncodings {
     /** The values {@code json} holds for a list declared {@code listed}, each read as {@code type}. */
     private static SqlExpr listOf(com.legend.compiler.spec.typed.TypedSpec document,
             com.legend.compiler.element.type.ExprType listed, SqlExpr json, com.legend.compiler.element.type.Type type) {
-        SqlExpr elements = CastPolicy.lower(new com.legend.compiler.spec.typed.TypedCast(document, type,
+        // an array is asked for its elements only where it is one, so a cast says enough
+        SqlExpr elements = com.legend.compiler.element.type.PlatformTypes.isVariant(type)
+                ? new SqlExpr.Cast(json, new SqlType.Array(SqlType.Scalar.JSON), SqlExpr.Reason.USER)
+                : CastPolicy.lower(new com.legend.compiler.spec.typed.TypedCast(document, type,
                 new com.legend.compiler.element.type.ExprType(type,
                         com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY),
                 com.legend.builtin.Pure.AT_VARIANT_CONVERT_TO_MANY.get(0)), json, true);

@@ -1137,6 +1137,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     private List<InjectedEnd> injectedEnds(String ownerClassFqn, String propName) {
+        return injectedEnds(ownerClassFqn).getOrDefault(propName, List.of());
+    }
+
+    /** The names of the properties associations give {@code ownerClassFqn} itself, less one several give. */
+    public List<String> associationProperties(String ownerClassFqn) {
+        return injectedEnds(ownerClassFqn).entrySet().stream().filter(e -> e.getValue().size() == 1)
+                .map(Map.Entry::getKey).toList();
+    }
+
+    private Map<String, List<InjectedEnd>> injectedEnds(String ownerClassFqn) {
         Map<String, Map<String, List<InjectedEnd>>> idx = associationEndsByOwner;
         if (idx == null) {
             idx = new HashMap<>();
@@ -1148,14 +1158,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             }
             associationEndsByOwner = idx;
         }
-        return idx.getOrDefault(ownerClassFqn, Map.of()).getOrDefault(propName, List.of());
+        return idx.getOrDefault(ownerClassFqn, Map.of());
     }
 
     private static void indexEnd(Map<String, Map<String, List<InjectedEnd>>> idx,
             AssociationDefinition ad, TypeExpression ownerRef,
             AssociationDefinition.AssociationEndDefinition end) {
         if (ownerRef instanceof TypeExpression.NameRef n) {
-            idx.computeIfAbsent(n.name(), k -> new HashMap<>())
+            idx.computeIfAbsent(n.name(), k -> new java.util.LinkedHashMap<>())
                     .computeIfAbsent(end.propertyName(), k -> new ArrayList<>())
                     .add(new InjectedEnd(ad, end));
         }

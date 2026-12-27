@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 
 /** A query over a class mapped in Pure, written as the same query over the class it maps from: each read of a
@@ -148,6 +149,8 @@ final class SourceQueries {
     private final AssociationJoins joins;
     private final IntSupplier fresh;
     private final BiFunction<StoreResolver.Context, String, String> dispatch;
+    /** The name a query reads some rows by, as those of its root's class. */
+    private final Function<ClassSource, String> asRoot;
     private final StoreResolver.Context context;
     /** What the classes the sets map from are read in. */
     private final StoreResolver.Context sourceContext;
@@ -168,13 +171,15 @@ final class SourceQueries {
 
     private SourceQueries(TypedSpec query, TypedGetAll root, ClassSources sources, AssociationJoins joins,
             IntSupplier fresh,
-            BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context,
+            BiFunction<StoreResolver.Context, String, String> dispatch, Function<ClassSource, String> asRoot,
+            StoreResolver.Context context,
             StoreResolver.Context sourceContext, boolean fromPure, List<String> among) {
         Questions.Places.variables(query, named);
         this.among = among;
         this.context = context;
         this.joins = joins;
         this.dispatch = dispatch;
+        this.asRoot = asRoot;
         this.sources = sources;
         this.fresh = fresh;
         this.sourceContext = sourceContext;
@@ -193,7 +198,7 @@ final class SourceQueries {
      *  was. */
     static @com.legend.base.Nullable Written of(TypedSpec n, List<String> among, ClassSources sources,
             AssociationJoins joins, IntSupplier fresh, BiFunction<StoreResolver.Context, String, String> dispatch,
-            StoreResolver.Context context) {
+            Function<ClassSource, String> asRoot, StoreResolver.Context context) {
         TypedGetAll root = root(n);
         if (root == null || QuestionPlanner.holds(root)) {
             return null;
@@ -206,8 +211,8 @@ final class SourceQueries {
         if (in == null) {
             return null;
         }
-        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, context, in, set != null,
-                among);
+        SourceQueries queries = new SourceQueries(n, root, sources, joins, fresh, dispatch, asRoot, context, in,
+                set != null, among);
         try {
             Val over = queries.eval(n, Env.QUERY);
             TypedSpec step = queries.stepOf(n);
@@ -441,7 +446,7 @@ final class SourceQueries {
     }
 
     /** What {@code value} gives of each of {@code objects}, one of them called {@code each}. */
-    private Val each(TypedSpec objects, String each, java.util.function.Function<TypedVariable, Val> value) {
+    private Val each(TypedSpec objects, String each, Function<TypedVariable, Val> value) {
         TypedVariable v = new TypedVariable(each, ExprType.one(objects.info().type()));
         return over(value.apply(v), n -> {
             TypedSpec path = Type.asClassType(n.info().type()) instanceof Type.ClassType ? walkedOn(n, each, objects) : null;
@@ -920,14 +925,14 @@ final class SourceQueries {
         if (!fromPure) {
             throw new NotHere();
         }
-        StoreResolver.Context in = sources.contextOf(set, context);
-        if (in == null) {
-            throw new NotHere();
-        }
-        if (!in.equals(sourceContext)) {
+        if (!sources.contextOf(set, context).equals(sourceContext)) {
             throw new Cannot("two contexts");
         }
         TypedSpec extent = set.extent();
+        ClassSource records = sources.jsonSource(set, context);
+        if (records != null) {
+            extent = named(extent, asRoot.apply(records));
+        }
         boolean datedClass = datesOf(g.classFqn()) != null;
         if (!g.milestoning().isEmpty() || g.versionSweep() || g.forEachDate()) {
             extent = dated(extent, g);
@@ -941,6 +946,12 @@ final class SourceQueries {
     /** The sets of the union that {@code g} reads one of. */
     private List<String> among(TypedGetAll g) {
         return g.setId() == null ? List.of() : among;
+    }
+
+    /** {@code extent}, a set's own, its objects read by the name {@code id}. */
+    private static TypedSpec named(TypedSpec extent, String id) {
+        return extent instanceof TypedGetAll g ? new TypedGetAll(g.classFqn(), g.milestoning(), g.versionSweep(),
+                g.forEachDate(), g.info(), id) : extent.mapChildren(k -> named(k, id));
     }
 
     /** {@code extent}, the source's, read by a class that keeps no dates: every version of a source that does. */
@@ -1000,7 +1011,7 @@ final class SourceQueries {
         String named = from instanceof TypedPropertyAccess pa ? pa.property() : ((TypedMilestonedAccess) from).property();
         // every version of an object is behind the dates its owner is
         List<TypedSpec> in = !sweep ? dates : dates.isEmpty() && m.at() != null ? passed(set, m.at(), property) : null;
-        java.util.function.Function<TypedSpec, Val> read = objects -> {
+        Function<TypedSpec, Val> read = objects -> {
             ExprType info = of(objects, from.info());
             return given(handedDown ? new TypedPropertyAccess(objects, named, info)
                     : new TypedMilestonedAccess(objects, named, dates, sweep, info), behind(from, m), cast,

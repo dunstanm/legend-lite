@@ -145,6 +145,10 @@ public interface ModelContext extends StoreLookups {
     ModelContext withAssociations(java.util.function.BiFunction<String, String,
             Optional<com.legend.model.AssociationDefinition>> more);
 
+    /** The names of the properties associations give {@code classFqn} itself, not a class it extends, less one
+     *  several give. */
+    java.util.List<String> associationProperties(String classFqn);
+
     /** The association at {@code fqn}, if any (its ends in declaration order: the Cypher seam reads the first as
      *  the relationship's forward direction, docs/CYPHER_STUDY_2026_10_15.md §12.17). */
     Optional<com.legend.model.AssociationDefinition> findAssociation(String fqn);

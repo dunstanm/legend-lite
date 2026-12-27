@@ -4,6 +4,7 @@
 package com.legend.resolver;
 
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.model.MappingDefinition;
@@ -46,11 +47,18 @@ public final class RelationalRootForm {
                 }
             }
         }
+        List<Type.Column> frame = JsonSourceFrame.places(source);
+        if (!frame.isEmpty()) {
+            return frame.stream().map(Type.Column::name).toList();
+        }
         TypedSpec cur = source;
         TypedTableReference tref = null;
         while (tref == null) {
             if (cur instanceof TypedTableReference tr) {
                 tref = tr;
+            } else if (cur instanceof com.legend.compiler.spec.typed.TypedSourceUrl json && json.records()) {
+                return Type.requireRelationSchema(source.info().type()).columns().stream().map(Type.Column::name)
+                        .filter(JsonSourceFrame::isKey).toList();
             } else if (cur.children().isEmpty()) {
                 return List.of();
             } else {

@@ -32,6 +32,7 @@ import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTypeRef;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -1428,6 +1429,13 @@ public final class Pipelines {
         if (overAList(n)) {
             return n.mapChildren(c -> prefixColumns(c, rowVar, colPrefix, varRewrite));
         }
+        String list = JsonSourceFrame.listRead(n);
+        if (list != null) {
+            // as a column it is one cell of several values: whatever reads it there is refused by its name
+            return new com.legend.compiler.spec.typed.TypedRefusal(list, "an object of a JSON document", new NotImplementedException(
+                    CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "its list of plain values is read as"
+                            + " one value of a joined row"), n.info());
+        }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) ->
                     throw new IllegalStateException("resolver bug: bare target row var"
@@ -1466,6 +1474,7 @@ public final class Pipelines {
             case TypedCBoolean ignored -> n;
             case TypedCDate ignored -> n;
             case TypedEnumValue ignored -> n;
+            case TypedTypeRef ignored -> n;
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
             case com.legend.compiler.spec.typed.TypedRunTimeComparison kept -> kept.mapChildren(k ->
