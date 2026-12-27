@@ -214,14 +214,6 @@ Runtime late::RT { mappings: []; connections: [ late::DB: [ db: late::Conn ] ]; 
 `;
 
 describe('query/run through the TS client, on the values that every runner answers alike', () => {
-  for (const format of ['arrow', 'json'] as const) {
-    it(`answers a list of several kinds, each as what it is, in ${format}`, async () => {
-      const lite = new LiteServer(server.api(), undefined, format);
-      const answer = await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse("|[1, 2.5D, 4.5, %2024-01-05, 'a', true]"), runtime);
-      assert.deepEqual(answer.rows.flat(), [1, '2.5', 4.5, '2024-01-05', 'a', true]);
-    });
-  }
-
   for (const its of cases) {
     it(`answers ${its.name}`, async () => {
       const lite = new LiteServer(server.api());
@@ -275,4 +267,14 @@ describe("query/run on legend-lite's server through the TS client, in Arrow and 
         && e.kind === 'data' && e.raise === 'divideByZero' && e.status === undefined);
     }
   });
+});
+
+describe('query/run through the TS client, on a list of several kinds', () => {
+  for (const format of ['arrow', 'json'] as const) {
+    it(`answers a list of several kinds, each as what it is, in ${format}`, async () => {
+      const lite = new LiteServer(server.api(), undefined, format);
+      const answer = await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse("|[1, 2.5D, 4.5, %2024-01-05, 'a', true]"), runtime);
+      assert.deepEqual(answer.rows.flat(), [1, '2.5', 4.5, '2024-01-05', 'a', true]);
+    });
+  }
 });
