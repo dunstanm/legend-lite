@@ -65,6 +65,7 @@
 # own_corpus.rejected:src/test/java/com/legend/planner/DatedClassTest.java 0 -> 1, a new test file (2026-12-26, the same step): its one model holds ###Lakehouse ingests and Deployments, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 # own_corpus.rejected:src/test/java/com/legend/exec/DeploymentCasesDuckDbTest.java 0 -> 1 (2026-12-26, step 10 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, signed by the user 2026-12-25): its model of a materialized view that reads a file, a ###Lakehouse ingest and a Deployment, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 # own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java 0 -> 1 (2026-12-26, step 1 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its model of classes over the tables a test loads on the account, plain Legend, whose package, schema and connection are each a %s the test fills, which the reference parser cannot read
+# own_corpus.rejected:src/test/java/com/legend/server/CheckCommandTest.java 0 -> 1 (2026-12-27, step (c) of docs/designs/2026-12-24-data-quality-rules.md, a rule on a class): the function its class is mapped over, which reads an ingest's dataset (#I{...}#), lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse); its class, mapping and rules match (own_corpus.matched 6 -> 10)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -326,6 +327,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 own_corpus.matched:src/test/java/com/legend/integration/CypherDanglingEdgeTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
+
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityClassRuleRunTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
 
@@ -679,7 +682,7 @@ own_corpus.matched:src/test/java/com/legend/planner/QueryDoorTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/planner/QueryParametersTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	13
+own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/planner/SnapCopyTransactionTest.java	3
 
@@ -759,7 +762,7 @@ own_corpus.matched:src/test/java/com/legend/server/ArrowScorecardTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/server/BusyTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/server/CheckCommandTest.java	6
+own_corpus.matched:src/test/java/com/legend/server/CheckCommandTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/server/ConnectionIsolationTest.java	10
 
@@ -1246,6 +1249,8 @@ own_corpus.rejected:src/test/java/com/legend/resolver/StackDesignWitnessTest.jav
 own_corpus.rejected:src/test/java/com/legend/resolver/StackRatchetWitnessTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/resolver/StackShapeWitnessTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/server/CheckCommandTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/server/CommandRunTest.java	1
 

@@ -140,7 +140,7 @@ class LiteServer:
         ]
 
     def rule_query(self, asked: Mapping[str, Any]) -> dict[str, Any]:
-        """A data quality rule as a query for ``rows_of`` (rules.py): ``{query, runtime, rules}``."""
+        """A data quality rule as a query for ``rows_of`` (rules.py): ``{query, runtime, rules, counts?}``."""
         return self._asked("rule/query", asked, None)
 
     def command(

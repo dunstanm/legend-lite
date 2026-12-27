@@ -9,6 +9,7 @@ import com.legend.compiler.element.Temporal;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.ConstraintReads;
 import com.legend.compiler.spec.DatedReads;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCLatestDate;

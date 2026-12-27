@@ -904,6 +904,7 @@ legend_java_library(
             # and so do the functions a data quality rule is written with
             "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
             "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
+            "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
             # and columns matched by their place
             "src/test/java/com/legend/integration/ColumnsByPlacePostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
@@ -1329,8 +1330,9 @@ _CORE_LANES = {
         ]
     ] + ([
         "--select-class=com.legend.integration.LookedUpRowsTest",
-        # what a data quality rule's query answers, its MD5 and a number's text being each database's own
+        # what a data quality rule's query answers, its MD5, a number's text and a checked fetch being each database's own
         "--select-class=com.legend.integration.DataQualityRuleRunTest",
+        "--select-class=com.legend.integration.DataQualityClassRuleRunTest",
     ] if cloud == "snowflake" else [
         # a date of a JSON document, whose cast and whose raise beside it are the database's own (Snowflake reads no
         # JSON source yet: its records' column is written quoted and read unquoted)
@@ -3812,6 +3814,7 @@ junit_test(
         "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/ColumnsByPlacePostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
+        "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
@@ -3824,6 +3827,7 @@ junit_test(
         "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
         "--select-class=com.legend.integration.ColumnsByPlacePostgresTest",
         "--select-class=com.legend.integration.DataQualityFunctionsPostgresTest",
+        "--select-class=com.legend.integration.DataQualityClassRuleRunPostgresTest",
         "--select-class=com.legend.integration.DataQualityRuleRunPostgresTest",
         "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
     ],
