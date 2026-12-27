@@ -2,7 +2,7 @@
 family	test	engine	duckdb	cause
 graph-fetch	meta::pure::graphFetch::enrichSourceTeeNode::tests::functionCaching::testFunctionCache	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::enrichSourceTeeNode::tests::functionCaching::testFunctionCacheWithMultipleFunctions	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
-graph-fetch	meta::pure::graphFetch::tests::XStore::inMemory::inMemory::InMemoryCrossStoreServiceTestSimple	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+graph-fetch	meta::pure::graphFetch::tests::XStore::inMemory::inMemory::InMemoryCrossStoreServiceTestSimple	same	same	
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_baseAndSingleSubTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_baseTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_subTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
@@ -106,24 +106,24 @@ graph-fetch	meta::pure::mapping::modelToModel::test::directConditionalCurrents::
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::distinctTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::dropGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::dropTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsRecursiveTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationGraphFetch	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyGraphFetch	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterGraphFetch	same	wrong	the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterPropertyFromSuperTypeTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::firstGraphFetch	same	same	
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::firstTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::groupByMultiAggTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::groupByTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleGraph	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleGraph	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sliceGraphFetch	same	same	
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sliceTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortAssociationTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortGraphFetch	same	same	
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::takeGraphFetch	same	same	
@@ -133,18 +133,18 @@ mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::t
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::dropTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationIsEmptyGraphFetch	same	refused	an embedded property read through a model-to-model mapping
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationGraphFetch	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::filte
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationIsEmptyGraphFetch	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::filte
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterGraphFetch	same	same	
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterPropertyFromSuperTypeTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::firstTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::groupByMultiAggTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::groupByTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::simpleGraph	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::simpleGraph	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::filte
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sliceGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sliceTDS	refused	extra	lite answers a query legend-engine refuses
@@ -222,24 +222,24 @@ mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplos
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::distinctTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::dropGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::dropTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsRecursiveTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationGraphFetch	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyGraphFetch	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyTDS	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterGraphFetch	same	same	
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterPropertyFromSuperTypeTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::firstTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::groupByMultiAggTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::groupByTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleGraph	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleGraph	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sliceGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sliceTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortAssociationTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::takeGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
@@ -249,18 +249,18 @@ mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::te
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::dropTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationGraphFetch	same	refused	an embedded property read through a model-to-model mapping
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationIsEmptyGraphFetch	same	refused	an embedded property read through a model-to-model mapping
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationGraphFetch	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::union
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationIsEmptyGraphFetch	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::union
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterGraphFetch	same	same	
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterPropertyFromSuperTypeTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::firstTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::groupByMultiAggTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::groupByTDS	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::simpleGraph	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::simpleGraph	same	refused	unnamed: ModelException: Error in class mapping 'meta::pure::mapping::modelToModel::test::mft::mapping::union
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sliceGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sliceTDS	refused	extra	lite answers a query legend-engine refuses
@@ -656,37 +656,37 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::test
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithSubType	same	refused	a function and a mapping of one name
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithoutAnyOtherProperty	same	refused	a function and a mapping of one name
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testMultipleComplexTypePassThrough	same	refused	a mapping held in a variable
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtNestedPropertyChain	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtNestedPropertyChain	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtRootChain	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBothMappings	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBridgeToDestMapping	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBothMappings	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBridgeToDestMapping	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnSourceToBridgeMapping	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlatChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedCheckedMultiObject	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedMultiObject	same	refused	a graph fetch child that a source's JSON record holds, over a chain of mappings
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedCheckedMultiObject	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedMultiObject	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::testJsonModelConnectionPriorityOverModelChainConnection	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanFail	same	refused	unnamed: MappingResolutionException: property 'c' of class 'meta::pure::mapping::modelToModel::test::alloy::c
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanSucceed	same	refused	unnamed: MappingResolutionException: property 'c' of class 'meta::pure::mapping::modelToModel::test::alloy::c
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeViaQualifiedPropertyCanCompile	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testGraphFetchWithPackageConflictingPropertyName	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanFail	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanSucceed	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanFail	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanSucceed	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeViaQualifiedPropertyCanCompile	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanFail	same	refused	unnamed: MappingResolutionException: property 'expected' of class 'meta::pure::mapping::modelToModel::test::a
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanSucceed	same	refused	unnamed: MappingResolutionException: property 'expected' of class 'meta::pure::mapping::modelToModel::test::a
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testGraphFetchWithPackageConflictingPropertyName	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraint	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsEqualConstraint	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWhenRelatedTargetPropertiesAreNotSpecifiedOnGraphFetchTree	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNew	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testTargetConstraintsWhenRequiredPropertiesAreNotSpecifiedOnGraphFetchTree	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testTargetConstraintsWhenRequiredPropertiesAreNotSpecifiedOnGraphFetchTree	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndFailForInvalidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndPassForValidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canUseGraphFetchCheckedWhenNoConstraints	same	wrong	a checked fetch leaves out the source record
@@ -696,87 +696,87 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::cons
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsAreInheritedAndPassForValidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataOneDefect	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataTwoDefects	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	wrong	a checked fetch leaves out the source record
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnSource	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedfForInheritedConstraintWithQualifier	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForAParsingErrorWhichCausesMultiplicityConstructionViolationOnSource	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForAParsingErrorWhichCausesMultiplicityConstructionViolationOnSource	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnChildOfTarget	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnSource	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnTarget	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	unnamed: MappingResolutionException: property 'i' of class 'meta::pure::mapping::modelToModel::test::dataQual
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	unnamed: MappingResolutionException: property 'i' of class 'meta::pure::mapping::modelToModel::test::dataQual
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testBasicExplosion	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionWithEnums	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMultiplePropertyExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testTargetConstraintsViolatedWithExplosion	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	unnamed: NotImplementedException: object-space expression node TypedPackageableRef is not substitutable yet (
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	unnamed: NotImplementedException: object-space expression node TypedPackageableRef is not substitutable yet (
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	unnamed: NotImplementedException: object-space expression node TypedPackageableRef is not substitutable yet (
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a file lite does not parse
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::FilterOnEnum	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationChecked	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationNonChecked	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::simpleFilter	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::simpleFilterWithParameter	same	refused	a query called through a function value
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::match::checkMatchReturnMultiplicity	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::match::checkMatchReturnMultiplicity	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::mergeObjectsModelChainMapping	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testMergeNonRoot	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testPartialMerge	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testSimplemerge	same	refused	all() over a class mapped by several sets
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	a milestoned property in a model-to-model transform
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	unnamed: DataError: Cannot cast a collection of size N to multiplicity [N]
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	unnamed: DataError: Cannot cast a collection of size N to multiplicity [N]
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a model connection of objects as the source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndMilestonedSource	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::alloy::milestoning::mo
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	a milestoned property in a model-to-model transform
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a model connection of objects as the source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a model connection of objects as the source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a model connection of objects as the source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	unnamed: DataError: Cannot cast a collection of size N to multiplicity [N]
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformation	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformationChecked	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::TargetClassInstantiation	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleComplexPropertyMappedToNil	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNilInNewInComplexProperty	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleComplexPropertyMappedToNil	same	refused	unnamed: NotImplementedException: a graph child that is its owner's own object, kept where a condition holds,
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNilInNewInComplexProperty	same	refused	unnamed: NotImplementedException: a graph child that is its owner's own object, kept where a condition holds,
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNilWhileMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNonNilWhileMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleSimplePropertyMappedToNil	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameNameChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	refused	unnamed: NotImplementedException: property 'names' of 'meta::pure::mapping::modelToModel::test::alloy::simple
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a list of a JSON record's objects used whole
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	unnamed: NotImplementedException: object-space expression node TypedPackageableRef is not substitutable yet (
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	unnamed: NotImplementedException: object-space expression node TypedPackageableRef is not substitutable yet (
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityManyIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleGraphFetchAndSerialize	same	refused	unnamed: AssertFailed: assertEquals (sql-text, rows underivable — NotImplementedException: a data: source's p
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingExplicitAssert	same	refused	a function lite does not have
@@ -784,17 +784,17 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2M
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfMultipleObjects	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObject	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultiLevelInheritance	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultiLevelInheritance	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypes	same	refused	a property a model-to-model set maps on several lines
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypesForAutoMapping	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubType	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeChecked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReference	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceChecked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceHasDefectsIfMultipleClassesMatch	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeSameNameFullyQualifiedSerialize	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithoutAssoc	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubType	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeChecked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReference	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceChecked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceHasDefectsIfMultipleClassesMatch	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeSameNameFullyQualifiedSerialize	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::mapping::modelToModel::test::shared::src::_S_PersonA
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	unnamed: MappingResolutionException: property 'vehicle' of class 'meta::pure::mapping::modelToModel::test::sh
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithoutAssoc	same	refused	unnamed: NotImplementedException: class-typed property '$_sN.address' used as a whole value is graph output (
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeNoSubsecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimePartialNoMinutesSerializedWithNanoseconds	same	refused	a serialize option lite does not have
@@ -803,42 +803,42 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportFo
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeTimezone	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeTimezoneWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeWithDifferentTimezone	same	refused	a serialize option lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForEmptyValues	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerations	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerationsChecked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConcreteFunctionCallWithNoPropertyAccess	same	wrong	a value differs
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConflictVariableInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDefaultIfEmptyFunctionUsageInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDisjointUnionWithOptionalProperties	same	refused	unnamed: NotImplementedException: property 'unionOfInputClass' of 'meta::pure::mapping::modelToModel::test::a
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForEmptyValues	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerations	same	wrong	a value differs
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerationsChecked	same	wrong	a value differs
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConcreteFunctionCallWithNoPropertyAccess	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConflictVariableInMapping	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDefaultIfEmptyFunctionUsageInMapping	same	wrong	the database raises
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDisjointUnionWithOptionalProperties	same	refused	a graph fetch child mapped by an embedded or model-to-model property
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testEqualityOperationsWithEmptyValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testLargeUnionAtProperty	same	refused	a property a model-to-model set maps on several lines
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testM2MQueryWithMappingUsingSuperTypeProperties	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePath	same	refused	typeName of a semi-structured value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePathAtPropertyLevel	same	refused	typeName of a semi-structured value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePathOnEnum	same	refused	typeName of a semi-structured value
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMatchInMapping	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMatchInMapping	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::mapping::modelToModel::test::alloy::simple::function
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMultiLevelUnion	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testNewOperatorInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping2	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testNewOperatorInMapping	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::shared::dest::Primitiv
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping2	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::shared::dest::Primitiv
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testSimpleUnionAtProperty	same	refused	a property a model-to-model set maps on several lines
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::unmappedOptionalPropertiesAreEmpty	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::unmappedOptionalPropertiesAreEmpty	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::mostSpecific::testAbstractPropertyRoutes	same	refused	a property a model-to-model set maps on several lines
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::mostSpecific::testMostSpecificWins	same	refused	a property a model-to-model set maps on several lines
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf_Checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match_functionCall	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_returnBooleanValue	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall_checked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType_Checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf_Checked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match_functionCall	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_checked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_returnBooleanValue	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall_checked	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType_Checked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	typeName of a semi-structured value
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	typeName of a semi-structured value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitInSameMeasure	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitTypeAndValue	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitTypeAndValueToUnit	same	refused	a Measure's unit as a type

@@ -202,7 +202,7 @@ H2	H2	call	CELL_TEXT	not_here	renderer bug: is expanded before any dialect reads
 H2	H2	call	VARIANT_ELEMENTS	refused	variant navigation reached a dialect without JSON support	via AnsiSqlRenderer.variantElements	2
 H2	H2	call	VARIANT_GET	emulated	variantGet		14
 H2	H2	call	JSON_TYPE	emulated	jsonType		1
-H2	H2	call	JSON_ARRAY_LENGTH	spelled	json_array_length		0
+H2	H2	call	JSON_ARRAY_LENGTH	spelled	CARDINALITY		0
 H2	H2	call	JSON_PRETTY	spelled	json_pretty		0
 H2	H2	reducer	SUM	emulated	h2Aggregate: SUM		212
 H2	H2	reducer	COUNT	emulated	h2Aggregate: COUNT		14

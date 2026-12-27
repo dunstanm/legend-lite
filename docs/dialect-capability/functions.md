@@ -225,7 +225,7 @@ Database types planned with it: H2.
 | `VARIANT_ELEMENTS` | refused | `variant navigation reached a dialect without JSON support` | `via AnsiSqlRenderer.variantElements` | 2 |
 | `VARIANT_GET` | emulated | `variantGet` |  | 14 |
 | `JSON_TYPE` | emulated | `jsonType` |  | 1 |
-| `JSON_ARRAY_LENGTH` | spelled | `json_array_length` |  | 0 |
+| `JSON_ARRAY_LENGTH` | spelled | `CARDINALITY` |  | 0 |
 | `JSON_PRETTY` | spelled | `json_pretty` |  | 0 |
 
 ## Postgres
