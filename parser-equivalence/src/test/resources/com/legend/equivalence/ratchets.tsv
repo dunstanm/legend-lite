@@ -328,6 +328,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityClassRuleRunTest.java	15
 
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityComparisonRunTest.java	22
+
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityRuleRunTest.java	11
@@ -680,7 +682,7 @@ own_corpus.matched:src/test/java/com/legend/planner/QueryDoorTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/planner/QueryParametersTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	16
+own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/planner/SnapCopyTransactionTest.java	3
 

@@ -1,7 +1,7 @@
 """A DATA QUALITY RULE CHECKED, from Python (docs/designs/2026-12-24-data-quality-rules.md): how many rows break each of its
-validations, or how many objects each constraint it names of a class, and as many of those as are asked for. A rule is a
-query as any other, which ``run_query`` runs: on DuckDB, on Postgres and Snowflake by a connection the caller opens, or by
-lite's server.
+validations, or how many objects each constraint it names of a class, or how many rows two relations that it compares do not
+hold alike, and as many of those as are asked for. A rule is a query as any other, which ``run_query`` runs: on DuckDB, on
+Postgres and Snowflake by a connection the caller opens, or by lite's server.
 
     import legend_lite as ll
 
@@ -37,6 +37,9 @@ def check_rule(
     (``rule``), how many rows break it (``breaks``), and up to ``rows`` of them (``rows``). A row is what the validation shows,
     by its columns' names, the validation's name (``DQ_RULE_NAME``), and an id that is the same whenever the rule is checked
     (``DQ_LOGICAL_DEFECT_ID``).
+
+    Of a comparison, the same by its own name: a row is what either side holds of it, ``..._SOURCE`` and ``..._TARGET``, and
+    how many times (``ROWS_SOURCE``, ``ROWS_TARGET``).
 
     Of a rule on a class, the same for each constraint it names, by the objects that break it: of up to ``rows`` objects that
     break any, those that break this one, each its ``value`` and its ``defects``, every constraint that it breaks and those
