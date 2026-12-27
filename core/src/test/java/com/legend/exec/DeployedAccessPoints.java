@@ -660,6 +660,41 @@ abstract class DeployedAccessPoints {
         assertThrows(RuntimeException.class, () -> p.query("|#P{" + p.point("one_String") + "([])}#"));
     }
 
+    /** An argument is checked in each place a function takes it, some of which a database may take a constant alone in: with a
+     *  value it answers what lite's own read does. */
+    @Test
+    void anArgumentIsCheckedWhereverAFunctionTakesIt() throws Exception {
+        String each = "->extend(~[A: x|";
+        Map<String, String> ofNumbers = Map.of("bucketed", each + "%%2026-12-21T10:11:12->timeBucket($v, DurationUnit.HOURS)])",
+                "padded", each + "lpad($x.DESK, $v, '0')])", "cut", each + "'abcdef'->substring(0, $v)])", "moved", each
+                        + "%%2026-12-21->adjust($v, DurationUnit.DAYS)])", "rounded", each + "round(1.2345D, $v)])");
+        Map<String, String> ofTexts = Map.of("begun", each + "$x.DESK->startsWith($v)])", "swapped", each
+                + "$x.DESK->replace($v, 'z')])", "found", each + "$x.DESK->contains($v)])");
+        List<String> points = new java.util.ArrayList<>(List.of("placed: LH(v: Float[1]|" + FILL
+                + "->groupBy(~[ID], ~[A: x|$x.QTY : y|$y->percentile($v)]))"));
+        ofNumbers.forEach((name, query) -> points.add(name + ": LH(v: Integer[1]|" + FILL + query + "->select(~[ID, A]))"));
+        ofTexts.forEach((name, query) -> points.add(name + ": LH(v: String[1]|" + FILL + query + "->select(~[ID, A]))"));
+        Project p = new Project(database(), String.join(", ", points));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> given = new java.util.LinkedHashMap<>(Map.of("placed", List.of("0.5", floating("0.5"), "Float")));
+        ofNumbers.keySet().forEach(name -> given.put(name, List.of("3", "3", "Integer")));
+        ofTexts.keySet().forEach(name -> given.put(name, List.of("'A'", "'A'", "String")));
+        for (Map.Entry<String, List<String>> point : given.entrySet()) {
+            String its = p.deployed(point.getKey());
+            // a number's and a second's last noughts, a Boolean and a time are read as each database writes them
+            java.util.function.Function<List<String>, List<String>> written = rows -> inOrder(rows).stream().map(r ->
+                    r.toLowerCase(Locale.ROOT).replaceAll("(?<=\\d)[t ](?=\\d)", " ")
+                    .replaceAll("(\\.\\d*?)0*z?$", "$1").replaceAll("\\.$", "")).toList();
+            assertEquals(written.apply(p.query("|#P{" + p.point(point.getKey()) + "(" + point.getValue().get(0) + ")}#")),
+                    written.apply(p.read(UTC, "ID, A", called(its, point.getValue().get(1)))), point.getKey());
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, A", called(its, "CAST(NULL AS "
+                    + noneOf(point.getValue().get(2)) + ")")), point.getKey()).getMessage());
+            assertTrue(said.contains("no value is given for v, which takes one") || point.getKey().equals("rounded")
+                    && said.contains("must not be NULL"), point.getKey() + ": " + said);
+        }
+    }
+
     /** The database's type of an argument for a parameter of the Pure type {@code type}. */
     private static String noneOf(String type) {
         return switch (type) {
