@@ -5,6 +5,7 @@ package com.legend.exec;
 
 import com.legend.executionplan.DatabaseType;
 import com.legend.executionplan.ConnectionSpecification;
+import com.legend.result.Batch;
 
 
 /** Postgres's sessions: a server, reached by its coordinates. */
@@ -27,6 +28,12 @@ final class PostgresConnector implements DatabaseConnector {
     @Override
     public boolean namesResultTypes() {
         return false;
+    }
+
+    /** {@inheritDoc} Microseconds, all that a timestamp of its own holds. */
+    @Override
+    public Batch.Unit timestampUnit(String typeName) {
+        return Batch.Unit.MICROSECOND;
     }
 
     @Override

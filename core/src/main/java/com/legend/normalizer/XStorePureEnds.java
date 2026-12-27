@@ -172,22 +172,15 @@ final class XStorePureEnds {
      * kept over the end classes with set-local reads marked.
      */
     static FunctionDefinition synthesize(ResolvedMapping md,
-            AssociationMapping.Cross xs, AssociationDefinition ad,
+            AssociationMapping.Cross xs, ResolvedAssociation.Ends ends,
             String classA, String classB, XEnd endA, XEnd endB) {
         SetNode.Row srcRow = SetNode.Row.own("srcRow");
         SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         List<SetNode.Pure> conds = new ArrayList<>();
-        for (AssociationMapping.Cross.XStoreProperty cand
-                : xs.propertyMappings2()) {
-            boolean isProp1 = cand.propertyName()
-                    .equals(ad.property1().propertyName());
-            if (!isProp1 && !cand.propertyName()
-                    .equals(ad.property2().propertyName())) {
-                // the record refuses it first (MappingReferences)
-                throw MappingReferences.missedByRecord(MappingReferences.xstoreLineMatchesNeitherEnd(
-                        cand.propertyName(), xs.associationName(), md.qualifiedName()));
-            }
+        for (int at = 0; at < xs.propertyMappings2().size(); at++) {
+            AssociationMapping.Cross.XStoreProperty cand = xs.propertyMappings2().get(at);
+            boolean isProp1 = ends.first()[at];
             // orientation mirrors synthesizeXStoreMapping (audit 8 S1)
             SetNode.Row thatRow;
             if (selfAssoc) {
@@ -204,11 +197,6 @@ final class XStorePureEnds {
             // the oriented rows, a property an end's SET declares as a local (+p) its marker
             conds.add(SetNode.Pure.over(cand.expression(), "this", view(thisRow, thisEnd),
                     "that", view(thatRow, thatEnd)));
-        }
-        if (conds.isEmpty()) {
-            // the record refuses it first (MappingReferences)
-            throw MappingReferences.missedByRecord(
-                    MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE,
                 List.of(new SetNode.Row("a"), new SetNode.Row("b"),

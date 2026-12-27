@@ -245,6 +245,10 @@ public final class PeRatchets {
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
                     + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/server/SnowflakeTokenTest.java 0 -> 1, a new test file (2026-12-26,"
+                    + " step 6 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its one model"
+                    + " holds ###Lakehouse ingests and the Deployment that lands them, lite's own declared grammar, which"
+                    + " legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/server/KerberosDataCubePostgresTest.java 0 -> 1, a new test file"
                     + " (2026-12-26, step 3 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that"
                     + " day): its model, a ###Lakehouse ingest and the Deployment that lands it on Postgres, lite's own"
@@ -328,6 +332,11 @@ public final class PeRatchets {
                     + " docs/designs/2026-12-26-bitemporal-milestoning.md, amended that day): a dataset's read at a day it is"
                     + " given, the piece a function and an access point of the test are put together from, which reads an"
                     + " ingest's dataset (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryDesk.java 0 -> 1, a new test file (2026-12-26, the harder"
+                    + " trials of docs/designs/2026-12-22-lakehouse-end-to-end.md kept as tests): its model of a desk's classes,"
+                    + " whose store includes ###Lakehouse ingests, lite's own declared grammar, each table's schema a mark the"
+                    + " test fills (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse); its other element, a class,"
+                    + " matches",
             "own_corpus.rejected:src/test/java/com/legend/exec/HistoryDates.java 0 -> 10, a new test file (2026-12-26, step 1"
                     + " of docs/designs/2026-12-26-bitemporal-milestoning.md, signed by the user that day): its model of"
                     + " classes over what an ingest landed is put together from pieces, each a part of an element or lite's"

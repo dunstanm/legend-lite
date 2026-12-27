@@ -264,7 +264,7 @@ public record DatabaseDefinition(
      *                   preserve the same semantics)
      */
     public record ColumnDefinition(String name, RelationalDataType dataType, boolean primaryKey, boolean notNull,
-                                   boolean quoted) {
+                                   boolean quoted) implements RelationColumn {
         public ColumnDefinition {
             Objects.requireNonNull(name, "Column name cannot be null");
             Objects.requireNonNull(dataType, "Data type cannot be null");
@@ -323,12 +323,17 @@ public record DatabaseDefinition(
                 String name,
                 @com.legend.base.Nullable String targetSetId,
                 RelationalOperation expression,
-                boolean primaryKey) {
+                boolean primaryKey) implements RelationColumn {
             public ViewColumnMapping {
                 Objects.requireNonNull(name, "Column name cannot be null");
                 Objects.requireNonNull(expression, "Expression cannot be null");
             }
         }
+    }
+
+    /** A column of a relation a mapping's line reads: a table's, or a view's projected one. */
+    public sealed interface RelationColumn permits ColumnDefinition, ViewDefinition.ViewColumnMapping {
+        String name();
     }
 
     /**

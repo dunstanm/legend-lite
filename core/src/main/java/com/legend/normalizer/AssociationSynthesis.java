@@ -383,12 +383,9 @@ final class AssociationSynthesis {
      * mapped" wall can say it (audit 2026-09-15 P3-3: these paths withheld
      * the binding with no reason and the user got a reasonless wall). Not an
      * error: the reason surfaces only if someone navigates. */
-    private static void recordWithheld(ResolvedMapping md, AssociationMapping am,
-            ModelBuilder model, MappingLedger ledger, String reason) {
-        ledger.poison(new com.legend.model.PoisonKey.ForAssociation(
-                resolveAssociation(model, md, am)
-                        .map(a -> a.qualifiedName())
-                        .orElse(am.associationName())),
+    private static void recordWithheld(ResolvedMapping md, AssociationDefinition ad, MappingLedger ledger,
+            String reason) {
+        ledger.poison(new com.legend.model.PoisonKey.ForAssociation(ad.qualifiedName()),
                 "no predicate binding was emitted: " + reason
                         + "; mapping=" + md.qualifiedName());
     }
@@ -421,12 +418,24 @@ final class AssociationSynthesis {
         return null;
     }
 
+    /** The association each association mapping of {@code md} maps, by position; null where the model has none. */
+    static com.legend.model.@com.legend.base.Nullable AssociationDefinition[] associations(
+            LegacyMappingDefinition md, ModelBuilder model) {
+        List<AssociationMapping> written = md.associationMappings();
+        com.legend.model.@com.legend.base.Nullable AssociationDefinition[] found =
+                new AssociationDefinition[written.size()];
+        for (int i = 0; i < found.length; i++) {
+            found[i] = resolveAssociation(model, md, written.get(i)).orElseGet(MissProbe::miss);
+        }
+        return found;
+    }
+
     /** The mapped association, resolved through the MAPPING's import
      * scope when the header spells a SIMPLE name (the engine grammar:
      * {@code Driver : Relational { AssociationMapping (...) }} inside a
      * file importing the model package). */
-    static java.util.Optional<AssociationDefinition> resolveAssociation(
-            ModelBuilder model, ResolvedMapping md,
+    private static java.util.Optional<AssociationDefinition> resolveAssociation(
+            ModelBuilder model, LegacyMappingDefinition md,
             AssociationMapping am) {
         String name = am.associationName();
         var direct = model.findAssociation(name);
@@ -475,46 +484,39 @@ final class AssociationSynthesis {
                         ad.property2().targetClassFqn()));
     }
 
+    /** The function of the association mapping at {@code position} of {@code md}, one the record did not refuse
+     *  (it refuses a mapping of an association the model has not, whichever its kind). */
     static @com.legend.base.Nullable FunctionDefinition synthesizeAssociationMapping(ResolvedMapping md,
-                                                                  AssociationMapping am,
+                                                                  int position,
                                                                   ModelBuilder model,
                                                                   MappingLedger ledger) {
-        AssociationDefinition ad0 = resolveAssociation(model, md, am)
-                .orElseGet(MissProbe::miss);
-        if (am instanceof AssociationMapping.ModelJoin mj && ad0 != null) {
-            return MappingNormalizer.synthesizeModelJoinMapping(md, mj, model,
-                    ad0.property1().targetClassFqn(),
-                    ad0.property2().targetClassFqn());
+        AssociationMapping am = md.associationMappings().get(position);
+        AssociationDefinition ad = java.util.Objects.requireNonNull(md.association(position),
+                "the association of an association mapping the record did not refuse");
+        AssociationMapping.Relational rel;
+        ResolvedAssociation.Predicate resolved;
+        switch (am) {
+            case AssociationMapping.ModelJoin mj -> {
+                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, model);
+            }
+            case AssociationMapping.Cross xs -> {
+                return MappingNormalizer.synthesizeXStoreMapping(md, xs, ad, resolved(md, position), model);
+            }
+            case AssociationMapping.Relational relational -> {
+                rel = relational;
+                resolved = resolved(md, position);
+            }
         }
-        if (am instanceof AssociationMapping.Cross xs && ad0 != null) {
-            return MappingNormalizer.synthesizeXStoreMapping(md, xs, model,
-                    ad0.property1().targetClassFqn(),
-                    ad0.property2().targetClassFqn());
-        }
-        if (!(am instanceof AssociationMapping.Relational rel)) {
-            throw new NotImplementedException(
-                    "Association mapping kind " + am.getClass().getSimpleName()
-                  + " not supported; mapping=" + md.qualifiedName());
-        }
-        // the record refuses an unknown association (every kind, before this dispatch) and a mapping with no
-        // property mappings first (MappingReferences)
-        AssociationDefinition ad = resolveAssociation(model, md, am)
-                .orElseThrow(() -> MappingReferences.missedByRecord(
-                        MappingReferences.associationUnknown(am.associationName(), md.qualifiedName())));
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
 
-        if (rel.propertyMappings().isEmpty()) {
-            throw MappingReferences.missedByRecord(
-                    MappingReferences.associationNoPropertyMappings(am.associationName(), md.qualifiedName()));
-        }
-        AssociationPropertyMapping firstAm = predicateLine(md, ad, rel);
+        AssociationPropertyMapping firstAm = resolved.line();
         if (firstAm == null) {
             Set<String> written = new java.util.LinkedHashSet<>();
             for (AssociationPropertyMapping line : rel.propertyMappings()) {
                 written.add("'" + line.propertyName() + "' from '" + sourceId(md, ad, line) + "'");
             }
-            recordWithheld(md, am, model, ledger, "each of its lines is read from the set it is written for, "
+            recordWithheld(md, ad, ledger, "each of its lines is read from the set it is written for, "
                     + String.join(", ", written));
             return null;
         }
@@ -550,12 +552,13 @@ final class AssociationSynthesis {
         // ENGINE RULE: an end written with a set id (prop[sourceId, targetId])
         // anchors on THAT set (RelationalValidator.validateAssociationId); an
         // end without one keeps the class rule below
-        EndAnchors anchors = endAnchors(md, lineAnchors(md, ad, firstAm, firstJoin, model), firstJoin, model);
+        EndAnchors anchors = endAnchors(java.util.Objects.requireNonNull(resolved.anchors(),
+                "the ends' tables of an association's predicate line"), firstJoin, resolved.join());
         if (anchors == null) {
             // WITHHELD, with the reason recorded: navigating this association
             // is loud at resolve time, and before audit 2026-09-15 P3-3 the
             // wall had NO reason to read — the binding simply was not there
-            recordWithheld(md, am, model, ledger, "end class '"
+            recordWithheld(md, ad, ledger, "end class '"
                     + (anchorTableOf(md, classA, model) == null ? classA : classB)
                     + "' has no table to anchor a (source, target) predicate on"
                     + " (its properties live only as Join property mappings on the"
@@ -571,7 +574,7 @@ final class AssociationSynthesis {
         // loud at demand
         if (md.unionOf(classA) != null || md.inheritanceOf(classA) != null
                 || md.unionOf(classB) != null || md.inheritanceOf(classB) != null) {
-            recordWithheld(md, am, model, ledger, "an end class is OPERATION-mapped"
+            recordWithheld(md, ad, ledger, "an end class is OPERATION-mapped"
                     + " (union or inheritance), so there is no single table to anchor a"
                     + " (source, target) predicate on — the pair entries inject onto the"
                     + " member sets instead; a navigation that finds no step here is loud");
@@ -592,7 +595,8 @@ final class AssociationSynthesis {
             ClassMapping srcSet = md.set(firstAm.sourceSetId());
             targetIsA = srcSet != null && srcSet.className().equals(classB);
         }
-        SetNode predicateBody = buildAssocPredicateBody(firstJoin, classA,
+        SetNode predicateBody = buildAssocPredicateBody(firstJoin, java.util.Objects.requireNonNull(resolved.join(),
+                        "the join of an association's predicate"), classA,
                 classB, srcRow, tgtRow, am.associationName(), md, model, targetIsA,
                 anchors.a().table(), anchors.b().table());
         // predicateBody's tgtRow reads the JOIN's landing table; the call
@@ -631,23 +635,12 @@ final class AssociationSynthesis {
                         firstAm.propertyName()).ofRelationalLanguage());
     }
 
-    /**
-     * Build the predicate body for an AssociationMapping. Single-hop
-     * joins translate to the join condition directly over (srcRow,
-     * tgtRow). Multi-hop joins chain conditions through intermediate
-     * row bindings: each hop's predicate is conjoined with the next
-     * via {@code and(...)}, with intermediate rows resolved by named
-     * binding through the chain alias scope.
-     */
-    static SetNode buildAssocPredicateBody(PropertyMapping.Join join,
-                                                             String classA, String classB,
-                                                             SetNode.Row srcRow, SetNode.Row tgtRow,
-                                                             String associationName,
-                                                             ResolvedMapping md,
-                                                             ModelBuilder model) {
-        return buildAssocPredicateBody(join, classA, classB, srcRow, tgtRow,
-                associationName, md, model, false,
-                anchorNameOf(md, classA, model), anchorNameOf(md, classB, model));
+    /** What the record resolved of the association mapping at {@code position} of {@code md}, of the kind its
+     *  function is written from. */
+    @SuppressWarnings("unchecked")
+    private static <R extends ResolvedAssociation> R resolved(ResolvedMapping md, int position) {
+        return (R) java.util.Objects.requireNonNull(md.resolvedAssociation(position),
+                "an association mapping the record did not refuse, as it resolved it");
     }
 
     /** The two ends' predicate anchor tables: each end's own set's table
@@ -684,8 +677,8 @@ final class AssociationSynthesis {
                 endAnchor(md, ad.property2().targetClassFqn(), onProperty1 ? srcId : tgtId, model));
     }
 
-    private static @com.legend.base.Nullable EndAnchors endAnchors(
-            ResolvedMapping md, OwnAnchors own, PropertyMapping.Join join, ModelBuilder model) {
+    private static @com.legend.base.Nullable EndAnchors endAnchors(OwnAnchors own, PropertyMapping.Join join,
+            DatabaseDefinition.@com.legend.base.Nullable JoinDefinition resolved) {
         LegacyMappingDefinition.TableReference a = own.a();
         LegacyMappingDefinition.TableReference b = own.b();
         if (a != null && b != null) {
@@ -696,10 +689,8 @@ final class AssociationSynthesis {
         }
         JoinChainElement hop = join.joins().get(0);
         String db = hop.databaseName() != null ? hop.databaseName() : join.database();
-        // the record refuses an unknown join first (MappingReferences)
-        DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName())
-                .orElseThrow(() -> MappingReferences.missedByRecord(
-                        MappingReferences.associationAnchorJoinNotFound(hop.joinName(), db, md.qualifiedName())));
+        DatabaseDefinition.JoinDefinition jd = java.util.Objects.requireNonNull(resolved,
+                "the join an association's end takes its table from");
         LegacyMappingDefinition.TableReference known =
                 java.util.Objects.requireNonNull(a != null ? a : b);
         String other;
@@ -723,6 +714,7 @@ final class AssociationSynthesis {
     /** {@code targetIsA}: on a self-join, {@code {target}} is classA's row
      * (the table-named side classB's) — see synthesizeAssociationMapping. */
     static SetNode buildAssocPredicateBody(PropertyMapping.Join join,
+                                                             DatabaseDefinition.JoinDefinition jd,
                                                              String classA, String classB,
                                                              SetNode.Row srcRow, SetNode.Row tgtRow,
                                                              String associationName,
@@ -731,17 +723,9 @@ final class AssociationSynthesis {
                                                              boolean targetIsA,
                                                              String sourceTable,
                                                              String classBTable) {
-        // the record refuses an empty chain and an unknown join first (MappingReferences)
-        if (join.joins().isEmpty()) {
-            throw MappingReferences.missedByRecord(
-                    MappingReferences.associationEmptyJoinChain(associationName, md.qualifiedName()));
-        }
         if (join.joins().size() == 1) {
             JoinChainElement hop = join.joins().get(0);
             String hopDb = hop.databaseName() != null ? hop.databaseName() : join.database();
-            DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
-                    .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.associationJoinNotFound(
-                            hop.joinName(), hopDb, associationName, md.qualifiedName())));
             // The synthesized legacyAssocPredicate call declares tgtRow's row
             // type as classB's ~mainTable; the join must actually land there,
             // or the lambda's column reads would silently mistype.
@@ -883,15 +867,5 @@ final class AssociationSynthesis {
             ClassMapping.Relational rcm) {
         return rcm.mainTable() != null ? rcm.mainTable()
                 : MappingNormalizer.inferMainTableQuiet(rcm);
-    }
-
-    /** {@link #anchorTableOf}'s table NAME — loud when unresolvable (the
-     * synthesis gate already null-checked). */
-    private static String anchorNameOf(ResolvedMapping md,
-            String classFqn, ModelBuilder model) {
-        return java.util.Objects.requireNonNull(
-                anchorTableOf(md, classFqn, model),
-                () -> "no predicate anchor for '" + classFqn + "' in "
-                        + md.qualifiedName()).table();
     }
 }

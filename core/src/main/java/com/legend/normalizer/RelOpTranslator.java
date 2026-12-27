@@ -46,8 +46,8 @@ final class RelOpTranslator {
 
         boolean hasSlots();
 
-        /** Alias of the hoisted join step for {@code chain}; loud if absent. */
-        @com.legend.base.Nullable String slotFor(List<JoinChainElement> chain);
+        /** Alias of the hoisted join step for {@code chain}, written from {@code db}; loud if absent. */
+        @com.legend.base.Nullable String slotFor(@com.legend.base.Nullable String db, List<JoinChainElement> chain);
 
         @com.legend.base.Nullable String targetTable(@com.legend.base.Nullable String alias);
 
@@ -79,7 +79,8 @@ final class RelOpTranslator {
                 @Override public boolean hasSlots() {
                     return false;
                 }
-                @Override public String slotFor(List<JoinChainElement> chain) {
+                @Override public String slotFor(@com.legend.base.Nullable String db,
+                        List<JoinChainElement> chain) {
                     throw new IllegalStateException("no pipeline slots in this context");
                 }
                 @Override public @com.legend.base.Nullable String targetTable(
@@ -288,12 +289,11 @@ final class RelOpTranslator {
             }
             case RelationalOperation.TargetColumnRef tref -> {
                 if (targetVarOrNull == null) {
-                    // in a mapping the record refuses it first (MappingReferences). In a view's column
-                    // legend-engine compiles it, so the lift has a gap: lite writes no {target} outside a join's
-                    // condition (legend-pure refuses such a view, its edition's rule and lite's:
-                    // ViewRecord.tableOfAnotherDatabase)
+                    // a mapping's is refused. In a view's column legend-engine compiles it, so the lift has a
+                    // gap: lite writes no {target} outside a join's condition (legend-pure refuses such a view,
+                    // its edition's rule and lite's: ViewRecord.tableOfAnotherDatabase)
                     String reason = MappingReferences.targetOutsideJoin(tref.column());
-                    throw pipeline.expandsMapping() ? MappingReferences.missedByRecord(reason) : gap(reason);
+                    throw pipeline.expandsMapping() ? MappingReferences.refused(reason) : gap(reason);
                 }
                 yield new SetNode.Read(targetVarOrNull, tref.column());
             }
@@ -729,7 +729,7 @@ final class RelOpTranslator {
             throw gap("a join navigation that reads no column at its end (" + chainText(jn.chain())
                     + ") is not supported by this platform yet as a value");
         }
-        String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.chain()),
+        String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.databaseName(), jn.chain()),
                 "no pipeline slot for join chain");
         SetNode subRow = new SetNode.Read(rowBindOrNull, alias);
         String terminalTable = pipeline.targetTable(alias);

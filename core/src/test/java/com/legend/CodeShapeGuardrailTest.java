@@ -60,10 +60,10 @@ class CodeShapeGuardrailTest {
             // And the model index's record of the functions it meets after a table first asks it for a moment, null
             // until then (one instance a model): so a request whose tables nobody asks records nothing
             "DeclarationTable.whole", "ImplementationTable.whole", "ModelBuilder.metLate",
-            // 2026-12-16 (PR #323, the normalizer on demand): the mapping record's walk of one set (MappingReferences'
-            // RelationalWalk, one instance a set) keeps the properties a routed join reaches, set once by its run()
-            // where it collects the routed joins (a gap of lite's there ends the walk) and read by its later passes
-            "MappingReferences.routedProps",
+            // 2026-12-25 (the single walk of a relational set, PR #628): "MappingReferences.routedProps" is off this
+            // list. It was on it from 2026-12-16 (PR #323, the normalizer on demand: the mapping record's walk of one
+            // set kept the properties a routed join reaches, set once by its run()). The walk is SetWalk now, every
+            // field of it final: its routes are a value its run() makes and hands to its steps
             // 2026-12-16 (PR #323, the normalizer on demand): E.6's name universe, built at the first synthesized body
             // it resolves (a view's, or a mapping's when the mapping expands), so a route that resolves none -- a
             // type route over a model with no view -- never builds it; one instance a normalization
@@ -549,6 +549,22 @@ class CodeShapeGuardrailTest {
             // normalizer emission frame: Pipeline IS the frame object; expr
             // is the accumulating pipeline AST
             "Pipeline.expr",
+            // 2026-12-25, a mapping's names resolved once at load (docs/designs/
+            // 2026-12-25-a-mapping-is-resolved-once-at-load.md, item 1.12 of the mapping compile's plan): the routes
+            // of one relational set as its lines are resolved. ResolvedSet.Gathered IS the frame object, one for a
+            // set's resolution and gone when the set is resolved (the resolved set holds what was gathered, in
+            // final fields). gap and refusal: how the gathering ended, a property routed under two classes or a
+            // splice that returns to itself, after which nothing more is gathered; apart: the routes of the set as
+            // written, gathered apart from those of the lines it reads from the first line no query reads
+            "ResolvedSet.gap", "ResolvedSet.refusal", "ResolvedSet.apart",
+            // 2026-12-25, the same design, item 1.13 (the column check is part of the set's one resolving walk): the
+            // same frame object's fourth field, the first column a line of the set reads that its store lacks,
+            // after which no column is looked up; the resolved set holds it in a final field
+            "ResolvedSet.missing",
+            // 2026-12-26, the same plan, each pull request timed by itself: the order a model's elements are
+            // registered in, two arrays of ints in place of a linked set of boxed ids. ElementOrder is a growing
+            // list: its arrays are replaced as it grows, its size counts what they hold, and nothing else is in it
+            "ElementOrder.ids", "ElementOrder.places", "ElementOrder.size",
             // regex artifact, NOT mutable: implicitly public-static-final
             // interface constant (interfaces cannot spell 'final' on fields)
             "TokenStreamCursor.IDENTIFIER_TOKENS",

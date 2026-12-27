@@ -54,11 +54,29 @@ class FallbackLedgerTest {
      * 2026-09-15 (audit fix A10b). */
     private static final Map<String, Integer> FUNNEL = new TreeMap<>(Map.ofEntries(
             Map.entry("AssociationSynthesis.java", 1),
-            Map.entry("DeclaredCoercions.java", 2),
+            // 2026-12-25, a mapping's names resolved once at load (docs/designs/
+            // 2026-12-25-a-mapping-is-resolved-once-at-load.md, item 1.11 of the mapping compile's plan): what a
+            // class declares of a run of mapping lines is found once and read by every later step (Declared). The
+            // class the lines are written under, which the model lacks (refused by its name elsewhere, so there is
+            // nothing to read beneath it), is met there, once for a set's lines and once for a block's, no longer
+            // by each reader: the walk's two sites went (SetWalk.java, 2 -> 0), the chain walk's two
+            // (JoinChainEmission.java, 2 -> 0) and one of the coercions' (DeclaredCoercions.java, 2 -> 1). The
+            // package's total went from 34 to 31
+            Map.entry("Declared.java", 2),
+            // 2026-12-25, the same design, item 1.13: a join's terminal column is found as its set is resolved and
+            // the coercions read it, so their own lookup of it by name went with its empty answer
+            // (DeclaredCoercions.java, 1 -> 0). The lookup that remains is the resolution's, and only for a terminal
+            // column read in a view: the table's column of that name beside the view, which there is almost never
+            // (ResolvedSet.java, 0 -> 1). The package's total stays 30
+            Map.entry("ResolvedSet.java", 1),
+            Map.entry("ResolvedPure.java", 1),
             Map.entry("ImplicitInheritance.java", 1),
             // 2026-12-24, a filter through joins reads the table its joins end at: a view's filter refused by the
             // table its joins end at takes no empty answer now (4 -> 3)
-            Map.entry("JoinChainEmission.java", 3),
+            // 2026-12-25, the single walk of a relational set (PR #628): the build's two steps that emitted a
+            // structural line's and an Otherwise's chain are the walk's (SetWalk.structural, otherwise), and the
+            // class an Otherwise is written under is looked up there once, no longer here as well (3 -> 2)
+            // 2026-12-25, item 1.11 (Declared.java's note above): JoinChainEmission.java, 2 -> 0, its row gone
             // 2026-12-20, legend-engine's checks on its edition, the M2M property rule (M2mTypings): a set's class the
             // model lacks is refused by its name elsewhere, so there is nothing to type beneath it -- the miss the
             // expansion's walk takes as its answer; and a ModelJoin's association the model lacks, refused by its name
@@ -66,7 +84,15 @@ class FallbackLedgerTest {
             // of a relation-function set's properties, moved from the type-checker into the normalizer: refused by
             // its name elsewhere, nothing to type beneath it)
             Map.entry("M2mTypings.java", 3),
-            Map.entry("MappingNormalizer.java", 9),
+            // 2026-12-25, the single walk of a relational set (PR #628): the build's embedded and inline
+            // materializers are the walk's line step (SetWalk.embedded, inline), which refuses a class the model
+            // lacks where they took the miss behind a guard (9 -> 7)
+            // 2026-12-26, the same design, item 1.15: a Pure set's lines are resolved once, where the mapping's
+            // record is written (ResolvedPure.of), and the set's function is written from them. The set's class,
+            // which the model may lack (refused by its name elsewhere, so no line beneath it is a property's),
+            // is met there and no longer in the build's walk: the site moved (7 -> 6 here, ResolvedPure.java
+            // 0 -> 1). The package's total stays 29
+            Map.entry("MappingNormalizer.java", 6),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
@@ -84,12 +110,38 @@ class FallbackLedgerTest {
             // association line's chain from its source set's table (associationChainsFromTheirTables) walks the
             // mapping's association mappings, and an association the model lacks is refused by its name where the
             // model is built, so there is no line to walk beneath it (6 -> 7)
-            Map.entry("MappingReferences.java", 7),
+            // 2026-12-25, the single walk of a relational set (PR #628): the record's walk of a relational set moved
+            // out of this file into SetWalk, which the expansion runs too, and the record's copies of a Pure set's
+            // and a Relation set's walks went (the expansion's functions decide for both). Three of its sites moved
+            // with the walk to SetWalk.java's row below, two went with the copies (7 -> 2)
+            // 2026-12-25, a mapping's names resolved once at load (docs/designs/
+            // 2026-12-25-a-mapping-is-resolved-once-at-load.md, item 1.15 of the mapping compile's plan): 2 -> 1.
+            // An association mapping's association is found once, where the mapping's record is made
+            // (AssociationSynthesis.associations, that file's one site), and the structure rules read it from the
+            // record; their own lookup of it by name, with its empty answer, is gone. The package's total went from
+            // 30 to 29
+            Map.entry("MappingReferences.java", 1),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),
+            // 2026-12-25, the single walk of a relational set (PR #628): no new empty answer. The three sites the
+            // record's walk held in MappingReferences.java, moved here with it: a direct ~filter the database lacks
+            // (refused by its name just after), and the class a line or an Inline splice is written under, which
+            // the model lacks (refused by its name elsewhere, so there is nothing to walk beneath it). The package's
+            // total went from 40 to 35.
+            // 2026-12-25, a mapping's names resolved once at load (docs/designs/
+            // 2026-12-25-a-mapping-is-resolved-once-at-load.md, item 1.9 of the mapping compile's plan): 3 -> 2.
+            // The direct ~filter is looked up where the set is resolved (ResolvedSet, which holds the filter or
+            // that the database lacks it), no longer in the walk. The package's total went from 35 to 34
+            // 2026-12-25, item 1.11 (Declared.java's note above): SetWalk.java, 2 -> 0, its row gone
             Map.entry("StoreSubstitutionRewrite.java", 1),
-            Map.entry("UnionSynthesis.java", 4),
+            // 2026-12-25, a mapping's names resolved once at load (docs/designs/
+            // 2026-12-25-a-mapping-is-resolved-once-at-load.md, item 1.12 of the mapping compile's plan): 4 -> 3.
+            // The class a routed property holds is read from what the set's class declares of its lines, where
+            // the set's routes are gathered as it is resolved (ResolvedSet); the routes' classifier no longer
+            // looks the property's owner up by name, so its empty answer for an owner the model lacks is gone.
+            // The package's total went from 31 to 30
+            Map.entry("UnionSynthesis.java", 3),
             Map.entry("ViewRelation.java", 5)));
 
     /** Loud "this default never fired" sites. Growth is GOOD (a silent
