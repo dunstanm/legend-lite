@@ -5154,10 +5154,8 @@ public final class Lowerer {
      * a static one. A name that is neither is refused.
      *
      * <p>The keys the cast names are the pivot's NAMED values ({@link SqlSource.Pivot#named}, the plan path program's
-     * step 9, 2026-10-19), each the ON key's typed literal: a dialect without a native dynamic PIVOT (H2, Postgres,
-     * SQLite, MariaDB, Trino, ClickHouse, Snowflake, Databricks, BigQuery, MongoDB) pivots on them as on a static
-     * IN, with no row pinned; DuckDB runs the dynamic form. A key whose slot has no literal spelling here is refused
-     * by name.
+     * step 9, 2026-10-19), each the ON key's typed literal: a dialect pivots on them as on a static IN, with no row
+     * pinned. A key whose slot has no literal spelling here is refused by name.
      */
     private SqlSelect castOverDynamicPivot(SqlSelect base, Map<String, Type.Column> src, Type.RelationType tgtRow) {
         List<SqlSource.Pivot> dynamic = KeyedPivot.pivots(base).stream().filter(p -> p.in().isEmpty()).toList();

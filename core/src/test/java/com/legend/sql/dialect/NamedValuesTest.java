@@ -160,7 +160,7 @@ class NamedValuesTest {
                 FROM T AS t0
                 WHERE t0.ID > from_json_strict($1 -> 0, $1 -> 1)""", marked(body.statement(), body.regions()));
         assertEquals(List.of(new ExecutionPlan.Named.Value.Parameter("x", false, true), new ExecutionPlan.Named.Value.Keys(0)), body.values());
-        // one that a cast names the columns of says its keys where a value is handed over, in both of its texts: DuckDB finds none there
+        // one that a cast names the columns of says its keys, in both of its texts: DuckDB finds none where a value is handed over
         ExecutionPlan.Sql cast = planned("""
                 {n: Integer[1]|#>{t::DB.T}#->filter(r|$r.ID > $n)->select(~[S, ID])->pivot(~[S], ~[n: r|$r.ID : y|$y->count()])
                 ->cast(@meta::pure::metamodel::relation::Relation<('a__|__n':Integer)>)}""", "DuckDB").getFirst();

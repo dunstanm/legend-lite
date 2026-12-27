@@ -1073,7 +1073,11 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         writer.append("(PIVOT ");
-        boolean handed = writer.holdsAValue(w -> source(w, p.source(), depth));
+        if (p.source() instanceof SqlSource.Table t) {
+            table(writer, t);   // nothing in a PIVOT names its source
+        } else {
+            source(writer, p.source(), depth);
+        }
         // ON columns quote UNCONDITIONALLY (the corpus pins "year" — the
         // usual pivot keys are date-part words DuckDB half-reserves).
         // args arrive pre-unqualified (the UnqualifyPivotArgs pass)
@@ -1084,10 +1088,8 @@ public class DuckDb extends AnsiSqlRenderer {
                 w.expr(e, 0);
             }
         });
-        // DuckDB finds the keys itself, but not where the source holds a value that is handed over
-        List<SqlExpr> values = handed ? p.values() : p.in();
-        if (!values.isEmpty()) {
-            writer.append(" IN (").list(values).append(")");
+        if (!p.values().isEmpty()) {
+            writer.append(" IN (").list(p.values()).append(")");
         }
         // real pure names pivot columns value__|__agg; DuckDB joins value + '_' + alias, so the alias carries the
         // '_|__agg' tail.
