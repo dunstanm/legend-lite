@@ -47,8 +47,9 @@ final class CheckCommand {
             legend-lite check --model PATH... --rule NAME [--deployment NAME] [--rows N]
                               [--duckdb-library FILE] [--help]
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
-              --rule NAME          the data quality rule to check: every validation of a DataQualityRelationValidation, or
-                                   every constraint that a DataQualityValidation names of its class
+              --rule NAME          the data quality rule to check: every validation of a DataQualityRelationValidation, every
+                                   constraint that a DataQualityValidation names of its class, or the two relations of a
+                                   DataQualityRelationComparison
               --deployment NAME    the deployment that holds what the rule's query reads, datasets or access points of it
                                    (#I{...}#, #P{...}#). A rule that says where it runs is given none
               --rows N             prints up to N of the rows that break each validation too, or up to N of the objects that
@@ -61,7 +62,9 @@ final class CheckCommand {
             breaks (DQ_RULE_NAME), and an id of the row and the validation, the same whenever this is run
             (DQ_LOGICAL_DEFECT_ID). Of a rule on a class, a line for each constraint and how many objects break it, then the
             objects, one a line as JSON: its value, and every constraint it breaks (defects), those of the objects it holds
-            too. Which are printed, where more break it, is the database's choice.
+            too. Of a comparison, one line by its own name, how many of its rows the two sides do not hold as often, and then
+            those: what either side holds of a row (..._SOURCE, ..._TARGET) and how often (ROWS_SOURCE, ROWS_TARGET). Which are
+            printed, where more break it, is the database's choice.
             Exits with 0 where nothing breaks the rule, 1 where anything does, and where the rule is refused or its query
             fails, which prints nothing but why, 2 where this command line is wrong.
             It signs in as legend-lite load does (legend-lite load --help), and what a deployment's rule reads must have been
