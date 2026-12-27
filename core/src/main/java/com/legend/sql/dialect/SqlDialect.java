@@ -324,6 +324,12 @@ public interface SqlDialect {
         return false;
     }
 
+    /** This dialect for a statement that is a function's body, which takes what a statement can be handed no such value of
+     *  (Snowflake's lists). Default: itself. */
+    default SqlDialect ofAFunction() {
+        return this;
+    }
+
     /** Whether a server of this database makes its tables at start from a deployment's plan, read by a fixed loader
      *  (Deephaven's: {@code DeephavenLoad}, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9) rather than by a plan's statements.
      *  Default: not. */

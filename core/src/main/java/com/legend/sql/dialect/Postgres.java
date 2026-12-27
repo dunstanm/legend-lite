@@ -385,11 +385,17 @@ public class Postgres extends AnsiSqlRenderer {
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
-                storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
+    }
+
+    /** {@inheritDoc} A decimal's says no digits: Postgres holds each it is given, and drops a parameter's digits anyway. */
+    @Override
+    protected String argumentType(SqlType type) {
+        return type instanceof SqlType.Decimal ? "NUMERIC" : castTypeName(type);
     }
 
     @Override

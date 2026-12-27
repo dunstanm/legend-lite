@@ -87,6 +87,9 @@ as it makes a view, at every start, and the server keeps it current.
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
 - **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
+  *Amended 2026-12-26:* a `Decimal`, and a list of `String`, `Integer` or `StrictDate`, are taken too (the section
+  "Lists and decimals"), and a `Number` as a `Decimal` is and a `Date` as a `DateTime` is, a day being its first moment.
+  Enumerations and a list of anything else are still refused.
 - **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
   nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
@@ -122,6 +125,26 @@ On DuckDB and Postgres with every pull request, on Snowflake every night and bef
 
 Tier 2. One pull request, with `run-cloud` for Snowflake, carrying this page. It lands on the user's word. New register
 row: the `deploy` command, which is lite's own (upstream's deploy of a data product is not public).
+
+## Lists and decimals
+
+*Added 2026-12-26, on the user's ruling of that day on what a data product deploys: "For everything else it should just work
+exactly like any query lite can run".* For `by_desks: LH({desks: String[*]|...->filter(t|$t.DESK->in($desks))})` and
+`over: LH({least: Decimal[1]|...->filter(t|$t.PX > $least)})`, what a person writes:
+
+| | a list | a Decimal |
+|---|---|---|
+| DuckDB | `FROM trades__desk.by_desks(['FX', 'RATES'])` | `FROM trades__desk.over(1.005)` |
+| Postgres | `FROM trades__desk.by_desks(ARRAY['FX', 'RATES'])` | `FROM trades__desk.over(1.005)` |
+| Snowflake | `FROM TABLE(trades__desk.by_desks(['FX', 'RATES']))` | `FROM TABLE(trades__desk.over(1.005::NUMBER(38,18)))` |
+
+- **A list with nothing in it** (`[]`, on Postgres `'{}'`), and one that is not there (`NULL`, on Snowflake `NULL::ARRAY`),
+  matches no row; a missing value in a list matches none either, not even a row that has no value there. That is what
+  lite answers.
+- **A Decimal keeps the digits it is given.** Postgres holds any number of them. DuckDB reads up to 38, and itself reads a
+  longer number as a floating-point one. Snowflake's `NUMBER` with no digits said is a whole number, so the parameter
+  says its own: 20 before the point and 18 after. It takes no number of another kind, `1.005` alone included, so none is
+  rounded without a word; the reader's own `::NUMBER(38,18)` refuses more than 20 before the point, and rounds past 18.
 
 ## Amended 2026-12-24: `currentUserId()` answers the user who is querying
 
