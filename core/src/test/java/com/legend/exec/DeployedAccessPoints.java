@@ -955,8 +955,8 @@ abstract class DeployedAccessPoints {
                 "first_part", "'-' + ($x.S + $t + 'end')->split($t)->at(1)",
                 "among", "$x.S->split('M')->contains($t)->toString()",
                 "how_often", "regexpCount($x.S, $t)->toString()",
-                "where", "regexpIndexOf($x.S, $t)->toString()",
-                "between", "joinStrings([$x.S, 'and', $x.S], $t)",
+                "found_at", "regexpIndexOf($x.S, $t)->toString()",
+                "put_between", "joinStrings([$x.S, 'and', $x.S], $t)",
                 "one_of", "joinStrings([$x.S, $t], '/')");
         Map<String, String> forms = new java.util.LinkedHashMap<>();
         made.forEach((point, form) -> forms.put(point, "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|"
