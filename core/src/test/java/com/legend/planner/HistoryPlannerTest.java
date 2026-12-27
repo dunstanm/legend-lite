@@ -180,6 +180,10 @@ class HistoryPlannerTest {
                       D: r|$r.DAY:y|$y->max()])->cast(@Relation<(ID:String, 'k__|__P':DateTime, 'k__|__Q':DateTime, 'k__|__D':DateTime)>)
                       ->select(~[ID, 'k__|__P', 'k__|__Q', 'k__|__D'])->distinct()->rename(~'k__|__P', ~P)->rename(~'k__|__Q', ~Q)
                       ->rename(~'k__|__D', ~D) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TWICE( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), L: r|'m'])->select(~[ID, K, L, SEEN, UNTIL])
+                      ->pivot(~[K, L], ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max()])
+                      ->cast(@Relation<(ID:String, 'k__|__m__|__P':DateTime, 'k__|__m__|__Q':DateTime)>)
+                      ->rename(~'k__|__m__|__P', ~P)->rename(~'k__|__m__|__Q', ~Q)->select(~[ID, P, Q]) ) pk=[ ID ] writeMode=BatchMilestoned;
                 ]""".replace("OF->", "#I{t::Trades.TRADES}#->filter(t|$t.ID == $r.ID)->");
         String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
                 "t::Views", Set.of())).replace("\"", "");
@@ -190,7 +194,8 @@ class HistoryPlannerTest {
                         + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ",
                 "LISTED(ID VARCHAR NOT NULL, TOP TIMESTAMP_NTZ(9) NULL, LOW TIMESTAMP_NTZ(9) NULL, NOT TIMESTAMP_NTZ(9) NULL,"
                         + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ",
-                "TURNED(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, D TIMESTAMP_NTZ(6) NULL, ")) {
+                "TURNED(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, D TIMESTAMP_NTZ(6) NULL, ",
+                "TWICE(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, ")) {
             assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
         }
     }

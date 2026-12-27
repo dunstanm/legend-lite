@@ -53,7 +53,7 @@ final class FinestTimes extends SqlRewriter {
 
     /** Whether {@code its} has the column {@code name}, by its name or by the end a pivot gave it. */
     private static boolean holds(Set<String> its, String name) {
-        int end = name.indexOf(SqlSource.Pivot.SEPARATOR);
+        int end = name.lastIndexOf(SqlSource.Pivot.SEPARATOR);
         return its.contains(name) || end >= 0 && its.contains(name.substring(end));
     }
 
