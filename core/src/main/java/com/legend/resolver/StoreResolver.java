@@ -3418,6 +3418,7 @@ public final class StoreResolver {
         // View-join pruning on the FRAME path: un-read join-navigating
         // view columns release their frame slots (Pipelines.narrowFrameSource)
         final ClassSource cs = Pipelines.narrowFrameSource(cs0, paths);
+        paths.forEach(cs::refuseUnreadable);
 
         NavPlan navPlan = registerNavigations(cs, paths,
                 InnerDemand.occurrenceSplitChains(filterPaths, projectionPaths));

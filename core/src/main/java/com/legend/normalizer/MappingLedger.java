@@ -49,6 +49,19 @@ final class MappingLedger {
                 : new Withheld(a.reason() + "; " + b.reason(), a.feature() != null ? a.feature() : b.feature()));
     }
 
+    /** The classes {@link #withhold} was told of. */
+    private final Set<String> withheld = new java.util.HashSet<>();
+
+    /** {@code set}, the one its class is read through (its root or its only one), has no binding, for {@code why}. A
+     *  union of mixed kinds by its own id is still a set: the resolver makes its rows of its members'. */
+    void withhold(com.legend.model.ClassMapping set, Withheld why) {
+        poison(new com.legend.model.PoisonKey.ForClass(set.className()), why);
+        withheld.add(set.className());
+        if (!mixedUnions.containsKey(set.className())) {
+            poison(new com.legend.model.PoisonKey.ForSet(set.className(), ResolvedMapping.idOf(set)), why);
+        }
+    }
+
     private int written;
 
     /** How many times this ledger was written to. */
@@ -117,7 +130,7 @@ final class MappingLedger {
      * the SURFACE facts Phase F reads off the artifact (T4.1 step 4b). */
     MappingDefinition.NormalizationFacts facts(LegacyMappingDefinition surface) {
         return new MappingDefinition.NormalizationFacts(
-                poisons, mixedUnions, unionKeyThreads,
+                poisons, withheld, mixedUnions, unionKeyThreads,
                 MappingFacts.unionMembers(surface), MappingFacts.routedTargetClasses(surface));
     }
 }

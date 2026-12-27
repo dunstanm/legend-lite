@@ -243,22 +243,22 @@ final class ResolvedSet implements Resolved {
     /**
      * What the routed joins ({@code prop[setId]}) of the lines a set writes say of its chains: they are gathered down
      * its blocks and the sets its Inline lines splice from the mapping's own, each line under the class that holds
-     * it. {@code properties}: the routed ones; the fallback of an Otherwise block routes its property. {@code gap}:
-     * why the routes are a gap of lite's (a property routed under two classes; routes are keyed by property name),
-     * the properties as far as they were gathered. {@code refusal}: an Inline splice that returns to itself.
+     * it. {@code properties}: the routed ones; the fallback of an Otherwise block routes its property.
+     * {@code twoClasses}: whether one is routed under two classes, a gap of lite's (routes are keyed by property
+     * name). {@code refusal}: an Inline splice that returns to itself.
      * {@code top}: the class the set's own lines were gathered under; {@code under}: the classes the lines below
      * them were.
      */
-    record Routed(Set<String> properties, @Nullable String gap, @Nullable String refusal, String top,
+    record Routed(Set<String> properties, boolean twoClasses, @Nullable String refusal, String top,
             Set<String> under) {
         /** Of lines that route nothing. */
-        static final Routed NONE = new Routed(Set.of(), null, null, "", Set.of());
+        static final Routed NONE = new Routed(Set.of(), false, null, "", Set.of());
 
         /** Whether the same lines gathered for a set of the class {@code cls} are these: the class a set's own
          *  lines are gathered under is told from the classes below it by name alone, so they are unless one
          *  below has either set's name. */
         boolean of(String cls) {
-            return gap == null && refusal == null && !under.contains(top) && !under.contains(cls);
+            return !twoClasses && refusal == null && !under.contains(top) && !under.contains(cls);
         }
     }
 
@@ -694,7 +694,7 @@ final class ResolvedSet implements Resolved {
 
     /**
      * The routed joins of one set's lines as its lines are resolved, gathered line by line, a block's and a
-     * spliced set's lines in their place, and nothing more once they are a gap or refused. A line no query reads
+     * spliced set's lines in their place, and nothing more once they are refused. A line no query reads
      * routes its property in the set as written alone: from the first such line the set as written is gathered
      * apart.
      */
@@ -708,7 +708,8 @@ final class ResolvedSet implements Resolved {
         private final Map<String, String> targets = new java.util.HashMap<>();
         private final List<Unnamed> unnamed = new ArrayList<>();
         private final Set<String> under = new HashSet<>();
-        private @Nullable String gap;
+        /** The properties routed under two classes, each with the refusal of what reads it. */
+        private final Map<String, String> twoClasses = new java.util.HashMap<>(0);
         private @Nullable String refusal;
         /** The routes of every line the set writes, where a line of its is not read. */
         private @Nullable Gathered apart;
@@ -717,10 +718,6 @@ final class ResolvedSet implements Resolved {
 
         Gathered(String mapping) {
             this.mapping = mapping;
-        }
-
-        private boolean ended() {
-            return gap != null || refusal != null;
         }
 
         /** A line no query reads is met: what is gathered from here is gathered of the set as written too. */
@@ -733,7 +730,7 @@ final class ResolvedSet implements Resolved {
                 copy.targets.putAll(targets);
                 copy.unnamed.addAll(unnamed);
                 copy.under.addAll(under);
-                copy.gap = gap;
+                copy.twoClasses.putAll(twoClasses);
                 copy.refusal = refusal;
                 apart = copy;
             }
@@ -744,7 +741,7 @@ final class ResolvedSet implements Resolved {
             if (apart != null) {
                 apart.routed(property, line, owner, target, true);
             }
-            if (!read || ended()) {
+            if (!read || refusal != null) {
                 return;
             }
             byProperty.merge(property, List.of(line), (lines, one) -> {
@@ -758,7 +755,8 @@ final class ResolvedSet implements Resolved {
                     targets.put(property, target);
                 }
             } else if (!prior.equals(owner)) {
-                gap = UnionSynthesis.routedUnderTwoOwners(property, prior, owner, mapping);
+                twoClasses.putIfAbsent(property,
+                        UnionSynthesis.routedUnderTwoOwners(property, prior, owner, mapping));
             }
         }
 
@@ -766,7 +764,7 @@ final class ResolvedSet implements Resolved {
             if (apart != null) {
                 apart.unnamed(line);
             }
-            if (!ended()) {
+            if (refusal == null) {
                 unnamed.add(line);
             }
         }
@@ -785,7 +783,7 @@ final class ResolvedSet implements Resolved {
             if (apart != null) {
                 apart.refuse(cycle);
             }
-            if (!ended()) {
+            if (refusal == null) {
                 refusal = cycle;
             }
         }
@@ -793,16 +791,16 @@ final class ResolvedSet implements Resolved {
         /** What was gathered, of a set of the class {@code top}. */
         Routed routed(String top) {
             // what is kept lives as long as the model: the properties alone, and nothing where there is none
-            return byProperty.isEmpty() && !ended() ? Routed.NONE
-                    : new Routed(new HashSet<>(byProperty.keySet()), gap, refusal, top,
+            return byProperty.isEmpty() && refusal == null ? Routed.NONE
+                    : new Routed(new HashSet<>(byProperty.keySet()), !twoClasses.isEmpty(), refusal, top,
                             under.isEmpty() ? Set.of() : under);
         }
 
         /** Where the gathered lines go: a line that names no set beside the lines of its property that name one,
          *  under the class it is routed under. */
         Routes routes(ResolvedMapping md, ModelBuilder model) {
-            if (ended()) {
-                return new Routes(Map.of(), Map.of(), gap, refusal);
+            if (refusal != null) {
+                return new Routes(Map.of(), Map.of(), Map.of(), refusal);
             }
             if (byProperty.isEmpty()) {
                 return Routes.NONE;
@@ -813,7 +811,7 @@ final class ResolvedSet implements Resolved {
                     without.computeIfAbsent(line.property(), k -> new ArrayList<>(1)).add(line.chain());
                 }
             }
-            return Routes.of(byProperty, without, targets, md, model);
+            return Routes.of(byProperty, without, targets, twoClasses, md, model);
         }
 
         /** A line of {@code property}, of the class {@code owner}, that names no set. */

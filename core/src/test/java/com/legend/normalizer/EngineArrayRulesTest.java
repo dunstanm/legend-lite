@@ -6,8 +6,8 @@ package com.legend.normalizer;
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
 import com.legend.error.CompileKind;
-import com.legend.error.MappingResolutionException;
 import com.legend.error.ModelException;
+import com.legend.error.NotImplementedException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -493,9 +493,9 @@ class EngineArrayRulesTest {
     // ---- a line the rules pass, read by a query: lite writes no lambda yet
 
     /** The refusal a query reading {@code n} meets where the mapping maps it to {@code line}: the gap's reason. */
-    private static MappingResolutionException gapAtTheQuery(String line) {
+    private static NotImplementedException gapAtTheQuery(String line) {
         ModelContext ctx = Compiler.compileModel(mapping("", line));
-        return assertThrows(MappingResolutionException.class, () -> Compiler.query(ctx,
+        return assertThrows(NotImplementedException.class, () -> Compiler.query(ctx,
                 "|model::A.all()->project(~[n: x|$x.n])->from(model::M, model::RT)").plan("model::RT"));
     }
 
@@ -503,7 +503,7 @@ class EngineArrayRulesTest {
     @DisplayName("a reduce the rules pass is a gap of lite's at the query that reads it (until 2026-12-19 its lambda "
             + "fell through the translator: a failure inside lite)")
     void aReducesLambdaIsAGapAtTheQuery() {
-        MappingResolutionException gap =
+        NotImplementedException gap =
                 gapAtTheQuery("array_reduce([model::DB]T.DOC, (d, acc | plus($acc, 1)), 0)");
         assertTrue(gap.getMessage().contains("a lambda over an array"), gap.getMessage());
     }
@@ -511,7 +511,7 @@ class EngineArrayRulesTest {
     @Test
     @DisplayName("a lambda's parameter the rules pass is a gap at the query too")
     void aTransformsLambdaIsAGapAtTheQuery() {
-        MappingResolutionException gap = gapAtTheQuery(
+        NotImplementedException gap = gapAtTheQuery(
                 "array_transform([model::DB]T.DOC, d | extractFromSemiStructured($d, 'x', 'INTEGER'))");
         assertTrue(gap.getMessage().contains("not supported by this platform yet"), gap.getMessage());
     }

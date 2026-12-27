@@ -71,6 +71,7 @@ public final class PureWriter {
             case SetNode.Read read -> new AppliedProperty(pure(read.receiver()), read.property());
             case SetNode.Trusted trusted -> Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
                     List.of(pure(trusted.value())));
+            case SetNode.Unsupported line -> new CString("not supported: " + line.gap().getMessage());
             case SetNode.Row row -> new Variable(row.name());
             case SetNode.Lambda lambda -> lambda(lambda);
             case SetNode.Text text -> new CString(text.value());
