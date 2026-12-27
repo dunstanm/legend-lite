@@ -358,19 +358,12 @@ final class IngestReads {
      * makes, a read that is of history already, and every variable made outside {@code relation}, whatever it holds.
      */
     static TypedSpec asOf(ModelContext model, TypedSpec relation, BatchOf batch) {
-        return asOf(model, relation, batch, null);
-    }
-
-    /** {@link #asOf(ModelContext, TypedSpec, BatchOf)} for a materialized view's function, which may also read the
-     *  batches it has not read yet ({@code |incoming}): those of each dataset after the batch {@code after} gives its
-     *  ingest, and no later than the one {@code batch} gives it. Null where no such read is admitted. */
-    static TypedSpec asOf(ModelContext model, TypedSpec relation, BatchOf batch, @Nullable BatchOf after) {
         Set<String> outside = FreeVars.of(relation);
         if (!outside.isEmpty()) {
             throw unreached("$" + outside.iterator().next() + " was made outside it, and what it holds was not read as of"
                     + " the batch");
         }
-        return reached(model, relation, batch, after);
+        return reached(model, relation, batch);
     }
 
     /** The refusal of {@code what}, which a read as of a batch does not see into. */
@@ -380,17 +373,63 @@ final class IngestReads {
                 + ": apply forVectorJSON to the dataset's read itself, and write the rest after it");
     }
 
-    private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch, @Nullable BatchOf after) {
+    private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch) {
         return switch (n) {
-            case TypedTableReference table -> asOf(model, table, batch, after);
+            case TypedTableReference table -> asOf(model, table, batch, null);
             case TypedUserCall call -> throw unreached("what the function " + call.callee().qualifiedName()
                     + " reads is not reached");
             case TypedAccessPointRead point -> throw unreached("what the access point " + point.product() + "."
                     + point.accessPoint() + " reads is not reached");
             case TypedGetAll all -> throw unreached("the class " + all.classFqn()
                     + " is read through its mapping, which is not reached");
-            default -> n.mapChildren(child -> reached(model, child, batch, after));
+            default -> n.mapChildren(child -> reached(model, child, batch));
         };
+    }
+
+    /**
+     * EVERY TABLE A MATERIALIZED VIEW'S FUNCTION READS, HELD TO A BATCH: {@code resolved}, the function once each class
+     * it reads stands in it as the tables the class is mapped to, with each table as of {@code batch} of its ingest, so
+     * that a batch of the view worked out again is the same rows. A read that says nothing of versions, the function's
+     * own or a class's, is of the rows current at the batch, and so is a class's read of what is known now; a class's
+     * read at a date looks its batch up among those up to the held one; any other read of a dataset's history is of the
+     * table as it stood; and the record of batches is of those up to it, or, of the view's {@code own} ingest, of those
+     * before it: its own is recorded after its rows. A read of the batches the view has not read yet ({@code |incoming})
+     * is of those after the batch that {@code after} gives the ingest.
+     */
+    static TypedSpec held(ModelContext model, TypedSpec resolved, String own, BatchOf batch, BatchOf after) {
+        return resolved.rewriteNodes(n -> true, n -> n instanceof TypedTableReference table
+                ? held(model, table, own, batch, after) : n);
+    }
+
+    private static TypedSpec held(ModelContext model, TypedTableReference table, String own, BatchOf batch,
+            BatchOf after) {
+        TypedTableReference.Versions asked = table.versions();
+        if (table.historyOf() == null && asked == null) {
+            return asOf(model, table, batch, after);
+        }
+        String dataset = table.historyOf() == null ? table.table() : table.historyOf();
+        IngestDefinition ingest = model.findDatasetOwner(table.connectedStore(), dataset).flatMap(model::findIngest)
+                .orElseThrow();
+        Type.RelationType row = Type.requireRelationSchema(table.info().type());
+        TypedVariable r = new TypedVariable("r", ExprType.one(row));
+        if (!dataset.equals(table.table())) {
+            return filter(table, row, compared(model, ingest.qualifiedName().equals(own) ? Pure.LESS_THAN__NUMBER_1__NUMBER_1
+                    : Pure.LESS_THAN_EQUAL__NUMBER_1__NUMBER_1, r, BATCH_NUMBER, batch.of(ingest.qualifiedName())));
+        }
+        if (asked == TypedTableReference.Versions.AT_A_DATE) {
+            return table;
+        }
+        boolean milestoned = ingest.milestoned(ingest.dataset(dataset).orElseThrow());
+        if (table.historyOf() == null && !milestoned) {
+            // an appended table closes no row
+            return asOf(model, table, batch, after);
+        }
+        TypedSpec at = batch.of(ingest.qualifiedName());
+        TypedFilter then = asked == TypedTableReference.Versions.NOW ? filter(table, row, current(model, row, at))
+                : filter(table.readingHistoryOf(dataset), row, compared(model, Pure.LESS_THAN_EQUAL__NUMBER_1__NUMBER_1, r,
+                        IngestWords.LAKE_IN_ID, at));
+        return !milestoned ? then : asked == TypedTableReference.Versions.NOW ? open(then, row)
+                : asItStood(model, then, row, at);
     }
 
     /** {@code table}, a dataset's, as of {@code batch} of its ingest; or, where it reads the batches a view has not
@@ -403,7 +442,7 @@ final class IngestReads {
                     + " already: a read is as of one batch, and the record of a dataset's batches is not read as of one");
         }
         // the store that has the name, a materialized view found where a table of its ingest would be
-        IngestDefinition ingest = model.findDatasetOwner(table.store(), table.table()).flatMap(model::findIngest)
+        IngestDefinition ingest = model.findDatasetOwner(table.connectedStore(), table.table()).flatMap(model::findIngest)
                 .orElse(null);
         Protocol.PIngestDataset declared = ingest == null ? null : ingest.dataset(table.table()).orElse(null);
         Type.RelationType row = Type.relationSchema(table.info().type());
@@ -465,30 +504,31 @@ final class IngestReads {
     /** {@code table}, a dataset's, as it was known at a date: at the last batch its ingest had recorded by then, none of
      *  its rows before the first. */
     static TypedSpec known(ModelContext model, TypedTableReference table, TypedSpec date) {
-        return atADate(model, table, (of, row) -> current(model, row, recordedBy(model, table, of, date)));
+        return asked(model, table, TypedTableReference.Versions.AT_A_DATE, (of, row) -> current(model, row, recordedBy(
+                model, table, of, date)));
     }
 
     /** {@code table}, a dataset's, as it is known now: its rows that no batch has closed. */
     static TypedSpec knownNow(ModelContext model, TypedTableReference table) {
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
-        return atADate(model, table, (of, row) -> new TypedNativeCall(CallNodes.platformFunction(model,
-                Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(new TypedPropertyAccess(new TypedVariable("r", ExprType.one(row)),
-                        IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(IngestWords.OPEN_BATCH_ID, integer)),
-                ExprType.one(Type.Primitive.BOOLEAN), null));
+        return asked(model, table, TypedTableReference.Versions.NOW, (of, row) -> new TypedNativeCall(
+                CallNodes.platformFunction(model, Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(new TypedPropertyAccess(
+                        new TypedVariable("r", ExprType.one(row)), IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(
+                                IngestWords.OPEN_BATCH_ID, integer)), ExprType.one(Type.Primitive.BOOLEAN), null));
     }
 
     /** {@code table}, a dataset's: each version known at some time from {@code start} to {@code end}. */
     static TypedSpec knownBetween(ModelContext model, TypedTableReference table, TypedSpec start, TypedSpec end) {
-        return atADate(model, table, (of, row) -> stood(model, row, recordedBy(model, table, of, end), recordedBy(model,
-                table, of, start)));
+        return asked(model, table, TypedTableReference.Versions.AT_A_DATE, (of, row) -> stood(model, row, recordedBy(
+                model, table, of, end), recordedBy(model, table, of, start)));
     }
 
-    /** {@code table}'s rows that {@code keeps} holds of, however it is asked by date, each shown as it then stood, which
-     *  is open: a {@code latest()} over them is of the time asked, so it keeps every one. */
-    private static TypedSpec atADate(ModelContext model, TypedTableReference table, java.util.function.BiFunction<Dataset,
-            Type.RelationType, TypedSpec> keeps) {
+    /** {@code table}'s rows that {@code keeps} holds of, the {@code versions} a class asks for, each shown as it then
+     *  stood, which is open: a {@code latest()} over them is of the time asked, so it keeps every one. */
+    private static TypedSpec asked(ModelContext model, TypedTableReference table, TypedTableReference.Versions versions,
+            java.util.function.BiFunction<Dataset, Type.RelationType, TypedSpec> keeps) {
         Dataset of = dataset(model, table);
-        TypedTableReference kept = kept(table, of.ingest(), of.declared(), of.row()).atADate();
+        TypedTableReference kept = kept(table, of.ingest(), of.declared(), of.row()).asking(versions);
         Type.RelationType row = Type.requireRelationSchema(kept.info().type());
         return shown(filter(kept, row, keeps.apply(of, row)), of.row());
     }
@@ -517,7 +557,7 @@ final class IngestReads {
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
         TypedTable record = recordsTable();
-        TypedTableReference records = records(of.ingest(), table, record).atADate();
+        TypedTableReference records = records(of.ingest(), table, record).asking(TypedTableReference.Versions.AT_A_DATE);
         Type.RelationType row = record.rows();
         TypedVariable r = new TypedVariable("r", ExprType.one(row));
         TypedSpec by = new TypedNativeCall(CallNodes.platformFunction(model, Pure.LESS_THAN_EQUAL__DATE_1__DATE_1),
@@ -582,25 +622,9 @@ final class IngestReads {
             return new TypedSelect(window, names, ExprType.one(Type.relation(shown)));
         }
         if (!appended) {
-            // a name no column of the row has, for the closing batch as it stood, until it takes the column's own
-            String stood = IngestWords.LAKE_OUT_ID;
-            do {
-                stood += "_";
-            } while (kept.stream().map(Type.Column::name).anyMatch(stood::equalsIgnoreCase));
-            TypedSpec asItStood = new TypedIf(compared(model, Pure.GREATER_THAN_EQUAL__NUMBER_1__NUMBER_1, r,
-                    IngestWords.LAKE_OUT_ID, upTo), new TypedCInteger(IngestWords.OPEN_BATCH_ID, integer),
-                    java.util.Optional.of(new TypedPropertyAccess(r, IngestWords.LAKE_OUT_ID, integer)), integer);
-            List<Type.Column> with = new ArrayList<>(kept);
-            with.add(new Type.Column(stood, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
-            List<Type.Column> chosen = new ArrayList<>(kept.subList(0, kept.size() - 1));
-            chosen.add(with.get(with.size() - 1));
-            TypedSpec open = new TypedRename(new TypedSelect(new TypedExtend(window, List.of(new TypedFuncCol(stood, valueOf(
-                    keptRow, asItStood, integer))), ExprType.one(Type.relation(new Type.RelationType(with)))),
-                    chosen.stream().map(Type.Column::name).toList(), ExprType.one(Type.relation(new Type.RelationType(
-                            chosen)))), List.of(new TypedRename.ColRename(stood, IngestWords.LAKE_OUT_ID)), ExprType.one(
-                                    Type.relation(keptRow)));
-            return names.equals(kept.stream().map(Type.Column::name).toList()) ? open
-                    : new TypedSelect(open, names, ExprType.one(Type.relation(shown)));
+            TypedSpec then = asItStood(model, window, keptRow, upTo);
+            return names.equals(kept.stream().map(Type.Column::name).toList()) ? then
+                    : new TypedSelect(then, names, ExprType.one(Type.relation(shown)));
         }
         // each batch's number and time, named as the incoming rows have them, which no dataset's column is
         TypedTable record = recordsTable();
@@ -630,6 +654,30 @@ final class IngestReads {
         return new TypedSelect(new TypedJoin(window, batches, new TypedEnumValue(kinds, "INNER", ExprType.one(
                 new Type.EnumType(kinds))), sameBatch, java.util.Optional.empty(), null, ExprType.one(Type.relation(
                         new Type.RelationType(joined))), false), names, ExprType.one(Type.relation(shown)));
+    }
+
+    /** {@code rows}, a milestoned table's of {@code row}, each with the batch that closed it as it stood at {@code upTo}:
+     *  one that a later batch has closed since was open. */
+    private static TypedSpec asItStood(ModelContext model, TypedFilter rows, Type.RelationType row, TypedSpec upTo) {
+        ExprType integer = ExprType.one(Type.Primitive.INTEGER);
+        // a name no column of the row has, for the closing batch as it stood, until it takes the column's own
+        String stood = IngestWords.LAKE_OUT_ID;
+        do {
+            stood += "_";
+        } while (row.columns().stream().map(Type.Column::name).anyMatch(stood::equalsIgnoreCase));
+        TypedVariable r = new TypedVariable("r", ExprType.one(row));
+        TypedSpec closed = new TypedIf(compared(model, Pure.GREATER_THAN_EQUAL__NUMBER_1__NUMBER_1, r,
+                IngestWords.LAKE_OUT_ID, upTo), new TypedCInteger(IngestWords.OPEN_BATCH_ID, integer),
+                java.util.Optional.of(new TypedPropertyAccess(r, IngestWords.LAKE_OUT_ID, integer)), integer);
+        Type.Column added = new Type.Column(stood, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE);
+        List<Type.Column> with = new ArrayList<>(row.columns());
+        with.add(added);
+        List<Type.Column> chosen = row.columns().stream().map(c -> c.name().equals(IngestWords.LAKE_OUT_ID) ? added : c)
+                .toList();
+        return new TypedRename(new TypedSelect(new TypedExtend(rows, List.of(new TypedFuncCol(stood, valueOf(row, closed,
+                integer))), ExprType.one(Type.relation(new Type.RelationType(with)))), chosen.stream().map(
+                        Type.Column::name).toList(), ExprType.one(Type.relation(new Type.RelationType(chosen)))), List.of(
+                                new TypedRename.ColRename(stood, IngestWords.LAKE_OUT_ID)), ExprType.one(Type.relation(row)));
     }
 
     /** The function of one row of {@code row} that gives {@code value}, of the type {@code of}. */

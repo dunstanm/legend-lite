@@ -818,6 +818,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistoryViews.java",
+            "src/test/java/com/legend/exec/KeptQuestions.java",
             # the runners' shared cases are the deployment_cases targets' alone: their file in its runfiles, and one of them
             # the embedded Postgres
             "src/test/java/com/legend/exec/DeploymentCases*.java",
@@ -2381,8 +2382,8 @@ junit_test(
 junit_test(
     name = "history_loads_test",
     memory_mb = 768,
-    # three parts, each a program of its own: in two, its cases come near a medium test's 300 s
-    shard_count = 3,
+    # five parts, each a program of its own: in three, the slowest comes near a medium test's 300 s on a slow machine
+    shard_count = 5,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
@@ -2393,6 +2394,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
         "src/test/java/com/legend/exec/HistoryViews.java",
+        "src/test/java/com/legend/exec/KeptQuestions.java",
     ],
     data = _HISTORY_LOADS_DATA,
     jvm_flags = [
@@ -2416,6 +2418,8 @@ junit_test(
 junit_test(
     name = "history_loads_postgres_test",
     memory_mb = 768,
+    # three parts: in one, its cases run past a medium test's 300 s on a slow machine
+    shard_count = 3,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
@@ -2426,6 +2430,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
         "src/test/java/com/legend/exec/HistoryViews.java",
+        "src/test/java/com/legend/exec/KeptQuestions.java",
     ],
     data = _HISTORY_LOADS_DATA + [
         "@embedded_postgres//:pg/PG_ROOT",
@@ -2470,6 +2475,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryLoads%sTest.java" % database,
         "src/test/java/com/legend/exec/HistorySnapshots.java",
         "src/test/java/com/legend/exec/HistoryViews.java",
+        "src/test/java/com/legend/exec/KeptQuestions.java",
     ],
     data = _HISTORY_LOADS_DATA,
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"] + env,

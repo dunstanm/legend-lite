@@ -57,11 +57,9 @@ import java.util.function.UnaryOperator;
  * {@code ^Class(...)} lambda is a resolver-vs-normalizer CONTRACT violation
  * ({@code IllegalStateException}), not a user error.
  *
- * <p>Cycle policy (H3, per the plan): an association target already on the
- * {@code resolving} stack gets a SHALLOW instantiation; any other re-entry
- * throws with the cycle path printed. Never null-and-skip &mdash; V1's
- * silent-leak family. (In H2 loading never recurses; the guard is
- * structural insurance.)
+ * <p>A source is built of no other, but for a set whose rows are a query of
+ * classes ({@code ~func}): one that comes round to a source being built is
+ * refused by the way round.
  */
 public final class ClassSources {
 
@@ -70,11 +68,12 @@ public final class ClassSources {
     private final ModelContext ctx;
     private final SpecCompiler specs;
     private final Map<Asked, ClassSource> memo = new LinkedHashMap<>();
-    private final LinkedHashSet<Asked> resolving = new LinkedHashSet<>();
+    /** What is being built, in order, the resolutions this one is nested in among it. */
+    private final LinkedHashSet<Asked> resolving;
 
     /** What a source is asked for by. The context is part of it: a model-to-model set, a JSON connection and a
      *  constructed tree give the same class of the same mapping other rows in another context. */
-    private record Asked(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
+    record Asked(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
             StoreResolver.Context context) {
     }
 
@@ -85,6 +84,10 @@ public final class ClassSources {
 
     SourceLinks links() {
         return links;
+    }
+
+    LinkedHashSet<Asked> resolving() {
+        return resolving;
     }
 
     /** tree id -> (store table -> rows): the resolver's constructed
@@ -191,13 +194,14 @@ public final class ClassSources {
      *  resolver's, too. */
     public ClassSources(ModelContext ctx, SpecCompiler specs, StampedCode outside,
             java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
-        this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), specs, outside, served);
+        this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), new LinkedHashSet<>(), specs, outside, served);
     }
 
     /** The sources of a resolution that shares {@code links} with the one it is nested in. */
-    ClassSources(SourceLinks links, SpecCompiler specs, StampedCode outside,
+    ClassSources(SourceLinks links, LinkedHashSet<Asked> resolving, SpecCompiler specs, StampedCode outside,
             java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
         this.links = links;
+        this.resolving = resolving;
         this.ctx = links.model();
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
@@ -364,9 +368,12 @@ public final class ClassSources {
     private ClassSource built(Asked key, MappingDefinition mapping,
             MappingDefinition.@com.legend.base.Nullable ClassBinding set) {
         if (!resolving.add(key)) {
-            throw new IllegalStateException("resolver bug: class-source cycle "
-                    + resolving + " -> " + key
-                    + " (association targets mid-cycle must take the SHALLOW path)");
+            List<String> round = new java.util.ArrayList<>(resolving.stream().dropWhile(r -> !r.equals(key))
+                    .map(Asked::classFqn).toList());
+            round.add(key.classFqn());
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MAPPING, "the class "
+                    + key.classFqn() + " reads itself in the mapping " + key.mappingFqn() + " (" + String.join(" -> ", round)
+                    + "): a class's rows cannot be computed from its own", key.mappingFqn());
         }
         try {
             ClassSource built = inScope(mapping, key.classFqn(), set, key.context(), null);
@@ -1617,11 +1624,9 @@ public final class ClassSources {
         // (PersonWithFirmId.all()->filter->project — the relation-family
         // MixedMapping): resolve it recursively with a FRESH resolver
         // instance (own per-resolution state — never the caller's frame)
-        // against this same mapping. Self-referential ~funcs would recurse
-        // across instances — no corpus shape does; a cycle dies by stack,
-        // loudly, not silently.
+        // against this same mapping.
         if (anchoredInFlow(pipeline)) {
-            var nested = new StoreResolver(links, specs, outside, served)
+            var nested = new StoreResolver(links, resolving, specs, outside, served)
                     .resolve(java.util.List.of(pipeline), null, mappingFqn);
             pipeline = nested.get(0);
         }

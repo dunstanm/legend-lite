@@ -1052,7 +1052,8 @@ public class Trino extends AnsiSqlRenderer {
             case LOWER -> writer.function("lower", c.args());
             case MAP_KEYS -> writer.function("map_keys", c.args());
             case MAP_VALUES -> writer.function("map_values", c.args());
-            case POW -> writer.function("power", c.args());
+            case POW -> powerOfTen(a) ? writer.append("CAST('1e' || CAST(").expr(a.get(1), 0).append(" AS VARCHAR) AS DOUBLE)")
+                    : writer.function("power", a);
             case RADIANS -> writer.function("radians", c.args());
             case REPLACE -> writer.function("replace", c.args());
             case TRANSLATE -> writer.function("translate", c.args());

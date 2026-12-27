@@ -73,7 +73,7 @@ final class AutoTrigger {
     }
 
     /** What the views of each ingest a deployment lands read: the {@code ingests} of their datasets, and the {@code
-     *  views} among these. {@code named}: the first, and what the text of a view names whose typing is refused:
+     *  views} among these. {@code named}: the first, and what the text of a view names that lite refuses to plan:
      *  its refresh is gone on to, which says why and lands nothing, so it has no part in the order. */
     record Reads(Map<String, Set<String>> ingests, Map<String, Set<DataProducts.Dataset>> views,
             Map<String, Set<String>> named) {
@@ -84,17 +84,13 @@ final class AutoTrigger {
             for (DataProducts.Dataset view : views) {
                 IngestDefinition own = ctx.findIngest(view.ingest()).orElseThrow();
                 var function = new IngestDefinition.View(own, own.dataset(view.name()).orElseThrow());
-                try {
-                    for (DataProducts.Dataset read : DataProducts.typed(ctx, function)) {
-                        add(all.ingests(), view, read);
-                        add(all.named(), view, read);
-                        if (views.contains(read)) {
-                            all.views().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read);
-                        }
+                DataProducts.planned(ctx, function).ifPresentOrElse(planned -> planned.datasets().forEach(read -> {
+                    add(all.ingests(), view, read);
+                    add(all.named(), view, read);
+                    if (views.contains(read)) {
+                        all.views().computeIfAbsent(view.ingest(), i -> new LinkedHashSet<>()).add(read);
                     }
-                } catch (RuntimeException | StackOverflowError refused) {
-                    DataProducts.named(ctx, function).forEach(read -> add(all.named(), view, read));
-                }
+                }), () -> DataProducts.named(ctx, function).forEach(read -> add(all.named(), view, read)));
             }
             return all;
         }

@@ -240,6 +240,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   - **macOS:** `acos`, `asin` and `cot` (DuckDB and SQLite), `cbrt` (DuckDB), `sinh` and `cosh` (DuckDB and SQLite),
     and in the relational corpus `atan2` and `tan` (DuckDB), each exactly one unit in the last place.
 - **H2** matched on both: it computes in Java.
+- **Not ten to a whole number:** `10->pow(n)` is exact on DuckDB, SQLite, H2, Postgres, Trino and Snowflake, on any
+  machine.
 - **Why:** this is the database's own platform, not lite's choice. Lite does not recompute the database's answer.
 - **To avoid it:** compare such results with a tolerance.
 - **When:** today.
