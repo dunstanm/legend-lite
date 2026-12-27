@@ -2128,14 +2128,8 @@ final class Substitution {
             }
             // a property its mapping's typing refused, read here: the refusal, in its own words
             case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
-            default -> {
-                String shape = String.valueOf(n);
-                throw new NotImplementedException(
-                        "object-space expression node " + n.getClass().getSimpleName()
-                                + " is not substitutable yet (H2 vocabulary):"
-                                + " " + (shape.length() > 220
-                                        ? shape.substring(0, 220) + "…" : shape));
-            }
+            default -> throw new NotImplementedException("object-space expression node " + n.getClass().getSimpleName()
+                    + " is not substitutable yet (H2 vocabulary)");
         };
     }
 

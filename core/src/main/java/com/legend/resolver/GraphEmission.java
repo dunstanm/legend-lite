@@ -1873,6 +1873,16 @@ final class GraphEmission {
         List<TypedSerializeGraph.Child> nested = new ArrayList<>();
         GraphEmission inside = at(temporal.nestedFrame(childClass, node.property()), checked);
         for (TypedGraphTree c : want) {
+            if (c.value() != null) {
+                if (ownObject(c.value())) {
+                    nested.add(ofTheRow(c, embeddedChild(cs, ownerFqn, new TypedGraphTree(node.property(), c.children(),
+                            null, node.args(), node.sweep(), null, null, c.valueClass(), c.rules(), false), ctor,
+                            context, parentPipeline, otherwiseFallback).node()));
+                } else {
+                    held(c, leaves, nested);
+                }
+                continue;
+            }
             TypedSpec e = ctor.properties().get(c.property());
             if (e == null && otherwiseFallback != null) {
                 // OTHERWISE per-leaf dispatch (map §6 / V1 §D.5): a leaf
