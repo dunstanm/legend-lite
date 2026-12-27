@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -118,6 +119,42 @@ class TheValues(unittest.TestCase):
         alone = "{x: Number[0..1]|#>{t::DB.T}#->filter(r|$x->isEmpty())"
         self.assertEqual([ids(alone, x=None), ids(alone, x=2)], [[1, 2, 3], []])
 
+    def together(self, connection, makes, opens=None):
+        """Two tables that ``makes`` makes, put together as they are, each column of numbers that the second one keeps as
+        another type: decimals of other places, whole numbers and decimals, and floating-point numbers and others."""
+        # each column's type in the one table and in the other, and its value
+        columns: dict[str, tuple[str, str, Any, Any]] = {
+            "D": ("NUMERIC(10,2)", "NUMERIC(10,4)", Decimal("1.5"), Decimal("2.2525")),
+            "W": ("BIGINT", "NUMERIC(38,0)", 5, 7),
+            "X": ("BIGINT", "NUMERIC(10,4)", 1, Decimal("2.2525")),
+            "F": ("DOUBLE", "NUMERIC(10,4)", 0.5, 2.25),
+            "M": ("NUMERIC(10,1)", "DOUBLE", 1.5, 2.25),
+            "Y": ("BIGINT", "DOUBLE", 1, 2.25),
+        }
+        tables = ["ID BIGINT PRIMARY KEY, " + ", ".join(f"{c} {its[i]}" for c, its in columns.items()) for i in (0, 1)]
+        model = TABLE.replace("{CONNECTION}", connection).replace(
+            "Table T ( ID BIGINT PRIMARY KEY, S VARCHAR(20) )", f"Table T ( {tables[0]} ) Table U ( {tables[1]} )"
+        )
+        rows = [", ".join(str(its[i]) for its in columns.values()) for i in (2, 3)]
+        makes(
+            f"CREATE TABLE T ({tables[0]}); INSERT INTO T VALUES (1, {rows[0]});"
+            f" CREATE TABLE U ({tables[1]}); INSERT INTO U VALUES (2, {rows[1]})".replace("DOUBLE", "DOUBLE PRECISION")
+        )
+
+        def asked(steps, tables=("T", "U")):
+            both = "|" + "->concatenate(".join(f"#>{{t::DB.{table}}}#" for table in tables) + ")"
+            return [list(row.values()) for row in ll.run_query(model, both + steps, "t::RT", opens=opens)]
+
+        for column, (_, _, first, second) in columns.items():
+            for tables in (("T", "U"), ("U", "T")):
+                with self.subTest(column, first=tables[0]):
+                    total, most = (f"->groupBy(~[], ~[s: r|$r.{column} : v|$v->{by}()])" for by in ("sum", "max"))
+                    self.assertEqual([asked(total, tables), asked(most, tables)], [[[first + second]], [[second]]])
+                    by_it = asked(f"->sort(~{column}->descending())->select(~[ID, {column}])", tables)
+                    self.assertEqual(by_it, [[2, second], [1, first]])
+                    more = f"->extend(~m: r|$r.{column}->toOne() + 1)->select(~[ID, m])->sort(~ID->ascending())"
+                    self.assertEqual(asked(more, tables), [[1, first + 1], [2, second + 1]])
+
 
 class OnDuckDb(TheValues):
     def setUp(self):
@@ -140,6 +177,13 @@ class OnDuckDb(TheValues):
                 c.execute(statements)
 
         self.compared(self.connection, makes)
+
+    def test_two_tables_put_together_keep_what_each_has(self):
+        def makes(statements):
+            with duckdb.connect(self.path, config={**_planned.FIXED_SETTINGS}) as c:
+                c.execute(statements)
+
+        self.together(self.connection, makes)
 
     def test_the_models_file_is_opened_to_be_read_alone_or_the_callers_own_connection(self):
         model = TABLE.replace("{CONNECTION}", self.connection)
